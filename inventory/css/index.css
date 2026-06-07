@@ -1,0 +1,41 @@
+/* General Reset */
+body, html {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  font-family: 'Arial', sans-serif;
+}
+
+/* Navbar Styling */
+.navbar {
+  height: 70px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  font-size: 1.5rem;
+  font-weight: bold;
+  border-radius: 10px; /* Optional: Rounded corners */
+}
+
+.navbar-brand {
+  font-size: 2rem;
+  margin: 0 auto;
+  display: block;
+  text-align: center;
+  text-transform: uppercase;
+  font-weight: 900;
+  color: #fff; /* White text for contrast */
+}
+
+.carousel-inner {
+  height: 885px; /* Adjust the height as per your requirement */
+}
+
+.carousel-item img {
+  object-fit: cover; /* Ensures images fill the container without distortion */
+  height: 100%;
+}
+
+
+
+
