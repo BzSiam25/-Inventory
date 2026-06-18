@@ -1,6 +1,16 @@
-<?php
+﻿<?php
 // Include the database connection
 include('config.php');
+
+// Set session cookie parameters for modern browser compatibility
+session_set_cookie_params([
+    'lifetime' => 0,
+    'path' => '/',
+    'domain' => '',
+    'secure' => false, // Set to true if using HTTPS
+    'httponly' => true,
+    'samesite' => 'Lax'
+]);
 
 session_start();
 if (!isset($_SESSION['emp_id'])) {
@@ -62,7 +72,7 @@ if ($action == 'entry') {
     $unique_code = $_POST['unique_code']; // Selected short_name used as unique_code
     $category = isset($_GET['category']) ? htmlspecialchars($_GET['category']) : '';
     $item_name = ucfirst(strtolower($category));
-    $serial_number = $_POST['serial_number']; // User input for Serial Number
+    $prd_serial_number = $_POST['prd_serial_number']; // User input for Serial Number
     $brand_model = $_POST['brand_model'];
     $processor = $_POST['processor'];
     $ram = $_POST['ram'];
@@ -72,12 +82,12 @@ if ($action == 'entry') {
     $display_size = floatval($_POST['display_size']); 
     $display_size = number_format($display_size, 2, '.', '');
     $existing_user = $_POST['existing_user'];
-    $existing_user_id = empty($_POST['existing_user_id']) ? 0 : $_POST['existing_user_id'];
+    $existing_user_id = empty($_POST['existing_user_id']) ? null : $_POST['existing_user_id'];
     $existing_user_designation = $_POST['existing_user_designation'];
     $existing_dept = $_POST['existing_dept'];
     $existing_company = $_POST['existing_company'];
     $purchased_for_user = $_POST['purchased_for_user'];
-    $purchased_for_user_id = empty($_POST['purchased_for_user_id']) ? 0 : $_POST['purchased_for_user_id'];
+    $purchased_for_user_id = empty($_POST['purchased_for_user_id']) ? null : $_POST['purchased_for_user_id'];
     $purchased_for_dept = $_POST['purchased_for_dept'];
     $purchase_date = empty($_POST['purchase_date']) ? '0000-00-00' : $_POST['purchase_date'];
     $replacement_warranty = $_POST['replacement_warranty'];
@@ -100,12 +110,12 @@ if ($action == 'entry') {
     $purbani_serial_number = $company_code . '-' . $unique_code . '-' . $serialNo;
 
     // Prepare SQL to insert data into the database
-    $sql = "INSERT INTO laptop (company_code, unique_code, purbani_serial_number, item_name, serial_number, 
+    $sql = "INSERT INTO laptop (company_code, unique_code, purbani_serial_number, item_name, prd_serial_number, 
                                      brand_model, processor, ram, nv, ssd, hdd, display_size, existing_user, existing_user_id, 
                                      existing_user_designation, existing_dept, existing_company, purchased_for_user, 
                                      purchased_for_user_id, purchased_for_dept, purchase_date, replacement_warranty, service_warranty, 
                                   purchase_from_vendor, present_condition, servicing_date, comments, serial_no, emp_id) 
-              VALUES (:company_code, :unique_code, :purbani_serial_number, :item_name, :serial_number, 
+              VALUES (:company_code, :unique_code, :purbani_serial_number, :item_name, :prd_serial_number, 
                       :brand_model, :processor, :ram, :nv, :ssd, :hdd, :display_size, :existing_user, :existing_user_id, 
                       :existing_user_designation, :existing_dept, :existing_company, :purchased_for_user, 
                       :purchased_for_user_id, :purchased_for_dept, :purchase_date, :replacement_warranty, :service_warranty, 
@@ -117,7 +127,7 @@ if ($action == 'entry') {
     $stmt->bindParam(':unique_code', $unique_code);
     $stmt->bindParam(':purbani_serial_number', $purbani_serial_number);
     $stmt->bindParam(':item_name', $item_name);
-    $stmt->bindParam(':serial_number', $serial_number);
+    $stmt->bindParam(':prd_serial_number', $prd_serial_number);
     $stmt->bindParam(':brand_model', $brand_model);
     $stmt->bindParam(':processor', $processor);
     $stmt->bindParam(':ram', $ram);
@@ -144,12 +154,19 @@ if ($action == 'entry') {
     $stmt->bindParam(':emp_id', $emp_id);
 
 
-    if ($stmt->execute()) {
-      $_SESSION['message'] = "New record created successfully.";
-      $_SESSION['alert_type'] = "success";
-    } else {
-      $_SESSION['message'] = "Error: " . $stmt->errorInfo()[2];
-      $_SESSION['alert_type'] = "danger";
+    try {
+      if ($stmt->execute()) {
+        $_SESSION['message'] = "New record created successfully.";
+        $_SESSION['alert_type'] = "success";
+      }
+    } catch (PDOException $e) {
+      if ($e->getCode() == 23000) {
+        $_SESSION['message'] = "Error: A laptop with this PRD Serial Number already exists.";
+        $_SESSION['alert_type'] = "danger";
+      } else {
+        $_SESSION['message'] = "Database Error: " . $e->getMessage();
+        $_SESSION['alert_type'] = "danger";
+      }
     }
   }
 } elseif ($action == 'edit') {
@@ -365,10 +382,14 @@ if ($action == 'entry') {
 
       $purchase_date = empty($_POST['purchase_date']) ? '0000-00-00' : $_POST['purchase_date'];
       $servicing_date = empty($_POST['servicing_date']) ? '0000-00-00' : $_POST['servicing_date'];
+      $existing_user_id = empty($_POST['existing_user_id']) ? null : $_POST['existing_user_id'];
+      $purchased_for_user_id = empty($_POST['purchased_for_user_id']) ? null : $_POST['purchased_for_user_id'];
+      $display_size = floatval($_POST['display_size']); 
+      $display_size = number_format($display_size, 2, '.', '');
 
       // Update the record
       $sql = "UPDATE $table_name SET company_code = :company_code,unique_code = :unique_code,
-      purbani_serial_number = :purbani_serial_number,item_name = :item_name,serial_number = :serial_number,
+      purbani_serial_number = :purbani_serial_number,item_name = :item_name,prd_serial_number = :prd_serial_number,
       brand_model = :brand_model,processor = :processor,ram = :ram,nv = :nv,ssd = :ssd,hdd = :hdd,display_size = :display_size,
       existing_user = :existing_user,existing_user_id = :existing_user_id,existing_user_designation = :existing_user_designation,
       existing_dept = :existing_dept,existing_company = :existing_company,purchased_for_user = :purchased_for_user,
@@ -386,21 +407,21 @@ if ($action == 'entry') {
       $stmt->bindParam(':company_code', $_POST['company_code']);
       $stmt->bindParam(':unique_code', $_POST['unique_code']);
       $stmt->bindParam(':item_name', $_POST['item_name']);
-      $stmt->bindParam(':serial_number', $_POST['serial_number']);
+      $stmt->bindParam(':prd_serial_number', $_POST['prd_serial_number']);
       $stmt->bindParam(':brand_model', $_POST['brand_model']);
       $stmt->bindParam(':processor', $_POST['processor']);
       $stmt->bindParam(':ram', $_POST['ram']);
       $stmt->bindParam(':nv', $_POST['nv']);
       $stmt->bindParam(':ssd', $_POST['ssd']);
       $stmt->bindParam(':hdd', $_POST['hdd']);
-      $stmt->bindParam(':display_size', $_POST['display_size']);
+      $stmt->bindParam(':display_size', $display_size);
       $stmt->bindParam(':existing_user', $_POST['existing_user']);
-      $stmt->bindParam(':existing_user_id', $_POST['existing_user_id']);
+      $stmt->bindParam(':existing_user_id', $existing_user_id);
       $stmt->bindParam(':existing_user_designation', $_POST['existing_user_designation']);
       $stmt->bindParam(':existing_dept', $_POST['existing_dept']);
       $stmt->bindParam(':existing_company', $_POST['existing_company']);
       $stmt->bindParam(':purchased_for_user', $_POST['purchased_for_user']);
-      $stmt->bindParam(':purchased_for_user_id', $_POST['purchased_for_user_id']);
+      $stmt->bindParam(':purchased_for_user_id', $purchased_for_user_id);
       $stmt->bindParam(':purchased_for_dept', $_POST['purchased_for_dept']);
       $stmt->bindParam(':purchase_date', $purchase_date);
       $stmt->bindParam(':replacement_warranty', $_POST['replacement_warranty']);
@@ -409,7 +430,6 @@ if ($action == 'entry') {
       $stmt->bindParam(':present_condition', $_POST['present_condition']);
       $stmt->bindParam(':servicing_date', $servicing_date);
       $stmt->bindParam(':comments', $_POST['comments']);
-      $stmt->bindParam(':serial_no', $_POST['serial_no']); // The serial_no to update
       $stmt->bindParam(':final_hw_history', $final_hw_history);
       $stmt->bindParam(':purbani_serial_number', $purbani_serial_number);
 
@@ -419,7 +439,7 @@ if ($action == 'entry') {
         $_SESSION['alert_type'] = "success";
       }
     } catch (Exception $e) {
-      $_SESSION['message'] = "Error updating record.";
+      $_SESSION['message'] = "Error updating record: " . $e->getMessage();
       $_SESSION['alert_type'] = "danger";
     }
   }
@@ -430,15 +450,23 @@ if ($action == 'entry') {
 
     // Prepare query dynamically
     if (!empty($search)) {
-      $stmt = $pdo->prepare("SELECT * FROM $table_name 
-            WHERE ((serial_no LIKE :search OR serial_number LIKE :search OR brand_model LIKE :search) 
-            AND delete_flag = 0 AND (transfer_flag = 0 OR location = :company_code))");
-      $stmt->bindValue(':search', "%$search%", PDO::PARAM_STR);
+      if (is_numeric($search)) {
+        $stmt = $pdo->prepare("SELECT * FROM $table_name 
+              WHERE ((serial_no = :search OR purbani_serial_number = :search OR prd_serial_number = :search OR existing_user_id = :search OR purchased_for_user_id = :search) 
+              AND delete_flag = 0 AND (transfer_flag = 0 OR location = :company_code))");
+        $stmt->bindValue(':search', $search);
+      } else {
+        $stmt = $pdo->prepare("SELECT * FROM $table_name 
+              WHERE ((purbani_serial_number = :search OR prd_serial_number = :search OR brand_model LIKE :search_like OR existing_user LIKE :search_like OR purchased_for_user LIKE :search_like) 
+              AND delete_flag = 0 AND (transfer_flag = 0 OR location = :company_code))");
+        $stmt->bindValue(':search', $search);
+        $stmt->bindValue(':search_like', "%$search%");
+      }
       $stmt->bindValue(':company_code', $company_code, PDO::PARAM_STR);
     } else {
       $stmt = $pdo->prepare("SELECT * FROM $table_name 
             WHERE ((company_code = :company_code AND delete_flag = 0 AND transfer_flag = 0 AND scrap_flag = 0) 
-            OR (location = :company_code AND delete_flag = 0 AND scrap_flag = 0) ORDER BY serial_no");
+            OR (location = :company_code AND delete_flag = 0 AND scrap_flag = 0)) ORDER BY serial_no");
       $stmt->bindValue(':company_code', $company_code, PDO::PARAM_STR);
     }
 
@@ -460,9 +488,190 @@ if ($action == 'entry') {
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Item Entry Form</title>
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/css/bootstrap.min.css" rel="stylesheet" crossorigin="anonymous">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" integrity="sha512-Evv84Mr4kqVGRNSgIGL/F/aIDqQb7xQ2vcrdIwxfjThSH8CSR7PBEakCr51Ck+w+/U6swU2Im1vVX0SVk9ABhg==" crossorigin="anonymous" referrerpolicy="no-referrer" />
   <link rel="stylesheet" href="css/all.css">
+
+  <style>
+    body {
+        overflow-x: hidden !important;
+        overflow-y: auto !important;
+        height: auto !important;
+        min-height: 100vh !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        margin: 0 !important;
+        padding: 0 !important;
+      }
+
+    /* Flex layout: container fills iframe, table grows to fill remaining space */
+    body > div {
+      height: 100% !important;
+      width: 100% !important;
+      max-width: 100% !important;
+      min-width: 0 !important;
+      display: flex !important;
+      flex-direction: column !important;
+      box-sizing: border-box !important;
+      overflow: hidden !important;
+    }
+
+    /* All direct children don't grow/shrink by default */
+    body > div > * {
+      flex-shrink: 0 !important;
+    }
+
+    .search-container-modern, .search-container {
+      background: white !important;
+      padding: 0.5rem 1rem !important;
+      border-radius: 10px !important;
+      margin-bottom: 0.25rem !important;
+      box-shadow: 0 4px 15px rgba(0, 0, 0, 0.05) !important;
+      display: flex !important;
+      justify-content: space-between !important;
+      align-items: center !important;
+      flex-wrap: nowrap !important;
+      gap: 1rem !important;
+    }
+
+    .view-table-container,
+    .table-container,
+    .edit-table-container,
+    .editable-container {
+  min-height: 0 !important;
+      max-height: 60vh !important;
+      width: 100% !important;
+      display: block !important;
+      overflow-x: auto !important;
+      overflow-y: auto !important;
+      margin-bottom: 2.5rem !important;
+      border: 1px solid #edf2f7;
+      border-radius: 15px;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.05);
+      -webkit-overflow-scrolling: touch !important;
+      box-sizing: border-box !important;
+    }
+
+    .view-table,
+    .table,
+    .edit-table,
+    .editable-table {
+      width: 100% !important;
+      min-width: max-content !important;
+      border-collapse: separate !important;
+      border-spacing: 0 !important;
+    }
+
+    .view-table th, .view-table td,
+    .table th, .table td,
+    .edit-table th, .edit-table td,
+    .editable-table th, .editable-table td {
+      white-space: normal !important;
+    }
+
+    .pagination {
+      position: relative !important;
+      z-index: 50 !important;
+      margin-top: 0.25rem !important;
+      margin-bottom: 0.25rem !important;
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+
+    .text-center.mb-3 {
+      margin-bottom: 0.25rem !important;
+      font-size: 1.5rem !important;
+    }
+
+    .container, .container-fluid {
+      padding-top: 0.5rem !important;
+      padding-bottom: 0.25rem !important;
+      max-width: 98% !important;
+      width: 98% !important;
+    }
+  
+/* Unified Table Header Styling - sticky + brand colour */
+.view-table thead th, .table thead th, .edit-table thead th, table thead th {
+    position: sticky !important;
+    top: 0 !important;
+    z-index: 100 !important;
+    background-color: #4a0e4e !important;
+    background: #4a0e4e !important;
+    color: #ffffff !important;
+    border-bottom: none !important;
+    box-shadow: 0 2px 3px rgba(0,0,0,0.3) !important;
+}
+
+
+
+/* Unified Global Scrollbar - Support for all containers and directions */
+::-webkit-scrollbar {
+    width: 10px !important;
+    height: 10px !important;
+}
+::-webkit-scrollbar-track {
+    background: #f1f5f9 !important;
+    border-radius: 5px !important;
+}
+::-webkit-scrollbar-thumb {
+    background-color: #5a6268 !important;
+    border-radius: 5px !important;
+    border: 2px solid #f1f5f9 !important;
+}
+/* Firefox Support */
+* {
+    scrollbar-width: thin !important;
+    scrollbar-color: #5a6268 #f1f5f9 !important;
+}
+
+
+/* Unified Search Button Styling */
+.search-form button,
+.search-container .btn,
+.search-container form button,
+.search-btn,
+.search-btn-pill,
+.search-btn-modern,
+.search-container button,
+.search-container .btn-primary {
+    background-color: #5a6268 !important;
+    background: #5a6268 !important;
+    border-color: #5a6268 !important;
+    color: #ffffff !important;
+}
+
+/* ===== GLOBAL TABLE LAYOUT RESET (authoritative override) ===== */
+/* 1. Stop outer page from horizontally scrolling */
+body, .main-content, .container-fluid {
+  overflow-x: hidden !important;
+}
+/* 2. Strictly bound the table container and fix its scrollbars */
+.view-table-container {
+  width: 100% !important;
+  max-width: 100% !important;
+  height: auto !important;
+  max-height: 75vh !important;
+  overflow-x: auto !important;
+  overflow-y: auto !important;
+  display: block !important;
+  padding: 0 !important;
+  margin: 0 auto 1.5rem auto !important;
+  box-sizing: border-box !important;
+  border: 1px solid #e5e7eb !important;
+  border-radius: 8px !important;
+}
+/* 3. Force the table to behave normally inside the container */
+.view-table, .table {
+  width: 100% !important;
+  min-width: max-content !important;
+  margin: 0 !important;
+  border-collapse: collapse !important;
+  display: table !important;
+  table-layout: auto !important;
+}</style>
+
   <script>
     function handleOtherOption() {
       const dropdown = document.getElementById("unique_code");
@@ -490,9 +699,7 @@ if ($action == 'entry') {
           flashMessage.style.display = "none"; // Hide the flash message after 3 seconds
           var action = "<?php echo $action; ?>";
           const companyCode = "<?php echo $short_code; ?>";
-          if (action == 'edit') {
-            window.location.href = "item.php?company=" + companyCode + "&action=edit";
-          }
+          
         }, 3000);
       }
     });
@@ -584,7 +791,8 @@ if ($action == 'entry') {
 </head>
 
 <body>
-  <div class="container py-5">
+  <?php $container_class = 'container py-2'; ?>
+  <div class="<?= $container_class ?>">
     <!-- Flash Message Section -->
     <?php
     // Check if there's a message in the session and display it
@@ -644,8 +852,8 @@ if ($action == 'entry') {
             <!-- Item Name and Serial Number -->
             <div class="col-md-4">
               <div class="form-floating">
-                <input type="text" class="form-control" id="serial_number" name="serial_number" placeholder="Item Serial" required>
-                <label for="serial_number">PRD Serial Number <span class="text-danger">*</span></label>
+                <input type="text" class="form-control" id="prd_serial_number" name="prd_serial_number" placeholder="Item Serial" required>
+                <label for="prd_serial_number">PRD Serial Number <span class="text-danger">*</span></label>
               </div>
             </div>
 
@@ -827,51 +1035,71 @@ if ($action == 'entry') {
       $page = isset($_GET['page']) ? (int)$_GET['page'] : 1;
       $offset = ($page - 1) * $records_per_page;
 
-      $total_items_stmt = $pdo->prepare("SELECT COUNT(*) AS total 
-    FROM $table_name 
-    WHERE ((company_code = :company_code  
-    AND delete_flag = 0 
-    AND transfer_flag = 0 AND scrap_flag = 0) 
-    OR (location = :company_code AND delete_flag = 0 AND scrap_flag = 0))");
-      $total_items_stmt->bindValue(':company_code', $company_code, PDO::PARAM_STR);
-      $total_items_stmt->execute();
-      $total_items = $total_items_stmt->fetchColumn();
-
-      $total_pages = ceil($total_items / $records_per_page);
-
       // Search filter
       $search = isset($_GET['search']) ? trim($_GET['search']) : '';
 
-      // Base query with proper parentheses to ensure correct filtering
-      $query = "SELECT * FROM $table_name 
-    WHERE ((company_code = :company_code  
+      // Base query for counting and fetching
+      $where_clause = " WHERE ((company_code = :company_code  
     AND delete_flag = 0 
     AND transfer_flag = 0 AND scrap_flag = 0) 
     OR (location = :company_code AND delete_flag = 0 AND scrap_flag = 0))";
 
       $params = [':company_code' => $company_code];
 
+      // Prepare query dynamically
       if (!empty($search)) {
-        $query .= " AND (serial_no LIKE :search OR serial_number LIKE :search OR brand_model LIKE :search)";
-        $params[':search'] = "%$search%";
-      }
+        if (is_numeric($search)) {
+          $search_condition = " AND (serial_no = :search OR purbani_serial_number = :search OR prd_serial_number = :search OR existing_user_id = :search OR purchased_for_user_id = :search)";
+        } else {
+          $search_condition = " AND (purbani_serial_number = :search OR prd_serial_number = :search OR brand_model LIKE :search_like OR existing_user LIKE :search_like OR purchased_for_user LIKE :search_like)";
+        }
 
-      $query .= " ORDER BY serial_no LIMIT :offset, :limit";
+        // 1. Get total items for this specific search
+        $total_items_stmt = $pdo->prepare("SELECT COUNT(*) AS total FROM $table_name $where_clause $search_condition");
+        $total_items_stmt->bindValue(':company_code', $company_code, PDO::PARAM_STR);
+        $total_items_stmt->bindValue(':search', $search, PDO::PARAM_STR);
+        if (!is_numeric($search)) {
+          $total_items_stmt->bindValue(':search_like', "%$search%", PDO::PARAM_STR);
+        }
+        $total_items_stmt->execute();
+        $total_items = $total_items_stmt->fetchColumn();
+        $total_pages = ceil($total_items / $records_per_page);
 
-      // Prepare statement
-      $stmt = $pdo->prepare($query);
-      $stmt->bindValue(':company_code', $company_code, PDO::PARAM_STR);
-      if (!empty($search)) {
-        $stmt->bindValue(':search', "%$search%", PDO::PARAM_STR);
+        // 2. Fetch the paginated items
+        $query = "SELECT * FROM $table_name $where_clause $search_condition ORDER BY serial_no LIMIT :offset, :limit";
+        $stmt = $pdo->prepare($query);
+        $stmt->bindValue(':company_code', $company_code, PDO::PARAM_STR);
+        $stmt->bindValue(':search', $search, PDO::PARAM_STR);
+        if (!is_numeric($search)) {
+          $stmt->bindValue(':search_like', "%$search%", PDO::PARAM_STR);
+        }
+        $stmt->bindValue(':offset', (int) $offset, PDO::PARAM_INT);
+        $stmt->bindValue(':limit', (int) $records_per_page, PDO::PARAM_INT);
+        $stmt->execute();
+        $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
+      } else {
+        // 1. Get total items for this specific filter
+        $total_items_stmt = $pdo->prepare("SELECT COUNT(*) AS total FROM $table_name $where_clause");
+        $total_items_stmt->bindValue(':company_code', $company_code, PDO::PARAM_STR);
+        $total_items_stmt->execute();
+        $total_items = $total_items_stmt->fetchColumn();
+
+        $total_pages = ceil($total_items / $records_per_page);
+
+        // 2. Fetch the paginated items
+        $query = "SELECT * FROM $table_name $where_clause ORDER BY serial_no LIMIT :offset, :limit";
+        $stmt = $pdo->prepare($query);
+        $stmt->bindValue(':company_code', $company_code, PDO::PARAM_STR);
+        $stmt->bindValue(':offset', (int) $offset, PDO::PARAM_INT);
+        $stmt->bindValue(':limit', (int) $records_per_page, PDO::PARAM_INT);
+        $stmt->execute();
+        $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        
       }
-      $stmt->bindValue(':offset', (int) $offset, PDO::PARAM_INT);
-      $stmt->bindValue(':limit', (int) $records_per_page, PDO::PARAM_INT);
-      $stmt->execute();
-      $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
       ?>
 
       <!-- Your HTML code remains the same, below is where the company code is printed in the page -->
-      <div class="search-container">
+      <div class="search-container search-container-modern">
         <form class="search-form" action="laptop.php" method="GET">
           <input type="text" placeholder="Search" name="search" value="<?= htmlspecialchars($search) ?>" required>
           <input type="hidden" name="action" value="view">
@@ -880,7 +1108,7 @@ if ($action == 'entry') {
           <button type="submit"><i class="fa fa-search"></i> Search</button>
         </form>
         <!-- Total Servers Count -->
-        <h3 style="margin-right: 80px; color: green;">Total <?= htmlspecialchars($category) ?> for Company <?= htmlspecialchars($company_code) ?>: <?= $total_items ?></h3>
+        <h3 style="color: green;">Total <?= htmlspecialchars($category) ?> for Company <?= htmlspecialchars($company_code) ?>: <?= $total_items ?></h3>
         <!-- Save as CSV Button -->
         <button type="button" class="btn btn-secondary" onclick="downloadCSV()">
           <i class="fa fa-file-csv"></i> Save as CSV
@@ -931,7 +1159,7 @@ if ($action == 'entry') {
                 <td><?= isset($item['serial_no']) ? htmlspecialchars($item['serial_no']) : '' ?></td>
                 <td><?= isset($item['purbani_serial_number']) ? htmlspecialchars($item['purbani_serial_number']) : '' ?></td>
                 <td><?= isset($item['item_name']) ? htmlspecialchars($item['item_name']) : '' ?></td>
-                <td><?= isset($item['serial_number']) ? htmlspecialchars($item['serial_number']) : '' ?></td>
+                <td><?= isset($item['prd_serial_number']) ? htmlspecialchars($item['prd_serial_number']) : '' ?></td>
                 <td><?= isset($item['brand_model']) ? htmlspecialchars($item['brand_model']) : '' ?></td>
                 <td><?= isset($item['processor']) ? htmlspecialchars($item['processor']) : '' ?></td>
                 <td><?= isset($item['ram']) ? htmlspecialchars($item['ram']) : '' ?></td>
@@ -1061,35 +1289,66 @@ if ($action == 'entry') {
       $search = isset($_GET['search']) ? trim($_GET['search']) : '';
 
       // Base query for fetching data
-      $query = "SELECT * FROM $table_name 
-      WHERE ((company_code = :company_code  
+      $where_clause = " WHERE ((company_code = :company_code  
       AND delete_flag = 0 
       AND transfer_flag = 0 AND scrap_flag = 0) 
       OR (location = :company_code AND delete_flag = 0 AND scrap_flag = 0))";
 
       $params = [':company_code' => $company_code];
 
+      // Prepare query dynamically
       if (!empty($search)) {
-        $query .= " AND (serial_no LIKE :search OR serial_number LIKE :search OR brand_model LIKE :search)";
-        $params[':search'] = "%$search%";
-      }
+        if (is_numeric($search)) {
+          $search_condition = " AND (serial_no = :search OR purbani_serial_number = :search OR prd_serial_number = :search OR existing_user_id = :search OR purchased_for_user_id = :search)";
+        } else {
+          $search_condition = " AND (purbani_serial_number = :search OR prd_serial_number = :search OR brand_model LIKE :search_like OR existing_user LIKE :search_like OR purchased_for_user LIKE :search_like)";
+        }
 
-      $query .= " ORDER BY serial_no LIMIT :offset, :limit";
+        // 1. Get total items for this specific search
+        $total_items_stmt = $pdo->prepare("SELECT COUNT(*) AS total FROM $table_name $where_clause $search_condition");
+        $total_items_stmt->bindValue(':company_code', $company_code, PDO::PARAM_STR);
+        $total_items_stmt->bindValue(':search', $search, PDO::PARAM_STR);
+        if (!is_numeric($search)) {
+          $total_items_stmt->bindValue(':search_like', "%$search%", PDO::PARAM_STR);
+        }
+        $total_items_stmt->execute();
+        $total_items = $total_items_stmt->fetchColumn();
+        $total_pages = ceil($total_items / $records_per_page);
 
-      // Prepare statement
-      $stmt = $pdo->prepare($query);
-      $stmt->bindValue(':company_code', $company_code, PDO::PARAM_STR);
-      if (!empty($search)) {
-        $stmt->bindValue(':search', "%$search%", PDO::PARAM_STR);
+        // 2. Fetch the paginated items
+        $query = "SELECT * FROM $table_name $where_clause $search_condition ORDER BY serial_no LIMIT :offset, :limit";
+        $stmt = $pdo->prepare($query);
+        $stmt->bindValue(':company_code', $company_code, PDO::PARAM_STR);
+        $stmt->bindValue(':search', $search, PDO::PARAM_STR);
+        if (!is_numeric($search)) {
+          $stmt->bindValue(':search_like', "%$search%", PDO::PARAM_STR);
+        }
+        $stmt->bindValue(':offset', (int) $offset, PDO::PARAM_INT);
+        $stmt->bindValue(':limit', (int) $records_per_page, PDO::PARAM_INT);
+        $stmt->execute();
+        $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
+      } else {
+        // 1. Get total items for this specific filter
+        $total_items_stmt = $pdo->prepare("SELECT COUNT(*) AS total FROM $table_name $where_clause");
+        $total_items_stmt->bindValue(':company_code', $company_code, PDO::PARAM_STR);
+        $total_items_stmt->execute();
+        $total_items = $total_items_stmt->fetchColumn();
+
+        $total_pages = ceil($total_items / $records_per_page);
+
+        // 2. Fetch the paginated items
+        $query = "SELECT * FROM $table_name $where_clause ORDER BY serial_no LIMIT :offset, :limit";
+        $stmt = $pdo->prepare($query);
+        $stmt->bindValue(':company_code', $company_code, PDO::PARAM_STR);
+        $stmt->bindValue(':offset', (int) $offset, PDO::PARAM_INT);
+        $stmt->bindValue(':limit', (int) $records_per_page, PDO::PARAM_INT);
+        $stmt->execute();
+        $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
       }
-      $stmt->bindValue(':offset', (int) $offset, PDO::PARAM_INT);
-      $stmt->bindValue(':limit', (int) $records_per_page, PDO::PARAM_INT);
-      $stmt->execute();
-      $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
       ?>
 
       <!-- Your HTML code remains the same, below is where the company code is printed in the page -->
-      <div class="search-container">
+      <div class="search-container search-container-modern">
         <form class="search-form" action="laptop.php" method="GET">
           <input type="text" placeholder="Search" name="search" value="<?= htmlspecialchars($search) ?>" required>
           <input type="hidden" name="action" value="edit">
@@ -1098,7 +1357,7 @@ if ($action == 'entry') {
           <button type="submit"><i class="fa fa-search"></i> Search</button>
         </form>
         <!-- Total Servers Count -->
-        <h3 style="margin-right: 80px; color: green;">Total <?= htmlspecialchars($category) ?> for Company <?= htmlspecialchars($company_code) ?>: <?= $total_items ?></h3>
+        <h3 style="color: green;">Total <?= htmlspecialchars($category) ?> for Company <?= htmlspecialchars($company_code) ?>: <?= $total_items ?></h3>
         <!-- Save as CSV Button -->
       </div>
 
@@ -1152,7 +1411,7 @@ if ($action == 'entry') {
                   <td><input type="text" name="serial_no" value="<?= htmlspecialchars($item['serial_no'] ?? '') ?>" readonly></td>
                   <td><input type="text" name="purbani_serial_number" value="<?= htmlspecialchars($item['purbani_serial_number'] ?? '') ?>" readonly></td>
                   <td><input type="text" name="item_name" value="<?= htmlspecialchars($item['item_name'] ?? '') ?>"></td>
-                  <td><input type="text" name="serial_number" value="<?= htmlspecialchars($item['serial_number'] ?? '') ?>" readonly></td>
+                  <td><input type="text" name="prd_serial_number" value="<?= htmlspecialchars($item['prd_serial_number'] ?? '') ?>" readonly></td>
                   <td><input type="text" name="brand_model" value="<?= htmlspecialchars($item['brand_model'] ?? '') ?>"></td>
                   <td><input type="text" name="processor" value="<?= htmlspecialchars($item['processor'] ?? '') ?>"></td>
                   <td><input type="text" name="ram" value="<?= htmlspecialchars($item['ram'] ?? '') ?>"></td>
@@ -1332,7 +1591,7 @@ if ($action == 'entry') {
       <?php endif; ?>
   </div>
 
-  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/js/bootstrap.bundle.min.js" crossorigin="anonymous"></script>
 
   <script>
     document.addEventListener('DOMContentLoaded', function() {

@@ -1,4 +1,4 @@
-<?php
+﻿<?php
 session_start();
 require 'config.php';
 
@@ -345,7 +345,86 @@ try {
     table tbody td:last-child .btn {
       margin: 0 3px;
     }
-  </style>
+  
+/* Unified Table Header Styling - sticky + brand colour */
+.view-table thead th, .table thead th, .edit-table thead th, table thead th {
+    position: sticky !important;
+    top: 0 !important;
+    z-index: 100 !important;
+    background-color: #4a0e4e !important;
+    background: #4a0e4e !important;
+    color: #ffffff !important;
+    border-bottom: none !important;
+    box-shadow: 0 2px 3px rgba(0,0,0,0.3) !important;
+}
+
+
+
+/* Unified Global Scrollbar - Support for all containers and directions */
+::-webkit-scrollbar {
+    width: 10px !important;
+    height: 10px !important;
+}
+::-webkit-scrollbar-track {
+    background: #f1f5f9 !important;
+    border-radius: 5px !important;
+}
+::-webkit-scrollbar-thumb {
+    background-color: #5a6268 !important;
+    border-radius: 5px !important;
+    border: 2px solid #f1f5f9 !important;
+}
+/* Firefox Support */
+* {
+    scrollbar-width: thin !important;
+    scrollbar-color: #5a6268 #f1f5f9 !important;
+}
+
+
+/* Unified Search Button Styling */
+.search-form button,
+.search-container .btn,
+.search-container form button,
+.search-btn,
+.search-btn-pill,
+.search-btn-modern,
+.search-container button,
+.search-container .btn-primary {
+    background-color: #5a6268 !important;
+    background: #5a6268 !important;
+    border-color: #5a6268 !important;
+    color: #ffffff !important;
+}
+
+/* ===== GLOBAL TABLE LAYOUT RESET (authoritative override) ===== */
+/* 1. Stop outer page from horizontally scrolling */
+body, .main-content, .container-fluid {
+  overflow-x: hidden !important;
+}
+/* 2. Strictly bound the table container and fix its scrollbars */
+.view-table-container {
+  width: 100% !important;
+  max-width: 100% !important;
+  height: auto !important;
+  max-height: 75vh !important;
+  overflow-x: auto !important;
+  overflow-y: auto !important;
+  display: block !important;
+  padding: 0 !important;
+  margin: 0 auto 1.5rem auto !important;
+  box-sizing: border-box !important;
+  border: 1px solid #e5e7eb !important;
+  border-radius: 8px !important;
+}
+/* 3. Force the table to behave normally inside the container */
+.view-table, .table {
+  width: 100% !important;
+  min-width: max-content !important;
+  margin: 0 !important;
+  border-collapse: collapse !important;
+  display: table !important;
+  table-layout: auto !important;
+}</style>
 </head>
 
 <body class="container-fluid px-4 py-2">

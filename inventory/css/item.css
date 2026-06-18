@@ -1,13 +1,75 @@
-body {
-  background-color: #dfdbe5;
-  background-image: url("data:image/svg+xml,%3Csvg width='100' height='100' viewBox='0 0 100 100' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M11 18c3.866 0 7-3.134 7-7s-3.134-7-7-7-7 3.134-7 7 3.134 7 7 7zm48 25c3.866 0 7-3.134 7-7s-3.134-7-7-7-7 3.134-7 7 3.134 7 7 7zm-43-7c1.657 0 3-1.343 3-3s-1.343-3-3-3-3 1.343-3 3 1.343 3 3 3zm63 31c1.657 0 3-1.343 3-3s-1.343-3-3-3-3 1.343-3 3 1.343 3 3 3zM34 90c1.657 0 3-1.343 3-3s-1.343-3-3-3-3 1.343-3 3 1.343 3 3 3zm56-76c1.657 0 3-1.343 3-3s-1.343-3-3-3-3 1.343-3 3 1.343 3 3 3zM12 86c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm28-65c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm23-11c2.76 0 5-2.24 5-5s-2.24-5-5-5-5 2.24-5 5 2.24 5 5 5zm-6 60c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm29 22c2.76 0 5-2.24 5-5s-2.24-5-5-5-5 2.24-5 5 2.24 5 5 5zM32 63c2.76 0 5-2.24 5-5s-2.24-5-5-5-5 2.24-5 5 2.24 5 5 5zm57-13c2.76 0 5-2.24 5-5s-2.24-5-5-5-5 2.24-5 5 2.24 5 5 5zm-9-21c1.105 0 2-.895 2-2s-.895-2-2-2-2 .895-2 2 .895 2 2 2zM60 91c1.105 0 2-.895 2-2s-.895-2-2-2-2 .895-2 2 .895 2 2 2zM35 41c1.105 0 2-.895 2-2s-.895-2-2-2-2 .895-2 2 .895 2 2 2zM12 60c1.105 0 2-.895 2-2s-.895-2-2-2-2 .895-2 2 .895 2 2 2z' fill='%239C92AC' fill-opacity='0.13' fill-rule='evenodd'/%3E%3C/svg%3E");
-  background-repeat: repeat;
-  background-size: 100px 100px;
-  font-family: "Josefin Sans", serif;
-  font-weight: 600;
-  color: #333;
-  min-height: 100vh;
-  padding-bottom: 2rem;
+@import url('https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&display=swap');
+
+html, body {
+    background-color: #ffffff;
+    font-family: "Roboto", sans-serif;
+    font-weight: 500;
+    color: #333;
+    height: 100vh !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+  }
+
+body > .container-fluid {
+    height: 100vh !important;
+    display: flex !important;
+    flex-direction: column !important;
+    box-sizing: border-box !important;
+    padding: 0 !important;
+    overflow: visible !important;
+  }
+
+/* ── Sidebar column: flex column so logo stays fixed, menu scrolls ── */
+.sidebar-column {
+  display: flex !important;
+  flex-direction: column !important;
+  height: 100vh !important;
+  box-sizing: border-box !important;
+  padding-bottom: 10px !important;
+  overflow: hidden !important;
+}
+
+/* Logo area: always visible, never scrolls */
+.sidebar-logo-container {
+  flex: 0 0 auto !important;
+  padding: 12px 8px 12px 5px !important;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08) !important;
+  margin-bottom: 8px !important;
+  background: #fff !important;
+}
+
+/* Scrollable nav list below the logo */
+.sidebar-nav {
+  flex: 1 1 auto !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  padding-right: 5px !important;
+  min-height: 0 !important;
+}
+
+/* Thin custom scrollbar on the nav */
+.sidebar-nav::-webkit-scrollbar { width: 4px; }
+.sidebar-nav::-webkit-scrollbar-track { background: transparent; }
+.sidebar-nav::-webkit-scrollbar-thumb { background: #c5c5c5; border-radius: 4px; }
+.sidebar-nav { scrollbar-width: thin; scrollbar-color: #c5c5c5 transparent; }
+
+.col-md-9.col-lg-10 {
+  height: 100% !important;
+  display: flex !important;
+  flex-direction: column !important;
+  box-sizing: border-box !important;
+  padding-bottom: 10px !important;
+}
+
+.content-frame-container {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  height: auto !important;
+  min-height: 80vh !important;
+  margin-top: 0 !important;
+  margin-bottom: 0 !important;
 }
 
 .container {
@@ -19,19 +81,20 @@ body {
 /* Enhanced Card Buttons */
 .card-button {
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   align-items: center;
-  justify-content: center;
-  height: 140px;
+  justify-content: flex-start;
+  height: auto;
+  padding: 12px 20px;
   background: #ffffff;
   border: none;
-  border-radius: 16px;
-  box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+  border-radius: 12px;
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
   text-decoration: none;
-  font-size: 1.1rem;
+  font-size: 1rem;
   font-weight: 700;
   color: #4a0e4e;
-  transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+  transition: all 0.3s ease;
   position: relative;
   overflow: hidden;
   z-index: 1;
@@ -47,23 +110,50 @@ body {
   background: linear-gradient(135deg, #4a0e4e, #8e44ad);
   opacity: 0;
   z-index: -1;
-  transition: opacity 0.4s ease;
+  transition: opacity 0.3s ease;
 }
 
-.card-button:hover {
-  color: #ffffff;
-  transform: translateY(-5px);
-  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+.card-button:hover,
+.card-button.active,
+.card-button:hover i,
+.card-button.active i {
+  color: #ffffff !important;
+  transform: translateX(5px);
+  box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
 }
 
-.card-button:hover::before {
+.card-button:hover::before,
+.card-button.active::before {
   opacity: 1;
 }
 
+/* Sidebar Scrollbar Styling */
+.sidebar-column .sticky-top::-webkit-scrollbar {
+  width: 5px;
+}
+
+.sidebar-column .sticky-top::-webkit-scrollbar-track {
+  background: rgba(0, 0, 0, 0.05);
+  border-radius: 10px;
+}
+
+.sidebar-column .sticky-top::-webkit-scrollbar-thumb {
+  background: #5a6268;
+  border-radius: 10px;
+}
+
+.sidebar-column .sticky-top {
+  scrollbar-width: thin;
+  scrollbar-color: #5a6268 rgba(0, 0, 0, 0.05);
+}
+
 .card-button i {
-  font-size: 2.2rem;
-  margin-bottom: 12px;
+  font-size: 1.5rem;
+  margin-bottom: 0;
+  margin-right: 15px;
   transition: transform 0.3s ease;
+  width: 30px;
+  text-align: center;
 }
 
 .card-button:hover i {
@@ -209,12 +299,23 @@ body {
   }
 }
 
-/* Apply staggered delay to each column */
+/* Staggered animation for cards */
 .col-md-4:nth-child(1),
 .col-lg-3:nth-child(1),
 .col-sm-6:nth-child(1) {
   animation-delay: 0.1s;
 }
+
+/* Sidebar contrast fix */
+.sidebar-column .active,
+.sidebar-column .active i,
+.sidebar-column .active span,
+.card-button.active,
+.card-button.active i,
+.nav-link.active {
+    color: #ffffff !important;
+}
+
 .col-md-4:nth-child(2),
 .col-lg-3:nth-child(2),
 .col-sm-6:nth-child(2) {
@@ -291,3 +392,92 @@ body {
   animation-delay: 1.6s;
 }
 
+
+
+/* Unified Global Scrollbar - Support for all containers and directions */
+::-webkit-scrollbar {
+    width: 10px !important;
+    height: 10px !important;
+}
+::-webkit-scrollbar-track {
+    background: #f1f5f9 !important;
+    border-radius: 5px !important;
+}
+::-webkit-scrollbar-thumb {
+    background-color: #5a6268 !important;
+    border-radius: 5px !important;
+    border: 2px solid #f1f5f9 !important;
+}
+/* Firefox Support */
+* {
+    scrollbar-width: thin !important;
+    scrollbar-color: #5a6268 #f1f5f9 !important;
+}
+
+
+/* Unified Search Button Styling */
+.search-form button,
+.search-container .btn,
+.search-container form button,
+.search-btn,
+.search-btn-pill,
+.search-btn-modern,
+.search-container button,
+.search-container .btn-primary {
+    background-color: #5a6268 !important;
+    background: #5a6268 !important;
+    border-color: #5a6268 !important;
+    color: #ffffff !important;
+}
+
+/* ===== GLOBAL TABLE LAYOUT RESET (authoritative override) ===== */
+/* 1. Stop outer page from horizontally scrolling */
+body, .main-content, .container-fluid {
+  overflow-x: hidden !important;
+}
+/* 2. Strictly bound the table container and fix its scrollbars */
+.view-table-container {
+  width: 100% !important;
+  max-width: 100% !important;
+  height: auto !important;
+  max-height: none !important;
+  overflow-x: auto !important;
+  overflow-y: visible !important;
+  display: block !important;
+  padding: 0 !important;
+  margin: 0 auto 1.5rem auto !important;
+  box-sizing: border-box !important;
+  border: 1px solid #e5e7eb !important;
+  border-radius: 8px !important;
+}
+/* 3. Force the table to behave normally inside the container */
+.view-table, .table {
+  width: 100% !important;
+  min-width: max-content !important;
+  margin: 0 !important;
+  border-collapse: collapse !important;
+  display: table !important;
+  table-layout: auto !important;
+}
+
+/* Fix unwanted outer scrollbar and move the container UP */
+#page-content-wrapper,
+.content-frame-container,
+.container-fluid.bg-white.rounded-4.shadow,
+.item-entry-form-container,
+body > div {
+    overflow-y: visible !important; /* Removes the unwanted outer scrollbar */
+    max-height: none !important;
+    height: auto !important;
+    min-height: auto !important;
+    margin-top: 0 !important; /* Removes the huge top gap */
+    padding-top: 10px !important; /* Minimal padding to keep it near the top */
+}
+
+/* Ensure the wrapper directly holding the white background is also pulled up */
+.container-fluid,
+.item-entry-form-container,
+body > div {
+    margin-top: 0 !important;
+    padding-top: 5px !important;
+}

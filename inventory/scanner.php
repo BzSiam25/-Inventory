@@ -1,4 +1,4 @@
-<?php
+﻿<?php
 // Include the database connection
 include('config.php');
 
@@ -23,7 +23,6 @@ $factory_names = [
 
 // Get the company code from the request
 $company_code = isset($_GET['company']) ? $_GET['company'] : '';
-//$company = $_GET['company']; // 'HO' in this case
 $short_code = $company_code;
 
 // Get the full company name dynamically
@@ -58,7 +57,6 @@ if ($action == 'entry') {
     // Get form data and process it
     $company_code = $_POST['company_code'];
     $unique_code = $_POST['unique_code'];
-    $category = isset($_GET['category']) ? htmlspecialchars($_GET['category']) : '';
     $item_name = ucfirst(strtolower($category));
     $brand_model = $_POST['brand_model'];
     $specification = $_POST['specification'];
@@ -79,7 +77,6 @@ if ($action == 'entry') {
     $stmt->execute();
     $result = $stmt->fetch();
 
-    // If there is no existing record, start from 1001
     if ($result['last_serial_no']) {
       $serialNo = $result['last_serial_no'] + 1;
     }
@@ -87,7 +84,7 @@ if ($action == 'entry') {
     // Step 2: Generate the Purbani Serial Number
     $purbani_serial_number = $company_code . '-' . $unique_code . '-' . $serialNo;
 
-    // Step 3: Prepare SQL to insert data into the database
+    // Step 3: Insert data
     $sql = "INSERT INTO scanner (company_code, unique_code, purbani_serial_number, item_name, 
                                     brand_model, specification, purchase_for, existing_dept, user_designation, 
                                     installed_location, serial_number, purchase_from, purchase_date, 
@@ -98,956 +95,494 @@ if ($action == 'entry') {
                     :warranty_period, :present_condition, :comments, :serial_no, :emp_id)";
 
     $stmt = $pdo->prepare($sql);
-    $stmt->bindParam(':company_code', $company_code);
-    $stmt->bindParam(':unique_code', $unique_code);
-    $stmt->bindParam(':purbani_serial_number', $purbani_serial_number);
-    $stmt->bindParam(':item_name', $item_name);
-    $stmt->bindParam(':brand_model', $brand_model);
-    $stmt->bindParam(':specification', $specification);
-    $stmt->bindParam(':purchase_for', $purchase_for);
-    $stmt->bindParam(':existing_dept', $existing_dept);
-    $stmt->bindParam(':user_designation', $user_designation);
-    $stmt->bindParam(':installed_location', $installed_location);
-    $stmt->bindParam(':serial_number', $serial_number);
-    $stmt->bindParam(':purchase_from', $purchase_from);
-    $stmt->bindParam(':purchase_date', $purchase_date);
-    $stmt->bindParam(':warranty_period', $warranty_period);
-    $stmt->bindParam(':present_condition', $present_condition);
-    $stmt->bindParam(':comments', $comments);
-    $stmt->bindParam(':serial_no', $serialNo);
-    $stmt->bindParam(':emp_id', $emp_id);
+    $stmt->execute([
+        ':company_code' => $company_code,
+        ':unique_code' => $unique_code,
+        ':purbani_serial_number' => $purbani_serial_number,
+        ':item_name' => $item_name,
+        ':brand_model' => $brand_model,
+        ':specification' => $specification,
+        ':purchase_for' => $purchase_for,
+        ':existing_dept' => $existing_dept,
+        ':user_designation' => $user_designation,
+        ':installed_location' => $installed_location,
+        ':serial_number' => $serial_number,
+        ':purchase_from' => $purchase_from,
+        ':purchase_date' => $purchase_date,
+        ':warranty_period' => $warranty_period,
+        ':present_condition' => $present_condition,
+        ':comments' => $comments,
+        ':serial_no' => $serialNo,
+        ':emp_id' => $emp_id
+    ]);
 
-    if ($stmt->execute()) {
-      $_SESSION['message'] = "New Record created successfully!";
-      $_SESSION['alert_type'] = "success";
-    } else {
-      $_SESSION['message'] = "Error: " . $stmt->errorInfo()[2];
-      $_SESSION['alert_type'] = "danger";
-    }
+    $_SESSION['message'] = "New Record created successfully!";
+    $_SESSION['alert_type'] = "success";
   }
-} elseif ($action == 'edit') {
-  if (isset($_GET['delete'])) {
+} elseif ($action == 'edit' && isset($_GET['delete'])) {
     try {
       $purbani_serial_number = $_GET['purbani_serial_number'];
-      $company_code = $_GET['company'];
-      $category = $_GET['category'];
-      $table_name = strtolower($category);
-
-      // Step 1: Select the item from the original table (using only serial_no)
       $stmt = $pdo->prepare("SELECT * FROM $table_name WHERE purbani_serial_number = :purbani_serial_number");
       $stmt->execute([':purbani_serial_number' => $purbani_serial_number]);
       $item = $stmt->fetch(PDO::FETCH_ASSOC);
 
       if ($item) {
-        // Step 2: Insert the selected data into the recycle_bin table (without delete_flag)
-        unset($item['delete_flag']);  // Remove the delete_flag column
-        unset($item['transfer_flag']);
-        unset($item['location']);
-        unset($item['scrap_flag']);
-        // Prepare columns and values for insertion into recycle_bin
+        unset($item['delete_flag'], $item['transfer_flag'], $item['location'], $item['scrap_flag']);
         $columns = array_keys($item);
         $placeholders = array_map(fn($col) => ":$col", $columns);
-
-        // Replace NULL values with empty strings
         $item = array_map(fn($value) => $value === null ? '' : $value, $item);
         $values = array_combine($placeholders, $item);
 
-        // Insert the data into the recycle_bin table
-        $insert_query = "INSERT INTO recycle_bin (" . implode(', ', $columns) . ") 
-                          VALUES (" . implode(', ', $placeholders) . ")";
-        $insert_stmt = $pdo->prepare($insert_query);
-        $insert_stmt->execute($values);
+        $insert_query = "INSERT INTO recycle_bin (" . implode(', ', $columns) . ") VALUES (" . implode(', ', $placeholders) . ")";
+        $pdo->prepare($insert_query)->execute($values);
 
-        // Step 3: Update delete_flag to 1 in the main table
-        $update_query = "UPDATE $table_name SET delete_flag = 1 WHERE purbani_serial_number = :purbani_serial_number";
-        $update_stmt = $pdo->prepare($update_query);
-        $update_stmt->execute([':purbani_serial_number' => $purbani_serial_number]);
+        $pdo->prepare("UPDATE $table_name SET delete_flag = 1 WHERE purbani_serial_number = :purbani_serial_number")->execute([':purbani_serial_number' => $purbani_serial_number]);
 
-        $_SESSION['message'] = "Record moved to Recycle Bin and marked as deleted in the main table!";
+        $_SESSION['message'] = "Record moved to Recycle Bin!";
         $_SESSION['alert_type'] = "success";
-      } else {
-        $_SESSION['message'] = "Record not found!";
-        $_SESSION['alert_type'] = "warning";
       }
     } catch (Exception $e) {
       $_SESSION['message'] = "Error deleting record: " . $e->getMessage();
       $_SESSION['alert_type'] = "danger";
     }
-
-    // Redirect to the edit page
-    $redirect_url = "scanner.php?action=edit&company=" . urlencode($company_code) . "&category=" . urlencode($category);
-    header("Location: $redirect_url");
+    header("Location: scanner.php?action=edit&company=$company_code&category=$category");
     exit;
-  } elseif (isset($_POST['transfer']) && $_POST['transfer'] == 'true') {
-    $purbani_serial_number = $_POST['purbani_serial_number'];
-    $new_company_code = $_POST['new_location'];
-    $table_name = $_GET['category'];
-    $emp_id = $_SESSION['emp_id'];
-
-    try {
-      // 1. Fetch existing item
-      $stmt = $pdo->prepare("SELECT * FROM $table_name WHERE purbani_serial_number = :purbani_serial_number");
-      $stmt->execute([':purbani_serial_number' => $purbani_serial_number]);
-      $item = $stmt->fetch(PDO::FETCH_ASSOC);
-
-      if (!$item) {
-        throw new Exception("Item not found.");
-      }
-
-      $old_company_code = $item['company_code'];
-      $unique_code = $item['unique_code'];
-      $serial_no = $item['serial_no'];
-      $old_purbani_serial = $item['purbani_serial_number'];
-
-      // 2. Generate new purbani_serial_number (keeping old serial_no)
-      $new_purbani_serial = "$new_company_code-$unique_code-$serial_no";
-
-      // 3. Update item
-      $update = $pdo->prepare("
-            UPDATE $table_name SET 
-                company_code = :new_company,
-                purbani_serial_number = :new_purbani,
-                location = :new_company,
-                transfer_flag = 1
-            WHERE purbani_serial_number = :old_purbani
-        ");
-      $update->execute([
-        ':new_company' => $new_company_code,
-        ':new_purbani' => $new_purbani_serial,
-        ':old_purbani' => $old_purbani_serial
-      ]);
-
-      // 4. Insert transfer history
-      $insert = $pdo->prepare("
-            INSERT INTO transfer_history (
-                transfer_date, from_company_code, to_location, category,
-                purbani_serial_number, serial_no, emp_id
-            ) VALUES (
-                NOW(), :from_code, :to_code, :category,
-                :old_purbani, :serial_no, :emp_id
-            )
-        ");
-      $insert->execute([
-        ':from_code' => $old_company_code,
-        ':to_code' => $new_company_code,
-        ':category' => $table_name,
-        ':old_purbani' => $old_purbani_serial,
-        ':serial_no' => $serial_no,
-        ':emp_id' => $emp_id
-      ]);
-
-      // Redirect
-      header("Location: transfer_history.php?message=" . urlencode("Item transferred successfully."));
-      exit;
-    } catch (Exception $e) {
-      $_SESSION['message'] = "Transfer failed: " . $e->getMessage();
-      $_SESSION['alert_type'] = "danger";
-      header("Location: error_page.php");
-      exit;
-    }
-  } elseif (isset($_GET['scrap'])) {
+} elseif ($action == 'edit' && isset($_GET['scrap'])) {
     try {
       $purbani_serial_number = $_GET['purbani_serial_number'];
-      $company_code = $_GET['company'];
-      $category = $_GET['category'];
-      $table_name = strtolower($category);
-
-      // Step 1: Select the item from the original table (using only serial_no)
       $stmt = $pdo->prepare("SELECT * FROM $table_name WHERE purbani_serial_number = :purbani_serial_number");
       $stmt->execute([':purbani_serial_number' => $purbani_serial_number]);
       $item = $stmt->fetch(PDO::FETCH_ASSOC);
 
       if ($item) {
-        // Unset unnecessary fields before inserting into scrap table
         unset($item['delete_flag'], $item['transfer_flag'], $item['scrap_flag']);
+        if (empty($item['location'])) $item['location'] = $company_code;
 
-        // Step 2: Handle the location column. If location is NULL, set it to the company code
-        if (empty($item['location'])) {
-          $item['location'] = $company_code;  // Set location to company_code if location is empty
-        }
-
-        // Step 3: Insert the selected data into the scrap table
         $columns = array_keys($item);
         $placeholders = array_map(fn($col) => ":$col", $columns);
         $values = array_combine($placeholders, $item);
 
-        // Prepare the INSERT statement for scrap table
-        $insert_query = "INSERT INTO scrap (" . implode(', ', $columns) . ") 
-                         VALUES (" . implode(', ', $placeholders) . ")";
-        $insert_stmt = $pdo->prepare($insert_query);
-        $insert_stmt->execute($values);
+        $pdo->prepare("INSERT INTO scrap (" . implode(', ', $columns) . ") VALUES (" . implode(', ', $placeholders) . ")")->execute($values);
+        $pdo->prepare("UPDATE $table_name SET scrap_flag = 1 WHERE purbani_serial_number = :purbani_serial_number")->execute([':purbani_serial_number' => $purbani_serial_number]);
 
-        // Step 4: Update scrap_flag to 1 in the original table
-        $update_query = "UPDATE $table_name SET scrap_flag = 1 WHERE purbani_serial_number = :purbani_serial_number";
-        $update_stmt = $pdo->prepare($update_query);
-        $update_stmt->execute([':purbani_serial_number' => $purbani_serial_number]);
-
-        // Set success message in session
-        $_SESSION['message'] = "Record moved to Scrap successfully!";
+        $_SESSION['message'] = "Record moved to Scrap!";
         $_SESSION['alert_type'] = "success";
       }
     } catch (Exception $e) {
       $_SESSION['message'] = "Error scrapping item: " . $e->getMessage();
       $_SESSION['alert_type'] = "danger";
     }
-    // Redirect to the edit page
-    $redirect_url = "scanner.php?action=edit&company=" . urlencode($company_code) . "&category=" . urlencode($category);
-    header("Location: $redirect_url");
+    header("Location: scanner.php?action=edit&company=$company_code&category=$category");
     exit;
-  } elseif ($_SERVER['REQUEST_METHOD'] === 'POST') {
+} elseif ($action == 'edit' && $_SERVER['REQUEST_METHOD'] === 'POST' && !isset($_POST['transfer'])) {
     try {
-
-      // Extract serial_no from POST data
       $purbani_serial_number = $_POST['purbani_serial_number'];
       $purchase_date = empty($_POST['purchase_date']) ? '0000-00-00' : $_POST['purchase_date'];
 
       $sql = "UPDATE $table_name SET 
-            company_code = :company_code,
-            unique_code = :unique_code,
-            purbani_serial_number = :purbani_serial_number,
-            item_name = :item_name,
-            brand_model = :brand_model,
-            specification = :specification,
-            purchase_for = :purchase_for,
-            existing_dept = :existing_dept,
-            user_designation = :user_designation,
-            installed_location = :installed_location,
-            serial_number = :serial_number,
-            purchase_from = :purchase_from,
-            purchase_date = :purchase_date,
-            warranty_period = :warranty_period,
-            present_condition = :present_condition,
-            comments = :comments
+            item_name = :item_name, brand_model = :brand_model, specification = :specification,
+            purchase_for = :purchase_for, existing_dept = :existing_dept, user_designation = :user_designation,
+            installed_location = :installed_location, serial_number = :serial_number,
+            purchase_from = :purchase_from, purchase_date = :purchase_date,
+            warranty_period = :warranty_period, present_condition = :present_condition, comments = :comments
         WHERE purbani_serial_number = :purbani_serial_number";
 
-      // Prepare the statement
       $stmt = $pdo->prepare($sql);
+      $stmt->execute([
+        ':item_name' => $_POST['item_name'], ':brand_model' => $_POST['brand_model'], ':specification' => $_POST['specification'],
+        ':purchase_for' => $_POST['purchase_for'], ':existing_dept' => $_POST['existing_dept'], ':user_designation' => $_POST['user_designation'],
+        ':installed_location' => $_POST['installed_location'], ':serial_number' => $_POST['serial_number'],
+        ':purchase_from' => $_POST['purchase_from'], ':purchase_date' => $purchase_date,
+        ':warranty_period' => $_POST['warranty_period'], ':present_condition' => $_POST['present_condition'],
+        ':comments' => $_POST['comments'], ':purbani_serial_number' => $purbani_serial_number
+      ]);
 
-      // Bind parameters from POST request
-      $stmt->bindParam(':company_code', $_POST['company_code']);
-      $stmt->bindParam(':unique_code', $_POST['unique_code']);
-      $stmt->bindParam(':item_name', $_POST['item_name']);
-      $stmt->bindParam(':brand_model', $_POST['brand_model']);
-      $stmt->bindParam(':specification', $_POST['specification']);
-      $stmt->bindParam(':purchase_for', $_POST['purchase_for']);
-      $stmt->bindParam(':existing_dept', $_POST['existing_dept']);
-      $stmt->bindParam(':user_designation', $_POST['user_designation']);
-      $stmt->bindParam(':installed_location', $_POST['installed_location']);
-      $stmt->bindParam(':serial_number', $_POST['serial_number']);
-      $stmt->bindParam(':purchase_from', $_POST['purchase_from']);
-      $stmt->bindParam(':purchase_date', $purchase_date);
-      $stmt->bindParam(':warranty_period', $_POST['warranty_period']);
-      $stmt->bindParam(':present_condition', $_POST['present_condition']);
-      $stmt->bindParam(':comments', $_POST['comments']);
-      $stmt->bindParam(':serial_no', $_POST['serial_no']);
-      $stmt->bindParam(':purbani_serial_number', $purbani_serial_number);
-
-      // Execute the query
-      if ($stmt->execute()) {
-        $_SESSION['message'] = "Record updated successfully!";
-        $_SESSION['alert_type'] = "success";
-      }
+      $_SESSION['message'] = "Record updated successfully!";
+      $_SESSION['alert_type'] = "success";
     } catch (Exception $e) {
       $_SESSION['message'] = "Error updating record: " . $e->getMessage();
       $_SESSION['alert_type'] = "danger";
     }
-  }
-  // Fetch records again after updating (for display purposes)
-  try {
-    // Check if a search term is provided
-    $search = isset($_GET['search']) ? trim($_GET['search']) : '';
-
-    // Prepare query dynamically
-    if (!empty($search)) {
-      $stmt = $pdo->prepare("SELECT * FROM $table_name 
-            WHERE ((serial_no LIKE :search OR serial_number LIKE :search OR brand_model LIKE :search) 
-            AND delete_flag = 0 AND (transfer_flag = 0 OR location = :company_code))");
-      $stmt->bindValue(':search', "%$search%", PDO::PARAM_STR);
-      $stmt->bindValue(':company_code', $company_code, PDO::PARAM_STR);
-    } else {
-      $stmt = $pdo->prepare("SELECT * FROM $table_name 
-            WHERE ((company_code = :company_code AND delete_flag = 0 AND transfer_flag = 0 AND scrap_flag = 0) 
-            OR (location = :company_code AND delete_flag = 0 AND scrap_flag = 0) ORDER BY serial_no");
-      $stmt->bindValue(':company_code', $company_code, PDO::PARAM_STR);
-    }
-
-    // Execute the query
-    $stmt->execute();
-    $items = $stmt->fetchAll(PDO::FETCH_ASSOC); // Fetch all records
-
-  } catch (Exception $e) {
-    $message = "Error fetching items: " . $e->getMessage();
-    $alert_type = "danger";
-  }
 }
-
 ?>
 
 <!DOCTYPE html>
 <html lang="en">
-
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Item Entry Form</title>
+  <title>Scanner Management</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/css/bootstrap.min.css" rel="stylesheet">
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" integrity="sha512-Evv84Mr4kqVGRNSgIGL/F/aIDqQb7xQ2vcrdIwxfjThSH8CSR7PBEakCr51Ck+w+/U6swU2Im1vVX0SVk9ABhg==" crossorigin="anonymous" referrerpolicy="no-referrer" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" />
   <link rel="stylesheet" href="css/all.css">
+  <style>
+    .search-container-modern, .search-container {
+      background: white !important;
+      padding: 0.5rem 1rem !important;
+      border-radius: 10px !important;
+      margin-bottom: 0.25rem !important;
+      box-shadow: 0 4px 15px rgba(0, 0, 0, 0.05) !important;
+      display: flex !important;
+      justify-content: space-between !important;
+      align-items: center !important;
+      flex-wrap: nowrap !important;
+      gap: 1rem !important;
+    }
 
+    .view-table-container,
+    .table-container,
+    .edit-table-container,
+    .editable-container {
+      max-height: 60vh !important;
+      width: 100% !important;
+      display: block !important;
+      overflow-x: auto !important;
+      overflow-y: auto !important;
+      margin-bottom: 2.5rem !important;
+      border: 1px solid #edf2f7;
+      border-radius: 15px;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.05);
+      -webkit-overflow-scrolling: touch !important;
+      box-sizing: border-box !important;
+    }
+
+    .view-table,
+    .table,
+    .edit-table,
+    .editable-table {
+      width: 100% !important;
+      min-width: max-content !important;
+      border-collapse: separate !important;
+      border-spacing: 0 !important;
+    }
+
+    .view-table th, .view-table td,
+    .table th, .table td,
+    .edit-table th, .edit-table td,
+    .editable-table th, .editable-table td {
+      white-space: normal !important;
+    }
+
+    .pagination {
+      position: relative !important;
+      z-index: 50 !important;
+      margin-top: 0.25rem !important;
+      margin-bottom: 0.25rem !important;
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+
+    .text-center.mb-3 {
+      margin-bottom: 0.25rem !important;
+      font-size: 1.5rem !important;
+    }
+
+    .main-content-panel {
+      background-color: white;
+      border-radius: 15px;
+      padding: 10px 20px 4px 20px;
+    }
+
+    .container, .container-fluid {
+      padding-top: 0.5rem !important;
+      padding-bottom: 0.25rem !important;
+      max-width: 98% !important;
+      width: 98% !important;
+    }
+  
+/* Unified Table Header Styling - sticky + brand colour */
+.view-table thead th, .table thead th, .edit-table thead th, table thead th {
+    position: sticky !important;
+    top: 0 !important;
+    z-index: 100 !important;
+    background-color: #4a0e4e !important;
+    background: #4a0e4e !important;
+    color: #ffffff !important;
+    border-bottom: none !important;
+    box-shadow: 0 2px 3px rgba(0,0,0,0.3) !important;
+}
+
+
+
+/* Unified Global Scrollbar - Support for all containers and directions */
+::-webkit-scrollbar {
+    width: 10px !important;
+    height: 10px !important;
+}
+::-webkit-scrollbar-track {
+    background: #f1f5f9 !important;
+    border-radius: 5px !important;
+}
+::-webkit-scrollbar-thumb {
+    background-color: #5a6268 !important;
+    border-radius: 5px !important;
+    border: 2px solid #f1f5f9 !important;
+}
+/* Firefox Support */
+* {
+    scrollbar-width: thin !important;
+    scrollbar-color: #5a6268 #f1f5f9 !important;
+}
+
+
+/* Unified Search Button Styling */
+.search-form button,
+.search-container .btn,
+.search-container form button,
+.search-btn,
+.search-btn-pill,
+.search-btn-modern,
+.search-container button,
+.search-container .btn-primary {
+    background-color: #5a6268 !important;
+    background: #5a6268 !important;
+    border-color: #5a6268 !important;
+    color: #ffffff !important;
+}
+
+/* ===== GLOBAL TABLE LAYOUT RESET (authoritative override) ===== */
+/* 1. Stop outer page from horizontally scrolling */
+body, .main-content, .container-fluid {
+  overflow-x: hidden !important;
+}
+/* 2. Strictly bound the table container and fix its scrollbars */
+.view-table-container {
+  width: 100% !important;
+  max-width: 100% !important;
+  height: auto !important;
+  max-height: 75vh !important;
+  overflow-x: auto !important;
+  overflow-y: auto !important;
+  display: block !important;
+  padding: 0 !important;
+  margin: 0 auto 1.5rem auto !important;
+  box-sizing: border-box !important;
+  border: 1px solid #e5e7eb !important;
+  border-radius: 8px !important;
+}
+/* 3. Force the table to behave normally inside the container */
+.view-table, .table {
+  width: 100% !important;
+  min-width: max-content !important;
+  margin: 0 !important;
+  border-collapse: collapse !important;
+  display: table !important;
+  table-layout: auto !important;
+}</style>
   <script>
     function handleOtherOption() {
       const dropdown = document.getElementById("unique_code");
       const inputField = document.getElementById("unique_code_input");
-
       if (dropdown.value === "Other") {
-        dropdown.classList.add("d-none"); // Hide the dropdown
-        inputField.classList.remove("d-none"); // Show the input field
-        inputField.required = true; // Make input field required
-        dropdown.removeAttribute("name"); // Remove the name to avoid sending dropdown value
-        inputField.setAttribute("name", "unique_code"); // Set name to input field
+        dropdown.classList.add("d-none"); inputField.classList.remove("d-none"); inputField.required = true;
+        dropdown.removeAttribute("name"); inputField.setAttribute("name", "unique_code");
       } else {
-        inputField.classList.add("d-none"); // Hide the input field
-        dropdown.classList.remove("d-none"); // Show the dropdown
-        inputField.removeAttribute("required"); // Remove required attribute
-        inputField.removeAttribute("name"); // Remove the name from input field
-        dropdown.setAttribute("name", "unique_code"); // Restore name to dropdown
+        inputField.classList.add("d-none"); dropdown.classList.remove("d-none"); inputField.removeAttribute("required");
+        inputField.removeAttribute("name"); dropdown.setAttribute("name", "unique_code");
       }
     }
-    document.addEventListener("DOMContentLoaded", () => {
-      const flashMessage = document.getElementById("flashMessage");
-      if (flashMessage) {
-        setTimeout(() => {
-          flashMessage.style.display = "none";
-          var action = "<?php echo $action; ?>";
-          const companyCode = "<?php echo $short_code; ?>";
-          if (action == 'edit') {
-            window.location.href = "item.php?company=" + companyCode + "&action=edit";
-          }
-        }, 3000);
-      }
-    });
-
     function downloadCSV() {
       const category = "<?= htmlspecialchars($category) ?>";
       const shortCode = "<?= htmlspecialchars($short_code) ?>";
       const searchQuery = "<?= isset($_GET['search']) ? htmlspecialchars($_GET['search']) : '' ?>";
-
-      let url = `download_csv.php?category=${category}&short_code=${shortCode}`;
-      if (searchQuery) {
-        url += `&search=${encodeURIComponent(searchQuery)}`;
-      }
-
-      window.location.href = url; // Redirect to download the CSV file
+      window.location.href = `download_csv.php?category=${category}&short_code=${shortCode}&search=${encodeURIComponent(searchQuery)}`;
     }
-
     function confirmDelete(purbaniSerialNo) {
-      if (confirm('Are you sure you want to delete this item?')) {
-        const urlParams = new URLSearchParams(window.location.search);
-        const company = urlParams.get('company');
-        const category = urlParams.get('category');
-
-        if (!company || !category) {
-          alert("Error: Company or category is missing!");
-          return;
-        }
-
-        const deleteUrl = `scanner.php?action=edit&company=${encodeURIComponent(company)}&category=${encodeURIComponent(category)}&purbani_serial_number=${encodeURIComponent(purbaniSerialNo)}&delete=true`;
-        window.location.href = deleteUrl;
-      }
+      if (confirm('Are you sure?')) window.location.href = `scanner.php?action=edit&company=<?= urlencode($company_code) ?>&category=<?= urlencode($category) ?>&purbani_serial_number=${encodeURIComponent(purbaniSerialNo)}&delete=true`;
     }
-
     function confirmScrap(purbaniSerialNo) {
-      if (confirm('Are you sure you want to Scrap this item?')) {
-        const urlParams = new URLSearchParams(window.location.search);
-        const company = urlParams.get('company');
-        const category = urlParams.get('category');
-
-        if (!company || !category) {
-          alert("Error: Company or category is missing!");
-          return;
-        }
-
-        const scrapUrl = `scanner.php?action=edit&company=${encodeURIComponent(company)}&category=${encodeURIComponent(category)}&purbani_serial_number=${encodeURIComponent(purbaniSerialNo)}&scrap=true`;
-
-        window.location.href = scrapUrl;
-      }
+      if (confirm('Are you sure?')) window.location.href = `scanner.php?action=edit&company=<?= urlencode($company_code) ?>&category=<?= urlencode($category) ?>&purbani_serial_number=${encodeURIComponent(purbaniSerialNo)}&scrap=true`;
     }
-
     function openTransferModal(itemJson, company, category) {
       const item = JSON.parse(itemJson);
       document.getElementById('transferPurbaniSerialNo').value = item.purbani_serial_number;
       document.getElementById('transferCurrentLocation').value = item.installed_location;
-
-      const form = document.getElementById('transferForm');
-      form.action = `scanner.php?action=edit&company=${encodeURIComponent(company)}&category=${encodeURIComponent(category)}`;
-
-      const transferInput = document.createElement('input');
-      transferInput.type = 'hidden';
-      transferInput.name = 'transfer';
-      transferInput.value = 'true';
-      form.appendChild(transferInput);
+      document.getElementById('transferForm').action = `scanner.php?action=edit&company=${encodeURIComponent(company)}&category=${encodeURIComponent(category)}`;
     }
   </script>
-
 </head>
-
 <body>
-  <div class="container py-5">
-    <!-- Flash Message Section -->
-    <?php
-    // Check if there's a message in the session and display it
-    if (isset($_SESSION['message'])):
-      $alert_type = $_SESSION['alert_type']; // success, warning, danger
-      $message = $_SESSION['message']; // Message to be displayed
-    ?>
-      <div id="flashMessage" class="flash-message-container">
-        <div class="alert alert-<?= $alert_type ?> flash-message">
-          <?= $message ?>
-        </div>
-      </div>
-    <?php
-      // Clear the session variables after displaying the message
-      unset($_SESSION['message']);
-      unset($_SESSION['alert_type']);
-    endif; ?>
+  <?php $container_class = ($action == 'view' || $action == 'edit') ? 'container-fluid px-4 py-4' : 'container py-2'; ?>
+  <div class="<?= $container_class ?> main-content-panel">
+    <?php if (isset($_SESSION['message'])): ?>
+      <div class="alert alert-<?= $_SESSION['alert_type'] ?>"><?= $_SESSION['message'] ?></div>
+      <?php unset($_SESSION['message'], $_SESSION['alert_type']); ?>
+    <?php endif; ?>
 
-    <!-- Form Heading -->
     <h2 class="text-center mb-3"><?= $company_name ?> - <?= $category ?> - <?= ucfirst($action) ?> Report</h2>
 
     <?php if ($action == 'entry'): ?>
-
       <div class="item-entry-form-container">
-        <form action="scanner.php?action=entry&company=<?= urlencode($company_code) ?>&category=<?= urlencode($category) ?>" method="POST">
+        <form method="POST">
           <div class="row g-4">
-            <div class="col-md-4">
-              <div class="form-floating">
-                <select class="form-select" id="company_code" name="company_code" required>
-                  <option value="" disabled selected></option>
-                  <option value="<?= htmlspecialchars($company_code) ?>"><?= htmlspecialchars($company_code) ?></option>
-                </select>
-                <label for="company_code">Company Code <span class="text-danger">*</span></label>
-              </div>
-            </div>
-
-            <div class="col-md-4">
-              <div class="form-floating">
-                <select id="unique_code" name="unique_code" class="form-select" onchange="handleOtherOption()" required>
-                  <option value="" selected disabled></option>
-                  <?php foreach ($short_names as $short_name): ?>
-                    <option value="<?= htmlspecialchars($short_name) ?>"><?= htmlspecialchars($short_name) ?></option>
-                  <?php endforeach; ?>
-                  <option value="Other">Other</option>
-                </select>
-                <label for="unique_code">Unique Code <span class="text-danger">*</span></label>
-              </div>
-              <input type="text" class="form-control mt-2 d-none" id="unique_code_input" name="unique_code_input" placeholder="Enter custom unique code">
-            </div>
-
-            <div class="col-md-4">
-              <div class="form-floating">
-                <input type="text" class="form-control" id="brand_model" name="brand_model" placeholder="Brand/Model">
-                <label for="brand_model">Brand/Model</label>
-              </div>
-            </div>
-
-            <div class="col-md-4">
-              <div class="form-floating">
-                <input type="text" class="form-control" id="specification" name="specification" placeholder="Specification">
-                <label for="specification">Specification</label>
-              </div>
-            </div>
-
-            <div class="col-md-4">
-              <div class="form-floating">
-                <input type="text" class="form-control" id="purchase_for" name="purchase_for" placeholder="Purchase for">
-                <label for="purchase_for">Purchase for</label>
-              </div>
-            </div>
-
-            <div class="col-md-4">
-              <div class="form-floating">
-                <input type="text" class="form-control" id="existing_dept" name="existing_dept" placeholder="Existing User's Dept.">
-                <label for="existing_dept">Existing User's Dept.</label>
-              </div>
-            </div>
-
-            <div class="col-md-4">
-              <div class="form-floating">
-                <input type="text" class="form-control" id="user_designation" name="user_designation" placeholder="User Designation">
-                <label for="user_designation">User Designation</label>
-              </div>
-            </div>
-
-            <div class="col-md-4">
-              <div class="form-floating">
-                <input type="text" class="form-control" id="installed_location" name="installed_location" placeholder="Installed Location">
-                <label for="installed_location">Installed Location</label>
-              </div>
-            </div>
-
-            <div class="col-md-4">
-              <div class="form-floating">
-                <input type="text" class="form-control" id="serial_number" name="serial_number" placeholder="PRD Serial Number" required>
-                <label for="serial_number">PRD Serial Number <span class="text-danger">*</span></label>
-              </div>
-            </div>
-
-            <div class="col-md-4">
-              <div class="form-floating">
-                <input type="text" class="form-control" id="purchase_from" name="purchase_from" placeholder="Purchase from">
-                <label for="purchase_from">Purchase from</label>
-              </div>
-            </div>
-
-            <div class="col-md-4">
-              <div class="form-floating">
-                <input type="date" class="form-control" id="purchase_date" name="purchase_date" placeholder="Purchase Date" required>
-                <label for="purchase_date">Purchase Date <span style="color: red;">*</span></label>
-              </div>
-            </div>
-
-            <div class="col-md-4">
-              <div class="form-floating">
-                <input type="text" class="form-control" id="warranty_period" name="warranty_period" placeholder="Warranty Period">
-                <label for="warranty_period">Warranty Period</label>
-              </div>
-            </div>
-
-            <div class="col-md-4">
-              <div class="form-floating">
-                <input type="text" class="form-control" id="present_condition" name="present_condition" placeholder="Present Condition">
-                <label for="present_condition">Present Condition</label>
-              </div>
-            </div>
-
-            <div class="col-md-12">
-              <div class="form-floating">
-                <textarea class="form-control" id="comments" name="comments" rows="4" placeholder="Comments"></textarea>
-                <label for="comments">Comments</label>
-              </div>
-            </div>
+            <div class="col-md-4"><div class="form-floating"><select class="form-select" name="company_code" required><option value="<?= htmlspecialchars($company_code) ?>"><?= htmlspecialchars($company_code) ?></option></select><label>Company Code</label></div></div>
+            <div class="col-md-4"><div class="form-floating"><select id="unique_code" name="unique_code" class="form-select" onchange="handleOtherOption()" required><option value=""></option><?php foreach ($short_names as $sn): ?><option value="<?= $sn ?>"><?= $sn ?></option><?php endforeach; ?><option value="Other">Other</option></select><label>Unique Code</label></div><input type="text" class="form-control mt-2 d-none" id="unique_code_input" placeholder="Enter custom code"></div>
+            <div class="col-md-4"><div class="form-floating"><input type="text" class="form-control" name="brand_model"><label>Brand/Model</label></div></div>
+            <div class="col-md-4"><div class="form-floating"><input type="text" class="form-control" name="specification"><label>Specification</label></div></div>
+            <div class="col-md-4"><div class="form-floating"><input type="text" class="form-control" name="purchase_for"><label>Purchase for</label></div></div>
+            <div class="col-md-4"><div class="form-floating"><input type="text" class="form-control" name="existing_dept"><label>Existing User's Dept.</label></div></div>
+            <div class="col-md-4"><div class="form-floating"><input type="text" class="form-control" name="user_designation"><label>User Designation</label></div></div>
+            <div class="col-md-4"><div class="form-floating"><input type="text" class="form-control" name="installed_location"><label>Installed Location</label></div></div>
+            <div class="col-md-4"><div class="form-floating"><input type="text" class="form-control" name="serial_number" required><label>PRD Serial Number *</label></div></div>
+            <div class="col-md-4"><div class="form-floating"><input type="text" class="form-control" name="purchase_from"><label>Purchase from</label></div></div>
+            <div class="col-md-4"><div class="form-floating"><input type="date" class="form-control" name="purchase_date" required><label>Purchase Date *</label></div></div>
+            <div class="col-md-4"><div class="form-floating"><input type="text" class="form-control" name="warranty_period"><label>Warranty Period</label></div></div>
+            <div class="col-md-4"><div class="form-floating"><input type="text" class="form-control" name="present_condition"><label>Present Condition</label></div></div>
+            <div class="col-md-12"><div class="form-floating"><textarea class="form-control" name="comments" rows="4"></textarea><label>Comments</label></div></div>
           </div>
-
-          <div class="btn-row">
-            <a href="item.php?company=<?= $short_code ?>&action=entry" class="btn btn-secondary">Back</a>
-            <button type="submit" class="btn btn-primary">Save Item</button>
-          </div>
+          <div class="btn-row mt-4"><a href="item.php?company=<?= $short_code ?>&action=entry" class="btn btn-secondary">Back</a><button type="submit" class="btn btn-primary">Save Item</button></div>
         </form>
       </div>
 
-    <?php elseif ($action == 'view'): ?>
-
+    <?php elseif ($action == 'view' || $action == 'edit'): ?>
       <?php
-      // Ensure company is set
-      $company_code = isset($_GET['company']) ? trim($_GET['company']) : '';
-      $category = isset($_GET['category']) ? htmlspecialchars($_GET['category']) : '';
-      $table_name = strtolower($category);
-
-      if (empty($company_code)) {
-        die("Error: Company code is required.");
-      }
-
-      // Number of records per page
       $records_per_page = 20;
       $page = isset($_GET['page']) ? (int)$_GET['page'] : 1;
       $offset = ($page - 1) * $records_per_page;
-
-      $total_items_stmt = $pdo->prepare("SELECT COUNT(*) AS total 
-FROM $table_name 
-WHERE ((company_code = :company_code  
-AND delete_flag = 0 
-AND transfer_flag = 0 AND scrap_flag = 0) 
-OR (location = :company_code AND delete_flag = 0 AND scrap_flag = 0))");
-      $total_items_stmt->bindValue(':company_code', $company_code, PDO::PARAM_STR);
-      $total_items_stmt->execute();
-      $total_items = $total_items_stmt->fetchColumn();
-
-      $total_pages = ceil($total_items / $records_per_page);
-
-      // Search filter
       $search = isset($_GET['search']) ? trim($_GET['search']) : '';
-
-      // Base query with proper parentheses to ensure correct filtering
-      $query = "SELECT * FROM $table_name 
-WHERE ((company_code = :company_code  
-AND delete_flag = 0 
-AND transfer_flag = 0 AND scrap_flag = 0) 
-OR (location = :company_code AND delete_flag = 0 AND scrap_flag = 0))";
-
-      $params = [':company_code' => $company_code];
-
+      
+      $base_where = "((company_code = :company_code AND delete_flag = 0 AND transfer_flag = 0 AND scrap_flag = 0) OR (location = :company_code AND delete_flag = 0 AND scrap_flag = 0))";
+      
       if (!empty($search)) {
-        $query .= " AND (serial_no LIKE :search OR serial_number LIKE :search OR brand_model LIKE :search)";
-        $params[':search'] = "%$search%";
-      }
+          $clean_search = $search;
+          $search_where = "(serial_no = :exact_search OR serial_number = :exact_search OR brand_model = :exact_search OR purbani_serial_number = :exact_search OR existing_dept = :exact_search)";
+          
+          $stmt = $pdo->prepare("SELECT * FROM $table_name WHERE ($search_where) AND ($base_where)");
+          $stmt->execute([':exact_search' => $clean_search, ':company_code' => $company_code]);
+          $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
+          $total_items = count($items);
+          $total_pages = 1;
 
-      $query .= " ORDER BY serial_no LIMIT :offset, :limit";
+          $summary_stmt = $pdo->prepare("SELECT existing_dept, COUNT(*) as count FROM $table_name WHERE ($search_where) AND ($base_where) GROUP BY existing_dept ORDER BY count DESC");
+          $summary_stmt->execute([':exact_search' => $clean_search, ':company_code' => $company_code]);
+          $dept_summary = $summary_stmt->fetchAll(PDO::FETCH_ASSOC);
+      } else {
+          $count_stmt = $pdo->prepare("SELECT COUNT(*) FROM $table_name WHERE $base_where");
+          $count_stmt->execute([':company_code' => $company_code]);
+          $total_items = $count_stmt->fetchColumn();
+          $total_pages = ceil($total_items / $records_per_page);
 
-      // Prepare statement
-      $stmt = $pdo->prepare($query);
-      $stmt->bindValue(':company_code', $company_code, PDO::PARAM_STR);
-      if (!empty($search)) {
-        $stmt->bindValue(':search', "%$search%", PDO::PARAM_STR);
+          $stmt = $pdo->prepare("SELECT * FROM $table_name WHERE $base_where ORDER BY serial_no LIMIT :offset, :limit");
+          $stmt->bindValue(':company_code', $company_code, PDO::PARAM_STR);
+          $stmt->bindValue(':offset', (int) $offset, PDO::PARAM_INT);
+          $stmt->bindValue(':limit', (int) $records_per_page, PDO::PARAM_INT);
+          $stmt->execute();
+          $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
+          $dept_summary = [];
       }
-      $stmt->bindValue(':offset', (int) $offset, PDO::PARAM_INT);
-      $stmt->bindValue(':limit', (int) $records_per_page, PDO::PARAM_INT);
-      $stmt->execute();
-      $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
       ?>
 
-      <!-- Your HTML code remains the same, below is where the company code is printed in the page -->
-      <div class="search-container">
-        <form class="search-form" action="scanner.php" method="GET">
-          <input type="text" placeholder="Search" name="search" value="<?= htmlspecialchars($search) ?>" required>
-          <input type="hidden" name="action" value="view">
-          <input type="hidden" name="company" value="<?= htmlspecialchars($company_code) ?>">
-          <input type="hidden" name="category" value="<?= htmlspecialchars($category) ?>">
-          <button type="submit"><i class="fa fa-search"></i> Search</button>
+      <div class="search-container search-container-modern mb-4">
+        <form class="d-flex gap-2" method="GET">
+          <input type="text" class="form-control" name="search" placeholder="Search" value="<?= htmlspecialchars($search ?? '') ?>" required>
+          <input type="hidden" name="action" value="<?= htmlspecialchars($action ?? '') ?>">
+          <input type="hidden" name="company" value="<?= htmlspecialchars($company_code ?? '') ?>">
+          <input type="hidden" name="category" value="<?= htmlspecialchars($category ?? '') ?>">
+          <button type="submit" class="btn btn-primary"><i class="fa fa-search"></i></button>
         </form>
-        <!-- Total Servers Count -->
-        <h3 style="margin-right: 80px; color: green;">Total <?= htmlspecialchars($category) ?> for Company <?= htmlspecialchars($company_code) ?>: <?= $total_items ?></h3>
-        <!-- Save as CSV Button -->
-        <button type="button" class="btn btn-secondary" onclick="downloadCSV()">
-          <i class="fa fa-file-csv"></i> Save as CSV
-        </button>
+        <h3 class="mt-3 text-success">Total <?= htmlspecialchars($category ?? '') ?>: <?= $total_items ?></h3>
+        <button class="btn btn-secondary btn-sm mt-2" onclick="downloadCSV()"><i class="fa fa-file-csv"></i> Save as CSV</button>
       </div>
 
-      <!-- Table Section -->
-      <div class="table-container">
-        <table class="table" id="data-table">
-          <thead>
-            <tr>
-              <th>Company Code</th>
-              <th>Unique Code</th>
-              <th>Serial No</th>
-              <th>Purbani Serial No</th>
-              <th>Item Name</th>
-              <th>Brand Model</th>
-              <th class="specification-column">Specification</th>
-              <th>Purchase For</th>
-              <th>Existing User's Dept</th>
-              <th>User Designation</th>
-              <th>Installed Location</th>
-              <th>PRD Serial Number</th>
-              <th>Purchase From</th>
-              <th>Purchase Date</th>
-              <th>Warranty Period</th>
-              <th>Present Condition</th>
-              <th>Comments</th>
-            </tr>
-          </thead>
-          <tbody>
-            <?php foreach ($items as $item): ?>
-              <tr>
-                <td><?= isset($item['company_code']) ? htmlspecialchars($item['company_code']) : '' ?></td>
-                <td><?= isset($item['unique_code']) ? htmlspecialchars($item['unique_code']) : '' ?></td>
-                <td><?= isset($item['serial_no']) ? htmlspecialchars($item['serial_no']) : '' ?></td>
-                <td><?= isset($item['purbani_serial_number']) ? htmlspecialchars($item['purbani_serial_number']) : '' ?></td>
-                <td><?= isset($item['item_name']) ? htmlspecialchars($item['item_name']) : '' ?></td>
-                <td><?= isset($item['brand_model']) ? htmlspecialchars($item['brand_model']) : '' ?></td>
-                <td class="specification-column"><?= isset($item['specification']) ? htmlspecialchars($item['specification']) : '' ?></td>
-                <td><?= isset($item['purchase_for']) ? htmlspecialchars($item['purchase_for']) : '' ?></td>
-                <td><?= isset($item['existing_dept']) ? htmlspecialchars($item['existing_dept']) : '' ?></td>
-                <td><?= isset($item['user_designation']) ? htmlspecialchars($item['user_designation']) : '' ?></td>
-                <td><?= isset($item['installed_location']) ? htmlspecialchars($item['installed_location']) : '' ?></td>
-                <td><?= isset($item['serial_number']) ? htmlspecialchars($item['serial_number']) : '' ?></td>
-                <td><?= isset($item['purchase_from']) ? htmlspecialchars($item['purchase_from']) : '' ?></td>
-                <td><?= isset($item['purchase_date']) ? htmlspecialchars($item['purchase_date']) : '' ?></td>
-                <td><?= isset($item['warranty_period']) ? htmlspecialchars($item['warranty_period']) : '' ?></td>
-                <td><?= isset($item['present_condition']) ? htmlspecialchars($item['present_condition']) : '' ?></td>
-                <td><?= isset($item['comments']) ? htmlspecialchars($item['comments']) : '' ?></td>
-              </tr>
+      <?php if (!empty($dept_summary)): ?>
+        <div class="alert alert-info">
+          <h4 class="alert-heading">Department Summary</h4>
+          <div class="row row-cols-md-4 g-2">
+            <?php foreach ($dept_summary as $sum): ?>
+              <div class="col"><div class="p-2 border rounded bg-white d-flex justify-content-between"><span><?= htmlspecialchars($sum['existing_dept'] ?: 'N/A') ?></span><span class="badge bg-primary"><?= $sum['count'] ?></span></div></div>
             <?php endforeach; ?>
-          </tbody>
-        </table>
-      </div>
-
-      <!-- Pagination Controls -->
-      <nav aria-label="Page navigation">
-        <ul class="pagination justify-content-center">
-          <!-- Previous Page Button -->
-          <li class="page-item <?= ($page <= 1) ? 'disabled' : '' ?>">
-            <a class="page-link" href="?action=view&company=<?= urlencode($company_code) ?>&category=<?= urlencode($category) ?>&page=<?= $page - 1 ?>&search=<?= urlencode($search) ?>" aria-label="Previous">
-              <span aria-hidden="true">&laquo;</span>
-            </a>
-          </li>
-
-          <?php
-          $visible_pages = 3;
-          $start = max(1, $page - 1);
-          $end = min($total_pages, $start + $visible_pages - 1);
-
-          if ($start > 1) {
-            echo '<li class="page-item"><a class="page-link" href="?action=view&company=' . urlencode($company_code) . '&category=' . urlencode($category) . '&page=1&search=' . urlencode($search) . '">1</a></li>';
-            if ($start > 2) {
-              echo '<li class="page-item disabled"><span class="page-link">...</span></li>';
-            }
-          }
-
-          for ($i = $start; $i <= $end; $i++): ?>
-            <li class="page-item <?= ($i == $page) ? 'active' : '' ?>">
-              <a class="page-link" href="?action=view&company=<?= urlencode($company_code) ?>&category=<?= urlencode($category) ?>&page=<?= $i ?>&search=<?= urlencode($search) ?>"><?= $i ?></a>
-            </li>
-          <?php endfor;
-
-          if ($end < $total_pages) {
-            if ($end < $total_pages - 1) {
-              echo '<li class="page-item disabled"><span class="page-link">...</span></li>';
-            }
-            echo '<li class="page-item"><a class="page-link" href="?action=view&company=' . urlencode($company_code) . '&category=' . urlencode($category) . '&page=' . $total_pages . '&search=' . urlencode($search) . '">' . $total_pages . '</a></li>';
-          }
-          ?>
-
-          <!-- Next Page Button -->
-          <li class="page-item <?= ($page >= $total_pages) ? 'disabled' : '' ?>">
-            <a class="page-link" href="?action=view&company=<?= urlencode($company_code) ?>&category=<?= urlencode($category) ?>&page=<?= $page + 1 ?>&search=<?= urlencode($search) ?>" aria-label="Next">
-              <span aria-hidden="true">&raquo;</span>
-            </a>
-          </li>
-        </ul>
-      </nav>
-
-    <?php elseif ($action == 'edit'): ?>
-      <?php
-      // Ensure company is set
-      $company_code = isset($_GET['company']) ? trim($_GET['company']) : '';
-      $category = isset($_GET['category']) ? htmlspecialchars($_GET['category']) : '';
-      $table_name = strtolower($category);
-
-      if (empty($company_code)) {
-        die("Error: Company code is required.");
-      }
-
-      // Number of records per page
-      $records_per_page = 20;
-      $page = isset($_GET['page']) ? (int)$_GET['page'] : 1;
-      $offset = ($page - 1) * $records_per_page;
-
-      // Fetch total items count with company_code filter
-      $total_items_stmt = $pdo->prepare("SELECT COUNT(*) AS total 
-          FROM $table_name 
-          WHERE ((company_code = :company_code  
-          AND delete_flag = 0 
-          AND transfer_flag = 0 AND scrap_flag = 0) 
-          OR (location = :company_code AND delete_flag = 0 AND scrap_flag = 0))");
-
-      $total_items_stmt->bindValue(':company_code', $company_code, PDO::PARAM_STR);
-      $total_items_stmt->execute();
-      $total_items = $total_items_stmt->fetchColumn();
-
-      $total_pages = ceil($total_items / $records_per_page);
-
-      // Search filter
-      $search = isset($_GET['search']) ? trim($_GET['search']) : '';
-
-      // Base query for fetching data
-      $query = "SELECT * FROM $table_name 
-      WHERE ((company_code = :company_code  
-      AND delete_flag = 0 
-      AND transfer_flag = 0 AND scrap_flag = 0) 
-      OR (location = :company_code AND delete_flag = 0 AND scrap_flag = 0))";
-
-      $params = [':company_code' => $company_code];
-
-      if (!empty($search)) {
-        $query .= " AND (serial_no LIKE :search OR serial_number LIKE :search OR brand_model LIKE :search)";
-        $params[':search'] = "%$search%";
-      }
-
-      $query .= " ORDER BY serial_no LIMIT :offset, :limit";
-
-      // Prepare statement
-      $stmt = $pdo->prepare($query);
-      $stmt->bindValue(':company_code', $company_code, PDO::PARAM_STR);
-      if (!empty($search)) {
-        $stmt->bindValue(':search', "%$search%", PDO::PARAM_STR);
-      }
-      $stmt->bindValue(':offset', (int) $offset, PDO::PARAM_INT);
-      $stmt->bindValue(':limit', (int) $records_per_page, PDO::PARAM_INT);
-      $stmt->execute();
-      $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
-      ?>
-
-      <!-- Your HTML code remains the same, below is where the company code is printed in the page -->
-      <div class="search-container">
-        <form class="search-form" action="scanner.php" method="GET">
-          <input type="text" placeholder="Search" name="search" value="<?= htmlspecialchars($search) ?>" required>
-          <input type="hidden" name="action" value="edit">
-          <input type="hidden" name="company" value="<?= htmlspecialchars($company_code) ?>">
-          <input type="hidden" name="category" value="<?= htmlspecialchars($category) ?>">
-          <button type="submit"><i class="fa fa-search"></i> Search</button>
-        </form>
-        <!-- Total Servers Count -->
-        <h3 style="margin-right: 80px; color: green;">Total <?= htmlspecialchars($category) ?> for Company <?= htmlspecialchars($company_code) ?>: <?= $total_items ?></h3>
-        <!-- Save as CSV Button -->
-      </div>
-
-      <!-- Table Section -->
-      <div class="edit-table-container">
-        <table class="edit-table">
-          <thead>
-            <tr>
-              <th>Company Code</th>
-              <th>Unique Code</th>
-              <th>Serial No</th>
-              <th>Purbani Serial No</th>
-              <th>Item Name</th>
-              <th>Brand Model</th>
-              <th>Specification</th>
-              <th>Purchase For</th>
-              <th>Existing User's Dept</th>
-              <th>User Designation</th>
-              <th>Installed Location</th>
-              <th>PRD Serial Number</th>
-              <th>Purchase From</th>
-              <th>Purchase Date</th>
-              <th>Warranty Period</th>
-              <th>Present Condition</th>
-              <th>Comments</th>
-              <th class="actions-column">Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            <?php foreach ($items as $item): ?>
-              <tr>
-                <form action="scanner.php?action=edit&company=<?= urlencode($company_code) ?>&category=<?= urlencode($category) ?>" method="POST">
-                  <td><input type="text" name="company_code" value="<?= htmlspecialchars($item['company_code'] ?? '') ?>" readonly></td>
-                  <td><input type="text" name="unique_code" value="<?= htmlspecialchars($item['unique_code'] ?? '') ?>" readonly></td>
-                  <td><input type="text" name="serial_no" value="<?= htmlspecialchars($item['serial_no'] ?? '') ?>" readonly></td>
-                  <td><input type="text" name="purbani_serial_number" value="<?= htmlspecialchars($item['purbani_serial_number'] ?? '') ?>" readonly></td>
-                  <td><input type="text" name="item_name" value="<?= htmlspecialchars($item['item_name'] ?? '') ?>"></td>
-                  <td><input type="text" name="brand_model" value="<?= htmlspecialchars($item['brand_model'] ?? '') ?>"></td>
-                  <td><input type="text" name="specification" value="<?= htmlspecialchars($item['specification'] ?? '') ?>"></td>
-                  <td><input type="text" name="purchase_for" value="<?= htmlspecialchars($item['purchase_for'] ?? '') ?>"></td>
-                  <td><input type="text" name="existing_dept" value="<?= htmlspecialchars($item['existing_dept'] ?? '') ?>"></td>
-                  <td><input type="text" name="user_designation" value="<?= htmlspecialchars($item['user_designation'] ?? '') ?>"></td>
-                  <td><input type="text" name="installed_location" value="<?= htmlspecialchars($item['installed_location'] ?? '') ?>"></td>
-                  <td><input type="text" name="serial_number" value="<?= htmlspecialchars($item['serial_number'] ?? '') ?>" readonly></td>
-                  <td><input type="text" name="purchase_from" value="<?= htmlspecialchars($item['purchase_from'] ?? '') ?>"></td>
-                  <td><input type="date" name="purchase_date" value="<?= !empty($item['purchase_date']) ? date('Y-m-d', strtotime($item['purchase_date'])) : '' ?>"></td>
-                  <td><input type="text" name="warranty_period" value="<?= htmlspecialchars($item['warranty_period'] ?? '') ?>"></td>
-                  <td><input type="text" name="present_condition" value="<?= htmlspecialchars($item['present_condition'] ?? '') ?>"></td>
-                  <td><input type="text" name="comments" value="<?= htmlspecialchars($item['comments'] ?? '') ?>"></td>
-                  <td class="actions-column">
-                    <div class="button-group">
-                      <button type="submit" class="btn btn-success btn-sm">Save</button>
-                      <button type="button" class="btn btn-danger btn-sm" onclick="confirmDelete('<?= $item['purbani_serial_number'] ?>')">Delete</button>
-                      <!-- Trigger button -->
-                      <button type="button" class="btn btn-primary btn-sm"
-                        data-bs-toggle="modal"
-                        data-bs-target="#transferModal"
-                        onclick="openTransferModal('<?= htmlspecialchars(json_encode($item)) ?>', '<?= urlencode($company_code) ?>', '<?= urlencode($category) ?>')">
-                        Transfer
-                      </button>
-                      <button type="button" class="btn btn-warning btn-sm" onclick="confirmScrap('<?= $item['purbani_serial_number'] ?>')">Scrap</button>
-                    </div>
-                  </td>
-                </form>
-              </tr>
-            <?php endforeach; ?>
-          </tbody>
-        </table>
-      </div>
-
-      <!-- Transfer Modal -->
-      <div class="modal fade" id="transferModal" tabindex="-1" aria-labelledby="transferModalLabel" aria-hidden="true">
-        <div class="modal-dialog">
-          <div class="modal-content">
-            <div class="modal-header">
-              <h5 class="modal-title" id="transferModalLabel">Transfer Item</h5>
-              <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-            </div>
-            <form id="transferForm" method="POST">
-              <div class="modal-body">
-                <input type="hidden" name="purbani_serial_number" id="transferPurbaniSerialNo">
-                <input type="hidden" name="current_location" id="transferCurrentLocation">
-                <div class="mb-3">
-                  <label for="transferLocation" class="form-label">Select New Location</label>
-                  <select class="form-control" id="transferLocation" name="new_location" required>
-                    <?php
-                    // Define factory names
-                    $factory_names = [
-                      'HO' => 'Head Office',
-                      'STML' => 'Shohagpur Textiles Mills LTD.',
-                      'KSML' => 'Karim Spinning Mills LTD.',
-                      'KTL' => 'Karim Textile LTD.',
-                      'PFL' => 'Purbani Fabrics LTD.',
-                      'PYDL' => 'Purbani Yarn Dyeing LTD.',
-                      'PRSL' => 'Purbani Rotor Spinning LTD.',
-                      'PSSL' => 'Purbani Synthetic Spinning LTD.',
-                      'PFS' => 'Purbani Fashion LTD.',
-                    ];
-
-                    // Dynamically exclude the current factory
-                    $current_factory = $short_code; // This should hold the current factory short code dynamically
-
-                    foreach ($factory_names as $short_code => $full_name) {
-                      if ($short_code !== $current_factory) {
-                        echo "<option value='{$short_code}'>{$full_name} ({$short_code})</option>";
-                      }
-                    }
-                    ?>
-                  </select>
-                </div>
-              </div>
-              <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                <button type="submit" class="btn btn-primary">Transfer</button>
-              </div>
-            </form>
           </div>
         </div>
+      <?php endif; ?>
+
+      <div class="view-table-container table-container">
+        <table class="view-table table table-bordered table-striped align-middle">
+          <thead class="table-dark">
+            <tr>
+              <th>company code</th><th>unique code</th><th>serial no</th><th>purbani serial number</th><th>item name</th><th>brand model</th><th>specification</th><th>purchase for</th><th>existing dept</th><th>user designation</th><th>installed location</th><th>serial number</th><th>purchase from</th><th>purchase date</th><th>warranty period</th><th>present_condition</th><th>comments</th>
+              <?php if ($action == 'edit'): ?><th>Actions</th><?php endif; ?>
+            </tr>
+          </thead>
+          <tbody>
+            <?php foreach ($items as $item): ?>
+              <tr>
+                <?php if ($action == 'view'): ?>
+                  <td><?= htmlspecialchars($item['company_code'] ?? '') ?></td>
+                  <td><?= htmlspecialchars($item['unique_code'] ?? '') ?></td>
+                  <td><?= htmlspecialchars($item['serial_no'] ?? '') ?></td>
+                  <td><?= htmlspecialchars($item['purbani_serial_number'] ?? '') ?></td>
+                  <td><?= htmlspecialchars($item['item_name'] ?? '') ?></td>
+                  <td><?= htmlspecialchars($item['brand_model'] ?? '') ?></td>
+                  <td><?= htmlspecialchars($item['specification'] ?? '') ?></td>
+                  <td><?= htmlspecialchars($item['purchase_for'] ?? '') ?></td>
+                  <td><?= htmlspecialchars($item['existing_dept'] ?? '') ?></td>
+                  <td><?= htmlspecialchars($item['user_designation'] ?? '') ?></td>
+                  <td><?= htmlspecialchars($item['installed_location'] ?? '') ?></td>
+                  <td><?= htmlspecialchars($item['serial_number'] ?? '') ?></td>
+                  <td><?= htmlspecialchars($item['purchase_from'] ?? '') ?></td>
+                  <td><?= htmlspecialchars($item['purchase_date'] ?? '') ?></td>
+                  <td><?= htmlspecialchars($item['warranty_period'] ?? '') ?></td>
+                  <td><?= htmlspecialchars($item['present_condition'] ?? '') ?></td>
+                  <td><?= htmlspecialchars($item['comments'] ?? '') ?></td>
+                <?php else: ?>
+                  <form method="POST">
+                    <input type="hidden" name="purbani_serial_number" value="<?= htmlspecialchars($item['purbani_serial_number'] ?? '') ?>">
+                    <input type="hidden" name="serial_no" value="<?= htmlspecialchars($item['serial_no'] ?? '') ?>">
+                    <td><input type="text" class="form-control form-control-sm" name="company_code" value="<?= htmlspecialchars($item['company_code'] ?? '') ?>" readonly></td>
+                    <td><input type="text" class="form-control form-control-sm" name="unique_code" value="<?= htmlspecialchars($item['unique_code'] ?? '') ?>" readonly></td>
+                    <td><?= htmlspecialchars($item['serial_no'] ?? '') ?></td>
+                    <td><?= htmlspecialchars($item['purbani_serial_number'] ?? '') ?></td>
+                    <td><input type="text" class="form-control form-control-sm" name="item_name" value="<?= htmlspecialchars($item['item_name'] ?? '') ?>"></td>
+                    <td><input type="text" class="form-control form-control-sm" name="brand_model" value="<?= htmlspecialchars($item['brand_model'] ?? '') ?>"></td>
+                    <td><input type="text" class="form-control form-control-sm" name="specification" value="<?= htmlspecialchars($item['specification'] ?? '') ?>"></td>
+                    <td><input type="text" class="form-control form-control-sm" name="purchase_for" value="<?= htmlspecialchars($item['purchase_for'] ?? '') ?>"></td>
+                    <td><input type="text" class="form-control form-control-sm" name="existing_dept" value="<?= htmlspecialchars($item['existing_dept'] ?? '') ?>"></td>
+                    <td><input type="text" class="form-control form-control-sm" name="user_designation" value="<?= htmlspecialchars($item['user_designation'] ?? '') ?>"></td>
+                    <td><input type="text" class="form-control form-control-sm" name="installed_location" value="<?= htmlspecialchars($item['installed_location'] ?? '') ?>"></td>
+                    <td><input type="text" class="form-control form-control-sm" name="serial_number" value="<?= htmlspecialchars($item['serial_number'] ?? '') ?>" readonly></td>
+                    <td><input type="text" class="form-control form-control-sm" name="purchase_from" value="<?= htmlspecialchars($item['purchase_from'] ?? '') ?>"></td>
+                    <td><input type="date" class="form-control form-control-sm" name="purchase_date" value="<?= htmlspecialchars($item['purchase_date'] ?? '') ?>"></td>
+                    <td><input type="text" class="form-control form-control-sm" name="warranty_period" value="<?= htmlspecialchars($item['warranty_period'] ?? '') ?>"></td>
+                    <td><input type="text" class="form-control form-control-sm" name="present_condition" value="<?= htmlspecialchars($item['present_condition'] ?? '') ?>"></td>
+                    <td><input type="text" class="form-control form-control-sm" name="comments" value="<?= htmlspecialchars($item['comments'] ?? '') ?>"></td>
+                    <td>
+                      <div class="d-flex gap-1">
+                        <button type="submit" class="btn btn-success btn-sm">Save</button>
+                        <button type="button" class="btn btn-danger btn-sm" onclick="confirmDelete('<?= htmlspecialchars($item['purbani_serial_number'] ?? '', ENT_QUOTES) ?>')">Del</button>
+                        <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#transferModal" onclick='openTransferModal(<?= json_encode($item) ?>, "<?= htmlspecialchars($company_code ?? '') ?>", "<?= htmlspecialchars($category ?? '') ?>")'>Trans</button>
+                        <button type="button" class="btn btn-warning btn-sm" onclick="confirmScrap('<?= htmlspecialchars($item['purbani_serial_number'] ?? '', ENT_QUOTES) ?>')">Scrap</button>
+                      </div>
+                    </td>
+                  </form>
+                <?php endif; ?>
+              </tr>
+            <?php endforeach; ?>
+          </tbody>
+        </table>
       </div>
 
-      <!-- Pagination Controls -->
-      <nav aria-label="Page navigation">
-        <ul class="pagination justify-content-center">
-          <!-- Previous Page Button -->
-          <li class="page-item <?= ($page <= 1) ? 'disabled' : '' ?>">
-            <a class="page-link" href="?action=edit&company=<?= urlencode($company_code) ?>&category=<?= urlencode($category) ?>&page=<?= $page - 1 ?>&search=<?= urlencode($search) ?>" aria-label="Previous">
-              <span aria-hidden="true">&laquo;</span>
-            </a>
-          </li>
-
-          <?php
-          $visible_pages = 3;
-          $start = max(1, $page - 1);
-          $end = min($total_pages, $start + $visible_pages - 1);
-
-          if ($start > 1) {
-            echo '<li class="page-item"><a class="page-link" href="?action=edit&company=' . urlencode($company_code) . '&category=' . urlencode($category) . '&page=1&search=' . urlencode($search) . '">1</a></li>';
-            if ($start > 2) {
-              echo '<li class="page-item disabled"><span class="page-link">...</span></li>';
-            }
-          }
-
-          for ($i = $start; $i <= $end; $i++): ?>
-            <li class="page-item <?= ($i == $page) ? 'active' : '' ?>">
-              <a class="page-link" href="?action=edit&company=<?= urlencode($company_code) ?>&category=<?= urlencode($category) ?>&page=<?= $i ?>&search=<?= urlencode($search) ?>"><?= $i ?></a>
-            </li>
-          <?php endfor;
-
-          if ($end < $total_pages) {
-            if ($end < $total_pages - 1) {
-              echo '<li class="page-item disabled"><span class="page-link">...</span></li>';
-            }
-            echo '<li class="page-item"><a class="page-link" href="?action=edit&company=' . urlencode($company_code) . '&category=' . urlencode($category) . '&page=' . $total_pages . '&search=' . urlencode($search) . '">' . $total_pages . '</a></li>';
-          }
-          ?>
-
-          <!-- Next Page Button -->
-          <li class="page-item <?= ($page >= $total_pages) ? 'disabled' : '' ?>">
-            <a class="page-link" href="?action=edit&company=<?= urlencode($company_code) ?>&category=<?= urlencode($category) ?>&page=<?= $page + 1 ?>&search=<?= urlencode($search) ?>" aria-label="Next">
-              <span aria-hidden="true">&raquo;</span>
-            </a>
-          </li>
-        </ul>
-      </nav>
+      <nav class="mt-4"><ul class="pagination justify-content-center">
+        <?php for($i=1; $i<=$total_pages; $i++): ?>
+          <li class="page-item <?= ($i==$page)?'active':'' ?>"><a class="page-link" href="?action=<?= $action ?>&company=<?= $company_code ?>&category=<?= $category ?>&page=<?= $i ?>&search=<?= urlencode($search) ?>"><?= $i ?></a></li>
+        <?php endfor; ?>
+      </ul></nav>
     <?php endif; ?>
   </div>
 
+  <!-- Transfer Modal -->
+  <div class="modal fade" id="transferModal" tabindex="-1"><div class="modal-dialog"><div class="modal-content">
+    <div class="modal-header"><h5 class="modal-title">Transfer Item</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+    <form id="transferForm" method="POST"><div class="modal-body">
+      <input type="hidden" name="purbani_serial_number" id="transferPurbaniSerialNo">
+      <input type="hidden" name="transfer" value="true">
+      <div class="mb-3"><label class="form-label">New Location</label><select class="form-select" name="new_location" required>
+        <?php foreach ($factory_names as $sc => $fn) if($sc != $company_code) echo "<option value='$sc'>$fn ($sc)</option>"; ?>
+      </select></div>
+    </div><div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn btn-primary">Transfer</button></div></form>
+  </div></div></div>
+
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/js/bootstrap.bundle.min.js"></script>
-
 </body>
-
 </html>

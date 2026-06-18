@@ -5,16 +5,14 @@ include 'config.php'; // Include database configuration
 session_start();
 // Check if emp_id is set in the session
 if (!isset($_SESSION['emp_id'])) {
-  // Redirect to login page if not logged in
   header("Location: login.php");
-  exit(); // Stop further execution
+  exit();
 }
 
-// Store emp_id in a JavaScript variable for console.log
 $emp_id = $_SESSION['emp_id'];
-
-// Check if emp_id exists in users table
 $is_user = false;
+
+$is_admin = isset($_SESSION['is_admin']) && $_SESSION['is_admin'];
 
 try {
   $query = "SELECT COUNT(*) FROM users WHERE emp_id = :emp_id";
@@ -24,7 +22,7 @@ try {
 } catch (PDOException $e) {
   $is_user = false;
 }
-// Define the factory names array locally in view_details.php
+
 $factory_names = [
   'HO' => 'Head Office',
   'STML' => 'Shohagpur Textiles Mills LTD.',
@@ -37,323 +35,254 @@ $factory_names = [
   'PFS' => 'Purbani Fashion LTD.',
 ];
 
-// Retrieve the company short code from the query string
 $short_code = isset($_GET['company']) ? htmlspecialchars($_GET['company']) : null;
-
-// Get the full name of the company based on the short code
 $company_name = isset($factory_names[$short_code]) ? $factory_names[$short_code] : 'Unknown Company';
 
-// Define labels and table suffixes for different companies
+// Updated labels with FontAwesome icons for the dashboard feel
 $labels_tables = [
-  'Total Server' => 'server',
-  'Total Laptop' => 'laptop',
-  'Total Desktop' => 'desktop_pc',
-  'Total Printer' => 'printer',
-  'Total Scanner' => 'scanner',
-  'Total Router-AP' => 'router_and_ap',
-  'Total Switch' => 'switch',
-  'Total Photocopier' => 'photocopier',
-  'Total DVR-NVR' => 'dvr_nvr',
-  'Total CCTV' => 'cctv',
-  'Total Projector' => 'projector',
-  'Total PABX' => 'pabx',
-  'Total Attendance Device' => 'attendance_device',
+  'Server' => ['table' => 'server', 'icon' => 'fas fa-server'],
+  'Laptop' => ['table' => 'laptop', 'icon' => 'fas fa-laptop'],
+  'Desktop' => ['table' => 'desktop_pc', 'icon' => 'fas fa-desktop'],
+  'Printer' => ['table' => 'printer', 'icon' => 'fas fa-print'],
+  'Scanner' => ['table' => 'scanner', 'icon' => 'fas fa-qrcode'],
+  'Router-AP' => ['table' => 'router_and_ap', 'icon' => 'fas fa-wifi'],
+  'Switch' => ['table' => 'switch', 'icon' => 'fas fa-exchange-alt'],
+  'CCTV' => ['table' => 'cctv', 'icon' => 'fas fa-camera'],
+  'DVR-NVR' => ['table' => 'dvr_nvr', 'icon' => 'fas fa-video'],
+  'Projector' => ['table' => 'projector', 'icon' => 'fas fa-film'],
+  'PABX' => ['table' => 'pabx', 'icon' => 'fas fa-phone'],
+  'Attendance' => ['table' => 'attendance_device', 'icon' => 'fas fa-fingerprint'],
 ];
 
-// Get user search input
 $search_value = htmlspecialchars($_GET['search'] ?? '');
 $search_table = '';
 $table_data = [];
 $paginated_data = [];
-$error_message = '';
 
 if (!empty($search_value)) {
-  // Normalize search input (e.g., Laptop -> laptop)
   $normalized_search = strtolower(str_replace([' ', '-'], '_', $search_value));
-
-  // Construct partial table name
   $search_table = $normalized_search;
+  
 
   try {
-    // Query to check if table exists
     $query = "SHOW TABLES LIKE :table_pattern";
     $stmt = $pdo->prepare($query);
     $stmt->execute([':table_pattern' => $search_table . '%']);
     $matched_table = $stmt->fetchColumn();
 
     if ($matched_table) {
-      try {
-        // Fetch column names excluding unwanted ones
-        $query = "SHOW COLUMNS FROM `$matched_table`";
+      $query = "SHOW COLUMNS FROM `$matched_table`";
+      $stmt = $pdo->prepare($query);
+      $stmt->execute();
+      $columns = $stmt->fetchAll(PDO::FETCH_COLUMN);
+
+      $excluded_columns = ['delete_flag', 'scrap_flag', 'location', 'created_at', 'updated_at', 'transfer_flag'];
+      $selected_columns = array_diff($columns, $excluded_columns);
+
+      if (!empty($selected_columns)) {
+        $columns_list = implode(", ", array_map(fn($col) => "`$col`", $selected_columns));
+        $query = "SELECT $columns_list FROM `$matched_table` WHERE (company_code = :company_code AND transfer_flag = 0 AND delete_flag = 0 AND scrap_flag = 0) OR (transfer_flag = 1 AND location = :company_code AND delete_flag = 0 AND scrap_flag = 0)";
         $stmt = $pdo->prepare($query);
-        $stmt->execute();
-        $columns = $stmt->fetchAll(PDO::FETCH_COLUMN);
-
-        // Remove unwanted columns
-        $excluded_columns = ['delete_flag', 'scrap_flag', 'location', 'created_at', 'updated_at', 'transfer_flag'];
-        $selected_columns = array_diff($columns, $excluded_columns);
-
-        if (!empty($selected_columns)) {
-          $columns_list = implode(", ", array_map(fn($col) => "`$col`", $selected_columns));
-
-          // Fetch only required columns from the table where company_code matches
-          $query = "SELECT $columns_list FROM `$matched_table` WHERE (company_code = :company_code AND transfer_flag = 0 AND delete_flag = 0 AND scrap_flag = 0) OR (transfer_flag = 1 AND location = :company_code AND delete_flag = 0 AND scrap_flag = 0)";
-          $stmt = $pdo->prepare($query);
-          $stmt->execute([':company_code' => $short_code]);
-          $table_data = $stmt->fetchAll(PDO::FETCH_ASSOC);
-        } else {
-          $table_data = [];
-        }
-      } catch (PDOException $e) {
-        $error_message = "Error: " . htmlspecialchars($e->getMessage());
+        $stmt->execute([':company_code' => $short_code]);
+        $table_data = $stmt->fetchAll(PDO::FETCH_ASSOC);
       }
-    } else {
-      echo "<script>
-                alert('No table found for \"$search_value\". Please try again.');
-                window.location.href = 'http://localhost/inventory_system/view_details.php?company=" . htmlspecialchars($short_code) . "';
-            </script>";
     }
-  } catch (PDOException $e) {
-    $error_message = "Error: " . htmlspecialchars($e->getMessage());
-  }
+  } catch (PDOException $e) {}
 }
 
-// Pagination
-$total_results = count($table_data);
 $results_per_page = 12;
+$total_results = count($table_data);
 $total_pages = ceil($total_results / $results_per_page);
 $page = isset($_GET['page']) ? (int)$_GET['page'] : 1;
 $page = max(1, min($page, $total_pages));
 $start_row = ($page - 1) * $results_per_page;
-
-// Paginate data
 $paginated_data = array_slice($table_data, $start_row, $results_per_page);
 
-
-$data = [];
-
-
-
-// Fetch counts for each label dynamically using PDO
-foreach ($labels_tables as $label => $table_name) { // Table names are now direct (e.g., 'server', 'laptop')
-  $query = "SELECT COUNT(*) as total FROM `$table_name` 
-            WHERE ((company_code = :company_code AND transfer_flag = 0 AND delete_flag = 0 AND scrap_flag = 0) 
-            OR (transfer_flag = 1 AND location = :company_code AND delete_flag = 0 AND scrap_flag = 0))"; // Modified condition
-
+$stats = [];
+foreach ($labels_tables as $label => $config) {
+  $table_name = $config['table'];
+  $query = "SELECT COUNT(*) as total FROM `$table_name` WHERE ((company_code = :company_code AND transfer_flag = 0 AND delete_flag = 0 AND scrap_flag = 0) OR (transfer_flag = 1 AND location = :company_code AND delete_flag = 0 AND scrap_flag = 0))";
   try {
     $stmt = $pdo->prepare($query);
-    $stmt->execute([':company_code' => $short_code]); // Bind parameter to prevent SQL injection
-    $result = $stmt->fetch(PDO::FETCH_ASSOC);
-
-    $data[] = [
-      'label' => $label,
-      'total' => $result ? $result['total'] : 0, // Default to 0 if no result
-    ];
+    $stmt->execute([':company_code' => $short_code]);
+    $res = $stmt->fetch(PDO::FETCH_ASSOC);
+    $stats[] = ['label' => $label, 'total' => $res['total'], 'icon' => $config['icon']];
   } catch (PDOException $e) {
-    $data[] = [
-      'label' => $label,
-      'total' => 0, // Default to 0 if query fails
-    ];
+    $stats[] = ['label' => $label, 'total' => 0, 'icon' => $config['icon']];
   }
 }
-
 ?>
 <!DOCTYPE html>
 <html lang="en">
-
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>View Details</title>
+  <title>Inventory | <?= $company_name ?></title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/css/bootstrap.min.css" rel="stylesheet">
-  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.3/css/all.min.css" rel="stylesheet">
-  <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/view_details.css">
 </head>
-
 <body>
 
-  <div class="container-fluid"> <!-- Changed to container for fixed-width -->
-    <div class="company-header">
-      <!-- Back Button -->
-      <a href="dashboard.php" class="back-button">
-        <i class="fas fa-arrow-left"></i> <!-- Left arrow icon -->
-      </a>
-      <!-- Company Name -->
-      <h3><?= $company_name ?> Details</h3>
-    </div>
+  <div class="container-fluid">
+    <!-- Slim Modern Header -->
+    <header class="company-header">
+      <div class="header-left">
+        <a href="dashboard.php" class="back-button" title="Back to Dashboard">
+          <i class="fas fa-chevron-left"></i>
+        </a>
+        <h3><?= $company_name ?> <span class="text-muted fw-normal">| Inventory System</span></h3>
+      </div>
+      <div class="header-right">
+        <span class="badge bg-light text-dark border p-2 px-3 rounded-pill">
+          <i class="far fa-calendar-alt me-2 text-primary"></i> <?= date('d M, Y') ?>
+        </span>
+      </div>
+    </header>
 
-
-    <div class="container-main">
-      <!-- Left Container - 80% Area -->
-      <div class="left-container">
-        <div class="card card-custom">
-          <div class="card-body">
-            <div class="row justify-content-between">
-              <!-- Ledger Entry and View/Edit buttons -->
-              <div class="col-auto mt-3">
-                <a href="item.php?company=<?= $short_code ?>&action=entry" class="btn btn-custom">Entry</a>
-              </div>
-              <div class="col-auto mt-3">
-                <a href="item.php?company=<?= $short_code ?>&action=view" class="btn btn-custom">View</a>
-              </div>
-              <?php if (!$is_user): ?>
-                <div class="col-auto mt-3">
-                  <a href="item.php?company=<?= $short_code ?>&action=edit" class="btn btn-custom">Edit</a>
-                </div>
-              <?php endif; ?>
-              <div class="col-auto mt-3">
-                <a href="transfer_history.php" class="btn btn-custom">Transfer History</a>
-              </div>
-
-              <!-- Search Input and Button -->
-              <div class="col-auto">
-                <form method="GET" class="input-group">
-                  <input type="hidden" name="company" value="<?= $short_code ?>">
-                  <div class="form-outline">
-                    <input type="text" id="search-input" name="search" value="<?= htmlspecialchars($_GET['search'] ?? '') ?>" class="form-control" placeholder="Search Table" />
-                  </div>
-                  <button type="submit" class="btn btn-primary">
-                    <i class="fas fa-search"></i>
-                  </button>
-                </form>
-              </div>
+    <!-- Stat Cards with Icons -->
+    <div class="summary-grid">
+      <?php foreach ($stats as $stat): ?>
+        <div class="summary-card">
+          <div class="d-flex justify-content-between align-items-start">
+            <div>
+              <h6><?= htmlspecialchars($stat['label']) ?></h6>
+              <p><?= number_format($stat['total']) ?></p>
             </div>
-
+            <i class="<?= $stat['icon'] ?> text-muted opacity-50" style="font-size: 1.25rem;"></i>
           </div>
         </div>
+      <?php endforeach; ?>
+    </div>
 
-        <div class="content-list mt-3">
-          <div class="table">
-            <?php if ($search_table && !empty($paginated_data)): ?>
-              <table>
-                <thead>
+    <div class="main-content">
+      <!-- Integrated Action Bar -->
+      <div class="action-bar">
+        <div class="btn-group-actions">
+          <a href="item.php?company=<?= $short_code ?>&action=entry" class="btn-custom btn-entry">
+            <i class="fas fa-plus me-2"></i> Entry
+          </a>
+          <a href="item.php?company=<?= $short_code ?>&action=view" class="btn-custom btn-view">
+            <i class="fas fa-eye me-2"></i> View
+          </a>
+          <a href="item.php?company=<?= $short_code ?>&action=edit" class="btn-custom btn-edit">
+            <i class="fas fa-edit me-2"></i> Edit
+          </a>
+          <a href="transfer_history.php" class="btn-custom btn-history">
+            <i class="fas fa-history me-2"></i> Transfer History
+          </a>
+        </div>
+
+        <div class="search-wrapper">
+          <form method="GET" class="search-container-box">
+            <input type="hidden" name="company" value="<?= $short_code ?>">
+            <input type="text" name="search" value="<?= htmlspecialchars($_GET['search'] ?? '') ?>" placeholder="Search category (Laptop, Switch...)" required>
+            <button type="submit" class="btn-search">
+              <i class="fas fa-magnifying-glass"></i>
+            </button>
+          </form>
+        </div>
+      </div>
+
+      <!-- Enhanced Table Section -->
+      <?php if ($search_table): ?>
+        <div class="table-responsive">
+          <?php if (!empty($paginated_data)): ?>
+            <table class="table">
+              <thead>
+                <tr>
+                  <?php foreach (array_keys($paginated_data[0]) as $column): ?>
+                    <th><?= str_replace('_', ' ', htmlspecialchars($column)) ?></th>
+                  <?php endforeach; ?>
+                </tr>
+              </thead>
+              <tbody>
+                <?php foreach ($paginated_data as $row): ?>
                   <tr>
-                    <?php foreach (array_keys($paginated_data[0]) as $column): ?>
-                      <th><?= htmlspecialchars($column) ?></th>
+                    <?php foreach ($row as $column => $value): ?>
+                      <td>
+                        <?php if ($column === 'h_w_replace_history'): ?>
+                          <button class="view-details-btn" data-details="<?= htmlspecialchars($value ?? '') ?>" data-bs-toggle="modal" data-bs-target="#detailsModal">History</button>
+                        <?php else: ?>
+                          <span class="<?= ($value === null || $value === '') ? 'text-muted italic' : '' ?>">
+                            <?= isset($value) ? htmlspecialchars($value) : 'N/A' ?>
+                          </span>
+                        <?php endif; ?>
+                      </td>
                     <?php endforeach; ?>
                   </tr>
-                </thead>
-                <tbody>
-                  <?php foreach ($paginated_data as $row): ?>
-                    <tr>
-                      <?php foreach ($row as $column => $value): ?>
-                        <td>
-                          <?php if ($column === 'h_w_replace_history'): ?>
-                            <button class="view-details-btn" data-details="<?= htmlspecialchars($value) ?>" data-bs-toggle="modal" data-bs-target="#detailsModal">View Details</button>
-                          <?php else: ?>
-                            <?= isset($value) ? htmlspecialchars($value) : '' ?>
-                          <?php endif; ?>
-                        </td>
-                      <?php endforeach; ?>
-                    </tr>
-                  <?php endforeach; ?>
-                </tbody>
-              </table>
-            <?php elseif ($search_table && empty($paginated_data)): ?>
-              <p>No data found for table <strong><?= htmlspecialchars($search_table) ?></strong>.</p>
-            <?php elseif (isset($error_message)): ?>
-              <p class="text-danger"><?= $error_message ?></p>
-            <?php endif; ?>
-          </div>
-        </div>
-
-        <!-- Modal -->
-        <div class="modal fade" id="detailsModal" tabindex="-1" aria-labelledby="detailsModalLabel" aria-hidden="true">
-          <div class="modal-dialog">
-            <div class="modal-content">
-              <div class="modal-header">
-                <h5 class="modal-title" id="detailsModalLabel">Details</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-              </div>
-              <div class="modal-body" id="modalBodyContent">
-                <!-- Details will be inserted here -->
-              </div>
-              <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
-              </div>
+                <?php endforeach; ?>
+              </tbody>
+            </table>
+          <?php else: ?>
+            <div class="py-5 text-center">
+              <img src="https://illustrations.popsy.co/gray/searching.svg" alt="No data" style="height: 150px; margin-bottom: 1.5rem;">
+              <h5 class="text-muted">No results found for "<?= htmlspecialchars($search_table) ?>"</h5>
+              <p class="small text-muted">Try searching for a different category or check your spelling.</p>
             </div>
-          </div>
+          <?php endif; ?>
         </div>
 
-        <nav aria-label="Page navigation">
-          <ul class="pagination justify-content-center">
-            <li class="page-item <?= ($page <= 1) ? 'disabled' : '' ?>">
-              <a class="page-link" href="?company=<?= $short_code ?>&search=<?= $search_value ?>&page=<?= max(1, $page - 1) ?>" aria-label="Previous">
-                <span aria-hidden="true">&laquo;</span>
-              </a>
-            </li>
-
-            <?php for ($i = 1; $i <= $total_pages; $i++): ?>
-              <li class="page-item <?= ($i == $page) ? 'active' : '' ?>">
-                <a class="page-link" href="?company=<?= $short_code ?>&search=<?= $search_value ?>&page=<?= $i ?>"><?= $i ?></a>
+        <?php if ($total_pages > 1): ?>
+          <nav>
+            <ul class="pagination">
+              <li class="page-item <?= ($page <= 1) ? 'disabled' : '' ?>">
+                <a class="page-link" href="?company=<?= $short_code ?>&search=<?= $search_value ?>&page=<?= max(1, $page - 1) ?>"><i class="fas fa-chevron-left"></i></a>
               </li>
-            <?php endfor; ?>
-
-            <li class="page-item <?= ($page >= $total_pages) ? 'disabled' : '' ?>">
-              <a class="page-link" href="?company=<?= $short_code ?>&search=<?= $search_value ?>&page=<?= min($total_pages, $page + 1) ?>" aria-label="Next">
-                <span aria-hidden="true">&raquo;</span>
-              </a>
-            </li>
-          </ul>
-        </nav>
-      </div>
-
-      <div class="right-container">
-        <div class="inner-container"></div>
-      </div>
-
+              <?php for ($i = 1; $i <= $total_pages; $i++): ?>
+                <li class="page-item <?= ($i == $page) ? 'active' : '' ?>">
+                  <a class="page-link" href="?company=<?= $short_code ?>&search=<?= $search_value ?>&page=<?= $i ?>"><?= $i ?></a>
+                </li>
+              <?php endfor; ?>
+              <li class="page-item <?= ($page >= $total_pages) ? 'disabled' : '' ?>">
+                <a class="page-link" href="?company=<?= $short_code ?>&search=<?= $search_value ?>&page=<?= min($total_pages, $page + 1) ?>"><i class="fas fa-chevron-right"></i></a>
+              </li>
+            </ul>
+          </nav>
+        <?php endif; ?>
+      <?php else: ?>
+        <div class="py-5 text-center">
+          <div class="mb-4">
+             <i class="fas fa-magnifying-glass-chart text-muted" style="font-size: 4rem;"></i>
+          </div>
+          <h5 class="fw-bold">Inventory Explorer</h5>
+          <p class="text-muted mx-auto" style="max-width: 400px;">Please enter an asset category in the search field above to retrieve detailed reports and history.</p>
+        </div>
+      <?php endif; ?>
     </div>
+  </div>
+
+  <!-- Centered Modal -->
+  <div class="modal fade" id="detailsModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content shadow-lg">
+        <div class="modal-header">
+          <h5 class="modal-title"><i class="fas fa-clock-rotate-left me-2 text-primary"></i> Maintenance History</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body p-4 fs-6 lh-base text-secondary" id="modalBodyContent">
+          <!-- Details injected here -->
+        </div>
+        <div class="modal-footer border-0 pt-0">
+          <button type="button" class="btn btn-light border fw-bold" data-bs-dismiss="modal">Close</button>
+        </div>
+      </div>
+    </div>
+  </div>
 
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/js/bootstrap.bundle.min.js"></script>
   <script>
     document.addEventListener("DOMContentLoaded", function() {
-
-      const innerContainer = document.querySelector(".right-container .inner-container");
-      const items = <?= json_encode($data); ?>; // PHP data converted to JavaScript array
-      const chunkSize = 8; // Number of items to display at a time
-      let currentIndex = 0;
-
-      // Function to update the inner container
-      const updateInnerContainer = () => {
-        // Clear the container
-        innerContainer.innerHTML = "";
-
-        // Display the next set of items (chunk of 8)
-        const chunk = items.slice(currentIndex, currentIndex + chunkSize);
-
-        chunk.forEach(item => {
-          const div = document.createElement("div");
-          div.className = "summary-info";
-          div.innerHTML = `<h6>${item.label}:</h6><p>${item.total}</p>`; // Correctly accessing object properties
-          innerContainer.appendChild(div);
+      document.querySelectorAll(".view-details-btn").forEach(button => {
+        button.addEventListener("click", function() {
+          const details = this.getAttribute("data-details");
+          document.getElementById("modalBodyContent").innerText = details || "No maintenance history recorded for this asset.";
         });
-
-        // Update the index to the next chunk
-        currentIndex += chunkSize;
-        if (currentIndex >= items.length) {
-          currentIndex = 0; // Reset to the start when reaching the end
-        }
-      };
-
-      // Initial display
-      updateInnerContainer();
-
-      // Update every 8 seconds
-      setInterval(updateInnerContainer, 8000);
-    });
-
-    document.addEventListener("DOMContentLoaded", function() {
-    document.querySelectorAll(".view-details-btn").forEach(button => {
-      button.addEventListener("click", function() {
-        const details = this.getAttribute("data-details");
-        document.getElementById("modalBodyContent").innerText = details;
       });
     });
-  });
   </script>
 </body>
-
 </html>

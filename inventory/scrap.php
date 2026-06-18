@@ -1,4 +1,4 @@
-<?php
+﻿<?php
 // Include the database connection
 include('config.php');
 
@@ -276,6 +276,192 @@ if ($action == 'edit') {
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
   <link rel="stylesheet" href="css/scrap.css">
+  <style>
+    body {
+        overflow-x: hidden !important;
+        overflow-y: auto !important;
+        height: auto !important;
+        min-height: 100vh !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        margin: 0 !important;
+        padding: 0 !important;
+      }
+
+    /* Flex layout: container fills iframe, table grows to fill remaining space */
+    body > div {
+        display: flex !important;
+        flex-direction: column !important;
+        overflow: visible !important;
+        height: auto !important;
+        max-height: none !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        min-width: 0 !important;
+        box-sizing: border-box !important;
+      }
+
+    /* All direct children don't grow/shrink by default */
+    body > div > h2,
+    body > div > .search-container,
+    body > div > .search-container-modern,
+    body > div > nav,
+    body > div > .alert,
+    body > div > .flash-message-container,
+    body > div > .container {
+      flex-shrink: 0 !important;
+    }
+
+    .search-container-modern, .search-container {
+      background: white !important;
+      padding: 0.5rem 1rem !important;
+      border-radius: 10px !important;
+      margin-bottom: 0.25rem !important;
+      box-shadow: 0 4px 15px rgba(0, 0, 0, 0.05) !important;
+      display: flex !important;
+      justify-content: space-between !important;
+      align-items: center !important;
+      flex-wrap: nowrap !important;
+      gap: 1rem !important;
+    }
+
+    .view-table-container,
+    .table-container,
+    .edit-table-container,
+    .editable-container {
+  min-height: 0 !important;
+      max-height: 60vh !important;
+      width: 100% !important;
+      display: block !important;
+      overflow-x: auto !important;
+      overflow-y: auto !important;
+      margin-bottom: 2.5rem !important;
+      border: 1px solid #edf2f7;
+      border-radius: 15px;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.05);
+      -webkit-overflow-scrolling: touch !important;
+      box-sizing: border-box !important;
+    }
+
+    .view-table,
+    .table,
+    .edit-table,
+    .editable-table {
+      width: 100% !important;
+      min-width: max-content !important;
+      border-collapse: separate !important;
+      border-spacing: 0 !important;
+    }
+
+    .view-table th, .view-table td,
+    .table th, .table td,
+    .edit-table th, .edit-table td,
+    .editable-table th, .editable-table td {
+      white-space: normal !important;
+    }
+
+    .pagination {
+      position: relative !important;
+      z-index: 50 !important;
+      margin-top: 0.25rem !important;
+      margin-bottom: 0.25rem !important;
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+
+    .text-center.mb-3 {
+      margin-bottom: 0.25rem !important;
+      font-size: 1.5rem !important;
+    }
+
+    .container, .container-fluid {
+      padding-top: 0.5rem !important;
+      padding-bottom: 0.25rem !important;
+      max-width: 98% !important;
+      width: 98% !important;
+    }
+  
+/* Unified Table Header Styling - sticky + brand colour */
+.view-table thead th, .table thead th, .edit-table thead th, table thead th {
+    position: sticky !important;
+    top: 0 !important;
+    z-index: 100 !important;
+    background-color: #4a0e4e !important;
+    background: #4a0e4e !important;
+    color: #ffffff !important;
+    border-bottom: none !important;
+    box-shadow: 0 2px 3px rgba(0,0,0,0.3) !important;
+}
+
+
+
+/* Unified Global Scrollbar - Support for all containers and directions */
+::-webkit-scrollbar {
+    width: 10px !important;
+    height: 10px !important;
+}
+::-webkit-scrollbar-track {
+    background: #f1f5f9 !important;
+    border-radius: 5px !important;
+}
+::-webkit-scrollbar-thumb {
+    background-color: #5a6268 !important;
+    border-radius: 5px !important;
+    border: 2px solid #f1f5f9 !important;
+}
+/* Firefox Support */
+* {
+    scrollbar-width: thin !important;
+    scrollbar-color: #5a6268 #f1f5f9 !important;
+}
+
+
+/* Unified Search Button Styling */
+.search-form button,
+.search-container .btn,
+.search-container form button,
+.search-btn,
+.search-btn-pill,
+.search-btn-modern,
+.search-container button,
+.search-container .btn-primary {
+    background-color: #5a6268 !important;
+    background: #5a6268 !important;
+    border-color: #5a6268 !important;
+    color: #ffffff !important;
+}
+
+/* ===== GLOBAL TABLE LAYOUT RESET (authoritative override) ===== */
+/* 1. Stop outer page from horizontally scrolling */
+body, .main-content, .container-fluid {
+  overflow-x: hidden !important;
+}
+/* 2. Strictly bound the table container and fix its scrollbars */
+.view-table-container {
+  width: 100% !important;
+  max-width: 100% !important;
+  height: auto !important;
+  max-height: 75vh !important;
+  overflow-x: auto !important;
+  overflow-y: auto !important;
+  display: block !important;
+  padding: 0 !important;
+  margin: 0 auto 1.5rem auto !important;
+  box-sizing: border-box !important;
+  border: 1px solid #e5e7eb !important;
+  border-radius: 8px !important;
+}
+/* 3. Force the table to behave normally inside the container */
+.view-table, .table {
+  width: 100% !important;
+  min-width: max-content !important;
+  margin: 0 !important;
+  border-collapse: collapse !important;
+  display: table !important;
+  table-layout: auto !important;
+}</style>
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
   <script>
     document.addEventListener("DOMContentLoaded", function() {
@@ -397,9 +583,7 @@ if ($action == 'edit') {
           flashMessage.style.display = "none";
           var action = "<?php echo $action; ?>";
           const companyCode = "<?php echo $short_code; ?>";
-          if (action == 'edit') {
-            window.location.href = "item.php?company=" + companyCode + "&action=edit";
-          }
+          
         }, 3000);
       }
     });
@@ -472,7 +656,7 @@ if ($action == 'edit') {
 </head>
 
 <body>
-  <div class="container py-5">
+  <div class="container py-2">
     <!-- Flash Message Section -->
     <?php
     // Check if there's a message in the session and display it
@@ -509,8 +693,8 @@ if ($action == 'edit') {
         $offset = ($page - 1) * $records_per_page;
 
         // Fetch the total number of rows in the table
-        $total_items_stmt = $pdo->prepare("SELECT COUNT(*) AS total FROM $table_name WHERE company_code = :company_code");
-        $total_items_stmt->execute([':company_code' => $short_code]);
+        $total_items_stmt = $pdo->prepare("SELECT COUNT(*) AS total FROM $table_name");
+        $total_items_stmt->execute();
         $total_items = $total_items_stmt->fetch()['total'];
 
         // Calculate the total number of pages
@@ -521,19 +705,19 @@ if ($action == 'edit') {
         $unique_code_filter = isset($_GET['unique_code']) ? htmlspecialchars($_GET['unique_code']) : '';
 
         // Fetch all unique codes for the dropdown
-        $unique_codes_stmt = $pdo->prepare("SELECT DISTINCT unique_code FROM $table_name WHERE company_code = :company_code OR location = :company_code");
-        $unique_codes_stmt->execute([':company_code' => $short_code]);
+        $unique_codes_stmt = $pdo->prepare("SELECT DISTINCT unique_code FROM $table_name");
+        $unique_codes_stmt->execute();
         $unique_codes = $unique_codes_stmt->fetchAll(PDO::FETCH_COLUMN);
 
         // Build base query
         $query = "
 SELECT * FROM $table_name 
-WHERE location = :company_code
+WHERE 1=1
 ";
 
         // Add search condition if provided
         if ($search) {
-          $query .= " AND (serial_no LIKE :search OR serial_number LIKE :search OR brand_model LIKE :search)";
+          $query .= " AND (serial_no LIKE :search OR serial_number LIKE :search OR prd_serial_number LIKE :search OR brand_model LIKE :search)";
         }
 
         // Add unique_code filter if selected
@@ -548,7 +732,6 @@ WHERE location = :company_code
         $stmt = $pdo->prepare($query);
 
         // Bind values
-        $stmt->bindValue(':company_code', $short_code);
         if ($search) {
           $stmt->bindValue(':search', "%$search%");
         }
@@ -564,7 +747,7 @@ WHERE location = :company_code
         ?>
 
         <!-- Search Form and Dropdown -->
-        <div class="search-container">
+        <div class="search-container search-container-modern">
           <div class="d-flex">
             <!-- Search Input Form -->
             <form class="search-form" action="scrap.php" method="GET">
@@ -665,7 +848,7 @@ WHERE location = :company_code
                 <td><?= htmlspecialchars($item['warranty_period'] ?? '') ?></td>
                 <td><?= htmlspecialchars($item['present_condition'] ?? '') ?></td>
                 <td><?= htmlspecialchars($item['comments'] ?? '') ?></td>
-                <td><?= htmlspecialchars($item['serial_number'] ?? '') ?></td>
+                <td><?= htmlspecialchars($item['prd_serial_number'] ?? $item['serial_number'] ?? '') ?></td>
                 <td><?= htmlspecialchars($item['used_for'] ?? '') ?></td>
                 <td><?= htmlspecialchars($item['installed_location'] ?? '') ?></td>
                 <td><?= htmlspecialchars($item['purchase_from'] ?? '') ?></td>
@@ -806,7 +989,7 @@ WHERE location = :company_code
         $stmt = $pdo->prepare("
         SELECT * FROM $table_name 
         WHERE location = :company_code 
-        AND (serial_no LIKE :search OR serial_number LIKE :search OR brand_model LIKE :search) ORDER BY serial_no 
+        AND (serial_no LIKE :search OR serial_number LIKE :search OR prd_serial_number LIKE :search OR brand_model LIKE :search) ORDER BY serial_no 
         LIMIT :offset, :limit
     ");
         $stmt->bindValue(':search', "%$search%");
@@ -828,7 +1011,7 @@ WHERE location = :company_code
       ?>
 
       <!-- Search Form -->
-      <div class="search-container">
+      <div class="search-container search-container-modern">
         <form class="search-form" action="scrap.php" method="GET">
           <input type="text" placeholder="Search by serial no, number or brand" name="search" value="<?= isset($_GET['search']) ? htmlspecialchars($_GET['search']) : '' ?>">
           <input type="hidden" name="action" value="edit">

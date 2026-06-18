@@ -124,7 +124,7 @@ $items = [
     <!-- Sidebar -->
     <div id="sidebar-wrapper" class="bg-white border-end">
       <div class="sidebar-heading d-flex justify-content-between align-items-center p-3">
-        <h5 class="m-0 fw-bold">MENU</h5>
+        <img src="img/logo.jpg" alt="Logo" class="img-fluid" style="max-height: 40px;">
         <button id="sidebarClose" class="btn btn-sm btn-light border-0 d-md-none">
           <i class="fas fa-times"></i>
         </button>
@@ -145,6 +145,12 @@ $items = [
         </a>
         <a href="system_info.php" class="btn btn-menu w-100 mb-3 text-decoration-none">
           <i class="fas fa-desktop me-2"></i> System Info
+        </a>
+        <a href="resign.php" class="btn btn-menu w-100 mb-3 text-decoration-none">
+          <i class="fas fa-user-shield me-2"></i> IT Clearance
+        </a>
+        <a href="user_history.php" class="btn btn-menu w-100 mb-3 text-decoration-none">
+          <i class="fa fa-user-clock me-2"></i> User History
         </a>
         <a href="login.php" class="btn btn-danger w-100 mt-4 text-white">
           <i class="fas fa-sign-out-alt me-2"></i> Logout
@@ -217,6 +223,7 @@ $items = [
           </div>
         <?php } ?>
       </div>
+
     </div>
 
 

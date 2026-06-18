@@ -168,7 +168,7 @@ $unique_codes_stmt->execute();
 $unique_codes = $unique_codes_stmt->fetchAll(PDO::FETCH_COLUMN);
 
 if ($search) {
-  $stmt = $pdo->prepare("SELECT * FROM recycle_bin WHERE (serial_no LIKE :search OR serial_number LIKE :search OR brand_model LIKE :search) AND (:unique_code = '' OR unique_code = :unique_code) LIMIT :offset, :limit");
+  $stmt = $pdo->prepare("SELECT * FROM recycle_bin WHERE (serial_no LIKE :search OR serial_number LIKE :search OR prd_serial_number LIKE :search OR brand_model LIKE :search) AND (:unique_code = '' OR unique_code = :unique_code) LIMIT :offset, :limit");
   $stmt->bindValue(':search', "%$search%");
 } else {
   $stmt = $pdo->prepare("SELECT * FROM recycle_bin WHERE (:unique_code = '' OR unique_code = :unique_code) LIMIT :offset, :limit");
@@ -318,7 +318,7 @@ $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
               <td><?= htmlspecialchars($item['warranty_period'] ?? '') ?></td>
               <td><?= htmlspecialchars($item['present_condition'] ?? '') ?></td>
               <td><?= htmlspecialchars($item['comments'] ?? '') ?></td>
-              <td><?= htmlspecialchars($item['serial_number'] ?? '') ?></td>
+              <td><?= htmlspecialchars($item['prd_serial_number'] ?? $item['serial_number'] ?? '') ?></td>
               <td><?= htmlspecialchars($item['used_for'] ?? '') ?></td>
               <td><?= htmlspecialchars($item['installed_location'] ?? '') ?></td>
               <td><?= htmlspecialchars($item['purchase_from'] ?? '') ?></td>

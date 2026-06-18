@@ -1,12 +1,12 @@
 /* Main Styles with Bootstrap Integration */
-@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&display=swap');
 
 body {
-  font-family: 'Poppins', sans-serif;
-  background: linear-gradient(145deg, #e6d7e3, #d5c0d2);
+  font-family: 'Roboto', sans-serif;
+  background-color: #ffffff;
   color: #333;
   line-height: 1.6;
-  padding: 20px 0;
+  padding: 0;
 }
 
 /* Main Container */
@@ -270,8 +270,12 @@ h2 {
 }
 
 .table thead th {
-  background: linear-gradient(145deg, #3498db, #2980b9);
-  color: white;
+  position: sticky !important;
+  top: 0 !important;
+  z-index: 100 !important;
+  background: #3498db !important;
+  background: linear-gradient(145deg, #3498db, #2980b9) !important;
+  color: white !important;
   padding: 18px 20px;
   text-align: center;
   font-weight: 600;
@@ -281,6 +285,7 @@ h2 {
   text-transform: uppercase;
   letter-spacing: 1px;
   font-size: 13px;
+  box-shadow: 0 2px 2px -1px rgba(0, 0, 0, 0.4);
 }
 
 .table thead th:first-child {
@@ -339,18 +344,18 @@ h2 {
   justify-content: center;
   margin-top: 30px;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 4px;
 }
 
 .pagination .page-item .page-link {
-  padding: 12px 18px;
+  padding: 4px 8px;
   color: #3498db;
   background-color: white;
   border: 2px solid #dde2e8;
-  border-radius: 25px;
+  border-radius: 5px;
   transition: all 0.3s ease;
   font-weight: 600;
-  min-width: 45px;
+  min-width: 30px;
   text-align: center;
 }
 
@@ -1038,3 +1043,103 @@ h2 {
 
 
 
+
+
+
+/* Unified Table Header Styling */
+.view-table thead th, .table thead th, table thead th {
+    background-color: #4a0e4e !important;
+    background: #4a0e4e !important;
+    color: #ffffff !important;
+    border-bottom: none !important;
+}
+
+
+
+/* Unified Global Scrollbar - Support for all containers and directions */
+::-webkit-scrollbar {
+    width: 10px !important;
+    height: 10px !important;
+}
+::-webkit-scrollbar-track {
+    background: #f1f5f9 !important;
+    border-radius: 5px !important;
+}
+::-webkit-scrollbar-thumb {
+    background-color: #5a6268 !important;
+    border-radius: 5px !important;
+    border: 2px solid #f1f5f9 !important;
+}
+/* Firefox Support */
+* {
+    scrollbar-width: thin !important;
+    scrollbar-color: #5a6268 #f1f5f9 !important;
+}
+
+
+/* Unified Search Button Styling */
+.search-form button,
+.search-container .btn,
+.search-container form button,
+.search-btn,
+.search-btn-pill,
+.search-btn-modern,
+.search-container button,
+.search-container .btn-primary {
+    background-color: #5a6268 !important;
+    background: #5a6268 !important;
+    border-color: #5a6268 !important;
+    color: #ffffff !important;
+}
+
+/* ===== GLOBAL TABLE LAYOUT RESET (authoritative override) ===== */
+/* 1. Stop outer page from horizontally scrolling */
+body, .main-content, .container-fluid {
+  overflow-x: hidden !important;
+}
+/* 2. Strictly bound the table container and fix its scrollbars */
+.view-table-container {
+  width: 100% !important;
+  max-width: 100% !important;
+  height: auto !important;
+  max-height: 75vh !important;
+  overflow-x: auto !important;
+  overflow-y: auto !important;
+  display: block !important;
+  padding: 0 !important;
+  margin: 0 auto 1.5rem auto !important;
+  box-sizing: border-box !important;
+  border: 1px solid #e5e7eb !important;
+  border-radius: 8px !important;
+}
+/* 3. Force the table to behave normally inside the container */
+.view-table, .table {
+  width: 100% !important;
+  min-width: max-content !important;
+  margin: 0 !important;
+  border-collapse: collapse !important;
+  display: table !important;
+  table-layout: auto !important;
+}
+
+/* Fix unwanted outer scrollbar and move the container UP */
+#page-content-wrapper,
+.content-frame-container,
+.container-fluid.bg-white.rounded-4.shadow,
+.item-entry-form-container,
+body > div {
+    overflow-y: visible !important; /* Removes the unwanted outer scrollbar */
+    max-height: none !important;
+    height: auto !important;
+    min-height: auto !important;
+    margin-top: 0 !important; /* Removes the huge top gap */
+    padding-top: 10px !important; /* Minimal padding to keep it near the top */
+}
+
+/* Ensure the wrapper directly holding the white background is also pulled up */
+.container-fluid,
+.item-entry-form-container,
+body > div {
+    margin-top: 0 !important;
+    padding-top: 5px !important;
+}

@@ -60,122 +60,182 @@ $ho_buttons = [
   <title><?= $company_name ?> Items</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/css/bootstrap.min.css" rel="stylesheet">
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.3/css/all.min.css" rel="stylesheet">
-  <link href="https://fonts.googleapis.com/css2?family=Josefin+Sans:ital,wght@0,100..700;1,100..700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/item.css">
 </head>
 
 <body>
-  <div class="container py-5">
-    <!-- Company Header with Back Button -->
-    <div class="company-header d-flex align-items-center mb-4">
-      <a href="view_details.php?company=<?= $short_code ?>" class="back-button me-3">
-        <i class="fas fa-arrow-left"></i> <!-- Left arrow icon -->
-      </a>
-      <!-- <h2><?= $company_name ?> Items</h2> -->
-      <h2><?= ucfirst($company_name) ?> <?= ucfirst($action) ?> Items</h2>
+  <div class="container-fluid p-0">
+    <div class="row g-0" style="padding-top: 15px;">
+      <div class="col-md-3 col-lg-2 sidebar-column ps-2">
+
+        <!-- Logo: inside sidebar, does NOT scroll with menu -->
+        <div class="sidebar-logo-container" style="text-align: center; padding-bottom: 15px; margin-bottom: 15px; border-bottom: 1px solid rgba(0,0,0,0.05);">
+          <a href="dashboard.php">
+            <img src="img/logo.jpg" alt="Purbani Logo" class="img-fluid" style="max-height: 50px; object-fit: contain;">
+          </a>
+        </div>
+
+        <div class="sticky-top" style="top: 10px; max-height: 90vh; overflow-y: auto; padding-right: 5px;">
+          <!-- Dashboard Button -->
+          <div class="mb-3">
+            <a href="dashboard.php" class="card-button" style="background: white; color: #4a0e4e;">
+              <i class="fas fa-th-large me-2"></i> Dashboard
+            </a>
+          </div>
+          <?php
+          // Pre-determine which category button should be active on page load
+          $active_file = null;
+          foreach ($ho_buttons as $button) {
+            $category_name = $button[0];
+            if ($category_name === 'Scrap' && $action === 'entry') continue;
+            if ($short_code !== 'HO' && $category_name === 'List') continue;
+
+            $file_name = ($category_name === 'Router and AP') ? str_replace([' ', '-'], '_', strtolower($category_name)) : $category_name;
+            $file_name = str_replace([' ', '-'], '_', strtolower($file_name));
+            if ($category === $file_name) {
+              $active_file = $file_name;
+              break;
+            }
+          }
+          if ($active_file === null) {
+            foreach ($ho_buttons as $button) {
+              $category_name = $button[0];
+              if ($category_name === 'Scrap' && $action === 'entry') continue;
+              if ($short_code !== 'HO' && $category_name === 'List') continue;
+
+              $file_name = ($category_name === 'Router and AP') ? str_replace([' ', '-'], '_', strtolower($category_name)) : $category_name;
+              $file_name = str_replace([' ', '-'], '_', strtolower($file_name));
+              $active_file = $file_name;
+              break;
+            }
+          }
+          ?>
+
+          <?php if ($action == 'entry'): ?>
+            <!-- Buttons for Item Selection (Linking to company_category.php page for entry) -->
+            <div class="row g-2">
+              <?php
+              $first_page = null;
+              // Loop through the buttons and create a link for each (entry page)
+              foreach ($ho_buttons as $button) {
+                $category_name = $button[0]; // Get category name
+                $formatted_category = str_replace([' ', '-'], '_', strtolower($category_name));
+
+                if ($category_name === 'Scrap' && $action === 'entry') continue;
+                if ($short_code !== 'HO' && $category_name === 'List') continue;
+
+                $file_name = ($category_name === 'Router and AP') ? $formatted_category : $category_name;
+                $file_name = str_replace([' ', '-'], '_', strtolower($file_name));
+                $target_page = "{$file_name}.php?action={$action}&company={$short_code}&category=" . urlencode($file_name);
+                
+                $is_active = ($file_name === $active_file);
+                if ($is_active) $first_page = $target_page;
+
+                $display_name = ($category_name === 'CCTV') ? 'CCTV Camera' : $category_name;
+                echo '<div class="col-12">';
+                echo '<a href="' . $target_page . '" class="card-button ' . ($is_active ? 'active' : '') . '" target="content-frame" onclick="setActive(this)">';
+                echo '<i class="' . $button[1] . '"></i>' . $display_name . '</a>';
+                echo '</div>';
+              }
+              ?>
+            </div>
+          <?php elseif ($action == 'view'): ?>
+            <!-- Buttons for Item Selection (Linking to server.php for view) -->
+            <div class="row g-2">
+              <?php
+              $first_page = null;
+              // Loop through the buttons and create a link for each (view action)
+              foreach ($ho_buttons as $button) {
+                $category_name = $button[0];
+                $formatted_category = str_replace([' ', '-'], '_', strtolower($category_name));
+
+                $file_name = ($category_name === 'Router and AP') ? $formatted_category : $category_name;
+                $file_name = str_replace([' ', '-'], '_', strtolower($file_name));
+                $encoded_category = urlencode($file_name);
+                $target_page = "{$file_name}.php?action=view&company={$short_code}&category={$encoded_category}";
+                
+                $is_active = ($file_name === $active_file);
+                if ($is_active) $first_page = $target_page;
+
+                $display_name = ($category_name === 'CCTV') ? 'CCTV Camera' : $category_name;
+                echo '<div class="col-12">';
+                echo '<a href="' . $target_page . '" class="card-button ' . ($is_active ? 'active' : '') . '" target="content-frame" onclick="setActive(this)">';
+                echo '<i class="' . $button[1] . '"></i>' . $display_name . '</a>';
+                echo '</div>';
+              }
+              ?>
+            </div>
+          <?php elseif ($action == 'edit'): ?>
+            <!-- Buttons for Item Selection (Linking to server.php for edit) -->
+            <div class="row g-2">
+              <?php
+              $first_page = null;
+              foreach ($ho_buttons as $button) {
+                $category_name = $button[0];
+                $formatted_category = str_replace([' ', '-'], '_', strtolower($category_name));
+                if ($category_name === 'Scrap' && $action === 'entry') continue;
+                if ($short_code !== 'HO' && $category_name === 'List') continue;
+
+                $file_name = ($category_name === 'Router and AP') ? $formatted_category : $category_name;
+                $file_name = str_replace([' ', '-'], '_', strtolower($file_name));
+                $encoded_category = urlencode($file_name);
+                $target_page = "{$file_name}.php?action=edit&company={$short_code}&category={$encoded_category}";
+                
+                $is_active = ($file_name === $active_file);
+                if ($is_active) $first_page = $target_page;
+
+                $display_name = ($category_name === 'CCTV') ? 'CCTV Camera' : $category_name;
+                echo '<div class="col-12">';
+                echo '<a href="' . $target_page . '" class="card-button ' . ($is_active ? 'active' : '') . '" target="content-frame" onclick="setActive(this)">';
+                echo '<i class="' . $button[1] . '"></i>' . $display_name . '</a>';
+                echo '</div>';
+              }
+              ?>
+            </div>
+          <?php endif; ?>
+        </div>
+      </div>
+      <div class="col-md-9 col-lg-10 pe-2">
+        <div class="content-frame-container shadow-sm rounded-4 overflow-hidden bg-white" style="height: 88vh; border: 1px solid #dee2e6;">
+          <iframe name="content-frame" id="content-frame" src="<?= $first_page ?>" frameborder="0" style="width: 100%; height: 100%;"></iframe>
+        </div>
+      </div>
     </div>
-
-
-    <?php if ($action == 'entry'): ?>
-      <!-- Buttons for Item Selection (Linking to company_category.php page for entry) -->
-      <div class="row g-4">
-        <?php
-        // Loop through the buttons and create a link for each (entry page)
-        foreach ($ho_buttons as $button) {
-          $category_name = $button[0]; // Get category name
-          $formatted_category = str_replace([' ', '-'], '_', strtolower($category_name)); // Convert to lowercase and replace spaces/hyphens with underscores
-
-          // Skip the 'Scrap' button during 'entry' action
-          if ($category_name === 'Scrap' && $action === 'entry') {
-            continue;
-          }
-
-          // Check if short_code is not 'HO' and the button is 'List'
-          if ($short_code !== 'HO' && $category_name === 'List') {
-            continue;
-          }
-
-          // Special case: use formatted_category as filename if category is 'Router and AP'
-          $file_name = ($category_name === 'Router and AP') ? $formatted_category : $category_name;
-          $file_name = str_replace([' ', '-'], '_', strtolower($file_name)); // Ensure it's formatted
-
-          // Generate the dynamic link
-          $target_page = "{$file_name}.php?action={$action}&company={$short_code}&category=" . urlencode($file_name);
-
-          $display_name = ($category_name === 'CCTV') ? 'CCTV Camera' : $category_name;
-          echo '<div class="col-md-4 col-lg-3 col-sm-6">';
-          echo '<a href="' . $target_page . '" class="card-button">';
-          echo '<i class="' . $button[1] . '"></i>' . $display_name . '</a>';
-          echo '</div>';
-        }
-        ?>
-      </div>
-    <?php elseif ($action == 'view'): ?>
-      <!-- Buttons for Item Selection (Linking to server.php for view) -->
-      <div class="row g-4">
-        <?php
-        // Loop through the buttons and create a link for each (view action)
-        foreach ($ho_buttons as $button) {
-          $category_name = $button[0]; // Get the category name
-          $formatted_category = str_replace([' ', '-'], '_', strtolower($category_name));
-
-          // Special case: use formatted_category as filename if category is 'Router and AP'
-          $file_name = ($category_name === 'Router and AP') ? $formatted_category : $category_name;
-          $file_name = str_replace([' ', '-'], '_', strtolower($file_name)); // Ensure it's formatted
-
-          $encoded_category = urlencode($file_name); // URL encode the category name
-          // Generate the dynamic link
-          $target_page = "{$file_name}.php?action=view&company={$short_code}&category={$encoded_category}";
-
-          $display_name = ($category_name === 'CCTV') ? 'CCTV Camera' : $category_name;
-          echo '<div class="col-md-4 col-lg-3 col-sm-6">';
-          echo '<a href="' . $target_page . '" class="card-button">';
-          echo '<i class="' . $button[1] . '"></i>' . $display_name . '</a>';
-          echo '</div>';
-        }
-        ?>
-      </div>
-
-    <?php elseif ($action == 'edit'): ?>
-      <!-- Buttons for Item Selection (Linking to server.php for edit) -->
-      <div class="row g-4">
-        <?php
-        // Loop through the buttons and create a link for each (edit action)
-        foreach ($ho_buttons as $button) {
-          $category_name = $button[0]; // Get the category name
-          $formatted_category = str_replace([' ', '-'], '_', strtolower($category_name));
-
-          // Skip the 'Scrap' button during 'entry' action
-          if ($category_name === 'Scrap' && $action === 'entry') {
-            continue; // Skip this button
-          }
-
-          // Check if short_code is not 'HO' and the button is 'List'
-          if ($short_code !== 'HO' && $category_name === 'List') {
-            continue; // Skip this button
-          }
-
-          // Special case: use formatted_category as filename if category is 'Router and AP'
-          $file_name = ($category_name === 'Router and AP') ? $formatted_category : $category_name;
-          $file_name = str_replace([' ', '-'], '_', strtolower($file_name)); // Ensure it's formatted
-
-          $encoded_category = urlencode($file_name); // URL encode the category name
-
-          // Generate the dynamic link
-          $target_page = "{$file_name}.php?action=edit&company={$short_code}&category={$encoded_category}";
-
-          $display_name = ($category_name === 'CCTV') ? 'CCTV Camera' : $category_name;
-          echo '<div class="col-md-4 col-lg-3 col-sm-6">';
-          echo '<a href="' . $target_page . '" class="card-button">';
-          echo '<i class="' . $button[1] . '"></i>' . $display_name . '</a>';
-          echo '</div>';
-        }
-        ?>
-      </div>
-    <?php endif; ?>
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/js/bootstrap.bundle.min.js"></script>
+  <script>
+    function setActive(element) {
+      document.querySelectorAll('.card-button').forEach(btn => btn.classList.remove('active'));
+      element.classList.add('active');
+
+      // Update browser URL to reflect the current section being viewed
+      try {
+        const href = element.getAttribute('href');
+        if (href) {
+          const params = new URLSearchParams(href.split('?')[1] || '');
+          const category = params.get('category') || '';
+          const action   = params.get('action')   || '<?= $action ?>';
+          const company  = params.get('company')  || '<?= $short_code ?>';
+          const label    = element.innerText.trim();
+
+          // Build a clean URL for the address bar
+          const newUrl = `item.php?company=${encodeURIComponent(company)}&action=${encodeURIComponent(action)}&category=${encodeURIComponent(category)}&section=${encodeURIComponent(label)}`;
+          history.pushState({ category, action, company, label }, label, newUrl);
+
+          // Update the page title too
+          document.title = label + ' — ' + '<?= $company_name ?>';
+        }
+      } catch(e) {}
+    }
+
+    // On page load, also update URL to reflect the default active section
+    window.addEventListener('DOMContentLoaded', () => {
+      const firstActive = document.querySelector('.card-button.active');
+      if (firstActive) setActive(firstActive);
+    });
+  </script>
 </body>
 
 </html>
