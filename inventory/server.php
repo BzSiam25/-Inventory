@@ -1,4 +1,4 @@
-﻿<?php
+<?php
 // Include the database connection
 include('config.php');
 
@@ -383,9 +383,9 @@ if ($action == 'entry') {
   <style>
     body {
         overflow-x: hidden !important;
-        overflow-y: auto !important;
-        height: auto !important;
-        min-height: auto !important;
+        overflow-y: hidden !important;
+        height: 100vh !important;
+        min-height: 100vh !important;
         width: 100% !important;
         max-width: 100% !important;
         margin: 0 !important;

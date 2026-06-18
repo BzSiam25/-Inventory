@@ -173,6 +173,71 @@ try {
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet" />
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" rel="stylesheet" />
+  <style>
+    /* ONLY change the colors as requested */
+    body {
+      background-color: #f1f5f9 !important; /* Soft light grey/blue background */
+      color: #1e293b !important; /* Deep modern text color */
+    }
+    
+    h2 {
+      color: #4f46e5 !important; /* Vibrant primary color for heading */
+    }
+
+    /* Update button colors using Bootstrap override patterns */
+    .btn-secondary {
+      background-color: #64748b !important;
+      border-color: #64748b !important;
+      color: white !important;
+    }
+    .btn-secondary:hover {
+      background-color: #475569 !important;
+      border-color: #475569 !important;
+    }
+
+    .btn-success {
+      background-color: #10b981 !important;
+      border-color: #10b981 !important;
+      color: white !important;
+    }
+    .btn-success:hover {
+      background-color: #059669 !important;
+      border-color: #059669 !important;
+    }
+
+    .btn-primary {
+      background-color: #4f46e5 !important;
+      border-color: #4f46e5 !important;
+      color: white !important;
+    }
+    .btn-primary:hover {
+      background-color: #4338ca !important;
+      border-color: #4338ca !important;
+    }
+
+    .btn-danger {
+      background-color: #ef4444 !important;
+      border-color: #ef4444 !important;
+      color: white !important;
+    }
+    .btn-danger:hover {
+      background-color: #dc2626 !important;
+      border-color: #dc2626 !important;
+    }
+
+    /* Change table header color */
+    .table-dark th {
+      background-color: #1e293b !important; /* Dark modern grey */
+      color: #f8fafc !important;
+    }
+
+    /* Alert color */
+    .alert-info {
+      background-color: #e0e7ff !important;
+      color: #3730a3 !important;
+      border-color: #c7d2fe !important;
+    }
+  </style>
 </head>
 
 <body>

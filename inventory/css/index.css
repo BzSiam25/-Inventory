@@ -131,3 +131,20 @@ body > div {
     margin-top: 0 !important;
     padding-top: 5px !important;
 }
+
+/* Completely hide the main browser scrollbar for the whole page */
+html, body {
+height: 100vh !important;
+max-height: 100vh !important;
+overflow: hidden !important; /* This strictly kills the whole-page scrollbar */
+margin: 0 !important;
+padding: 0 !important;
+}
+/* Ensure the absolute main container doesn't overflow the viewport */
+body > .container-fluid {
+height: 100vh !important;
+max-height: 100vh !important;
+overflow: hidden !important;
+padding: 0 !important;
+margin: 0 !important;
+}

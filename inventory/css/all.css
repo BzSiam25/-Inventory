@@ -337,7 +337,7 @@ body {
 
 .pagination .page-item .page-link {
   padding: 4px 8px;
-  color: #3498db;
+  color: #6c757d;
   background-color: white;
   border: 2px solid #dde2e8;
   border-radius: 5px;
@@ -348,17 +348,17 @@ body {
 }
 
 .pagination .page-item.active .page-link {
-  background: linear-gradient(145deg, #3498db, #2980b9);
+  background: linear-gradient(145deg, #6c757d, #5a6268);
   color: white;
-  border-color: #3498db;
-  box-shadow: 0 4px 10px rgba(52, 152, 219, 0.3);
+  border-color: #6c757d;
+  box-shadow: 0 4px 10px rgba(108, 117, 125, 0.3);
 }
 
 .pagination .page-item .page-link:hover {
-  background-color: #edf7fd;
-  color: #2980b9;
+  background-color: #f8f9fa;
+  color: #5a6268;
   transform: translateY(-2px);
-  box-shadow: 0 4px 10px rgba(52, 152, 219, 0.2);
+  box-shadow: 0 4px 10px rgba(108, 117, 125, 0.2);
 }
 
 .pagination .page-item.disabled .page-link {
@@ -1178,7 +1178,7 @@ body {
   display: block;
   padding: 8px 12px;
   text-decoration: none;
-  color: #007bff;
+  color: #6c757d;
   background-color: #fff;
   border: 1px solid #dee2e6;
   border-radius: 4px;
@@ -1186,9 +1186,9 @@ body {
 }
 
 .page-item.active .page-link {
-  background-color: #007bff;
+  background: linear-gradient(145deg, #6c757d, #5a6268);
   color: #fff;
-  border-color: #007bff;
+  border-color: #6c757d;
 }
 
 .page-item.disabled .page-link {
@@ -1295,6 +1295,23 @@ body > div {
 body > div {
     margin-top: 0 !important;
     padding-top: 5px !important;
+}
+
+/* Completely hide the main browser scrollbar for the whole page */
+html, body {
+height: 100vh !important;
+max-height: 100vh !important;
+overflow: hidden !important; /* This strictly kills the whole-page scrollbar */
+margin: 0 !important;
+padding: 0 !important;
+}
+/* Ensure the absolute main container doesn't overflow the viewport */
+body > .container-fluid {
+height: 100vh !important;
+max-height: 100vh !important;
+overflow: hidden !important;
+padding: 0 !important;
+margin: 0 !important;
 }
 /* 2. Strictly bound the table container and fix its scrollbars */
 .view-table-container,
