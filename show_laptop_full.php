@@ -1,5 +1,5 @@
 <?php
-include 'C:/Users/user/inventory/inventory/config.php';
+include 'C:/Users/user/inventory/config.php';
 
 $stmt = $pdo->prepare("SELECT * FROM laptop WHERE purbani_serial_number = 'HO-LP-104'");
 $stmt->execute();

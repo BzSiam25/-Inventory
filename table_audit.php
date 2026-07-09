@@ -1,5 +1,5 @@
 <?php
-include 'C:/Users/user/inventory/inventory/config.php';
+include 'C:/Users/user/inventory/config.php';
 
 function auditTable($pdo, $table) {
     echo "=== TABLE: $table ===\n";
@@ -43,3 +43,4 @@ function auditTable($pdo, $table) {
 auditTable($pdo, 'users');
 auditTable($pdo, 'admin');
 ?>
+

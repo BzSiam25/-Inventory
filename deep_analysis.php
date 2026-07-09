@@ -1,5 +1,5 @@
 <?php
-include 'C:/Users/user/inventory/inventory/config.php';
+include 'C:/Users/user/inventory/config.php';
 
 function analyzeTable($pdo) {
     echo "=== MASTER ANALYSIS: employee_info ===\n\n";
@@ -53,3 +53,4 @@ function analyzeTable($pdo) {
 
 analyzeTable($pdo);
 ?>
+

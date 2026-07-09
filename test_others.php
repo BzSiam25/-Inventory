@@ -1,5 +1,5 @@
 <?php
-include 'C:/Users/user/inventory/inventory/config.php';
+include 'C:/Users/user/inventory/config.php';
 $ids = ['12000130', '17009464', '1200130', '18003538'];
 $tables = [
     'accessories_and_others' => 'user_id',
@@ -22,3 +22,4 @@ foreach ($ids as $id) {
     }
 }
 ?>
+

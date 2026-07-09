@@ -1,5 +1,5 @@
 <?php
-include 'C:/Users/user/inventory/inventory/config.php';
+include 'C:/Users/user/inventory/config.php';
 
 function getTableDetails($pdo, $table) {
     echo "--- Table: $table ---\n";
@@ -42,3 +42,4 @@ if (in_array('registration', $tables)) {
     }
 }
 ?>
+

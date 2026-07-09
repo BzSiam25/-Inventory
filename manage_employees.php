@@ -1,0 +1,350 @@
+<?php
+session_start();
+require 'config.php';
+require 'vendor/autoload.php'; // Required for PhpSpreadsheet
+
+use PhpOffice\PhpSpreadsheet\IOFactory;
+
+// Check if user is logged in
+if (!isset($_SESSION['emp_id'])) {
+    header("Location: login.php");
+    exit;
+}
+
+$emp_id_logged_in = $_SESSION['emp_id'];
+
+// Check if admin
+$is_admin = false;
+$factory_name_user = null;
+
+$stmt_admin = $pdo->prepare("SELECT * FROM admin WHERE emp_id = ?");
+$stmt_admin->execute([$emp_id_logged_in]);
+$admin_user = $stmt_admin->fetch(PDO::FETCH_ASSOC);
+
+if ($admin_user) {
+    $is_admin = true;
+} else {
+    $stmt_user = $pdo->prepare("SELECT factory_name FROM users WHERE emp_id = ?");
+    $stmt_user->execute([$emp_id_logged_in]);
+    $user = $stmt_user->fetch();
+    if ($user) {
+        $factory_name_user = $user['factory_name'];
+    }
+}
+
+$message = '';
+
+// Handle Delete Action
+if (isset($_GET['delete_id']) && $is_admin) {
+    $delete_id = $_GET['delete_id'];
+    try {
+        $pdo->prepare("DELETE FROM employee_info WHERE emp_id = ?")->execute([$delete_id]);
+        header("Location: manage_employees.php?msg=deleted");
+        exit;
+    } catch (PDOException $e) {
+        $message = "<div class='alert alert-danger'>Error deleting record: " . htmlspecialchars($e->getMessage()) . "</div>";
+    }
+}
+
+// Check for redirect messages
+if (isset($_GET['msg']) && $_GET['msg'] === 'deleted') {
+    $message = "<div class='alert alert-info'>Employee deleted successfully.</div>";
+}
+
+// Handle Manual Entry
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'add_manual') {
+    if ($is_admin) {
+        $emp_id = trim($_POST['emp_id'] ?? '');
+        $name = trim($_POST['name'] ?? '');
+        $email = trim($_POST['email'] ?? '');
+        $designation = trim($_POST['designation'] ?? '');
+        $department = trim($_POST['department'] ?? '');
+        $company = trim($_POST['company'] ?? ''); // Map 'company' correctly
+        $date_of_joining = !empty($_POST['date_of_joining']) ? $_POST['date_of_joining'] : null;
+
+        if (!empty($emp_id) && !empty($name)) {
+            try {
+                $stmt = $pdo->prepare("INSERT INTO employee_info (emp_id, name, email, designation, department, company, date_of_joining) VALUES (?, ?, ?, ?, ?, ?, ?)");
+                $stmt->execute([$emp_id, $name, $email, $designation, $department, $company, $date_of_joining]);
+                $message = "<div class='alert alert-success'>Employee added successfully.</div>";
+            } catch (PDOException $e) {
+                $message = "<div class='alert alert-danger'>Database Error: " . htmlspecialchars($e->getMessage()) . "</div>";
+            }
+        } else {
+            $message = "<div class='alert alert-warning'>Employee ID and Name are required.</div>";
+        }
+    } else {
+        $message = "<div class='alert alert-danger'>Permission denied.</div>";
+    }
+}
+
+// Handle Bulk Excel Upload
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'upload_excel') {
+    if ($is_admin) {
+        if (!isset($_FILES['xlsx_file']) || $_FILES['xlsx_file']['error'] !== UPLOAD_ERR_OK) {
+            $message = "<div class='alert alert-warning'>XLSX file upload failed or no file selected.</div>";
+        } else {
+            $file = $_FILES['xlsx_file']['tmp_name'];
+
+            try {
+                $spreadsheet = IOFactory::load($file);
+                $worksheet = $spreadsheet->getActiveSheet();
+
+                $insert_stmt = $pdo->prepare("
+                    INSERT INTO employee_info (emp_id, name, email, designation, department, company, date_of_joining)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                    ON DUPLICATE KEY UPDATE 
+                    name = VALUES(name), email = VALUES(email), designation = VALUES(designation), department = VALUES(department), company = VALUES(company), date_of_joining = VALUES(date_of_joining)
+                ");
+
+                $inserted = 0;
+                $rowIndex = 1;
+                foreach ($worksheet->getRowIterator() as $row) {
+                    if ($rowIndex++ == 1) continue; // Skip header row
+
+                    $cellIterator = $row->getCellIterator();
+                    $cellIterator->setIterateOnlyExistingCells(false);
+
+                    $cells = [];
+                    foreach ($cellIterator as $cell) {
+                        $cells[] = trim((string) $cell->getValue());
+                    }
+
+                    // Expected columns: emp_id, name, email, designation, department, company, date_of_joining
+                    // Assuming columns map sequentially 0 to 6.
+                    if (count($cells) < 1 || empty($cells[0])) continue; // Skip empty rows
+
+                    $emp_id_val = $cells[0] ?? null;
+                    $name_val = $cells[1] ?? null;
+                    $email_val = $cells[2] ?? null;
+                    $designation_val = $cells[3] ?? null;
+                    $dept_val = $cells[4] ?? null;
+                    $company_val = $cells[5] ?? null;
+                    $doj_val = $cells[6] ?? null;
+                    if(empty($doj_val)) $doj_val = null;
+
+                    try {
+                        $insert_stmt->execute([$emp_id_val, $name_val, $email_val, $designation_val, $dept_val, $company_val, $doj_val]);
+                        $inserted++;
+                    } catch (PDOException $e) {
+                        // Skip row on error
+                        continue;
+                    }
+                }
+                $message = "<div class='alert alert-success'>Excel uploaded successfully. $inserted record(s) processed.</div>";
+            } catch (Exception $e) {
+                $message = "<div class='alert alert-danger'>Error reading XLSX file: " . htmlspecialchars($e->getMessage()) . "</div>";
+            }
+        }
+    } else {
+        $message = "<div class='alert alert-danger'>Permission denied.</div>";
+    }
+}
+
+// Fetch all existing records
+try {
+    if ($is_admin) {
+        $stmt = $pdo->query("SELECT * FROM employee_info ORDER BY emp_id ASC");
+    } else {
+        $stmt = $pdo->prepare("SELECT * FROM employee_info WHERE company = ? ORDER BY emp_id ASC");
+        $stmt->execute([$factory_name_user]);
+    }
+    $employees = $stmt->fetchAll();
+} catch (PDOException $e) {
+    $employees = [];
+    $message = "<div class='alert alert-danger'>Database error: " . htmlspecialchars($e->getMessage()) . "</div>";
+}
+?>
+
+<<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Manage Employee Information</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet" />
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" rel="stylesheet" />
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+        
+        body { font-family: 'Inter', sans-serif; background-color: #f8f9fa; color: #111827; font-size: 13px; }
+        
+        /* Header */
+        .page-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 1rem; }
+        .page-title { font-weight: 700; font-size: 1.4rem; color: #111827; margin: 0; }
+        .page-subtitle { color: #6b7280; font-size: 0.85rem; margin-top: 0.15rem; }
+
+        /* Premium Cards */
+        .premium-card { 
+            background: #fff; 
+            border-radius: 8px; 
+            padding: 1rem; 
+            border: 1px solid #f3f4f6; 
+            box-shadow: 0 4px 6px -1px rgba(0,0,0,0.02); 
+            margin-bottom: 1rem; 
+        }
+        .card-header-title { font-size: 0.95rem; font-weight: 600; color: #374151; margin-bottom: 0.75rem; display: flex; align-items: center; gap: 0.4rem; border-bottom: 1px solid #f3f4f6; padding-bottom: 0.5rem; }
+        .card-header-title i { color: #4f46e5; }
+
+        /* Form Inputs */
+        .form-label { font-size: 0.8rem; font-weight: 600; color: #374151; margin-bottom: 0.2rem; }
+        .form-control, .form-select { border: 1px solid #e5e7eb; border-radius: 6px; padding: 0.35rem 0.6rem; font-size: 0.8rem; color: #111827; background-color: #fff; transition: all 0.2s; }
+        .form-control:focus, .form-select:focus { outline: none; border-color: #4f46e5; box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.1); background-color: #fff; }
+
+        /* Buttons */
+        .btn-gradient { background: #2563eb; color: white; border: none; border-radius: 6px; padding: 0.4rem 0.75rem; font-weight: 500; font-size: 0.85rem; transition: background 0.2s; }
+        .btn-gradient:hover { background: #1d4ed8; color: white; }
+        .btn-delete-sm { background: none; border: 1px solid #fee2e2; border-radius: 6px; color: #dc2626; width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center; transition: all 0.2s; }
+        .btn-delete-sm:hover { background: #fee2e2; color: #991b1b; }
+
+        /* Table */
+        .table-container { background: #fff; border-radius: 8px; border: 1px solid #f3f4f6; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.02); overflow: hidden; margin-bottom: 1rem; }
+        .table-responsive { max-height: 55vh; overflow-y: auto; }
+        .table { margin-bottom: 0; width: 100%; border-collapse: collapse; }
+        .table thead th { position: sticky; top: 0; background: #f9fafb; color: #374151; font-weight: 600; font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.05em; padding: 0.6rem 0.8rem; border-bottom: 1px solid #e5e7eb; white-space: nowrap; z-index: 10; }
+        .table tbody td { padding: 0.5rem 0.8rem; vertical-align: middle; border-bottom: 1px solid #f3f4f6; font-size: 0.8rem; color: #4b5563; white-space: nowrap; }
+        .table tbody tr:hover { background-color: #f9fafb; }
+        
+        .emp-id-dark { color: #111827; font-weight: 700; }
+        .date-text { color: #4b5563; font-weight: 500; }
+        .badge-company { background: #e0e7ff; color: #4338ca; padding: 0.2rem 0.5rem; border-radius: 4px; font-weight: 600; font-size: 0.7rem; }
+    </style>
+</head>
+<body>
+<div class="container-fluid p-0">
+<div class="row g-0">
+<?php include 'sidebar.php'; ?>
+
+<div class="col-md-9 col-lg-10 p-3" style="height: 100vh; overflow-y: auto;">
+    
+    <!-- HEADER -->
+    <div class="page-header">
+        <div>
+            <h1 class="page-title">Manage Employee Information</h1>
+            <p class="page-subtitle">Add, update, or import employee records across the organization.</p>
+        </div>
+    </div>
+
+    <?= $message ?>
+
+    <?php if ($is_admin): ?>
+    <div class="row">
+        <!-- Manual Entry Form -->
+        <div class="col-lg-7">
+            <div class="premium-card h-100">
+                <div class="card-header-title"><i class="fa-solid fa-user-plus"></i> Manual Entry</div>
+                <form method="POST" action="manage_employees.php" class="row g-3">
+                    <input type="hidden" name="action" value="add_manual">
+                    <div class="col-md-6">
+                        <label class="form-label">Employee ID</label>
+                        <input type="text" name="emp_id" class="form-control" placeholder="e.g. EMP001" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Name</label>
+                        <input type="text" name="name" class="form-control" placeholder="Full Name" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Email</label>
+                        <input type="email" name="email" class="form-control" placeholder="email@example.com" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Designation</label>
+                        <input type="text" name="designation" class="form-control" placeholder="e.g. Manager">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Department</label>
+                        <input type="text" name="department" class="form-control" placeholder="e.g. IT">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Company (Factory)</label>
+                        <input type="text" name="company" class="form-control" placeholder="e.g. PFL" required>
+                    </div>
+                    <div class="col-md-12">
+                        <label class="form-label">Date of Joining</label>
+                        <input type="date" name="date_of_joining" class="form-control">
+                    </div>
+                    <div class="col-12 mt-3">
+                        <button type="submit" class="btn btn-gradient w-100"><i class="fa-solid fa-floppy-disk me-2"></i> Save Employee Record</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- Bulk Excel Upload Form -->
+        <div class="col-lg-5">
+            <div class="premium-card h-100 d-flex flex-column">
+                <div class="card-header-title"><i class="fa-solid fa-file-excel"></i> Bulk Excel Upload</div>
+                <form method="POST" action="manage_employees.php" enctype="multipart/form-data" class="flex-grow-1 d-flex flex-column justify-content-center">
+                    <input type="hidden" name="action" value="upload_excel">
+                    <div class="mb-3">
+                        <label class="form-label">Upload HR Excel Data (.xlsx)</label>
+                        <input type="file" name="xlsx_file" class="form-control" accept=".xlsx" required>
+                        <small class="text-muted mt-2 d-block" style="font-size: 0.8rem; line-height: 1.5;">
+                            <strong>Expected columns:</strong><br>
+                            Emp ID, Name, Email, Designation, Department, Company, Date of Joining.
+                        </small>
+                    </div>
+                    <button type="submit" class="btn btn-gradient w-100"><i class="fa-solid fa-cloud-arrow-up me-2"></i> Upload & Import</button>
+                </form>
+            </div>
+        </div>
+    </div>
+    <?php endif; ?>
+
+    <!-- DATA TABLE -->
+    <div class="table-container mt-2">
+        <div class="table-responsive">
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>Emp ID</th>
+                        <th>Name</th>
+                        <th>Email</th>
+                        <th>Designation</th>
+                        <th>Department</th>
+                        <th>Company</th>
+                        <th>Date of Joining</th>
+                        <?php if ($is_admin): ?>
+                        <th class="text-end">Action</th>
+                        <?php endif; ?>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php if (count($employees) > 0): ?>
+                        <?php foreach ($employees as $emp): ?>
+                            <tr>
+                                <td class="emp-id-dark"><?= htmlspecialchars($emp['emp_id'] ?? '') ?></td>
+                                <td><?= htmlspecialchars($emp['name'] ?? '') ?></td>
+                                <td><?= htmlspecialchars($emp['email'] ?? '') ?></td>
+                                <td><?= htmlspecialchars($emp['designation'] ?? '') ?></td>
+                                <td><?= htmlspecialchars($emp['department'] ?? '') ?></td>
+                                <td><span class="badge-company"><?= htmlspecialchars($emp['company'] ?? '') ?></span></td>
+                                <td class="date-text"><?= htmlspecialchars(!empty($emp['date_of_joining']) ? date('d M Y', strtotime($emp['date_of_joining'])) : 'N/A') ?></td>
+                                <?php if ($is_admin): ?>
+                                <td class="text-end">
+                                    <a href="manage_employees.php?delete_id=<?= urlencode($emp['emp_id']) ?>" class="btn-delete-sm" onclick="return confirm('Are you sure you want to delete this employee?');" title="Delete">
+                                        <i class="fa-solid fa-trash-can"></i>
+                                    </a>
+                                </td>
+                                <?php endif; ?>
+                            </tr>
+                        <?php endforeach; ?>
+                    <?php else: ?>
+                        <tr>
+                            <td colspan="<?= $is_admin ? '8' : '7' ?>" class="text-center py-5 text-muted">
+                                <i class="fa-solid fa-folder-open mb-2" style="font-size:2rem; opacity:0.5;"></i><br>
+                                No records found in the database.
+                            </td>
+                        </tr>
+                    <?php endif; ?>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+</div>
+</div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

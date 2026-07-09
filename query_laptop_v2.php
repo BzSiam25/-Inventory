@@ -1,5 +1,5 @@
 <?php
-include 'C:/Users/user/inventory/inventory/config.php';
+include 'C:/Users/user/inventory/config.php';
 
 try {
     $stmt = $pdo->query("SELECT purbani_serial_number, brand_model, existing_user, purchase_date, serial_no FROM laptop ORDER BY serial_no DESC LIMIT 10");
@@ -19,3 +19,4 @@ try {
     echo "Error: " . $e->getMessage();
 }
 ?>
+

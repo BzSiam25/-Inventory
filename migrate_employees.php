@@ -1,5 +1,5 @@
 <?php
-include 'C:/Users/user/inventory/inventory/config.php';
+include 'C:/Users/user/inventory/config.php';
 
 try {
     // 1. Create employee_info table
@@ -71,3 +71,4 @@ try {
     echo "Error: " . $e->getMessage() . "\n";
 }
 ?>
+

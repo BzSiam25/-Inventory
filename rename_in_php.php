@@ -1,5 +1,5 @@
 <?php
-$file = 'C:/Users/user/inventory/inventory/server.php';
+$file = 'C:/Users/user/inventory/server.php';
 $content = file_get_contents($file);
 
 // Replace serial_number with prd_serial_number where it's not preceded by purbani_

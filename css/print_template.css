@@ -1,0 +1,48 @@
+body { font-family: 'Arial', sans-serif; background-color: #f8f9fa; margin: 0; padding: 0; }
+/* Flexbox structure to pin signatures to bottom */
+.print-container { 
+    background: white; max-width: 900px; margin: 30px auto; padding: 40px; 
+    box-shadow: 0 0 15px rgba(0,0,0,0.1); 
+    min-height: 290mm; 
+    display: flex; flex-direction: column; 
+}
+.header-title { font-size: 24px; font-weight: bold; text-align: center; text-decoration: underline; margin-bottom: 30px; text-transform: uppercase; color: #333; }
+table { width: 100%; border-collapse: collapse; margin-bottom: 20px; }
+td { border: 1px solid #444; padding: 10px; vertical-align: middle; }
+.td-label { background-color: #f1f5f9; font-weight: bold; font-size: 14.5px; width: 20%; color: #333; }
+.td-value { font-size: 14.5px; color: #000; }
+.section-title { background: #e2e8f0; font-weight: bold; padding: 10px; border: 1px solid #444; margin-bottom: -1px; text-align: center; font-size: 16px; color: #333; text-transform: uppercase; }
+.checkbox-group span { margin-right: 15px; margin-left: 5px; font-size: 14.5px; font-weight: 500; }
+
+/* Push signatures to bottom */
+.signatures { margin-top: auto; display: flex; justify-content: space-between; padding-top: 50px; }
+.sig-box { text-align: center; width: 22%; }
+.sig-line { border-top: 1px solid #000; padding-top: 8px; font-weight: bold; font-size: 14.5px; color: #333; }
+
+@media print {
+    * {
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+        color-adjust: exact !important;
+    }
+    /* Setting margin to 0 removes browser-generated headers (Title, Date) and footers (URL, Page No) */
+    @page { margin: 0; size: A4 portrait; }
+    body { margin: 0 !important; padding: 0 !important; background: #fff !important; }
+    .print-container { 
+        box-shadow: none !important; 
+        margin: 0 auto !important; 
+        width: 900px !important; 
+        max-width: 900px !important;
+        padding: 40px !important; /* Provides the safe area instead of page margins */
+        min-height: 297mm !important; /* Exact A4 height */
+        display: flex !important;
+        flex-direction: column !important;
+    }
+    .signatures { 
+        margin-top: auto !important; 
+        display: flex !important; 
+        justify-content: space-between !important; 
+        padding-top: 50px !important; 
+    }
+    .no-print { display: none !important; }
+}
