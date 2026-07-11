@@ -1,5 +1,5 @@
 <?php
-include 'C:/Users/user/inventory/config.php';
+include 'config.php';
 $tables = ['system_info', 'users', 'attendance_device'];
 foreach ($tables as $table) {
     echo "Table: $table\n";
@@ -13,4 +13,5 @@ foreach ($tables as $table) {
     }
 }
 ?>
+
 

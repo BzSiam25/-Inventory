@@ -1,10 +1,10 @@
 <?php
 // config.php
 
-$host = "127.0.0.1;port=3307";
+$host = "127.0.0.1";
 $db_name = "inventory_db";
 $username = "root"; 
-$password = "pgadmin"; 
+$password = ""; 
 
 try {
     $pdo = new PDO("mysql:host=$host;dbname=$db_name", $username, $password);

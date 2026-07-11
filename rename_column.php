@@ -1,5 +1,5 @@
 <?php
-include 'C:/Users/user/inventory/config.php';
+include 'config.php';
 
 try {
     // Drop the existing unique keys for serial_number to avoid conflict
@@ -17,3 +17,4 @@ try {
     echo "Error: " . $e->getMessage() . "\n";
 }
 ?>
+

@@ -1,5 +1,5 @@
 <?php
-include 'C:/Users/user/inventory/config.php';
+include 'config.php';
 try {
     $stmt = $pdo->query("SELECT * FROM email_info LIMIT 5");
     while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
@@ -9,4 +9,5 @@ try {
     echo "Error: " . $e->getMessage();
 }
 ?>
+
 

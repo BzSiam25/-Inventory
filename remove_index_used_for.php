@@ -1,5 +1,5 @@
 <?php
-include 'C:/Users/user/inventory/config.php';
+include 'config.php';
 
 try {
     $pdo->exec("ALTER TABLE server DROP INDEX idx_used_for");
@@ -8,3 +8,4 @@ try {
     echo "Error: " . $e->getMessage() . "\n";
 }
 ?>
+

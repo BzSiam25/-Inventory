@@ -1,5 +1,5 @@
 <?php
-include 'C:/Users/user/inventory/config.php';
+include 'config.php';
 try {
     $stmt = $pdo->prepare("UPDATE users SET designation = 'Assistant Officer', department = 'IT' WHERE emp_id = '18003835'");
     $stmt->execute();
@@ -8,4 +8,5 @@ try {
     echo "Error: " . $e->getMessage();
 }
 ?>
+
 

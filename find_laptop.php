@@ -1,5 +1,5 @@
 <?php
-include 'C:/Users/user/inventory/config.php';
+include 'config.php';
 
 $id = 18003835;
 
@@ -13,3 +13,4 @@ if (empty($results)) {
     echo json_encode($results, JSON_PRETTY_PRINT);
 }
 ?>
+

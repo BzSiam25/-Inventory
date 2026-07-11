@@ -1,5 +1,5 @@
 <?php
-include 'C:/Users/user/inventory/config.php';
+include 'config.php';
 
 $tables = $pdo->query("SHOW TABLES")->fetchAll(PDO::FETCH_COLUMN);
 
@@ -12,4 +12,5 @@ foreach ($tables as $table) {
     echo "\n";
 }
 ?>
+
 

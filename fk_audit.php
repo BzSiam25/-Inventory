@@ -1,5 +1,5 @@
 <?php
-include 'C:/Users/user/inventory/config.php';
+include 'config.php';
 
 function fkAudit($pdo) {
     echo "=== FOREIGN KEY READINESS AUDIT: inventory_db ===\n";
@@ -76,4 +76,5 @@ try {
     echo "Error: " . $e->getMessage() . "\n";
 }
 ?>
+
 

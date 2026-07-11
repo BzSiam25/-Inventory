@@ -1,5 +1,5 @@
 <?php
-include 'C:/Users/user/inventory/config.php';
+include 'config.php';
 
 try {
     // Sync to 3307 (Application Port) just in case
@@ -16,4 +16,5 @@ try {
     echo "Error: " . $e->getMessage() . "\n";
 }
 ?>
+
 

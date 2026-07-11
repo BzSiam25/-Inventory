@@ -542,7 +542,7 @@ try {
                         </div>
                     </div>
                     <div style="display: flex; gap: 12px;">
-                        <a href="item.php?company=<?php echo urlencode($short_code); ?>&action=edit" class="mdm-btn">Cancel</a>
+                        <a href="item.php?company=<?php echo urlencode($short_code); ?>&action=edit" class="mdm-btn" target="_parent">Cancel</a>
                         <button type="submit" class="mdm-btn mdm-btn-primary">Save Item</button>
                     </div>
                 </form>
@@ -724,5 +724,6 @@ try {
     </script>
 </body>
 </html>
+
 
 

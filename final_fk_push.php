@@ -1,5 +1,5 @@
 <?php
-include 'C:/Users/user/inventory/config.php';
+include 'config.php';
 
 try {
     $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
@@ -60,4 +60,5 @@ try {
     echo "ERROR: " . $e->getMessage() . "\n";
 }
 ?>
+
 

@@ -783,7 +783,7 @@ body, .main-content, .container-fluid {
           </div>
 
           <div class="btn-row mt-4">
-            <a href="item.php?company=<?= $short_code ?>&action=entry" class="btn btn-secondary">Back</a>
+            <a href="item.php?company=<?= $short_code ?>&action=entry" class="btn btn-secondary" target="_parent">Back</a>
             <button type="submit" class="btn btn-success">Save Item</button>
           </div>
         </form>
@@ -1180,6 +1180,7 @@ body, .main-content, .container-fluid {
 </body>
 
 </html>
+
 
 
 

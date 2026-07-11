@@ -1,5 +1,5 @@
 <?php
-include 'C:/Users/user/inventory/config.php';
+include 'config.php';
 
 $search = "18003835";
 $company_code = "HO";
@@ -18,3 +18,4 @@ $stmt->execute();
 $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
 echo json_encode($items, JSON_PRETTY_PRINT);
 ?>
+

@@ -1,5 +1,5 @@
 <?php
-include 'C:/Users/user/inventory/config.php';
+include 'config.php';
 
 try {
     $stmt = $pdo->query("SHOW TABLES");
@@ -10,4 +10,5 @@ try {
     echo "Error: " . $e->getMessage();
 }
 ?>
+
 

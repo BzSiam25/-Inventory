@@ -563,7 +563,7 @@ body, .main-content, .container-fluid {
             <div class="col-md-4"><div class="form-floating"><input type="text" class="form-control" name="present_condition"><label>Present Condition</label></div></div>
             <div class="col-md-12"><div class="form-floating"><textarea class="form-control" name="comments" rows="4"></textarea><label>Comments</label></div></div>
           </div>
-          <div class="btn-row mt-4"><a href="item.php?company=<?= $short_code ?>&action=entry" class="btn btn-secondary">Back</a><button type="submit" class="btn btn-primary">Save Item</button></div>
+          <div class="btn-row mt-4"><a href="item.php?company=<?= $short_code ?>&action=entry" class="btn btn-secondary" target="_parent">Back</a><button type="submit" class="btn btn-primary">Save Item</button></div>
         </form>
       </div>
 
@@ -921,6 +921,7 @@ body, .main-content, .container-fluid {
 <script src="js/employee_autofill.js"></script>
 </body>
 </html>
+
 
 
 

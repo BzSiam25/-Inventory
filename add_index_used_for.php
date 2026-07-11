@@ -1,5 +1,5 @@
 <?php
-include 'C:/Users/user/inventory/config.php';
+include 'config.php';
 
 try {
     // Add an index to the used_for column
@@ -9,3 +9,4 @@ try {
     echo "Error: " . $e->getMessage() . "\n";
 }
 ?>
+

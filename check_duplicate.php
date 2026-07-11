@@ -1,5 +1,5 @@
 <?php
-include 'C:/Users/user/inventory/config.php';
+include 'config.php';
 $stmt = $pdo->prepare("SELECT * FROM employee_info WHERE emp_id = ?");
 $stmt->execute(["18003835"]);
 $row = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -9,4 +9,5 @@ if ($row) {
     echo "ID NOT found.\n";
 }
 ?>
+
 

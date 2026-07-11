@@ -1,5 +1,5 @@
 <?php
-include 'C:/Users/user/inventory/config.php';
+include 'config.php';
 
 $tables = ['laptop', 'desktop_pc', 'printer', 'router_and_ap', 'scanner', 'server', 'switch', 'pabx', 'photocopier', 'dvr_nvr'];
 
@@ -15,4 +15,5 @@ foreach ($tables as $table) {
     }
 }
 ?>
+
 

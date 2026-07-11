@@ -1,5 +1,5 @@
 <?php
-include 'C:/Users/user/inventory/config.php';
+include 'config.php';
 $id = '18003835';
 $tables = [
     'accessories_and_others' => 'user_id',
@@ -30,4 +30,5 @@ foreach ($tables as $table => $col) {
     } catch (Exception $e) {}
 }
 ?>
+
 

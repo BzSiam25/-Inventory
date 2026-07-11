@@ -1,5 +1,5 @@
 <?php
-include 'C:/Users/user/inventory/config.php';
+include 'config.php';
 
 $stmt = $pdo->prepare("SELECT * FROM laptop WHERE purbani_serial_number = 'HO-LP-104'");
 $stmt->execute();
@@ -11,3 +11,4 @@ if ($result) {
     echo "Record not found.";
 }
 ?>
+

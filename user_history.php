@@ -58,6 +58,104 @@ $stmt = $pdo->prepare("SELECT * FROM user_history WHERE $where_sql ORDER BY clea
 $stmt->execute($params);
 $records = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
+if ($total_records == 0 && $search_query !== '') {
+    $active_records = [];
+    $tables = [];
+    try {
+        $stmt_tbl = $pdo->query("
+            SELECT TABLE_NAME 
+            FROM information_schema.COLUMNS 
+            WHERE TABLE_SCHEMA = DATABASE() 
+            AND COLUMN_NAME = 'purbani_serial_number'
+        ");
+        while ($row_tbl = $stmt_tbl->fetch(PDO::FETCH_ASSOC)) {
+            $tables[] = $row_tbl['TABLE_NAME'];
+        }
+    } catch (Exception $e) {}
+
+    foreach ($tables as $table) {
+        if ($table === 'user_history') continue;
+
+        $cols = [];
+        try {
+            $stmt_cols = $pdo->query("DESCRIBE `$table`");
+            while ($row_cols = $stmt_cols->fetch(PDO::FETCH_ASSOC)) {
+                $cols[] = $row_cols['Field'];
+            }
+        } catch (Exception $e) { continue; }
+
+        $filter_col = in_array('existing_user_id', $cols) ? 'existing_user_id' : (in_array('user_id', $cols) ? 'user_id' : (in_array('emp_id', $cols) ? 'emp_id' : null));
+        $name_col = in_array('existing_user', $cols) ? 'existing_user' : (in_array('existing_user_name', $cols) ? 'existing_user_name' : (in_array('user_name', $cols) ? 'user_name' : (in_array('purchased_for_user', $cols) ? 'purchased_for_user' : null)));
+        $dept_col = in_array('existing_dept', $cols) ? 'existing_dept' : (in_array('user_dept', $cols) ? 'user_dept' : null);
+        $desig_col = in_array('existing_user_designation', $cols) ? 'existing_user_designation' : (in_array('user_designation', $cols) ? 'user_designation' : null);
+        $serial_col = in_array('serial_number', $cols) ? 'serial_number' : null;
+
+        if (!$filter_col) continue;
+
+        $search_conds = [];
+        $search_params = [];
+        
+        $search_conds[] = "`$filter_col` = :search";
+        $search_params[':search'] = $search_query;
+
+        if ($name_col && !is_numeric($search_query)) {
+            $search_conds[] = "`$name_col` LIKE :search_name";
+            $search_params[':search_name'] = "%$search_query%";
+        }
+        if (in_array('purbani_serial_number', $cols)) {
+            $search_conds[] = "`purbani_serial_number` = :search_psn";
+            $search_params[':search_psn'] = $search_query;
+        }
+
+        $where = "(" . implode(" OR ", $search_conds) . ")";
+        if (in_array('delete_flag', $cols)) $where .= " AND delete_flag = 0";
+        if (in_array('scrap_flag', $cols)) $where .= " AND scrap_flag = 0";
+
+        $sel_psn = "purbani_serial_number";
+        $sel_item = in_array('item_name', $cols) ? "item_name" : "'$table' AS item_name";
+        $sel_orig_sn = $serial_col ? "`$serial_col` AS original_serial_number" : "NULL AS original_serial_number";
+        $sel_name = $name_col ? "`$name_col` AS emp_name" : "NULL AS emp_name";
+        $sel_dept = $dept_col ? "`$dept_col` AS department" : "NULL AS department";
+        $sel_desig = $desig_col ? "`$desig_col` AS designation" : "NULL AS designation";
+
+        $q = "SELECT `$filter_col` AS emp_id, $sel_name, $sel_desig, $sel_dept, $sel_psn, $sel_orig_sn, $sel_item FROM `$table` WHERE $where";
+        try {
+            $stmt_q = $pdo->prepare($q);
+            $stmt_q->execute($search_params);
+            $res = $stmt_q->fetchAll(PDO::FETCH_ASSOC);
+            foreach ($res as $r) {
+                $active_records[] = [
+                    'id' => null,
+                    'emp_id' => $r['emp_id'],
+                    'emp_name' => $r['emp_name'],
+                    'designation' => $r['designation'],
+                    'department' => $r['department'],
+                    'resign_date' => null,
+                    'last_working_date' => null,
+                    'device_category' => $r['item_name'],
+                    'purbani_serial_number' => $r['purbani_serial_number'],
+                    'original_serial_number' => $r['original_serial_number'],
+                    'clearance_date' => date('Y-m-d H:i:s'),
+                    'return_status' => 'Active (Assigned)',
+                    'item_condition' => 'In Use'
+                ];
+            }
+        } catch (Exception $e) {}
+    }
+
+    if (!empty($active_records)) {
+        if ($department_filter !== '') {
+            $active_records = array_filter($active_records, function($r) use ($department_filter) {
+                return $r['department'] === $department_filter;
+            });
+        }
+        
+        $total_records = count($active_records);
+        $total_pages = ceil($total_records / $limit);
+        $records = array_slice($active_records, $offset, $limit);
+    }
+}
+
 // Calculate Stats for Top Cards
 $stats = [
     'users_this_month' => $pdo->query("SELECT COUNT(DISTINCT emp_id) FROM user_history WHERE MONTH(clearance_date) = MONTH(CURRENT_DATE()) AND YEAR(clearance_date) = YEAR(CURRENT_DATE())")->fetchColumn(),
@@ -138,6 +236,89 @@ $pending_pct = $stats['total_devices'] > 0 ? round(($stats['pending'] / $stats['
         .pagination { margin: 0; gap: 0.25rem; }
         .page-item .page-link { border: 1px solid #e5e7eb; color: #374151; border-radius: 6px; padding: 0.4rem 0.75rem; font-size: 0.85rem; font-weight: 500; margin: 0 2px; }
         .page-item.active .page-link { background: #4f46e5; border-color: #4f46e5; color: #fff; }
+
+        /* Responsive Overrides */
+        @media (max-width: 767.98px) {
+            .sidebar-column {
+                height: auto !important;
+                position: relative !important;
+                padding: 15px 10px !important;
+                box-shadow: 0 2px 10px rgba(0,0,0,0.05) !important;
+                z-index: 100 !important;
+            }
+            .sidebar-logo-container {
+                margin-bottom: 12px !important;
+            }
+            .sidebar-logo-container img {
+                max-width: 100px !important;
+            }
+            .sidebar-column .nav {
+                flex-direction: row !important;
+                flex-wrap: wrap !important;
+                justify-content: center !important;
+                gap: 6px !important;
+            }
+            .sidebar-column .nav-item {
+                width: auto !important;
+            }
+            .sidebar-column .nav-link {
+                margin: 0 !important;
+                padding: 6px 12px !important;
+                font-size: 13px !important;
+                border-radius: 6px !important;
+            }
+            .sidebar-column .btn-danger {
+                width: auto !important;
+                margin: 0 !important;
+                padding: 6px 12px !important;
+                font-size: 13px !important;
+                border-radius: 6px !important;
+            }
+            .col-md-9.col-lg-10 {
+                height: auto !important;
+                overflow-y: visible !important;
+                padding: 1.5rem 1rem !important;
+            }
+            .page-header {
+                flex-direction: column !important;
+                align-items: stretch !important;
+                gap: 1rem !important;
+            }
+            .btn-export {
+                width: 100% !important;
+                text-align: center !important;
+            }
+            .filter-section {
+                padding: 1rem !important;
+            }
+            .filter-section form {
+                row-gap: 1rem !important;
+            }
+            .filter-section .col-md-4,
+            .filter-section .col-md-2 {
+                width: 100% !important;
+            }
+            .pagination-container {
+                flex-direction: column !important;
+                gap: 1.25rem !important;
+                align-items: center !important;
+                text-align: center !important;
+            }
+            .pagination-container .d-flex {
+                flex-direction: column !important;
+                gap: 1rem !important;
+                width: 100% !important;
+            }
+            .pagination-container form {
+                width: 100% !important;
+            }
+            .pagination-container form select {
+                width: 100% !important;
+            }
+            .pagination {
+                justify-content: center !important;
+            }
+        }
     </style>
 </head>
 <body>
@@ -281,7 +462,22 @@ $pending_pct = $stats['total_devices'] > 0 ? round(($stats['pending'] / $stats['
                                     </span>
                                 </td>
                                 <td>
-                                    <button class="btn-action" title="View Details"><i class="fa-regular fa-eye"></i></button>
+                                    <button class="btn-action view-details-btn" 
+                                            title="View Details"
+                                            data-emp-id="<?= htmlspecialchars($row['emp_id']) ?>"
+                                            data-emp-name="<?= htmlspecialchars($row['emp_name']) ?>"
+                                            data-designation="<?= htmlspecialchars($row['designation']) ?>"
+                                            data-department="<?= htmlspecialchars($row['department']) ?>"
+                                            data-resign-date="<?= !empty($row['resign_date']) ? date('d M Y', strtotime($row['resign_date'])) : 'N/A' ?>"
+                                            data-last-day="<?= !empty($row['last_working_date']) ? date('d M Y', strtotime($row['last_working_date'])) : 'N/A' ?>"
+                                            data-device-cat="<?= strtoupper(htmlspecialchars($row['device_category'])) ?>"
+                                            data-purbani-sn="<?= htmlspecialchars($row['purbani_serial_number']) ?>"
+                                            data-original-sn="<?= htmlspecialchars($row['original_serial_number'] ?? 'N/A') ?>"
+                                            data-clearance-date="<?= date('d M Y, h:i A', strtotime($row['clearance_date'])) ?>"
+                                            data-status="<?= htmlspecialchars($status) ?>"
+                                            data-condition="<?= htmlspecialchars($row['item_condition'] ?? 'Good') ?>">
+                                        <i class="fa-regular fa-eye"></i>
+                                    </button>
                                 </td>
                             </tr>
                         <?php endforeach; ?>
@@ -341,5 +537,116 @@ $pending_pct = $stats['total_devices'] > 0 ? round(($stats['pending'] / $stats['
 </div>
 </div>
 </div>
+
+<!-- Details Modal -->
+<div class="modal fade" id="detailsModal" tabindex="-1" aria-labelledby="detailsModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content border-0 shadow-lg">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title fw-bold" id="detailsModalLabel"><i class="fa-solid fa-circle-info me-2"></i> Clearance Details</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-4">
+                <div class="row g-4">
+                    <div class="col-md-6 border-end">
+                        <h6 class="text-uppercase text-secondary fw-bold mb-3" style="font-size: 0.8rem; letter-spacing: 0.05em;">Employee Information</h6>
+                        <table class="table table-borderless table-sm">
+                            <tr><td class="text-muted" style="width: 120px;">Name:</td><td id="modal-emp-name" class="fw-semibold text-dark"></td></tr>
+                            <tr><td class="text-muted">Employee ID:</td><td id="modal-emp-id" class="fw-bold text-dark"></td></tr>
+                            <tr><td class="text-muted">Designation:</td><td id="modal-designation" class="text-dark"></td></tr>
+                            <tr><td class="text-muted">Department:</td><td id="modal-department" class="text-dark"></td></tr>
+                            <tr><td class="text-muted">Resigned Date:</td><td id="modal-resign-date" class="text-danger fw-semibold"></td></tr>
+                            <tr><td class="text-muted">Last Working:</td><td id="modal-last-day" class="text-danger fw-semibold"></td></tr>
+                        </table>
+                    </div>
+                    <div class="col-md-6">
+                        <h6 class="text-uppercase text-secondary fw-bold mb-3" style="font-size: 0.8rem; letter-spacing: 0.05em;">Asset & Status</h6>
+                        <table class="table table-borderless table-sm">
+                            <tr><td class="text-muted" style="width: 130px;">Device Category:</td><td><span id="modal-device-cat" class="badge bg-primary-subtle text-primary border border-primary-subtle"></span></td></tr>
+                            <tr><td class="text-muted">Purbani S/N:</td><td id="modal-purbani-sn" class="fw-semibold text-primary"></td></tr>
+                            <tr><td class="text-muted">Original S/N:</td><td id="modal-original-sn" class="text-dark"></td></tr>
+                            <tr><td class="text-muted">Cleared Date:</td><td id="modal-clearance-date" class="text-dark"></td></tr>
+                            <tr><td class="text-muted">Return Status:</td><td><span id="modal-status" class="badge"></span></td></tr>
+                            <tr><td class="text-muted">Item Condition:</td><td><span id="modal-condition" class="badge"></span></td></tr>
+                        </table>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer border-0 bg-light">
+                <button type="button" class="btn btn-secondary rounded-3" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const detailButtons = document.querySelectorAll('.view-details-btn');
+    const modal = new bootstrap.Modal(document.getElementById('detailsModal'));
+
+    detailButtons.forEach(button => {
+        button.addEventListener('click', function() {
+            // Get data attributes
+            const empId = this.getAttribute('data-emp-id');
+            const empName = this.getAttribute('data-emp-name');
+            const designation = this.getAttribute('data-designation');
+            const department = this.getAttribute('data-department');
+            const resignDate = this.getAttribute('data-resign-date');
+            const lastDay = this.getAttribute('data-last-day');
+            const deviceCat = this.getAttribute('data-device-cat');
+            const purbaniSn = this.getAttribute('data-purbani-sn');
+            const originalSn = this.getAttribute('data-original-sn');
+            const clearanceDate = this.getAttribute('data-clearance-date');
+            const status = this.getAttribute('data-status');
+            const condition = this.getAttribute('data-condition');
+
+            // Populate modal fields
+            document.getElementById('modal-emp-id').innerText = empId;
+            document.getElementById('modal-emp-name').innerText = empName;
+            document.getElementById('modal-designation').innerText = designation;
+            document.getElementById('modal-department').innerText = department;
+            document.getElementById('modal-resign-date').innerText = resignDate;
+            document.getElementById('modal-last-day').innerText = lastDay;
+            
+            const deviceCatSpan = document.getElementById('modal-device-cat');
+            deviceCatSpan.innerText = deviceCat;
+            
+            document.getElementById('modal-purbani-sn').innerText = purbaniSn;
+            document.getElementById('modal-original-sn').innerText = originalSn;
+            document.getElementById('modal-clearance-date').innerText = clearanceDate;
+
+            // Status Badge formatting
+            const statusSpan = document.getElementById('modal-status');
+            statusSpan.innerText = status;
+            statusSpan.className = 'badge'; // reset
+            if (status.includes('Returned')) {
+                statusSpan.classList.add('bg-success-subtle', 'text-success', 'border', 'border-success-subtle');
+            } else if (status === 'Missing') {
+                statusSpan.classList.add('bg-danger-subtle', 'text-danger', 'border', 'border-danger-subtle');
+            } else {
+                statusSpan.classList.add('bg-warning-subtle', 'text-warning-emphasis', 'border', 'border-warning-subtle');
+            }
+
+            // Condition Badge formatting
+            const conditionSpan = document.getElementById('modal-condition');
+            conditionSpan.innerText = condition;
+            conditionSpan.className = 'badge'; // reset
+            if (condition === 'Good') {
+                conditionSpan.classList.add('bg-success-subtle', 'text-success', 'border', 'border-success-subtle');
+            } else if (condition === 'Minor Wear') {
+                conditionSpan.classList.add('bg-info-subtle', 'text-info-emphasis', 'border', 'border-info-subtle');
+            } else if (condition === 'Damaged') {
+                conditionSpan.classList.add('bg-warning-subtle', 'text-warning-emphasis', 'border', 'border-warning-subtle');
+            } else {
+                conditionSpan.classList.add('bg-danger-subtle', 'text-danger', 'border', 'border-danger-subtle');
+            }
+
+            // Show modal
+            modal.show();
+        });
+    });
+});
+</script>
 </body>
 </html>

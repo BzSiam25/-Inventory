@@ -851,7 +851,7 @@ body, .main-content, .container-fluid {
           </div>
 
           <div class="btn-row">
-            <a href="item.php?company=<?= $short_code ?>&action=entry" class="btn btn-secondary">Back</a>
+            <a href="item.php?company=<?= $short_code ?>&action=entry" class="btn btn-secondary" target="_parent">Back</a>
             <button type="submit" class="btn btn-primary">Save</button>
           </div>
         </form>
@@ -1317,6 +1317,7 @@ OR (location = :company_code AND delete_flag = 0 AND scrap_flag = 0))";
 </body>
 
 </html>
+
 
 
 

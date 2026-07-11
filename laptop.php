@@ -1011,7 +1011,7 @@ body, .main-content, .container-fluid {
 
           <!-- Submit and Reset Buttons -->
           <div class="btn-row">
-            <a href="item.php?company=<?= $short_code ?>&action=entry" class="btn btn-secondary">Back</a>
+            <a href="item.php?company=<?= $short_code ?>&action=entry" class="btn btn-secondary" target="_parent">Back</a>
             <button type="submit" class="btn btn-primary">Save Item</button>
           </div>
         </form>
@@ -1667,6 +1667,7 @@ body, .main-content, .container-fluid {
 </body>
 
 </html>
+
 
 
 

@@ -215,7 +215,7 @@ pointer-events: auto !important;
 
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/js/bootstrap.bundle.min.js"></script>
   <script>
-    function setActive(element) {
+    function setActive(element, shouldPushState = true) {
       document.querySelectorAll('.card-button').forEach(btn => btn.classList.remove('active'));
       element.classList.add('active');
 
@@ -231,7 +231,12 @@ pointer-events: auto !important;
 
           // Build a clean URL for the address bar
           const newUrl = `item.php?company=${encodeURIComponent(company)}&action=${encodeURIComponent(action)}&category=${encodeURIComponent(category)}&section=${encodeURIComponent(label)}`;
-          history.pushState({ category, action, company, label }, label, newUrl);
+          
+          if (shouldPushState) {
+            history.pushState({ category, action, company, label }, label, newUrl);
+          } else {
+            history.replaceState({ category, action, company, label }, label, newUrl);
+          }
 
           // Update the page title too
           document.title = label + ' — ' + '<?= $company_name ?>';
@@ -242,7 +247,32 @@ pointer-events: auto !important;
     // On page load, also update URL to reflect the default active section
     window.addEventListener('DOMContentLoaded', () => {
       const firstActive = document.querySelector('.card-button.active');
-      if (firstActive) setActive(firstActive);
+      if (firstActive) setActive(firstActive, false);
+    });
+
+    // Synchronize iframe and sidebar button active status with browser back/forward buttons
+    window.addEventListener('popstate', (event) => {
+      if (event.state) {
+        const { category } = event.state;
+        const targetBtn = Array.from(document.querySelectorAll('.card-button')).find(btn => {
+          const href = btn.getAttribute('href');
+          if (href) {
+            const params = new URLSearchParams(href.split('?')[1] || '');
+            return params.get('category') === category;
+          }
+          return false;
+        });
+
+        if (targetBtn) {
+          // Set active state on button without pushing new history entry
+          setActive(targetBtn, false);
+          // Load corresponding page in the iframe
+          const iframe = document.getElementById('content-frame');
+          if (iframe) {
+            iframe.src = targetBtn.getAttribute('href');
+          }
+        }
+      }
     });
   </script>
   

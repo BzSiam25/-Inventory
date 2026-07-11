@@ -1,5 +1,5 @@
 <?php
-include 'C:/Users/user/inventory/config.php';
+include 'config.php';
 try {
     $stmt = $pdo->prepare("SELECT * FROM users WHERE emp_id = :emp_id");
     $stmt->execute(['emp_id' => '18003835']);
@@ -13,4 +13,5 @@ try {
     echo "Error: " . $e->getMessage();
 }
 ?>
+
 
