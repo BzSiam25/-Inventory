@@ -90,10 +90,10 @@ if ($action == 'entry') {
     // Step 3: Prepare SQL to insert data into the database
     $sql = "INSERT INTO server (company_code, unique_code, purbani_serial_number, item_name, brand_model, 
                                     specification, used_for, installed_location, serial_number, 
-                                    purchase_from, purchase_date, warranty_period, present_condition, comments, serial_no, emp_id) 
+                                    purchase_from, purchase_date, warranty_period, present_condition, comments, serial_no, emp_id, date_and_time) 
               VALUES (:company_code, :unique_code, :purbani_serial_number, :item_name, :brand_model, 
                       :specification, :used_for, :installed_location, :serial_number, 
-                      :purchase_from, :purchase_date, :warranty_period, :present_condition, :comments, :serial_no, :emp_id)";
+                      :purchase_from, :purchase_date, :warranty_period, :present_condition, :comments, :serial_no, :emp_id, NOW())";
 
     $stmt = $pdo->prepare($sql);
     $stmt->bindParam(':company_code', $company_code);

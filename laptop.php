@@ -114,13 +114,13 @@ if ($action == 'entry') {
                                      brand_model, processor, ram, nv, ssd, hdd, display_size, existing_user, existing_user_id, 
                                      existing_user_designation, existing_dept, existing_company, purchased_for_user, 
                                      purchased_for_user_id, purchased_for_dept, purchase_date, replacement_warranty, service_warranty, 
-                                  purchase_from_vendor, present_condition, servicing_date, comments, serial_no, emp_id) 
+                                  purchase_from_vendor, present_condition, servicing_date, comments, serial_no, emp_id, date_and_time) 
               VALUES (:company_code, :unique_code, :purbani_serial_number, :item_name, :serial_number, 
                       :brand_model, :processor, :ram, :nv, :ssd, :hdd, :display_size, :existing_user, :existing_user_id, 
                       :existing_user_designation, :existing_dept, :existing_company, :purchased_for_user, 
                       :purchased_for_user_id, :purchased_for_dept, :purchase_date, :replacement_warranty, :service_warranty, 
                       :purchase_from_vendor,:present_condition,
-                      :servicing_date, :comments, :serial_no, :emp_id)";
+                      :servicing_date, :comments, :serial_no, :emp_id, NOW())";
 
     $stmt = $pdo->prepare($sql);
     $stmt->bindParam(':company_code', $company_code);

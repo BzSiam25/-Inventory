@@ -1,513 +1,194 @@
 <?php
 session_start();
 include('config.php');
-$error = '';
-// Only process login if POST request is received
-if ($_SERVER["REQUEST_METHOD"] == "POST") {
-    $role = isset($_POST['login_role']) ? $_POST['login_role'] : (isset($_POST['role']) ? $_POST['role'] : 'user');
-    $employee_id = isset($_POST['emp_id']) ? $_POST['emp_id'] : (isset($_POST['employee_id']) ? $_POST['employee_id'] : '');
-    $password = isset($_POST['password']) ? $_POST['password'] : '';
-    $company_name = isset($_POST['factory_name']) ? $_POST['factory_name'] : (isset($_POST['company_name']) ? $_POST['company_name'] : '');
-
-    // Admin login logic
-    if ($role === 'admin') {
-        $stmt = $pdo->prepare("SELECT * FROM admin WHERE emp_id = ? AND password = ?");
-        $stmt->execute([$employee_id, $password]);
-        $user = $stmt->fetch(PDO::FETCH_ASSOC);
-        
-        if ($user) {
-            $_SESSION['logged_in'] = true;
-            $_SESSION['emp_id'] = $employee_id;
-            $_SESSION['is_admin'] = true;
-            $_SESSION['user_id'] = 'admin'; // Keeping fallback variable
-            $_SESSION['role'] = 'admin';
-            $_SESSION['branch'] = 'HO'; 
-            header("Location: dashboard.php");
-            exit();
-        } else {
-            $error = "Invalid Admin Credentials.";
-        }
-    }
-    // User login logic
-    else {
-        $stmt = $pdo->prepare("SELECT * FROM users WHERE emp_id = ? AND password = ? AND factory_name = ?");
-        $stmt->execute([$employee_id, $password, $company_name]);
-        $user = $stmt->fetch(PDO::FETCH_ASSOC);
-        
-        if ($user) {
-            $_SESSION['logged_in'] = true;
-            $_SESSION['emp_id'] = $employee_id;
-            $_SESSION['is_admin'] = false;
-            $_SESSION['factory_name'] = $company_name;
-            $_SESSION['user_id'] = $employee_id; // Keeping fallback variable
-            $_SESSION['role'] = 'user';
-            $_SESSION['branch'] = $company_name;
-            header("Location: dashboard.php");
-            exit();
-        } else {
-            $error = "Invalid User Credentials or Company.";
-        }
-    }
-}
+$error='';
+if($_SERVER["REQUEST_METHOD"]=="POST"){
+$role=isset($_POST['login_role'])?$_POST['login_role']:(isset($_POST['role'])?$_POST['role']:'user');
+$eid=isset($_POST['emp_id'])?$_POST['emp_id']:(isset($_POST['employee_id'])?$_POST['employee_id']:'');
+$pwd=$_POST['password']??'';
+$cmp=isset($_POST['factory_name'])?$_POST['factory_name']:(isset($_POST['company_name'])?$_POST['company_name']:'');
+if($role==='admin'){
+$q=$pdo->prepare("SELECT*FROM admin WHERE emp_id=? AND password=?");$q->execute([$eid,$pwd]);
+if($q->fetch()){$_SESSION+=['logged_in'=>1,'emp_id'=>$eid,'is_admin'=>1,'user_id'=>'admin','role'=>'admin','branch'=>'HO'];header("Location: dashboard.php");exit();}
+else $error="Invalid Admin Credentials.";
+}else{
+$q=$pdo->prepare("SELECT*FROM users WHERE emp_id=? AND password=? AND factory_name=?");$q->execute([$eid,$pwd,$cmp]);
+if($q->fetch()){$_SESSION+=['logged_in'=>1,'emp_id'=>$eid,'is_admin'=>0,'factory_name'=>$cmp,'user_id'=>$eid,'role'=>'user','branch'=>$cmp];header("Location: dashboard.php");exit();}
+else $error="Invalid User Credentials or Company.";
+}}
 ?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Login - IT Asset Management</title>
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/css/bootstrap.min.css" rel="stylesheet">
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
-  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css">
-  <style>
-    :root {
-      --primary-color: #2563eb;
-      --secondary-color: #1d4ed8;
-      --text-dark: #0f172a;
-      --text-muted: #64748b;
-      --bg-color: #f1f5f9;
-      --input-border: #cbd5e1;
-      --focus-ring: rgba(37, 99, 235, 0.25);
-    }
-    
-    body, html {
-      margin: 0;
-      padding: 0;
-      height: 100vh;
-      width: 100%;
-      font-family: 'Inter', sans-serif;
-      background: var(--bg-color);
-      overflow-x: hidden;
-    }
-
-    /* Animations */
-    @keyframes gradientBG {
-      0% { background-position: 0% 50%; }
-      50% { background-position: 100% 50%; }
-      100% { background-position: 0% 50%; }
-    }
-    
-    @keyframes floatCircle {
-      0% { transform: translateY(0) scale(1); }
-      50% { transform: translateY(-20px) scale(1.05); }
-      100% { transform: translateY(0) scale(1); }
-    }
-
-    .split-layout {
-      display: flex;
-      min-height: 100vh;
-      width: 100%;
-    }
-
-    .left-pane {
-      flex: 1;
-      background: linear-gradient(-45deg, #0f172a, #1e3a8a, #172554, #020617);
-      background-size: 300% 300%;
-      animation: gradientBG 15s ease infinite;
-      color: white;
-      display: flex;
-      flex-direction: column;
-      justify-content: center;
-      padding: 3rem;
-      position: relative;
-      overflow: hidden;
-    }
-
-    .left-pane::before {
-      content: '';
-      position: absolute;
-      top: -10%;
-      left: -10%;
-      width: 400px;
-      height: 400px;
-      background: rgba(255, 255, 255, 0.08);
-      border-radius: 50%;
-      animation: floatCircle 8s ease-in-out infinite;
-    }
-    .left-pane::after {
-      content: '';
-      position: absolute;
-      bottom: -15%;
-      right: -10%;
-      width: 600px;
-      height: 600px;
-      background: rgba(255, 255, 255, 0.06);
-      border-radius: 50%;
-      animation: floatCircle 12s ease-in-out infinite reverse;
-    }
-
-    .left-content {
-      position: relative;
-      z-index: 10;
-      max-width: 550px;
-    }
-
-    .left-content h1 {
-      font-size: 2rem;
-      font-weight: 700;
-      letter-spacing: -0.5px;
-      margin-bottom: 1rem;
-      line-height: 1.2;
-    }
-
-    .left-content p {
-      font-size: 0.95rem;
-      font-weight: 300;
-      line-height: 1.5;
-      opacity: 0.9;
-    }
-
-    .right-pane {
-      flex: 1;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      background-color: var(--bg-color);
-      padding: 1.5rem;
-      position: relative;
-    }
-
-    .login-wrapper {
-      width: 100%;
-      max-width: 340px;
-    }
-
-    .login-card {
-      background: #ffffff;
-      border-radius: 12px;
-      padding: 2rem;
-      box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.05), 0 8px 10px -6px rgba(0, 0, 0, 0.01);
-      transition: transform 0.3s ease, box-shadow 0.3s ease;
-      border-top: 4px solid var(--primary-color);
-    }
-    
-    .login-card:hover {
-      transform: translateY(-5px);
-      box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
-    }
-
-    .login-card h2 {
-      color: var(--text-dark);
-      font-weight: 700;
-      font-size: 1.4rem;
-      margin-bottom: 0.25rem;
-      letter-spacing: -0.5px;
-    }
-
-    .login-card p.subtitle {
-      color: var(--text-muted);
-      margin-bottom: 1rem;
-      font-size: 0.85rem;
-    }
-
-    .role-toggle-container {
-      display: flex;
-      background: #f1f5f9;
-      border-radius: 6px;
-      padding: 3px;
-      margin-bottom: 1.2rem;
-    }
-
-    .form-check {
-      margin: 0;
-      padding: 0;
-      flex: 1;
-      text-align: center;
-    }
-
-    .form-check-input { display: none; }
-
-    .form-check-label {
-      width: 100%;
-      padding: 6px 0;
-      border-radius: 4px;
-      cursor: pointer;
-      font-weight: 600;
-      font-size: 0.85rem;
-      color: var(--text-muted);
-      transition: all 0.2s ease;
-    }
-
-    .form-check-input:checked + .form-check-label {
-      background: var(--primary-color);
-      color: #ffffff;
-      box-shadow: 0 2px 4px rgba(37, 99, 235, 0.25);
-    }
-
-    .form-label {
-      color: var(--text-dark);
-      font-weight: 600;
-      font-size: 0.8rem;
-      margin-bottom: 0.3rem;
-    }
-
-    .form-control, .form-select {
-      background: #ffffff;
-      border: 1px solid var(--input-border);
-      color: var(--text-dark);
-      border-radius: 6px;
-      padding: 0.5rem 0.6rem;
-      font-size: 0.9rem;
-      transition: all 0.2s ease;
-    }
-    
-    .form-control::placeholder {
-      color: #94a3b8;
-    }
-
-    .form-control:focus, .form-select:focus {
-      background: #ffffff;
-      border-color: var(--primary-color);
-      box-shadow: 0 0 0 3px var(--focus-ring);
-      outline: none;
-    }
-
-    .btn-primary {
-      background: var(--primary-color);
-      color: white;
-      border: none;
-      border-radius: 6px;
-      padding: 0.6rem;
-      font-weight: 600;
-      font-size: 0.9rem;
-      transition: all 0.2s ease;
-      margin-top: 0.5rem;
-    }
-
-    .btn-primary:hover, .btn-primary:focus {
-      background: var(--secondary-color);
-      transform: translateY(-1px);
-      box-shadow: 0 4px 12px rgba(24, 119, 242, 0.3);
-      color: white;
-    }
-
-    .btn-outline {
-      background: transparent;
-      color: var(--text-dark);
-      border: 1px solid var(--input-border);
-      border-radius: 6px;
-      padding: 0.5rem;
-      font-weight: 600;
-      font-size: 0.85rem;
-      transition: all 0.2s ease;
-      display: block;
-      text-align: center;
-      text-decoration: none;
-      margin-top: 1rem;
-    }
-
-    .btn-outline:hover {
-      background: #f1f5f9;
-      color: var(--text-dark);
-    }
-
-    .login-links {
-      display: flex;
-      justify-content: space-between;
-      margin-top: 1.2rem;
-      font-size: 0.85rem;
-    }
-
-    .login-links a {
-      color: var(--primary-color);
-      text-decoration: none;
-      font-weight: 600;
-      transition: color 0.2s;
-    }
-
-    .login-links a:hover {
-      color: var(--secondary-color);
-      text-decoration: underline;
-    }
-    
-    .login-links .text-danger {
-      color: #dc2626 !important;
-    }
-    .login-links .text-danger:hover {
-      color: #b91c1c !important;
-    }
-
-    .modal-content {
-      border: none;
-      border-radius: 12px;
-      box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
-    }
-    .modal-header {
-      border-bottom: 1px solid var(--input-border);
-      padding: 1.5rem 1.5rem 1rem;
-    }
-    .modal-body {
-      padding: 1.5rem;
-    }
-    .modal-title {
-      font-weight: 700;
-    }
-
-    @media (max-width: 992px) {
-      .split-layout {
-        flex-direction: column;
-      }
-      .left-pane {
-        padding: 3rem 1.5rem 5rem 1.5rem;
-        flex: none;
-        border-bottom-left-radius: 2.5rem;
-        border-bottom-right-radius: 2.5rem;
-        box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1);
-        z-index: 10;
-      }
-      .left-content h1 {
-        font-size: 2rem;
-      }
-      .left-content p {
-        font-size: 1rem;
-      }
-      .right-pane {
-        padding: 0 1rem 2rem 1rem;
-        align-items: flex-start;
-        margin-top: -3.5rem;
-        z-index: 20;
-      }
-      .login-card {
-        padding: 2rem 1.5rem;
-        background: #ffffff;
-        box-shadow: 0 15px 30px -5px rgba(0, 0, 0, 0.15);
-      }
-      .login-card:hover {
-        transform: none; /* Disable hover float on mobile */
-      }
-    }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Sign In — Purbani Group IT Asset Management</title>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/css/bootstrap.min.css" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" rel="stylesheet">
+<link rel="icon" href="img/logo.png">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{--p:#2563EB;--pd:#1D4ED8;--nv:#0F172A;--ac:#4F46E5;--bg:#F8FAFC;--cd:#fff;--bd:#E2E8F0;--mu:#64748B}
+body{font-family:Inter,system-ui,sans-serif;background:var(--bg);-webkit-font-smoothing:antialiased;overflow-x:hidden;min-height:100vh}
+.split{display:flex;min-height:100vh}
+.left{flex:0 0 45%;background:linear-gradient(135deg,#0B1329 0%,#172554 50%,#1E3A8A 75%,#0F172A 100%);color:#fff;display:flex;flex-direction:column;position:relative;overflow:hidden;padding:48px 52px}
+.left::before{content:'';position:absolute;top:-20%;right:-20%;width:600px;height:600px;background:radial-gradient(circle,rgba(37,99,235,.12) 0%,transparent 70%);pointer-events:none}
+.left::after{content:'';position:absolute;bottom:-15%;left:-10%;width:500px;height:500px;background:radial-gradient(circle,rgba(79,70,229,.1) 0%,transparent 70%);pointer-events:none}
+.left-inner{position:relative;z-index:2;display:flex;flex-direction:column;height:100%}
+.brand{display:flex;align-items:center;gap:14px;margin-bottom:48px}
+.brand img{height:40px;width:auto}.brand span{font-weight:800;font-size:1.2rem;letter-spacing:.04em}
+.left h1{font-size:2.2rem;font-weight:800;letter-spacing:-.5px;margin-bottom:14px;line-height:1.15}
+.left .desc{font-size:.95rem;line-height:1.6;color:rgba(203,213,225,.85);margin-bottom:40px;max-width:440px}
+.features{display:flex;flex-direction:column;gap:16px;margin-bottom:auto}
+.feature-row{display:flex;align-items:center;gap:16px;padding:14px 18px;border-radius:14px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.06);transition:all .25s}
+.feature-row:hover{background:rgba(255,255,255,.08);border-color:rgba(96,165,250,.2);transform:translateX(4px)}
+.feature-row .fi{width:40px;height:40px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:1rem;flex-shrink:0}
+.feature-row .fi.b{background:rgba(37,99,235,.2);color:#60A5FA}.feature-row .fi.p{background:rgba(139,92,246,.2);color:#A78BFA}
+.feature-row .fi.g{background:rgba(16,185,129,.2);color:#34D399}.feature-row .fi.a{background:rgba(245,158,11,.2);color:#FBBF24}
+.feature-row .ff{flex:1}.feature-row .ff strong{font-size:.88rem;font-weight:600;display:block;color:#fff}
+.feature-row .ff span{font-size:.78rem;color:rgba(203,213,225,.6)}
+.illustrations{display:flex;gap:12px;margin-top:20px;flex-wrap:wrap}
+.illustration-item{display:flex;align-items:center;gap:10px;padding:10px 16px;border-radius:10px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.06);font-size:.78rem;color:rgba(203,213,225,.8)}
+.illustration-item i{font-size:.9rem;opacity:.7}
+.right{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;background:var(--bg);position:relative}
+.right::before{content:'';position:absolute;top:-100px;right:-100px;width:400px;height:400px;border-radius:50%;background:radial-gradient(circle,rgba(37,99,235,.04),transparent 70%);pointer-events:none}
+.right::after{content:'';position:absolute;bottom:-80px;left:-80px;width:300px;height:300px;border-radius:50%;background:radial-gradient(circle,rgba(79,70,229,.03),transparent 70%);pointer-events:none}
+.card-wrapper{width:100%;max-width:500px;position:relative;z-index:2}
+.card-glass{background:var(--cd);border-radius:20px;padding:40px 40px 36px;box-shadow:0 4px 24px rgba(0,0,0,.04),0 2px 8px rgba(0,0,0,.02);border:1px solid rgba(226,232,240,.6);transition:box-shadow .3s}
+.card-glass:hover{box-shadow:0 8px 36px rgba(0,0,0,.06),0 4px 12px rgba(0,0,0,.03)}
+.card-header{text-align:center;margin-bottom:28px}
+.card-header .lock-icon{width:48px;height:48px;border-radius:14px;background:rgba(37,99,235,.08);color:var(--p);display:flex;align-items:center;justify-content:center;font-size:1.2rem;margin:0 auto 14px}
+.card-header h2{font-size:1.5rem;font-weight:800;color:var(--nv);letter-spacing:-.3px;margin-bottom:6px}
+.card-header p{font-size:.85rem;color:var(--mu);margin:0}
+.alert-box{background:rgba(239,68,68,.06);border:1px solid rgba(239,68,68,.15);border-radius:10px;color:#B91C1C;font-size:.82rem;font-weight:500;padding:10px 14px;margin-bottom:20px;display:flex;align-items:center;gap:8px}
+.alert-box i{font-size:.8rem}
+.segmented{display:flex;background:#F1F5F9;border-radius:10px;padding:4px;margin-bottom:24px}
+.segmented .seg-option{flex:1;text-align:center;padding:9px 0;border-radius:7px;cursor:pointer;font-size:.82rem;font-weight:600;color:var(--mu);transition:all .25s;border:none;background:none}
+.segmented .seg-option.active{color:#fff;background:var(--p);box-shadow:0 2px 8px rgba(37,99,235,.2)}
+.sr-only{display:none}
+.form-group{margin-bottom:18px}
+.form-group label{display:block;font-size:.78rem;font-weight:600;color:#1E293B;margin-bottom:6px}
+.input-wrap{position:relative;display:flex;align-items:center}
+.input-wrap .input-icon{position:absolute;left:14px;color:#94A3B8;font-size:.85rem;pointer-events:none;z-index:3}
+.input-wrap .field,.input-wrap .select-field{padding-left:42px;height:48px;font-size:.88rem;border:1.5px solid #E2E8F0;border-radius:12px;background:#FAFBFC;color:var(--nv);transition:all .2s;width:100%}
+.input-wrap .field:focus,.input-wrap .select-field:focus{background:#fff;border-color:var(--p);box-shadow:0 0 0 3px rgba(37,99,235,.1);outline:none}
+.input-wrap .field::placeholder{color:#94A3B8}
+.input-wrap .select-field{padding-right:36px;appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%2394A3B8' d='M6 8L1 3h10z'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 14px center}
+.input-wrap .toggle-pw{position:absolute;right:14px;background:none;border:none;color:#94A3B8;cursor:pointer;font-size:.9rem;padding:4px;z-index:3;transition:color .2s}
+.input-wrap .toggle-pw:hover{color:var(--p)}
+.options-row{display:flex;justify-content:space-between;align-items:center;margin:18px 0 22px;font-size:.82rem}
+.options-row .checkbox-label{display:flex;align-items:center;gap:8px;cursor:pointer;color:#475569;font-weight:500}
+.options-row .checkbox-label input[type=checkbox]{accent-color:var(--p);width:16px;height:16px;cursor:pointer}
+.options-row a{color:var(--p);text-decoration:none;font-weight:600;transition:color .2s}
+.options-row a:hover{color:var(--pd);text-decoration:underline}
+.btn-gradient{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;height:50px;background:linear-gradient(135deg,var(--p),var(--ac));color:#fff;border:none;border-radius:12px;font-size:.92rem;font-weight:700;letter-spacing:.02em;cursor:pointer;transition:all .25s;box-shadow:0 4px 14px rgba(37,99,235,.25)}
+.btn-gradient:hover{transform:translateY(-2px);box-shadow:0 8px 24px rgba(37,99,235,.35)}
+.btn-outlined{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:12px;margin-top:16px;border:1.5px solid #E2E8F0;border-radius:12px;color:#475569;font-size:.85rem;font-weight:600;text-decoration:none;transition:all .2s;background:transparent}
+.btn-outlined:hover{background:#F8FAFC;border-color:#CBD5E1;color:var(--nv)}
+.links-row{display:flex;justify-content:center;gap:24px;margin-top:20px;font-size:.82rem}
+.links-row a{color:var(--mu);text-decoration:none;font-weight:500;transition:color .2s}
+.links-row a:hover{color:var(--p)}
+.stats-row{display:flex;gap:14px;margin-top:28px;width:100%;max-width:500px;position:relative;z-index:2}
+.stat-item{flex:1;text-align:center;padding:16px 8px;background:var(--cd);border-radius:14px;border:1px solid rgba(226,232,240,.5);transition:all .25s}
+.stat-item:hover{transform:translateY(-2px);box-shadow:0 4px 16px rgba(0,0,0,.04)}
+.stat-item .num{font-size:1.2rem;font-weight:800;color:var(--p);line-height:1.1}
+.stat-item .lbl{font-size:.72rem;color:var(--mu);font-weight:500;margin-top:4px}
+@media(max-width:1024px){.left{flex:0 0 50%;padding:36px 28px}.left h1{font-size:1.8rem}}
+@media(max-width:768px){
+.split{flex-direction:column}.left{flex:none;padding:32px 24px 40px;border-radius:0 0 32px 32px}.brand{margin-bottom:32px}.left h1{font-size:1.6rem}.features{gap:10px}.feature-row{padding:10px 14px}.illustrations{display:none}.right{padding:20px 16px 32px}.card-glass{padding:28px 24px}.stats-row{gap:8px}.stat-item{padding:12px 6px}.stat-item .num{font-size:1rem}
+}
+@media(max-width:480px){
+.left{padding:24px 16px 32px}.left h1{font-size:1.3rem}.left .desc{font-size:.85rem;margin-bottom:24px}.feature-row .ff strong{font-size:.8rem}.feature-row .ff span{font-size:.72rem}.feature-row{gap:10px}.card-glass{padding:24px 18px;border-radius:16px}.card-header h2{font-size:1.25rem}.stats-row{flex-wrap:wrap}.stat-item{flex:1 0 calc(50% - 6px)}.options-row{flex-direction:column;gap:10px;align-items:flex-start}.links-row{gap:12px;flex-wrap:wrap}
+}
+</style>
 </head>
-
 <body>
+<div class="split">
+<div class="left">
+<div class="left-inner">
+<div class="brand"><img src="img/logo.png" alt="Purbani Group"><span>Purbani Group</span></div>
+<h1>Welcome Back</h1>
+<p class="desc">Sign in to access the Purbani Group IT Asset Management System and manage enterprise assets securely.</p>
+<div class="features">
+<div class="feature-row"><div class="fi b"><i class="fas fa-shield-halved"></i></div><div class="ff"><strong>Secure &amp; Reliable</strong><span>Enterprise-grade security.</span></div></div>
+<div class="feature-row"><div class="fi g"><i class="fas fa-server"></i></div><div class="ff"><strong>Real-time Inventory</strong><span>Monitor all IT assets.</span></div></div>
+<div class="feature-row"><div class="fi a"><i class="fas fa-chart-bar"></i></div><div class="ff"><strong>Advanced Analytics</strong><span>Smart reports and insights.</span></div></div>
+<div class="feature-row"><div class="fi p"><i class="fas fa-lock"></i></div><div class="ff"><strong>Role-Based Access</strong><span>Permission controlled access.</span></div></div>
+</div>
+<div class="illustrations">
+<div class="illustration-item"><i class="fas fa-server"></i> Servers</div>
+<div class="illustration-item"><i class="fas fa-laptop"></i> Laptop</div>
+<div class="illustration-item"><i class="fas fa-shield-halved"></i> Shield</div>
+<div class="illustration-item"><i class="fas fa-cloud"></i> Cloud</div>
+<div class="illustration-item"><i class="fas fa-network-wired"></i> Infrastructure</div>
+</div>
+</div>
+</div>
+<div class="right">
+<div class="card-wrapper">
+<div class="card-glass">
+<div class="card-header"><div class="lock-icon"><i class="fas fa-lock"></i></div><h2>Sign In</h2><p>Please enter your credentials to continue.</p></div>
+<?php if(!empty($error)):?><div class="alert-box"><i class="fas fa-circle-exclamation"></i> <?php echo htmlspecialchars($error);?></div><?php endif?>
+<form id="loginForm" action="login.php" method="POST">
+<div class="segmented">
+<button type="button" class="seg-option active" data-value="user" onclick="setRole('user')">User</button>
+<button type="button" class="seg-option" data-value="admin" onclick="setRole('admin')">Admin</button>
+</div>
+<input type="radio" name="login_role" id="login_user" value="user" class="sr-only" checked>
+<input type="radio" name="login_role" id="login_admin" value="admin" class="sr-only">
+<div class="form-group"><label for="emp_id">Employee ID</label><div class="input-wrap"><span class="input-icon"><i class="fas fa-id-badge"></i></span><input type="number" class="field" id="emp_id" name="emp_id" placeholder="Enter your employee ID" required></div></div>
+<div class="form-group"><label for="password">Password</label><div class="input-wrap"><span class="input-icon"><i class="fas fa-lock"></i></span><input type="password" class="field" id="password" name="password" placeholder="Enter your password" required><button type="button" class="toggle-pw" onclick="tp()" aria-label="Toggle password"><i class="far fa-eye" id="pwi"></i></button></div></div>
+<div class="form-group" id="factory-select"><label for="factory_name">Company / Factory</label><div class="input-wrap"><span class="input-icon"><i class="fas fa-building"></i></span><select class="select-field" id="factory_name" name="factory_name" required><option value="" disabled selected>Select Company</option><option value="HO">HO</option><option value="STML">STML</option><option value="KSML">KSML</option><option value="KTL">KTL</option><option value="PFL">PFL</option><option value="PYDL">PYDL</option><option value="PRSL">PRSL</option><option value="PSSL">PSSL</option><option value="PFS">PFS</option></select></div></div>
+<div class="options-row"><label class="checkbox-label"><input type="checkbox" checked> Remember Me</label><a href="#" data-bs-toggle="modal" data-bs-target="#forgetPasswordModal">Forgot Password?</a></div>
+<button type="submit" class="btn-gradient" name="login"><i class="fas fa-lock"></i> Secure Login</button>
+</form>
+<a href="index.php" class="btn-outlined"><i class="fas fa-arrow-left"></i> Return to Homepage</a>
+<div class="links-row"><a href="#" data-bs-toggle="modal" data-bs-target="#signUpModal">Create Account</a></div>
+</div>
+<div class="stats-row"><div class="stat-item"><div class="num">99.9%</div><div class="lbl">System Uptime</div></div><div class="stat-item"><div class="num">500+</div><div class="lbl">Active Users</div></div><div class="stat-item"><div class="num">10K+</div><div class="lbl">Assets Managed</div></div></div>
+</div>
+</div>
+</div>
 
-  <div class="split-layout">
-    
-    <div class="left-pane">
-      <div class="left-content">
-        <h1>Welcome Back</h1>
-        <p>Access the IT Asset Management platform to securely manage inventory, track hardware lifecycles, and monitor enterprise assets in real-time.</p>
-      </div>
-    </div>
+<div class="modal fade" id="signUpModal" tabindex="-1" aria-hidden="true">
+<div class="modal-dialog modal-dialog-centered">
+<div class="modal-content" style="border-radius:16px;border:none;padding:4px">
+<div class="modal-header" style="border-bottom:1px solid #E2E8F0;padding:20px 24px 14px"><h5 class="modal-title" style="font-weight:700;font-size:1.05rem">Verify Access</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+<div class="modal-body" style="padding:20px 24px">
+<form id="signUpForm">
+<div class="mb-3"><label for="verifyPassword" class="form-label" style="font-size:.85rem;font-weight:600;color:#1E293B">Enter Admin Password to Register</label><div class="input-wrap"><span class="input-icon"><i class="fas fa-lock"></i></span><input type="password" class="field" id="verifyPassword" placeholder="Admin Password" required></div></div>
+<div class="alert alert-danger d-none" id="error-message" role="alert" style="border-radius:8px;font-size:.85rem">Incorrect password. Please try again.</div>
+<button type="submit" class="btn-gradient w-100 mt-2">Verify &amp; Proceed</button>
+</form>
+</div>
+</div>
+</div>
+</div>
 
-    <div class="right-pane">
-      <div class="login-wrapper">
-        <div class="login-card">
-          
-          <h2>Sign In</h2>
-          <p class="subtitle">Please enter your credentials to proceed.</p>
-          
-          <?php if (!empty($error)): ?>
-          <div class="alert alert-danger" style="border-radius: 8px; font-size: 0.9rem;">
-            <?php echo htmlspecialchars($error); ?>
-          </div>
-          <?php endif; ?>
+<div class="modal fade" id="forgetPasswordModal" tabindex="-1" aria-hidden="true">
+<div class="modal-dialog modal-dialog-centered">
+<div class="modal-content" style="border-radius:16px;border:none;padding:4px">
+<div class="modal-header" style="border-bottom:1px solid #E2E8F0;padding:20px 24px 14px"><h5 class="modal-title" style="font-weight:700;font-size:1.05rem">Reset Password</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+<div class="modal-body" style="padding:20px 24px">
+<form id="forgetPasswordForm">
+<div class="mb-3"><label for="verifyPasswordForget" class="form-label" style="font-size:.85rem;font-weight:600;color:#1E293B">Enter Admin Password to Reset</label><div class="input-wrap"><span class="input-icon"><i class="fas fa-lock"></i></span><input type="password" class="field" id="verifyPasswordForget" placeholder="Admin Password" required></div></div>
+<div class="alert alert-danger d-none" id="forget-error-message" role="alert" style="border-radius:8px;font-size:.85rem">Incorrect password. Please try again.</div>
+<button type="submit" class="btn-gradient w-100 mt-2">Verify &amp; Reset</button>
+</form>
+</div>
+</div>
+</div>
+</div>
 
-          <form id="loginForm" action="login.php" method="POST">
-            
-            <div class="role-toggle-container">
-              <div class="form-check">
-                <input class="form-check-input" type="radio" name="login_role" id="login_user" value="user" checked>
-                <label class="form-check-label" for="login_user">User</label>
-              </div>
-              <div class="form-check">
-                <input class="form-check-input" type="radio" name="login_role" id="login_admin" value="admin">
-                <label class="form-check-label" for="login_admin">Admin</label>
-              </div>
-            </div>
-
-            <div class="mb-3">
-              <label for="emp_id" class="form-label">Employee ID</label>
-              <input type="number" class="form-control" id="emp_id" name="emp_id" placeholder="Enter your ID" required>
-            </div>
-
-            <div class="mb-3">
-              <label for="password" class="form-label">Password</label>
-              <input type="password" class="form-control" id="password" name="password" placeholder="Enter password" required>
-            </div>
-
-            <div class="mb-4" id="factory-select">
-              <label for="factory_name" class="form-label">Company / Factory</label>
-              <select class="form-select" id="factory_name" name="factory_name" required>
-                <option value="" disabled selected>Select Company</option>
-                <option value="HO">HO</option>
-                <option value="STML">STML</option>
-                <option value="KSML">KSML</option>
-                <option value="KTL">KTL</option>
-                <option value="PFL">PFL</option>
-                <option value="PYDL">PYDL</option>
-                <option value="PRSL">PRSL</option>
-                <option value="PSSL">PSSL</option>
-                <option value="PFS">PFS</option>
-              </select>
-            </div>
-
-            <button type="submit" class="btn btn-primary w-100" name="login">Secure Login</button>
-          </form>
-
-          <div class="login-links">
-            <a href="#" data-bs-toggle="modal" data-bs-target="#signUpModal">Create Account</a>
-            <a href="#" class="text-danger" data-bs-toggle="modal" data-bs-target="#forgetPasswordModal">Forgot Password?</a>
-          </div>
-
-          <a href="index.php" class="btn-outline w-100">Return to Homepage</a>
-        </div>
-      </div>
-    </div>
-
-  </div>
-
-  <!-- Modals -->
-  <div class="modal fade" id="signUpModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-      <div class="modal-content">
-        <div class="modal-header">
-          <h5 class="modal-title" id="signUpModalLabel">Verify Access</h5>
-          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-        </div>
-        <div class="modal-body">
-          <form id="signUpForm">
-            <div class="mb-3">
-              <label for="verifyPassword" class="form-label">Enter Admin Password to Register</label>
-              <input type="password" class="form-control" id="verifyPassword" placeholder="Admin Password" required>
-            </div>
-            <div class="alert alert-danger d-none" id="error-message" role="alert" style="border-radius: 8px;">
-              Incorrect password. Please try again.
-            </div>
-            <button type="submit" class="btn btn-primary w-100">Verify & Proceed</button>
-          </form>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <div class="modal fade" id="forgetPasswordModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-      <div class="modal-content">
-        <div class="modal-header">
-          <h5 class="modal-title" id="forgetPasswordModalLabel">Reset Password</h5>
-          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-        </div>
-        <div class="modal-body">
-          <form id="forgetPasswordForm">
-            <div class="mb-3">
-              <label for="verifyPasswordForget" class="form-label">Enter Admin Password to Reset</label>
-              <input type="password" class="form-control" id="verifyPasswordForget" placeholder="Admin Password" required>
-            </div>
-            <div class="alert alert-danger d-none" id="forget-error-message" role="alert" style="border-radius: 8px;">
-              Incorrect password. Please try again.
-            </div>
-            <button type="submit" class="btn btn-primary w-100">Verify & Reset</button>
-          </form>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <script src="js/login.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/js/bootstrap.bundle.min.js"></script>
-  <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
-  <script src="js/employee_autofill.js"></script>
+<script>
+function setRole(v){document.querySelectorAll('.seg-option').forEach(function(b){b.classList.toggle('active',b.dataset.value===v)});var r=document.getElementById(v==='user'?'login_user':'login_admin');if(r){r.checked=true}var s=document.getElementById('factory-select');if(s){s.style.display=v==='user'?'block':'none'}var sel=document.getElementById('factory_name');if(sel){sel.required=v==='user'}}
+(function(){var u=document.getElementById('login_user');if(u&&u.checked){setRole('user')}else{setRole('admin')}})();
+function tp(){var p=document.getElementById('password');var i=document.getElementById('pwi');if(p.type==='password'){p.type='text';i.className='far fa-eye-slash'}else{p.type='password';i.className='far fa-eye'}}
+</script>
+<script src="js/login.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+<script src="js/employee_autofill.js"></script>
 </body>
 </html>

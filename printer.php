@@ -94,11 +94,11 @@ if ($action == 'entry') {
     $sql = "INSERT INTO printer (company_code, unique_code, purbani_serial_number, item_name, 
                                  brand_model, specification, serial_number, existing_user, user_designation, 
                                  existing_dept, type, color_bw, toner_cartiage, purchase_from, purchase_date, 
-                                 warranty_period, present_condition, installed_location, comments, serial_no,emp_id) 
+                                 warranty_period, present_condition, installed_location, comments, serial_no, emp_id, date_and_time) 
             VALUES (:company_code, :unique_code, :purbani_serial_number, :item_name, 
                     :brand_model, :specification, :serial_number, :existing_user, :user_designation, 
                     :existing_dept, :type, :color_bw, :toner_cartiage, :purchase_from, :purchase_date, 
-                    :warranty_period, :present_condition, :installed_location, :comments, :serial_no,:emp_id)";
+                    :warranty_period, :present_condition, :installed_location, :comments, :serial_no, :emp_id, NOW())";
 
     $stmt = $pdo->prepare($sql);
     $stmt->bindParam(':company_code', $company_code);

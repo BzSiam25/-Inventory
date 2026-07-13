@@ -88,11 +88,11 @@ if ($action == 'entry') {
     $sql = "INSERT INTO $table_name (company_code, unique_code, purbani_serial_number, item_name, 
                                brand_model, specification, serial_number, purchase_from, 
                                purchase_date, warranty_period, purchase_for, present_condition, 
-                               installed_location, comments, serial_no, emp_id) 
+                               installed_location, comments, serial_no, emp_id, date_and_time) 
             VALUES (:company_code, :unique_code, :purbani_serial_number, :item_name, 
                     :brand_model, :specification, :serial_number, :purchase_from, 
                     :purchase_date, :warranty_period, :purchase_for, :present_condition, 
-                    :installed_location, :comments, :serial_no, :emp_id)";
+                    :installed_location, :comments, :serial_no, :emp_id, NOW())";
 
     $stmt = $pdo->prepare($sql);
     $stmt->bindParam(':company_code', $company_code);

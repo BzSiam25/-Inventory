@@ -2,12 +2,13 @@
 // config.php
 
 $host = "127.0.0.1";
+$port = 3306;
 $db_name = "inventory_db";
-$username = "root"; 
-$password = ""; 
+$username = "root";
+$password = "";
 
 try {
-    $pdo = new PDO("mysql:host=$host;dbname=$db_name", $username, $password);
+    $pdo = new PDO("mysql:host=$host;port=$port;dbname=$db_name", $username, $password);
     $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
 } catch (PDOException $e) {
     // Check if the request expects JSON or is a known AJAX endpoint

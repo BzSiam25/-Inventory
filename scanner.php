@@ -88,11 +88,11 @@ if ($action == 'entry') {
     $sql = "INSERT INTO scanner (company_code, unique_code, purbani_serial_number, item_name, 
                                     brand_model, specification, purchase_for, existing_dept, user_designation, 
                                     installed_location, serial_number, purchase_from, purchase_date, 
-                                    warranty_period, present_condition, comments, serial_no, emp_id) 
+                                    warranty_period, present_condition, comments, serial_no, emp_id, date_and_time) 
             VALUES (:company_code, :unique_code, :purbani_serial_number, :item_name, 
                     :brand_model, :specification, :purchase_for, :existing_dept, :user_designation,
                     :installed_location, :serial_number, :purchase_from, :purchase_date, 
-                    :warranty_period, :present_condition, :comments, :serial_no, :emp_id)";
+                    :warranty_period, :present_condition, :comments, :serial_no, :emp_id, NOW())";
 
     $stmt = $pdo->prepare($sql);
     $stmt->execute([
