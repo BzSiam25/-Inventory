@@ -1,4 +1,5 @@
 <?php
+require_once 'config.php';
 session_start();
 
 // Check if the user is logged in
@@ -15,26 +16,13 @@ $user_factory = isset($_SESSION['factory_name']) ? $_SESSION['factory_name'] : '
 // Retrieve the emp_id from the session
 $emp_id = isset($_SESSION['emp_id']) ? $_SESSION['emp_id'] : '';
 
-// Define an associative array to map factory short names to full names
-$factory_names = [
-  'HO' => 'Head Office',
-  'STML' => 'Shohagpur Textiles Mills LTD.',
-  'KSML' => 'Karim Spinning Mills LTD.',
-  'KTL' => 'Karim Textile LTD.',
-  'PFL' => 'Purbani Fabrics LTD.',
-  'PYDL' => 'Purbani Yarn Dyeing LTD.',
-  'PRSL' => 'Purbani Rotor Spinning LTD.',
-  'PSSL' => 'Purbani Synthetic Spinning LTD.',
-  'PFS' => 'Purbani Fashion LTD.'
-];
+$factory_names = get_factory_names();
 
 // Define the items dropdown options
 $items = [
   'Server', 'Laptop', 'Desktop_PC', 'Printer', 'Scanner', 'Router_and_AP', 'Switch', 'Photocopier',
   'DVR_NVR', 'CCTV', 'Projector', 'PABX', 'Attendance_Device', 'Accessories_and_Others', 'Scrap'
 ];
-
-require_once 'config.php';
 
 // --- Dynamic Stats Calculation ---
 

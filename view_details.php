@@ -18,17 +18,7 @@ try {
 } catch (PDOException $e) { $is_user = false; }
 
 /* ── Company lookup ─────────────────────────────────────────── */
-$factory_names = [
-    'HO'   => 'Head Office',
-    'STML' => 'Shohagpur Textiles Mills LTD.',
-    'KSML' => 'Karim Spinning Mills LTD.',
-    'KTL'  => 'Karim Textile LTD.',
-    'PFL'  => 'Purbani Fabrics LTD.',
-    'PYDL' => 'Purbani Yarn Dyeing LTD.',
-    'PRSL' => 'Purbani Rotor Spinning LTD.',
-    'PSSL' => 'Purbani Synthetic Spinning LTD.',
-    'PFS'  => 'Purbani Fashion LTD.',
-];
+$factory_names = get_factory_names();
 $short_code   = isset($_GET['company']) ? htmlspecialchars($_GET['company']) : null;
 $company_name = $factory_names[$short_code] ?? 'Unknown Company';
 

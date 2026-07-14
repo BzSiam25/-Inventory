@@ -361,8 +361,8 @@ body, .main-content, .container-fluid {
                               <select name="company" class="form-select">
                                   <option value="">All Companies</option>
                                   <?php
-                                  $factory_names = ['HO', 'STML', 'KSML', 'KTL', 'PFL', 'PYDL', 'PRSL', 'PSSL', 'PFS'];
-                                  foreach ($factory_names as $fac) {
+$factory_names = array_keys(get_factory_names());
+                                   foreach ($factory_names as $fac) {
                                       $selected = (isset($company) && $company === $fac) ? 'selected' : '';
                                       echo "<option value=\"$fac\" $selected>$fac</option>";
                                   }

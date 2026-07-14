@@ -9,17 +9,7 @@ if (!isset($_SESSION['emp_id'])) {
 $emp_id = $_SESSION['emp_id'];
 $is_admin = isset($_SESSION['is_admin']) && $_SESSION['is_admin'];
 
-$factory_names = [
-  'HO' => 'Head Office',
-  'STML' => 'Shohagpur Textiles Mills LTD.',
-  'KSML' => 'Karim Spinning Mills LTD.',
-  'KTL' => 'Karim Textile LTD.',
-  'PFL' => 'Purbani Fabrics LTD.',
-  'PYDL' => 'Purbani Yarn Dyeing LTD.',
-  'PRSL' => 'Purbani Rotor Spinning LTD.',
-  'PSSL' => 'Purbani Synthetic Spinning LTD.',
-  'PFS' => 'Purbani Fashion LTD.',
-];
+$factory_names = get_factory_names();
 
 $short_code = isset($_GET['company']) ? htmlspecialchars($_GET['company']) : 'HO';
 $company_name = isset($factory_names[$short_code]) ? $factory_names[$short_code] : 'Unknown Company';

@@ -9,17 +9,7 @@ if (!isset($_SESSION['emp_id'])) {
 }
 $emp_id = $_SESSION['emp_id'];
 
-$factory_names = [
-  'HO' => 'Head Office',
-  'STML' => 'Shohagpur Textiles Mills LTD.',
-  'KSML' => 'Karim Spinning Mills LTD.',
-  'KTL' => 'Karim Textile LTD.',
-  'PFL' => 'Purbani Fabrics LTD.',
-  'PYDL' => 'Purbani Yarn Dyeing LTD.',
-  'PRSL' => 'Purbani Rotor Spinning LTD.',
-  'PSSL' => 'Purbani Synthetic Spinning LTD.',
-  'PFS' => 'Purbani Fashion LTD.',
-];
+$factory_names = get_factory_names();
 
 // Get the company code from the request
 $company_code = isset($_GET['company']) ? $_GET['company'] : '';

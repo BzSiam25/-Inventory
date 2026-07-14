@@ -9,17 +9,7 @@ if (!isset($_SESSION['emp_id'])) {
 }
 $emp_id = $_SESSION['emp_id'];
 
-$factory_names = [
-  'HO' => 'Head Office',
-  'STML' => 'Shohagpur Textiles Mills LTD.',
-  'KSML' => 'Karim Spinning Mills LTD.',
-  'KTL' => 'Karim Textile LTD.',
-  'PFL' => 'Purbani Fabrics LTD.',
-  'PYDL' => 'Purbani Yarn Dyeing LTD.',
-  'PRSL' => 'Purbani Rotor Spinning LTD.',
-  'PSSL' => 'Purbani Synthetic Spinning LTD.',
-  'PFS' => 'Purbani Fashion LTD.',
-];
+$factory_names = get_factory_names();
 
 // Get the company code from the request
 $company_code = isset($_GET['company']) ? $_GET['company'] : '';
@@ -120,19 +110,21 @@ try {
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
     <style>
         :root {
-            --bg-color: #F5F7FA;
-            --card-bg: #FFFFFF;
-            --primary: #2563EB;
-            --primary-hover: #1D4ED8;
-            --text-main: #111827;
-            --text-muted: #6B7280;
-            --border-color: #E5E7EB;
-            --hover-bg: #F9FAFB;
-            --success-bg: #DEF7EC;
-            --success-text: #03543F;
-            --spacing: 24px;
-            --radius: 16px;
+            --bg-color: #f1f5f9;
+            --card-bg: #ffffff;
+            --primary: #2563eb;
+            --primary-hover: #1d4ed8;
+            --text-main: #0f172a;
+            --text-muted: #94a3b8;
+            --border-color: #e2e8f0;
+            --hover-bg: #f8fafc;
+            --success-bg: #f0fdf4;
+            --success-text: #166534;
+            --spacing: 16px;
+            --radius: 10px;
         }
+
+        * { box-sizing: border-box; }
 
         body {
             font-family: 'Inter', sans-serif !important;
@@ -145,59 +137,58 @@ try {
         }
 
         .mdm-layout {
-            padding: var(--spacing);
+            padding: 20px;
             max-width: 1400px;
             margin: 0 auto;
             display: flex;
             flex-direction: column;
-            gap: var(--spacing);
+            gap: 14px;
         }
 
         /* HEADER */
         .mdm-header {
             display: flex;
             justify-content: space-between;
-            align-items: flex-start;
+            align-items: center;
         }
 
         .mdm-title-group h1 {
-            font-size: 24px;
+            font-size: 17px;
             font-weight: 700;
-            margin: 0 0 4px 0;
+            margin: 0 0 2px 0;
             color: var(--text-main);
         }
 
         .mdm-title-group p {
-            font-size: 14px;
+            font-size: 13px;
             color: var(--text-muted);
             margin: 0;
         }
 
         .mdm-header-actions {
             display: flex;
-            gap: 12px;
+            gap: 8px;
         }
 
         .mdm-btn {
             display: inline-flex;
             align-items: center;
-            gap: 8px;
-            padding: 8px 16px;
-            border-radius: 8px;
-            font-size: 14px;
+            gap: 6px;
+            padding: 7px 14px;
+            border-radius: 7px;
+            font-size: 13px;
             font-weight: 500;
             background: white;
             border: 1px solid var(--border-color);
             color: var(--text-main);
             cursor: pointer;
             text-decoration: none;
-            transition: all 0.2s;
+            transition: border-color 0.15s, background 0.15s;
         }
 
         .mdm-btn:hover {
-            background: var(--hover-bg);
-            border-color: #D1D5DB;
-            color: var(--text-main);
+            background: #f8fafc;
+            border-color: #cbd5e1;
         }
 
         .mdm-btn-primary {
@@ -208,37 +199,36 @@ try {
 
         .mdm-btn-primary:hover {
             background: var(--primary-hover);
-            color: white;
             border-color: var(--primary-hover);
         }
 
         /* SUMMARY CARDS */
         .mdm-cards {
             display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-            gap: var(--spacing);
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 12px;
         }
 
         .mdm-card {
             background: var(--card-bg);
+            border: 1px solid var(--border-color);
             border-radius: var(--radius);
-            padding: 20px;
-            box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+            padding: 16px;
             display: flex;
             flex-direction: column;
         }
 
         .mdm-card-title {
-            font-size: 13px;
+            font-size: 11px;
             font-weight: 600;
             color: var(--text-muted);
             text-transform: uppercase;
-            letter-spacing: 0.05em;
-            margin-bottom: 8px;
+            letter-spacing: 0.06em;
+            margin-bottom: 6px;
         }
 
         .mdm-card-value {
-            font-size: 28px;
+            font-size: 22px;
             font-weight: 700;
             color: var(--text-main);
         }
@@ -246,21 +236,21 @@ try {
         /* TOOLBAR */
         .mdm-toolbar {
             background: var(--card-bg);
+            border: 1px solid var(--border-color);
             border-radius: var(--radius);
-            padding: 16px 24px;
-            box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+            padding: 12px 16px;
             display: flex;
             justify-content: space-between;
             align-items: center;
-            gap: 16px;
+            gap: 12px;
             flex-wrap: wrap;
         }
 
         .mdm-search-form {
             display: flex;
             flex: 1;
-            min-width: 300px;
-            gap: 12px;
+            min-width: 260px;
+            gap: 8px;
         }
 
         .mdm-search-input {
@@ -273,31 +263,34 @@ try {
             left: 12px;
             top: 50%;
             transform: translateY(-50%);
-            color: #9CA3AF;
+            color: #94a3b8;
+            font-size: 13px;
         }
 
         .mdm-search-input input {
             width: 100%;
-            padding: 10px 16px 10px 38px;
-            border-radius: 8px;
+            padding: 8px 14px 8px 34px;
+            border-radius: 7px;
             border: 1px solid var(--border-color);
-            font-size: 14px;
+            background: #f8fafc;
+            font-size: 13px;
             outline: none;
-            transition: all 0.2s;
+            transition: border-color 0.15s, box-shadow 0.15s;
             box-sizing: border-box;
             font-family: 'Inter', sans-serif;
         }
 
         .mdm-search-input input:focus {
             border-color: var(--primary);
-            box-shadow: 0 0 0 3px rgba(37,99,235,0.1);
+            box-shadow: 0 0 0 3px rgba(37,99,235,0.08);
+            background: white;
         }
 
         /* GRID */
         .mdm-grid-container {
             background: var(--card-bg);
+            border: 1px solid var(--border-color);
             border-radius: var(--radius);
-            box-shadow: 0 1px 3px rgba(0,0,0,0.05);
             overflow: hidden;
             display: flex;
             flex-direction: column;
@@ -305,44 +298,45 @@ try {
 
         .mdm-grid-scroll {
             overflow-x: auto;
-            max-height: calc(100vh - 450px);
-            min-height: 400px;
+            max-height: calc(100vh - 420px);
+            min-height: 300px;
         }
 
         .mdm-grid {
             width: 100%;
-            border-collapse: separate;
-            border-spacing: 0;
+            border-collapse: collapse;
             text-align: left;
         }
 
         .mdm-grid th {
             position: sticky;
             top: 0;
-            background: #F9FAFB;
-            padding: 14px 24px;
-            font-size: 13px;
+            background: #0f172a;
+            padding: 10px 18px;
+            font-size: 11.5px;
             font-weight: 600;
-            color: #374151;
-            border-bottom: 1px solid var(--border-color);
+            color: #ffffff;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            border-bottom: none;
             z-index: 10;
             white-space: nowrap;
         }
 
         .mdm-grid td {
-            padding: 12px 24px;
-            font-size: 14px;
-            border-bottom: 1px solid #F3F4F6;
+            padding: 10px 18px;
+            font-size: 13px;
+            border-bottom: 1px solid #f1f5f9;
             vertical-align: middle;
             color: var(--text-main);
         }
 
         .mdm-grid tr {
-            transition: background-color 0.2s;
+            transition: background-color 0.15s;
         }
 
         .mdm-grid tr:hover {
-            background-color: var(--hover-bg);
+            background-color: #f8fafc;
         }
 
         .mdm-grid tr:last-child td {
@@ -353,26 +347,26 @@ try {
         .mdm-inline-input {
             border: 1px solid transparent;
             background: transparent;
-            padding: 8px 12px;
+            padding: 6px 10px;
             border-radius: 6px;
-            font-size: 14px;
+            font-size: 13px;
             width: 100%;
             color: inherit;
             font-family: 'Inter', sans-serif;
-            transition: all 0.2s;
+            transition: all 0.15s;
             box-sizing: border-box;
         }
 
         .mdm-inline-input:hover:not([readonly]) {
-            background: #F3F4F6;
-            border-color: #D1D5DB;
+            background: #f1f5f9;
+            border-color: #e2e8f0;
         }
 
         .mdm-inline-input:focus:not([readonly]) {
             border-color: var(--primary);
             background: white;
             outline: none;
-            box-shadow: 0 0 0 3px rgba(37,99,235,0.1);
+            box-shadow: 0 0 0 3px rgba(37,99,235,0.08);
         }
 
         .mdm-inline-input[readonly] {
@@ -385,9 +379,9 @@ try {
         .mdm-badge {
             display: inline-flex;
             align-items: center;
-            padding: 4px 12px;
+            padding: 3px 10px;
             border-radius: 9999px;
-            font-size: 12px;
+            font-size: 11px;
             font-weight: 600;
         }
 
@@ -399,10 +393,10 @@ try {
         /* ACTIONS */
         .mdm-row-actions {
             display: flex;
-            gap: 8px;
+            gap: 6px;
             opacity: 0;
             visibility: hidden;
-            transition: all 0.2s;
+            transition: all 0.15s;
         }
 
         .mdm-grid tr.is-modified .mdm-row-actions {
@@ -411,12 +405,12 @@ try {
         }
 
         .mdm-btn-sm {
-            padding: 6px 12px;
-            font-size: 13px;
+            padding: 5px 10px;
+            font-size: 12px;
         }
         
         .mdm-btn-success {
-            background: #10B981;
+            background: #10b981;
             color: white;
             border: none;
         }
@@ -429,13 +423,12 @@ try {
             display: flex;
             justify-content: space-between;
             align-items: center;
-            padding: 16px 24px;
+            padding: 12px 18px;
             border-top: 1px solid var(--border-color);
-            background: white;
         }
 
         .mdm-page-info {
-            font-size: 14px;
+            font-size: 13px;
             color: var(--text-muted);
         }
 
@@ -451,22 +444,21 @@ try {
             display: flex;
             align-items: center;
             justify-content: center;
-            min-width: 32px;
-            height: 32px;
+            min-width: 30px;
+            height: 30px;
             border-radius: 6px;
             border: 1px solid var(--border-color);
             background: white;
             color: var(--text-main);
-            font-size: 14px;
+            font-size: 13px;
             cursor: pointer;
             text-decoration: none;
-            transition: all 0.2s;
+            transition: all 0.15s;
         }
 
         .mdm-page-btn:hover:not(.disabled) {
-            background: var(--hover-bg);
-            border-color: #D1D5DB;
-            color: var(--text-main);
+            background: #f8fafc;
+            border-color: #cbd5e1;
         }
 
         .mdm-page-btn.active {
@@ -476,26 +468,25 @@ try {
         }
 
         .mdm-page-btn.disabled {
-            opacity: 0.5;
+            opacity: 0.4;
             cursor: not-allowed;
             pointer-events: none;
         }
 
         /* FLASH MESSAGE */
         .mdm-alert {
-            padding: 16px;
+            padding: 12px 16px;
             border-radius: 8px;
-            margin-bottom: var(--spacing);
-            font-size: 14px;
+            font-size: 13px;
             font-weight: 500;
         }
-        .mdm-alert-success { background: #DEF7EC; color: #03543F; border: 1px solid #9AE6B4; }
-        .mdm-alert-danger { background: #FDE8E8; color: #9B1C1C; border: 1px solid #F8B4B4; }
+        .mdm-alert-success { background: #f0fdf4; color: #166534; border: 1px solid #bbf7d0; }
+        .mdm-alert-danger { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
 
         @media (max-width: 768px) {
-            .mdm-header { flex-direction: column; gap: 16px; }
+            .mdm-header { flex-direction: column; gap: 12px; }
             .mdm-toolbar { flex-direction: column; align-items: stretch; }
-            .mdm-pagination { flex-direction: column; gap: 16px; }
+            .mdm-pagination { flex-direction: column; gap: 12px; }
             .mdm-page-info { text-align: center; }
         }
     </style>
@@ -529,19 +520,19 @@ try {
 
         <?php if ($action == 'entry'): ?>
             <!-- ENTRY FORM -->
-            <div class="mdm-grid-container" style="padding: 32px;">
+            <div class="mdm-grid-container" style="padding: 20px;">
                 <form action="list.php?action=entry&company=<?php echo urlencode($company_code); ?>&category=<?php echo urlencode($category); ?>" method="POST">
-                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-bottom: 24px;">
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 20px;">
                         <div>
-                            <label style="display: block; font-size: 13px; font-weight: 600; color: var(--text-muted); margin-bottom: 8px;">Item Name</label>
-                            <input type="text" class="mdm-inline-input" style="border: 1px solid var(--border-color); background: white;" name="item_name" required>
+                            <label style="display: block; font-size: 12px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 6px;">Item Name</label>
+                            <input type="text" class="mdm-inline-input" style="border: 1px solid var(--border-color); background: #f8fafc; height: 40px; font-size: 13px;" name="item_name" required>
                         </div>
                         <div>
-                            <label style="display: block; font-size: 13px; font-weight: 600; color: var(--text-muted); margin-bottom: 8px;">Short Name</label>
-                            <input type="text" class="mdm-inline-input" style="border: 1px solid var(--border-color); background: white;" name="short_name" required>
+                            <label style="display: block; font-size: 12px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 6px;">Short Name</label>
+                            <input type="text" class="mdm-inline-input" style="border: 1px solid var(--border-color); background: #f8fafc; height: 40px; font-size: 13px;" name="short_name" required>
                         </div>
                     </div>
-                    <div style="display: flex; gap: 12px;">
+                    <div style="display: flex; gap: 8px; padding-top: 16px; border-top: 1px solid #f1f5f9;">
                         <a href="item.php?company=<?php echo urlencode($short_code); ?>&action=edit" class="mdm-btn" target="_parent">Cancel</a>
                         <button type="submit" class="mdm-btn mdm-btn-primary">Save Item</button>
                     </div>
@@ -656,7 +647,7 @@ try {
                         $start_idx = ($page - 1) * $records_per_page + 1;
                         $end_idx = min($page * $records_per_page, $total_items);
                         ?>
-                        Showing <?php echo $start_idx; ?>–<?php echo $end_idx; ?> of <?php echo $total_items; ?> records
+                        Showing <?php echo $start_idx; ?>ï¿½<?php echo $end_idx; ?> of <?php echo $total_items; ?> records
                     </div>
                     <ul class="mdm-page-controls">
                         <li>

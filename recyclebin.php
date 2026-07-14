@@ -150,18 +150,7 @@ $records_per_page = 20;
 $page = isset($_GET['page']) ? (int)$_GET['page'] : 1;
 $offset = ($page - 1) * $records_per_page;
 
-// Fetch unique companies for the dropdown (master list)
-$factory_names = [
-  'HO' => 'Head Office',
-  'STML' => 'Shohagpur Textiles Mills LTD.',
-  'KSML' => 'Karim Spinning Mills LTD.',
-  'KTL' => 'Karim Textile LTD.',
-  'PFL' => 'Purbani Fabrics LTD.',
-  'PYDL' => 'Purbani Yarn Dyeing LTD.',
-  'PRSL' => 'Purbani Rotor Spinning LTD.',
-  'PSSL' => 'Purbani Synthetic Spinning LTD.',
-  'PFS' => 'Purbani Fashion LTD.'
-];
+$factory_names = get_factory_names();
 
 // Fetch all unique codes for the dropdown (master list)
 $all_categories = [

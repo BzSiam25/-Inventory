@@ -1,21 +1,20 @@
 <?php
 session_start();include('config.php');
 if(isset($_SESSION['user_id'])){header("Location: dashboard.php");exit();}
-$ta=0;$tu=0;$tc=9;$td=0;$ud=0;
+$ta=0;$tu=0;$tc=0;$td=0;$ud=0;
 try{$tbls=['server','laptop','desktop_pc','printer','cctv','switch','router_and_ap','projector','photocopier','pabx','dvr_nvr','scanner','attendance_device','accessories_and_others'];
 foreach($tbls as $t){try{$s=$pdo->query("SELECT COUNT(*) FROM `$t` WHERE delete_flag=0 OR delete_flag IS NULL");$ta+=(int)$s->fetchColumn();}catch(Exception $e){}}
-try{$tu=(int)$pdo->query("SELECT COUNT(*) FROM users")->fetchColumn()+(int)$pdo->query("SELECT COUNT(*) FROM admin")->fetchColumn();}catch(Exception$e){}
+try{$c=$pdo->query("SELECT COUNT(*) FROM companies");$tc=(int)$c->fetchColumn();}catch(Exception$e){}
 try{$d=$pdo->query("SELECT COUNT(DISTINCT department)FROM users WHERE department IS NOT NULL AND department!=''");$td=(int)$d->fetchColumn();}catch(Exception$e){}
-try{$u=$pdo->query("SELECT DATEDIFF(NOW(),MIN(created_at))FROM users");$ud=(int)$u->fetchColumn();}catch(Exception$e){}
+try{$u=$pdo->query("SELECT DATEDIFF(NOW(),MIN(created_at))FROM users WHERE created_at IS NOT NULL");$ud=(int)$u->fetchColumn();}catch(Exception$e){}
 }catch(Exception$e){}
-if($ta<=0)$ta=1250;if($tu<=0)$tu=320;if($td<=0)$td=24;if($ud<=0)$ud=365;
 ?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
-<title>Purbani Group — Enterprise IT Asset Management System</title>
+<title>Enterprise IT Asset Management System</title>
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/css/bootstrap.min.css" rel="stylesheet">
 <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" rel="stylesheet">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
@@ -138,7 +137,7 @@ html{scroll-behavior:smooth}body{font-family:Inter,system-ui,sans-serif;backgrou
 <body>
 
 <nav class="nav" id="navbar">
-<a href="index.php" class="brand"><img src="img/logo.png" alt="Purbani Group"><span>Purbani Group</span></a>
+<a href="index.php" class="brand"><img src="img/logo.png" alt="IT Asset Management"></a>
 <ul class="nav-links" id="navLinks">
 <li><a href="#home" class="active">Home</a></li>
 <li><a href="#features">Features</a></li>
@@ -159,7 +158,7 @@ html{scroll-behavior:smooth}body{font-family:Inter,system-ui,sans-serif;backgrou
 <div>
 <div class="hero-badge"><i class="fas fa-microchip"></i> IT Asset Management</div>
 <h1>IT Inventory<br><span class="accent">Management System</span></h1>
-<p>Streamline your hardware lifecycle, enforce enterprise security, track assets in real time, and simplify IT operations across every Purbani Group company.</p>
+<p>Streamline your hardware lifecycle, enforce enterprise security, track assets in real time, and simplify IT operations across every company.</p>
 <div class="hero-btns">
 <a href="login.php" class="btn-p"><i class="fas fa-arrow-right"></i> Access Platform</a>
 <a href="#features" class="btn-o"><i class="fas fa-info-circle"></i> Learn More</a>
@@ -177,15 +176,6 @@ html{scroll-behavior:smooth}body{font-family:Inter,system-ui,sans-serif;backgrou
 <div class="hero-card"><div class="ic purple"><i class="fas fa-clipboard-list"></i></div><div class="info"><div class="label">Procurement</div><div class="value">Asset Register</div></div></div>
 </div>
 </div>
-</div>
-</section>
-
-<section class="stats-section" id="benefits">
-<div class="stats-grid">
-<div class="stat-card"><div class="icon-stat" style="color:#60A5FA"><i class="fas fa-server"></i></div><div class="number"><?=number_format($ta)?><span class="plus">+</span></div><div class="label">Assets Managed</div></div>
-<div class="stat-card"><div class="icon-stat" style="color:#34D399"><i class="fas fa-building"></i></div><div class="number"><?=$tc?><span class="plus">+</span></div><div class="label">Companies</div></div>
-<div class="stat-card"><div class="icon-stat" style="color:#FBBF24"><i class="fas fa-sitemap"></i></div><div class="number"><?=$td?><span class="plus">+</span></div><div class="label">Departments</div></div>
-<div class="stat-card"><div class="icon-stat" style="color:#A78BFA"><i class="fas fa-clock"></i></div><div class="number"><?=number_format($ud)?><span class="plus">+</span></div><div class="label">Days System Uptime</div></div>
 </div>
 </section>
 
@@ -235,7 +225,7 @@ html{scroll-behavior:smooth}body{font-family:Inter,system-ui,sans-serif;backgrou
 <section class="cta-section" id="about">
 <div class="cta-container">
 <h2>Ready to Manage Your Enterprise Assets?</h2>
-<p>Join Purbani Group&rsquo;s centralized IT Asset Management Platform.</p>
+<p>Join our centralized IT Asset Management Platform.</p>
 <div class="cta-btns">
 <a href="login.php" class="btn-p"><i class="fas fa-arrow-right"></i> Access Platform</a>
 <a href="#contact" class="btn-o"><i class="fas fa-headset"></i> Contact IT</a>
@@ -247,39 +237,12 @@ html{scroll-behavior:smooth}body{font-family:Inter,system-ui,sans-serif;backgrou
 <div class="footer-inner">
 <div class="footer-grid">
 <div class="footer-brand">
-<div class="logo-wrap"><img src="img/logo.png" alt="Purbani Group"><span>Purbani Group</span></div>
-<p>Enterprise-grade IT Asset Management system powering inventory tracking, lifecycle management, and compliance across all Purbani Group companies.</p>
-</div>
-<div class="footer-col">
-<h4>Quick Links</h4>
-<ul>
-<li><a href="#features">Features</a></li>
-<li><a href="#benefits">Benefits</a></li>
-<li><a href="#about">About</a></li>
-<li><a href="#home">Home</a></li>
-</ul>
-</div>
-<div class="footer-col">
-<h4>Solutions</h4>
-<ul>
-<li><a href="login.php">Asset Tracking</a></li>
-<li><a href="login.php">Lifecycle Management</a></li>
-<li><a href="login.php">Security Compliance</a></li>
-<li><a href="login.php">Analytics</a></li>
-</ul>
-</div>
-<div class="footer-col">
-<h4>Support</h4>
-<ul>
-<li><a href="login.php">Help Center</a></li>
-<li><a href="login.php">Privacy Policy</a></li>
-<li><a href="login.php">Terms of Service</a></li>
-<li><a href="login.php">Contact</a></li>
-</ul>
+<div class="logo-wrap"><img src="img/logo.png" alt="IT Asset Management"></div>
+<p>Enterprise-grade IT Asset Management system powering inventory tracking, lifecycle management, and compliance across all companies.</p>
 </div>
 </div>
 <div class="footer-bottom">
-<p>&copy; 2026 Purbani Group. All rights reserved.</p>
+<p>&copy; 2026 IT Asset Management System. All rights reserved.</p>
 <p style="color:var(--p)"><i class="far fa-heart"></i> Powered by IT Asset Management System</p>
 </div>
 </div>

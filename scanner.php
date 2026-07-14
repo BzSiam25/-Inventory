@@ -3,23 +3,16 @@
 include('config.php');
 
 session_start();
+header("Cache-Control: no-cache, no-store, must-revalidate");
+header("Pragma: no-cache");
+header("Expires: 0");
 if (!isset($_SESSION['emp_id'])) {
   header("Location: login.php");
   exit();
 }
 $emp_id = $_SESSION['emp_id'];
 
-$factory_names = [
-  'HO' => 'Head Office',
-  'STML' => 'Shohagpur Textiles Mills LTD.',
-  'KSML' => 'Karim Spinning Mills LTD.',
-  'KTL' => 'Karim Textile LTD.',
-  'PFL' => 'Purbani Fabrics LTD.',
-  'PYDL' => 'Purbani Yarn Dyeing LTD.',
-  'PRSL' => 'Purbani Rotor Spinning LTD.',
-  'PSSL' => 'Purbani Synthetic Spinning LTD.',
-  'PFS' => 'Purbani Fashion LTD.',
-];
+$factory_names = get_factory_names();
 
 // Get the company code from the request
 $company_code = isset($_GET['company']) ? $_GET['company'] : '';
@@ -194,6 +187,15 @@ if ($action == 'entry') {
       $serial_no = $item['serial_no'];
       $old_purbani_serial = $item['purbani_serial_number'];
 
+      // Check if new purbani_serial_number already exists
+      $check = $pdo->prepare("SELECT COUNT(*) FROM $table_name WHERE purbani_serial_number = :psn");
+      $check->execute([':psn' => "$new_company_code-$unique_code-$serial_no"]);
+      if ($check->fetchColumn() > 0) {
+          $max_stmt = $pdo->prepare("SELECT MAX(serial_no) AS max_sn FROM $table_name");
+          $max_stmt->execute();
+          $max_result = $max_stmt->fetch();
+          $serial_no = ($max_result['max_sn']) ? $max_result['max_sn'] + 1 : 1;
+      }
       $new_purbani_serial = "$new_company_code-$unique_code-$serial_no";
 
       $update = $pdo->prepare("
@@ -239,6 +241,12 @@ if ($action == 'entry') {
 } elseif ($action == 'edit' && $_SERVER['REQUEST_METHOD'] === 'POST' && !isset($_POST['transfer'])) {
     try {
       $purbani_serial_number = $_POST['purbani_serial_number'];
+
+      // Fetch old record for edit history
+      $old_stmt = $pdo->prepare("SELECT * FROM $table_name WHERE purbani_serial_number = :psn");
+      $old_stmt->execute([':psn' => $purbani_serial_number]);
+      $old_record = $old_stmt->fetch(PDO::FETCH_ASSOC);
+
       $purchase_date = empty($_POST['purchase_date']) ? '0000-00-00' : $_POST['purchase_date'];
 
       $sql = "UPDATE $table_name SET 
@@ -261,10 +269,26 @@ if ($action == 'entry') {
 
       $_SESSION['message'] = "Record updated successfully!";
       $_SESSION['alert_type'] = "success";
+      // Log edit history
+      if ($old_record) {
+        $changed_fields = [];
+        foreach ($_POST as $key => $val) {
+          if (in_array($key, ['existing_hw_history','editable_hw_entry','h_w_replace_history','last_entry_date','transfer','new_location','current_location'])) continue;
+          if (isset($old_record[$key]) && (string)$old_record[$key] !== (string)$val) {
+            $changed_fields[] = $key;
+          }
+        }
+        if (!empty($changed_fields)) {
+          $hist = $pdo->prepare("INSERT INTO edit_history (table_name, purbani_serial_number, company_code, old_data, new_data, changed_fields, edited_by) VALUES (:t, :p, :c, :old, :new, :ch, :e)");
+          $hist->execute([':t' => $table_name, ':p' => $purbani_serial_number, ':c' => $old_record['company_code'] ?? '', ':old' => json_encode($old_record), ':new' => json_encode($_POST), ':ch' => implode(', ', $changed_fields), ':e' => $emp_id]);
+        }
+      }
     } catch (Exception $e) {
       $_SESSION['message'] = "Error updating record: " . $e->getMessage();
       $_SESSION['alert_type'] = "danger";
     }
+    header("Location: " . $_SERVER['PHP_SELF'] . "?action=edit&company=" . urlencode($company_code) . "&category=" . urlencode($category));
+    exit;
 }
 ?>
 
@@ -729,7 +753,7 @@ body, .main-content, .container-fluid {
         </ul>
       </nav>
 
-    <?php elseif ($action == 'edit'): ?>
+    <?php elseif (in_array($action, ['edit', 'transfer'])): ?>
       <?php
       // Ensure company is set
       $company_code = isset($_GET['company']) ? trim($_GET['company']) : '';
