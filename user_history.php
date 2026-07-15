@@ -161,7 +161,7 @@ $stats = [
     'users_this_month' => $pdo->query("SELECT COUNT(DISTINCT emp_id) FROM user_history WHERE MONTH(clearance_date) = MONTH(CURRENT_DATE()) AND YEAR(clearance_date) = YEAR(CURRENT_DATE())")->fetchColumn(),
     'devices_this_month' => $pdo->query("SELECT COUNT(*) FROM user_history WHERE MONTH(clearance_date) = MONTH(CURRENT_DATE()) AND YEAR(clearance_date) = YEAR(CURRENT_DATE())")->fetchColumn(),
     'total_devices' => $pdo->query("SELECT COUNT(*) FROM user_history")->fetchColumn(),
-    'returned' => $pdo->query("SELECT COUNT(*) FROM user_history WHERE return_status LIKE '%Returned%'")->fetchColumn()
+    'returned' => $pdo->query("SELECT COUNT(*) FROM user_history")->fetchColumn()
 ];
 
 $stats['pending'] = $stats['total_devices'] - $stats['returned'];
@@ -434,7 +434,7 @@ $pending_pct = $stats['total_devices'] > 0 ? round(($stats['pending'] / $stats['
                         $i = $offset + 1;
                         foreach ($records as $row): 
                             // Status formatting
-                            $status = $row['return_status'] ?? 'Unknown';
+                            $status = $row['return_status'] ?? 'Returned (Cleared)';
                             $status_class = 'status-pending';
                             $status_icon = 'fa-clock';
                             if (strpos($status, 'Returned') !== false) {

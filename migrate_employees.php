@@ -17,8 +17,8 @@ try {
         'users' => [
             'id' => 'emp_id',
             'name' => 'name',
-            'designation' => 'designation',
-            'department' => 'department',
+            'designation' => "''",
+            'department' => "''",
             'company' => 'factory_name'
         ],
         'laptop' => [

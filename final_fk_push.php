@@ -3,6 +3,7 @@ include 'config.php';
 
 try {
     $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+    $pdo->exec("SET sql_mode = ''");
 
     echo "=== FINAL INTEGRITY CLEANUP: laptop and users ===\n";
 
@@ -48,10 +49,9 @@ try {
     }
 
     // Sync to 3306 one last time
-    $pdo3306 = new PDO("mysql:host=127.0.0.1;port=3306;dbname=inventory_db", "root", "pgadmin");
+    $pdo3306 = new PDO("mysql:host=127.0.0.1;port=3306;dbname=inventory_db", "root", "");
     $rows = $pdo->query("SELECT * FROM employee_info")->fetchAll(PDO::FETCH_ASSOC);
-    $pdo3306->exec("REPLACE INTO employee_info VALUES " . implode(',', array_fill(0, count($rows), '(?,?,?,?,?)')));
-    $stmt = $pdo3306->prepare("REPLACE INTO employee_info VALUES (?,?,?,?,?)");
+    $stmt = $pdo3306->prepare("REPLACE INTO employee_info (emp_id, name, email, designation, department, company, date_of_joining) VALUES (?,?,?,?,?,?,?)");
     foreach($rows as $r) $stmt->execute(array_values($r));
     
     echo "\nAll systems synchronized.\n";

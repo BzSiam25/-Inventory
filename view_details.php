@@ -270,8 +270,8 @@ $user_initials     = strtoupper(substr($current_user_name, 0, 1) . (strpos($curr
                 <a class="vd-dd-item" href="item.php?company=<?= $short_code ?>&action=edit&category=<?= urlencode($s['table']) ?>">
                   <i data-lucide="pencil" class="lucide-icon"></i> Edit
                 </a>
-                <a class="vd-dd-item" href="item.php?company=<?= $short_code ?>&action=transfer&category=<?= urlencode($s['table']) ?>">
-                  <i data-lucide="arrow-right-left" class="lucide-icon"></i> Transfer
+                <a class="vd-dd-item" href="transfer_history.php?company=<?= $short_code ?>&category=<?= urlencode($s['table']) ?>">
+                  <i data-lucide="arrow-right-left" class="lucide-icon"></i> Transfer Center
                 </a>
                 <a class="vd-dd-item" href="transfer_history.php">
                   <i data-lucide="history" class="lucide-icon"></i> Transfer History

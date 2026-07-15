@@ -3,22 +3,26 @@ include 'config.php';
 
 try {
     $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+    $pdo->exec("SET sql_mode = ''");
 
     echo "=== MASTER TABLE RE-SYNC (SIGNED INT) ===\n";
     
     // We must ensure the master table is NOT unsigned to match the child tables
     // Step A: Create temporary table
+    $pdo->exec("DROP TABLE IF EXISTS employee_info_new");
     $pdo->exec("CREATE TABLE employee_info_new (
         emp_id INT(11) NOT NULL,
-        name VARCHAR(100) NOT NULL,
-        designation VARCHAR(100),
-        department VARCHAR(100),
-        company VARCHAR(50),
+        name VARCHAR(255) NOT NULL,
+        email VARCHAR(255) DEFAULT NULL,
+        designation VARCHAR(255) DEFAULT NULL,
+        department VARCHAR(255) DEFAULT NULL,
+        company VARCHAR(255) DEFAULT NULL,
+        date_of_joining DATE DEFAULT NULL,
         PRIMARY KEY (emp_id)
     ) ENGINE=InnoDB");
 
     // Step B: Copy data
-    $pdo->exec("INSERT INTO employee_info_new SELECT * FROM employee_info");
+    $pdo->exec("INSERT INTO employee_info_new (emp_id, name, email, designation, department, company) SELECT emp_id, name, email, designation, department, company FROM employee_info");
 
     // Step C: Switch tables
     $pdo->exec("DROP TABLE employee_info");
@@ -72,11 +76,11 @@ try {
 
     echo "\n=== PORT 3306 (phpMyAdmin) FINAL SYNC ===\n";
     try {
-        $pdo3306 = new PDO("mysql:host=127.0.0.1;port=3306;dbname=inventory_db", "root", "pgadmin");
+        $pdo3306 = new PDO("mysql:host=127.0.0.1;port=3306;dbname=inventory_db", "root", "");
         $pdo3306->exec("DROP TABLE IF EXISTS employee_info");
-        $pdo3306->exec("CREATE TABLE employee_info (emp_id INT(11) PRIMARY KEY, name VARCHAR(100) NOT NULL, designation VARCHAR(100), department VARCHAR(100), company VARCHAR(50)) ENGINE=InnoDB");
+        $pdo3306->exec("CREATE TABLE employee_info (emp_id INT(11) PRIMARY KEY, name VARCHAR(255) NOT NULL, email VARCHAR(255) DEFAULT NULL, designation VARCHAR(255) DEFAULT NULL, department VARCHAR(255) DEFAULT NULL, company VARCHAR(255) DEFAULT NULL, date_of_joining DATE DEFAULT NULL) ENGINE=InnoDB");
         $rows = $pdo->query("SELECT * FROM employee_info")->fetchAll(PDO::FETCH_ASSOC);
-        $ins = $pdo3306->prepare("INSERT INTO employee_info VALUES (?,?,?,?,?)");
+        $ins = $pdo3306->prepare("INSERT INTO employee_info (emp_id, name, email, designation, department, company, date_of_joining) VALUES (?,?,?,?,?,?,?)");
         foreach($rows as $r) $ins->execute(array_values($r));
         echo "phpMyAdmin (3306) sync complete.\n";
     } catch (Exception $e) {

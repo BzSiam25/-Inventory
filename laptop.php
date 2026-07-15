@@ -234,14 +234,24 @@ if ($action == 'entry') {
       $old_purbani_serial = $item['purbani_serial_number'];
 
       // 2. Generate new purbani_serial_number (keeping old serial_no)
-      // Check if new purbani_serial_number already exists
+      // Check if new purbani_serial_number already exists, and dynamically find an available serial_no
       $check = $pdo->prepare("SELECT COUNT(*) FROM $table_name WHERE purbani_serial_number = :psn");
-      $check->execute([':psn' => "$new_company_code-$unique_code-$serial_no"]);
-      if ($check->fetchColumn() > 0) {
-          $max_stmt = $pdo->prepare("SELECT MAX(serial_no) AS max_sn FROM $table_name");
-          $max_stmt->execute();
-          $max_result = $max_stmt->fetch();
-          $serial_no = ($max_result['max_sn']) ? $max_result['max_sn'] + 1 : 1;
+      $exists = true;
+      while ($exists) {
+          $check->execute([':psn' => "$new_company_code-$unique_code-$serial_no"]);
+          if ($check->fetchColumn() > 0) {
+              $max_stmt = $pdo->prepare("SELECT MAX(serial_no) AS max_sn FROM $table_name");
+              $max_stmt->execute();
+              $max_result = $max_stmt->fetch();
+              $max_sn = (int)($max_result['max_sn'] ?? 0);
+              if ($max_sn >= $serial_no) {
+                  $serial_no = $max_sn + 1;
+              } else {
+                  $serial_no++;
+              }
+          } else {
+              $exists = false;
+          }
       }
       $new_purbani_serial = "$new_company_code-$unique_code-$serial_no";
 
@@ -280,7 +290,12 @@ if ($action == 'entry') {
       ]);
 
       // Redirect
-      header("Location: transfer_history.php?message=" . urlencode("Item transferred successfully."));
+      $_SESSION['message'] = "Asset transferred successfully to " . $new_company_code . ".";
+      $_SESSION['alert_type'] = "success";
+      $redir_query = $_GET;
+      unset($redir_query['scrap']);
+      unset($redir_query['delete']);
+      header("Location: " . $_SERVER['PHP_SELF'] . "?" . http_build_query($redir_query));
       exit;
     } catch (Exception $e) {
       $_SESSION['message'] = "Transfer failed: " . $e->getMessage();

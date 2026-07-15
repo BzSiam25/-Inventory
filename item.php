@@ -17,6 +17,18 @@ $short_code = isset($_GET['company']) ? htmlspecialchars($_GET['company']) : nul
 $category = isset($_GET['category']) ? htmlspecialchars($_GET['category']) : ''; // Category from URL
 $action = isset($_GET['action']) ? htmlspecialchars($_GET['action']) : 'entry'; // Default action to 'entry'
 
+if ($action === 'transfer') {
+    $redir_url = "transfer_history.php";
+    $params = [];
+    if ($short_code) $params['company'] = $short_code;
+    if ($category) $params['category'] = $category;
+    if (!empty($params)) {
+        $redir_url .= "?" . http_build_query($params);
+    }
+    header("Location: $redir_url");
+    exit();
+}
+
 // Get the full name of the company based on the short code
 $company_name = isset($factory_names[$short_code]) ? $factory_names[$short_code] : 'Unknown Company';
 
