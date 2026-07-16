@@ -649,77 +649,8 @@ body, .main-content, .container-fluid {
     <h2 class="text-center mb-3"><?= $company_name ?> - <?= $category ?> - <?= ucfirst($action) ?> Report</h2>
 
     <?php if ($action == 'entry'): ?>
-      <!-- Breadcrumb -->
-      <div class="entry-breadcrumb">
-        <a href="dashboard.php">Home</a>
-        <span class="sep">/</span>
-        <a href="item.php?company=<?= urlencode($short_code) ?>&action=entry">Scanner</a>
-        <span class="sep">/</span>
-        <span class="current">Entry Report</span>
-      </div>
-
-      <!-- Top Bar -->
-      <div class="entry-topbar">
-        <h1 class="entry-page-title"><span><?= htmlspecialchars($company_name) ?></span> — SCANNER — ENTRY REPORT</h1>
-        <div class="entry-topbar-actions">
-          <a href="download_csv.php?category=scanner&short_code=<?= urlencode($short_code) ?>" class="btn btn-download" target="_blank"><i class="fa fa-download"></i> Download Template</a>
-          <a href="scanner.php?action=entry&company=<?= urlencode($company_code) ?>&category=scanner" class="btn btn-add"><i class="fa fa-plus"></i> Add New Asset</a>
-        </div>
-      </div>
-
-      <!-- Mode Switcher -->
-      <div class="entry-mode-switcher">
-        <button type="button" class="mode-btn active" onclick="switchEntryMode('manual')"><i class="fa fa-keyboard"></i> Manual Single Entry</button>
-        <button type="button" class="mode-btn" onclick="switchEntryMode('bulk')"><i class="fa fa-file-excel"></i> Bulk Excel Upload</button>
-      </div>
-
-      <!-- Info Cards -->
-      <div class="entry-info-cards">
-        <div class="entry-info-card">
-          <div class="card-icon blue"><i class="fa fa-building"></i></div>
-          <div class="card-body">
-            <div class="card-label">Company</div>
-            <div class="card-value"><?= htmlspecialchars($company_code) ?> (<?= htmlspecialchars($company_name) ?>)</div>
-          </div>
-        </div>
-        <div class="entry-info-card">
-          <div class="card-icon green"><i class="fa fa-qrcode"></i></div>
-          <div class="card-body">
-            <div class="card-label">Category</div>
-            <div class="card-value">Scanner</div>
-          </div>
-        </div>
-        <div class="entry-info-card">
-          <div class="card-icon purple"><i class="fa fa-database"></i></div>
-          <div class="card-body">
-            <div class="card-label">Total Assets</div>
-            <div class="card-value">
-              <?php
-              try {
-                $cnt = $pdo->prepare("SELECT COUNT(*) FROM scanner WHERE company_code = :c AND delete_flag = 0");
-                $cnt->execute([':c' => $company_code]);
-                echo $cnt->fetchColumn() . ' Registered';
-              } catch (Exception $e) { echo '—'; }
-              ?>
-            </div>
-          </div>
-        </div>
-        <div class="entry-info-card">
-          <div class="card-icon amber"><i class="fa fa-clock"></i></div>
-          <div class="card-body">
-            <div class="card-label">Last Updated</div>
-            <div class="card-value"><?= date('d M Y, h:i A') ?></div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Manual Entry Section -->
-      <div class="entry-manual-section" id="entryManualSection">
-        <div class="entry-form-card">
-          <h2 class="entry-section-title">ASSET INFORMATION</h2>
-          <p class="entry-section-subtitle">Please fill all required fields carefully.</p>
-
-          <form method="POST">
+      <div class="item-entry-form-container">
+        <form method="POST">
             <div class="entry-form-grid">
               <div class="col-md-4"><div class="form-floating"><select class="form-select" name="company_code" required><option value="<?= htmlspecialchars($company_code) ?>"><?= htmlspecialchars($company_code) ?></option></select><label>Company Code</label></div></div>
               <div class="col-md-4"><div class="form-floating"><select id="unique_code" name="unique_code" class="form-select" onchange="handleOtherOption()" required><option value=""></option><?php foreach ($short_names as $sn): ?><option value="<?= $sn ?>"><?= $sn ?></option><?php endforeach; ?><option value="Other">Other</option></select><label>Unique Code</label></div><input type="text" class="form-control mt-2 d-none" id="unique_code_input" placeholder="Enter custom code"></div>
@@ -736,34 +667,9 @@ body, .main-content, .container-fluid {
               <div class="col-md-4"><div class="form-floating"><input type="text" class="form-control" name="present_condition"><label>Present Condition</label></div></div>
               <div class="col-span-3"><div class="form-floating"><textarea class="form-control" name="comments" rows="4"></textarea><label>Comments</label></div></div>
             </div>
-
-            <div class="entry-form-actions">
-              <a href="item.php?company=<?= $short_code ?>&action=entry" class="btn btn-reset-premium" target="_parent"><i class="fa fa-arrow-left"></i> Back</a>
-              <button type="submit" class="btn btn-primary-premium"><i class="fa fa-save"></i> Save Item</button>
-            </div>
           </form>
-        </div>
       </div>
-
-      <!-- Bulk Upload Section (hidden by default) -->
-      <div class="entry-bulk-section" id="entryBulkSection">
-        <?php if ($action !== 'entry') { include('bulk_import.php'); } ?>
-      </div>
-
-      <script>
-      function switchEntryMode(mode) {
-        document.querySelectorAll('.entry-mode-switcher .mode-btn').forEach(b => b.classList.remove('active'));
-        if (mode === 'bulk') {
-          document.querySelector('.entry-mode-switcher .mode-btn:last-child').classList.add('active');
-          document.getElementById('entryManualSection').classList.add('hidden');
-          document.getElementById('entryBulkSection').classList.add('active');
-        } else {
-          document.querySelector('.entry-mode-switcher .mode-btn:first-child').classList.add('active');
-          document.getElementById('entryManualSection').classList.remove('hidden');
-          document.getElementById('entryBulkSection').classList.remove('active');
-        }
-      }
-      </script>
+      <?php include('bulk_import.php'); ?>
 
     <?php elseif ($action == 'view'): ?>
 

@@ -11,9 +11,63 @@ $emp_id = $_SESSION['emp_id'];
 $message = "";
 
 
+if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_GET['action']) && $_GET['action'] == 'delete_batch' && isset($_POST['selected_items'])) {
+  $selected_items = $_POST['selected_items'];
+  $table_mapping = [
+    'SVR' => 'server',
+    'LP'  => 'laptop',
+    'DC'  => 'desktop_pc',
+    'PRNT' => 'printer',
+    'SCN' => 'scanner',
+    'RT'  => 'router_and_ap',
+    'SW'  => 'switch',
+    'PHTR' => 'photocopier',
+    'DVR' => 'dvr_nvr',
+    'NVR' => 'dvr_nvr',
+    'CCTV' => 'cctv',
+    'PRJ' => 'projector',
+    'PBX' => 'pabx',
+    'ATT' => 'attendance_device',
+    'OTH' => 'accessories_and_others'
+  ];
+
+  try {
+    $pdo->beginTransaction();
+    foreach ($selected_items as $item_val) {
+      $parts = explode('|', $item_val);
+      if (count($parts) === 2) {
+        $p_serial = htmlspecialchars($parts[0]);
+        $u_code = htmlspecialchars($parts[1]);
+        if (isset($table_mapping[$u_code])) {
+          $tbl = $table_mapping[$u_code];
+          
+          // Delete from category table
+          $del1 = $pdo->prepare("DELETE FROM `$tbl` WHERE purbani_serial_number = :ps");
+          $del1->execute([':ps' => $p_serial]);
+
+          // Delete from recycle_bin table
+          $del2 = $pdo->prepare("DELETE FROM recycle_bin WHERE purbani_serial_number = :ps AND unique_code = :uc");
+          $del2->execute([':ps' => $p_serial, ':uc' => $u_code]);
+        }
+      }
+    }
+    $pdo->commit();
+    $_SESSION['message'] = "Selected items have been permanently deleted from the system!";
+    $_SESSION['alert_type'] = "success";
+    header('Location: recyclebin.php?status=deleted_batch');
+    exit;
+  } catch (PDOException $e) {
+    $pdo->rollBack();
+    $_SESSION['message'] = "Error in batch deletion: " . $e->getMessage();
+    $_SESSION['alert_type'] = "danger";
+    header('Location: recyclebin.php?status=error');
+    exit;
+  }
+}
+
 if (isset($_GET['action']) && $_GET['action'] == 'delete' && isset($_GET['purbani_serial_number']) && isset($_GET['unique_code'])) {
   $purbani_serial_number = htmlspecialchars($_GET['purbani_serial_number']);
-  $unique_code = htmlspecialchars($_GET['unique_code']); // Updated to unique_code
+  $unique_code = htmlspecialchars($_GET['unique_code']);
 
   $table_mapping = [
     'SVR' => 'server',
@@ -443,71 +497,77 @@ $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
     </div>
 
     <!-- Table Section -->
-    <div class="table-card">
-      <div class="table-toolbar">
-        <div>
-          <input class="form-check-input me-2" type="checkbox"> 0 item selected
+    <form action="recyclebin.php?action=delete_batch" method="POST" id="batchDeleteForm">
+      <div class="table-card">
+        <div class="table-toolbar">
+          <div class="d-flex align-items-center">
+            <input class="form-check-input me-2" type="checkbox" id="selectAllToolbar" onclick="toggleSelectAll(this)"> 
+            <button type="button" class="btn btn-outline-secondary btn-sm me-2 py-1" id="selectAllBtn" onclick="clickSelectAll()">Select All</button>
+            <span id="selectedCountText" class="text-secondary font-weight-bold" style="font-size: 0.8rem;">0 item selected</span>
+          </div>
+          <div class="d-flex gap-2">
+            <button type="submit" id="deleteSelectedBtn" class="btn btn-danger btn-sm py-1 font-weight-bold" style="display: none;" onclick="return confirmBatchDelete();"><i class="far fa-trash-alt me-1"></i> Delete Selected</button>
+            <button type="button" class="btn-export"><i class="fas fa-download me-1"></i> Export</button>
+          </div>
         </div>
-        <button class="btn-export"><i class="fas fa-download me-1"></i> Export</button>
-      </div>
-      
-      <div class="table-responsive">
-        <table class="table table-hover">
-          <thead>
-            <tr>
-              <th style="width: 40px; text-align: center;"><input class="form-check-input" type="checkbox"></th>
-              <th>COMPANY CODE <i class="fas fa-sort ms-1 text-muted"></i></th>
-              <th>UNIQUE CODE <i class="fas fa-sort ms-1 text-muted"></i></th>
-              <th>SERIAL NO <i class="fas fa-sort ms-1 text-muted"></i></th>
-              <th>PURBANI SERIAL NO <i class="fas fa-sort ms-1 text-muted"></i></th>
-              <th>ITEM NAME <i class="fas fa-sort ms-1 text-muted"></i></th>
-              <th>BRAND / MODEL <i class="fas fa-sort ms-1 text-muted"></i></th>
-              <th>DELETED BY <i class="fas fa-sort ms-1 text-muted"></i></th>
-              <th>DELETED DATE <i class="fas fa-sort ms-1 text-muted"></i></th>
-              <th>STATUS <i class="fas fa-sort ms-1 text-muted"></i></th>
-              <th class="text-end">ACTIONS</th>
-            </tr>
-          </thead>
-          <tbody>
-            <?php if (count($items) > 0): ?>
-              <?php foreach ($items as $item): ?>
-                <tr>
-                  <td class="text-center"><input class="form-check-input" type="checkbox"></td>
-                  <td>
-                    <i class="far fa-building text-primary me-2"></i> 
-                    <?= htmlspecialchars($item['company_code'] ?? 'KST-001') ?>
-                  </td>
-                  <td><?= htmlspecialchars($item['unique_code'] ?? '') ?></td>
-                  <td><?= htmlspecialchars($item['serial_no'] ?? '') ?></td>
-                  <td><?= htmlspecialchars($item['purbani_serial_number'] ?? '') ?></td>
-                  <td><?= htmlspecialchars($item['type'] ?? 'Asset') ?></td>
-                  <td><?= htmlspecialchars($item['brand_model'] ?? '') ?></td>
-                  <td><?= htmlspecialchars($item['existing_user_name'] ?? 'Admin User') ?></td>
-                  <td><?= htmlspecialchars($item['assign_date'] ?? '06 Jul 2026') ?><br><span class="text-muted" style="font-size: 0.7rem;">11:45 AM</span></td>
-                  <td><span class="status-pill pill-warning">In Recycle Bin</span></td>
-                  <td class="text-end">
-                    <div class="action-group justify-content-end">
-                      <button class="btn-icon btn-icon-view" data-bs-toggle="modal" data-bs-target="#historyModal" data-history="<?= !empty($item['h_w_replace_history']) ? str_replace("\n", '<br>', htmlspecialchars($item['h_w_replace_history'])) : '' ?>" title="View History">
-                        <i class="far fa-eye"></i>
-                      </button>
-                      <button class="btn-icon btn-icon-restore" onclick="confirmRestore('<?= $item['purbani_serial_number'] ?>', '<?= $item['unique_code'] ?>')" title="Restore">
-                        <i class="fas fa-undo"></i>
-                      </button>
-                      <button class="btn-icon btn-icon-delete" onclick="confirmDelete('<?= $item['purbani_serial_number'] ?>', '<?= $item['unique_code'] ?>')" title="Permanently Delete">
-                        <i class="far fa-trash-alt"></i>
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              <?php endforeach; ?>
-            <?php else: ?>
+        
+        <div class="table-responsive">
+          <table class="table table-hover">
+            <thead>
               <tr>
-                <td colspan="11" class="text-center py-5 text-muted">No deleted items found in the recycle bin.</td>
+                <th style="width: 40px; text-align: center;"><input class="form-check-input" type="checkbox" id="selectAllHeader" onclick="toggleSelectAll(this)"></th>
+                <th>COMPANY CODE <i class="fas fa-sort ms-1 text-muted"></i></th>
+                <th>UNIQUE CODE <i class="fas fa-sort ms-1 text-muted"></i></th>
+                <th>SERIAL NO <i class="fas fa-sort ms-1 text-muted"></i></th>
+                <th>PURBANI SERIAL NO <i class="fas fa-sort ms-1 text-muted"></i></th>
+                <th>ITEM NAME <i class="fas fa-sort ms-1 text-muted"></i></th>
+                <th>BRAND / MODEL <i class="fas fa-sort ms-1 text-muted"></i></th>
+                <th>DELETED BY <i class="fas fa-sort ms-1 text-muted"></i></th>
+                <th>DELETED DATE <i class="fas fa-sort ms-1 text-muted"></i></th>
+                <th>STATUS <i class="fas fa-sort ms-1 text-muted"></i></th>
+                <th class="text-end">ACTIONS</th>
               </tr>
-            <?php endif; ?>
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              <?php if (count($items) > 0): ?>
+                <?php foreach ($items as $item): ?>
+                  <tr>
+                    <td class="text-center"><input class="form-check-input row-checkbox" type="checkbox" name="selected_items[]" value="<?= htmlspecialchars($item['purbani_serial_number']) ?>|<?= htmlspecialchars($item['unique_code']) ?>" onclick="updateSelectedCount()"></td>
+                    <td>
+                      <i class="far fa-building text-primary me-2"></i> 
+                      <?= htmlspecialchars($item['company_code'] ?? 'KST-001') ?>
+                    </td>
+                    <td><?= htmlspecialchars($item['unique_code'] ?? '') ?></td>
+                    <td><?= htmlspecialchars($item['serial_no'] ?? '') ?></td>
+                    <td><?= htmlspecialchars($item['purbani_serial_number'] ?? '') ?></td>
+                    <td><?= htmlspecialchars($item['type'] ?? 'Asset') ?></td>
+                    <td><?= htmlspecialchars($item['brand_model'] ?? '') ?></td>
+                    <td><?= htmlspecialchars($item['existing_user_name'] ?? 'Admin User') ?></td>
+                    <td><?= htmlspecialchars($item['assign_date'] ?? '06 Jul 2026') ?><br><span class="text-muted" style="font-size: 0.7rem;">11:45 AM</span></td>
+                    <td><span class="status-pill pill-warning">In Recycle Bin</span></td>
+                    <td class="text-end">
+                      <div class="action-group justify-content-end">
+                        <button type="button" class="btn-icon btn-icon-view" data-bs-toggle="modal" data-bs-target="#historyModal" data-history="<?= !empty($item['h_w_replace_history']) ? str_replace("\n", '<br>', htmlspecialchars($item['h_w_replace_history'])) : '' ?>" title="View History">
+                          <i class="far fa-eye"></i>
+                        </button>
+                        <button type="button" class="btn-icon btn-icon-restore" onclick="confirmRestore('<?= $item['purbani_serial_number'] ?>', '<?= $item['unique_code'] ?>')" title="Restore">
+                          <i class="fas fa-undo"></i>
+                        </button>
+                        <button type="button" class="btn-icon btn-icon-delete" onclick="confirmDelete('<?= $item['purbani_serial_number'] ?>', '<?= $item['unique_code'] ?>')" title="Permanently Delete">
+                          <i class="far fa-trash-alt"></i>
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                <?php endforeach; ?>
+              <?php else: ?>
+                <tr>
+                  <td colspan="11" class="text-center py-5 text-muted">No deleted items found in the recycle bin.</td>
+                </tr>
+              <?php endif; ?>
+            </tbody>
+          </table>
+        </div>
 
       <!-- Footer / Pagination -->
       <div class="table-footer">
@@ -546,8 +606,7 @@ $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
           </li>
         </ul>
       </div>
-    </div>
-    
+    </form>
   </div> <!-- .page-wrapper -->
 </div> <!-- .col-md-9 -->
 </div> <!-- .row -->
@@ -599,6 +658,71 @@ $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
     if (confirm("Are you sure you want to permanently delete this item? This action cannot be undone.")) {
       window.location.href = "recyclebin.php?action=delete&purbani_serial_number=" + encodeURIComponent(purbaniSerialNumber) + "&unique_code=" + encodeURIComponent(uniqueCode);
     }
+  }
+
+  function toggleSelectAll(master) {
+    const checkboxes = document.querySelectorAll('.row-checkbox');
+    checkboxes.forEach(cb => cb.checked = master.checked);
+    
+    document.getElementById('selectAllToolbar').checked = master.checked;
+    const headerCb = document.getElementById('selectAllHeader');
+    if (headerCb) headerCb.checked = master.checked;
+
+    const btn = document.getElementById('selectAllBtn');
+    if (btn) {
+      btn.textContent = master.checked ? 'Deselect All' : 'Select All';
+      btn.className = master.checked ? 'btn btn-secondary btn-sm me-2 py-1' : 'btn btn-outline-secondary btn-sm me-2 py-1';
+    }
+    updateSelectedCount();
+  }
+
+  function clickSelectAll() {
+    const checkboxes = document.querySelectorAll('.row-checkbox');
+    if (checkboxes.length === 0) return;
+    
+    const isAllChecked = Array.from(checkboxes).every(cb => cb.checked);
+    checkboxes.forEach(cb => cb.checked = !isAllChecked);
+    
+    document.getElementById('selectAllToolbar').checked = !isAllChecked;
+    const headerCb = document.getElementById('selectAllHeader');
+    if (headerCb) headerCb.checked = !isAllChecked;
+
+    const btn = document.getElementById('selectAllBtn');
+    if (btn) {
+      btn.textContent = isAllChecked ? 'Select All' : 'Deselect All';
+      btn.className = isAllChecked ? 'btn btn-outline-secondary btn-sm me-2 py-1' : 'btn btn-secondary btn-sm me-2 py-1';
+    }
+    updateSelectedCount();
+  }
+
+  function updateSelectedCount() {
+    const checkedCount = document.querySelectorAll('.row-checkbox:checked').length;
+    document.getElementById('selectedCountText').textContent = `${checkedCount} item${checkedCount === 1 ? '' : 's'} selected`;
+    
+    const deleteBtn = document.getElementById('deleteSelectedBtn');
+    if (deleteBtn) {
+      deleteBtn.style.display = checkedCount > 0 ? 'inline-block' : 'none';
+    }
+
+    const checkboxes = document.querySelectorAll('.row-checkbox');
+    if (checkboxes.length > 0) {
+      const isAllChecked = Array.from(checkboxes).every(cb => cb.checked);
+      document.getElementById('selectAllToolbar').checked = isAllChecked;
+      const headerCb = document.getElementById('selectAllHeader');
+      if (headerCb) headerCb.checked = isAllChecked;
+
+      const btn = document.getElementById('selectAllBtn');
+      if (btn) {
+        btn.textContent = isAllChecked ? 'Deselect All' : 'Select All';
+        btn.className = isAllChecked ? 'btn btn-secondary btn-sm me-2 py-1' : 'btn btn-outline-secondary btn-sm me-2 py-1';
+      }
+    }
+  }
+
+  function confirmBatchDelete() {
+    const checkedCount = document.querySelectorAll('.row-checkbox:checked').length;
+    if (checkedCount === 0) return false;
+    return confirm(`Are you sure you want to permanently delete all ${checkedCount} selected item(s)? This action cannot be undone.`);
   }
 </script>
 </body>

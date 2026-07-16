@@ -135,6 +135,9 @@ pointer-events: auto !important;
                 $file_name = ($category_name === 'Router and AP') ? $formatted_category : $category_name;
                 $file_name = str_replace([' ', '-'], '_', strtolower($file_name));
                 $target_page = "{$file_name}.php?action={$action}&company={$short_code}&category=" . urlencode($file_name);
+                if (isset($_GET['tab'])) {
+                    $target_page .= "&tab=" . urlencode($_GET['tab']);
+                }
 
                 $is_active = ($file_name === $active_file);
                 if ($is_active) $first_page = $target_page;
