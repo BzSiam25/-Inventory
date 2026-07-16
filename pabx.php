@@ -166,6 +166,67 @@ if ($action == 'entry') {
     $redirect_url = "pabx.php?action=edit&company=" . urlencode($company_code) . "&category=" . urlencode($category);
     header("Location: $redirect_url");
     exit;
+  } elseif (isset($_GET['delete_all']) && $_GET['delete_all'] === 'true') {
+    try {
+      $company_code = $_GET['company'];
+      $category = $_GET['category'];
+      $table_name = strtolower($category);
+
+      // Select all visible items for this company in this category
+      $stmt = $pdo->prepare("SELECT * FROM $table_name 
+          WHERE ((company_code = :company_code AND delete_flag = 0 AND transfer_flag = 0 AND scrap_flag = 0) 
+          OR (location = :company_code AND delete_flag = 0 AND scrap_flag = 0))");
+      $stmt->execute([':company_code' => $company_code]);
+      $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+      if (!empty($items)) {
+        $pdo->beginTransaction();
+        
+        foreach ($items as $item) {
+          $purbani_serial_number = $item['purbani_serial_number'];
+          
+          // Prepare the item for insertion into recycle_bin (remove unwanted flags)
+          unset($item['delete_flag'], $item['transfer_flag'], $item['scrap_flag'], $item['location']);
+
+          // Replace NULL values with empty strings
+          $item = array_map(fn($value) => $value === null ? '' : $value, $item);
+
+          // Prepare columns and placeholders
+          $columns = array_keys($item);
+          $placeholders = array_map(fn($col) => ":$col", $columns);
+          $values = array_combine($placeholders, $item);
+
+          // Insert into recycle_bin
+          $insert_query = "INSERT INTO recycle_bin (" . implode(', ', $columns) . ") 
+                       VALUES (" . implode(', ', $placeholders) . ")";
+          $insert_stmt = $pdo->prepare($insert_query);
+          $insert_stmt->execute($values);
+
+          // Update delete_flag = 1 in original table
+          $update_query = "UPDATE $table_name SET delete_flag = 1 WHERE purbani_serial_number = :purbani_serial_number";
+          $update_stmt = $pdo->prepare($update_query);
+          $update_stmt->execute([':purbani_serial_number' => $purbani_serial_number]);
+        }
+        
+        $pdo->commit();
+        $_SESSION['message'] = "All records for this company moved to Recycle Bin successfully!";
+        $_SESSION['alert_type'] = "success";
+      } else {
+        $_SESSION['message'] = "No records found to delete!";
+        $_SESSION['alert_type'] = "warning";
+      }
+    } catch (Exception $e) {
+      if ($pdo->inTransaction()) {
+        $pdo->rollBack();
+      }
+      $_SESSION['message'] = "Error deleting records: " . $e->getMessage();
+      $_SESSION['alert_type'] = "danger";
+    }
+
+    // Redirect to the edit page
+    $redirect_url = "pabx.php?action=edit&company=" . urlencode($company_code) . "&category=" . urlencode($category);
+    header("Location: $redirect_url");
+    exit;
   } elseif (isset($_POST['transfer']) && $_POST['transfer'] == 'true') {
     $purbani_serial_number = $_POST['purbani_serial_number'];
     $new_company_code = $_POST['new_location'];
@@ -302,6 +363,67 @@ if ($action == 'entry') {
       $_SESSION['message'] = "Error scrapping item: " . $e->getMessage();
       $_SESSION['alert_type'] = "danger";
     }
+    // Redirect to the edit page
+    $redirect_url = "pabx.php?action=edit&company=" . urlencode($company_code) . "&category=" . urlencode($category);
+    header("Location: $redirect_url");
+    exit;
+  } elseif (isset($_GET['delete_all']) && $_GET['delete_all'] === 'true') {
+    try {
+      $company_code = $_GET['company'];
+      $category = $_GET['category'];
+      $table_name = strtolower($category);
+
+      // Select all visible items for this company in this category
+      $stmt = $pdo->prepare("SELECT * FROM $table_name 
+          WHERE ((company_code = :company_code AND delete_flag = 0 AND transfer_flag = 0 AND scrap_flag = 0) 
+          OR (location = :company_code AND delete_flag = 0 AND scrap_flag = 0))");
+      $stmt->execute([':company_code' => $company_code]);
+      $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+      if (!empty($items)) {
+        $pdo->beginTransaction();
+        
+        foreach ($items as $item) {
+          $purbani_serial_number = $item['purbani_serial_number'];
+          
+          // Prepare the item for insertion into recycle_bin (remove unwanted flags)
+          unset($item['delete_flag'], $item['transfer_flag'], $item['scrap_flag'], $item['location']);
+
+          // Replace NULL values with empty strings
+          $item = array_map(fn($value) => $value === null ? '' : $value, $item);
+
+          // Prepare columns and placeholders
+          $columns = array_keys($item);
+          $placeholders = array_map(fn($col) => ":$col", $columns);
+          $values = array_combine($placeholders, $item);
+
+          // Insert into recycle_bin
+          $insert_query = "INSERT INTO recycle_bin (" . implode(', ', $columns) . ") 
+                       VALUES (" . implode(', ', $placeholders) . ")";
+          $insert_stmt = $pdo->prepare($insert_query);
+          $insert_stmt->execute($values);
+
+          // Update delete_flag = 1 in original table
+          $update_query = "UPDATE $table_name SET delete_flag = 1 WHERE purbani_serial_number = :purbani_serial_number";
+          $update_stmt = $pdo->prepare($update_query);
+          $update_stmt->execute([':purbani_serial_number' => $purbani_serial_number]);
+        }
+        
+        $pdo->commit();
+        $_SESSION['message'] = "All records for this company moved to Recycle Bin successfully!";
+        $_SESSION['alert_type'] = "success";
+      } else {
+        $_SESSION['message'] = "No records found to delete!";
+        $_SESSION['alert_type'] = "warning";
+      }
+    } catch (Exception $e) {
+      if ($pdo->inTransaction()) {
+        $pdo->rollBack();
+      }
+      $_SESSION['message'] = "Error deleting records: " . $e->getMessage();
+      $_SESSION['alert_type'] = "danger";
+    }
+
     // Redirect to the edit page
     $redirect_url = "pabx.php?action=edit&company=" . urlencode($company_code) . "&category=" . urlencode($category);
     header("Location: $redirect_url");
@@ -672,6 +794,22 @@ body, .main-content, .container-fluid {
       }
     }
 
+    function confirmDeleteAll() {
+      if (confirm('WARNING: Are you sure you want to delete ALL items currently visible for this company? They will be moved to the Recycle Bin.')) {
+        const urlParams = new URLSearchParams(window.location.search);
+        const company = urlParams.get('company');
+        const category = urlParams.get('category');
+
+        if (!company || !category) {
+          alert("Error: Company or category is missing!");
+          return;
+        }
+
+        const deleteUrl = `pabx.php?action=edit&company=${encodeURIComponent(company)}&category=${encodeURIComponent(category)}&delete_all=true`;
+        window.location.href = deleteUrl;
+      }
+    }
+
     function confirmScrap(purbaniSerialNo) {
       if (confirm('Are you sure you want to Scrap this item?')) {
         const urlParams = new URLSearchParams(window.location.search);
@@ -730,9 +868,78 @@ body, .main-content, .container-fluid {
     <h2 class="text-center mb-3"><?= $company_name ?> - <?= $category ?> - <?= ucfirst($action) ?> Report</h2>
 
     <?php if ($action == 'entry'): ?>
-      <div class="item-entry-form-container">
-        <form action="pabx.php?action=entry&company=<?= urlencode($company_code) ?>&category=<?= urlencode($category) ?>" method="POST">
-          <div class="row g-4">
+      <!-- Breadcrumb -->
+      <div class="entry-breadcrumb">
+        <a href="dashboard.php">Home</a>
+        <span class="sep">/</span>
+        <a href="item.php?company=<?= urlencode($short_code) ?>&action=entry">PABX</a>
+        <span class="sep">/</span>
+        <span class="current">Entry Report</span>
+      </div>
+
+      <!-- Top Bar -->
+      <div class="entry-topbar">
+        <h1 class="entry-page-title"><span><?= htmlspecialchars($company_name) ?></span> — PABX — ENTRY REPORT</h1>
+        <div class="entry-topbar-actions">
+          <a href="download_csv.php?category=pabx&short_code=<?= urlencode($short_code) ?>" class="btn btn-download" target="_blank"><i class="fa fa-download"></i> Download Template</a>
+          <a href="pabx.php?action=entry&company=<?= urlencode($company_code) ?>&category=pabx" class="btn btn-add"><i class="fa fa-plus"></i> Add New Asset</a>
+        </div>
+      </div>
+
+      <!-- Mode Switcher -->
+      <div class="entry-mode-switcher">
+        <button type="button" class="mode-btn active" onclick="switchEntryMode('manual')"><i class="fa fa-keyboard"></i> Manual Single Entry</button>
+        <button type="button" class="mode-btn" onclick="switchEntryMode('bulk')"><i class="fa fa-file-excel"></i> Bulk Excel Upload</button>
+      </div>
+
+      <!-- Info Cards -->
+      <div class="entry-info-cards">
+        <div class="entry-info-card">
+          <div class="card-icon blue"><i class="fa fa-building"></i></div>
+          <div class="card-body">
+            <div class="card-label">Company</div>
+            <div class="card-value"><?= htmlspecialchars($company_code) ?> (<?= htmlspecialchars($company_name) ?>)</div>
+          </div>
+        </div>
+        <div class="entry-info-card">
+          <div class="card-icon green"><i class="fa fa-phone"></i></div>
+          <div class="card-body">
+            <div class="card-label">Category</div>
+            <div class="card-value">PABX</div>
+          </div>
+        </div>
+        <div class="entry-info-card">
+          <div class="card-icon purple"><i class="fa fa-database"></i></div>
+          <div class="card-body">
+            <div class="card-label">Total Assets</div>
+            <div class="card-value">
+              <?php
+              try {
+                $cnt = $pdo->prepare("SELECT COUNT(*) FROM pabx WHERE company_code = :c AND delete_flag = 0");
+                $cnt->execute([':c' => $company_code]);
+                echo $cnt->fetchColumn() . ' Registered';
+              } catch (Exception $e) { echo '—'; }
+              ?>
+            </div>
+          </div>
+        </div>
+        <div class="entry-info-card">
+          <div class="card-icon amber"><i class="fa fa-clock"></i></div>
+          <div class="card-body">
+            <div class="card-label">Last Updated</div>
+            <div class="card-value"><?= date('d M Y, h:i A') ?></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Manual Entry Section -->
+      <div class="entry-manual-section" id="entryManualSection">
+        <div class="entry-form-card">
+          <h2 class="entry-section-title">ASSET INFORMATION</h2>
+          <p class="entry-section-subtitle">Please fill all required fields carefully.</p>
+
+          <form action="pabx.php?action=entry&company=<?= urlencode($company_code) ?>&category=<?= urlencode($category) ?>" method="POST">
+            <div class="entry-form-grid">
             <div class="col-md-4">
               <div class="form-floating">
                 <select class="form-select" id="company_code" name="company_code" required>
@@ -826,14 +1033,35 @@ body, .main-content, .container-fluid {
                 <label for="comments">Comments</label>
               </div>
             </div>
-          </div>
+            </div>
 
-          <div class="btn-row">
-            <a href="item.php?company=<?= $short_code ?>&action=entry" class="btn btn-secondary" target="_parent">Back</a>
-            <button type="submit" class="btn btn-primary">Save Item</button>
-          </div>
-        </form>
+            <div class="entry-form-actions">
+              <a href="item.php?company=<?= $short_code ?>&action=entry" class="btn btn-reset-premium" target="_parent"><i class="fa fa-arrow-left"></i> Back</a>
+              <button type="submit" class="btn btn-primary-premium"><i class="fa fa-save"></i> Save Item</button>
+            </div>
+          </form>
+        </div>
       </div>
+
+      <!-- Bulk Upload Section (hidden by default) -->
+      <div class="entry-bulk-section" id="entryBulkSection">
+        <?php if ($action !== 'entry') { include('bulk_import.php'); } ?>
+      </div>
+
+      <script>
+      function switchEntryMode(mode) {
+        document.querySelectorAll('.entry-mode-switcher .mode-btn').forEach(b => b.classList.remove('active'));
+        if (mode === 'bulk') {
+          document.querySelector('.entry-mode-switcher .mode-btn:last-child').classList.add('active');
+          document.getElementById('entryManualSection').classList.add('hidden');
+          document.getElementById('entryBulkSection').classList.add('active');
+        } else {
+          document.querySelector('.entry-mode-switcher .mode-btn:first-child').classList.add('active');
+          document.getElementById('entryManualSection').classList.remove('hidden');
+          document.getElementById('entryBulkSection').classList.remove('active');
+        }
+      }
+      </script>
 
     <?php elseif ($action == 'view'): ?>
 
@@ -910,6 +1138,9 @@ OR (location = :company_code AND delete_flag = 0 AND scrap_flag = 0))";
         </form>
         <!-- Total Servers Count -->
         <h3 style="color: green;">Total <?= htmlspecialchars($category) ?> for Company <?= htmlspecialchars($company_code) ?>: <?= $total_items ?></h3>
+        <?php if ($total_items > 0): ?>
+          <button type="button" class="btn btn-danger btn-sm ms-2" onclick="confirmDeleteAll()"><i class="fa fa-trash-alt"></i> Delete All</button>
+        <?php endif; ?>
         <!-- Save as CSV Button -->
         <button type="button" class="btn btn-secondary" onclick="downloadCSV()">
           <i class="fa fa-file-csv"></i> Save as CSV
@@ -1082,6 +1313,9 @@ OR (location = :company_code AND delete_flag = 0 AND scrap_flag = 0))";
         </form>
         <!-- Total Servers Count -->
         <h3 style="color: green;">Total <?= htmlspecialchars($category) ?> for Company <?= htmlspecialchars($company_code) ?>: <?= $total_items ?></h3>
+        <?php if ($total_items > 0): ?>
+          <button type="button" class="btn btn-danger btn-sm ms-2" onclick="confirmDeleteAll()"><i class="fa fa-trash-alt"></i> Delete All</button>
+        <?php endif; ?>
         <!-- Save as CSV Button -->
       </div>
 
@@ -1238,6 +1472,8 @@ OR (location = :company_code AND delete_flag = 0 AND scrap_flag = 0))";
 
 <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 <script src="js/employee_autofill.js"></script>
+
+<?php if ($action !== 'entry') { include('bulk_import.php'); } ?>
 </body>
 
 </html>

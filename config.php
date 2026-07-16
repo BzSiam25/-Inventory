@@ -31,28 +31,30 @@ try {
     }
 }
 
-function get_factory_names() {
-    global $pdo;
-    static $cache = null;
-    if ($cache !== null) return $cache;
-    try {
-        $stmt = $pdo->query("SELECT company_code, company_name FROM companies WHERE is_active = 1 ORDER BY company_code");
-        $cache = [];
-        while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
-            $cache[$row['company_code']] = $row['company_name'];
+if (!function_exists('get_factory_names')) {
+    function get_factory_names() {
+        global $pdo;
+        static $cache = null;
+        if ($cache !== null) return $cache;
+        try {
+            $stmt = $pdo->query("SELECT company_code, company_name FROM companies WHERE is_active = 1 ORDER BY company_code");
+            $cache = [];
+            while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
+                $cache[$row['company_code']] = $row['company_name'];
+            }
+        } catch (Exception $e) {
+            $cache = [
+                'HO' => 'Head Office',
+                'STML' => 'Shohagpur Textiles Mills LTD.',
+                'KSML' => 'Karim Spinning Mills LTD.',
+                'KTL' => 'Karim Textile LTD.',
+                'PFL' => 'Purbani Fabrics LTD.',
+                'PYDL' => 'Purbani Yarn Dyeing LTD.',
+                'PRSL' => 'Purbani Rotor Spinning LTD.',
+                'PSSL' => 'Purbani Synthetic Spinning LTD.',
+                'PFS' => 'Purbani Fashion LTD.',
+            ];
         }
-    } catch (Exception $e) {
-        $cache = [
-            'HO' => 'Head Office',
-            'STML' => 'Shohagpur Textiles Mills LTD.',
-            'KSML' => 'Karim Spinning Mills LTD.',
-            'KTL' => 'Karim Textile LTD.',
-            'PFL' => 'Purbani Fabrics LTD.',
-            'PYDL' => 'Purbani Yarn Dyeing LTD.',
-            'PRSL' => 'Purbani Rotor Spinning LTD.',
-            'PSSL' => 'Purbani Synthetic Spinning LTD.',
-            'PFS' => 'Purbani Fashion LTD.',
-        ];
+        return $cache;
     }
-    return $cache;
 }
