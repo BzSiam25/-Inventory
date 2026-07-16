@@ -1,5 +1,6 @@
 <?php
 // config.php
+require_once __DIR__ . '/config/app.php';
 
 $host = "127.0.0.1";
 $port = 3306;
