@@ -10,10 +10,11 @@ $message = '';
 if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['add_product'])) {
     $product_name = trim($_POST['product_name']);
     $category = $_POST['category'];
+    $tracking_type = trim($_POST['tracking_type'] ?? 'Quantity Only');
 
     try {
-        $stmt = $pdo->prepare("INSERT INTO products (product_name, category, current_stock) VALUES (?, ?, 0)");
-        $stmt->execute([$product_name, $category]);
+        $stmt = $pdo->prepare("INSERT INTO products (product_name, category, current_stock, tracking_type) VALUES (?, ?, 0, ?)");
+        $stmt->execute([$product_name, $category, $tracking_type]);
         $message = "<div class='alert alert-success alert-dismissible fade show'><i class='fas fa-check-circle'></i> Product added successfully!<button type='button' class='btn-close' data-bs-dismiss='alert'></button></div>";
     } catch (PDOException $e) {
         $message = "<div class='alert alert-danger alert-dismissible fade show'><i class='fas fa-exclamation-triangle'></i> Error: " . $e->getMessage() . "<button type='button' class='btn-close' data-bs-dismiss='alert'></button></div>";
@@ -27,7 +28,7 @@ $user_branch = $_SESSION['factory_name'] ?? 'HO';
 if ($is_admin) {
     $filter_branch = $_GET['filter_branch'] ?? '';
     if (!empty($filter_branch)) {
-        $stmt = $pdo->prepare("SELECT p.id, p.category, p.product_name, IFNULL(b.current_stock, 0) as current_stock FROM products p LEFT JOIN branch_stocks b ON p.id = b.product_id AND b.company_name = ? ORDER BY p.category ASC, p.product_name ASC");
+        $stmt = $pdo->prepare("SELECT p.id, p.category, p.product_name, p.tracking_type, IFNULL(b.current_stock, 0) as current_stock FROM products p LEFT JOIN branch_stocks b ON p.id = b.product_id AND b.company_name = ? ORDER BY p.category ASC, p.product_name ASC");
         $stmt->execute([$filter_branch]);
         $products = $stmt->fetchAll(PDO::FETCH_ASSOC);
     } else {
@@ -36,7 +37,7 @@ if ($is_admin) {
     }
 } else {
     // Regular user always sees their own branch stock
-    $stmt = $pdo->prepare("SELECT p.id, p.category, p.product_name, IFNULL(b.current_stock, 0) as current_stock FROM products p LEFT JOIN branch_stocks b ON p.id = b.product_id AND b.company_name = ? ORDER BY p.category ASC, p.product_name ASC");
+    $stmt = $pdo->prepare("SELECT p.id, p.category, p.product_name, p.tracking_type, IFNULL(b.current_stock, 0) as current_stock FROM products p LEFT JOIN branch_stocks b ON p.id = b.product_id AND b.company_name = ? ORDER BY p.category ASC, p.product_name ASC");
     $stmt->execute([$user_branch]);
     $products = $stmt->fetchAll(PDO::FETCH_ASSOC);
 }
@@ -237,8 +238,9 @@ if ($is_admin) {
                         <tr>
                             <th width="10%">Sl. No</th>
                             <th width="15%" class="text-start">Category</th>
-                            <th width="45%" class="text-start">Product Name / Model</th>
-                            <th width="30%">Available Stock</th>
+                            <th width="35%" class="text-start">Product Name / Model</th>
+                            <th width="20%">Tracking Type</th>
+                            <th width="20%">Available Stock</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -251,6 +253,7 @@ if ($is_admin) {
                             <td class="text-muted fw-bold"><?= $sl++ ?></td>
                             <td class="text-start"><span class="badge badge-company"><?= htmlspecialchars($row['category'] ?? 'Uncategorized') ?></span></td>
                             <td class="text-start fw-bold text-primary"><?= htmlspecialchars($row['product_name']) ?></td>
+                            <td><span class="badge bg-secondary"><?= htmlspecialchars($row['tracking_type'] ?? 'Quantity Only') ?></span></td>
                             <td><?= $stock_badge ?></td>
                         </tr>
                         <?php endforeach; ?>
@@ -293,6 +296,13 @@ if ($is_admin) {
                     <div class="mb-3">
                         <label class="form-label text-primary">Product Name / Model *</label>
                         <input type="text" name="product_name" class="form-control border-primary" style="height:40px; font-size:1rem;" placeholder="e.g. HP Probook 440 G8 Core i5" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label text-primary">Tracking Type *</label>
+                        <select name="tracking_type" class="form-select border-primary" required>
+                            <option value="Quantity Only">Quantity Only (Consumables)</option>
+                            <option value="Serialized Asset">Serialized Asset (IT Assets)</option>
+                        </select>
                         <small class="text-muted mt-2 d-block">Initial stock will automatically be set to 0. Use Stock In to add items.</small>
                     </div>
                 </div>

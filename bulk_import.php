@@ -664,10 +664,13 @@ document.addEventListener("DOMContentLoaded", () => {
     // ----------------------------------------------------
     const grouping = {
         'General Information': [
-            'company_code', 'unique_code', 'serial_number', 'prd_serial_number', 'item_name', 'motherboard'
+            'company_code', 'unique_code', 'unique_code_input', 'serial_number', 'prd_serial_number', 'item_name', 'motherboard'
         ],
         'Asset Specification': [
             'brand_model', 'specification', 'used_for', 'installed_location', 'processor', 'ram', 'nv', 'ssd', 'hdd', 'display_size', 'type', 'color_bw', 'toner_cartiage', 'mode'
+        ],
+        'Assignment Information': [
+            'assignment_type', 'assigned_department'
         ],
         'Employee Information': [
             'existing_user', 'existing_user_id', 'existing_user_designation', 'existing_dept', 'existing_company', 'user_designation', 'user_dept', 'user_id', 'existing_user_name'
@@ -692,6 +695,19 @@ document.addEventListener("DOMContentLoaded", () => {
         
         const name = input.name;
         let parentDiv = input.closest('.mb-3') || input.parentNode;
+
+        // Group unique_code_input inside the unique_code field group
+        if (name === 'unique_code_input') {
+            const uniqueCodeCtrl = formControls.find(c => c.name === 'unique_code');
+            if (uniqueCodeCtrl) {
+                const hasDNone = input.classList.contains('d-none');
+                input.className = 'erp-input' + (hasDNone ? ' d-none' : '');
+                uniqueCodeCtrl.element.appendChild(input);
+                parentDiv.style.display = 'none';
+                return;
+            }
+        }
+
         let label = parentDiv.querySelector('label');
         let labelText = label ? label.innerHTML : name.replace(/_/g, ' ');
 
@@ -702,7 +718,8 @@ document.addEventListener("DOMContentLoaded", () => {
         newLabel.innerHTML = labelText;
         fieldGroup.appendChild(newLabel);
 
-        input.className = input.tagName === 'SELECT' ? 'erp-select' : 'erp-input';
+        const hasDNone = input.classList.contains('d-none');
+        input.className = (input.tagName === 'SELECT' ? 'erp-select' : 'erp-input') + (hasDNone ? ' d-none' : '');
         
         // Custom input event for unique code behavior
         if (name === 'company_code') {
@@ -732,6 +749,7 @@ document.addEventListener("DOMContentLoaded", () => {
         let icon = 'fa-info-circle';
         if (sectionTitle.includes('General')) icon = 'fa-sliders-h';
         if (sectionTitle.includes('Specification')) icon = 'fa-laptop';
+        if (sectionTitle.includes('Assignment')) icon = 'fa-tasks';
         if (sectionTitle.includes('Employee')) icon = 'fa-user-tie';
         if (sectionTitle.includes('Purchase')) icon = 'fa-shopping-cart';
         if (sectionTitle.includes('Warranty')) icon = 'fa-shield-alt';
@@ -765,20 +783,7 @@ document.addEventListener("DOMContentLoaded", () => {
         if (typeof window.updateUniqueCode === 'function') window.updateUniqueCode();
     });
 
-    // Check if dynamic unique code is editable
-    const uniqueInput = formElement.querySelector('#unique_code_input');
-    if (uniqueInput) {
-        const wrapper = document.createElement('div');
-        wrapper.className = 'erp-field-group';
-        wrapper.innerHTML = `<label>Unique Code *</label>`;
-        uniqueInput.className = 'erp-input';
-        wrapper.appendChild(uniqueInput);
-        
-        const specGrid = formGridWrapper.querySelector('.erp-input-grid');
-        if (specGrid) {
-            specGrid.insertBefore(wrapper, specGrid.firstChild);
-        }
-    }
+    // Check if dynamic unique code is editable (handled inside grouping logic)
 
     const submitBtn = document.createElement('button');
     submitBtn.type = 'submit';

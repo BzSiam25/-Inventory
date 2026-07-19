@@ -46,6 +46,14 @@ if ($category) {
   }
 }
 
+$departments_list = [];
+try {
+  $dept_stmt = $pdo->query("SELECT DISTINCT department FROM employee_info WHERE department IS NOT NULL AND department != '' ORDER BY department ASC");
+  $departments_list = $dept_stmt->fetchAll(PDO::FETCH_COLUMN);
+} catch (Exception $e) {
+  // Ignore/Fallback
+}
+
 if ($action == 'entry') {
   if ($_SERVER["REQUEST_METHOD"] == "POST") {
     // Get form data and process it
@@ -56,9 +64,20 @@ if ($action == 'entry') {
     $brand_model = $_POST['brand_model'];
     $specification = $_POST['specification'];
     $serial_number = $_POST['serial_number'];
-    $existing_user = $_POST['existing_user'];
-    $user_designation = $_POST['user_designation'];
-    $existing_dept = $_POST['existing_dept'];
+    $assignment_type = empty($_POST['assignment_type']) ? 'employee' : $_POST['assignment_type'];
+    if ($assignment_type === 'department') {
+        $existing_user_id = null;
+        $existing_user = null;
+        $user_designation = null;
+        $existing_dept = null;
+        $assigned_department = empty($_POST['assigned_department']) ? null : $_POST['assigned_department'];
+    } else {
+        $existing_user_id = empty($_POST['existing_user_id']) ? null : $_POST['existing_user_id'];
+        $existing_user = empty($_POST['existing_user']) ? null : $_POST['existing_user'];
+        $user_designation = empty($_POST['user_designation']) ? null : $_POST['user_designation'];
+        $existing_dept = empty($_POST['existing_dept']) ? null : $_POST['existing_dept'];
+        $assigned_department = null;
+    }
     $type = $_POST['type'];
     $color_bw = $_POST['color_bw'];
     $toner_cartiage = $_POST['toner_cartiage'];
@@ -85,11 +104,11 @@ if ($action == 'entry') {
 
     // Step 3: Prepare SQL to insert data into the database
     $sql = "INSERT INTO printer (company_code, unique_code, purbani_serial_number, item_name, 
-                                 brand_model, specification, serial_number, existing_user, user_designation, 
+                                 brand_model, specification, serial_number, existing_user, user_designation, assignment_type, existing_user_id, assigned_department, 
                                  existing_dept, type, color_bw, toner_cartiage, purchase_from, purchase_date, 
                                  warranty_period, present_condition, installed_location, comments, serial_no, emp_id, date_and_time) 
             VALUES (:company_code, :unique_code, :purbani_serial_number, :item_name, 
-                    :brand_model, :specification, :serial_number, :existing_user, :user_designation, 
+                    :brand_model, :specification, :serial_number, :existing_user, :user_designation, :assignment_type, :existing_user_id, :assigned_department, 
                     :existing_dept, :type, :color_bw, :toner_cartiage, :purchase_from, :purchase_date, 
                     :warranty_period, :present_condition, :installed_location, :comments, :serial_no, :emp_id, NOW())";
 
@@ -103,6 +122,9 @@ if ($action == 'entry') {
     $stmt->bindParam(':serial_number', $serial_number);
     $stmt->bindParam(':existing_user', $existing_user);
     $stmt->bindParam(':user_designation', $user_designation);
+    $stmt->bindParam(':assignment_type', $assignment_type);
+    $stmt->bindParam(':existing_user_id', $existing_user_id);
+    $stmt->bindParam(':assigned_department', $assigned_department);
     $stmt->bindParam(':existing_dept', $existing_dept);
     $stmt->bindParam(':type', $type);
     $stmt->bindParam(':color_bw', $color_bw);
@@ -448,6 +470,20 @@ if ($action == 'entry') {
       $old_record = $old_stmt->fetch(PDO::FETCH_ASSOC);
 
       $purchase_date = empty($_POST['purchase_date']) ? '0000-00-00' : $_POST['purchase_date'];
+      $assignment_type = empty($_POST['assignment_type']) ? 'employee' : $_POST['assignment_type'];
+      if ($assignment_type === 'department') {
+          $existing_user_id = null;
+          $existing_user = null;
+          $user_designation = null;
+          $existing_dept = null;
+          $assigned_department = empty($_POST['assigned_department']) ? null : $_POST['assigned_department'];
+      } else {
+          $existing_user_id = empty($_POST['existing_user_id']) ? null : $_POST['existing_user_id'];
+          $existing_user = empty($_POST['existing_user']) ? null : $_POST['existing_user'];
+          $user_designation = empty($_POST['user_designation']) ? null : $_POST['user_designation'];
+          $existing_dept = empty($_POST['existing_dept']) ? null : $_POST['existing_dept'];
+          $assigned_department = null;
+      }
 
       // Update the record
       $sql = "UPDATE $table_name SET 
@@ -460,6 +496,9 @@ specification = :specification,
 serial_number = :serial_number,
 existing_user = :existing_user,
 user_designation = :user_designation,
+assignment_type = :assignment_type,
+existing_user_id = :existing_user_id,
+assigned_department = :assigned_department,
 existing_dept = :existing_dept,
 type = :type,
 color_bw = :color_bw,
@@ -482,9 +521,12 @@ WHERE purbani_serial_number = :purbani_serial_number";
       $stmt->bindParam(':brand_model', $_POST['brand_model']);
       $stmt->bindParam(':specification', $_POST['specification']);
       $stmt->bindParam(':serial_number', $_POST['serial_number']);
-      $stmt->bindParam(':existing_user', $_POST['existing_user']);
-      $stmt->bindParam(':user_designation', $_POST['user_designation']);
-      $stmt->bindParam(':existing_dept', $_POST['existing_dept']);
+      $stmt->bindParam(':existing_user', $existing_user);
+      $stmt->bindParam(':user_designation', $user_designation);
+      $stmt->bindParam(':assignment_type', $assignment_type);
+      $stmt->bindParam(':existing_user_id', $existing_user_id);
+      $stmt->bindParam(':assigned_department', $assigned_department);
+      $stmt->bindParam(':existing_dept', $existing_dept);
       $stmt->bindParam(':type', $_POST['type']);
       $stmt->bindParam(':color_bw', $_POST['color_bw']);
       $stmt->bindParam(':toner_cartiage', $_POST['toner_cartiage']);
@@ -538,6 +580,8 @@ WHERE purbani_serial_number = :purbani_serial_number";
             WHERE (purbani_serial_number = :exact_search
                 OR serial_number = :exact_search
                 OR existing_user = :exact_search
+                OR CAST(existing_user_id AS CHAR) = :exact_search
+                OR assigned_department = :exact_search
                 OR existing_dept = :exact_search)
             AND delete_flag = 0 AND (transfer_flag = 0 OR location = :company_code)");
 
@@ -759,6 +803,87 @@ body, .main-content, .container-fluid {
   table-layout: auto !important;
 }</style>
   <script>
+    document.addEventListener("DOMContentLoaded", function() {
+        const assignmentType = document.getElementById("assignment_type");
+        if (!assignmentType) return;
+
+        function toggleAssignmentFields() {
+            const type = assignmentType.value;
+            const empIdInput = document.getElementById("existing_user_id");
+            const empNameInput = document.getElementById("existing_user");
+            const desigInput = document.getElementById("user_designation");
+            const deptInput = document.getElementById("existing_dept");
+            const assignedDeptInput = document.getElementById("assigned_department");
+
+            // Locate wrapper divs / field groups
+            const empIdGroup = empIdInput ? empIdInput.closest('.erp-field-group') : null;
+            const empNameGroup = empNameInput ? empNameInput.closest('.erp-field-group') : null;
+            const desigGroup = desigInput ? desigInput.closest('.erp-field-group') : null;
+            const deptGroup = deptInput ? deptInput.closest('.erp-field-group') : null;
+            const assignedDeptGroup = assignedDeptInput ? assignedDeptInput.closest('.erp-field-group') : null;
+
+            if (type === 'employee') {
+                if (empIdGroup) empIdGroup.style.display = '';
+                if (empNameGroup) empNameGroup.style.display = '';
+                if (desigGroup) desigGroup.style.display = '';
+                if (deptGroup) deptGroup.style.display = '';
+                if (assignedDeptGroup) assignedDeptGroup.style.display = 'none';
+
+                if (empIdInput) empIdInput.required = true;
+                if (assignedDeptInput) assignedDeptInput.required = false;
+            } else {
+                if (empIdGroup) empIdGroup.style.display = 'none';
+                if (empNameGroup) empNameGroup.style.display = 'none';
+                if (desigGroup) desigGroup.style.display = 'none';
+                if (deptGroup) deptGroup.style.display = 'none';
+                if (assignedDeptGroup) assignedDeptGroup.style.display = '';
+
+                if (empIdInput) {
+                    empIdInput.required = false;
+                    empIdInput.value = '';
+                }
+                if (empNameInput) empNameInput.value = '';
+                if (desigInput) desigInput.value = '';
+                if (deptInput) deptInput.value = '';
+                
+                if (assignedDeptInput) assignedDeptInput.required = true;
+            }
+        }
+
+        assignmentType.addEventListener("change", toggleAssignmentFields);
+        toggleAssignmentFields();
+        setTimeout(toggleAssignmentFields, 100);
+
+        // Edit row field toggling
+        function setupRowToggling(row) {
+            const typeSelect = row.querySelector('.edit-assignment-type');
+            if (!typeSelect) return;
+
+            const empIdInput = row.querySelector('.edit-existing-user-id');
+            const empNameInput = row.querySelector('.edit-existing-user');
+            const desigInput = row.querySelector('.edit-user-designation');
+            const deptInput = row.querySelector('.edit-existing-dept');
+            const assignedDeptInput = row.querySelector('.edit-assigned-department');
+
+            function toggleRowFields() {
+                const type = typeSelect.value;
+                const isEmp = (type === 'employee');
+
+                if (empIdInput) empIdInput.disabled = !isEmp;
+                if (empNameInput) empNameInput.disabled = !isEmp;
+                if (desigInput) desigInput.disabled = !isEmp;
+                if (deptInput) deptInput.disabled = !isEmp;
+                if (assignedDeptInput) assignedDeptInput.disabled = isEmp;
+            }
+
+            typeSelect.addEventListener("change", toggleRowFields);
+            toggleRowFields();
+        }
+
+        const editRows = document.querySelectorAll(".edit-table tbody tr");
+        editRows.forEach(setupRowToggling);
+    });
+
     function handleOtherOption() {
       const dropdown = document.getElementById("unique_code");
       const inputField = document.getElementById("unique_code_input");
@@ -941,6 +1066,32 @@ body, .main-content, .container-fluid {
                 </div>
               </div>
 
+              <!-- Assignment Type -->
+              <div class="col-md-4">
+                <div class="form-floating">
+                  <select class="form-select" id="assignment_type" name="assignment_type" required>
+                    <option value="employee" selected>Employee Assignment</option>
+                    <option value="department">Department Assignment</option>
+                  </select>
+                  <label for="assignment_type">Assignment Type <span class="text-danger">*</span></label>
+                </div>
+              </div>
+
+              <!-- Assigned Department -->
+              <div class="col-md-4">
+                <div class="form-floating">
+                  <input type="text" class="form-control" id="assigned_department" name="assigned_department" placeholder="Assigned Department">
+                  <label for="assigned_department">Assigned Department</label>
+                </div>
+              </div>
+
+              <div class="col-md-4">
+                <div class="form-floating">
+                  <input type="number" class="form-control" id="existing_user_id" name="existing_user_id" placeholder="Existing User ID">
+                  <label for="existing_user_id">Existing User ID</label>
+                </div>
+              </div>
+
               <div class="col-md-4">
                 <div class="form-floating">
                   <input type="text" class="form-control" id="existing_user" name="existing_user" placeholder="Existing User">
@@ -1078,6 +1229,8 @@ OR (location = :company_code AND delete_flag = 0 AND scrap_flag = 0))";
               WHERE (purbani_serial_number = :exact_search
                   OR serial_number = :exact_search
                   OR existing_user = :exact_search
+                  OR CAST(existing_user_id AS CHAR) = :exact_search
+                  OR assigned_department = :exact_search
                   OR existing_dept = :exact_search)
               AND delete_flag = 0 AND (transfer_flag = 0 OR location = :company_code)");
 
@@ -1137,7 +1290,8 @@ OR (location = :company_code AND delete_flag = 0 AND scrap_flag = 0))";
               <th>Brand Model</th>
               <th class="specification-column">Specification</th>
               <th>PRD Serial No</th>
-              <th>Existing User</th>
+              <th>Assignment Type</th>
+              <th>Assigned To</th>
               <th>User Designation</th>
               <th>Existing Dept</th>
               <th>Type</th>
@@ -1162,7 +1316,8 @@ OR (location = :company_code AND delete_flag = 0 AND scrap_flag = 0))";
                 <td><?= isset($item['brand_model']) ? htmlspecialchars($item['brand_model']) : '' ?></td>
                 <td class="specification-column"><?= isset($item['specification']) ? htmlspecialchars($item['specification']) : '' ?></td>
                 <td><?= isset($item['serial_number']) ? htmlspecialchars($item['serial_number']) : '' ?></td>
-                <td><?= isset($item['existing_user']) ? htmlspecialchars($item['existing_user']) : '' ?></td>
+                <td><?= ucfirst(htmlspecialchars($item['assignment_type'] ?? 'employee')) ?></td>
+                <td><?= (isset($item['assignment_type']) && $item['assignment_type'] === 'department') ? htmlspecialchars($item['assigned_department'] ?? '') : (htmlspecialchars($item['existing_user'] ?? '') . (!empty($item['existing_user_id']) ? " (" . htmlspecialchars($item['existing_user_id']) . ")" : "")) ?></td>
                 <td><?= isset($item['user_designation']) ? htmlspecialchars($item['user_designation']) : '' ?></td>
                 <td><?= isset($item['existing_dept']) ? htmlspecialchars($item['existing_dept']) : '' ?></td>
                 <td><?= isset($item['type']) ? htmlspecialchars($item['type']) : '' ?></td>
@@ -1275,6 +1430,8 @@ OR (location = :company_code AND delete_flag = 0 AND scrap_flag = 0))";
               WHERE (purbani_serial_number = :exact_search
                   OR serial_number = :exact_search
                   OR existing_user = :exact_search
+                  OR CAST(existing_user_id AS CHAR) = :exact_search
+                  OR assigned_department = :exact_search
                   OR existing_dept = :exact_search)
               AND delete_flag = 0 AND (transfer_flag = 0 OR location = :company_code)");
 
@@ -1331,8 +1488,11 @@ OR (location = :company_code AND delete_flag = 0 AND scrap_flag = 0))";
               <th>Brand Model</th>
               <th>Specification</th>
               <th>PRD Serial No</th>
+              <th>Assignment Type</th>
+              <th>Employee ID</th>
               <th>Existing User</th>
               <th>User Designation</th>
+              <th>Assigned Department</th>
               <th>Existing Dept</th>
               <th>Type</th>
               <th>Color BW</th>
@@ -1358,9 +1518,17 @@ OR (location = :company_code AND delete_flag = 0 AND scrap_flag = 0))";
                   <td><input type="text" name="brand_model" value="<?= htmlspecialchars($item['brand_model'] ?? '') ?>"></td>
                   <td><input type="text" name="specification" value="<?= htmlspecialchars($item['specification'] ?? '') ?>"></td>
                   <td><input type="text" name="serial_number" value="<?= htmlspecialchars($item['serial_number'] ?? '') ?>" readonly></td>
-                  <td><input type="text" name="existing_user" value="<?= htmlspecialchars($item['existing_user'] ?? '') ?>"></td>
-                  <td><input type="text" name="user_designation" value="<?= htmlspecialchars($item['user_designation'] ?? '') ?>"></td>
-                  <td><input type="text" name="existing_dept" value="<?= htmlspecialchars($item['existing_dept'] ?? '') ?>"></td>
+                  <td>
+                    <select name="assignment_type" class="edit-assignment-type">
+                      <option value="employee" <?= ($item['assignment_type'] ?? 'employee') === 'employee' ? 'selected' : '' ?>>Employee</option>
+                      <option value="department" <?= ($item['assignment_type'] ?? '') === 'department' ? 'selected' : '' ?>>Department</option>
+                    </select>
+                  </td>
+                  <td><input type="text" name="existing_user_id" class="edit-existing-user-id" value="<?= htmlspecialchars($item['existing_user_id'] ?? '') ?>"></td>
+                  <td><input type="text" name="existing_user" class="edit-existing-user" value="<?= htmlspecialchars($item['existing_user'] ?? '') ?>"></td>
+                  <td><input type="text" name="user_designation" class="edit-user-designation" value="<?= htmlspecialchars($item['user_designation'] ?? '') ?>"></td>
+                  <td><input type="text" name="assigned_department" class="edit-assigned-department" value="<?= htmlspecialchars($item['assigned_department'] ?? '') ?>"></td>
+                  <td><input type="text" name="existing_dept" class="edit-existing-dept" value="<?= htmlspecialchars($item['existing_dept'] ?? '') ?>"></td>
                   <td><input type="text" name="type" value="<?= htmlspecialchars($item['type'] ?? '') ?>"></td>
                   <td><input type="text" name="color_bw" value="<?= htmlspecialchars($item['color_bw'] ?? '') ?>"></td>
                   <td><input type="text" name="toner_cartiage" value="<?= htmlspecialchars($item['toner_cartiage'] ?? '') ?>"></td>

@@ -51,9 +51,10 @@ try {
             $insert_sql = "INSERT INTO employee_info (emp_id, name, designation, department, company) 
                            VALUES (:emp_id, :name, :designation, :department, :company)
                            ON DUPLICATE KEY UPDATE 
-                           designation = IF(VALUES(designation) != '', VALUES(designation), designation),
-                           department = IF(VALUES(department) != '', VALUES(department), department),
-                           company = IF(VALUES(company) != '', VALUES(company), company)";
+                           name = IF(name = 'Migrated User' OR name = '' OR name IS NULL, VALUES(name), name),
+                           designation = IF(designation = 'Pending' OR designation = '' OR designation IS NULL, VALUES(designation), designation),
+                           department = IF(department = 'Pending' OR department = '' OR department IS NULL, VALUES(department), department),
+                           company = IF(company = 'Unknown' OR company = '' OR company IS NULL, VALUES(company), company)";
             
             $insert_stmt = $pdo->prepare($insert_sql);
             $insert_stmt->execute([

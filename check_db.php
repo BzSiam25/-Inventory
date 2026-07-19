@@ -1,6 +1,6 @@
 <?php
 try {
-    $pdo = new PDO("mysql:host=127.0.0.1;port=3306", "root", "");
+    $pdo = new PDO("mysql:host=127.0.0.1;port=3306", "root", "pgadmin");
     $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
     $stmt = $pdo->query("SHOW DATABASES LIKE 'inventory_db'");
     if ($stmt->rowCount() == 0) {

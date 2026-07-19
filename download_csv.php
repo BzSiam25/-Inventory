@@ -19,14 +19,23 @@ if (isset($_GET['category']) && isset($_GET['short_code'])) {
 
         if ($search) {
             $clean_search = urldecode(trim($search));
-            $where_clause = " WHERE ((purbani_serial_number = :search 
-                        OR existing_user_id = :search 
-                        OR purchased_for_user_id = :search 
-                        OR serial_no = :search
-                        OR serial_number = :search 
-                        OR serial_number = :search 
-                        OR brand_model = :search) 
-               AND delete_flag = 0 AND (transfer_flag = 0 OR location = :company_code))";
+            if ($table_name === 'printer') {
+                $where_clause = " WHERE ((purbani_serial_number = :search 
+                            OR serial_number = :search 
+                            OR existing_user = :search 
+                            OR CAST(existing_user_id AS CHAR) = :search 
+                            OR assigned_department = :search 
+                            OR existing_dept = :search) 
+                   AND delete_flag = 0 AND (transfer_flag = 0 OR location = :company_code))";
+            } else {
+                $where_clause = " WHERE ((purbani_serial_number = :search 
+                            OR existing_user_id = :search 
+                            OR purchased_for_user_id = :search 
+                            OR serial_no = :search
+                            OR serial_number = :search 
+                            OR brand_model = :search) 
+                   AND delete_flag = 0 AND (transfer_flag = 0 OR location = :company_code))";
+            }
             
             $stmt = $pdo->prepare("SELECT * FROM $table_name $where_clause");
             $stmt->bindValue(':search', $clean_search, PDO::PARAM_STR);

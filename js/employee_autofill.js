@@ -24,30 +24,42 @@ $(document).ready(function() {
                         var data = res.data;
                         
                         // Autofill Name
-                        var $nameField = $('input[name="' + prefix + 'user_name"]');
+                        var $nameField = $('input[name="' + prefix + 'user_name"], input[name="' + prefix + 'user"]');
                         if($nameField.length === 0 && prefix === '') $nameField = $('input[name="purchased_for_user"]'); // Fallback for accessories
-                        $nameField.val(data.name).addClass('is-valid');
+                        if ($nameField.length > 0) {
+                            $nameField.val(data.name).addClass('is-valid');
+                        }
 
                         // Autofill Designation
-                        var $desigField = $('input[name="' + prefix + 'user_designation"]');
-                        if($desigField.length === 0 && prefix === 'existing_') $desigField = $('input[name="existing_designation"]');
-                        $desigField.val(data.designation).addClass('is-valid');
+                        var $desigField = $('input[name="' + prefix + 'user_designation"], input[name="' + prefix + 'designation"], input[name="user_designation"]');
+                        if ($desigField.length > 0) {
+                            $desigField.val(data.designation).addClass('is-valid');
+                        }
 
                         // Autofill Department
-                        var $deptField = $('input[name="' + prefix + 'user_dept"]');
-                        if($deptField.length === 0 && prefix === 'existing_') $deptField = $('input[name="existing_dept"]');
-                        $deptField.val(data.department).addClass('is-valid');
+                        var $deptField = $('input[name="' + prefix + 'user_dept"], input[name="' + prefix + 'dept"]');
+                        if ($deptField.length > 0) {
+                            $deptField.val(data.department).addClass('is-valid');
+                        }
 
                         // Floating labels workaround: force focus to move the label up after autofill
                         setTimeout(function() {
-                            $nameField.trigger('change');
-                            $desigField.trigger('change');
-                            $deptField.trigger('change');
+                            if ($nameField.length > 0) $nameField.trigger('change');
+                            if ($desigField.length > 0) $desigField.trigger('change');
+                            if ($deptField.length > 0) $deptField.trigger('change');
                         }, 100);
 
                     } else {
                         // User not found
-                        $('input[name="' + prefix + 'user_name"], input[name="' + prefix + 'user_designation"], input[name="' + prefix + 'user_dept"], input[name="' + prefix + 'dept"]').removeClass('is-valid').val('');
+                        var nameSelector = 'input[name="' + prefix + 'user_name"], input[name="' + prefix + 'user"]';
+                        var desigSelector = 'input[name="' + prefix + 'user_designation"], input[name="' + prefix + 'designation"]';
+                        var deptSelector = 'input[name="' + prefix + 'user_dept"], input[name="' + prefix + 'dept"]';
+                        
+                        if (prefix === '') {
+                            nameSelector += ', input[name="purchased_for_user"]';
+                        }
+                        
+                        $(nameSelector + ', ' + desigSelector + ', ' + deptSelector).removeClass('is-valid').val('');
                     }
                 } catch (e) {
                     console.error("Error parsing employee data: ", e);

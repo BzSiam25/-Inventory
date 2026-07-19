@@ -13,8 +13,32 @@ if (!$is_admin) {
     $params[':company_code'] = $user_branch;
 }
 
+// Search filters
+if (!empty($_GET['search_doc_type'])) {
+    $whereClause .= " AND s.id IN (SELECT stock_in_id FROM stock_in_documents WHERE document_type = :search_doc_type AND status = 'active')";
+    $params[':search_doc_type'] = $_GET['search_doc_type'];
+}
+if (!empty($_GET['search_orig_name'])) {
+    $whereClause .= " AND s.id IN (SELECT stock_in_id FROM stock_in_documents WHERE original_file_name LIKE :search_orig_name AND status = 'active')";
+    $params[':search_orig_name'] = '%' . $_GET['search_orig_name'] . '%';
+}
+if (!empty($_GET['search_challan'])) {
+    $whereClause .= " AND s.challan_no LIKE :search_challan";
+    $params[':search_challan'] = '%' . $_GET['search_challan'] . '%';
+}
+if (!empty($_GET['search_supplier'])) {
+    $whereClause .= " AND s.purchase_from LIKE :search_supplier";
+    $params[':search_supplier'] = '%' . $_GET['search_supplier'] . '%';
+}
+if (!empty($_GET['search_date'])) {
+    $whereClause .= " AND s.sr_date = :search_date";
+    $params[':search_date'] = $_GET['search_date'];
+}
+
 try {
-    $sql = "SELECT s.*, p.product_name 
+    $sql = "SELECT s.*, p.product_name,
+            (SELECT COUNT(*) FROM stock_in_documents d WHERE d.stock_in_id = s.id AND d.status = 'active') as doc_count,
+            (SELECT GROUP_CONCAT(document_type SEPARATOR ', ') FROM stock_in_documents d WHERE d.stock_in_id = s.id AND d.status = 'active') as doc_types
             FROM stock_in s 
             LEFT JOIN products p ON s.product_id = p.id 
             $whereClause 
@@ -23,6 +47,58 @@ try {
     $stmt = $pdo->prepare($sql);
     $stmt->execute($params);
     $stock_data = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+    // CSV Export Handler
+    if (isset($_GET['export']) && $_GET['export'] == 'csv') {
+        header('Content-Type: text/csv; charset=utf-8');
+        header('Content-Disposition: attachment; filename="stock_in_export_' . date('Ymd_His') . '.csv"');
+        
+        $output = fopen('php://output', 'w');
+        
+        $headers = [
+            'Stock In ID', 'Company Code', 'Product Name', 'Quantity', 'SR Date', 
+            'Unique ID', 'SL No', 'Product Serial', 'Serial Number', 'Brand/Model',
+            'Specification', 'Consignee Company', 'Challan No.', 'Purchase From',
+            'Replacement Warranty', 'Service Warranty', 'Purchase For User',
+            'Purchased For User ID', 'User Designation', 'User Dept.',
+            'Existing User Company', 'Present Status', 'Comments',
+            'Document Count', 'Document Types'
+        ];
+        fputcsv($output, $headers);
+        
+        foreach ($stock_data as $row) {
+            fputcsv($output, [
+                $row['id'],
+                $row['company_code'] ?? '',
+                $row['product_name'] ?? '',
+                $row['quantity'] ?? '',
+                $row['sr_date'] ?? '',
+                $row['unique_id'] ?? '',
+                $row['sl_no'] ?? '',
+                $row['product_serial_number'] ?? '',
+                $row['serial_number'] ?? '',
+                $row['brand_model'] ?? '',
+                $row['specification'] ?? '',
+                $row['consignee_company'] ?? '',
+                $row['challan_no'] ?? '',
+                $row['purchase_from'] ?? '',
+                $row['replacement_warranty'] ?? '',
+                $row['service_warranty'] ?? '',
+                $row['purchase_for_user'] ?? '',
+                $row['purchased_for_user_id'] ?? '',
+                $row['purchased_user_designation'] ?? '',
+                $row['purchased_user_dept'] ?? '',
+                $row['existing_user_company'] ?? '',
+                $row['present_status'] ?? '',
+                $row['comments'] ?? '',
+                $row['doc_count'] ?? 0,
+                $row['doc_types'] ?? ''
+            ]);
+        }
+        
+        fclose($output);
+        exit;
+    }
 
 } catch (PDOException $e) {
     die("Database Error: " . $e->getMessage());
@@ -146,13 +222,57 @@ try {
             
             <div class="page-header mx-4 mt-4">
                 <h4 class="mb-0 fw-bold" style="color: #0f172a;"><i class="fas fa-table text-primary me-2"></i> Enterprise Stock In Grid</h4>
-                <a href="stock_in.php" class="btn btn-premium btn-sm px-4"><i class="fas fa-arrow-left me-2"></i> Back to Stock In</a>
+                <div>
+                    <a href="?<?= http_build_query(array_merge($_GET, ['export' => 'csv'])) ?>" class="btn btn-outline-success btn-sm me-2 fw-bold" style="border: 2px solid #198754; font-size: 0.8rem; border-radius: 6px;"><i class="fas fa-file-csv me-1"></i> Export to CSV</a>
+                    <a href="stock_in.php" class="btn btn-premium btn-sm px-4"><i class="fas fa-arrow-left me-2"></i> Back to Stock In</a>
+                </div>
+            </div>
+
+            <!-- Search Bar -->
+            <div class="card mx-4 mb-3" style="border: 1px solid #e6ebf1; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.02); background: #ffffff;">
+                <div class="card-body p-3">
+                    <form method="GET" action="" class="row g-2 align-items-end">
+                        <div class="col-md-2">
+                            <label class="form-label text-primary m-0" style="font-size: 0.65rem; font-weight: bold; text-transform: uppercase; letter-spacing: 0.3px;">Doc Type</label>
+                            <select name="search_doc_type" class="form-select form-select-sm" style="height:32px; font-size:0.8rem; padding: 4px 8px; border: 1px solid #cbd5e1;">
+                                <option value="">-- All --</option>
+                                <option value="Challan" <?= ($_GET['search_doc_type'] ?? '') == 'Challan' ? 'selected' : '' ?>>Challan</option>
+                                <option value="Invoice" <?= ($_GET['search_doc_type'] ?? '') == 'Invoice' ? 'selected' : '' ?>>Invoice</option>
+                                <option value="Warranty" <?= ($_GET['search_doc_type'] ?? '') == 'Warranty' ? 'selected' : '' ?>>Warranty</option>
+                                <option value="Purchase Order" <?= ($_GET['search_doc_type'] ?? '') == 'Purchase Order' ? 'selected' : '' ?>>Purchase Order</option>
+                                <option value="Delivery Note" <?= ($_GET['search_doc_type'] ?? '') == 'Delivery Note' ? 'selected' : '' ?>>Delivery Note</option>
+                                <option value="Other" <?= ($_GET['search_doc_type'] ?? '') == 'Other' ? 'selected' : '' ?>>Other</option>
+                            </select>
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label text-primary m-0" style="font-size: 0.65rem; font-weight: bold; text-transform: uppercase; letter-spacing: 0.3px;">Original File Name</label>
+                            <input type="text" name="search_orig_name" class="form-control form-control-sm" placeholder="e.g. challan.pdf" value="<?= htmlspecialchars($_GET['search_orig_name'] ?? '') ?>" style="height:32px; font-size:0.8rem; border: 1px solid #cbd5e1;">
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label text-primary m-0" style="font-size: 0.65rem; font-weight: bold; text-transform: uppercase; letter-spacing: 0.3px;">Challan No.</label>
+                            <input type="text" name="search_challan" class="form-control form-control-sm" placeholder="e.g. CH-201" value="<?= htmlspecialchars($_GET['search_challan'] ?? '') ?>" style="height:32px; font-size:0.8rem; border: 1px solid #cbd5e1;">
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label text-primary m-0" style="font-size: 0.65rem; font-weight: bold; text-transform: uppercase; letter-spacing: 0.3px;">Supplier</label>
+                            <input type="text" name="search_supplier" class="form-control form-control-sm" placeholder="e.g. HP Store" value="<?= htmlspecialchars($_GET['search_supplier'] ?? '') ?>" style="height:32px; font-size:0.8rem; border: 1px solid #cbd5e1;">
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label text-primary m-0" style="font-size: 0.65rem; font-weight: bold; text-transform: uppercase; letter-spacing: 0.3px;">Purchase Date</label>
+                            <input type="date" name="search_date" class="form-control form-control-sm" value="<?= htmlspecialchars($_GET['search_date'] ?? '') ?>" style="height:32px; font-size:0.8rem; border: 1px solid #cbd5e1;">
+                        </div>
+                        <div class="col-md-2 d-flex">
+                            <button type="submit" class="btn btn-premium btn-sm flex-fill me-2" style="height:32px; font-size:0.8rem; padding: 4px 10px;"><i class="fas fa-search"></i> Search</button>
+                            <a href="view_stock_in.php" class="btn btn-outline-secondary btn-sm flex-fill" style="height:32px; font-size:0.8rem; line-height:22px; padding: 4px 10px; border: 1px solid #cbd5e1;"><i class="fas fa-undo"></i> Reset</a>
+                        </div>
+                    </form>
+                </div>
             </div>
 
             <div class="table-responsive mx-3 mb-3">
                 <table class="excel-table table-borderless">
                     <thead>
                         <tr>
+                            <th>Documents</th>
                             <th>Company Code</th>
                             <th>Unique ID</th>
                             <th>Serial No. (SL)</th>
@@ -181,6 +301,11 @@ try {
                         <?php if(count($stock_data) > 0): ?>
                             <?php foreach($stock_data as $row): ?>
                             <tr>
+                                <td>
+                                    <?php $cnt = (int)($row['doc_count'] ?? 0); ?>
+                                    <span class="badge rounded-pill bg-secondary"><?= $cnt ?> <?= $cnt == 1 ? 'Doc' : 'Docs' ?></span>
+                                    <a href="stock_in_details.php?id=<?= $row['id'] ?>" class="btn btn-xs btn-outline-primary px-2 py-0 ms-1" style="font-size: 0.75rem;"><i class="fas fa-eye"></i> View</a>
+                                </td>
                                 <td><?= htmlspecialchars($row['company_code'] ?? '') ?></td>
                                 <td><?= htmlspecialchars($row['unique_id'] ?? '') ?></td>
                                 <td><?= htmlspecialchars($row['sl_no'] ?? '') ?></td>
@@ -207,7 +332,7 @@ try {
                             <?php endforeach; ?>
                         <?php else: ?>
                             <tr>
-                                <td colspan="22" class="text-center py-4 text-muted">No stock in records found in the database.</td>
+                                <td colspan="23" class="text-center py-4 text-muted">No stock in records found in the database.</td>
                             </tr>
                         <?php endif; ?>
                     </tbody>

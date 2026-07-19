@@ -76,7 +76,7 @@ try {
 
     echo "\n=== PORT 3306 (phpMyAdmin) FINAL SYNC ===\n";
     try {
-        $pdo3306 = new PDO("mysql:host=127.0.0.1;port=3306;dbname=inventory_db", "root", "");
+        $pdo3306 = new PDO("mysql:host=127.0.0.1;port=3306;dbname=inventory_db", "root", "pgadmin");
         $pdo3306->exec("DROP TABLE IF EXISTS employee_info");
         $pdo3306->exec("CREATE TABLE employee_info (emp_id INT(11) PRIMARY KEY, name VARCHAR(255) NOT NULL, email VARCHAR(255) DEFAULT NULL, designation VARCHAR(255) DEFAULT NULL, department VARCHAR(255) DEFAULT NULL, company VARCHAR(255) DEFAULT NULL, date_of_joining DATE DEFAULT NULL) ENGINE=InnoDB");
         $rows = $pdo->query("SELECT * FROM employee_info")->fetchAll(PDO::FETCH_ASSOC);

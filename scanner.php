@@ -394,7 +394,7 @@ if ($action == 'entry') {
       }
 
     /* Flex layout: container fills iframe, table grows to fill remaining space */
-    body > div {
+    body > div.main-content-panel {
       height: 100% !important;
       width: 100% !important;
       max-width: 100% !important;
@@ -406,7 +406,7 @@ if ($action == 'entry') {
     }
 
     /* All direct children don't grow/shrink by default */
-    body > div > * {
+    body > div.main-content-panel > * {
       flex-shrink: 0 !important;
     }
     .search-container-modern, .search-container {
@@ -653,7 +653,7 @@ body, .main-content, .container-fluid {
         <form method="POST">
             <div class="entry-form-grid">
               <div class="col-md-4"><div class="form-floating"><select class="form-select" name="company_code" required><option value="<?= htmlspecialchars($company_code) ?>"><?= htmlspecialchars($company_code) ?></option></select><label>Company Code</label></div></div>
-              <div class="col-md-4"><div class="form-floating"><select id="unique_code" name="unique_code" class="form-select" onchange="handleOtherOption()" required><option value=""></option><?php foreach ($short_names as $sn): ?><option value="<?= $sn ?>"><?= $sn ?></option><?php endforeach; ?><option value="Other">Other</option></select><label>Unique Code</label></div><input type="text" class="form-control mt-2 d-none" id="unique_code_input" placeholder="Enter custom code"></div>
+              <div class="col-md-4"><div class="form-floating"><select id="unique_code" name="unique_code" class="form-select" onchange="handleOtherOption()" required><option value=""></option><?php foreach ($short_names as $sn): ?><option value="<?= $sn ?>"><?= $sn ?></option><?php endforeach; ?><option value="Other">Other</option></select><label>Unique Code</label></div><input type="text" class="form-control mt-2 d-none" id="unique_code_input" name="unique_code_input" placeholder="Enter custom code"></div>
               <div class="col-md-4"><div class="form-floating"><input type="text" class="form-control" name="brand_model"><label>Brand/Model</label></div></div>
               <div class="col-md-4"><div class="form-floating"><input type="text" class="form-control" name="specification"><label>Specification</label></div></div>
               <div class="col-md-4"><div class="form-floating"><input type="text" class="form-control" name="purchase_for"><label>Purchase for</label></div></div>
@@ -1011,19 +1011,19 @@ body, .main-content, .container-fluid {
           </li>
         </ul>
       </nav>
+      <!-- Transfer Modal -->
+      <div class="modal fade" id="transferModal" tabindex="-1"><div class="modal-dialog"><div class="modal-content">
+        <div class="modal-header"><h5 class="modal-title">Transfer Item</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+        <form id="transferForm" method="POST"><div class="modal-body">
+          <input type="hidden" name="purbani_serial_number" id="transferPurbaniSerialNo">
+          <input type="hidden" name="transfer" value="true">
+          <div class="mb-3"><label class="form-label">New Location</label><select class="form-select" name="new_location" required>
+            <?php foreach ($factory_names as $sc => $fn) if($sc != $company_code) echo "<option value='$sc'>$fn ($sc)</option>"; ?>
+          </select></div>
+        </div><div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn btn-primary">Transfer</button></div></form>
+      </div></div></div>
     <?php endif; ?>
   </div>
-  <!-- Transfer Modal -->
-  <div class="modal fade" id="transferModal" tabindex="-1"><div class="modal-dialog"><div class="modal-content">
-    <div class="modal-header"><h5 class="modal-title">Transfer Item</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
-    <form id="transferForm" method="POST"><div class="modal-body">
-      <input type="hidden" name="purbani_serial_number" id="transferPurbaniSerialNo">
-      <input type="hidden" name="transfer" value="true">
-      <div class="mb-3"><label class="form-label">New Location</label><select class="form-select" name="new_location" required>
-        <?php foreach ($factory_names as $sc => $fn) if($sc != $company_code) echo "<option value='$sc'>$fn ($sc)</option>"; ?>
-      </select></div>
-    </div><div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn btn-primary">Transfer</button></div></form>
-  </div></div></div>
 
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/js/bootstrap.bundle.min.js"></script>
 <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>

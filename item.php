@@ -64,6 +64,7 @@ $ho_buttons = [
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.3/css/all.min.css" rel="stylesheet">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/item.css">
+  <link rel="stylesheet" href="css/item_topnav.css">
 <style>
 /* Strictly lock the outer scrollbar ONLY for the iframe wrapper page */
 html, body {
@@ -144,7 +145,7 @@ pointer-events: auto !important;
 
                 $display_name = ($category_name === 'CCTV') ? 'CCTV Camera' : $category_name;
                 echo '<div class="col-12">';
-                echo '<a href="' . $target_page . '" class="card-button ' . ($is_active ? 'active' : '') . '" target="content-frame" onclick="setActive(this)">';
+                echo '<a href="' . $target_page . '" class="card-button ' . ($is_active ? 'active' : '') . '" target="content-frame" onclick="setActive(this)" data-category="' . htmlspecialchars($file_name) . '" data-action="' . htmlspecialchars($action) . '">';
                 echo '<i class="' . $button[1] . '"></i>' . $display_name . '</a>';
                 echo '</div>';
               }
@@ -153,6 +154,43 @@ pointer-events: auto !important;
         </div>
       </div>
       <div class="col-md-9 col-lg-10">
+        <!-- ── Top Navigation Bar ── -->
+        <div class="item-topnav" id="item-topnav">
+          <div class="item-topnav-left">
+            <span class="item-topnav-breadcrumb" id="topnav-breadcrumb">
+              <i class="fas fa-building"></i>
+              <span id="topnav-company-label"><?= htmlspecialchars($company_name) ?></span>
+              <span class="topnav-sep">/</span>
+              <span id="topnav-section-label">—</span>
+            </span>
+          </div>
+          <div class="item-topnav-right">
+            <div class="dropdown" id="company-switcher-dropdown">
+              <button class="btn item-company-btn dropdown-toggle" type="button" id="companySwitcherBtn" data-bs-toggle="dropdown" aria-expanded="false">
+                <i class="fas fa-building"></i>
+                <span id="company-btn-label"><?= htmlspecialchars($short_code) ?> — <?= htmlspecialchars($company_name) ?></span>
+                <i class="fas fa-chevron-down ms-1 dropdown-chevron"></i>
+              </button>
+              <ul class="dropdown-menu dropdown-menu-end company-dropdown-menu" aria-labelledby="companySwitcherBtn">
+                <li class="dropdown-header-item"><i class="fas fa-sitemap"></i> Switch Company</li>
+                <li><hr class="dropdown-divider"></li>
+                <?php foreach ($factory_names as $code => $name): ?>
+                <li>
+                  <a class="dropdown-item company-option <?= ($code === $short_code) ? 'active-company' : '' ?>"
+                     href="#"
+                     data-code="<?= htmlspecialchars($code) ?>"
+                     data-name="<?= htmlspecialchars($name) ?>">
+                    <span class="company-badge"><?= htmlspecialchars($code) ?></span>
+                    <span class="company-full-name"><?= htmlspecialchars($name) ?></span>
+                    <?php if ($code === $short_code): ?><i class="fas fa-check ms-auto"></i><?php endif; ?>
+                  </a>
+                </li>
+                <?php endforeach; ?>
+              </ul>
+            </div>
+          </div>
+        </div>
+        <!-- ── Iframe Content ── -->
         <div class="content-frame-container">
           <iframe name="content-frame" id="content-frame" src="<?= $first_page ?: 'server.php?action=' . urlencode($action) . '&company=' . urlencode($short_code) . '&category=server' ?>" frameborder="0"></iframe>
         </div>
@@ -162,42 +200,50 @@ pointer-events: auto !important;
 
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/js/bootstrap.bundle.min.js"></script>
   <script>
+    // ── Active category tracking ──────────────────────────────────────────
+    let _currentCategory = '<?= $category ?>';
+    let _currentAction   = '<?= $action ?>';
+    let _currentCompany  = '<?= $short_code ?>';
+
     function setActive(element, shouldPushState = true) {
       document.querySelectorAll('.card-button').forEach(btn => btn.classList.remove('active'));
       element.classList.add('active');
 
-      // Update browser URL to reflect the current section being viewed
       try {
         const href = element.getAttribute('href');
         if (href) {
           const params = new URLSearchParams(href.split('?')[1] || '');
-          const category = params.get('category') || '';
-          const action   = params.get('action')   || '<?= $action ?>';
-          const company  = params.get('company')  || '<?= $short_code ?>';
-          const label    = element.innerText.trim();
+          _currentCategory = params.get('category') || _currentCategory;
+          _currentAction   = params.get('action')   || _currentAction;
+          _currentCompany  = params.get('company')  || _currentCompany;
+          const label = element.innerText.trim();
 
-          // Build a clean URL for the address bar
-          const newUrl = `item.php?company=${encodeURIComponent(company)}&action=${encodeURIComponent(action)}&category=${encodeURIComponent(category)}&section=${encodeURIComponent(label)}`;
-          
+          // Update breadcrumb section label
+          const sectionEl = document.getElementById('topnav-section-label');
+          if (sectionEl) sectionEl.textContent = label;
+
+          const newUrl = `item.php?company=${encodeURIComponent(_currentCompany)}&action=${encodeURIComponent(_currentAction)}&category=${encodeURIComponent(_currentCategory)}&section=${encodeURIComponent(label)}`;
+
           if (shouldPushState) {
-            history.pushState({ category, action, company, label }, label, newUrl);
+            history.pushState({ category: _currentCategory, action: _currentAction, company: _currentCompany, label }, label, newUrl);
           } else {
-            history.replaceState({ category, action, company, label }, label, newUrl);
+            history.replaceState({ category: _currentCategory, action: _currentAction, company: _currentCompany, label }, label, newUrl);
           }
 
-          // Update the page title too
-          document.title = label + ' — ' + '<?= $company_name ?>';
+          document.title = label + ' — ' + document.getElementById('topnav-company-label').textContent;
         }
       } catch(e) {}
     }
 
-    // On page load, also update URL to reflect the default active section
+    // On page load, set breadcrumb from active button
     window.addEventListener('DOMContentLoaded', () => {
       const firstActive = document.querySelector('.card-button.active');
-      if (firstActive) setActive(firstActive, false);
+      if (firstActive) {
+        setActive(firstActive, false);
+      }
     });
 
-    // Synchronize iframe and sidebar button active status with browser back/forward buttons
+    // Synchronize iframe and sidebar with browser back/forward
     window.addEventListener('popstate', (event) => {
       if (event.state) {
         const { category } = event.state;
@@ -209,17 +255,58 @@ pointer-events: auto !important;
           }
           return false;
         });
-
         if (targetBtn) {
-          // Set active state on button without pushing new history entry
           setActive(targetBtn, false);
-          // Load corresponding page in the iframe
           const iframe = document.getElementById('content-frame');
-          if (iframe) {
-            iframe.src = targetBtn.getAttribute('href');
-          }
+          if (iframe) iframe.src = targetBtn.getAttribute('href');
         }
       }
+    });
+
+    // ── Company Switcher ─────────────────────────────────────────────────
+    document.addEventListener('DOMContentLoaded', () => {
+      document.querySelectorAll('.company-option').forEach(item => {
+        item.addEventListener('click', function(e) {
+          e.preventDefault();
+          const newCode = this.dataset.code;
+          const newName = this.dataset.name;
+
+          if (newCode === _currentCompany) return; // already selected
+
+          // Update button label
+          document.getElementById('company-btn-label').textContent = newCode + ' — ' + newName;
+          document.getElementById('topnav-company-label').textContent = newName;
+          document.title = document.getElementById('topnav-section-label').textContent + ' — ' + newName;
+
+          // Mark active in dropdown
+          document.querySelectorAll('.company-option').forEach(o => {
+            o.classList.remove('active-company');
+            const check = o.querySelector('.fa-check');
+            if (check) check.remove();
+          });
+          this.classList.add('active-company');
+          this.insertAdjacentHTML('beforeend', '<i class="fas fa-check ms-auto"></i>');
+
+          // Rebuild all sidebar links for the new company
+          _currentCompany = newCode;
+          document.querySelectorAll('.card-button[data-category]').forEach(btn => {
+            const cat    = btn.dataset.category;
+            const action = btn.dataset.action || _currentAction;
+            btn.href = `${cat}.php?action=${action}&company=${encodeURIComponent(newCode)}&category=${encodeURIComponent(cat)}`;
+          });
+
+          // Reload iframe with new company, same category
+          const iframe = document.getElementById('content-frame');
+          if (iframe) {
+            iframe.src = `${_currentCategory}.php?action=${encodeURIComponent(_currentAction)}&company=${encodeURIComponent(newCode)}&category=${encodeURIComponent(_currentCategory)}`;
+          }
+
+          // Push to history
+          const label = document.getElementById('topnav-section-label').textContent;
+          const newUrl = `item.php?company=${encodeURIComponent(newCode)}&action=${encodeURIComponent(_currentAction)}&category=${encodeURIComponent(_currentCategory)}&section=${encodeURIComponent(label)}`;
+          history.pushState({ category: _currentCategory, action: _currentAction, company: newCode, label }, label, newUrl);
+        });
+      });
     });
   </script>
   

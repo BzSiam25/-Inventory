@@ -2,6 +2,43 @@
 require 'config.php';
 session_start();
 
+if (isset($_GET['action']) && $_GET['action'] == 'get_tracking_info') {
+    header('Content-Type: application/json');
+    $product_id = (int)$_GET['product_id'];
+    $company_code = trim($_GET['company_code'] ?? 'HO');
+    
+    $stmt = $pdo->prepare("SELECT tracking_type, category FROM products WHERE id = ?");
+    $stmt->execute([$product_id]);
+    $product = $stmt->fetch(PDO::FETCH_ASSOC);
+    
+    if ($product) {
+        $category = $product['category'] ?? '';
+        $tracking_type = $product['tracking_type'] ?? 'Quantity Only';
+        $table = get_table_for_category($pdo, $category);
+        $short_name = get_shortname_for_category($pdo, $category);
+        
+        $next_serial = 1;
+        if ($table) {
+            $stmt_s = $pdo->prepare("SELECT MAX(serial_no) AS max_s FROM `$table` WHERE company_code = ?");
+            $stmt_s->execute([$company_code]);
+            $res = $stmt_s->fetch(PDO::FETCH_ASSOC);
+            $next_serial = ($res['max_s'] ?? 0) + 1;
+        }
+        
+        echo json_encode([
+            'status' => 'success',
+            'tracking_type' => $tracking_type,
+            'category' => $category,
+            'table' => $table,
+            'short_name' => $short_name,
+            'next_serial' => $next_serial
+        ]);
+    } else {
+        echo json_encode(['status' => 'error', 'message' => 'Product not found']);
+    }
+    exit;
+}
+
 $is_admin = (isset($_SESSION['is_admin']) && $_SESSION['is_admin']);
 $user_branch = isset($_SESSION['factory_name']) ? $_SESSION['factory_name'] : 'HO';
 
@@ -35,13 +72,9 @@ $message = '';
 // 2. HANDLE NEW FORM SUBMISSION
 if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['submit_stock_in'])) {
     $company_code = $is_admin ? trim($_POST['company_code']) : $user_branch;
-    $unique_id = trim($_POST['unique_id']);
-    $sl_no = trim($_POST['sl_no']);
-    $product_serial_number = trim($_POST['product_serial_number']);
     $product_id = (int)$_POST['product_id'];
     $brand_model = trim($_POST['brand_model']);
     $specification = trim($_POST['specification']);
-    $serial_number = trim($_POST['serial_number']);
     $quantity = (int)$_POST['quantity'];
     $sr_date = trim($_POST['sr_date']);
     $consignee_company = trim($_POST['consignee_company']);
@@ -59,6 +92,48 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['submit_stock_in'])) {
 
     try {
         $pdo->beginTransaction();
+
+        // Fetch product information
+        $stmt_p = $pdo->prepare("SELECT tracking_type, category, product_name FROM products WHERE id = ?");
+        $stmt_p->execute([$product_id]);
+        $product_info = $stmt_p->fetch(PDO::FETCH_ASSOC);
+        if (!$product_info) {
+            throw new Exception("Master Product not found.");
+        }
+        $tracking_type = $product_info['tracking_type'] ?? 'Quantity Only';
+        $category = $product_info['category'] ?? '';
+        $product_name = $product_info['product_name'] ?? '';
+
+        if ($tracking_type === 'Serialized Asset') {
+            $table_name = get_table_for_category($pdo, $category);
+            if (!$table_name) {
+                throw new Exception("No asset table mapped for category: " . htmlspecialchars($category));
+            }
+            
+            // Validate that we have N serial arrays matching quantity
+            if (!isset($_POST['serial_number']) || count($_POST['serial_number']) !== $quantity) {
+                throw new Exception("Mismatch between quantity and entered serial numbers.");
+            }
+            
+            // Get the first item details for stock_in row
+            $unique_id = $_POST['serial_unique_id'][0] ?? '';
+            $sl_no = $_POST['serial_sl_no'][0] ?? '';
+            $product_serial_number = $_POST['serial_product_serial_number'][0] ?? '';
+            $serial_number = $_POST['serial_number'][0] ?? '';
+            
+            if ($quantity > 1) {
+                $comments_with_audit = "[Multi-Asset Stock In of $quantity items. First item shown here. All assets created in $table_name] " . $comments;
+            } else {
+                $comments_with_audit = $comments;
+            }
+        } else {
+            // Quantity Only
+            $unique_id = isset($_POST['unique_id']) ? trim($_POST['unique_id']) : '';
+            $sl_no = isset($_POST['sl_no']) ? trim($_POST['sl_no']) : '';
+            $product_serial_number = isset($_POST['product_serial_number']) ? trim($_POST['product_serial_number']) : '';
+            $serial_number = isset($_POST['serial_number']) ? trim($_POST['serial_number']) : '';
+            $comments_with_audit = $comments;
+        }
 
         $sql_insert = "INSERT INTO stock_in (
             company_code, unique_id, sl_no, product_serial_number, product_id, 
@@ -78,7 +153,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['submit_stock_in'])) {
             $consignee_company, $challan_no, $purchase_from, $replacement_warranty, 
             $service_warranty, $purchase_for_user, $purchased_for_user_id, 
             $purchased_user_designation, $purchased_user_dept, $existing_user_company, 
-            $present_status, $comments
+            $present_status, $comments_with_audit
         ]);
 
         $stmt_master = $pdo->prepare("UPDATE products SET current_stock = current_stock + ? WHERE id = ?");
@@ -87,10 +162,131 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['submit_stock_in'])) {
         $stmt_branch = $pdo->prepare("INSERT INTO branch_stocks (product_id, company_name, current_stock) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE current_stock = current_stock + ?");
         $stmt_branch->execute([$product_id, $company_code, $quantity, $quantity]);
 
+        if ($tracking_type === 'Serialized Asset') {
+            for ($i = 0; $i < $quantity; $i++) {
+                $asset_data = [
+                    'company_code' => $company_code,
+                    'unique_id' => $_POST['serial_unique_id'][$i] ?? '',
+                    'sl_no' => $_POST['serial_sl_no'][$i] ?? '',
+                    'product_serial_number' => $_POST['serial_product_serial_number'][$i] ?? '',
+                    'serial_number' => $_POST['serial_number'][$i] ?? '',
+                    'brand_model' => $brand_model,
+                    'specification' => $specification,
+                    'sr_date' => $sr_date,
+                    'purchase_from' => $purchase_from,
+                    'replacement_warranty' => $replacement_warranty,
+                    'service_warranty' => $service_warranty,
+                    'purchase_for_user' => $purchase_for_user,
+                    'purchased_for_user_id' => $purchased_for_user_id,
+                    'purchased_user_designation' => $purchased_user_designation,
+                    'purchased_user_dept' => $purchased_user_dept,
+                    'present_status' => $present_status,
+                    'comments' => $comments,
+                    'item_name' => $product_name,
+                    'product_id' => $product_id
+                ];
+                insert_asset_record($pdo, $table_name, $asset_data, $_SESSION['emp_id'] ?? 0);
+            }
+        }
+
+        // 5. Secure File Uploads for Procurement Documents
+        $uploaded_paths = [];
+        if (isset($_FILES['document_file']) && is_array($_FILES['document_file']['name'])) {
+            $stock_in_id = $pdo->lastInsertId();
+            $file_count = count($_FILES['document_file']['name']);
+            define('MAX_DOC_FILE_SIZE', 20 * 1024 * 1024); // 20 MB configurable limit
+            
+            for ($k = 0; $k < $file_count; $k++) {
+                $error = $_FILES['document_file']['error'][$k];
+                if ($error === UPLOAD_ERR_NO_FILE) {
+                    continue;
+                }
+                if ($error !== UPLOAD_ERR_OK) {
+                    throw new Exception("Error uploading file: code " . $error);
+                }
+                
+                $original_name = $_FILES['document_file']['name'][$k];
+                $tmp_name = $_FILES['document_file']['tmp_name'][$k];
+                $mime_type = $_FILES['document_file']['type'][$k];
+                $file_size = $_FILES['document_file']['size'][$k];
+                $doc_type = $_POST['document_type'][$k] ?? 'Other';
+                $remarks = $_POST['document_remarks'][$k] ?? '';
+                
+                // Validate size
+                if ($file_size > MAX_DOC_FILE_SIZE) {
+                    throw new Exception("File size for '$original_name' exceeds the maximum limit of 20MB.");
+                }
+                
+                // Validate extension
+                $file_ext = strtolower(pathinfo($original_name, PATHINFO_EXTENSION));
+                $allowed_exts = ['pdf', 'jpg', 'jpeg', 'png'];
+                if (!in_array($file_ext, $allowed_exts)) {
+                    throw new Exception("File type '$file_ext' is not allowed. Only PDF, JPG, JPEG, PNG are permitted.");
+                }
+                
+                // Validate MIME type securely
+                $allowed_mimes = ['application/pdf', 'image/jpeg', 'image/png'];
+                $real_mime = $mime_type;
+                if (function_exists('finfo_open')) {
+                    $finfo = finfo_open(FILEINFO_MIME_TYPE);
+                    $real_mime = finfo_file($finfo, $tmp_name);
+                    finfo_close($finfo);
+                }
+                if (!in_array($real_mime, $allowed_mimes)) {
+                    throw new Exception("MIME type '$real_mime' for '$original_name' is not allowed.");
+                }
+                
+                // Prevent Directory Traversal in filename
+                $original_name_clean = basename($original_name);
+                
+                // Generate secure unique filename: COMPANY_STOCKIN_YYYYMMDD_HHMMSS_RANDHEX.ext
+                $random_hex = strtoupper(bin2hex(random_bytes(3)));
+                $stored_name = $company_code . '_STOCKIN_' . date('Ymd_His') . '_' . $random_hex . '.' . $file_ext;
+                
+                // Dynamic secure path directory
+                $year_folder = date('Y');
+                $month_folder = date('m');
+                $rel_path = "uploads/stock_documents/$year_folder/$month_folder/$company_code/";
+                $upload_dir = __DIR__ . '/' . $rel_path;
+                if (!is_dir($upload_dir)) {
+                    mkdir($upload_dir, 0777, true);
+                }
+                
+                $dest_path = $upload_dir . $stored_name;
+                
+                if (!move_uploaded_file($tmp_name, $dest_path)) {
+                    throw new Exception("Failed to save uploaded file '$original_name'.");
+                }
+                $uploaded_paths[] = $dest_path;
+                
+                // Insert into stock_in_documents table
+                $sql_doc = "INSERT INTO stock_in_documents (
+                    stock_in_id, document_type, original_file_name, stored_file_name,
+                    file_extension, mime_type, file_size, file_path, uploaded_by, status, remarks
+                ) VALUES (
+                    ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?
+                )";
+                $stmt_doc = $pdo->prepare($sql_doc);
+                $stmt_doc->execute([
+                    $stock_in_id, $doc_type, $original_name_clean, $stored_name,
+                    $file_ext, $real_mime, $file_size, $rel_path . $stored_name,
+                    $_SESSION['emp_id'] ?? 'unknown', $remarks
+                ]);
+            }
+        }
+
         $pdo->commit();
         $message = "<div class='alert alert-success'><i class='fas fa-check-circle'></i> Massive Stock In entry recorded successfully for <b>$company_code</b>!</div>";
-    } catch (PDOException $e) {
-        $pdo->rollBack();
+    } catch (Exception $e) {
+        if ($pdo->inTransaction()) { $pdo->rollBack(); }
+        // Clean up uploaded files to prevent orphans on transaction rollback
+        if (isset($uploaded_paths) && is_array($uploaded_paths)) {
+            foreach ($uploaded_paths as $path) {
+                if (file_exists($path)) {
+                    @unlink($path);
+                }
+            }
+        }
         $message = "<div class='alert alert-danger alert-dismissible fade show'><i class='fas fa-exclamation-triangle'></i> Error: " . $e->getMessage() . "<button type='button' class='btn-close' data-bs-dismiss='alert'></button></div>";
     }
 }
@@ -302,7 +498,7 @@ try {
     <h4 class="mb-4 page-title fw-bold"><i class="fas fa-cubes me-2 text-primary"></i> Detailed Asset Stock In</h4>
     <?= $message ?>
     
-        <form method="POST" action="">
+        <form method="POST" action="" enctype="multipart/form-data">
             <!-- Section 1 -->
             <div class="section-card">
                 <div class="section-header"><i class="fas fa-info-circle me-2"></i> 1. Basic & Identity Information</div>
@@ -326,9 +522,12 @@ try {
                         </div>
                         <div class="col-md-3">
                             <label class="form-label text-primary">Master Product *</label>
-                            <select name="product_id" class="form-select border-primary" required>
+                            <select name="product_id" id="product_id" class="form-select border-primary" required>
                                 <option value="">Select Product...</option>
-                                <?php while ($row = $products_result->fetch(PDO::FETCH_ASSOC)): ?>
+                                <?php
+                                $products_stmt = $pdo->query("SELECT id, product_name, current_stock, tracking_type, category FROM products ORDER BY product_name ASC");
+                                while ($row = $products_stmt->fetch(PDO::FETCH_ASSOC)): 
+                                ?>
                                     <option value="<?= $row['id'] ?>"><?= htmlspecialchars($row['product_name']) ?> (Stock: <?= $row['current_stock'] ?>)</option>
                                 <?php endwhile; ?>
                             </select>
@@ -339,7 +538,7 @@ try {
                         </div>
                         <div class="col-md-3">
                             <label class="form-label text-primary">Quantity *</label>
-                            <input type="number" name="quantity" class="form-control border-primary" min="1" value="1" required>
+                            <input type="number" name="quantity" id="quantity" class="form-control border-primary" min="1" value="1" required>
                         </div>
                         <div class="col-md-12">
                             <label class="form-label">Specification</label>
@@ -349,28 +548,11 @@ try {
                 </div>
             </div>
 
-            <!-- Section 2 -->
-            <div class="section-card">
+            <!-- Section 2: Serial & Tracking Numbers -->
+            <div class="section-card" id="serial-section-card" style="display: none;">
                 <div class="section-header"><i class="fas fa-barcode me-2"></i> 2. Serial & Tracking Numbers</div>
-                <div class="section-body">
-                    <div class="row g-2">
-                        <div class="col-md-3">
-                            <label class="form-label">Unique ID</label>
-                            <input type="text" name="unique_id" class="form-control" placeholder="Optional">
-                        </div>
-                        <div class="col-md-3">
-                            <label class="form-label">Serial No. (SL)</label>
-                            <input type="text" name="sl_no" class="form-control" placeholder="Optional">
-                        </div>
-                        <div class="col-md-3">
-                            <label class="form-label">Product Serial No.</label>
-                            <input type="text" name="product_serial_number" class="form-control" placeholder="Optional">
-                        </div>
-                        <div class="col-md-3">
-                            <label class="form-label">Serial Number</label>
-                            <input type="text" name="serial_number" class="form-control" placeholder="Hardware S/N">
-                        </div>
-                    </div>
+                <div class="section-body" id="serial-section-body">
+                    <!-- Dynamic Serial Rows will be rendered here for Serialized Assets -->
                 </div>
             </div>
 
@@ -447,6 +629,54 @@ try {
                     </div>
                 </div>
             </div>
+
+            <!-- Section 5: Procurement Documents -->
+            <div class="section-card">
+                <div class="section-header"><i class="fas fa-file-alt me-2"></i> 5. Procurement Documents</div>
+                <div class="section-body">
+                    <div class="table-responsive">
+                        <table class="table table-bordered table-sm align-middle text-center" id="documents-table" style="font-size: 0.85rem; margin-bottom: 0;">
+                            <thead class="table-light">
+                                <tr>
+                                    <th width="25%">Document Type *</th>
+                                    <th width="35%">Document Upload *</th>
+                                    <th width="35%">Remarks</th>
+                                    <th width="5%">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr class="document-row">
+                                    <td>
+                                        <select name="document_type[]" class="form-select form-select-sm" required>
+                                            <option value="Challan">Supplier Challan</option>
+                                            <option value="Invoice">Purchase Invoice</option>
+                                            <option value="Warranty">Warranty Card</option>
+                                            <option value="Purchase Order">Purchase Order</option>
+                                            <option value="Delivery Note">Delivery Note</option>
+                                            <option value="Other">Other</option>
+                                        </select>
+                                    </td>
+                                    <td>
+                                        <input type="file" name="document_file[]" class="form-control form-control-sm" accept=".pdf,.jpg,.jpeg,.png">
+                                    </td>
+                                    <td>
+                                        <input type="text" name="document_remarks[]" class="form-control form-control-sm" placeholder="Optional notes">
+                                    </td>
+                                    <td>
+                                        <button type="button" class="btn btn-sm btn-outline-danger remove-doc-row"><i class="fas fa-trash"></i></button>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="mt-2 text-start">
+                        <button type="button" class="btn btn-sm btn-submit px-3 py-1" id="add-doc-row" style="background:#635bff;"><i class="fas fa-plus me-1"></i> Add Another Document</button>
+                    </div>
+                    <div class="mt-3 text-muted text-start" style="font-size: 0.75rem;">
+                        <i class="fas fa-info-circle me-1"></i> <strong>Supported File Types:</strong> PDF, JPG, JPEG, PNG | <strong>Maximum File Size:</strong> 20 MB per file.
+                    </div>
+                </div>
+            </div>
             
             <div class="row mt-4 mb-5">
                 <div class="col-12 text-end">
@@ -494,5 +724,119 @@ try {
 </div>
 <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+$(document).ready(function() {
+    function updateSerialFields() {
+        var productId = $('#product_id').val();
+        var quantity = parseInt($('#quantity').val()) || 1;
+        var companyCode = $('select[name="company_code"]').val() || $('input[name="company_code"]').val() || 'HO';
+        
+        if (!productId) {
+            $('#serial-section-card').hide();
+            return;
+        }
+        
+        $.ajax({
+            url: 'stock_in.php',
+            type: 'GET',
+            data: {
+                action: 'get_tracking_info',
+                product_id: productId,
+                company_code: companyCode
+            },
+            dataType: 'json',
+            success: function(response) {
+                if (response.status === 'success') {
+                    if (response.tracking_type === 'Serialized Asset') {
+                        $('#serial-section-card').show();
+                        var html = '<div class="table-responsive"><table class="table table-bordered table-sm align-middle text-center" style="font-size: 0.85rem;">' +
+                            '<thead class="table-light"><tr>' +
+                            '<th width="5%">#</th>' +
+                            '<th width="20%">Unique ID (Short Code)</th>' +
+                            '<th width="15%">SL No</th>' +
+                            '<th width="30%">Product Serial (Company Tag)</th>' +
+                            '<th width="30%">Manufacturer Serial (Hardware S/N) *</th>' +
+                            '</tr></thead><tbody>';
+                        
+                        var shortName = response.short_name;
+                        var nextSerial = parseInt(response.next_serial);
+                        
+                        for (var i = 0; i < quantity; i++) {
+                            var slNo = nextSerial + i;
+                            var prodSerial = companyCode + '-' + shortName + '-' + slNo;
+                            html += '<tr>' +
+                                '<td>' + (i + 1) + '</td>' +
+                                '<td><input type="text" name="serial_unique_id[]" class="form-control form-control-sm text-center unique-id-input" value="' + shortName + '" required></td>' +
+                                '<td><input type="number" name="serial_sl_no[]" class="form-control form-control-sm text-center sl-no-input" value="' + slNo + '" required></td>' +
+                                '<td><input type="text" name="serial_product_serial_number[]" class="form-control form-control-sm text-center prod-serial-input" value="' + prodSerial + '" readonly required></td>' +
+                                '<td><input type="text" name="serial_number[]" class="form-control form-control-sm mfg-serial-input" placeholder="Enter hardware S/N" required></td>' +
+                                '</tr>';
+                        }
+                        
+                        html += '</tbody></table></div>';
+                        $('#serial-section-body').html(html);
+                    } else {
+                        // Quantity Only
+                        $('#serial-section-card').hide();
+                        $('#serial-section-body').empty();
+                    }
+                }
+            }
+        });
+    }
+    
+    // Listen for changes
+    $('#product_id').on('change', updateSerialFields);
+    $('#quantity').on('input change', updateSerialFields);
+    $('select[name="company_code"]').on('change', updateSerialFields);
+    
+    // Live update of product serial tag if unique id or sl no is changed manually
+    $(document).on('input', '.unique-id-input, .sl-no-input', function() {
+        var row = $(this).closest('tr');
+        var shortName = row.find('.unique-id-input').val();
+        var slNo = row.find('.sl-no-input').val();
+        var companyCode = $('select[name="company_code"]').val() || $('input[name="company_code"]').val() || 'HO';
+        row.find('.prod-serial-input').val(companyCode + '-' + shortName + '-' + slNo);
+    });
+
+    // Add document row
+    $('#add-doc-row').on('click', function() {
+        var row = '<tr class="document-row">' +
+            '<td>' +
+            '<select name="document_type[]" class="form-select form-select-sm" required>' +
+            '<option value="Challan">Supplier Challan</option>' +
+            '<option value="Invoice">Purchase Invoice</option>' +
+            '<option value="Warranty">Warranty Card</option>' +
+            '<option value="Purchase Order">Purchase Order</option>' +
+            '<option value="Delivery Note">Delivery Note</option>' +
+            '<option value="Other">Other</option>' +
+            '</select>' +
+            '</td>' +
+            '<td>' +
+            '<input type="file" name="document_file[]" class="form-control form-control-sm" accept=".pdf,.jpg,.jpeg,.png" required>' +
+            '</td>' +
+            '<td>' +
+            '<input type="text" name="document_remarks[]" class="form-control form-control-sm" placeholder="Optional notes">' +
+            '</td>' +
+            '<td>' +
+            '<button type="button" class="btn btn-sm btn-outline-danger remove-doc-row"><i class="fas fa-trash"></i></button>' +
+            '</td>' +
+            '</tr>';
+        $('#documents-table tbody').append(row);
+    });
+
+    // Remove document row
+    $(document).on('click', '.remove-doc-row', function() {
+        if ($('#documents-table tbody tr').length > 1) {
+            $(this).closest('tr').remove();
+        } else {
+            var row = $(this).closest('tr');
+            row.find('select').val('Challan');
+            row.find('input[type="file"]').val('');
+            row.find('input[type="text"]').val('');
+        }
+    });
+});
+</script>
 </body>
 </html>

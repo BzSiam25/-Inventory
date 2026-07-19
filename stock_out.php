@@ -1,5 +1,50 @@
 <?php
 session_start();
+
+if (isset($_GET['action']) && $_GET['action'] == 'get_available_assets') {
+    header('Content-Type: application/json');
+    require 'config.php';
+    $product_id = (int)$_GET['product_id'];
+    $company_code = trim($_GET['company_code'] ?? 'HO');
+    
+    $stmt = $pdo->prepare("SELECT tracking_type, category, product_name FROM products WHERE id = ?");
+    $stmt->execute([$product_id]);
+    $product = $stmt->fetch(PDO::FETCH_ASSOC);
+    
+    if ($product && ($product['tracking_type'] ?? 'Quantity Only') === 'Serialized Asset') {
+        $table = get_table_for_category($pdo, $product['category'] ?? '');
+        if ($table) {
+            $sql = "SELECT purbani_serial_number, serial_number, brand_model, present_condition 
+                    FROM `$table` 
+                    WHERE company_code = :company_code 
+                      AND (present_condition = 'In Stock' OR present_condition IS NULL OR present_condition = '') 
+                      AND delete_flag = 0 
+                      AND (product_id = :product_id OR product_id IS NULL)";
+            
+            $stmt_assets = $pdo->prepare($sql);
+            $stmt_assets->execute([
+                ':company_code' => $company_code,
+                ':product_id' => $product_id
+            ]);
+            $assets = $stmt_assets->fetchAll(PDO::FETCH_ASSOC);
+            
+            echo json_encode([
+                'status' => 'success',
+                'tracking_type' => 'Serialized Asset',
+                'assets' => $assets
+            ]);
+        } else {
+            echo json_encode(['status' => 'error', 'message' => 'No asset table mapped for this category']);
+        }
+    } else {
+        echo json_encode([
+            'status' => 'success',
+            'tracking_type' => 'Quantity Only',
+            'assets' => []
+        ]);
+    }
+    exit;
+}
 if (!isset($_SESSION['logged_in']) || !$_SESSION['logged_in']) {
   header("Location: login.php");
   exit;
@@ -27,6 +72,42 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['submit_stock_out'])) {
     try {
         $pdo->beginTransaction();
 
+        // Fetch product information
+        $stmt_p = $pdo->prepare("SELECT tracking_type, category, product_name FROM products WHERE id = ?");
+        $stmt_p->execute([$product_id]);
+        $product_info = $stmt_p->fetch(PDO::FETCH_ASSOC);
+        if (!$product_info) {
+            throw new Exception("Master Product not found.");
+        }
+        $tracking_type = $product_info['tracking_type'] ?? 'Quantity Only';
+        $category = $product_info['category'] ?? '';
+
+        if ($tracking_type === 'Serialized Asset') {
+            $selected_assets = $_POST['selected_assets'] ?? [];
+            if (empty($selected_assets)) {
+                throw new Exception("No assets selected for serialized product issue.");
+            }
+            $quantity = count($selected_assets);
+            
+            $table_name = get_table_for_category($pdo, $category);
+            if (!$table_name) {
+                throw new Exception("No asset table mapped for category: " . htmlspecialchars($category));
+            }
+            
+            // Get employee info
+            $stmt_emp = $pdo->prepare("SELECT name, designation, department, company FROM employee_info WHERE emp_id = ?");
+            $stmt_emp->execute([$emp_id]);
+            $emp_info = $stmt_emp->fetch(PDO::FETCH_ASSOC);
+            if (!$emp_info) {
+                $emp_info = [
+                    'name' => 'Unknown (' . $emp_id . ')',
+                    'designation' => 'N/A',
+                    'department' => 'N/A',
+                    'company' => $company_code
+                ];
+            }
+        }
+
         // Check if sufficient stock exists at this specific branch
         $checkStmt = $pdo->prepare("SELECT current_stock FROM branch_stocks WHERE product_id = ? AND company_name = ? FOR UPDATE");
         $checkStmt->execute([$product_id, $company_code]);
@@ -46,14 +127,87 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['submit_stock_out'])) {
             $updateMaster = $pdo->prepare("UPDATE products SET current_stock = current_stock - ? WHERE id = ?");
             $updateMaster->execute([$quantity, $product_id]);
 
+            // 4. Update serialized assets status and assignee
+            if ($tracking_type === 'Serialized Asset') {
+                if (!function_exists('assign_asset_to_employee')) {
+                    function assign_asset_to_employee($pdo, $table, $serial, $emp_id, $emp_info) {
+                        $stmt = $pdo->query("DESCRIBE `$table`");
+                        $columns = $stmt->fetchAll(PDO::FETCH_COLUMN);
+                        $col_set = array_flip(array_map('strtolower', $columns));
+                        
+                        $has = function($col) use ($col_set) {
+                            return isset($col_set[strtolower($col)]);
+                        };
+                        
+                        $get_col = function($col) use ($columns) {
+                            foreach ($columns as $c) {
+                                if (strtolower($c) === strtolower($col)) return $c;
+                            }
+                            return $col;
+                        };
+                        
+                        $updates = [];
+                        $binds = [':serial' => $serial];
+                        
+                        if ($has('present_condition')) {
+                            $updates[] = "`" . $get_col('present_condition') . "` = 'Assigned'";
+                        }
+                        
+                        if ($has('existing_user_id')) {
+                            $updates[] = "`" . $get_col('existing_user_id') . "` = :emp_id";
+                            $binds[':emp_id'] = $emp_id;
+                        }
+                        
+                        if ($has('existing_user')) {
+                            $updates[] = "`" . $get_col('existing_user') . "` = :emp_name";
+                            $binds[':emp_name'] = $emp_info['name'] ?? '';
+                        } elseif ($has('existing_user_name')) {
+                            $updates[] = "`" . $get_col('existing_user_name') . "` = :emp_name";
+                            $binds[':emp_name'] = $emp_info['name'] ?? '';
+                        }
+                        
+                        if ($has('existing_user_designation')) {
+                            $updates[] = "`" . $get_col('existing_user_designation') . "` = :designation";
+                            $binds[':designation'] = $emp_info['designation'] ?? '';
+                        } elseif ($has('user_designation')) {
+                            $updates[] = "`" . $get_col('user_designation') . "` = :designation";
+                            $binds[':designation'] = $emp_info['designation'] ?? '';
+                        }
+                        
+                        if ($has('existing_dept')) {
+                            $updates[] = "`" . $get_col('existing_dept') . "` = :department";
+                            $binds[':department'] = $emp_info['department'] ?? '';
+                        } elseif ($has('user_dept')) {
+                            $updates[] = "`" . $get_col('user_dept') . "` = :department";
+                            $binds[':department'] = $emp_info['department'] ?? '';
+                        }
+                        
+                        if ($has('existing_company')) {
+                            $updates[] = "`" . $get_col('existing_company') . "` = :company";
+                            $binds[':company'] = $emp_info['company'] ?? '';
+                        }
+                        
+                        if (!empty($updates)) {
+                            $sql = "UPDATE `$table` SET " . implode(', ', $updates) . " WHERE purbani_serial_number = :serial";
+                            $stmt_up = $pdo->prepare($sql);
+                            $stmt_up->execute($binds);
+                        }
+                    }
+                }
+                
+                foreach ($selected_assets as $serial) {
+                    assign_asset_to_employee($pdo, $table_name, $serial, $emp_id, $emp_info);
+                }
+            }
+
             $pdo->commit();
             $message = "<div class='alert alert-success alert-dismissible fade show'><i class='fas fa-check-circle'></i> Product issued successfully from <b>" . htmlspecialchars($company_code) . "</b>! Stock has been updated.<button type='button' class='btn-close' data-bs-dismiss='alert'></button></div>";
         } else {
             $pdo->rollBack();
             $avail = $branch_stock ? $branch_stock['current_stock'] : 0;
-            $message = "<div class='alert alert-warning alert-dismissible fade show'><i class='fas fa-exclamation-triangle'></i> Error: Insufficient stock at <b>" . htmlspecialchars($company_code) . "</b>! Current available stock is only " . $avail . ".<button type='button' class='btn-close' data-bs-dismiss='alert'></button></div>";
+            $message = "<div class='alert alert-warning alert-dismissible fade show'><i class='fas fa-exclamation-triangle'></i> Error: Insufficient stock at <b>" . htmlspecialchars($company_code) . "</b>! Available stock is " . $avail . ".<button type='button' class='btn-close' data-bs-dismiss='alert'></button></div>";
         }
-    } catch (PDOException $e) {
+    } catch (Exception $e) {
         if ($pdo->inTransaction()) { $pdo->rollBack(); }
         $message = "<div class='alert alert-danger alert-dismissible fade show'><i class='fas fa-times-circle'></i> Error: " . $e->getMessage() . "<button type='button' class='btn-close' data-bs-dismiss='alert'></button></div>";
     }
@@ -304,7 +458,7 @@ $stockHistory = $historyStmt->fetchAll(PDO::FETCH_ASSOC);
                             </div>
                             <div class="col-md-3">
                                 <label class="form-label text-primary">Select Product to Issue *</label>
-                                <select name="product_id" class="form-select border-primary" required>
+                                <select name="product_id" id="product_id" class="form-select border-primary" required>
                                     <option value="">-- Choose an Available Product --</option>
                                     <?php if (count($products) > 0): ?>
                                         <?php foreach ($products as $p): ?>
@@ -319,13 +473,21 @@ $stockHistory = $historyStmt->fetchAll(PDO::FETCH_ASSOC);
                             </div>
                             <div class="col-md-3">
                                 <label class="form-label text-danger">Issue Quantity *</label>
-                                <input type="number" name="quantity" class="form-control border-danger" min="1" required>
+                                <input type="number" name="quantity" id="quantity" class="form-control border-danger" min="1" required>
                             </div>
                             <div class="col-md-3">
                                 <label class="form-label text-primary">Issue Date *</label>
                                 <input type="date" name="out_date" class="form-control border-primary" value="<?= date('Y-m-d') ?>" required>
                             </div>
                         </div>
+                    </div>
+                </div>
+
+                <!-- Serialized Assets Selection Card -->
+                <div class="section-card" id="assets-selection-card" style="display: none;">
+                    <div class="section-header"><i class="fas fa-microchip me-2"></i> 2. Select Individual Devices to Issue</div>
+                    <div class="section-body" id="assets-selection-body">
+                        <!-- Dynamic Checklist of available assets will be rendered here -->
                     </div>
                 </div>
 
@@ -397,5 +559,78 @@ $stockHistory = $historyStmt->fetchAll(PDO::FETCH_ASSOC);
 
 <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+$(document).ready(function() {
+    function loadAvailableAssets() {
+        var productId = $('#product_id').val();
+        var companyCode = $('select[name="company_code"]').val() || $('input[name="company_code"]').val() || 'HO';
+        
+        if (!productId) {
+            $('#assets-selection-card').hide();
+            $('#quantity').prop('readonly', false).val('');
+            return;
+        }
+        
+        $.ajax({
+            url: 'stock_out.php',
+            type: 'GET',
+            data: {
+                action: 'get_available_assets',
+                product_id: productId,
+                company_code: companyCode
+            },
+            dataType: 'json',
+            success: function(response) {
+                if (response.status === 'success') {
+                    if (response.tracking_type === 'Serialized Asset') {
+                        $('#assets-selection-card').show();
+                        $('#quantity').prop('readonly', true).val(0); // quantity determined by selection
+                        
+                        var html = '';
+                        if (response.assets.length === 0) {
+                            html = '<div class="text-danger p-2"><i class="fas fa-exclamation-circle"></i> No available assets in stock for this product in ' + companyCode + '.</div>';
+                        } else {
+                            html = '<div class="table-responsive"><table class="table table-bordered table-sm align-middle text-center" style="font-size: 0.85rem;">' +
+                                '<thead class="table-light"><tr>' +
+                                '<th width="10%">Select</th>' +
+                                '<th width="30%">Product Serial (Company Tag)</th>' +
+                                '<th width="30%">Manufacturer Serial (Hardware S/N)</th>' +
+                                '<th width="30%">Brand/Model</th>' +
+                                '</tr></thead><tbody>';
+                            
+                            $.each(response.assets, function(index, asset) {
+                                html += '<tr>' +
+                                    '<td><input type="checkbox" name="selected_assets[]" class="asset-checkbox" value="' + asset.purbani_serial_number + '"></td>' +
+                                    '<td class="fw-bold">' + asset.purbani_serial_number + '</td>' +
+                                    '<td>' + (asset.serial_number || 'N/A') + '</td>' +
+                                    '<td>' + (asset.brand_model || 'N/A') + '</td>' +
+                                    '</tr>';
+                            });
+                            
+                            html += '</tbody></table></div>';
+                        }
+                        $('#assets-selection-body').html(html);
+                    } else {
+                        // Quantity Only
+                        $('#assets-selection-card').hide();
+                        $('#assets-selection-body').empty();
+                        $('#quantity').prop('readonly', false).val('');
+                    }
+                }
+            }
+        });
+    }
+    
+    // Listen for changes
+    $('#product_id').on('change', loadAvailableAssets);
+    $('select[name="company_code"]').on('change', loadAvailableAssets);
+    
+    // Dynamically update quantity based on checked assets
+    $(document).on('change', '.asset-checkbox', function() {
+        var count = $('.asset-checkbox:checked').length;
+        $('#quantity').val(count);
+    });
+});
+</script>
 </body>
 </html>

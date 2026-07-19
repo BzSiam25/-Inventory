@@ -7,7 +7,7 @@ echo "PDO drivers: " . implode(', ', PDO::getAvailableDrivers()) . "\n";
 $host = "127.0.0.1";
 $port = 3306;
 try {
-    $pdo = new PDO("mysql:host=$host;port=$port;dbname=inventory_db", "root", "");
+    $pdo = new PDO("mysql:host=$host;port=$port;dbname=inventory_db", "root", "pgadmin");
     echo "Connection OK\n";
     $pdo->query("SELECT 1");
     echo "Query OK\n";

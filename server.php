@@ -12,6 +12,39 @@ if (!isset($_SESSION['emp_id'])) {
 }
 $emp_id = $_SESSION['emp_id'];
 
+// Ensure the logged-in user exists in the employee_info table to satisfy foreign key constraints
+$check_emp = $pdo->prepare("SELECT COUNT(*) FROM employee_info WHERE emp_id = ?");
+$check_emp->execute([$emp_id]);
+if ($check_emp->fetchColumn() == 0) {
+    $name = 'System User';
+    $designation = 'Staff';
+    $department = 'General';
+    $company = 'HO';
+
+    // Try to get info from admin table
+    $get_admin = $pdo->prepare("SELECT name FROM admin WHERE emp_id = ?");
+    $get_admin->execute([$emp_id]);
+    $admin_row = $get_admin->fetch(PDO::FETCH_ASSOC);
+    if ($admin_row) {
+        $name = $admin_row['name'];
+        $designation = 'Admin';
+        $department = 'IT';
+    } else {
+        // Try to get info from users table
+        $get_user = $pdo->prepare("SELECT name, department, factory_name FROM users WHERE emp_id = ?");
+        $get_user->execute([$emp_id]);
+        $user_row = $get_user->fetch(PDO::FETCH_ASSOC);
+        if ($user_row) {
+            $name = $user_row['name'];
+            $department = $user_row['department'] ?: 'General';
+            $company = $user_row['factory_name'] ?: 'HO';
+        }
+    }
+
+    $insert_emp = $pdo->prepare("INSERT INTO employee_info (emp_id, name, designation, department, company) VALUES (?, ?, ?, ?, ?)");
+    $insert_emp->execute([$emp_id, $name, $designation, $department, $company]);
+}
+
 $factory_names = get_factory_names();
 
 // Get the company code from the request
@@ -106,11 +139,16 @@ if ($action == 'entry') {
     $stmt->bindParam(':serial_no', $serialNo);
     $stmt->bindParam(':emp_id', $emp_id);
 
-    if ($stmt->execute()) {
-      $_SESSION['message'] = "New Record created successfully!";
-      $_SESSION['alert_type'] = "success";
-    } else {
-      $_SESSION['message'] = "Error: " . $stmt->errorInfo()[2];
+    try {
+      if ($stmt->execute()) {
+        $_SESSION['message'] = "New Record created successfully!";
+        $_SESSION['alert_type'] = "success";
+      } else {
+        $_SESSION['message'] = "Error: " . $stmt->errorInfo()[2];
+        $_SESSION['alert_type'] = "danger";
+      }
+    } catch (PDOException $e) {
+      $_SESSION['message'] = "Database Error: " . $e->getMessage();
       $_SESSION['alert_type'] = "danger";
     }
   }
@@ -554,25 +592,18 @@ if ($action == 'entry') {
 
     /* Flex layout: container fills iframe, table grows to fill remaining space */
     body > div {
-        display: flex !important;
-        flex-direction: column !important;
-        overflow: visible !important;
-        height: auto !important;
-        max-height: 68vh !important;
-        width: 100% !important;
-        max-width: 100% !important;
-        min-width: 0 !important;
-        box-sizing: border-box !important;
-      }
+      height: 100% !important;
+      width: 100% !important;
+      max-width: 100% !important;
+      min-width: 0 !important;
+      display: flex !important;
+      flex-direction: column !important;
+      box-sizing: border-box !important;
+      overflow: auto !important;
+    }
 
     /* All direct children don't grow/shrink by default */
-    body > div > h2,
-    body > div > .search-container,
-    body > div > .search-container-modern,
-    body > div > nav,
-    body > div > .alert,
-    body > div > .flash-message-container,
-    body > div > .item-entry-form-container {
+    body > div > * {
       flex-shrink: 0 !important;
     }
 
@@ -599,9 +630,9 @@ if ($action == 'entry') {
   overflow-x: auto !important;
   overflow-y: auto !important;
   margin-bottom: 2.5rem !important;
-  border: 1px solid #edf2f7;
-  border-radius: 15px;
-  box-shadow: 0 4px 20px rgba(0,0,0,0.05);
+  border: 1px solid #e5e7eb !important;
+  border-radius: 8px !important;
+  box-shadow: none !important;
   -webkit-overflow-scrolling: touch !important;
   box-sizing: border-box !important;
 }
@@ -695,35 +726,7 @@ if ($action == 'entry') {
     color: #ffffff !important;
 }
 
-/* ===== GLOBAL TABLE LAYOUT RESET (authoritative override) ===== */
-/* 1. Stop outer page from horizontally scrolling */
-body, .main-content, .container-fluid {
-  overflow-x: hidden !important;
-}
-/* 2. Strictly bound the table container and fix its scrollbars */
-.view-table-container {
-  width: 100% !important;
-  max-width: 100% !important;
-  height: auto !important;
-  max-height: 68vh !important;
-  overflow-x: auto !important;
-  overflow-y: auto !important;
-  display: block !important;
-  padding: 0 !important;
-  margin: 0 auto 1.5rem auto !important;
-  box-sizing: border-box !important;
-  border: 1px solid #e5e7eb !important;
-  border-radius: 8px !important;
-}
-/* 3. Force the table to behave normally inside the container */
-.view-table, .table {
-  width: 100% !important;
-  min-width: max-content !important;
-  margin: 0 !important;
-  border-collapse: collapse !important;
-  display: table !important;
-  table-layout: auto !important;
-}</style>
+</style>
 
   <script>
     function handleOtherOption() {
@@ -836,7 +839,7 @@ body, .main-content, .container-fluid {
 </head>
 
 <body>
-  <?php $container_class = ($action == 'view') ? 'container-fluid bg-white rounded-4 shadow px-4 pt-2 pb-4' : 'container py-2'; ?>
+  <?php $container_class = 'container py-2'; ?>
   <div class="<?= $container_class ?>">
     <!-- Flash Message Section -->
     <?php

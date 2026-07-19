@@ -49,7 +49,7 @@ try {
     }
 
     // Sync to 3306 one last time
-    $pdo3306 = new PDO("mysql:host=127.0.0.1;port=3306;dbname=inventory_db", "root", "");
+    $pdo3306 = new PDO("mysql:host=127.0.0.1;port=3306;dbname=inventory_db", "root", "pgadmin");
     $rows = $pdo->query("SELECT * FROM employee_info")->fetchAll(PDO::FETCH_ASSOC);
     $stmt = $pdo3306->prepare("REPLACE INTO employee_info (emp_id, name, email, designation, department, company, date_of_joining) VALUES (?,?,?,?,?,?,?)");
     foreach($rows as $r) $stmt->execute(array_values($r));

@@ -816,6 +816,7 @@ body, .main-content, .container-fluid {
     function handleOtherOption() {
       const dropdown = document.getElementById("unique_code");
       const inputField = document.getElementById("unique_code_input");
+      if (!dropdown || !inputField) return;
 
       if (dropdown.value === "Other") {
         dropdown.classList.add("d-none"); // Hide the dropdown
@@ -994,6 +995,14 @@ body, .main-content, .container-fluid {
                   <label for="unique_code">Unique Code <span class="text-danger">*</span></label>
                 </div>
                 <input type="text" class="form-control d-none" id="unique_code_input" name="unique_code_input" placeholder="Enter custom unique code" />
+              </div>
+
+              <!-- Serial Number -->
+              <div class="col-md-4">
+                <div class="form-floating">
+                  <input type="text" class="form-control" id="serial_number" name="serial_number" placeholder="PRD Serial Number" required>
+                  <label for="serial_number">PRD Serial Number <span class="text-danger">*</span></label>
+                </div>
               </div>
 
               <!-- Brand Model -->

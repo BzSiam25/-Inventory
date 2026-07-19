@@ -1,0 +1,222 @@
+﻿/* =============================================================================
+   item_topnav.css  —  Top Navigation Bar for the Inventory View Layout
+   ============================================================================= */
+
+/* ── Layout: column direction for topnav + iframe ── */
+.col-md-9.col-lg-10 {
+    flex-direction: column !important;
+    padding: 0 12px 12px 8px !important;
+}
+
+/* ── Top Nav Bar ── */
+.item-topnav {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 16px 10px 14px;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    margin: 10px 0 8px 0;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.07);
+    gap: 16px;
+    min-height: 62px;
+}
+
+/* ── Left: Breadcrumb ── */
+.item-topnav-left {
+    display: flex;
+    align-items: center;
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.item-topnav-breadcrumb {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 14px;
+    font-weight: 500;
+    color: #64748b;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.item-topnav-breadcrumb > i.fa-building {
+    font-size: 14px;
+    color: #94a3b8;
+    flex-shrink: 0;
+}
+
+#topnav-company-label {
+    color: #1e293b;
+    font-weight: 700;
+    font-size: 14px;
+    flex-shrink: 0;
+}
+
+.topnav-sep {
+    color: #cbd5e1;
+    font-weight: 400;
+    font-size: 16px;
+    flex-shrink: 0;
+}
+
+#topnav-section-label {
+    color: #2563eb;
+    font-weight: 700;
+    font-size: 14px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* ── Right: Company Switcher ── */
+.item-topnav-right {
+    flex: 0 0 auto;
+}
+
+/* Dropdown toggle button */
+.item-company-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    padding: 9px 18px 9px 14px;
+    font-size: 13.5px;
+    font-weight: 600;
+    font-family: 'Inter', system-ui, sans-serif;
+    color: #1e293b;
+    background: #f8fafc;
+    border: 1.5px solid #e2e8f0;
+    border-radius: 10px;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+    white-space: nowrap;
+    min-height: 42px;
+}
+.item-company-btn::after { display: none !important; }
+
+.item-company-btn > i.fa-building {
+    font-size: 14px;
+    color: #3b82f6;
+}
+
+.dropdown-chevron {
+    font-size: 10px !important;
+    color: #94a3b8 !important;
+    transition: transform 0.2s ease;
+}
+.item-company-btn[aria-expanded="true"] .dropdown-chevron {
+    transform: rotate(180deg);
+}
+
+.item-company-btn:hover,
+.item-company-btn:focus {
+    background: #eff6ff;
+    border-color: #93c5fd;
+    box-shadow: 0 0 0 3px rgba(59,130,246,0.1);
+    outline: none;
+}
+
+/* ── Dropdown Menu ── */
+.company-dropdown-menu {
+    min-width: 290px;
+    padding: 8px 4px;
+    border: 1.5px solid #e2e8f0;
+    border-radius: 12px;
+    box-shadow: 0 10px 28px rgba(0,0,0,0.12), 0 2px 8px rgba(0,0,0,0.06);
+    background: #ffffff;
+    margin-top: 6px !important;
+    z-index: 9999 !important;
+}
+
+/* Header label */
+.company-dropdown-menu .dropdown-header-item {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 6px 14px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    color: #94a3b8;
+    list-style: none;
+}
+
+.company-dropdown-menu .dropdown-divider {
+    margin: 4px 0;
+    border-color: #f1f5f9;
+}
+
+/* Each company option row */
+.company-dropdown-menu .company-option {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 12px;
+    border-radius: 8px;
+    margin: 2px 4px;
+    font-size: 13px;
+    font-weight: 500;
+    color: #334155;
+    text-decoration: none;
+    transition: background 0.12s ease, color 0.12s ease;
+    cursor: pointer;
+}
+
+.company-dropdown-menu .company-option:hover {
+    background: #f0f6ff;
+    color: #1d4ed8;
+}
+
+/* Company short-code badge */
+.company-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    padding: 3px 8px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    color: #3b82f6;
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    border-radius: 6px;
+    flex-shrink: 0;
+}
+
+.company-full-name {
+    flex: 1 1 auto;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Active (currently selected) company */
+.company-dropdown-menu .active-company {
+    background: #eff6ff;
+    color: #1d4ed8;
+}
+
+.company-dropdown-menu .active-company .company-badge {
+    background: #2563eb;
+    color: #ffffff;
+    border-color: #2563eb;
+}
+
+.company-dropdown-menu .active-company .fa-check {
+    font-size: 11px;
+    color: #2563eb;
+    margin-left: auto;
+    flex-shrink: 0;
+}
+
+/* ── Ensure dropdown renders above iframe ── */
+#company-switcher-dropdown .dropdown-menu {
+    position: absolute !important;
+    z-index: 9999 !important;
+}
