@@ -70,12 +70,13 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
 
         // 2. Array-based insert logic for dynamic items
         if (!empty($_POST['item_name']) && is_array($_POST['item_name'])) {
-            $stmt_item = $pdo->prepare("INSERT INTO requisition_items (requisition_id, item_name, quantity, company_name, required_for, purpose_reason, product_status) VALUES (?, ?, ?, ?, ?, ?, ?)");
+            $stmt_item = $pdo->prepare("INSERT INTO requisition_items (requisition_id, item_name, specification, quantity, company_name, required_for, purpose_reason, product_status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
             for ($i = 0; $i < count($_POST['item_name']); $i++) {
                 if (!empty($_POST['item_name'][$i])) {
                     $stmt_item->execute([
                         $requisition_id,
                         $_POST['item_name'][$i],
+                        $_POST['specification'][$i] ?? '',
                         $_POST['quantity'][$i] ?? 1,
                         $_POST['company_name'][$i] ?? '',
                         $_POST['required_for'][$i] ?? '',
@@ -192,6 +193,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
 </div>
 <div class="col-md-4"><label>Requested By</label><input type="text" name="requested_by" class="form-control" placeholder="e.g. IT Dept." required></div>
 <div class="col-md-4"><label>Designation</label><input type="text" name="designation" id="designation" class="form-control" required></div>
+<div class="col-md-4"><label>Section</label><input type="text" name="section" id="section" class="form-control" readonly></div>
 <div class="col-md-4"><label>Department</label><input type="text" name="dept" id="dept" class="form-control" required></div>
 <div class="col-12 mt-3">
 <label class="fw-bold mb-2">Required Type:</label>
@@ -207,6 +209,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
         <div class="col-md-2"><label>Quantity</label><input type="number" name="quantity[]" class="form-control" value="1" min="1" required></div>
         <div class="col-md-3"><label>Company</label><input type="text" name="company_name[]" class="form-control" required></div>
         <div class="col-md-3"><label>User / Required for</label><input type="text" name="required_for[]" class="form-control"></div>
+        <div class="col-md-6"><label>Specification</label><input type="text" name="specification[]" class="form-control" placeholder="e.g. 16GB RAM, Intel i7..."></div>
         <div class="col-md-6"><label>Purpose / Reason</label><input type="text" name="purpose_reason[]" class="form-control"></div>
         <div class="col-md-3"><label>New/Replacement</label>
             <select name="product_status[]" class="form-select"><option value="New">New</option><option value="Replacement">Replacement</option></select>
@@ -237,6 +240,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                 let res = typeof data === 'string' ? JSON.parse(data) : data;
                 if(res.status == 'success') {
                     if(res.data.designation) $('#designation').val(res.data.designation);
+                    if(res.data.section) $('#section').val(res.data.section);
                     if(res.data.department) $('#dept').val(res.data.department);
                     if(res.data.company_name) $('#company_name').val(res.data.company_name);
                 } else {
@@ -257,6 +261,7 @@ function addItemRow() {
         <div class="col-md-2"><label>Quantity</label><input type="number" name="quantity[]" class="form-control" value="1" min="1" required></div>
         <div class="col-md-3"><label>Company</label><input type="text" name="company_name[]" class="form-control" required></div>
         <div class="col-md-3"><label>User / Required for</label><input type="text" name="required_for[]" class="form-control"></div>
+        <div class="col-md-6"><label>Specification</label><input type="text" name="specification[]" class="form-control" placeholder="e.g. 16GB RAM, Intel i7..."></div>
         <div class="col-md-6"><label>Purpose / Reason</label><input type="text" name="purpose_reason[]" class="form-control"></div>
         <div class="col-md-3"><label>New/Replacement</label>
             <select name="product_status[]" class="form-select"><option value="New">New</option><option value="Replacement">Replacement</option></select>

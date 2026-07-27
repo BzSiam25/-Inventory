@@ -812,30 +812,38 @@ body, .main-content, .container-fluid {
             const empIdInput = document.getElementById("existing_user_id");
             const empNameInput = document.getElementById("existing_user");
             const desigInput = document.getElementById("user_designation");
+            const sectionInput = document.getElementById("existing_section");
             const deptInput = document.getElementById("existing_dept");
+            const companyInput = document.getElementById("existing_company");
             const assignedDeptInput = document.getElementById("assigned_department");
 
             // Locate wrapper divs / field groups
-            const empIdGroup = empIdInput ? empIdInput.closest('.erp-field-group') : null;
-            const empNameGroup = empNameInput ? empNameInput.closest('.erp-field-group') : null;
-            const desigGroup = desigInput ? desigInput.closest('.erp-field-group') : null;
-            const deptGroup = deptInput ? deptInput.closest('.erp-field-group') : null;
-            const assignedDeptGroup = assignedDeptInput ? assignedDeptInput.closest('.erp-field-group') : null;
+            const empIdGroup = empIdInput ? empIdInput.closest('.col-md-4') : null;
+            const empNameGroup = empNameInput ? empNameInput.closest('.col-md-4') : null;
+            const desigGroup = desigInput ? desigInput.closest('.col-md-4') : null;
+            const sectionGroup = sectionInput ? sectionInput.closest('.col-md-4') : null;
+            const deptGroup = deptInput ? deptInput.closest('.col-md-4') : null;
+            const companyGroup = companyInput ? companyInput.closest('.col-md-4') : null;
+            const assignedDeptGroup = assignedDeptInput ? assignedDeptInput.closest('.col-md-4') : null;
 
             if (type === 'employee') {
                 if (empIdGroup) empIdGroup.style.display = '';
                 if (empNameGroup) empNameGroup.style.display = '';
                 if (desigGroup) desigGroup.style.display = '';
+                if (sectionGroup) sectionGroup.style.display = '';
                 if (deptGroup) deptGroup.style.display = '';
+                if (companyGroup) companyGroup.style.display = '';
                 if (assignedDeptGroup) assignedDeptGroup.style.display = 'none';
 
-                if (empIdInput) empIdInput.required = true;
+                if (empNameInput) empNameInput.required = true;
                 if (assignedDeptInput) assignedDeptInput.required = false;
             } else {
                 if (empIdGroup) empIdGroup.style.display = 'none';
                 if (empNameGroup) empNameGroup.style.display = 'none';
                 if (desigGroup) desigGroup.style.display = 'none';
+                if (sectionGroup) sectionGroup.style.display = 'none';
                 if (deptGroup) deptGroup.style.display = 'none';
+                if (companyGroup) companyGroup.style.display = 'none';
                 if (assignedDeptGroup) assignedDeptGroup.style.display = '';
 
                 if (empIdInput) {
@@ -1087,13 +1095,6 @@ body, .main-content, .container-fluid {
 
               <div class="col-md-4">
                 <div class="form-floating">
-                  <input type="number" class="form-control" id="existing_user_id" name="existing_user_id" placeholder="Existing User ID">
-                  <label for="existing_user_id">Existing User ID</label>
-                </div>
-              </div>
-
-              <div class="col-md-4">
-                <div class="form-floating">
                   <input type="text" class="form-control" id="existing_user" name="existing_user" placeholder="Existing User">
                   <label for="existing_user">Existing User</label>
                 </div>
@@ -1101,8 +1102,22 @@ body, .main-content, .container-fluid {
 
               <div class="col-md-4">
                 <div class="form-floating">
-                  <input type="text" class="form-control" id="user_designation" name="user_designation" placeholder="User Designation">
-                  <label for="user_designation">User Designation</label>
+                  <input type="number" class="form-control" id="existing_user_id" name="existing_user_id" placeholder="Existing User ID">
+                  <label for="existing_user_id">Existing User ID</label>
+                </div>
+              </div>
+
+              <div class="col-md-4">
+                <div class="form-floating">
+                  <input type="text" class="form-control" id="user_designation" name="user_designation" placeholder="Existing User Designation">
+                  <label for="user_designation">Existing User Designation</label>
+                </div>
+              </div>
+
+              <div class="col-md-4">
+                <div class="form-floating">
+                  <input type="text" class="form-control" id="existing_section" name="existing_section" placeholder="Existing User's Section" readonly>
+                  <label for="existing_section">Existing User's Section</label>
                 </div>
               </div>
 
@@ -1110,6 +1125,13 @@ body, .main-content, .container-fluid {
                 <div class="form-floating">
                   <input type="text" class="form-control" id="existing_dept" name="existing_dept" placeholder="Existing User's Dept.">
                   <label for="existing_dept">Existing User's Dept.</label>
+                </div>
+              </div>
+
+              <div class="col-md-4">
+                <div class="form-floating">
+                  <input type="text" class="form-control" id="existing_company" name="existing_company" placeholder="Existing User's Company">
+                  <label for="existing_company">Existing User's Company</label>
                 </div>
               </div>
 

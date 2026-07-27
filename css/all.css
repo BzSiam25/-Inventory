@@ -1661,20 +1661,8 @@ body .text-center.mb-3::after {
 
 
 
-/* Lock body scroll to prevent double scrollbars on view pages */
-html:not(:has(.item-entry-form-container)), 
-body:not(:has(.item-entry-form-container)) {
-    height: 100vh !important;
-    min-height: 100vh !important;
-    max-height: 100vh !important;
-    overflow: hidden !important; /* NO body scroll */
-    margin: 0 !important;
-    padding: 0 !important;
-}
-
 /* Allow normal page scrolling on entry forms */
-html:has(.item-entry-form-container),
-body:has(.item-entry-form-container) {
+html, body {
     height: auto !important;
     min-height: 100vh !important;
     max-height: none !important;
@@ -1758,25 +1746,10 @@ h2.text-center.mb-3 {
     line-height: 1 !important;
 }
 
-/* 4. Global Outer Spacing Overrides (Fixed Flex Layout for View) */
-body > div:not(:has(.item-entry-form-container)), 
-body > .container-fluid:not(:has(.item-entry-form-container)), 
-body > .container:not(:has(.item-entry-form-container)) {
-    height: 100vh !important;
-    min-height: 100vh !important;
-    max-height: 100vh !important;
-    display: flex !important;
-    flex-direction: column !important;
-    overflow: hidden !important; /* No outer scroll */
-    padding-top: 10px !important;
-    padding-bottom: 10px !important;
-    margin-top: 0 !important;
-    box-sizing: border-box !important;
-}
-
-/* Fluid Layout for Entry Forms (Removes inner scrollbars) */
-body > div:has(.item-entry-form-container), 
-body > .container-fluid:has(.item-entry-form-container) {
+/* 4. Global Outer Spacing Overrides */
+body > div, 
+body > .container-fluid, 
+body > .container {
     height: auto !important;
     min-height: calc(100vh - 20px) !important;
     max-height: none !important;

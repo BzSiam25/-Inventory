@@ -31,6 +31,7 @@ $labels_tables = [
     'Scanner'             => ['table'=>'scanner',             'icon'=>'scan-line',       'color'=>'#7c3aed'],
     'Router & AP'         => ['table'=>'router_and_ap',       'icon'=>'wifi',            'color'=>'#0891b2'],
     'Switch'              => ['table'=>'switch',              'icon'=>'arrow-left-right','color'=>'#2563eb'],
+    'Photocopier'         => ['table'=>'photocopier',         'icon'=>'copy',            'color'=>'#0e7490'],
     'CCTV'                => ['table'=>'cctv',                'icon'=>'cctv',            'color'=>'#dc2626'],
     'DVR-NVR'             => ['table'=>'dvr_nvr',             'icon'=>'video',           'color'=>'#16a34a'],
     'Projector'           => ['table'=>'projector',           'icon'=>'projector',       'color'=>'#d97706'],

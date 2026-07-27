@@ -11,8 +11,8 @@ $emp_id = $_SESSION['emp_id'];
 $message = "";
 
 
-if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_GET['action']) && $_GET['action'] == 'delete_batch' && isset($_POST['selected_items'])) {
-  $selected_items = $_POST['selected_items'];
+if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_GET['action']) && $_GET['action'] == 'delete_batch') {
+
   $table_mapping = [
     'SVR' => 'server',
     'LP'  => 'laptop',
@@ -31,37 +31,103 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_GET['action']) && $_GET['act
     'OTH' => 'accessories_and_others'
   ];
 
-  try {
-    $pdo->beginTransaction();
-    foreach ($selected_items as $item_val) {
-      $parts = explode('|', $item_val);
-      if (count($parts) === 2) {
-        $p_serial = htmlspecialchars($parts[0]);
-        $u_code = htmlspecialchars($parts[1]);
-        if (isset($table_mapping[$u_code])) {
-          $tbl = $table_mapping[$u_code];
-          
-          // Delete from category table
-          $del1 = $pdo->prepare("DELETE FROM `$tbl` WHERE purbani_serial_number = :ps");
-          $del1->execute([':ps' => $p_serial]);
+  // ── DELETE ALL PAGES mode ─────────────────────────────────────────────────
+  if (isset($_POST['delete_all_pages']) && $_POST['delete_all_pages'] === '1') {
+    // Rebuild filter WHERE clause from the hidden POST params
+    $d_where  = ['1=1'];
+    $d_params = [];
+    if (!empty($_POST['f_search'])) {
+      $d_where[] = '(serial_no LIKE :search OR serial_number LIKE :search OR brand_model LIKE :search)';
+      $d_params[':search'] = '%' . $_POST['f_search'] . '%';
+    }
+    if (!empty($_POST['f_company'])) {
+      $d_where[] = 'company_code = :company';
+      $d_params[':company'] = $_POST['f_company'];
+    }
+    if (!empty($_POST['f_unique_code'])) {
+      $d_where[] = 'unique_code = :unique_code';
+      $d_params[':unique_code'] = $_POST['f_unique_code'];
+    }
+    if (!empty($_POST['f_date'])) {
+      $d_where[] = 'assign_date LIKE :date';
+      $d_params[':date'] = '%' . $_POST['f_date'] . '%';
+    }
+    $d_where_sql = implode(' AND ', $d_where);
 
-          // Delete from recycle_bin table
-          $del2 = $pdo->prepare("DELETE FROM recycle_bin WHERE purbani_serial_number = :ps AND unique_code = :uc");
-          $del2->execute([':ps' => $p_serial, ':uc' => $u_code]);
+    try {
+      $pdo->beginTransaction();
+
+      // 1. Fetch every matching PSN + unique_code from recycle_bin
+      $fetch = $pdo->prepare("SELECT purbani_serial_number, unique_code FROM recycle_bin WHERE $d_where_sql");
+      foreach ($d_params as $k => $v) $fetch->bindValue($k, $v);
+      $fetch->execute();
+      $all_rows = $fetch->fetchAll(PDO::FETCH_ASSOC);
+
+      // 2. Group PSNs by unique_code for batch deletes
+      $grouped = [];
+      foreach ($all_rows as $r) {
+        $uc = $r['unique_code'];
+        if (!isset($grouped[$uc])) $grouped[$uc] = [];
+        $grouped[$uc][] = $r['purbani_serial_number'];
+      }
+
+      // 3. Delete from each category table in batches
+      foreach ($grouped as $uc => $serials) {
+        if (isset($table_mapping[$uc])) {
+          $tbl = $table_mapping[$uc];
+          $ph  = implode(',', array_fill(0, count($serials), '?'));
+          $pdo->prepare("DELETE FROM `$tbl` WHERE purbani_serial_number IN ($ph)")->execute($serials);
         }
       }
+
+      // 4. Delete all matching rows from recycle_bin
+      $del_all = $pdo->prepare("DELETE FROM recycle_bin WHERE $d_where_sql");
+      foreach ($d_params as $k => $v) $del_all->bindValue($k, $v);
+      $del_all->execute();
+
+      $pdo->commit();
+      $_SESSION['message']    = 'All ' . count($all_rows) . ' records have been permanently deleted from the system!';
+      $_SESSION['alert_type'] = 'success';
+      header('Location: recyclebin.php?status=deleted_batch');
+      exit;
+    } catch (PDOException $e) {
+      $pdo->rollBack();
+      $_SESSION['message']    = 'Error deleting all records: ' . $e->getMessage();
+      $_SESSION['alert_type'] = 'danger';
+      header('Location: recyclebin.php?status=error');
+      exit;
     }
-    $pdo->commit();
-    $_SESSION['message'] = "Selected items have been permanently deleted from the system!";
-    $_SESSION['alert_type'] = "success";
-    header('Location: recyclebin.php?status=deleted_batch');
-    exit;
-  } catch (PDOException $e) {
-    $pdo->rollBack();
-    $_SESSION['message'] = "Error in batch deletion: " . $e->getMessage();
-    $_SESSION['alert_type'] = "danger";
-    header('Location: recyclebin.php?status=error');
-    exit;
+  }
+
+  // ── DELETE SELECTED (specific items) ─────────────────────────────────────
+  if (isset($_POST['selected_items'])) {
+    $selected_items = $_POST['selected_items'];
+    try {
+      $pdo->beginTransaction();
+      foreach ($selected_items as $item_val) {
+        $parts = explode('|', $item_val);
+        if (count($parts) === 2) {
+          $p_serial = htmlspecialchars($parts[0]);
+          $u_code   = htmlspecialchars($parts[1]);
+          if (isset($table_mapping[$u_code])) {
+            $tbl = $table_mapping[$u_code];
+            $pdo->prepare("DELETE FROM `$tbl` WHERE purbani_serial_number = :ps")->execute([':ps' => $p_serial]);
+            $pdo->prepare("DELETE FROM recycle_bin WHERE purbani_serial_number = :ps AND unique_code = :uc")->execute([':ps' => $p_serial, ':uc' => $u_code]);
+          }
+        }
+      }
+      $pdo->commit();
+      $_SESSION['message']    = 'Selected items have been permanently deleted from the system!';
+      $_SESSION['alert_type'] = 'success';
+      header('Location: recyclebin.php?status=deleted_batch');
+      exit;
+    } catch (PDOException $e) {
+      $pdo->rollBack();
+      $_SESSION['message']    = 'Error in batch deletion: ' . $e->getMessage();
+      $_SESSION['alert_type'] = 'danger';
+      header('Location: recyclebin.php?status=error');
+      exit;
+    }
   }
 }
 
@@ -498,17 +564,31 @@ $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
     <!-- Table Section -->
     <form action="recyclebin.php?action=delete_batch" method="POST" id="batchDeleteForm">
+      <!-- Hidden filter values so delete_all_pages can rebuild the WHERE clause -->
+      <input type="hidden" name="f_search"      value="<?= htmlspecialchars($search) ?>">
+      <input type="hidden" name="f_company"     value="<?= htmlspecialchars($company_filter) ?>">
+      <input type="hidden" name="f_unique_code" value="<?= htmlspecialchars($unique_code_filter) ?>">
+      <input type="hidden" name="f_date"        value="<?= htmlspecialchars($date_filter) ?>">
+      <input type="hidden" name="delete_all_pages" id="deleteAllPagesFlag" value="0">
+
       <div class="table-card">
         <div class="table-toolbar">
           <div class="d-flex align-items-center">
-            <input class="form-check-input me-2" type="checkbox" id="selectAllToolbar" onclick="toggleSelectAll(this)"> 
+            <input class="form-check-input me-2" type="checkbox" id="selectAllToolbar" onclick="toggleSelectAll(this)">
             <button type="button" class="btn btn-outline-secondary btn-sm me-2 py-1" id="selectAllBtn" onclick="clickSelectAll()">Select All</button>
             <span id="selectedCountText" class="text-secondary font-weight-bold" style="font-size: 0.8rem;">0 item selected</span>
           </div>
           <div class="d-flex gap-2">
-            <button type="submit" id="deleteSelectedBtn" class="btn btn-danger btn-sm py-1 font-weight-bold" style="display: none;" onclick="return confirmBatchDelete();"><i class="far fa-trash-alt me-1"></i> Delete Selected</button>
+            <button type="submit" id="deleteSelectedBtn" class="btn btn-danger btn-sm py-1 font-weight-bold" style="display: none;" onclick="return submitBatchDelete();"><i class="far fa-trash-alt me-1"></i> <span id="deleteSelectedLabel">Delete Selected</span></button>
             <button type="button" class="btn-export"><i class="fas fa-download me-1"></i> Export</button>
           </div>
+        </div>
+
+        <!-- All-pages selection banner -->
+        <div id="allPagesBanner" style="display:none; background:#eff6ff; border-bottom:1px solid #bfdbfe; padding:9px 20px; font-size:0.82rem; color:#1e40af; text-align:center;">
+          <i class="fas fa-info-circle me-1"></i>
+          <strong>All <?= $total_items ?> records</strong> across all <?= $total_pages ?> pages are selected.
+          <button type="button" onclick="clearAllPagesMode()" style="background:none;border:none;color:#dc2626;font-weight:600;cursor:pointer;text-decoration:underline;margin-left:8px;">Clear selection</button>
         </div>
         
         <div class="table-responsive">
@@ -632,21 +712,338 @@ $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 <script>
+  // ─── Constants from PHP ───────────────────────────────────────────────────
+  const TOTAL_RECORDS  = <?= (int)$total_items ?>;
+  const TOTAL_PAGES    = <?= (int)$total_pages ?>;
+  const PAGE_SIZE      = <?= (int)$records_per_page ?>;
+
+  // ─── sessionStorage for cross-page selections ─────────────────────────────
+  const STORAGE_KEY = 'recyclebin_selected';
+  function loadSelections() {
+    try { return JSON.parse(sessionStorage.getItem(STORAGE_KEY) || '{}'); } catch(e) { return {}; }
+  }
+  function saveSelections(map) { sessionStorage.setItem(STORAGE_KEY, JSON.stringify(map)); }
+  function clearSelections()   { sessionStorage.removeItem(STORAGE_KEY); }
+
+  // ─── All-pages mode flag ──────────────────────────────────────────────────
+  // When true, "Delete Selected" will use delete_all_pages=1 (server deletes everything)
+  let allPagesMode = false;
+
+  function activateAllPagesMode() {
+    allPagesMode = true;
+    clearSelections(); // not needed — server handles it all
+    document.getElementById('deleteAllPagesFlag').value = '1';
+    document.getElementById('allPagesBanner').style.display = 'block';
+    document.getElementById('selectedCountText').textContent = `All ${TOTAL_RECORDS} records selected`;
+    document.getElementById('deleteSelectedLabel').textContent = `Delete All ${TOTAL_RECORDS} Records`;
+    const deleteBtn = document.getElementById('deleteSelectedBtn');
+    if (deleteBtn) deleteBtn.style.display = 'inline-block';
+    // Mark all visible checkboxes as checked
+    document.querySelectorAll('.row-checkbox').forEach(cb => cb.checked = true);
+    document.getElementById('selectAllToolbar').checked = true;
+    const headerCb = document.getElementById('selectAllHeader');
+    if (headerCb) headerCb.checked = true;
+    const btn = document.getElementById('selectAllBtn');
+    if (btn) { btn.textContent = 'Deselect All'; btn.className = 'btn btn-secondary btn-sm me-2 py-1'; }
+  }
+
+  function clearAllPagesMode() {
+    allPagesMode = false;
+    clearSelections();
+    document.getElementById('deleteAllPagesFlag').value = '0';
+    document.getElementById('allPagesBanner').style.display = 'none';
+    document.querySelectorAll('.row-checkbox').forEach(cb => cb.checked = false);
+    document.getElementById('selectAllToolbar').checked = false;
+    const headerCb = document.getElementById('selectAllHeader');
+    if (headerCb) headerCb.checked = false;
+    document.getElementById('selectedCountText').textContent = '0 items selected';
+    document.getElementById('deleteSelectedLabel').textContent = 'Delete Selected';
+    const deleteBtn = document.getElementById('deleteSelectedBtn');
+    if (deleteBtn) deleteBtn.style.display = 'none';
+    const btn = document.getElementById('selectAllBtn');
+    if (btn) { btn.textContent = 'Select All'; btn.className = 'btn btn-outline-secondary btn-sm me-2 py-1'; }
+  }
+
+  // ─── On page load: restore state ──────────────────────────────────────────
   document.addEventListener('DOMContentLoaded', function() {
+    // If we were in all-pages mode before navigating, restore it
+    if (sessionStorage.getItem('recyclebin_allpages') === '1') {
+      activateAllPagesMode();
+    } else {
+      const stored = loadSelections();
+      document.querySelectorAll('.row-checkbox').forEach(cb => {
+        if (stored[cb.value]) cb.checked = true;
+      });
+      syncCount();
+    }
+
+    // History modal
     const historyModal = document.getElementById('historyModal');
     if (historyModal) {
       const modalHistoryContent = document.getElementById('modalHistoryContent');
       historyModal.addEventListener('show.bs.modal', function(event) {
         const button = event.relatedTarget;
         const history = button.getAttribute('data-history');
-        if (!history || history.trim() === '') {
-          modalHistoryContent.innerHTML = 'No Hardware item changed yet';
-        } else {
-          modalHistoryContent.innerHTML = history.replace(/\n/g, '<br>');
-        }
+        modalHistoryContent.innerHTML = (!history || history.trim() === '')
+          ? 'No Hardware item changed yet'
+          : history.replace(/\n/g, '<br>');
       });
     }
   });
+
+  // ─── Per-checkbox change → update sessionStorage ──────────────────────────
+  document.addEventListener('change', function(e) {
+    if (!e.target.classList.contains('row-checkbox')) return;
+    if (allPagesMode) { clearAllPagesMode(); return; } // unchecking exits all-pages mode
+    const stored = loadSelections();
+    if (e.target.checked) stored[e.target.value] = true;
+    else delete stored[e.target.value];
+    saveSelections(stored);
+    syncCount();
+  });
+
+  // ─── syncCount: update badge + delete button from sessionStorage ──────────
+  function syncCount() {
+    if (allPagesMode) return; // managed by activateAllPagesMode
+    const stored = loadSelections();
+    const total  = Object.keys(stored).length;
+    document.getElementById('selectedCountText').textContent = `${total} item${total === 1 ? '' : 's'} selected`;
+    document.getElementById('deleteSelectedLabel').textContent = 'Delete Selected';
+    const deleteBtn = document.getElementById('deleteSelectedBtn');
+    if (deleteBtn) deleteBtn.style.display = total > 0 ? 'inline-block' : 'none';
+
+    const checkboxes = document.querySelectorAll('.row-checkbox');
+    const allOnPage  = checkboxes.length > 0 && Array.from(checkboxes).every(cb => stored[cb.value]);
+    document.getElementById('selectAllToolbar').checked = allOnPage;
+    const headerCb = document.getElementById('selectAllHeader');
+    if (headerCb) headerCb.checked = allOnPage;
+    const btn = document.getElementById('selectAllBtn');
+    if (btn) {
+      btn.textContent = allOnPage ? 'Deselect All' : 'Select All';
+      btn.className   = allOnPage ? 'btn btn-secondary btn-sm me-2 py-1' : 'btn btn-outline-secondary btn-sm me-2 py-1';
+    }
+  }
+
+  // ─── toggleSelectAll (header/toolbar checkbox) ────────────────────────────
+  function toggleSelectAll(master) {
+    if (!master.checked && allPagesMode) { clearAllPagesMode(); return; }
+    if (master.checked && !allPagesMode) {
+      // First check all on this page; if TOTAL_PAGES > 1, activate all-pages mode
+      if (TOTAL_PAGES > 1) { activateAllPagesMode(); sessionStorage.setItem('recyclebin_allpages','1'); return; }
+    }
+    const stored = loadSelections();
+    document.querySelectorAll('.row-checkbox').forEach(cb => {
+      cb.checked = master.checked;
+      if (master.checked) stored[cb.value] = true; else delete stored[cb.value];
+    });
+    saveSelections(stored);
+    document.getElementById('selectAllToolbar').checked = master.checked;
+    const headerCb = document.getElementById('selectAllHeader');
+    if (headerCb) headerCb.checked = master.checked;
+    const btn = document.getElementById('selectAllBtn');
+    if (btn) {
+      btn.textContent = master.checked ? 'Deselect All' : 'Select All';
+      btn.className   = master.checked ? 'btn btn-secondary btn-sm me-2 py-1' : 'btn btn-outline-secondary btn-sm me-2 py-1';
+    }
+    syncCount();
+  }
+
+  // ─── clickSelectAll ("Select All" button) ────────────────────────────────
+  // If multiple pages exist → immediately selects ALL records across all pages.
+  // Second click → clears everything.
+  function clickSelectAll() {
+    if (allPagesMode) { clearAllPagesMode(); sessionStorage.removeItem('recyclebin_allpages'); return; }
+
+    if (TOTAL_PAGES > 1) {
+      // Multi-page: enter all-pages mode directly
+      activateAllPagesMode();
+      sessionStorage.setItem('recyclebin_allpages', '1');
+    } else {
+      // Single page: normal select/deselect
+      const checkboxes = document.querySelectorAll('.row-checkbox');
+      if (checkboxes.length === 0) return;
+      const stored = loadSelections();
+      const isAllChecked = Array.from(checkboxes).every(cb => stored[cb.value]);
+      checkboxes.forEach(cb => {
+        cb.checked = !isAllChecked;
+        if (!isAllChecked) stored[cb.value] = true; else delete stored[cb.value];
+      });
+      saveSelections(stored);
+      syncCount();
+    }
+  }
+
+  function updateSelectedCount() { syncCount(); }
+
+  // ─── Submit handler ───────────────────────────────────────────────────────
+  function submitBatchDelete() {
+    if (allPagesMode) {
+      // Server-side delete all matching current filters
+      if (!confirm(`Are you sure you want to permanently delete ALL ${TOTAL_RECORDS} records across all ${TOTAL_PAGES} pages? This action CANNOT be undone.`)) return false;
+      document.getElementById('deleteAllPagesFlag').value = '1';
+      sessionStorage.removeItem('recyclebin_allpages');
+      clearSelections();
+      return true;
+    }
+    // Manual selection (cross-page via sessionStorage)
+    const stored = loadSelections();
+    const keys   = Object.keys(stored);
+    if (keys.length === 0) return false;
+    if (!confirm(`Are you sure you want to permanently delete the ${keys.length} selected item(s)? This action cannot be undone.`)) return false;
+    const form = document.getElementById('batchDeleteForm');
+    form.querySelectorAll('input[data-cross-page]').forEach(el => el.remove());
+    keys.forEach(val => {
+      const input = document.createElement('input');
+      input.type  = 'hidden';
+      input.name  = 'selected_items[]';
+      input.value = val;
+      input.setAttribute('data-cross-page', '1');
+      form.appendChild(input);
+    });
+    clearSelections();
+    return true;
+  }
+
+  function confirmRestore(purbaniSerialNumber, uniqueCode) {
+    if (confirm('Are you sure you want to restore this item?')) {
+      window.location.href = `recyclebin.php?action=restore&purbani_serial_number=${encodeURIComponent(purbaniSerialNumber)}&unique_code=${encodeURIComponent(uniqueCode)}`;
+    }
+  }
+
+  function confirmDelete(purbaniSerialNumber, uniqueCode) {
+    if (confirm('Are you sure you want to permanently delete this item? This action cannot be undone.')) {
+      window.location.href = 'recyclebin.php?action=delete&purbani_serial_number=' + encodeURIComponent(purbaniSerialNumber) + '&unique_code=' + encodeURIComponent(uniqueCode);
+    }
+  }
+</script>
+
+  // On page load: restore checkbox states from storage and sync count
+  document.addEventListener('DOMContentLoaded', function() {
+    const stored = loadSelections();
+    document.querySelectorAll('.row-checkbox').forEach(cb => {
+      if (stored[cb.value]) cb.checked = true;
+    });
+    syncCount();
+
+    // History modal
+    const historyModal = document.getElementById('historyModal');
+    if (historyModal) {
+      const modalHistoryContent = document.getElementById('modalHistoryContent');
+      historyModal.addEventListener('show.bs.modal', function(event) {
+        const button = event.relatedTarget;
+        const history = button.getAttribute('data-history');
+        modalHistoryContent.innerHTML = (!history || history.trim() === '')
+          ? 'No Hardware item changed yet'
+          : history.replace(/\n/g, '<br>');
+      });
+    }
+  });
+
+  // Whenever a row checkbox changes, update storage
+  document.addEventListener('change', function(e) {
+    if (!e.target.classList.contains('row-checkbox')) return;
+    const stored = loadSelections();
+    if (e.target.checked) {
+      stored[e.target.value] = true;
+    } else {
+      delete stored[e.target.value];
+    }
+    saveSelections(stored);
+    syncCount();
+  });
+
+  // Sync the count badge and Delete button visibility from storage
+  function syncCount() {
+    const stored = loadSelections();
+    const total = Object.keys(stored).length;
+    document.getElementById('selectedCountText').textContent =
+      `${total} item${total === 1 ? '' : 's'} selected`;
+
+    const deleteBtn = document.getElementById('deleteSelectedBtn');
+    if (deleteBtn) deleteBtn.style.display = total > 0 ? 'inline-block' : 'none';
+
+    // Sync current-page checkboxes vs. stored state
+    const checkboxes = document.querySelectorAll('.row-checkbox');
+    const allOnPageChecked = checkboxes.length > 0 &&
+      Array.from(checkboxes).every(cb => stored[cb.value]);
+    document.getElementById('selectAllToolbar').checked = allOnPageChecked;
+    const headerCb = document.getElementById('selectAllHeader');
+    if (headerCb) headerCb.checked = allOnPageChecked;
+
+    const btn = document.getElementById('selectAllBtn');
+    if (btn) {
+      btn.textContent = allOnPageChecked ? 'Deselect All' : 'Select All';
+      btn.className = allOnPageChecked
+        ? 'btn btn-secondary btn-sm me-2 py-1'
+        : 'btn btn-outline-secondary btn-sm me-2 py-1';
+    }
+  }
+
+  // Select/deselect all visible rows AND update storage
+  function toggleSelectAll(master) {
+    const stored = loadSelections();
+    document.querySelectorAll('.row-checkbox').forEach(cb => {
+      cb.checked = master.checked;
+      if (master.checked) stored[cb.value] = true;
+      else delete stored[cb.value];
+    });
+    saveSelections(stored);
+
+    document.getElementById('selectAllToolbar').checked = master.checked;
+    const headerCb = document.getElementById('selectAllHeader');
+    if (headerCb) headerCb.checked = master.checked;
+
+    const btn = document.getElementById('selectAllBtn');
+    if (btn) {
+      btn.textContent = master.checked ? 'Deselect All' : 'Select All';
+      btn.className = master.checked
+        ? 'btn btn-secondary btn-sm me-2 py-1'
+        : 'btn btn-outline-secondary btn-sm me-2 py-1';
+    }
+    syncCount();
+  }
+
+  function clickSelectAll() {
+    const checkboxes = document.querySelectorAll('.row-checkbox');
+    if (checkboxes.length === 0) return;
+    const stored = loadSelections();
+    const isAllChecked = Array.from(checkboxes).every(cb => stored[cb.value]);
+    checkboxes.forEach(cb => {
+      cb.checked = !isAllChecked;
+      if (!isAllChecked) stored[cb.value] = true;
+      else delete stored[cb.value];
+    });
+    saveSelections(stored);
+    syncCount();
+  }
+
+  // Keep legacy function name in case anything else calls it
+  function updateSelectedCount() { syncCount(); }
+
+  // Submit: inject ALL stored selections as hidden inputs, then confirm
+  function submitBatchDelete() {
+    const stored = loadSelections();
+    const keys = Object.keys(stored);
+    if (keys.length === 0) return false;
+    if (!confirm(`Are you sure you want to permanently delete all ${keys.length} selected item(s) across ALL pages? This action cannot be undone.`)) {
+      return false;
+    }
+    const form = document.getElementById('batchDeleteForm');
+    // Remove any previously injected hidden inputs
+    form.querySelectorAll('input[data-cross-page]').forEach(el => el.remove());
+    // Inject one hidden input per selected item
+    keys.forEach(val => {
+      const input = document.createElement('input');
+      input.type = 'hidden';
+      input.name = 'selected_items[]';
+      input.value = val;
+      input.setAttribute('data-cross-page', '1');
+      form.appendChild(input);
+    });
+    // Clear storage after successful submission
+    clearSelections();
+    return true; // allow form to submit
+  }
 
   function confirmRestore(purbaniSerialNumber, uniqueCode) {
     if (confirm('Are you sure you want to restore this item?')) {
@@ -658,71 +1055,6 @@ $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
     if (confirm("Are you sure you want to permanently delete this item? This action cannot be undone.")) {
       window.location.href = "recyclebin.php?action=delete&purbani_serial_number=" + encodeURIComponent(purbaniSerialNumber) + "&unique_code=" + encodeURIComponent(uniqueCode);
     }
-  }
-
-  function toggleSelectAll(master) {
-    const checkboxes = document.querySelectorAll('.row-checkbox');
-    checkboxes.forEach(cb => cb.checked = master.checked);
-    
-    document.getElementById('selectAllToolbar').checked = master.checked;
-    const headerCb = document.getElementById('selectAllHeader');
-    if (headerCb) headerCb.checked = master.checked;
-
-    const btn = document.getElementById('selectAllBtn');
-    if (btn) {
-      btn.textContent = master.checked ? 'Deselect All' : 'Select All';
-      btn.className = master.checked ? 'btn btn-secondary btn-sm me-2 py-1' : 'btn btn-outline-secondary btn-sm me-2 py-1';
-    }
-    updateSelectedCount();
-  }
-
-  function clickSelectAll() {
-    const checkboxes = document.querySelectorAll('.row-checkbox');
-    if (checkboxes.length === 0) return;
-    
-    const isAllChecked = Array.from(checkboxes).every(cb => cb.checked);
-    checkboxes.forEach(cb => cb.checked = !isAllChecked);
-    
-    document.getElementById('selectAllToolbar').checked = !isAllChecked;
-    const headerCb = document.getElementById('selectAllHeader');
-    if (headerCb) headerCb.checked = !isAllChecked;
-
-    const btn = document.getElementById('selectAllBtn');
-    if (btn) {
-      btn.textContent = isAllChecked ? 'Select All' : 'Deselect All';
-      btn.className = isAllChecked ? 'btn btn-outline-secondary btn-sm me-2 py-1' : 'btn btn-secondary btn-sm me-2 py-1';
-    }
-    updateSelectedCount();
-  }
-
-  function updateSelectedCount() {
-    const checkedCount = document.querySelectorAll('.row-checkbox:checked').length;
-    document.getElementById('selectedCountText').textContent = `${checkedCount} item${checkedCount === 1 ? '' : 's'} selected`;
-    
-    const deleteBtn = document.getElementById('deleteSelectedBtn');
-    if (deleteBtn) {
-      deleteBtn.style.display = checkedCount > 0 ? 'inline-block' : 'none';
-    }
-
-    const checkboxes = document.querySelectorAll('.row-checkbox');
-    if (checkboxes.length > 0) {
-      const isAllChecked = Array.from(checkboxes).every(cb => cb.checked);
-      document.getElementById('selectAllToolbar').checked = isAllChecked;
-      const headerCb = document.getElementById('selectAllHeader');
-      if (headerCb) headerCb.checked = isAllChecked;
-
-      const btn = document.getElementById('selectAllBtn');
-      if (btn) {
-        btn.textContent = isAllChecked ? 'Deselect All' : 'Select All';
-        btn.className = isAllChecked ? 'btn btn-secondary btn-sm me-2 py-1' : 'btn btn-outline-secondary btn-sm me-2 py-1';
-      }
-    }
-  }
-
-  function confirmBatchDelete() {
-    const checkedCount = document.querySelectorAll('.row-checkbox:checked').length;
-    if (checkedCount === 0) return false;
-    return confirm(`Are you sure you want to permanently delete all ${checkedCount} selected item(s)? This action cannot be undone.`);
   }
 </script>
 </body>

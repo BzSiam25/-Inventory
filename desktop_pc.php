@@ -62,12 +62,16 @@ if ($action == 'entry') {
     $existing_user_name = $_POST['existing_user_name'];
     $existing_user_id = empty($_POST['existing_user_id']) ? 0 : $_POST['existing_user_id'];
     $existing_user_designation = $_POST['existing_user_designation'];
+    $existing_section = $_POST['existing_section'];
     $existing_dept = $_POST['existing_dept'];
+    $existing_company = $_POST['existing_company'];
     $purchase_from_vendor = $_POST['purchase_from_vendor'];
     $purchase_date = empty($_POST['purchase_date']) ? '0000-00-00' : $_POST['purchase_date'];
     $warranty_period = $_POST['warranty_period']; // Changed from warranty_date to warranty_period
     $purchased_for_user = $_POST['purchased_for_user'];
     $purchased_for_user_designation = $_POST['purchased_for_user_designation'];
+    $purchased_for_user_section = $_POST['purchased_for_user_section'];
+    $purchased_for_user_company = $_POST['purchased_for_user_company'];
     $purchased_for_dept = $_POST['purchased_for_dept'];
     $purchased_for_user_id = empty($_POST['purchased_for_user_id']) ? 0 : $_POST['purchased_for_user_id'];
     $present_condition = $_POST['present_condition'];
@@ -91,13 +95,13 @@ if ($action == 'entry') {
     // Step 3: Prepare SQL to insert data into the database
     $sql = "INSERT INTO desktop_pc (company_code, unique_code, purbani_serial_number, item_name, 
                                  brand_model, motherboard, processor, ram, ssd, hdd, existing_user_name, existing_user_id, 
-                                 existing_user_designation, existing_dept, purchase_from_vendor, purchase_date, 
-                                 warranty_period, purchased_for_user, purchased_for_user_designation, purchased_for_dept, purchased_for_user_id, 
+                                 existing_user_designation, existing_section, existing_dept, existing_company, purchase_from_vendor, purchase_date, 
+                                 warranty_period, purchased_for_user, purchased_for_user_designation, purchased_for_user_section, purchased_for_user_company, purchased_for_dept, purchased_for_user_id, 
                                  present_condition, installed_location, comments, serial_no, emp_id, date_and_time) 
             VALUES (:company_code, :unique_code, :purbani_serial_number, :item_name, 
                     :brand_model, :motherboard, :processor, :ram, :ssd, :hdd, :existing_user_name, :existing_user_id, 
-                    :existing_user_designation, :existing_dept, :purchase_from_vendor, :purchase_date, 
-                    :warranty_period, :purchased_for_user, :purchased_for_user_designation, :purchased_for_dept, :purchased_for_user_id, 
+                    :existing_user_designation, :existing_section, :existing_dept, :existing_company, :purchase_from_vendor, :purchase_date, 
+                    :warranty_period, :purchased_for_user, :purchased_for_user_designation, :purchased_for_user_section, :purchased_for_user_company, :purchased_for_dept, :purchased_for_user_id, 
                     :present_condition, :installed_location, :comments, :serial_no, :emp_id, NOW())";
 
     $stmt = $pdo->prepare($sql);
@@ -114,12 +118,16 @@ if ($action == 'entry') {
     $stmt->bindParam(':existing_user_name', $existing_user_name);
     $stmt->bindParam(':existing_user_id', $existing_user_id);
     $stmt->bindParam(':existing_user_designation', $existing_user_designation);
+    $stmt->bindParam(':existing_section', $existing_section);
     $stmt->bindParam(':existing_dept', $existing_dept);
+    $stmt->bindParam(':existing_company', $existing_company);
     $stmt->bindParam(':purchase_from_vendor', $purchase_from_vendor);
     $stmt->bindParam(':purchase_date', $purchase_date);
     $stmt->bindParam(':warranty_period', $warranty_period); // Changed from warranty_date to warranty_period
     $stmt->bindParam(':purchased_for_user', $purchased_for_user);
     $stmt->bindParam(':purchased_for_user_designation', $purchased_for_user_designation);
+    $stmt->bindParam(':purchased_for_user_section', $purchased_for_user_section);
+    $stmt->bindParam(':purchased_for_user_company', $purchased_for_user_company);
     $stmt->bindParam(':purchased_for_dept', $purchased_for_dept);
     $stmt->bindParam(':purchased_for_user_id', $purchased_for_user_id);
     $stmt->bindParam(':present_condition', $present_condition);
@@ -517,12 +525,16 @@ hdd = :hdd,
 existing_user_name = :existing_user_name,
 existing_user_id = :existing_user_id,
 existing_user_designation = :existing_user_designation,
+existing_section = :existing_section,
 existing_dept = :existing_dept,
+existing_company = :existing_company,
 purchase_from_vendor = :purchase_from_vendor,
 purchase_date = :purchase_date,
 warranty_period = :warranty_period,
 purchased_for_user = :purchased_for_user,
 purchased_for_user_designation = :purchased_for_user_designation,
+purchased_for_user_section = :purchased_for_user_section,
+purchased_for_user_company = :purchased_for_user_company,
 purchased_for_dept = :purchased_for_dept,
 purchased_for_user_id = :purchased_for_user_id,
 present_condition = :present_condition,
@@ -546,12 +558,16 @@ installed_location = :installed_location
       $stmt->bindParam(':existing_user_name', $_POST['existing_user_name']);
       $stmt->bindParam(':existing_user_id', $_POST['existing_user_id']);
       $stmt->bindParam(':existing_user_designation', $_POST['existing_user_designation']);
+      $stmt->bindParam(':existing_section', $_POST['existing_section']);
       $stmt->bindParam(':existing_dept', $_POST['existing_dept']);
+      $stmt->bindParam(':existing_company', $_POST['existing_company']);
       $stmt->bindParam(':purchase_from_vendor', $_POST['purchase_from_vendor']);
       $stmt->bindParam(':purchase_date', $purchase_date);
       $stmt->bindParam(':warranty_period', $_POST['warranty_period']);
       $stmt->bindParam(':purchased_for_user', $_POST['purchased_for_user']);
       $stmt->bindParam(':purchased_for_user_designation', $_POST['purchased_for_user_designation']);
+      $stmt->bindParam(':purchased_for_user_section', $_POST['purchased_for_user_section']);
+      $stmt->bindParam(':purchased_for_user_company', $_POST['purchased_for_user_company']);
       $stmt->bindParam(':purchased_for_dept', $_POST['purchased_for_dept']);
       $stmt->bindParam(':purchased_for_user_id', $_POST['purchased_for_user_id']);
       $stmt->bindParam(':present_condition', $_POST['present_condition']);
@@ -635,8 +651,7 @@ installed_location = :installed_location
   <style>
     body {
         overflow-x: hidden !important;
-        overflow-y: hidden !important;
-        height: 100vh !important;
+        overflow-y: auto !important;
         min-height: 100vh !important;
         width: 100% !important;
         max-width: 100% !important;
@@ -1047,8 +1062,8 @@ body, .main-content, .container-fluid {
 
               <div class="col-md-4">
                 <div class="form-floating">
-                  <input type="text" class="form-control" id="existing_user_name" name="existing_user_name" placeholder="Existing User Name">
-                  <label for="existing_user_name">Existing User Name</label>
+                  <input type="text" class="form-control" id="existing_user_name" name="existing_user_name" placeholder="Existing User">
+                  <label for="existing_user_name">Existing User</label>
                 </div>
               </div>
 
@@ -1068,8 +1083,22 @@ body, .main-content, .container-fluid {
 
               <div class="col-md-4">
                 <div class="form-floating">
+                  <input type="text" class="form-control" id="existing_section" name="existing_section" placeholder="Existing User's Section" readonly>
+                  <label for="existing_section">Existing User's Section</label>
+                </div>
+              </div>
+
+              <div class="col-md-4">
+                <div class="form-floating">
                   <input type="text" class="form-control" id="existing_dept" name="existing_dept" placeholder="Existing User's Dept.">
                   <label for="existing_dept">Existing User's Dept.</label>
+                </div>
+              </div>
+
+              <div class="col-md-4">
+                <div class="form-floating">
+                  <input type="text" class="form-control" id="existing_company" name="existing_company" placeholder="Existing User's Company" readonly>
+                  <label for="existing_company">Existing User's Company</label>
                 </div>
               </div>
 
@@ -1093,32 +1122,43 @@ body, .main-content, .container-fluid {
                 </div>
               </div>
 
+              <!-- Purchased For User Details Row 1 -->
               <div class="col-md-4">
                 <div class="form-floating">
                   <input type="text" class="form-control" id="purchased_for_user" name="purchased_for_user" placeholder="Purchased for User">
                   <label for="purchased_for_user">Purchased for User</label>
                 </div>
               </div>
-
-              <div class="col-md-4">
-                <div class="form-floating">
-                  <input type="text" class="form-control" id="purchased_for_user_designation" name="purchased_for_user_designation" placeholder="Purchased for User Designation">
-                  <label for="purchased_for_user_designation">Purchased for User Designation</label>
-                </div>
-              </div>
-
               <div class="col-md-4">
                 <div class="form-floating">
                   <input type="number" class="form-control" id="purchased_for_user_id" name="purchased_for_user_id" placeholder="Purchased for User ID">
                   <label for="purchased_for_user_id">Purchased for User ID</label>
                 </div>
               </div>
-
-              <!-- Existing User and Department Details -->
               <div class="col-md-4">
                 <div class="form-floating">
-                  <input type="text" class="form-control" id="purchased_for_dept" name="purchased_for_dept" placeholder="Purchased For Department">
-                  <label for="purchased_for_dept">Purchased For Department</label>
+                  <input type="text" class="form-control" id="purchased_for_user_designation" name="purchased_for_user_designation" placeholder="Purchased for User Designation" readonly>
+                  <label for="purchased_for_user_designation">Purchased for User Designation</label>
+                </div>
+              </div>
+
+              <!-- Purchased For User Details Row 2 -->
+              <div class="col-md-4">
+                <div class="form-floating">
+                  <input type="text" class="form-control" id="purchased_for_user_section" name="purchased_for_user_section" placeholder="Purchased for User's Section" readonly>
+                  <label for="purchased_for_user_section">Purchased for User's Section</label>
+                </div>
+              </div>
+              <div class="col-md-4">
+                <div class="form-floating">
+                  <input type="text" class="form-control" id="purchased_for_dept" name="purchased_for_dept" placeholder="Purchased for User Dept">
+                  <label for="purchased_for_dept">Purchased for User Dept</label>
+                </div>
+              </div>
+              <div class="col-md-4">
+                <div class="form-floating">
+                  <input type="text" class="form-control" id="purchased_for_user_company" name="purchased_for_user_company" placeholder="Purchased for User Company" readonly>
+                  <label for="purchased_for_user_company">Purchased for User Company</label>
                 </div>
               </div>
 
@@ -1252,12 +1292,16 @@ body, .main-content, .container-fluid {
           <th>Existing User Name</th>
           <th>Existing User ID</th>
           <th>Existing User Designation</th>
+          <th>Existing Section</th>
           <th>Existing Dept.</th>
+          <th>Existing Company</th>
           <th>Purchase From Vendor</th>
           <th>Purchase Date</th>
           <th>Warranty Period</th>
           <th>Purchased For User</th>
           <th>Purchased For User Designation</th>
+          <th>Purchased For User Section</th>
+          <th>Purchased For User Company</th>
           <th>Purchased For Dept.</th>
           <th>Purchased For User ID</th>
           <th>Present Condition</th>
@@ -1283,14 +1327,17 @@ body, .main-content, .container-fluid {
             <td><?= isset($item['existing_user_name']) ? htmlspecialchars($item['existing_user_name']) : '' ?></td>
             <td><?= isset($item['existing_user_id']) ? htmlspecialchars($item['existing_user_id']) : '' ?></td>
             <td><?= isset($item['existing_user_designation']) ? htmlspecialchars($item['existing_user_designation']) : '' ?></td>
+            <td><?= isset($item['existing_section']) ? htmlspecialchars($item['existing_section']) : '' ?></td>
             <td><?= isset($item['existing_dept']) ? htmlspecialchars($item['existing_dept']) : '' ?></td>
+            <td><?= isset($item['existing_company']) ? htmlspecialchars($item['existing_company']) : '' ?></td>
             <td><?= isset($item['purchase_from_vendor']) ? htmlspecialchars($item['purchase_from_vendor']) : '' ?></td>
             <td><?= isset($item['purchase_date']) ? htmlspecialchars($item['purchase_date']) : '' ?></td>
             <td><?= isset($item['warranty_period']) ? htmlspecialchars($item['warranty_period']) : '' ?></td>
             <td><?= isset($item['purchased_for_user']) ? htmlspecialchars($item['purchased_for_user']) : '' ?></td>
             <td><?= isset($item['purchased_for_user_designation']) ? htmlspecialchars($item['purchased_for_user_designation']) : '' ?></td>
+            <td><?= isset($item['purchased_for_user_section']) ? htmlspecialchars($item['purchased_for_user_section']) : '' ?></td>
+            <td><?= isset($item['purchased_for_user_company']) ? htmlspecialchars($item['purchased_for_user_company']) : '' ?></td>
             <td><?= isset($item['purchased_for_dept']) ? htmlspecialchars($item['purchased_for_dept']) : '' ?></td>
-            <td><?= isset($item['purchased_for_user_id']) ? htmlspecialchars($item['purchased_for_user_id']) : '' ?></td>
             <td><?= isset($item['present_condition']) ? htmlspecialchars($item['present_condition']) : '' ?></td>
             <td>
               <button class="btn btn-link" data-bs-toggle="modal" data-bs-target="#historyModal" data-history="<?= !empty($item['h_w_replace_history']) ? str_replace("\n", '<br>', htmlspecialchars($item['h_w_replace_history'])) : '' ?>">
@@ -1471,12 +1518,16 @@ body, .main-content, .container-fluid {
           <th>Existing User Name</th>
           <th>Existing User ID</th>
           <th>Existing User Designation</th>
+          <th>Existing Section</th>
           <th>Existing Dept.</th>
+          <th>Existing Company</th>
           <th>Purchase From Vendor</th>
           <th>Purchase Date</th>
           <th>Warranty Period</th>
           <th>Purchased For User</th>
           <th>Purchased For User Designation</th>
+          <th>Purchased For User Section</th>
+          <th>Purchased For User Company</th>
           <th>Purchased For Dept.</th>
           <th>Purchased For User ID</th>
           <th>Present Condition</th>
@@ -1508,12 +1559,16 @@ body, .main-content, .container-fluid {
               <td><input type="text" name="existing_user_name" value="<?= htmlspecialchars($item['existing_user_name'] ?? '') ?>"></td>
               <td><input type="text" name="existing_user_id" value="<?= htmlspecialchars($item['existing_user_id'] ?? '') ?>"></td>
               <td><input type="text" name="existing_user_designation" value="<?= htmlspecialchars($item['existing_user_designation'] ?? '') ?>"></td>
+              <td><input type="text" name="existing_section" value="<?= htmlspecialchars($item['existing_section'] ?? '') ?>"></td>
               <td><input type="text" name="existing_dept" value="<?= htmlspecialchars($item['existing_dept'] ?? '') ?>"></td>
+              <td><input type="text" name="existing_company" value="<?= htmlspecialchars($item['existing_company'] ?? '') ?>"></td>
               <td><input type="text" name="purchase_from_vendor" value="<?= htmlspecialchars($item['purchase_from_vendor'] ?? '') ?>"></td>
               <td><input type="date" name="purchase_date" value="<?= !empty($item['purchase_date']) ? date('Y-m-d', strtotime($item['purchase_date'])) : '' ?>"></td>
               <td><input type="text" name="warranty_period" value="<?= htmlspecialchars($item['warranty_period'] ?? '') ?>"></td>
               <td><input type="text" name="purchased_for_user" value="<?= htmlspecialchars($item['purchased_for_user'] ?? '') ?>"></td>
               <td><input type="text" name="purchased_for_user_designation" value="<?= htmlspecialchars($item['purchased_for_user_designation'] ?? '') ?>"></td>
+              <td><input type="text" name="purchased_for_user_section" value="<?= htmlspecialchars($item['purchased_for_user_section'] ?? '') ?>"></td>
+              <td><input type="text" name="purchased_for_user_company" value="<?= htmlspecialchars($item['purchased_for_user_company'] ?? '') ?>"></td>
               <td><input type="text" name="purchased_for_dept" value="<?= htmlspecialchars($item['purchased_for_dept'] ?? '') ?>"></td>
               <td><input type="text" name="purchased_for_user_id" value="<?= htmlspecialchars($item['purchased_for_user_id'] ?? '') ?>"></td>
               <td><input type="text" name="present_condition" value="<?= htmlspecialchars($item['present_condition'] ?? '') ?>"></td>

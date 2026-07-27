@@ -2,6 +2,24 @@
 require 'config.php';
 session_start();
 
+if (isset($_GET['action']) && $_GET['action'] == 'get_employee') {
+    header('Content-Type: application/json');
+    $emp_id = (int)$_GET['emp_id'];
+    try {
+        $stmt = $pdo->prepare("SELECT name, designation, department, company FROM employee_info WHERE emp_id = ?");
+        $stmt->execute([$emp_id]);
+        $emp = $stmt->fetch(PDO::FETCH_ASSOC);
+        if ($emp) {
+            echo json_encode(['status' => 'success', 'employee' => $emp]);
+        } else {
+            echo json_encode(['status' => 'error', 'message' => 'Employee not found']);
+        }
+    } catch (Exception $e) {
+        echo json_encode(['status' => 'error', 'message' => $e->getMessage()]);
+    }
+    exit;
+}
+
 if (isset($_GET['action']) && $_GET['action'] == 'get_tracking_info') {
     header('Content-Type: application/json');
     $product_id = (int)$_GET['product_id'];
@@ -797,6 +815,29 @@ $(document).ready(function() {
         var slNo = row.find('.sl-no-input').val();
         var companyCode = $('select[name="company_code"]').val() || $('input[name="company_code"]').val() || 'HO';
         row.find('.prod-serial-input').val(companyCode + '-' + shortName + '-' + slNo);
+    });
+
+    // Auto-fill user details when Purchased For User ID changes
+    $('input[name="purchased_for_user_id"]').on('input change', function() {
+        var empId = $(this).val().trim();
+        if (empId === '') {
+            return;
+        }
+        $.ajax({
+            url: 'stock_in.php',
+            type: 'GET',
+            data: { action: 'get_employee', emp_id: empId },
+            dataType: 'json',
+            success: function(response) {
+                if (response.status === 'success' && response.employee) {
+                    var emp = response.employee;
+                    $('input[name="purchase_for_user"]').val(emp.name || '');
+                    $('input[name="purchased_user_designation"]').val(emp.designation || '');
+                    $('input[name="purchased_user_dept"]').val(emp.department || '');
+                    $('input[name="existing_user_company"]').val(emp.company || '');
+                }
+            }
+        });
     });
 
     // Add document row

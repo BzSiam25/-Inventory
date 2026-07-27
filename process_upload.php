@@ -34,7 +34,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 exit;
             }
 
-            $excelHeaders = array_map('strtolower', $excelData[1]);
+            $excelHeadersRaw = array_map('trim', $excelData[1]);
+            $excelHeaders = array_map(function($h) {
+                return str_replace([' ', '-'], '_', strtolower($h));
+            }, $excelHeadersRaw);
 
             $query = $pdo->query("DESCRIBE `$tableName`");
             $dbColumns = $query->fetchAll(PDO::FETCH_COLUMN);

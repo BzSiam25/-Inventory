@@ -368,14 +368,114 @@ try {
     .enterprise-table tbody tr:hover { background-color: #f8fafc; }
     
     /* Action Buttons */
-    .btn-action { width: 28px; height: 28px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; border: none; background: transparent; transition: all 0.2s; cursor: pointer; color: #64748b; font-size: 0.85rem; text-decoration: none; margin-right: 4px; }
-    .btn-action.view:hover { background-color: #f3f4f6; color: #111827; }
-    .btn-action.edit:hover { background-color: #dbeafe; color: #2563EB; }
-    .btn-action.duplicate:hover { background-color: #fef3c7; color: #d97706; }
-    .btn-action.delete:hover { background-color: #fee2e2; color: #ef4444; }
+    .btn-action { width: 30px; height: 30px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid transparent; transition: all 0.2s; cursor: pointer; font-size: 0.8rem; text-decoration: none; margin-right: 3px; }
+    .btn-action.view   { background-color: #f1f5f9; color: #475569; border-color: #e2e8f0; }
+    .btn-action.view:hover { background-color: #e2e8f0; color: #111827; }
+    .btn-action.edit   { background-color: #dbeafe; color: #2563EB; border-color: #bfdbfe; }
+    .btn-action.edit:hover { background-color: #bfdbfe; color: #1d4ed8; }
+    .btn-action.duplicate { background-color: #fef9c3; color: #b45309; border-color: #fde68a; }
+    .btn-action.duplicate:hover { background-color: #fde68a; color: #92400e; }
+    .btn-action.delete { background-color: #fee2e2; color: #dc2626; border-color: #fecaca; }
+    .btn-action.delete:hover { background-color: #fecaca; color: #b91c1c; }
+    /* Keep Actions column always visible */
+    .enterprise-table th.col-actions,
+    .enterprise-table td.col-actions { position: sticky; right: 0; background: #fff; z-index: 5; box-shadow: -3px 0 8px rgba(0,0,0,0.04); }
+    .enterprise-table th.col-actions { background: #f8fafc; z-index: 11; }
 
     /* Layout specific */
     .form-row { margin-bottom: 1rem; }
+
+    /* ── Edit Modal ── */
+    .edit-modal-overlay {
+        display: none;
+        position: fixed;
+        inset: 0;
+        background: rgba(15, 23, 42, 0.55);
+        backdrop-filter: blur(4px);
+        z-index: 1050;
+        align-items: center;
+        justify-content: center;
+        padding: 20px;
+    }
+    .edit-modal-overlay.active { display: flex; }
+    .edit-modal {
+        background: #ffffff;
+        border-radius: 20px;
+        width: 100%;
+        max-width: 960px;
+        max-height: 90vh;
+        overflow-y: auto;
+        box-shadow: 0 25px 60px rgba(0,0,0,0.18);
+        animation: modalSlideIn 0.25s ease;
+    }
+    @keyframes modalSlideIn {
+        from { opacity: 0; transform: translateY(-24px) scale(0.98); }
+        to   { opacity: 1; transform: translateY(0)   scale(1); }
+    }
+    .edit-modal-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 20px 28px;
+        border-bottom: 1px solid #e5e7eb;
+        background: linear-gradient(135deg, #1e40af 0%, #2563EB 100%);
+        border-radius: 20px 20px 0 0;
+    }
+    .edit-modal-header h5 {
+        margin: 0;
+        color: #ffffff;
+        font-size: 1rem;
+        font-weight: 600;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+    }
+    .edit-modal-header h5 span.record-badge {
+        background: rgba(255,255,255,0.2);
+        color: #fff;
+        font-size: 0.75rem;
+        border-radius: 20px;
+        padding: 2px 10px;
+        font-weight: 500;
+    }
+    .edit-modal-close {
+        background: rgba(255,255,255,0.15);
+        border: none;
+        color: #fff;
+        width: 32px;
+        height: 32px;
+        border-radius: 8px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        font-size: 1rem;
+        transition: background 0.2s;
+    }
+    .edit-modal-close:hover { background: rgba(255,255,255,0.3); }
+    .edit-modal-body  { padding: 24px 28px; }
+    .edit-modal-footer {
+        padding: 16px 28px;
+        border-top: 1px solid #e5e7eb;
+        display: flex;
+        justify-content: flex-end;
+        gap: 10px;
+        background: #f8fafc;
+        border-radius: 0 0 20px 20px;
+    }
+    .edit-section-title {
+        font-size: 0.8rem;
+        font-weight: 600;
+        color: #2563EB;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        margin-bottom: 12px;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding-bottom: 8px;
+        border-bottom: 1px solid #eff6ff;
+    }
   </style>
 </head>
 <body>
@@ -713,7 +813,7 @@ try {
                       <th>Login User</th>
                       <th>Services</th>
                       <th>Location</th>
-                      <th class="text-end">Actions</th>
+                      <th class="col-actions text-end">Actions</th>
                   </tr>
               </thead>
               <tbody>
@@ -729,7 +829,7 @@ try {
                           <td><?= htmlspecialchars($row['login_user'] ?? '') ?></td>
                           <td><?= htmlspecialchars($row['installed_services'] ?? '') ?></td>
                           <td class="col-location text-muted"><i class="fas fa-map-marker-alt me-1"></i><?= htmlspecialchars($row['installed_location'] ?? '') ?></td>
-                          <td class="text-end">
+                          <td class="col-actions text-end">
                               <button type="button" class="btn-action view" title="View Details" onclick='viewDetails(<?= json_encode($row, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'><i class="fas fa-eye"></i></button>
                               <button type="button" class="btn-action edit" title="Edit" onclick='editRow(<?= json_encode($row, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'><i class="fas fa-edit"></i></button>
                               <button type="button" class="btn-action duplicate" title="Duplicate" onclick='duplicateRow(<?= json_encode($row, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'><i class="fas fa-copy"></i></button>
@@ -780,6 +880,196 @@ try {
 </div>
 </div>
 
+<!-- ═══════════════════════════════════════════════════ -->
+<!-- EDIT MODAL                                          -->
+<!-- ═══════════════════════════════════════════════════ -->
+<div class="edit-modal-overlay" id="editModalOverlay">
+  <div class="edit-modal" role="dialog" aria-modal="true" aria-labelledby="editModalTitle">
+
+    <!-- Header -->
+    <div class="edit-modal-header">
+      <h5 id="editModalTitle">
+        <i class="fas fa-edit"></i>
+        Edit System Record
+        <span class="record-badge" id="editModalBadge">ID #—</span>
+      </h5>
+      <button class="edit-modal-close" onclick="closeEditModal()" title="Close"><i class="fas fa-times"></i></button>
+    </div>
+
+    <!-- Body -->
+    <div class="edit-modal-body">
+      <form method="POST" id="editModalForm" autocomplete="off">
+        <input type="hidden" name="id" id="modal_id" />
+
+        <!-- 1. Device Information -->
+        <div class="mb-4">
+          <div class="edit-section-title"><i class="fas fa-info-circle"></i> Device Information</div>
+          <div class="row g-3">
+            <div class="col-sm-6 col-md-4">
+              <label class="form-label">Company <span class="text-danger">*</span></label>
+              <select name="company" id="modal_company" class="form-select" required>
+                <option value="" disabled selected>Select Company</option>
+                <?php if ($is_admin): ?>
+                  <?php foreach ($factory_names as $code => $name): ?>
+                    <option value="<?= htmlspecialchars($code) ?>"><?= htmlspecialchars($code) ?></option>
+                  <?php endforeach; ?>
+                <?php elseif ($user_factory): ?>
+                  <option value="<?= htmlspecialchars($user_factory) ?>" selected><?= htmlspecialchars($user_factory) ?></option>
+                <?php endif; ?>
+              </select>
+            </div>
+            <div class="col-sm-6 col-md-4">
+              <label class="form-label">Device Type</label>
+              <input type="text" name="device_type" id="modal_device_type" class="form-control" placeholder="e.g. Server, Router" />
+            </div>
+            <div class="col-sm-6 col-md-4">
+              <label class="form-label">Host Name</label>
+              <input type="text" name="Host_name" id="modal_Host_name" class="form-control" placeholder="e.g. SRV-01" />
+            </div>
+            <div class="col-sm-6 col-md-4">
+              <label class="form-label">Installed Services</label>
+              <input type="text" name="installed_services" id="modal_installed_services" class="form-control" placeholder="e.g. Active Directory" />
+            </div>
+            <div class="col-sm-6 col-md-4">
+              <label class="form-label">Installed Location</label>
+              <input type="text" name="installed_location" id="modal_installed_location" class="form-control" placeholder="e.g. Server Room Rack 1" />
+            </div>
+            <div class="col-sm-6 col-md-4">
+              <label class="form-label">Serial Number (SN)</label>
+              <input type="text" name="sn" id="modal_sn" class="form-control" placeholder="Device Serial No." />
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. Network Configuration -->
+        <div class="mb-4">
+          <div class="edit-section-title"><i class="fas fa-network-wired"></i> Network Configuration</div>
+          <div class="row g-3">
+            <div class="col-sm-6 col-md-3">
+              <label class="form-label">IP Address</label>
+              <input type="text" name="ip_address" id="modal_ip_address" class="form-control" placeholder="192.168.x.x" />
+            </div>
+            <div class="col-sm-6 col-md-3">
+              <label class="form-label">Gateway</label>
+              <input type="text" name="gateway" id="modal_gateway" class="form-control" placeholder="192.168.x.1" />
+            </div>
+            <div class="col-sm-6 col-md-3">
+              <label class="form-label">Login URL</label>
+              <input type="url" name="login_url" id="modal_login_url" class="form-control" placeholder="https://..." />
+            </div>
+            <div class="col-sm-6 col-md-1">
+              <label class="form-label">Login Port</label>
+              <input type="number" name="login_port" id="modal_login_port" class="form-control" placeholder="80" />
+            </div>
+            <div class="col-sm-6 col-md-1">
+              <label class="form-label">SSH</label>
+              <input type="number" name="ssh_port" id="modal_ssh_port" class="form-control" placeholder="22" />
+            </div>
+            <div class="col-sm-6 col-md-1">
+              <label class="form-label">Other Port</label>
+              <input type="number" name="other_device_port" id="modal_other_device_port" class="form-control" placeholder="443" />
+            </div>
+          </div>
+        </div>
+
+        <!-- 3. Authentication -->
+        <div class="mb-4">
+          <div class="edit-section-title"><i class="fas fa-key"></i> Authentication</div>
+          <div class="row g-3">
+            <div class="col-sm-6">
+              <label class="form-label">Login User</label>
+              <input type="text" name="login_user" id="modal_login_user" class="form-control" placeholder="admin" />
+            </div>
+            <div class="col-sm-6">
+              <label class="form-label">Login Password</label>
+              <div class="input-group">
+                <input type="password" name="login_password" id="modal_login_password" class="form-control border-end-0" />
+                <span class="input-group-text bg-white" onclick="togglePassword('modal_login_password', this)"><i class="fas fa-eye"></i></span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 4. Database -->
+        <div class="mb-4">
+          <div class="edit-section-title"><i class="fas fa-database"></i> Database Configuration</div>
+          <div class="row g-3">
+            <div class="col-sm-4">
+              <label class="form-label">DB User</label>
+              <input type="text" name="db_user" id="modal_db_user" class="form-control" placeholder="db_admin" />
+            </div>
+            <div class="col-sm-4">
+              <label class="form-label">DB Password</label>
+              <div class="input-group">
+                <input type="password" name="db_password" id="modal_db_password" class="form-control border-end-0" />
+                <span class="input-group-text bg-white" onclick="togglePassword('modal_db_password', this)"><i class="fas fa-eye"></i></span>
+              </div>
+            </div>
+            <div class="col-sm-4">
+              <label class="form-label">DB Version</label>
+              <input type="text" name="db_version" id="modal_db_version" class="form-control" placeholder="e.g. MySQL 8" />
+            </div>
+          </div>
+        </div>
+
+        <!-- 5. Wireless -->
+        <div class="mb-4">
+          <div class="edit-section-title"><i class="fas fa-wifi"></i> Wireless Configuration</div>
+          <div class="row g-3">
+            <div class="col-sm-4">
+              <label class="form-label">WiFi SSID</label>
+              <input type="text" name="wifi_ssid" id="modal_wifi_ssid" class="form-control" placeholder="Network Name" />
+            </div>
+            <div class="col-sm-4">
+              <label class="form-label">SSID Password</label>
+              <div class="input-group">
+                <input type="password" name="ssid_password" id="modal_ssid_password" class="form-control border-end-0" />
+                <span class="input-group-text bg-white" onclick="togglePassword('modal_ssid_password', this)"><i class="fas fa-eye"></i></span>
+              </div>
+            </div>
+            <div class="col-sm-4">
+              <label class="form-label">WiFi Mode</label>
+              <input type="text" name="wifi_mode" id="modal_wifi_mode" class="form-control" placeholder="e.g. 5GHz" />
+            </div>
+          </div>
+        </div>
+
+        <!-- 6. Additional Information -->
+        <div class="mb-2">
+          <div class="edit-section-title"><i class="fas fa-list-alt"></i> Additional Information</div>
+          <div class="row g-3">
+            <div class="col-sm-6">
+              <label class="form-label">P2P (Point to Point)</label>
+              <input type="text" name="p2p" id="modal_p2p" class="form-control" placeholder="P2P Link Info" />
+            </div>
+            <div class="col-sm-6">
+              <label class="form-label">Others Info</label>
+              <input type="text" name="others_info" id="modal_others_info" class="form-control" placeholder="Any extra details" />
+            </div>
+            <div class="col-12">
+              <label class="form-label">Remarks</label>
+              <textarea name="remarks" id="modal_remarks" class="form-control" rows="2" placeholder="Additional notes..."></textarea>
+            </div>
+          </div>
+        </div>
+
+      </form>
+    </div><!-- /.edit-modal-body -->
+
+    <!-- Footer -->
+    <div class="edit-modal-footer">
+      <button type="button" class="btn-secondary-modern" onclick="closeEditModal()">
+        <i class="fas fa-times"></i> Cancel
+      </button>
+      <button type="submit" form="editModalForm" class="btn-primary-modern px-4">
+        <i class="fas fa-save"></i> Save Changes
+      </button>
+    </div>
+
+  </div>
+</div>
+<!-- ═══════════════════════════════════════════════════ -->
+
 <!-- Scripts -->
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/js/bootstrap.bundle.min.js"></script>
 <script>
@@ -798,32 +1088,54 @@ try {
     }
 
     function editRow(data) {
-        document.getElementById('id').value = data.id;
-        document.getElementById('company').value = data.company;
-        document.getElementById('device_type').value = data.device_type ?? '';
-        document.getElementById('installed_services').value = data.installed_services ?? '';
-        document.getElementById('Host_name').value = data.Host_name ?? '';
-        document.getElementById('ip_address').value = data.ip_address ?? '';
-        document.getElementById('gateway').value = data.gateway ?? '';
-        document.getElementById('login_url').value = data.login_url ?? '';
-        document.getElementById('login_port').value = data.login_port ?? '';
-        document.getElementById('ssh_port').value = data.ssh_port ?? '';
-        document.getElementById('other_device_port').value = data.other_device_port ?? '';
-        document.getElementById('login_user').value = data.login_user ?? '';
-        document.getElementById('login_password').value = data.login_password ?? '';
-        document.getElementById('db_user').value = data.db_user ?? '';
-        document.getElementById('db_password').value = data.db_password ?? '';
-        document.getElementById('db_version').value = data.db_version ?? '';
-        document.getElementById('wifi_ssid').value = data.wifi_ssid ?? '';
-        document.getElementById('ssid_password').value = data.ssid_password ?? '';
-        document.getElementById('wifi_mode').value = data.wifi_mode ?? '';
-        document.getElementById('installed_location').value = data.installed_location ?? '';
-        document.getElementById('p2p').value = data.p2p ?? '';
-        document.getElementById('sn').value = data.sn ?? '';
-        document.getElementById('others_info').value = data.others_info ?? '';
-        document.getElementById('remarks').value = data.remarks ?? '';
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        // Populate modal fields
+        document.getElementById('modal_id').value                  = data.id;
+        document.getElementById('modal_company').value             = data.company ?? '';
+        document.getElementById('modal_device_type').value         = data.device_type ?? '';
+        document.getElementById('modal_installed_services').value  = data.installed_services ?? '';
+        document.getElementById('modal_Host_name').value           = data.Host_name ?? '';
+        document.getElementById('modal_ip_address').value          = data.ip_address ?? '';
+        document.getElementById('modal_gateway').value             = data.gateway ?? '';
+        document.getElementById('modal_login_url').value           = data.login_url ?? '';
+        document.getElementById('modal_login_port').value          = data.login_port ?? '';
+        document.getElementById('modal_ssh_port').value            = data.ssh_port ?? '';
+        document.getElementById('modal_other_device_port').value   = data.other_device_port ?? '';
+        document.getElementById('modal_login_user').value          = data.login_user ?? '';
+        document.getElementById('modal_login_password').value      = data.login_password ?? '';
+        document.getElementById('modal_db_user').value             = data.db_user ?? '';
+        document.getElementById('modal_db_password').value         = data.db_password ?? '';
+        document.getElementById('modal_db_version').value          = data.db_version ?? '';
+        document.getElementById('modal_wifi_ssid').value           = data.wifi_ssid ?? '';
+        document.getElementById('modal_ssid_password').value       = data.ssid_password ?? '';
+        document.getElementById('modal_wifi_mode').value           = data.wifi_mode ?? '';
+        document.getElementById('modal_installed_location').value  = data.installed_location ?? '';
+        document.getElementById('modal_p2p').value                 = data.p2p ?? '';
+        document.getElementById('modal_sn').value                  = data.sn ?? '';
+        document.getElementById('modal_others_info').value         = data.others_info ?? '';
+        document.getElementById('modal_remarks').value             = data.remarks ?? '';
+
+        // Update badge
+        document.getElementById('editModalBadge').textContent = 'ID #' + data.id;
+
+        // Open modal
+        document.getElementById('editModalOverlay').classList.add('active');
+        document.body.style.overflow = 'hidden';
     }
+
+    function closeEditModal() {
+        document.getElementById('editModalOverlay').classList.remove('active');
+        document.body.style.overflow = '';
+    }
+
+    // Close on backdrop click
+    document.getElementById('editModalOverlay').addEventListener('click', function(e) {
+        if (e.target === this) closeEditModal();
+    });
+
+    // Close on Escape key
+    document.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape') closeEditModal();
+    });
 
     function duplicateRow(data) {
         editRow(data);

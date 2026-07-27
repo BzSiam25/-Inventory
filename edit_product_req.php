@@ -126,6 +126,7 @@ if (empty($items)) {
 </div>
 <div class="col-md-4"><label>Requested By</label><input type="text" name="requested_by" class="form-control" value="<?= htmlspecialchars($req['requested_by'] ?? '') ?>" required></div>
 <div class="col-md-4"><label>Designation</label><input type="text" name="designation" id="designation" class="form-control" value="<?= htmlspecialchars($req['designation'] ?? '') ?>" required></div>
+<div class="col-md-4"><label>Section</label><input type="text" name="section" id="section" class="form-control" readonly></div>
 <div class="col-md-4"><label>Department</label><input type="text" name="dept" id="dept" class="form-control" value="<?= htmlspecialchars($req['dept'] ?? '') ?>" required></div>
 <div class="col-12 mt-3">
 <label class="fw-bold mb-2">Required Type:</label>
@@ -178,6 +179,7 @@ if (empty($items)) {
                 let res = typeof data === 'string' ? JSON.parse(data) : data;
                 if(res.status == 'success') {
                     if(res.data.designation) $('#designation').val(res.data.designation);
+                    if(res.data.section) $('#section').val(res.data.section);
                     if(res.data.department) $('#dept').val(res.data.department);
                     if(res.data.company_name) $('input[name="company_name[]"]').val(res.data.company_name);
                 } else {

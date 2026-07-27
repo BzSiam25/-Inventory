@@ -384,8 +384,7 @@ if ($action == 'entry') {
     }
     body {
         overflow-x: hidden !important;
-        overflow-y: hidden !important;
-        height: 100vh !important;
+        overflow-y: auto !important;
         min-height: 100vh !important;
         width: 100% !important;
         max-width: 100% !important;
@@ -656,9 +655,21 @@ body, .main-content, .container-fluid {
               <div class="col-md-4"><div class="form-floating"><select id="unique_code" name="unique_code" class="form-select" onchange="handleOtherOption()" required><option value=""></option><?php foreach ($short_names as $sn): ?><option value="<?= $sn ?>"><?= $sn ?></option><?php endforeach; ?><option value="Other">Other</option></select><label>Unique Code</label></div><input type="text" class="form-control mt-2 d-none" id="unique_code_input" name="unique_code_input" placeholder="Enter custom code"></div>
               <div class="col-md-4"><div class="form-floating"><input type="text" class="form-control" name="brand_model"><label>Brand/Model</label></div></div>
               <div class="col-md-4"><div class="form-floating"><input type="text" class="form-control" name="specification"><label>Specification</label></div></div>
-              <div class="col-md-4"><div class="form-floating"><input type="text" class="form-control" name="purchase_for"><label>Purchase for</label></div></div>
-              <div class="col-md-4"><div class="form-floating"><input type="text" class="form-control" name="existing_dept"><label>Existing User's Dept.</label></div></div>
-              <div class="col-md-4"><div class="form-floating"><input type="text" class="form-control" name="user_designation"><label>User Designation</label></div></div>
+              <!-- EMPLOYEE INFORMATION -->
+              <div class="col-md-4"><div class="form-floating"><input type="text" class="form-control" id="existing_user" name="existing_user" placeholder="Existing User"><label for="existing_user">Existing User</label></div></div>
+              <div class="col-md-4"><div class="form-floating"><input type="number" class="form-control" id="existing_user_id" name="existing_user_id" placeholder="Existing User ID"><label for="existing_user_id">Existing User ID</label></div></div>
+              <div class="col-md-4"><div class="form-floating"><input type="text" class="form-control" id="user_designation" name="user_designation" placeholder="Existing User Designation"><label for="user_designation">Existing User Designation</label></div></div>
+              <div class="col-md-4"><div class="form-floating"><input type="text" class="form-control" id="existing_section" name="existing_section" placeholder="Existing User's Section" readonly><label for="existing_section">Existing User's Section</label></div></div>
+              <div class="col-md-4"><div class="form-floating"><input type="text" class="form-control" id="existing_dept" name="existing_dept" placeholder="Existing User's Dept."><label for="existing_dept">Existing User's Dept.</label></div></div>
+              <div class="col-md-4"><div class="form-floating"><input type="text" class="form-control" id="existing_company" name="existing_company" placeholder="Existing User's Company" readonly><label for="existing_company">Existing User's Company</label></div></div>
+
+              <!-- PURCHASE INFORMATION -->
+              <div class="col-md-4"><div class="form-floating"><input type="text" class="form-control" id="purchased_for_user" name="purchased_for_user" placeholder="Purchased for User"><label for="purchased_for_user">Purchased for User</label></div></div>
+              <div class="col-md-4"><div class="form-floating"><input type="number" class="form-control" id="purchased_for_user_id" name="purchased_for_user_id" placeholder="Purchased for User ID"><label for="purchased_for_user_id">Purchased for User ID</label></div></div>
+              <div class="col-md-4"><div class="form-floating"><input type="text" class="form-control" id="purchased_for_user_designation" name="purchased_for_user_designation" placeholder="Purchased for User Designation" readonly><label for="purchased_for_user_designation">Purchased for User Designation</label></div></div>
+              <div class="col-md-4"><div class="form-floating"><input type="text" class="form-control" id="purchased_for_user_section" name="purchased_for_user_section" placeholder="Purchased for User's Section" readonly><label for="purchased_for_user_section">Purchased for User's Section</label></div></div>
+              <div class="col-md-4"><div class="form-floating"><input type="text" class="form-control" id="purchased_for_dept" name="purchased_for_dept" placeholder="Purchased for User Dept"><label for="purchased_for_dept">Purchased for User Dept</label></div></div>
+              <div class="col-md-4"><div class="form-floating"><input type="text" class="form-control" id="purchased_for_user_company" name="purchased_for_user_company" placeholder="Purchased for User Company" readonly><label for="purchased_for_user_company">Purchased for User Company</label></div></div>
               <div class="col-md-4"><div class="form-floating"><input type="text" class="form-control" name="installed_location"><label>Installed Location</label></div></div>
               <div class="col-md-4"><div class="form-floating"><input type="text" class="form-control" name="serial_number" required><label>PRD Serial Number *</label></div></div>
               <div class="col-md-4"><div class="form-floating"><input type="text" class="form-control" name="purchase_from"><label>Purchase from</label></div></div>

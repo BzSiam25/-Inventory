@@ -6,15 +6,21 @@ $(document).ready(function() {
         var emp_id = $input.val().trim();
         var prefix = '';
 
-        // Determine the prefix to locate the corresponding name/designation/dept fields
+        // Determine the prefix to locate the corresponding name/designation/dept/section/company fields
         var nameAttr = $input.attr('name');
         if (nameAttr === 'existing_user_id') {
-            prefix = 'existing_'; // Targets existing_user_name, existing_user_designation, existing_dept or existing_user_dept
+            prefix = 'existing_'; // Targets existing_user, existing_user_designation, existing_section, existing_dept, existing_company
         } else if (nameAttr === 'purchased_for_user_id') {
-            prefix = 'purchased_for_'; 
+            prefix = 'purchased_for_'; // Targets purchased_for_user, purchased_for_user_designation, purchased_for_user_section, purchased_for_dept, purchased_for_user_company
         } else if (nameAttr === 'user_id') {
-            prefix = ''; // user_id fields are usually named user_designation, user_dept, etc.
+            prefix = ''; // user_id fields are usually named user_designation, user_dept, section, company etc.
         }
+
+        var $form = $input.closest('form');
+        var findField = function(selector) {
+            var $el = $form.length ? $form.find(selector) : $(selector);
+            return $el.length ? $el : $(selector);
+        };
 
         if (emp_id !== '') {
             $.post('fetch_employee.php', { emp_id: emp_id }, function(response) {
@@ -24,42 +30,58 @@ $(document).ready(function() {
                         var data = res.data;
                         
                         // Autofill Name
-                        var $nameField = $('input[name="' + prefix + 'user_name"], input[name="' + prefix + 'user"]');
-                        if($nameField.length === 0 && prefix === '') $nameField = $('input[name="purchased_for_user"]'); // Fallback for accessories
+                        var $nameField = findField('input[name="' + prefix + 'user_name"], input[name="' + prefix + 'user"]');
+                        if ($nameField.length === 0 && prefix === '') $nameField = findField('input[name="purchased_for_user"]');
                         if ($nameField.length > 0) {
-                            $nameField.val(data.name).addClass('is-valid');
+                            $nameField.val(data.name || '').addClass('is-valid');
                         }
 
                         // Autofill Designation
-                        var $desigField = $('input[name="' + prefix + 'user_designation"], input[name="' + prefix + 'designation"], input[name="user_designation"]');
+                        var $desigField = findField('input[name="' + prefix + 'user_designation"], input[name="' + prefix + 'designation"], input[name="user_designation"]');
                         if ($desigField.length > 0) {
-                            $desigField.val(data.designation).addClass('is-valid');
+                            $desigField.val(data.designation || '').addClass('is-valid');
+                        }
+
+                        // Autofill Section
+                        var $sectionField = findField('input[name="' + prefix + 'user_section"], input[name="' + prefix + 'section"], input[name="section"]');
+                        if ($sectionField.length > 0) {
+                            $sectionField.val(data.section || '').addClass('is-valid');
                         }
 
                         // Autofill Department
-                        var $deptField = $('input[name="' + prefix + 'user_dept"], input[name="' + prefix + 'dept"]');
+                        var $deptField = findField('input[name="' + prefix + 'user_dept"], input[name="' + prefix + 'dept"]');
                         if ($deptField.length > 0) {
-                            $deptField.val(data.department).addClass('is-valid');
+                            $deptField.val(data.department || '').addClass('is-valid');
                         }
 
-                        // Floating labels workaround: force focus to move the label up after autofill
+                        // Autofill Company
+                        var $companyField = findField('input[name="' + prefix + 'company"], input[name="' + prefix + 'user_company"]');
+                        if ($companyField.length > 0) {
+                            $companyField.val(data.company || '').addClass('is-valid');
+                        }
+
+                        // Floating labels workaround: force focus/input event to move the label up after autofill
                         setTimeout(function() {
-                            if ($nameField.length > 0) $nameField.trigger('change');
-                            if ($desigField.length > 0) $desigField.trigger('change');
-                            if ($deptField.length > 0) $deptField.trigger('change');
+                            if ($nameField.length > 0) $nameField.trigger('change').trigger('input');
+                            if ($desigField.length > 0) $desigField.trigger('change').trigger('input');
+                            if ($sectionField.length > 0) $sectionField.trigger('change').trigger('input');
+                            if ($deptField.length > 0) $deptField.trigger('change').trigger('input');
+                            if ($companyField.length > 0) $companyField.trigger('change').trigger('input');
                         }, 100);
 
                     } else {
                         // User not found
                         var nameSelector = 'input[name="' + prefix + 'user_name"], input[name="' + prefix + 'user"]';
                         var desigSelector = 'input[name="' + prefix + 'user_designation"], input[name="' + prefix + 'designation"]';
+                        var sectionSelector = 'input[name="' + prefix + 'user_section"], input[name="' + prefix + 'section"], input[name="section"]';
                         var deptSelector = 'input[name="' + prefix + 'user_dept"], input[name="' + prefix + 'dept"]';
+                        var companySelector = 'input[name="' + prefix + 'company"], input[name="' + prefix + 'user_company"]';
                         
                         if (prefix === '') {
                             nameSelector += ', input[name="purchased_for_user"]';
                         }
                         
-                        $(nameSelector + ', ' + desigSelector + ', ' + deptSelector).removeClass('is-valid').val('');
+                        findField(nameSelector + ', ' + desigSelector + ', ' + sectionSelector + ', ' + deptSelector + ', ' + companySelector).removeClass('is-valid').val('');
                     }
                 } catch (e) {
                     console.error("Error parsing employee data: ", e);

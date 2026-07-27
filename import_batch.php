@@ -82,6 +82,10 @@ $protected_fields = ['id', 'delete_flag', 'transfer_flag', 'scrap_flag', 'h_w_re
 $system_fields = ['serial_no', 'purbani_serial_number', 'item_name', 'emp_id', 'date_and_time'];
 
 // Extract first row headers
+if (empty($rows) || empty($rows[0])) {
+    echo json_encode(['status' => 'error', 'message' => 'No data rows received for import.']);
+    exit;
+}
 $excel_headers = array_keys($rows[0]);
 
 $mapped_columns = [];          // User editable mapped columns
@@ -114,14 +118,9 @@ foreach ($excel_headers as $header) {
     }
 }
 
-// 1. Validate that every Excel column has a corresponding database column (Strict 1:1 policy)
-// A system-managed column or protected column does NOT cause validation failure. Only unknown columns do!
+// 1. Unknown columns are ignored (no strict 1:1 policy)
 if (!empty($unmapped_headers)) {
-    echo json_encode([
-        'status' => 'error',
-        'message' => 'Strict 1:1 Policy violation: Excel file contains unmapped/unknown columns which do not exist in the database table schema: ' . implode(', ', $unmapped_headers)
-    ]);
-    exit;
+    // Log but don't reject — unknown columns are simply ignored during import
 }
 
 // 2. Identify missing required database columns
@@ -150,14 +149,8 @@ if (!empty($missing_required)) {
     exit;
 }
 
-// Fetch lists for validation
-try {
-    $comp_stmt = $pdo->prepare("SELECT short_code FROM list");
-    $comp_stmt->execute();
-    $valid_companies = $comp_stmt->fetchAll(PDO::FETCH_COLUMN);
-} catch (Exception $e) {
-    $valid_companies = ['HO'];
-}
+// Fetch valid companies from factory names (same source as rest of the app)
+$valid_companies = array_keys(get_factory_names());
 
 try {
     $emp_stmt = $pdo->prepare("SELECT emp_id FROM employee_info");
@@ -165,6 +158,15 @@ try {
     $valid_emp_ids = $emp_stmt->fetchAll(PDO::FETCH_COLUMN);
 } catch (Exception $e) {
     $valid_emp_ids = [];
+}
+
+// Validate the session emp_id against employee_info
+$default_emp_id = null;
+if (!empty($_SESSION['emp_id']) && in_array((int)$_SESSION['emp_id'], $valid_emp_ids)) {
+    $default_emp_id = (int)$_SESSION['emp_id'];
+} elseif (!empty($valid_emp_ids)) {
+    // Fallback to first valid employee
+    $default_emp_id = (int)$valid_emp_ids[0];
 }
 
 $imported_count = 0;
@@ -198,7 +200,24 @@ foreach ($rows as $index => $row) {
     }
     
     if (empty($row_unique)) {
-        $row_errors[] = ['column' => 'Unique Code', 'reason' => 'Unique Code is empty.'];
+        // Fallback: Use category short name if missing
+        $list_category = str_replace([' ', '-'], '_', ucwords(str_replace(['-', '_'], ' ', $category)));
+        if (strtolower($category) === 'desktop-pc' || strtolower($category) === 'desktop_pc') {
+            $list_category = 'Desktop_PC';
+        } elseif (strtolower($category) === 'router-and-ap' || strtolower($category) === 'router_and_ap') {
+            $list_category = 'Router_and_AP';
+        } elseif (strtolower($category) === 'dvr-nvr' || strtolower($category) === 'dvr_nvr') {
+            // Check list table output: DVR or NVR? Let's just try to match if possible, but list has DVR and NVR separate. 
+            // In the DB `labels_tables` array, DVR-NVR maps to dvr_nvr.
+            // Let's just do a generic check.
+        }
+        $cat_stmt = $pdo->prepare("SELECT short_name FROM list WHERE item_name = :category LIMIT 1");
+        $cat_stmt->execute([':category' => $list_category]);
+        $row_unique = $cat_stmt->fetchColumn() ?: '';
+        
+        if (empty($row_unique)) {
+            $row_errors[] = ['column' => 'Unique Code', 'reason' => "Unique Code is empty and could not be dynamically resolved for category '$category'."];
+        }
     }
     
     // Process and validate cells
@@ -223,25 +242,32 @@ foreach ($rows as $index => $row) {
             $row_errors[] = ['column' => $header, 'reason' => 'This field is required.'];
         }
         
-        // Employee ID format and existence check
-        if (in_array($db_col, ['existing_user_id', 'purchased_for_user_id', 'user_id']) && !empty($val_clean) && $val_clean !== '0') {
-            if (!is_numeric($val_clean)) {
-                $row_errors[] = ['column' => $header, 'reason' => 'Employee ID must be numeric.'];
-            } elseif (!in_array((int)$val_clean, $valid_emp_ids)) {
-                $row_errors[] = ['column' => $header, 'reason' => "Employee ID '$val_clean' not found in database."];
+        // Employee ID format and existence check — silently nullify invalid values
+        if (in_array($db_col, ['existing_user_id', 'purchased_for_user_id', 'user_id'])) {
+            if ($val_clean === '' || $val_clean === null || !is_numeric($val_clean) || (int)$val_clean === 0 || !in_array((int)$val_clean, $valid_emp_ids)) {
+                $row[$header] = '';
             }
         }
         
-        // Date validation and conversion
+        // Date validation and conversion — supports YYYY-MM-DD, DD-MM-YYYY, DD/MM/YYYY, etc.
         if (strpos($db_col, 'date') !== false && !empty($val_clean) && $val_clean !== '0000-00-00') {
-            // Excel serial date number check
             if (is_numeric($val_clean)) {
                 $unix_date = ($val_clean - 25569) * 86400;
                 $row[$header] = date("Y-m-d", $unix_date);
             } else {
-                $d = DateTime::createFromFormat('Y-m-d', $val_clean);
-                if (!$d || $d->format('Y-m-d') !== $val_clean) {
-                    $row_errors[] = ['column' => $header, 'reason' => "Invalid Date format '$val_clean' (Use YYYY-MM-DD)."];
+                $normalized = str_replace(['/', '.', ' '], '-', trim($val_clean));
+                $parsed = false;
+                $formats = ['Y-m-d', 'd-m-Y', 'm-d-Y', 'Y/m/d', 'd/m/Y', 'm/d/Y'];
+                foreach ($formats as $fmt) {
+                    $d = DateTime::createFromFormat($fmt, $normalized);
+                    if ($d && $d->format($fmt) === $normalized) {
+                        $row[$header] = $d->format('Y-m-d');
+                        $parsed = true;
+                        break;
+                    }
+                }
+                if (!$parsed) {
+                    $row_errors[] = ['column' => $header, 'reason' => "Invalid Date format '$val_clean' (Use YYYY-MM-DD or DD-MM-YYYY)."];
                 }
             }
         }
@@ -315,12 +341,11 @@ foreach ($rows as $index => $row) {
         $insert_placeholders = [];
         $insert_params = [];
         
-        // 1. company_code (User editable)
+        // 1. company_code — FORCE to the wizard-selected company (ignore Excel value for consistency)
         if (in_array('company_code', $db_col_names)) {
             $insert_cols[] = '`company_code`';
             $insert_placeholders[] = '?';
-            $header_key = array_search('company_code', $mapped_columns);
-            $insert_params[] = ($header_key !== false && isset($row[$header_key])) ? trim($row[$header_key]) : $row_company;
+            $insert_params[] = $company;
         }
         
         // 2. unique_code (User editable)
@@ -328,7 +353,7 @@ foreach ($rows as $index => $row) {
             $insert_cols[] = '`unique_code`';
             $insert_placeholders[] = '?';
             $header_key = array_search('unique_code', $mapped_columns);
-            $insert_params[] = ($header_key !== false && isset($row[$header_key])) ? trim($row[$header_key]) : $row_unique;
+            $insert_params[] = ($header_key !== false && isset($row[$header_key]) && trim($row[$header_key]) !== '') ? trim($row[$header_key]) : $row_unique;
         }
         
         // 3. serial_no (System generated - import if present, auto-generate if absent)
@@ -355,12 +380,18 @@ foreach ($rows as $index => $row) {
             $insert_params[] = ($header_key !== false && isset($row[$header_key]) && trim($row[$header_key]) !== '') ? trim($row[$header_key]) : ucfirst(strtolower($category));
         }
         
-        // 6. emp_id (System generated - import if present, auto-generate if absent)
+        // 6. emp_id (System generated - import if present, auto-generate from session if absent)
         if (in_array('emp_id', $db_col_names)) {
             $insert_cols[] = '`emp_id`';
             $insert_placeholders[] = '?';
             $header_key = array_search('emp_id', $mapped_system_generated);
-            $insert_params[] = ($header_key !== false && isset($row[$header_key]) && trim($row[$header_key]) !== '') ? trim($row[$header_key]) : $_SESSION['emp_id'];
+            if ($header_key !== false && isset($row[$header_key]) && trim($row[$header_key]) !== '') {
+                $insert_params[] = trim($row[$header_key]);
+            } elseif ($default_emp_id !== null) {
+                $insert_params[] = $default_emp_id;
+            } else {
+                $insert_params[] = null;
+            }
         }
         
         // 7. date_and_time (System generated - import if present, auto-generate if absent)

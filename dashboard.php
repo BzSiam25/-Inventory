@@ -118,7 +118,7 @@ try {
   
   <style>
     /* Exact UI Matching from Image */
-    body { font-family: 'Outfit', sans-serif; background-color: #f8fafc !important; color: #0f172a; overflow-x: hidden; }
+    body { font-family: 'Outfit', sans-serif; background-color: #f8fafc !important; color: #0f172a; overflow: hidden; }
     
     /* Summary Cards */
     .summary-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 20px; display: flex; align-items: center; gap: 15px; height: 100%; box-shadow: 0 2px 4px rgba(0,0,0,0.02); }
@@ -134,7 +134,7 @@ try {
     .text-blue { color: #3b82f6; } .text-green { color: #22c55e; } .text-orange { color: #f97316; } .text-purple { color: #a855f7; }
     
     /* Layout */
-    .main-grid { display: grid; grid-template-columns: 240px 1fr; gap: 20px; align-items: start; }
+    .main-grid { display: block; padding: 20px; }
     
     /* Quick Actions */
     .quick-actions { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 20px; position: sticky; top: 20px; }
@@ -153,31 +153,37 @@ try {
     .overview-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; }
     .overview-header h3 { font-size: 1rem; font-weight: 600; color: #1e293b; margin: 0; border: none; padding: 0;}
     .overview-header h3::after { display: none; }
-    .view-toggles { display: flex; border: 1px solid #e2e8f0; border-radius: 6px; overflow: hidden; }
-    .view-toggles button { background: #fff; border: none; padding: 6px 12px; color: #64748b; cursor: pointer; }
-    .view-toggles button.active { background: #3b82f6; color: #fff; }
+    .view-toggles { display: flex; background: #f1f5f9; padding: 4px; border-radius: 10px; gap: 4px; }
+    .view-toggles button { background: transparent; border: none; border-radius: 6px; padding: 6px 14px; color: #64748b; cursor: pointer; transition: all 0.3s; font-size: 1rem; }
+    .view-toggles button:hover { color: #3b82f6; }
+    .view-toggles button.active { background: #fff; color: #3b82f6; box-shadow: 0 2px 4px rgba(0,0,0,0.05); font-weight: bold; }
     
-    .company-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 15px; display: flex; flex-direction: column; transition: all 0.2s; box-shadow: 0 1px 3px rgba(0,0,0,0.02); height: 100%; }
-    .company-card:hover { transform: translateY(-2px); box-shadow: 0 8px 12px -3px rgba(0,0,0,0.08); border-color: #cbd5e1; }
-    .company-img { height: 45px; width: 100%; display: flex; align-items: center; justify-content: center; margin-bottom: 10px; }
-    .company-img i { font-size: 2.2rem; background: -webkit-linear-gradient(135deg, #3b82f6, #8b5cf6); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .company-card { background: linear-gradient(145deg, #ffffff, #f8fafc); border: 1px solid rgba(226, 232, 240, 0.8); border-radius: 10px; padding: 8px; display: flex; flex-direction: column; transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1); box-shadow: 0 2px 4px -1px rgba(0, 0, 0, 0.05); height: 100%; position: relative; overflow: hidden; backdrop-filter: blur(10px); }
+    .company-card::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px; background: linear-gradient(90deg, #3b82f6, #8b5cf6); opacity: 0; transition: opacity 0.3s ease; }
+    .company-card:hover { transform: translateY(-3px) scale(1.02); box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1); border-color: #cbd5e1; }
+    .company-card:hover::before { opacity: 1; }
     
-    .company-name { font-size: 0.85rem; font-weight: 600; color: #1e293b; text-align: center; margin-bottom: 12px; min-height: 20px; display: flex; align-items: center; justify-content: center; line-height: 1.2; }
-    .company-stats { display: flex; justify-content: space-between; margin-bottom: 10px; }
-    .stat-box { text-align: left; }
-    .stat-box p { font-size: 0.7rem; color: #64748b; margin: 0 0 1px 0; }
-    .stat-box h5 { font-size: 0.85rem; font-weight: 700; color: #1e293b; margin: 0; }
+    .company-img { height: 32px; width: 32px; display: flex; align-items: center; justify-content: center; margin: 0 auto 8px auto; background: #eff6ff; border-radius: 8px; box-shadow: inset 0 2px 4px rgba(0,0,0,0.05); }
+    .company-img i { font-size: 1.1rem; background: -webkit-linear-gradient(135deg, #3b82f6, #8b5cf6); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
     
-    .company-status { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; font-size: 0.75rem; color: #64748b; }
-    .status-badge { display: flex; align-items: center; gap: 4px; font-weight: 500; font-size: 0.7rem; }
-    .status-badge.active { color: #22c55e; }
-    .status-badge.maintenance { color: #f59e0b; }
-    .status-dot { width: 6px; height: 6px; border-radius: 50%; }
-    .status-dot.active { background: #22c55e; }
+    .company-name { font-size: 0.8rem; font-weight: 700; color: #1e293b; text-align: center; margin-bottom: 8px; min-height: 18px; display: flex; align-items: center; justify-content: center; line-height: 1.2; }
+    .company-stats { display: flex; justify-content: space-between; margin-bottom: 8px; background: #f1f5f9; padding: 6px; border-radius: 6px; }
+    .stat-box { text-align: center; flex: 1; }
+    .stat-box:first-child { border-right: 1px solid #e2e8f0; }
+    .stat-box p { font-size: 0.55rem; color: #64748b; margin: 0 0 1px 0; text-transform: uppercase; letter-spacing: 0.5px; }
+    .stat-box h5 { font-size: 0.85rem; font-weight: 800; color: #0f172a; margin: 0; }
+    
+    .company-status { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-size: 0.7rem; color: #64748b; font-weight: 500; }
+    .status-badge { display: flex; align-items: center; gap: 4px; font-weight: 600; font-size: 0.65rem; padding: 2px 6px; border-radius: 20px; background: #f0fdf4; color: #16a34a; }
+    .status-badge.maintenance { background: #fffbeb; color: #d97706; }
+    .status-dot { width: 5px; height: 5px; border-radius: 50%; box-shadow: 0 0 0 2px #fff; }
+    .status-dot.active { background: #22c55e; animation: pulse 2s infinite; }
     .status-dot.maintenance { background: #f59e0b; }
     
-    .open-btn { background: #f8fafc; color: #3b82f6; border: 1px solid #e2e8f0; width: 100%; padding: 5px; border-radius: 6px; font-size: 0.75rem; font-weight: 600; transition: all 0.2s; text-decoration: none; display: flex; align-items: center; justify-content: center; gap: 4px; margin-top: auto; }
-    .open-btn:hover { background: #3b82f6; color: #fff; }
+    @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.4); } 70% { box-shadow: 0 0 0 4px rgba(34, 197, 94, 0); } 100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0); } }
+    
+    .open-btn { background: linear-gradient(135deg, #3b82f6, #2563eb); color: #fff; border: none; width: 100%; padding: 4px 8px; border-radius: 6px; font-size: 0.75rem; font-weight: 600; transition: all 0.3s ease; text-decoration: none; display: flex; align-items: center; justify-content: center; gap: 4px; margin-top: auto; box-shadow: 0 2px 4px -1px rgba(59, 130, 246, 0.3); }
+    .open-btn:hover { background: linear-gradient(135deg, #2563eb, #1d4ed8); transform: translateY(-1px); box-shadow: 0 4px 6px -1px rgba(59, 130, 246, 0.4); color: #fff; }
 
     /* List View Styles */
     .company-col.list-view { width: 100%; flex: 0 0 100%; max-width: 100%; }
@@ -294,35 +300,14 @@ try {
     <?php include 'sidebar.php'; ?>
     
     <!-- MAIN CONTENT MUST BE SECOND -->
-    <div class="col-md-9 col-lg-10 p-0 d-flex flex-column" style="height: 100vh; background-color: #f8fafc;">
+    <div class="col-md-9 col-lg-10 p-0 d-flex flex-column" style="height: 100vh; background-color: #f8fafc; overflow-y: auto; overflow-x: hidden;">
 
       <?php include 'header.php'; ?>
 
       <!-- MAIN GRID -->
       <div class="main-grid">
         
-        <!-- QUICK ACTIONS (Left Col) -->
-        <div>
-          <div class="quick-actions">
-            <h3>Quick Actions</h3>
-            <a href="#" data-bs-toggle="modal" data-bs-target="#uploadModal" class="action-btn c-blue">
-              <div><i class="fas fa-cloud-upload-alt icon"></i> Upload Asset</div>
-              <i class="fas fa-chevron-right arrow"></i>
-            </a>
-            <a href="manage_employees.php" class="action-btn c-green">
-              <div><i class="fas fa-user-plus icon"></i> Add Employee</div>
-              <i class="fas fa-chevron-right arrow"></i>
-            </a>
-            <a href="product_requisition.php" class="action-btn c-purple">
-              <div><i class="fas fa-clipboard-check icon"></i> Create Requisition</div>
-              <i class="fas fa-chevron-right arrow"></i>
-            </a>
-            <a href="product_list.php" class="action-btn c-orange">
-              <div><i class="fas fa-truck-loading icon"></i> Product Tracking</div>
-              <i class="fas fa-chevron-right arrow"></i>
-            </a>
-          </div>
-        </div>
+
 
         <!-- COMPANY OVERVIEW (Right Col) -->
         <div>
@@ -348,36 +333,55 @@ try {
               'PFS' => 'fa-user-tie'
             ];
 
-            // Static placeholder data matching the image layout style
-            $static_data = [
-              'HO' => ['assets' => '4,250', 'emp' => '120', 'stat' => 'active'],
-              'STML' => ['assets' => '2,350', 'emp' => '85', 'stat' => 'active'],
-              'KSML' => ['assets' => '2,890', 'emp' => '60', 'stat' => 'active'],
-              'KTL' => ['assets' => '1,950', 'emp' => '45', 'stat' => 'active'],
-              'PFL' => ['assets' => '1,250', 'emp' => '40', 'stat' => 'active'],
-              'PYDL' => ['assets' => '1,620', 'emp' => '35', 'stat' => 'active'],
-              'PRSL' => ['assets' => '1,430', 'emp' => '30', 'stat' => 'active'],
-              'PSSL' => ['assets' => '1,780', 'emp' => '28', 'stat' => 'active'],
-              'PFS' => ['assets' => '950', 'emp' => '13', 'stat' => 'active']
-            ];
-
             foreach ($factory_names as $short_code => $full_name) {
               if (!$is_admin && $short_code != $user_factory) {
                 continue;
               }
               $icon_class = $factory_icons[$short_code] ?? 'fa-building';
-              $ast = $static_data[$short_code]['assets'] ?? '0';
-              $emp_c = $static_data[$short_code]['emp'] ?? '0';
-              $st = $static_data[$short_code]['stat'] ?? 'active';
+              
+              // Calculate dynamic asset count for this company across all products
+              $company_assets = 0;
+              foreach ($items as $item) {
+                  $table_name = strtolower($item);
+                  try {
+                      $stmt = $pdo->prepare("SELECT COUNT(*) FROM `$table_name` WHERE delete_flag = 0 AND (company_code = ? OR location = ?)");
+                      $stmt->execute([$short_code, $short_code]);
+                      $company_assets += (int)$stmt->fetchColumn();
+                  } catch (PDOException $e) {
+                      // skip if table doesn't exist
+                  }
+              }
+              $ast = number_format($company_assets);
+              
+              // Calculate dynamic employee count for this company
+              $company_emp = 0;
+              try {
+                  $stmt = $pdo->prepare("SELECT COUNT(*) FROM employee_info WHERE company = ?");
+                  $stmt->execute([$short_code]);
+                  $company_emp = (int)$stmt->fetchColumn();
+              } catch (PDOException $e) {
+              }
+              $emp_c = number_format($company_emp);
+              
+              $st = 'active'; // Default active status
             ?>
-              <div class="col-md-4 col-lg-3 col-xl-3 company-col">
+              <div class="col-md-3 col-lg-2 col-xl-2 company-col">
                 <div class="company-card">
                   <div class="company-img">
                     <i class="fas <?= $icon_class ?>"></i>
                   </div>
                   <div class="company-name"><?= $full_name ?></div>
                   
-
+                  <div class="company-stats">
+                    <div class="stat-box">
+                      <p>Total Assets</p>
+                      <h5><?= $ast ?></h5>
+                    </div>
+                    <div class="stat-box" style="text-align: right;">
+                      <p>Employees</p>
+                      <h5><?= $emp_c ?></h5>
+                    </div>
+                  </div>
                   
                   <div class="company-status">
                     <span>Status</span>

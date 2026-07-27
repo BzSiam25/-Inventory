@@ -120,6 +120,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
 </div>
 <div class="col-md-4"><label>Requested By</label><input type="text" name="requested_by" class="form-control" placeholder="e.g. IT Dept." required></div>
 <div class="col-md-4"><label>Designation</label><input type="text" name="designation" id="designation" class="form-control" required></div>
+<div class="col-md-4"><label>Section</label><input type="text" name="section" id="section" class="form-control" readonly></div>
 <div class="col-md-4"><label>Department</label><input type="text" name="dept" id="dept" class="form-control" required></div>
 </div>
 
@@ -165,6 +166,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                 let res = typeof data === 'string' ? JSON.parse(data) : data;
                 if(res.status == 'success') {
                     if(res.data.designation) $('#designation').val(res.data.designation);
+                    if(res.data.section) $('#section').val(res.data.section);
                     if(res.data.department) $('#dept').val(res.data.department);
                 } else {
                     alert("Employee not found.");

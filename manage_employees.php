@@ -58,14 +58,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         $name = trim($_POST['name'] ?? '');
         $email = trim($_POST['email'] ?? '');
         $designation = trim($_POST['designation'] ?? '');
+        $section = trim($_POST['section'] ?? '');
         $department = trim($_POST['department'] ?? '');
         $company = trim($_POST['company'] ?? ''); // Map 'company' correctly
         $date_of_joining = !empty($_POST['date_of_joining']) ? $_POST['date_of_joining'] : null;
 
         if (!empty($emp_id) && !empty($name)) {
             try {
-                $stmt = $pdo->prepare("INSERT INTO employee_info (emp_id, name, email, designation, department, company, date_of_joining) VALUES (?, ?, ?, ?, ?, ?, ?)");
-                $stmt->execute([$emp_id, $name, $email, $designation, $department, $company, $date_of_joining]);
+                $stmt = $pdo->prepare("INSERT INTO employee_info (emp_id, name, email, designation, section, department, company, date_of_joining) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+                $stmt->execute([$emp_id, $name, $email, $designation, $section, $department, $company, $date_of_joining]);
                 $message = "<div class='alert alert-success'>Employee added successfully.</div>";
             } catch (PDOException $e) {
                 $message = "<div class='alert alert-danger'>Database Error: " . htmlspecialchars($e->getMessage()) . "</div>";
@@ -91,10 +92,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                 $worksheet = $spreadsheet->getActiveSheet();
 
                 $insert_stmt = $pdo->prepare("
-                    INSERT INTO employee_info (emp_id, name, email, designation, department, company, date_of_joining)
-                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                    INSERT INTO employee_info (emp_id, name, email, designation, department, company, date_of_joining, section)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                     ON DUPLICATE KEY UPDATE 
-                    name = VALUES(name), email = VALUES(email), designation = VALUES(designation), department = VALUES(department), company = VALUES(company), date_of_joining = VALUES(date_of_joining)
+                    name = VALUES(name), email = VALUES(email), designation = VALUES(designation), department = VALUES(department), company = VALUES(company), date_of_joining = VALUES(date_of_joining), section = VALUES(section)
                 ");
 
                 $inserted = 0;
@@ -121,10 +122,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                     $dept_val = $cells[4] ?? null;
                     $company_val = $cells[5] ?? null;
                     $doj_val = $cells[6] ?? null;
+                    $section_val = $cells[7] ?? null;
                     if(empty($doj_val)) $doj_val = null;
 
                     try {
-                        $insert_stmt->execute([$emp_id_val, $name_val, $email_val, $designation_val, $dept_val, $company_val, $doj_val]);
+                        $insert_stmt->execute([$emp_id_val, $name_val, $email_val, $designation_val, $dept_val, $company_val, $doj_val, $section_val]);
                         $inserted++;
                     } catch (PDOException $e) {
                         // Skip row on error
@@ -138,6 +140,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         }
     } else {
         $message = "<div class='alert alert-danger'>Permission denied.</div>";
+    }
+}
+
+// Handle Bulk Delete actions (Delete Selected & Delete All)
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $is_admin) {
+    if ($_POST['action'] === 'delete_selected') {
+        if (isset($_POST['emp_ids']) && is_array($_POST['emp_ids']) && !empty($_POST['emp_ids'])) {
+            $emp_ids = $_POST['emp_ids'];
+            try {
+                $placeholders = implode(',', array_fill(0, count($emp_ids), '?'));
+                $stmt = $pdo->prepare("DELETE FROM employee_info WHERE emp_id IN ($placeholders)");
+                $stmt->execute($emp_ids);
+                $message = "<div class='alert alert-success'>Selected employee record(s) deleted successfully.</div>";
+            } catch (PDOException $e) {
+                $message = "<div class='alert alert-danger'>Error deleting selected records: " . htmlspecialchars($e->getMessage()) . "</div>";
+            }
+        } else {
+            $message = "<div class='alert alert-warning'>No employee records selected for deletion.</div>";
+        }
+    } elseif ($_POST['action'] === 'delete_all') {
+        try {
+            $pdo->query("DELETE FROM employee_info")->execute();
+            $message = "<div class='alert alert-success'>All employee records have been deleted successfully.</div>";
+        } catch (PDOException $e) {
+            $message = "<div class='alert alert-danger'>Error deleting all employee records: " . htmlspecialchars($e->getMessage()) . "</div>";
+        }
     }
 }
 
@@ -196,6 +224,7 @@ try {
         .btn-gradient:hover { background: #1d4ed8; color: white; }
         .btn-delete-sm { background: none; border: 1px solid #fee2e2; border-radius: 6px; color: #dc2626; width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center; transition: all 0.2s; }
         .btn-delete-sm:hover { background: #fee2e2; color: #991b1b; }
+        .btn-action { border-radius: 6px; padding: 0.35rem 0.75rem; font-size: 0.8rem; font-weight: 500; }
 
         /* Table */
         .table-container { background: #fff; border-radius: 8px; border: 1px solid #f3f4f6; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.02); overflow: hidden; margin-bottom: 1rem; }
@@ -252,6 +281,10 @@ try {
                         <input type="text" name="designation" class="form-control" placeholder="e.g. Manager">
                     </div>
                     <div class="col-md-6">
+                        <label class="form-label">Section</label>
+                        <input type="text" name="section" class="form-control" placeholder="e.g. HR">
+                    </div>
+                    <div class="col-md-6">
                         <label class="form-label">Department</label>
                         <input type="text" name="department" class="form-control" placeholder="e.g. IT">
                     </div>
@@ -281,7 +314,7 @@ try {
                         <input type="file" name="xlsx_file" class="form-control" accept=".xlsx" required>
                         <small class="text-muted mt-2 d-block" style="font-size: 0.8rem; line-height: 1.5;">
                             <strong>Expected columns:</strong><br>
-                            Emp ID, Name, Email, Designation, Department, Company, Date of Joining.
+                            Emp ID, Name, Email, Designation, Department, Company, Date of Joining, Section.
                         </small>
                     </div>
                     <button type="submit" class="btn btn-gradient w-100"><i class="fa-solid fa-cloud-arrow-up me-2"></i> Upload & Import</button>
@@ -292,15 +325,35 @@ try {
     <?php endif; ?>
 
     <!-- DATA TABLE -->
+    <?php if ($is_admin): ?>
+    <form method="POST" action="manage_employees.php" id="deleteForm">
+        <div class="d-flex justify-content-between align-items-center mb-2 px-1">
+            <div class="text-muted" style="font-size: 0.8rem;">
+                <i class="fa-solid fa-circle-info text-primary me-1"></i> <span id="selected-count">0</span> employees selected
+            </div>
+            <div>
+                <button type="submit" name="action" value="delete_selected" class="btn btn-danger btn-action">
+                    <i class="fa-solid fa-trash me-1"></i> Delete
+                </button>
+                <button type="submit" name="action" value="delete_all" class="btn btn-dark btn-action ms-2">
+                    <i class="fa-solid fa-trash-can me-1"></i> Delete All
+                </button>
+            </div>
+        </div>
+    <?php endif; ?>
     <div class="table-container mt-2">
         <div class="table-responsive">
             <table class="table">
                 <thead>
                     <tr>
+                        <?php if ($is_admin): ?>
+                        <th style="width: 40px; text-align: center;"><input type="checkbox" id="selectAll" class="form-check-input"></th>
+                        <?php endif; ?>
                         <th>Emp ID</th>
                         <th>Name</th>
                         <th>Email</th>
                         <th>Designation</th>
+                        <th>Section</th>
                         <th>Department</th>
                         <th>Company</th>
                         <th>Date of Joining</th>
@@ -313,10 +366,14 @@ try {
                     <?php if (count($employees) > 0): ?>
                         <?php foreach ($employees as $emp): ?>
                             <tr>
+                                <?php if ($is_admin): ?>
+                                <td style="text-align: center;"><input type="checkbox" name="emp_ids[]" value="<?= htmlspecialchars($emp['emp_id']) ?>" class="emp-checkbox form-check-input"></td>
+                                <?php endif; ?>
                                 <td class="emp-id-dark"><?= htmlspecialchars($emp['emp_id'] ?? '') ?></td>
                                 <td><?= htmlspecialchars($emp['name'] ?? '') ?></td>
                                 <td><?= htmlspecialchars($emp['email'] ?? '') ?></td>
                                 <td><?= htmlspecialchars($emp['designation'] ?? '') ?></td>
+                                <td><?= htmlspecialchars($emp['section'] ?? '') ?></td>
                                 <td><?= htmlspecialchars($emp['department'] ?? '') ?></td>
                                 <td><span class="badge-company"><?= htmlspecialchars($emp['company'] ?? '') ?></span></td>
                                 <td class="date-text"><?= htmlspecialchars(!empty($emp['date_of_joining']) ? date('d M Y', strtotime($emp['date_of_joining'])) : 'N/A') ?></td>
@@ -331,7 +388,7 @@ try {
                         <?php endforeach; ?>
                     <?php else: ?>
                         <tr>
-                            <td colspan="<?= $is_admin ? '8' : '7' ?>" class="text-center py-5 text-muted">
+                            <td colspan="<?= $is_admin ? '9' : '7' ?>" class="text-center py-5 text-muted">
                                 <i class="fa-solid fa-folder-open mb-2" style="font-size:2rem; opacity:0.5;"></i><br>
                                 No records found in the database.
                             </td>
@@ -341,10 +398,60 @@ try {
             </table>
         </div>
     </div>
+    <?php if ($is_admin): ?>
+    </form>
+    <?php endif; ?>
 
 </div>
 </div>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const selectAll = document.getElementById('selectAll');
+    const checkboxes = document.querySelectorAll('.emp-checkbox');
+    const selectedCount = document.getElementById('selected-count');
+    const deleteForm = document.getElementById('deleteForm');
+
+    if (selectAll) {
+        selectAll.addEventListener('change', function () {
+            checkboxes.forEach(cb => {
+                cb.checked = this.checked;
+            });
+            updateCount();
+        });
+    }
+
+    checkboxes.forEach(cb => {
+        cb.addEventListener('change', updateCount);
+    });
+
+    function updateCount() {
+        if (selectedCount) {
+            const checkedCount = document.querySelectorAll('.emp-checkbox:checked').length;
+            selectedCount.textContent = checkedCount;
+        }
+    }
+
+    if (deleteForm) {
+        deleteForm.addEventListener('submit', function (e) {
+            const submitter = e.submitter;
+            if (submitter && submitter.value === 'delete_selected') {
+                const checkedCount = document.querySelectorAll('.emp-checkbox:checked').length;
+                if (checkedCount === 0) {
+                    alert('Please select at least one employee to delete.');
+                    e.preventDefault();
+                } else if (!confirm('Are you sure you want to delete the selected employee(s)?')) {
+                    e.preventDefault();
+                }
+            } else if (submitter && submitter.value === 'delete_all') {
+                if (!confirm('WARNING: Are you sure you want to delete ALL employee records? This action cannot be undone.')) {
+                    e.preventDefault();
+                }
+            }
+        });
+    }
+});
+</script>
 </body>
 </html>

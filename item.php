@@ -192,7 +192,7 @@ pointer-events: auto !important;
         </div>
         <!-- ── Iframe Content ── -->
         <div class="content-frame-container">
-          <iframe name="content-frame" id="content-frame" src="<?= $first_page ?: 'server.php?action=' . urlencode($action) . '&company=' . urlencode($short_code) . '&category=server' ?>" frameborder="0"></iframe>
+          <iframe name="content-frame" id="content-frame" src="<?= ($first_page ? $first_page . '&t=' . time() : 'server.php?action=' . urlencode($action) . '&company=' . urlencode($short_code) . '&category=server&t=' . time()) ?>" frameborder="0"></iframe>
         </div>
       </div>
     </div>
@@ -258,7 +258,7 @@ pointer-events: auto !important;
         if (targetBtn) {
           setActive(targetBtn, false);
           const iframe = document.getElementById('content-frame');
-          if (iframe) iframe.src = targetBtn.getAttribute('href');
+          if (iframe) iframe.src = targetBtn.getAttribute('href') + '&t=' + new Date().getTime();
         }
       }
     });
@@ -298,7 +298,7 @@ pointer-events: auto !important;
           // Reload iframe with new company, same category
           const iframe = document.getElementById('content-frame');
           if (iframe) {
-            iframe.src = `${_currentCategory}.php?action=${encodeURIComponent(_currentAction)}&company=${encodeURIComponent(newCode)}&category=${encodeURIComponent(_currentCategory)}`;
+            iframe.src = `${_currentCategory}.php?action=${encodeURIComponent(_currentAction)}&company=${encodeURIComponent(newCode)}&category=${encodeURIComponent(_currentCategory)}&t=` + new Date().getTime();
           }
 
           // Push to history
