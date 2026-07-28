@@ -298,4 +298,60 @@ if (!function_exists('insert_asset_record')) {
         $stmt_insert->execute($binds);
     }
 }
+
+if (!function_exists('insert_binned_or_scrapped_record')) {
+    function insert_binned_or_scrapped_record($pdo, $target_table, $item_data, $ignore = true) {
+        unset($item_data['delete_flag'], $item_data['transfer_flag'], $item_data['scrap_flag']);
+        if ($target_table !== 'scrap') {
+            unset($item_data['location']);
+        }
+        $item_data = array_map(fn($value) => $value === null ? '' : $value, $item_data);
+
+        static $table_columns_cache = [];
+        if (!isset($table_columns_cache[$target_table])) {
+            $stmt = $pdo->query("DESCRIBE `$target_table`");
+            $table_columns_cache[$target_table] = array_flip($stmt->fetchAll(PDO::FETCH_COLUMN));
+        }
+
+        $filtered_data = array_intersect_key($item_data, $table_columns_cache[$target_table]);
+
+        if (empty($filtered_data)) return false;
+
+        $columns = array_keys($filtered_data);
+        $placeholders = array_map(fn($col) => ":$col", $columns);
+        $values = array_combine($placeholders, $filtered_data);
+
+        $ignore_sql = $ignore ? "IGNORE " : "";
+        $sql = "INSERT {$ignore_sql}INTO `$target_table` (" . implode(', ', $columns) . ") VALUES (" . implode(', ', $placeholders) . ")";
+        $stmt = $pdo->prepare($sql);
+        return $stmt->execute($values);
+    }
+}
+
+if (!function_exists('record_stock_out_assignment')) {
+    function record_stock_out_assignment($pdo, $product_id, $company_code, $emp_id = null, $remarks = 'Assigned via Category Entry Form') {
+        if (!$product_id) return false;
+        try {
+            $out_date = date('Y-m-d');
+            $emp_val = !empty($emp_id) ? (string)$emp_id : 'N/A';
+            
+            // 1. Insert into stock_out history table
+            $stmt_out = $pdo->prepare("INSERT INTO stock_out (product_id, quantity, out_date, emp_id, remarks, company_code) VALUES (?, 1, ?, ?, ?, ?)");
+            $stmt_out->execute([$product_id, $out_date, $emp_val, $remarks, $company_code]);
+
+            // 2. Deduct from specific branch stock
+            $stmt_b = $pdo->prepare("UPDATE branch_stocks SET current_stock = GREATEST(0, current_stock - 1) WHERE product_id = ? AND company_name = ?");
+            $stmt_b->execute([$product_id, $company_code]);
+
+            // 3. Deduct from master overall stock
+            $stmt_m = $pdo->prepare("UPDATE products SET current_stock = GREATEST(0, current_stock - 1) WHERE id = ?");
+            $stmt_m->execute([$product_id]);
+
+            return true;
+        } catch (Exception $e) {
+            error_log("Error in record_stock_out_assignment: " . $e->getMessage());
+            return false;
+        }
+    }
+}
 ?>

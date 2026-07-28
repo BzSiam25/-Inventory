@@ -2058,7 +2058,7 @@ INSERT INTO `list` (`id`, `item_name`, `short_name`, `created_at`, `updated_at`)
 (7, 'DVR', 'DVR', '2024-12-05 09:36:20', '2024-12-05 09:36:20'),
 (8, 'NVR', 'NVR', '2024-12-05 09:36:32', '2024-12-05 09:36:32'),
 (9, 'PABX', 'PBX', '2024-12-05 09:36:45', '2025-04-08 11:26:59'),
-(10, 'Printer', 'PRNT', '2024-12-05 09:37:00', '2024-12-05 09:37:00'),
+(10, 'Printer', 'PNTR', '2024-12-05 09:37:00', '2024-12-05 09:37:00'),
 (11, 'Scanner', 'SCN', '2024-12-05 09:37:16', '2024-12-05 09:37:16'),
 (12, 'Photocopier', 'PHTR', '2024-12-05 09:37:29', '2024-12-05 09:37:29'),
 (13, 'Attendance_Device', 'ATT', '2024-12-05 09:37:40', '2025-04-08 07:32:44'),
@@ -2261,7 +2261,10 @@ CREATE TABLE `printer` (
   `delete_flag` int(11) NOT NULL DEFAULT 0,
   `transfer_flag` int(11) NOT NULL DEFAULT 0,
   `scrap_flag` int(11) NOT NULL DEFAULT 0,
-  `location` varchar(255) DEFAULT NULL
+  `location` varchar(255) DEFAULT NULL,
+  `assignment_type` varchar(50) DEFAULT 'employee',
+  `assigned_department` varchar(255) DEFAULT NULL,
+  `existing_user_id` int(11) DEFAULT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- --------------------------------------------------------
@@ -2368,7 +2371,12 @@ CREATE TABLE `recycle_bin` (
   `user_dept` varchar(40) DEFAULT NULL,
   `emp_id` int(11) DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT current_timestamp(),
-  `updated_at` timestamp NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
+  `updated_at` timestamp NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  `existing_section` varchar(255) DEFAULT NULL,
+  `purchased_for_user_section` varchar(255) DEFAULT NULL,
+  `purchased_for_user_company` varchar(255) DEFAULT NULL,
+  `assignment_type` varchar(50) DEFAULT 'employee',
+  `assigned_department` varchar(255) DEFAULT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- --------------------------------------------------------
@@ -2655,7 +2663,13 @@ CREATE TABLE `scrap` (
   `emp_id` int(11) DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT current_timestamp(),
   `updated_at` timestamp NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
-  `location` varchar(255) DEFAULT NULL
+  `location` varchar(255) DEFAULT NULL,
+  `existing_section` varchar(255) DEFAULT NULL,
+  `purchased_for_user_section` varchar(255) DEFAULT NULL,
+  `purchased_for_user_company` varchar(255) DEFAULT NULL,
+  `purchased_for_user_designation` text DEFAULT NULL,
+  `assignment_type` varchar(50) DEFAULT 'employee',
+  `assigned_department` varchar(255) DEFAULT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 --

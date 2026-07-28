@@ -143,6 +143,25 @@ if ($action == 'entry') {
       if ($stmt->execute()) {
         $_SESSION['message'] = "New Record created successfully!";
         $_SESSION['alert_type'] = "success";
+
+        // Auto Stock Out & Deduct Stock if item was assigned from Stock In
+        $stock_product_id = !empty($_POST['stock_in_product_id']) ? (int)$_POST['stock_in_product_id'] : 0;
+        if (!$stock_product_id && !empty($category)) {
+            $stmt_pid = $pdo->prepare("SELECT id FROM products WHERE LOWER(category) = LOWER(?) LIMIT 1");
+            $stmt_pid->execute([$category]);
+            $stock_product_id = $stmt_pid->fetchColumn() ?: 0;
+        }
+        if ($stock_product_id) {
+            $assigned_emp = !empty($existing_user_id) ? $existing_user_id : (!empty($purchased_for_user_id) ? $purchased_for_user_id : $emp_id);
+            record_stock_out_assignment($pdo, $stock_product_id, $company_code, $assigned_emp, 'Assigned via ' . $category . ' entry report');
+        }
+
+        if (!empty($purbani_serial_number)) {
+            try {
+                $pdo->prepare("UPDATE server SET present_condition = 'Assigned' WHERE purbani_serial_number = ? AND (present_condition = 'In Stock' OR present_condition IS NULL OR present_condition = '')")
+                    ->execute([$purbani_serial_number]);
+            } catch (Exception $ex) {}
+        }
       } else {
         $_SESSION['message'] = "Error: " . $stmt->errorInfo()[2];
         $_SESSION['alert_type'] = "danger";
@@ -167,17 +186,7 @@ if ($action == 'entry') {
 
       if ($item) {
         // Step 2: Prepare for recycle_bin
-        unset($item['delete_flag'], $item['transfer_flag'], $item['location'], $item['scrap_flag']);
-
-        $columns = array_keys($item);
-        $placeholders = array_map(fn($col) => ":$col", $columns);
-        $item = array_map(fn($value) => $value === null ? '' : $value, $item);
-        $values = array_combine($placeholders, $item);
-
-        $insert_query = "INSERT INTO recycle_bin (" . implode(', ', $columns) . ") 
-                       VALUES (" . implode(', ', $placeholders) . ")";
-        $insert_stmt = $pdo->prepare($insert_query);
-        $insert_stmt->execute($values);
+        insert_binned_or_scrapped_record($pdo, 'recycle_bin', $item);
 
         // Step 3: Update main table to set delete_flag = 1
         $update_query = "UPDATE $table_name SET delete_flag = 1 WHERE purbani_serial_number = :purbani_serial_number";
@@ -219,21 +228,7 @@ if ($action == 'entry') {
           $purbani_serial_number = $item['purbani_serial_number'];
           
           // Prepare the item for insertion into recycle_bin (remove unwanted flags)
-          unset($item['delete_flag'], $item['transfer_flag'], $item['scrap_flag'], $item['location']);
-
-          // Replace NULL values with empty strings
-          $item = array_map(fn($value) => $value === null ? '' : $value, $item);
-
-          // Prepare columns and placeholders
-          $columns = array_keys($item);
-          $placeholders = array_map(fn($col) => ":$col", $columns);
-          $values = array_combine($placeholders, $item);
-
-          // Insert into recycle_bin
-          $insert_query = "INSERT INTO recycle_bin (" . implode(', ', $columns) . ") 
-                       VALUES (" . implode(', ', $placeholders) . ")";
-          $insert_stmt = $pdo->prepare($insert_query);
-          $insert_stmt->execute($values);
+          insert_binned_or_scrapped_record($pdo, 'recycle_bin', $item);
 
           // Update delete_flag = 1 in original table
           $update_query = "UPDATE $table_name SET delete_flag = 1 WHERE purbani_serial_number = :purbani_serial_number";
@@ -366,22 +361,7 @@ if ($action == 'entry') {
 
       if ($item) {
         // Remove unnecessary flags
-        unset($item['delete_flag'], $item['transfer_flag'], $item['scrap_flag']);
-
-        // Ensure location is not empty
-        if (empty($item['location'])) {
-          $item['location'] = $company_code;
-        }
-
-        // Prepare scrap insert
-        $columns = array_keys($item);
-        $placeholders = array_map(fn($col) => ":$col", $columns);
-        $values = array_combine($placeholders, $item);
-
-        $insert_query = "INSERT INTO scrap (" . implode(', ', $columns) . ") 
-                         VALUES (" . implode(', ', $placeholders) . ")";
-        $insert_stmt = $pdo->prepare($insert_query);
-        $insert_stmt->execute($values);
+        insert_binned_or_scrapped_record($pdo, 'scrap', $item, false);
 
         // Update scrap_flag in original table
         $update_query = "UPDATE $table_name SET scrap_flag = 1 WHERE purbani_serial_number = :purbani_serial_number";
@@ -420,21 +400,7 @@ if ($action == 'entry') {
           $purbani_serial_number = $item['purbani_serial_number'];
           
           // Prepare the item for insertion into recycle_bin (remove unwanted flags)
-          unset($item['delete_flag'], $item['transfer_flag'], $item['scrap_flag'], $item['location']);
-
-          // Replace NULL values with empty strings
-          $item = array_map(fn($value) => $value === null ? '' : $value, $item);
-
-          // Prepare columns and placeholders
-          $columns = array_keys($item);
-          $placeholders = array_map(fn($col) => ":$col", $columns);
-          $values = array_combine($placeholders, $item);
-
-          // Insert into recycle_bin
-          $insert_query = "INSERT INTO recycle_bin (" . implode(', ', $columns) . ") 
-                       VALUES (" . implode(', ', $placeholders) . ")";
-          $insert_stmt = $pdo->prepare($insert_query);
-          $insert_stmt->execute($values);
+          insert_binned_or_scrapped_record($pdo, 'recycle_bin', $item);
 
           // Update delete_flag = 1 in original table
           $update_query = "UPDATE $table_name SET delete_flag = 1 WHERE purbani_serial_number = :purbani_serial_number";
@@ -866,6 +832,7 @@ if ($action == 'entry') {
       <div class="item-entry-form-container">
         <form action="server.php?action=entry&company=<?= urlencode($company_code) ?>&category=<?= urlencode($category) ?>" method="POST">
             <div class="entry-form-grid">
+              <?php include 'stock_in_autofill_card.php'; ?>
               <div class="form-floating">
                 <select class="form-select" id="company_code" name="company_code" required>
                   <option value="" disabled selected></option>

@@ -134,7 +134,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['submit_stock_in'])) {
             }
             
             // Get the first item details for stock_in row
-            $unique_id = $_POST['serial_unique_id'][0] ?? '';
+            $unique_id = !empty($_POST['unique_id']) ? trim($_POST['unique_id']) : ($_POST['serial_unique_id'][0] ?? '');
             $sl_no = $_POST['serial_sl_no'][0] ?? '';
             $product_serial_number = $_POST['serial_product_serial_number'][0] ?? '';
             $serial_number = $_POST['serial_number'][0] ?? '';
@@ -247,8 +247,9 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['submit_stock_in'])) {
                 $real_mime = $mime_type;
                 if (function_exists('finfo_open')) {
                     $finfo = finfo_open(FILEINFO_MIME_TYPE);
-                    $real_mime = finfo_file($finfo, $tmp_name);
-                    finfo_close($finfo);
+                    if ($finfo !== false) {
+                        $real_mime = finfo_file($finfo, $tmp_name);
+                    }
                 }
                 if (!in_array($real_mime, $allowed_mimes)) {
                     throw new Exception("MIME type '$real_mime' for '$original_name' is not allowed.");
@@ -550,17 +551,41 @@ try {
                                 <?php endwhile; ?>
                             </select>
                         </div>
-                        <div class="col-md-3">
-                            <label class="form-label">Brand/Model</label>
-                            <input type="text" name="brand_model" class="form-control" placeholder="e.g. Dell Latitude 3420">
+                        <div class="col-md-2">
+                            <label class="form-label text-primary">Unique Code *</label>
+                            <select name="unique_id" id="unique_id" class="form-select border-primary text-center fw-bold" required>
+                                <option value="">Select Code...</option>
+                                <?php
+                                $list_stmt = $pdo->query("SELECT item_name, short_name FROM list ORDER BY short_name ASC");
+                                while ($l_row = $list_stmt->fetch(PDO::FETCH_ASSOC)):
+                                ?>
+                                    <option value="<?= htmlspecialchars($l_row['short_name']) ?>"><?= htmlspecialchars($l_row['short_name']) ?> (<?= htmlspecialchars($l_row['item_name']) ?>)</option>
+                                <?php endwhile; ?>
+                            </select>
                         </div>
-                        <div class="col-md-3">
+                        <div class="col-md-2">
                             <label class="form-label text-primary">Quantity *</label>
                             <input type="number" name="quantity" id="quantity" class="form-control border-primary" min="1" value="1" required>
                         </div>
-                        <div class="col-md-12">
+                    </div>
+                </div>
+            </div>
+
+            <!-- Dynamic Category Specification Section -->
+            <div class="section-card" id="spec-section-card">
+                <div class="section-header text-primary" style="background-color: #f8fafc;">
+                    <i class="fas fa-microchip me-2"></i> Asset Specifications
+                    <span id="spec-category-badge" class="badge bg-secondary ms-2" style="font-size: 0.75rem;">General Asset</span>
+                </div>
+                <div class="section-body">
+                    <div class="row g-2" id="dynamic-spec-container">
+                        <div class="col-md-4">
+                            <label class="form-label">Brand/Model</label>
+                            <input type="text" name="brand_model" class="form-control" placeholder="e.g. Dell Latitude 3420">
+                        </div>
+                        <div class="col-md-8">
                             <label class="form-label">Specification</label>
-                            <input type="text" name="specification" class="form-control">
+                            <input type="text" name="specification" class="form-control" placeholder="General Specification">
                         </div>
                     </div>
                 </div>
@@ -765,6 +790,15 @@ $(document).ready(function() {
             dataType: 'json',
             success: function(response) {
                 if (response.status === 'success') {
+                    var shortName = response.short_name || '';
+                    var currentProduct = $('#product_id').val();
+                    if (!$('#unique_id').val() || $('#product_id').data('prev_product') !== currentProduct) {
+                        $('#unique_id').val(shortName);
+                    }
+                    $('#product_id').data('prev_product', currentProduct);
+                    
+                    var activeUniqueCode = $('#unique_id').val() || shortName;
+
                     if (response.tracking_type === 'Serialized Asset') {
                         $('#serial-section-card').show();
                         var html = '<div class="table-responsive"><table class="table table-bordered table-sm align-middle text-center" style="font-size: 0.85rem;">' +
@@ -776,15 +810,14 @@ $(document).ready(function() {
                             '<th width="30%">Manufacturer Serial (Hardware S/N) *</th>' +
                             '</tr></thead><tbody>';
                         
-                        var shortName = response.short_name;
                         var nextSerial = parseInt(response.next_serial);
                         
                         for (var i = 0; i < quantity; i++) {
                             var slNo = nextSerial + i;
-                            var prodSerial = companyCode + '-' + shortName + '-' + slNo;
+                            var prodSerial = companyCode + '-' + activeUniqueCode + '-' + slNo;
                             html += '<tr>' +
                                 '<td>' + (i + 1) + '</td>' +
-                                '<td><input type="text" name="serial_unique_id[]" class="form-control form-control-sm text-center unique-id-input" value="' + shortName + '" required></td>' +
+                                '<td><input type="text" name="serial_unique_id[]" class="form-control form-control-sm text-center unique-id-input" value="' + activeUniqueCode + '" required></td>' +
                                 '<td><input type="number" name="serial_sl_no[]" class="form-control form-control-sm text-center sl-no-input" value="' + slNo + '" required></td>' +
                                 '<td><input type="text" name="serial_product_serial_number[]" class="form-control form-control-sm text-center prod-serial-input" value="' + prodSerial + '" readonly required></td>' +
                                 '<td><input type="text" name="serial_number[]" class="form-control form-control-sm mfg-serial-input" placeholder="Enter hardware S/N" required></td>' +
@@ -804,11 +837,52 @@ $(document).ready(function() {
     }
     
     // Listen for changes
-    $('#product_id').on('change', updateSerialFields);
+    function updateCategorySpecFields() {
+        var productId = $('#product_id').val();
+        var uniqueId = $('#unique_id').val();
+        
+        if (!productId && !uniqueId) return;
+
+        $.ajax({
+            url: 'get_category_spec_fields.php',
+            type: 'GET',
+            data: {
+                product_id: productId,
+                unique_id: uniqueId
+            },
+            dataType: 'json',
+            success: function(response) {
+                if (response.status === 'success' && response.html) {
+                    $('#dynamic-spec-container').html(response.html);
+                    if (response.category) {
+                        $('#spec-category-badge').text(response.category.toUpperCase()).removeClass('bg-secondary').addClass('bg-primary');
+                    }
+                }
+            }
+        });
+    }
+
+    $('#product_id').on('change', function() {
+        updateSerialFields();
+        updateCategorySpecFields();
+    });
     $('#quantity').on('input change', updateSerialFields);
     $('select[name="company_code"]').on('change', updateSerialFields);
     
-    // Live update of product serial tag if unique id or sl no is changed manually
+    // Synchronize Section 1 Unique Code dropdown with Serial Table Unique IDs & Dynamic Specs
+    $(document).on('change input', '#unique_id', function() {
+        updateCategorySpecFields();
+        var newCode = $(this).val().trim();
+        $('.unique-id-input').val(newCode);
+        $('.unique-id-input').each(function() {
+            var row = $(this).closest('tr');
+            var slNo = row.find('.sl-no-input').val();
+            var companyCode = $('select[name="company_code"]').val() || $('input[name="company_code"]').val() || 'HO';
+            row.find('.prod-serial-input').val(companyCode + '-' + newCode + '-' + slNo);
+        });
+    });
+
+    // Live update of product serial tag if unique id or sl no is changed manually in table row
     $(document).on('input', '.unique-id-input, .sl-no-input', function() {
         var row = $(this).closest('tr');
         var shortName = row.find('.unique-id-input').val();

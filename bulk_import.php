@@ -673,10 +673,10 @@ document.addEventListener("DOMContentLoaded", () => {
             'assignment_type', 'assigned_department'
         ],
         'Employee Information': [
-            'existing_user', 'existing_user_id', 'existing_user_designation', 'existing_dept', 'existing_company', 'user_designation', 'user_dept', 'user_id', 'existing_user_name'
+            'existing_user', 'existing_user_id', 'existing_user_designation', 'existing_section', 'existing_dept', 'existing_company', 'user_designation', 'user_dept', 'user_id', 'existing_user_name'
         ],
         'Purchase Information': [
-            'purchased_for_user', 'purchased_for_user_id', 'purchased_for_dept', 'purchased_for_user_designation', 'purchase_date', 'purchase_from_vendor', 'purchase_from', 'purchase_for', 'assign_date'
+            'purchased_for_user', 'purchased_for_user_id', 'purchased_for_user_designation', 'purchased_for_user_section', 'purchased_for_dept', 'purchased_for_user_company', 'purchase_date', 'purchase_from_vendor', 'purchase_from', 'purchase_for', 'assign_date'
         ],
         'Warranty Information': [
             'replacement_warranty', 'service_warranty', 'warranty_period'

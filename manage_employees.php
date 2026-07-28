@@ -99,31 +99,81 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                 ");
 
                 $inserted = 0;
+                $header_map = [];
                 $rowIndex = 1;
                 foreach ($worksheet->getRowIterator() as $row) {
-                    if ($rowIndex++ == 1) continue; // Skip header row
-
                     $cellIterator = $row->getCellIterator();
                     $cellIterator->setIterateOnlyExistingCells(false);
 
                     $cells = [];
                     foreach ($cellIterator as $cell) {
-                        $cells[] = trim((string) $cell->getValue());
+                        $val = '';
+                        if (\PhpOffice\PhpSpreadsheet\Shared\Date::isDateTime($cell)) {
+                            try {
+                                $raw = $cell->isFormula() ? $cell->getCalculatedValue() : $cell->getValue();
+                                if (!empty($raw) && is_numeric($raw)) {
+                                    $val = \PhpOffice\PhpSpreadsheet\Shared\Date::excelToDateTimeObject((float)$raw)->format('Y-m-d');
+                                } else {
+                                    $val = (string) $raw;
+                                }
+                            } catch (\Exception $e) {
+                                $val = (string) ($cell->isFormula() ? $cell->getOldCalculatedValue() : $cell->getValue());
+                            }
+                        } elseif ($cell->isFormula()) {
+                            try {
+                                $val = (string) $cell->getCalculatedValue();
+                            } catch (\Exception $e) {
+                                $val = (string) $cell->getOldCalculatedValue();
+                            }
+                        } else {
+                            $val = (string) $cell->getValue();
+                        }
+                        $cells[] = trim($val);
                     }
 
-                    // Expected columns: emp_id, name, email, designation, department, company, date_of_joining
-                    // Assuming columns map sequentially 0 to 6.
-                    if (count($cells) < 1 || empty($cells[0])) continue; // Skip empty rows
+                    // Read header row dynamically to build column map
+                    if ($rowIndex === 1) {
+                        foreach ($cells as $idx => $header) {
+                            $norm = strtolower(trim(preg_replace('/\s+/', ' ', $header)));
+                            if (in_array($norm, ['sap emp no', 'emp id', 'employee id', 'emp_id', 'sap emp id', 'emp no', 'id'])) {
+                                $header_map['emp_id'] = $idx;
+                            } elseif (in_array($norm, ['name', 'employee name', 'emp name', 'full name'])) {
+                                $header_map['name'] = $idx;
+                            } elseif (in_array($norm, ['designation', 'desig', 'job title', 'title'])) {
+                                $header_map['designation'] = $idx;
+                            } elseif (in_array($norm, ['section', 'sec', 'sub department', 'sub-dept'])) {
+                                $header_map['section'] = $idx;
+                            } elseif (in_array($norm, ['department', 'dept', 'dept.'])) {
+                                $header_map['department'] = $idx;
+                            } elseif (in_array($norm, ['date of joining', 'joining date', 'doj', 'date_of_joining', 'date of join'])) {
+                                $header_map['date_of_joining'] = $idx;
+                            } elseif (in_array($norm, ['email', 'e-mail', 'email address'])) {
+                                $header_map['email'] = $idx;
+                            } elseif (in_array($norm, ['company', 'factory', 'unit', 'location'])) {
+                                $header_map['company'] = $idx;
+                            }
+                        }
+                        $rowIndex++;
+                        continue; // Skip processing header row
+                    }
+                    $rowIndex++;
 
-                    $emp_id_val = $cells[0] ?? null;
-                    $name_val = $cells[1] ?? null;
-                    $email_val = $cells[2] ?? null;
-                    $designation_val = $cells[3] ?? null;
-                    $dept_val = $cells[4] ?? null;
-                    $company_val = $cells[5] ?? null;
-                    $doj_val = $cells[6] ?? null;
-                    $section_val = $cells[7] ?? null;
-                    if(empty($doj_val)) $doj_val = null;
+                    // Extract cell values dynamically using header map
+                    $emp_id_val = isset($header_map['emp_id']) ? ($cells[$header_map['emp_id']] ?? null) : null;
+                    if (empty($emp_id_val)) continue; // Skip empty rows
+
+                    $name_val        = isset($header_map['name'])            ? ($cells[$header_map['name']] ?? null)            : null;
+                    $email_val       = isset($header_map['email'])           ? ($cells[$header_map['email']] ?? null)           : null;
+                    $designation_val = isset($header_map['designation'])     ? ($cells[$header_map['designation']] ?? null)     : null;
+                    $dept_val        = isset($header_map['department'])      ? ($cells[$header_map['department']] ?? null)      : null;
+                    $section_val     = isset($header_map['section'])         ? ($cells[$header_map['section']] ?? null)         : null;
+                    $company_val     = 'HO';
+
+                    $doj_raw         = isset($header_map['date_of_joining']) ? ($cells[$header_map['date_of_joining']] ?? null) : null;
+                    $doj_val         = !empty($doj_raw) ? date('Y-m-d', strtotime($doj_raw)) : null;
+                    if ($doj_val === '1970-01-01' || $doj_val === false) {
+                        $doj_val = !empty($doj_raw) ? $doj_raw : null;
+                    }
 
                     try {
                         $insert_stmt->execute([$emp_id_val, $name_val, $email_val, $designation_val, $dept_val, $company_val, $doj_val, $section_val]);
@@ -314,7 +364,7 @@ try {
                         <input type="file" name="xlsx_file" class="form-control" accept=".xlsx" required>
                         <small class="text-muted mt-2 d-block" style="font-size: 0.8rem; line-height: 1.5;">
                             <strong>Expected columns:</strong><br>
-                            Emp ID, Name, Email, Designation, Department, Company, Date of Joining, Section.
+                            Sr. No (col A), Emp ID (col B), Name (col C), Designation (col D), Section (col E), Department (col F), Email (col G).
                         </small>
                     </div>
                     <button type="submit" class="btn btn-gradient w-100"><i class="fa-solid fa-cloud-arrow-up me-2"></i> Upload & Import</button>
