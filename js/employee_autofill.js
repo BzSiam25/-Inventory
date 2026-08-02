@@ -1,7 +1,37 @@
+// Capture-phase keydown event listener to block form submission on Enter key
+(function() {
+    document.addEventListener('keydown', function(e) {
+        if (e.key === 'Enter' || e.keyCode === 13) {
+            var target = e.target;
+            if (target && target.tagName === 'INPUT' && target.type !== 'submit' && target.type !== 'button' && target.type !== 'reset') {
+                e.preventDefault();
+                e.stopPropagation();
+
+                // Dispatch change and blur events to execute autofill lookup
+                target.dispatchEvent(new Event('change', { bubbles: true }));
+                target.dispatchEvent(new Event('blur', { bubbles: true }));
+
+                // Focus next visible form input field
+                var form = target.closest('form');
+                if (form) {
+                    var elements = Array.from(form.querySelectorAll('input:not([type="hidden"]), select, textarea'))
+                        .filter(function(el) { return el.offsetParent !== null && !el.disabled && el.tabIndex !== -1; });
+                    var idx = elements.indexOf(target);
+                    if (idx > -1 && idx < elements.length - 1) {
+                        elements[idx + 1].focus();
+                    }
+                }
+                return false;
+            }
+        }
+    }, true);
+})();
+
 $(document).ready(function() {
+
     // A global delegated event listener for any input that represents a User ID.
-    // It targets fields ending in "_id" or specific known fields like 'user_id', 'existing_user_id', 'purchased_for_user_id'
-    $(document).on('change blur', 'input[name="existing_user_id"], input[name="purchased_for_user_id"], input[name="user_id"]', function() {
+    // It targets fields ending in "_id" or specific known fields like 'user_id', 'existing_user_id', 'purchased_for_user_id', 'emp_id'
+    $(document).on('change blur', 'input[name="existing_user_id"], input[name="purchased_for_user_id"], input[name="user_id"], input[name="emp_id"]', function() {
         var $input = $(this);
         var emp_id = $input.val().trim();
         var prefix = '';

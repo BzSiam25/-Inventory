@@ -2,6 +2,8 @@
 // upload.php
 // 3-Step Bulk Upload: Select → Upload → Preview & Import
 session_start();
+header("Cache-Control: no-cache, no-store, must-revalidate");
+header("Pragma: no-cache");
 
 if (!isset($_SESSION['logged_in']) || !$_SESSION['logged_in']) {
   header("Location: login.php");
@@ -341,7 +343,24 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     showStep(1);
 
-    function normalize(s) { return s.toLowerCase().replace(/[^a-z0-9]/g, ''); }
+    function normalize(s) {
+        s = String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+        // Alias normalization so common PRD serial column headers map to prd_serial_number.
+        // NOTE: 'serialno' is intentionally NOT aliased — "Serial No." maps to the serial_no
+        // (1,2,3...) column, while "Serial Number"/"PRD Serial Number" is the device PRD serial.
+        const aliases = {
+            'serialnumber': 'prdserialnumber',
+            'prdserial': 'prdserialnumber',
+            'productserialnumber': 'prdserialnumber',
+            'productserialno': 'prdserialnumber',
+            'productserial': 'prdserialnumber',
+            'deviceserialnumber': 'prdserialnumber',
+            'hardwareserialnumber': 'prdserialnumber',
+            'mfgserialnumber': 'prdserialnumber',
+            'manufacturerserialnumber': 'prdserialnumber'
+        };
+        return aliases[s] || s;
+    }
 
     // ── Step 1 → 2 ──
     $('btnStep1Next').addEventListener('click', async () => {
@@ -395,7 +414,15 @@ document.addEventListener('DOMContentLoaded', () => {
                 // Auto-map columns
                 mappedCols = headers.map(h => {
                     const n = normalize(h);
-                    const match = activeColumns.find(c => normalize(c.name) === n || normalize(c.label) === n);
+                    let match = activeColumns.find(c => normalize(c.name) === n || normalize(c.label) === n);
+                    if (!match) {
+                        // Fallback: any header that clearly means "device serial" but not the
+                        // 1,2,3... sequence ("Serial No.") maps to prd_serial_number.
+                        const hn = h.toLowerCase().replace(/[^a-z0-9]/g, '');
+                        if (hn !== 'serialno' && hn.indexOf('serial') !== -1) {
+                            match = activeColumns.find(c => c.name === 'prd_serial_number');
+                        }
+                    }
                     if (match) return {excel: h, db: match.name, label: match.label, type: match.type};
                     return {excel: h, db: null, label: null, type: 'unknown'};
                 });
@@ -496,7 +523,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 });
                 const result = await res.json();
                 if (result.status === 'success') {
-                    success += result.imported || 0;
+                    success += (result.imported || 0) + (result.updated || 0);
                     fail += result.failed || 0;
                     if (result.errors && result.errors.length) {
                         result.errors.forEach(e => allErrors.push(e));
@@ -570,5 +597,6 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 });
 </script>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 </body>
 </html>

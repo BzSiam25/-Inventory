@@ -35,12 +35,12 @@ if ($action === 'validate') {
                 foreach ($chunks as $chunk) {
                     $placeholders = implode(',', array_fill(0, count($chunk), '?'));
                     try {
-                        $stmt = $pdo->prepare("SELECT serial_number FROM `$table_name` WHERE serial_number IN ($placeholders)");
+                        $stmt = $pdo->prepare("SELECT prd_serial_number FROM `$table_name` WHERE prd_serial_number IN ($placeholders)");
                         $stmt->execute($chunk);
                         $found = $stmt->fetchAll(PDO::FETCH_COLUMN);
                         $response['duplicate_serials'] = array_merge($response['duplicate_serials'], $found);
                     } catch (Exception $e) {
-                        // Table might not have serial_number column
+                        // Table might not have prd_serial_number column
                     }
                 }
             }

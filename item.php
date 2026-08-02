@@ -77,6 +77,7 @@ pointer-events: auto !important;
 </head>
 
 <body>
+  <?php include 'toast.php'; ?>
   <div class="container-fluid p-0">
     <div class="row g-0">
       <div class="col-md-3 col-lg-2 sidebar-column">
@@ -313,6 +314,7 @@ pointer-events: auto !important;
   <!-- Global Employee Autofill -->
   <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
   <script src="js/employee_autofill.js"></script>
+  <script src="js/stock_in_autofill.js"></script>
 </body>
 
 </html>

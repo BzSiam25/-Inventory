@@ -1807,3 +1807,14 @@ body { background-color: #EBEBEB !important; }
 .table-container, .view-table-container, .edit-table-container, .container, .main-content {
   box-shadow: none !important;
 }
+
+/* ── Global: Modals & Dialogs Always Render On Top Of Tables ── */
+.modal-backdrop {
+  z-index: 999998 !important;
+}
+.modal {
+  z-index: 999999 !important;
+}
+.modal-dialog {
+  z-index: 1000000 !important;
+}

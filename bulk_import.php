@@ -664,7 +664,7 @@ document.addEventListener("DOMContentLoaded", () => {
     // ----------------------------------------------------
     const grouping = {
         'General Information': [
-            'company_code', 'unique_code', 'unique_code_input', 'serial_number', 'prd_serial_number', 'item_name', 'motherboard'
+            'company_code', 'unique_code', 'unique_code_input', 'prd_serial_number', 'item_name', 'motherboard'
         ],
         'Asset Specification': [
             'brand_model', 'specification', 'used_for', 'installed_location', 'processor', 'ram', 'nv', 'ssd', 'hdd', 'display_size', 'type', 'color_bw', 'toner_cartiage', 'mode'

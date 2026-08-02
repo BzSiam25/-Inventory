@@ -132,3 +132,28 @@ $isRequisitionActive = in_array($currentPage, $requisitionPages);
 </ul>
 <a href="logout.php" class="btn btn-danger mt-auto" style="font-size: 14px; padding: 10px; margin: 10px 15px; font-weight: bold; border-radius: 8px;"><i class="fas fa-sign-out-alt"></i> Logout</a>
 </div>
+<?php include 'toast.php'; ?>
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    var collapseToggles = document.querySelectorAll('.sidebar-column [data-bs-toggle="collapse"]');
+    collapseToggles.forEach(function(toggleEl) {
+        toggleEl.addEventListener('click', function(e) {
+            e.preventDefault();
+            var targetId = this.getAttribute('href') || this.getAttribute('data-bs-target');
+            if (targetId) {
+                var targetEl = document.querySelector(targetId);
+                if (targetEl) {
+                    var isShown = targetEl.classList.contains('show');
+                    if (isShown) {
+                        targetEl.classList.remove('show');
+                        this.setAttribute('aria-expanded', 'false');
+                    } else {
+                        targetEl.classList.add('show');
+                        this.setAttribute('aria-expanded', 'true');
+                    }
+                }
+            }
+        });
+    });
+});
+</script>

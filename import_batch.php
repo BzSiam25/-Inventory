@@ -67,7 +67,7 @@ function clean($str) {
     $str = strtolower(preg_replace('/[^a-z0-9]/', '', $str));
     // Core dynamic alias normalization to support common abbreviations:
     $aliases = [
-        'prdserialnumber' => 'serialnumber',
+        'serialnumber' => 'prdserialnumber',
         'purbaniserialno' => 'purbaniserialnumber',
         'company' => 'companycode',
         'uniquecode' => 'uniquecode',
@@ -125,6 +125,7 @@ if (!empty($unmapped_headers)) {
 
 // 2. Identify missing required database columns
 $missing_required = [];
+$auto_fill_required = []; // Required columns absent from Excel -> auto-generated at insert time
 foreach ($columns as $col) {
     $col_name = $col['Field'];
     // We only require user-editable fields (excluding protected, system generated, and company_code fallback)
@@ -135,19 +136,13 @@ foreach ($columns as $col) {
     if ($col['Null'] === 'NO' && $col['Default'] === null && strpos($col['Extra'], 'auto_increment') === false) {
         if (!in_array($col_name, $mapped_columns)) {
             $missing_required[] = $col_name;
+            $auto_fill_required[] = $col_name;
         }
     }
 }
 
-if (!empty($missing_required)) {
-    echo json_encode([
-        'status' => 'error',
-        'message' => 'Required columns are missing from the Excel file: ' . implode(', ', array_map(function($c) {
-            return str_replace('_', ' ', ucwords($c));
-        }, $missing_required))
-    ]);
-    exit;
-}
+// Required columns absent from the Excel are auto-filled (e.g. prd_serial_number)
+// instead of rejecting the whole file.
 
 // Fetch valid companies from factory names (same source as rest of the app)
 $valid_companies = array_keys(get_factory_names());
@@ -171,6 +166,7 @@ if (!empty($_SESSION['emp_id']) && in_array((int)$_SESSION['emp_id'], $valid_emp
 
 $imported_count = 0;
 $failed_count = 0;
+$updated_count = 0;
 $errors_list = [];
 $pdo->beginTransaction();
 
@@ -187,16 +183,27 @@ foreach ($rows as $index => $row) {
         $db_col = $mapped_columns[$header] ?? '';
         if ($db_col === 'company_code') $row_company = trim($val);
         if ($db_col === 'unique_code') $row_unique = trim($val);
-        if ($db_col === 'serial_number') $row_serial = trim($val);
+        if ($db_col === 'prd_serial_number') $row_serial = trim($val);
     }
     
-    if (empty($row_company)) $row_company = $company;
+    // Treat placeholder values as empty (e.g. '-', 'N/A', 'NA', '--')
+    $is_placeholder = fn($v) => in_array(strtoupper(trim($v)), ['', '-', '--', 'N/A', 'NA', 'NULL', 'NONE']);
+    
+    if (empty($row_company) || $is_placeholder($row_company)) $row_company = $company;
     
     // Validate required system keys
     if (empty($row_company)) {
         $row_errors[] = ['column' => 'Company Code', 'reason' => 'Company Code is empty.'];
     } elseif (!in_array($row_company, $valid_companies)) {
-        $row_errors[] = ['column' => 'Company Code', 'reason' => "Invalid Company Code '$row_company'."];
+        // Invalid value from Excel — fall back to the wizard-selected company instead of rejecting the row.
+        $row_company = $company;
+        if (empty($row_company)) {
+            $row_errors[] = ['column' => 'Company Code', 'reason' => 'Invalid Company Code and no fallback company selected.'];
+        }
+    }
+    
+    if (empty($row_unique) || $is_placeholder($row_unique)) {
+        $row_unique = '';
     }
     
     if (empty($row_unique)) {
@@ -238,8 +245,21 @@ foreach ($rows as $index => $row) {
                 break;
             }
         }
-        if ($is_db_required && ($val_clean === '' || $val_clean === null)) {
-            $row_errors[] = ['column' => $header, 'reason' => 'This field is required.'];
+        // Skip required-check for auto-resolved columns: company_code falls back to
+        // the wizard-selected company, unique_code falls back to the category short name.
+        if (in_array($db_col, ['company_code', 'unique_code'])) {
+            $is_db_required = false;
+        }
+        if ($is_db_required && ($val_clean === '' || $val_clean === null || $is_placeholder($val_clean))) {
+            // Auto-fill required fields instead of rejecting the row:
+            // prd_serial_number falls back to the generated Purbani serial, dates to zero-date.
+            if ($db_col === 'prd_serial_number') {
+                $row[$header] = ''; // will be filled at insert time with $purbani_serial_number
+            } elseif (strpos($db_col, 'date') !== false) {
+                $row[$header] = '0000-00-00';
+            } else {
+                $row[$header] = '';
+            }
         }
         
         // Employee ID format and existence check — silently nullify invalid values
@@ -250,8 +270,19 @@ foreach ($rows as $index => $row) {
         }
         
         // Date validation and conversion — supports YYYY-MM-DD, DD-MM-YYYY, DD/MM/YYYY, etc.
+        // Placeholder values (N/A, -, NULL, etc.) are treated as empty dates.
         if (strpos($db_col, 'date') !== false && !empty($val_clean) && $val_clean !== '0000-00-00') {
-            if (is_numeric($val_clean)) {
+            if ($is_placeholder($val_clean)) {
+                // For NOT NULL date columns, use zero date; otherwise NULL
+                $col_nullable = true;
+                foreach ($columns as $col) {
+                    if ($col['Field'] === $db_col && $col['Null'] === 'NO') {
+                        $col_nullable = false;
+                        break;
+                    }
+                }
+                $row[$header] = $col_nullable ? null : '0000-00-00';
+            } elseif (is_numeric($val_clean)) {
                 $unix_date = ($val_clean - 25569) * 86400;
                 $row[$header] = date("Y-m-d", $unix_date);
             } else {
@@ -276,10 +307,10 @@ foreach ($rows as $index => $row) {
     // Check duplicate serial number (without delete_flag filter to avoid PK/UNI collisions)
     if (!empty($row_serial)) {
         try {
-            $dup_stmt = $pdo->prepare("SELECT COUNT(*) FROM `$table_name` WHERE serial_number = ?");
+            $dup_stmt = $pdo->prepare("SELECT COUNT(*) FROM `$table_name` WHERE prd_serial_number = ?");
             $dup_stmt->execute([$row_serial]);
             if ($dup_stmt->fetchColumn() > 0) {
-                $row_errors[] = ['column' => 'Serial Number', 'reason' => "Duplicate serial number '$row_serial' already exists."];
+                $row_errors[] = ['column' => 'PRD Serial Number', 'reason' => "Duplicate PRD serial number '$row_serial' already exists."];
             }
         } catch (Exception $e) {
             // Ignore
@@ -316,9 +347,56 @@ foreach ($rows as $index => $row) {
         continue;
     }
     
-    // Insert row using SAVEPOINT to ensure transaction isolation per row
+    // UPSERT support: if the Excel provides serial_no and a matching row exists,
+    // UPDATE that row (fill in prd_serial_number etc.) instead of inserting a duplicate.
+    $excel_serial = null;
+    $sn_header = array_search('serial_no', $mapped_system_generated);
+    if ($sn_header !== false && isset($row[$sn_header]) && trim($row[$sn_header]) !== '') {
+        $excel_serial = intval(trim($row[$sn_header]));
+    }
+    $existing_row_id = null;
+    if ($excel_serial !== null) {
+        try {
+            $find_stmt = $pdo->prepare("SELECT id FROM `$table_name` WHERE company_code = ? AND serial_no = ? LIMIT 1");
+            $find_stmt->execute([$row_company, $excel_serial]);
+            $existing_row_id = $find_stmt->fetchColumn();
+        } catch (Exception $e) {
+            $existing_row_id = null;
+        }
+    }
+    
+    // Insert or update row using SAVEPOINT to ensure transaction isolation per row
     try {
         $pdo->exec("SAVEPOINT row_savepoint");
+        
+        // If an existing row matched by (company_code, serial_no), update it in place.
+        if (!empty($existing_row_id)) {
+            $set_parts = [];
+            $set_params = [];
+            foreach ($row as $header => $val) {
+                $db_col = $mapped_columns[$header] ?? '';
+                if (empty($db_col) || in_array($db_col, ['company_code', 'unique_code'])) {
+                    continue;
+                }
+                $val_clean = trim($val);
+                if ($val_clean === '' || $val_clean === null || $is_placeholder($val_clean)) {
+                    continue; // don't wipe existing values with empty cells
+                }
+                $set_parts[] = "`$db_col` = ?";
+                $set_params[] = $val_clean;
+            }
+            $set_parts[] = "`emp_id` = ?";
+            $set_params[] = $default_emp_id;
+            $set_parts[] = "`delete_flag` = ?";
+            $set_params[] = 0;
+            $set_params[] = $existing_row_id;
+            $upd_sql = "UPDATE `$table_name` SET " . implode(', ', $set_parts) . " WHERE id = ?";
+            $upd_stmt = $pdo->prepare($upd_sql);
+            $upd_stmt->execute($set_params);
+            $pdo->exec("RELEASE SAVEPOINT row_savepoint");
+            $updated_count++;
+            continue;
+        }
         
         // Get next serial number (globally across the table to preserve manual entry logic)
         $max_stmt = $pdo->prepare("SELECT MAX(serial_no) FROM `$table_name`");
@@ -444,6 +522,42 @@ foreach ($rows as $index => $row) {
             }
         }
         
+        // 10. Auto-fill required columns that were missing from the Excel file.
+        foreach ($auto_fill_required as $af_col) {
+            if (!in_array($af_col, $db_col_names) || in_array($af_col, $insert_cols)) {
+                continue;
+            }
+            if (in_array($af_col, $all_mapped_cols)) {
+                continue;
+            }
+            // Determine if the column is NOT NULL in the database
+            $af_not_null = false;
+            foreach ($columns as $col) {
+                if ($col['Field'] === $af_col && $col['Null'] === 'NO') {
+                    $af_not_null = true;
+                    break;
+                }
+            }
+            $af_value = null;
+            if ($af_col === 'prd_serial_number') {
+                $af_value = $purbani_serial_number;
+            } elseif ($af_col === 'unique_code') {
+                $af_value = $row_unique;
+            } elseif (strpos($af_col, 'date') !== false) {
+                $af_value = null;
+            } elseif ($af_not_null) {
+                // NOT NULL non-date column: use a placeholder so the insert never fails.
+                $af_value = 'N/A';
+            }
+            // Never insert NULL into a NOT NULL column
+            if ($af_not_null && ($af_value === null || $af_value === '')) {
+                $af_value = 'N/A';
+            }
+            $insert_cols[] = "`$af_col`";
+            $insert_placeholders[] = '?';
+            $insert_params[] = $af_value;
+        }
+        
         // Map user editable data fields from Excel row
         foreach ($row as $header => $val) {
             $db_col = $mapped_columns[$header] ?? '';
@@ -452,7 +566,7 @@ foreach ($rows as $index => $row) {
             }
             
             $val_clean = trim($val);
-            if ($val_clean === '' || $val_clean === null) {
+            if ($val_clean === '' || $val_clean === null || $is_placeholder($val_clean)) {
                 // Check if nullable in database
                 $is_nullable = true;
                 foreach ($columns as $col) {
@@ -461,7 +575,15 @@ foreach ($rows as $index => $row) {
                         break;
                     }
                 }
-                $val_clean = $is_nullable ? null : '';
+                if ($is_nullable) {
+                    $val_clean = null;
+                } elseif (strpos($db_col, 'date') !== false) {
+                    $val_clean = '0000-00-00';
+                } elseif ($db_col === 'prd_serial_number') {
+                    $val_clean = $purbani_serial_number;
+                } else {
+                    $val_clean = '';
+                }
             }
             
             $insert_cols[] = "`$db_col`";
@@ -491,6 +613,7 @@ $pdo->commit();
 echo json_encode([
     'status' => 'success',
     'imported' => $imported_count,
+    'updated' => $updated_count,
     'failed' => $failed_count,
     'errors' => $errors_list
 ]);

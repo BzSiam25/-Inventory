@@ -41,7 +41,7 @@ function getTableMapping($pdo, $table) {
     $name_col = in_array('existing_user', $cols) ? 'existing_user' : (in_array('existing_user_name', $cols) ? 'existing_user_name' : (in_array('user_name', $cols) ? 'user_name' : (in_array('purchased_for_user', $cols) ? 'purchased_for_user' : null)));
     $dept_col = in_array('existing_dept', $cols) ? 'existing_dept' : (in_array('user_dept', $cols) ? 'user_dept' : null);
     $desig_col = in_array('existing_user_designation', $cols) ? 'existing_user_designation' : (in_array('user_designation', $cols) ? 'user_designation' : null);
-    $serial_col = in_array('serial_number', $cols) ? 'serial_number' : null;
+    $serial_col = in_array('prd_serial_number', $cols) ? 'prd_serial_number' : null;
     
     return [
         'filter_col' => $filter_col,
@@ -153,7 +153,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                 $item = $stmt_fetch->fetch(PDO::FETCH_ASSOC);
 
                 if ($item) {
-                    $hist_query = "INSERT INTO user_history (emp_id, emp_name, designation, department, resign_date, last_working_date, device_category, purbani_serial_number, original_serial_number, return_status, item_condition) VALUES (:emp_id, :emp_name, :designation, :department, :resign_date, :last_working_date, :device_category, :purbani_serial_number, :original_serial_number, :return_status, :item_condition)";
+                    $hist_query = "INSERT INTO user_history (emp_id, emp_name, designation, department, resign_date, last_working_date, device_category, purbani_serial_number, original_prd_serial_number, return_status, item_condition) VALUES (:emp_id, :emp_name, :designation, :department, :resign_date, :last_working_date, :device_category, :purbani_serial_number, :original_prd_serial_number, :return_status, :item_condition)";
                     $stmt_hist = $pdo->prepare($hist_query);
                     $stmt_hist->execute([
                         ':emp_id' => $searched_emp_id,
@@ -164,7 +164,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                         ':last_working_date' => $last_working_date,
                         ':device_category' => $item['item_name'],
                         ':purbani_serial_number' => $psn,
-                        ':original_serial_number' => $item['original_serial'] ?? 'N/A',
+                        ':original_prd_serial_number' => $item['original_serial'] ?? 'N/A',
                         ':return_status' => $r_status,
                         ':item_condition' => $i_condition
                     ]);

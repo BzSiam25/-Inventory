@@ -6,7 +6,7 @@ if (isset($_GET['action']) && $_GET['action'] == 'get_employee') {
     header('Content-Type: application/json');
     $emp_id = (int)$_GET['emp_id'];
     try {
-        $stmt = $pdo->prepare("SELECT name, designation, department, company FROM employee_info WHERE emp_id = ?");
+        $stmt = $pdo->prepare("SELECT name, designation, department, section, company FROM employee_info WHERE emp_id = ?");
         $stmt->execute([$emp_id]);
         $emp = $stmt->fetch(PDO::FETCH_ASSOC);
         if ($emp) {
@@ -63,8 +63,8 @@ $user_branch = isset($_SESSION['factory_name']) ? $_SESSION['factory_name'] : 'H
 // 1. DATABASE MIGRATION (Silent Execution)
 $new_columns = [
     "company_code VARCHAR(100)", "unique_id VARCHAR(100)", "sl_no VARCHAR(100)",
-    "product_serial_number VARCHAR(150)", "brand_model VARCHAR(150)", "specification TEXT",
-    "serial_number VARCHAR(150)", "sr_date DATE", "consignee_company VARCHAR(150)",
+    "product_prd_serial_number VARCHAR(150)", "brand_model VARCHAR(150)", "specification TEXT",
+    "prd_serial_number VARCHAR(150)", "sr_date DATE", "consignee_company VARCHAR(150)",
     "challan_no VARCHAR(100)", "purchase_from VARCHAR(150)", "replacement_warranty VARCHAR(100)",
     "service_warranty VARCHAR(100)", "purchase_for_user VARCHAR(150)", "purchased_for_user_id VARCHAR(100)",
     "purchased_user_designation VARCHAR(150)", "purchased_user_dept VARCHAR(150)",
@@ -89,24 +89,39 @@ $message = '';
 
 // 2. HANDLE NEW FORM SUBMISSION
 if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['submit_stock_in'])) {
-    $company_code = $is_admin ? trim($_POST['company_code']) : $user_branch;
-    $product_id = (int)$_POST['product_id'];
-    $brand_model = trim($_POST['brand_model']);
-    $specification = trim($_POST['specification']);
-    $quantity = (int)$_POST['quantity'];
-    $sr_date = trim($_POST['sr_date']);
-    $consignee_company = trim($_POST['consignee_company']);
-    $challan_no = trim($_POST['challan_no']);
-    $purchase_from = trim($_POST['purchase_from']);
-    $replacement_warranty = trim($_POST['replacement_warranty']);
-    $service_warranty = trim($_POST['service_warranty']);
-    $purchase_for_user = trim($_POST['purchase_for_user']);
-    $purchased_for_user_id = trim($_POST['purchased_for_user_id']);
-    $purchased_user_designation = trim($_POST['purchased_user_designation']);
-    $purchased_user_dept = trim($_POST['purchased_user_dept']);
-    $existing_user_company = trim($_POST['existing_user_company']);
-    $present_status = trim($_POST['present_status']);
-    $comments = trim($_POST['comments']);
+    $company_code = $is_admin ? trim($_POST['company_code'] ?? '') : $user_branch;
+    $product_id = (int)($_POST['product_id'] ?? 0);
+    $brand_model = trim($_POST['brand_model'] ?? '');
+
+    // Dynamic specification extraction
+    if (isset($_POST['specification']) && trim($_POST['specification']) !== '') {
+        $specification = trim($_POST['specification']);
+    } else {
+        $spec_parts = [];
+        $spec_keys = ['processor', 'ram', 'ssd', 'hdd', 'nv', 'display_size', 'motherboard', 'casing', 'psu', 'graphics_card', 'color_bw', 'toner_cartiage', 'mode', 'channel', 'port_count', 'camera_type'];
+        foreach ($spec_keys as $k) {
+            if (!empty($_POST[$k])) {
+                $spec_parts[] = ucfirst(str_replace('_', ' ', $k)) . ': ' . trim($_POST[$k]);
+            }
+        }
+        $specification = !empty($spec_parts) ? implode(' | ', $spec_parts) : '';
+    }
+
+    $quantity = (int)($_POST['quantity'] ?? 1);
+    $sr_date = trim($_POST['sr_date'] ?? date('Y-m-d'));
+    $consignee_company = trim($_POST['consignee_company'] ?? '');
+    $challan_no = trim($_POST['challan_no'] ?? '');
+    $purchase_from = trim($_POST['purchase_from'] ?? '');
+    $replacement_warranty = trim($_POST['replacement_warranty'] ?? '');
+    $service_warranty = trim($_POST['service_warranty'] ?? '');
+    $purchase_for_user = trim($_POST['purchase_for_user'] ?? '');
+    $purchased_for_user_id = trim($_POST['purchased_for_user_id'] ?? '');
+    $purchased_user_designation = trim($_POST['purchased_user_designation'] ?? '');
+    $purchased_user_dept = trim($_POST['purchased_user_dept'] ?? '');
+    $purchased_user_section = trim($_POST['purchased_user_section'] ?? '');
+    $existing_user_company = trim($_POST['existing_user_company'] ?? '');
+    $present_status = trim($_POST['present_status'] ?? '');
+    $comments = trim($_POST['comments'] ?? '');
 
     try {
         $pdo->beginTransaction();
@@ -129,15 +144,15 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['submit_stock_in'])) {
             }
             
             // Validate that we have N serial arrays matching quantity
-            if (!isset($_POST['serial_number']) || count($_POST['serial_number']) !== $quantity) {
+            if (!isset($_POST['prd_serial_number']) || count($_POST['prd_serial_number']) !== $quantity) {
                 throw new Exception("Mismatch between quantity and entered serial numbers.");
             }
             
             // Get the first item details for stock_in row
             $unique_id = !empty($_POST['unique_id']) ? trim($_POST['unique_id']) : ($_POST['serial_unique_id'][0] ?? '');
             $sl_no = $_POST['serial_sl_no'][0] ?? '';
-            $product_serial_number = $_POST['serial_product_serial_number'][0] ?? '';
-            $serial_number = $_POST['serial_number'][0] ?? '';
+            $product_prd_serial_number = $_POST['serial_product_prd_serial_number'][0] ?? '';
+            $prd_serial_number = $_POST['prd_serial_number'][0] ?? '';
             
             if ($quantity > 1) {
                 $comments_with_audit = "[Multi-Asset Stock In of $quantity items. First item shown here. All assets created in $table_name] " . $comments;
@@ -148,31 +163,32 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['submit_stock_in'])) {
             // Quantity Only
             $unique_id = isset($_POST['unique_id']) ? trim($_POST['unique_id']) : '';
             $sl_no = isset($_POST['sl_no']) ? trim($_POST['sl_no']) : '';
-            $product_serial_number = isset($_POST['product_serial_number']) ? trim($_POST['product_serial_number']) : '';
-            $serial_number = isset($_POST['serial_number']) ? trim($_POST['serial_number']) : '';
+            $product_prd_serial_number = isset($_POST['product_prd_serial_number']) ? trim($_POST['product_prd_serial_number']) : '';
+            $prd_serial_number = isset($_POST['prd_serial_number']) ? trim($_POST['prd_serial_number']) : '';
             $comments_with_audit = $comments;
         }
 
         $sql_insert = "INSERT INTO stock_in (
-            company_code, unique_id, sl_no, product_serial_number, product_id, 
-            brand_model, specification, serial_number, quantity, sr_date, 
+            company_code, unique_id, sl_no, product_prd_serial_number, product_id, 
+            brand_model, specification, prd_serial_number, quantity, sr_date, 
             consignee_company, challan_no, purchase_from, replacement_warranty, 
             service_warranty, purchase_for_user, purchased_for_user_id, 
-            purchased_user_designation, purchased_user_dept, existing_user_company, 
+            purchased_user_designation, purchased_user_dept, purchased_user_section, existing_user_company, 
             present_status, comments
         ) VALUES (
-            ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+            ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
         )";
         
         $stmt = $pdo->prepare($sql_insert);
         $stmt->execute([
-            $company_code, $unique_id, $sl_no, $product_serial_number, $product_id, 
-            $brand_model, $specification, $serial_number, $quantity, $sr_date, 
+            $company_code, $unique_id, $sl_no, $product_prd_serial_number, $product_id, 
+            $brand_model, $specification, $prd_serial_number, $quantity, $sr_date, 
             $consignee_company, $challan_no, $purchase_from, $replacement_warranty, 
             $service_warranty, $purchase_for_user, $purchased_for_user_id, 
-            $purchased_user_designation, $purchased_user_dept, $existing_user_company, 
+            $purchased_user_designation, $purchased_user_dept, $purchased_user_section, $existing_user_company, 
             $present_status, $comments_with_audit
         ]);
+        $stock_in_id = $pdo->lastInsertId();
 
         $stmt_master = $pdo->prepare("UPDATE products SET current_stock = current_stock + ? WHERE id = ?");
         $stmt_master->execute([$quantity, $product_id]);
@@ -186,8 +202,8 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['submit_stock_in'])) {
                     'company_code' => $company_code,
                     'unique_id' => $_POST['serial_unique_id'][$i] ?? '',
                     'sl_no' => $_POST['serial_sl_no'][$i] ?? '',
-                    'product_serial_number' => $_POST['serial_product_serial_number'][$i] ?? '',
-                    'serial_number' => $_POST['serial_number'][$i] ?? '',
+                    'product_prd_serial_number' => $_POST['serial_product_prd_serial_number'][$i] ?? '',
+                    'prd_serial_number' => $_POST['prd_serial_number'][$i] ?? '',
                     'brand_model' => $brand_model,
                     'specification' => $specification,
                     'sr_date' => $sr_date,
@@ -209,8 +225,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['submit_stock_in'])) {
 
         // 5. Secure File Uploads for Procurement Documents
         $uploaded_paths = [];
-        if (isset($_FILES['document_file']) && is_array($_FILES['document_file']['name'])) {
-            $stock_in_id = $pdo->lastInsertId();
+        if (isset($_FILES['document_file']) && is_array($_FILES['document_file']['name']) && !empty($stock_in_id)) {
             $file_count = count($_FILES['document_file']['name']);
             define('MAX_DOC_FILE_SIZE', 20 * 1024 * 1024); // 20 MB configurable limit
             
@@ -580,8 +595,8 @@ try {
                 <div class="section-body">
                     <div class="row g-2" id="dynamic-spec-container">
                         <div class="col-md-4">
-                            <label class="form-label">Brand/Model</label>
-                            <input type="text" name="brand_model" class="form-control" placeholder="e.g. Dell Latitude 3420">
+                            <label class="form-label text-primary">Brand / Model *</label>
+                            <input type="text" name="brand_model" id="brand_model" class="form-control border-primary" placeholder="Enter Brand / Model" required>
                         </div>
                         <div class="col-md-8">
                             <label class="form-label">Specification</label>
@@ -653,11 +668,15 @@ try {
                             <label class="form-label">User Department</label>
                             <input type="text" name="purchased_user_dept" class="form-control" placeholder="e.g. IT">
                         </div>
-                        <div class="col-md-4">
+                        <div class="col-md-3">
+                            <label class="form-label">User Section</label>
+                            <input type="text" name="purchased_user_section" class="form-control" placeholder="e.g. Software / Network">
+                        </div>
+                        <div class="col-md-3">
                             <label class="form-label">Existing User Company</label>
                             <input type="text" name="existing_user_company" class="form-control" placeholder="e.g. HO">
                         </div>
-                        <div class="col-md-4">
+                        <div class="col-md-3">
                             <label class="form-label">Present Status</label>
                             <select name="present_status" class="form-select">
                                 <option value="In Stock">In Stock</option>
@@ -665,7 +684,7 @@ try {
                                 <option value="Damaged">Damaged</option>
                             </select>
                         </div>
-                        <div class="col-md-4">
+                        <div class="col-md-6">
                             <label class="form-label">Comments</label>
                             <input type="text" name="comments" class="form-control" placeholder="Any additional notes...">
                         </div>
@@ -819,8 +838,8 @@ $(document).ready(function() {
                                 '<td>' + (i + 1) + '</td>' +
                                 '<td><input type="text" name="serial_unique_id[]" class="form-control form-control-sm text-center unique-id-input" value="' + activeUniqueCode + '" required></td>' +
                                 '<td><input type="number" name="serial_sl_no[]" class="form-control form-control-sm text-center sl-no-input" value="' + slNo + '" required></td>' +
-                                '<td><input type="text" name="serial_product_serial_number[]" class="form-control form-control-sm text-center prod-serial-input" value="' + prodSerial + '" readonly required></td>' +
-                                '<td><input type="text" name="serial_number[]" class="form-control form-control-sm mfg-serial-input" placeholder="Enter hardware S/N" required></td>' +
+                                '<td><input type="text" name="serial_product_prd_serial_number[]" class="form-control form-control-sm text-center prod-serial-input" value="' + prodSerial + '" readonly required></td>' +
+                                '<td><input type="text" name="prd_serial_number[]" class="form-control form-control-sm mfg-serial-input" placeholder="Enter hardware S/N" required></td>' +
                                 '</tr>';
                         }
                         
@@ -891,6 +910,17 @@ $(document).ready(function() {
         row.find('.prod-serial-input').val(companyCode + '-' + shortName + '-' + slNo);
     });
 
+    // Prevent Enter key from submitting form inside input fields
+    $(document).on('keydown', 'form input:not([type="submit"]):not([type="button"])', function(e) {
+        if (e.key === 'Enter' || e.keyCode === 13) {
+            e.preventDefault();
+            if ($(this).attr('name') === 'purchased_for_user_id') {
+                $(this).trigger('change');
+            }
+            return false;
+        }
+    });
+
     // Auto-fill user details when Purchased For User ID changes
     $('input[name="purchased_for_user_id"]').on('input change', function() {
         var empId = $(this).val().trim();
@@ -908,6 +938,7 @@ $(document).ready(function() {
                     $('input[name="purchase_for_user"]').val(emp.name || '');
                     $('input[name="purchased_user_designation"]').val(emp.designation || '');
                     $('input[name="purchased_user_dept"]').val(emp.department || '');
+                    $('input[name="purchased_user_section"]').val(emp.section || '');
                     $('input[name="existing_user_company"]').val(emp.company || '');
                 }
             }

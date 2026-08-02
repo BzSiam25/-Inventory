@@ -43,7 +43,7 @@ if ($category) {
   }
 }
 // Initialize variables for the form fields to avoid undefined variable warnings
-$company_code = $unique_code = $item_name = $brand_model = $specification = $serial_number = $reason_for_recycled = $comments = "";
+$company_code = $unique_code = $item_name = $brand_model = $specification = $prd_serial_number = $reason_for_recycled = $comments = "";
 
 if ($action == 'edit') {
   if (isset($_GET['delete'])) {
@@ -95,6 +95,63 @@ if ($action == 'edit') {
       $_SESSION['message'] = "Error deleting record: " . $e->getMessage();
       $_SESSION['alert_type'] = "danger";
     }
+  } elseif (isset($_GET['delete_all']) && $_GET['delete_all'] === 'true') {
+    try {
+      $company_code = $_GET['company'];
+      $category = $_GET['category'];
+      $table_name = strtolower($category);
+
+      $table_mapping = [
+        'SVR' => 'server',
+        'LP'  => 'laptop',
+        'DC'  => 'desktop_pc',
+        'PRNT' => 'printer',
+        'SCN' => 'scanner',
+        'RT'  => 'router_and_ap',
+        'SW'  => 'switch',
+        'PHTR' => 'photocopier',
+        'DVR' => 'dvr_nvr',
+        'NVR' => 'dvr_nvr',
+        'CCTV' => 'cctv',
+        'PRJ' => 'projector',
+        'PBX' => 'pabx',
+        'ATT' => 'attendance_device',
+        'OTH' => 'accessories_and_others'
+      ];
+
+      $stmt = $pdo->prepare("SELECT * FROM $table_name WHERE location = :company_code OR company_code = :company_code");
+      $stmt->execute([':company_code' => $company_code]);
+      $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+      if (!empty($items)) {
+        $pdo->beginTransaction();
+        foreach ($items as $item) {
+          $p_sn = $item['purbani_serial_number'];
+          $u_code = $item['unique_code'];
+
+          $stmt1 = $pdo->prepare("DELETE FROM $table_name WHERE purbani_serial_number = :psn");
+          $stmt1->execute([':psn' => $p_sn]);
+
+          if (isset($table_mapping[$u_code])) {
+            $mapped_table = $table_mapping[$u_code];
+            $stmt2 = $pdo->prepare("DELETE FROM `$mapped_table` WHERE unique_code = :uc AND purbani_serial_number = :psn");
+            $stmt2->execute([':uc' => $u_code, ':psn' => $p_sn]);
+          }
+        }
+        $pdo->commit();
+        $_SESSION['message'] = "All scrap records for this company deleted successfully!";
+        $_SESSION['alert_type'] = "success";
+      } else {
+        $_SESSION['message'] = "No scrap records found to delete!";
+        $_SESSION['alert_type'] = "warning";
+      }
+    } catch (Exception $e) {
+      if ($pdo->inTransaction()) $pdo->rollBack();
+      $_SESSION['message'] = "Error deleting records: " . $e->getMessage();
+      $_SESSION['alert_type'] = "danger";
+    }
+    header("Location: scrap.php?action=edit&company=$company_code&category=$category");
+    exit;
   } elseif ($_SERVER['REQUEST_METHOD'] === 'POST') {
     try {
       // Extract serial_no from POST data
@@ -116,7 +173,7 @@ if ($action == 'edit') {
             present_condition = :present_condition,
             comments = :comments,
             serial_no = :serial_no,
-            serial_number = :serial_number,
+            prd_serial_number = :prd_serial_number,
             used_for = :used_for,
             installed_location = :installed_location,
             purchase_from = :purchase_from,
@@ -177,7 +234,7 @@ if ($action == 'edit') {
       $stmt->bindParam(':present_condition', $_POST['present_condition']);
       $stmt->bindParam(':comments', $_POST['comments']);
       $stmt->bindParam(':serial_no', $_POST['serial_no']);
-      $stmt->bindParam(':serial_number', $_POST['serial_number']);
+      $stmt->bindParam(':prd_serial_number', $_POST['prd_serial_number']);
       $stmt->bindParam(':used_for', $_POST['used_for']);
       $stmt->bindParam(':installed_location', $_POST['installed_location']);
       $stmt->bindParam(':purchase_from', $_POST['purchase_from']);
@@ -238,7 +295,7 @@ if ($action == 'edit') {
       if ($search) {
         $stmt = $pdo->prepare("SELECT * FROM $table_name 
            WHERE serial_no LIKE :search 
-           OR serial_number LIKE :search 
+           OR prd_serial_number LIKE :search 
            OR brand_model LIKE :search");
         $stmt->bindValue(':search', "%$search%");
       } else {
@@ -490,7 +547,7 @@ body, .main-content, .container-fluid {
 
         if (companyCode && tableName) {
           // Make an AJAX request to fetch serial numbers from the server
-          fetch(`fetch_serial_numbers.php?table=${companyCode}_${tableName}`)
+          fetch(`fetch_prd_serial_numbers.php?table=${companyCode}_${tableName}`)
             .then((response) => response.json())
             .then((data) => {
               if (data && Array.isArray(data)) {
@@ -642,28 +699,18 @@ body, .main-content, .container-fluid {
         document.body.removeChild(link);
       }
     }
+
+    function confirmDeleteAll() {
+      if (confirm('WARNING: Are you sure you want to delete ALL scrap items for this company?')) {
+        window.location.href = `scrap.php?action=edit&company=<?= urlencode($company_code) ?>&category=<?= urlencode($category) ?>&delete_all=true`;
+      }
+    }
   </script>
 </head>
 
 <body>
   <div class="container py-2">
-    <!-- Flash Message Section -->
-    <?php
-    // Check if there's a message in the session and display it
-    if (isset($_SESSION['message'])):
-      $alert_type = $_SESSION['alert_type']; // success, warning, danger
-      $message = $_SESSION['message']; // Message to be displayed
-    ?>
-      <div id="flashMessage" class="flash-message-container">
-        <div class="alert alert-<?= $alert_type ?> flash-message">
-          <?= $message ?>
-        </div>
-      </div>
-    <?php
-      // Clear the session variables after displaying the message
-      unset($_SESSION['message']);
-      unset($_SESSION['alert_type']);
-    endif; ?>
+    <?php include 'toast.php'; ?>
 
     <!-- Form Heading -->
     <h2 class="text-center mb-3"><?= $company_name ?> - <?= $category ?> - <?= ucfirst($action) ?> Report</h2>
@@ -707,7 +754,7 @@ WHERE 1=1
 
         // Add search condition if provided
         if ($search) {
-          $query .= " AND (serial_no LIKE :search OR serial_number LIKE :search OR serial_number LIKE :search OR brand_model LIKE :search)";
+          $query .= " AND (serial_no LIKE :search OR prd_serial_number LIKE :search OR prd_serial_number LIKE :search OR brand_model LIKE :search)";
         }
 
         // Add unique_code filter if selected
@@ -838,7 +885,7 @@ WHERE 1=1
                 <td><?= htmlspecialchars($item['warranty_period'] ?? '') ?></td>
                 <td><?= htmlspecialchars($item['present_condition'] ?? '') ?></td>
                 <td><?= htmlspecialchars($item['comments'] ?? '') ?></td>
-                <td><?= htmlspecialchars($item['serial_number'] ?? $item['serial_number'] ?? '') ?></td>
+                <td><?= htmlspecialchars($item['prd_serial_number'] ?? $item['prd_serial_number'] ?? '') ?></td>
                 <td><?= htmlspecialchars($item['used_for'] ?? '') ?></td>
                 <td><?= htmlspecialchars($item['installed_location'] ?? '') ?></td>
                 <td><?= htmlspecialchars($item['purchase_from'] ?? '') ?></td>
@@ -979,7 +1026,7 @@ WHERE 1=1
         $stmt = $pdo->prepare("
         SELECT * FROM $table_name 
         WHERE location = :company_code 
-        AND (serial_no LIKE :search OR serial_number LIKE :search OR serial_number LIKE :search OR brand_model LIKE :search) ORDER BY serial_no 
+        AND (serial_no LIKE :search OR prd_serial_number LIKE :search OR prd_serial_number LIKE :search OR brand_model LIKE :search) ORDER BY serial_no 
         LIMIT :offset, :limit
     ");
         $stmt->bindValue(':search', "%$search%");
@@ -1001,7 +1048,7 @@ WHERE 1=1
       ?>
 
       <!-- Search Form -->
-      <div class="search-container search-container-modern">
+      <div class="search-container search-container-modern d-flex justify-content-between align-items-center">
         <form class="search-form" action="scrap.php" method="GET">
           <input type="text" placeholder="Search by serial no, number or brand" name="search" value="<?= isset($_GET['search']) ? htmlspecialchars($_GET['search']) : '' ?>">
           <input type="hidden" name="action" value="edit">
@@ -1009,6 +1056,9 @@ WHERE 1=1
           <input type="hidden" name="category" value="<?= isset($_GET['category']) ? htmlspecialchars($_GET['category']) : '' ?>">
           <button type="submit"><i class="fas fa-search"></i> Search</button>
         </form>
+        <button type="button" class="btn btn-danger btn-sm font-weight-bold px-3 ms-2 py-2" onclick="confirmDeleteAll()">
+          <i class="fas fa-trash-alt me-1"></i> Delete All
+        </button>
       </div>
       <!-- Table Section -->
       <div class="edit-table-container">
@@ -1081,7 +1131,7 @@ WHERE 1=1
                   <td><input type="text" name="warranty_period" value="<?= htmlspecialchars($item['warranty_period'] ?? '') ?>"></td>
                   <td><input type="text" name="present_condition" value="<?= htmlspecialchars($item['present_condition'] ?? '') ?>"></td>
                   <td><input type="text" name="comments" value="<?= htmlspecialchars($item['comments'] ?? '') ?>"></td>
-                  <td><input type="text" name="serial_number" value="<?= htmlspecialchars($item['serial_number'] ?? '') ?>" readonly></td>
+                  <td><input type="text" name="prd_serial_number" value="<?= htmlspecialchars($item['prd_serial_number'] ?? '') ?>" readonly></td>
                   <td><input type="text" name="used_for" value="<?= htmlspecialchars($item['used_for'] ?? '') ?>"></td>
                   <td><input type="text" name="installed_location" value="<?= htmlspecialchars($item['installed_location'] ?? '') ?>"></td>
                   <td><input type="text" name="purchase_from" value="<?= htmlspecialchars($item['purchase_from'] ?? '') ?>"></td>
@@ -1182,6 +1232,7 @@ WHERE 1=1
   </div>
 <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 <script src="js/employee_autofill.js"></script>
+<script src="js/stock_in_autofill.js"></script>
 </body>
 
 </html>

@@ -1,5 +1,7 @@
 <?php
-// C:\xampp\htdocs\inventory\config\app.php
+// Suppress PHP 8.4+ deprecation warnings from vendor libraries
+error_reporting(E_ALL & ~E_DEPRECATED & ~E_USER_DEPRECATED);
+
 // Centralized configuration for LAN deployment
 
 define('APP_NAME', 'Inventory Management System');

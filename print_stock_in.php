@@ -90,16 +90,26 @@ $doc_count = (int)$stmt_docs->fetchColumn();
                 <td><?= htmlspecialchars($stock_in['unique_id'] ?? '-') ?></td>
             </tr>
             <tr>
-                <td class="label">SL No</td>
-                <td><?= htmlspecialchars($stock_in['sl_no'] ?? '-') ?></td>
-            </tr>
-            <tr>
-                <td class="label">Product Serial</td>
-                <td><?= htmlspecialchars($stock_in['product_serial_number'] ?? '-') ?></td>
+                <td class="label">PRD Serial Number / Range</td>
+                <td class="fw-bold text-primary">
+                    <?php 
+                    $qty = (int)($stock_in['quantity'] ?? 1);
+                    $co = $stock_in['company_code'] ?? '';
+                    $uniq = $stock_in['unique_id'] ?? '';
+                    $sl = $stock_in['sl_no'] ?? '';
+                    
+                    if ($qty > 1 && !empty($co) && !empty($uniq) && is_numeric($sl)) {
+                        $end_sl = (int)$sl + $qty - 1;
+                        echo "{$co}-{$uniq}-{$sl} &rarr; {$co}-{$uniq}-{$end_sl} ({$qty} Units)";
+                    } else {
+                        echo htmlspecialchars($stock_in['product_prd_serial_number'] ?: (!empty($co) && !empty($uniq) && !empty($sl) ? "{$co}-{$uniq}-{$sl}" : '-'));
+                    }
+                    ?>
+                </td>
             </tr>
             <tr>
                 <td class="label">Hardware S/N</td>
-                <td><?= htmlspecialchars($stock_in['serial_number'] ?? '-') ?></td>
+                <td><?= htmlspecialchars($stock_in['prd_serial_number'] ?? '-') ?></td>
             </tr>
             <tr>
                 <td class="label">SR Date</td>

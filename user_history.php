@@ -88,7 +88,7 @@ if ($total_records == 0 && $search_query !== '') {
         $name_col = in_array('existing_user', $cols) ? 'existing_user' : (in_array('existing_user_name', $cols) ? 'existing_user_name' : (in_array('user_name', $cols) ? 'user_name' : (in_array('purchased_for_user', $cols) ? 'purchased_for_user' : null)));
         $dept_col = in_array('existing_dept', $cols) ? 'existing_dept' : (in_array('user_dept', $cols) ? 'user_dept' : null);
         $desig_col = in_array('existing_user_designation', $cols) ? 'existing_user_designation' : (in_array('user_designation', $cols) ? 'user_designation' : null);
-        $serial_col = in_array('serial_number', $cols) ? 'serial_number' : null;
+        $serial_col = in_array('prd_serial_number', $cols) ? 'prd_serial_number' : null;
 
         if (!$filter_col) continue;
 
@@ -113,7 +113,7 @@ if ($total_records == 0 && $search_query !== '') {
 
         $sel_psn = "purbani_serial_number";
         $sel_item = in_array('item_name', $cols) ? "item_name" : "'$table' AS item_name";
-        $sel_orig_sn = $serial_col ? "`$serial_col` AS original_serial_number" : "NULL AS original_serial_number";
+        $sel_orig_sn = $serial_col ? "`$serial_col` AS original_prd_serial_number" : "NULL AS original_prd_serial_number";
         $sel_name = $name_col ? "`$name_col` AS emp_name" : "NULL AS emp_name";
         $sel_dept = $dept_col ? "`$dept_col` AS department" : "NULL AS department";
         $sel_desig = $desig_col ? "`$desig_col` AS designation" : "NULL AS designation";
@@ -134,7 +134,7 @@ if ($total_records == 0 && $search_query !== '') {
                     'last_working_date' => null,
                     'device_category' => $r['item_name'],
                     'purbani_serial_number' => $r['purbani_serial_number'],
-                    'original_serial_number' => $r['original_serial_number'],
+                    'original_prd_serial_number' => $r['original_prd_serial_number'],
                     'clearance_date' => date('Y-m-d H:i:s'),
                     'return_status' => 'Active (Assigned)',
                     'item_condition' => 'In Use'
@@ -472,7 +472,7 @@ $pending_pct = $stats['total_devices'] > 0 ? round(($stats['pending'] / $stats['
                                             data-last-day="<?= !empty($row['last_working_date']) ? date('d M Y', strtotime($row['last_working_date'])) : 'N/A' ?>"
                                             data-device-cat="<?= strtoupper(htmlspecialchars($row['device_category'])) ?>"
                                             data-purbani-sn="<?= htmlspecialchars($row['purbani_serial_number']) ?>"
-                                            data-original-sn="<?= htmlspecialchars($row['original_serial_number'] ?? 'N/A') ?>"
+                                            data-original-sn="<?= htmlspecialchars($row['original_prd_serial_number'] ?? 'N/A') ?>"
                                             data-clearance-date="<?= date('d M Y, h:i A', strtotime($row['clearance_date'])) ?>"
                                             data-status="<?= htmlspecialchars($status) ?>"
                                             data-condition="<?= htmlspecialchars($row['item_condition'] ?? 'Good') ?>">

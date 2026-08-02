@@ -64,7 +64,7 @@ function clean($str) {
     $str = strtolower(preg_replace('/[^a-z0-9]/', '', $str));
     // Core dynamic alias normalization to support common abbreviations:
     $aliases = [
-        'prdserialnumber' => 'serialnumber',
+        'serialnumber' => 'prdserialnumber',
         'purbaniserialno' => 'purbaniserialnumber',
         'company' => 'companycode',
         'uniquecode' => 'uniquecode',
@@ -182,7 +182,7 @@ foreach ($rows as $index => $row) {
         $db_col = $mapped_columns[$header] ?? '';
         if ($db_col === 'company_code') $row_company = trim($val);
         if ($db_col === 'unique_code') $row_unique = trim($val);
-        if ($db_col === 'serial_number') $row_serial = trim($val);
+        if ($db_col === 'prd_serial_number') $row_serial = trim($val);
     }
     
     if (empty($row_company)) $row_company = $company;
@@ -264,7 +264,7 @@ foreach ($rows as $index => $row) {
     // Check duplicate serial number (without delete_flag filter to avoid PK/UNI collisions)
     if (!empty($row_serial)) {
         try {
-            $dup_stmt = $pdo->prepare("SELECT COUNT(*) FROM `$table_name` WHERE serial_number = ?");
+            $dup_stmt = $pdo->prepare("SELECT COUNT(*) FROM `$table_name` WHERE prd_serial_number = ?");
             $dup_stmt->execute([$row_serial]);
             if ($dup_stmt->fetchColumn() > 0) {
                 $row_errors[] = ['column' => 'Serial Number', 'reason' => "Duplicate serial number '$row_serial' already exists."];

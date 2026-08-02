@@ -54,7 +54,7 @@ if ($action == 'entry') {
     $item_name = 'PABX Machine';
     $brand_model = $_POST['brand_model'];
     $specification = $_POST['specification'];
-    $serial_number = $_POST['serial_number'];
+    $prd_serial_number = $_POST['prd_serial_number'];
     $purchase_from = $_POST['purchase_from'];
     $purchase_date = empty($_POST['purchase_date']) ? '0000-00-00' : $_POST['purchase_date'];
     $warranty_period = $_POST['warranty_period'];
@@ -79,11 +79,11 @@ if ($action == 'entry') {
 
     // Step 3: Prepare SQL to insert data into the database
     $sql = "INSERT INTO $table_name (company_code, unique_code, purbani_serial_number, item_name, 
-                               brand_model, specification, serial_number, purchase_from, 
+                               brand_model, specification, prd_serial_number, purchase_from, 
                                purchase_date, warranty_period, purchase_for, present_condition, 
                                installed_location, comments, serial_no, emp_id, date_and_time) 
             VALUES (:company_code, :unique_code, :purbani_serial_number, :item_name, 
-                    :brand_model, :specification, :serial_number, :purchase_from, 
+                    :brand_model, :specification, :prd_serial_number, :purchase_from, 
                     :purchase_date, :warranty_period, :purchase_for, :present_condition, 
                     :installed_location, :comments, :serial_no, :emp_id, NOW())";
 
@@ -94,7 +94,7 @@ if ($action == 'entry') {
     $stmt->bindParam(':item_name', $item_name);
     $stmt->bindParam(':brand_model', $brand_model);
     $stmt->bindParam(':specification', $specification);
-    $stmt->bindParam(':serial_number', $serial_number);
+    $stmt->bindParam(':prd_serial_number', $prd_serial_number);
     $stmt->bindParam(':purchase_from', $purchase_from);
     $stmt->bindParam(':purchase_date', $purchase_date);
     $stmt->bindParam(':warranty_period', $warranty_period);
@@ -110,16 +110,7 @@ if ($action == 'entry') {
       $_SESSION['alert_type'] = "success";
 
       // Auto Stock Out & Deduct Stock if item was assigned from Stock In
-      $stock_product_id = !empty($_POST['stock_in_product_id']) ? (int)$_POST['stock_in_product_id'] : 0;
-      if (!$stock_product_id && !empty($category)) {
-          $stmt_pid = $pdo->prepare("SELECT id FROM products WHERE LOWER(category) = LOWER(?) LIMIT 1");
-          $stmt_pid->execute([$category]);
-          $stock_product_id = $stmt_pid->fetchColumn() ?: 0;
-      }
-      if ($stock_product_id) {
-          $assigned_emp = !empty($existing_user_id) ? $existing_user_id : (!empty($purchased_for_user_id) ? $purchased_for_user_id : $emp_id);
-          record_stock_out_assignment($pdo, $stock_product_id, $company_code, $assigned_emp, 'Assigned via ' . $category . ' entry report');
-      }
+      handle_asset_assignment_stock_out($pdo, $category, $company_code, $_POST);
 
       if (!empty($purbani_serial_number)) {
           try {
@@ -420,7 +411,7 @@ if ($action == 'entry') {
       item_name = :item_name,
       brand_model = :brand_model,
       specification = :specification,
-      serial_number = :serial_number,
+      prd_serial_number = :prd_serial_number,
       purchase_from = :purchase_from,
       purchase_date = :purchase_date,
       warranty_period = :warranty_period,
@@ -439,7 +430,7 @@ if ($action == 'entry') {
       $stmt->bindParam(':item_name', $_POST['item_name']);
       $stmt->bindParam(':brand_model', $_POST['brand_model']);
       $stmt->bindParam(':specification', $_POST['specification']);
-      $stmt->bindParam(':serial_number', $_POST['serial_number']);
+      $stmt->bindParam(':prd_serial_number', $_POST['prd_serial_number']);
       $stmt->bindParam(':purchase_from', $_POST['purchase_from']);
       $stmt->bindParam(':purchase_date', $purchase_date);
       $stmt->bindParam(':warranty_period', $_POST['warranty_period']);
@@ -485,13 +476,13 @@ if ($action == 'entry') {
     if (!empty($search)) {
       if (is_numeric($search)) {
         $stmt = $pdo->prepare("SELECT * FROM $table_name 
-              WHERE ((serial_no = :search OR purbani_serial_number = :search OR serial_number = :search OR purchase_for LIKE :search_like) 
+              WHERE ((serial_no = :search OR purbani_serial_number = :search OR prd_serial_number = :search OR purchase_for LIKE :search_like) 
               AND delete_flag = 0 AND (transfer_flag = 0 OR location = :company_code))");
         $stmt->bindValue(':search', $search);
         $stmt->bindValue(':search_like', "%$search%");
       } else {
         $stmt = $pdo->prepare("SELECT * FROM $table_name 
-              WHERE ((purbani_serial_number = :search OR serial_number = :search OR brand_model LIKE :search_like OR purchase_for LIKE :search_like) 
+              WHERE ((purbani_serial_number = :search OR prd_serial_number = :search OR brand_model LIKE :search_like OR purchase_for LIKE :search_like) 
               AND delete_flag = 0 AND (transfer_flag = 0 OR location = :company_code))");
         $stmt->bindValue(':search', $search);
         $stmt->bindValue(':search_like', "%$search%");
@@ -818,23 +809,7 @@ body, .main-content, .container-fluid {
 
 <body>
   <div class="container py-2">
-    <!-- Flash Message Section -->
-    <?php
-    // Check if there's a message in the session and display it
-    if (isset($_SESSION['message'])):
-      $alert_type = $_SESSION['alert_type']; // success, warning, danger
-      $message = $_SESSION['message']; // Message to be displayed
-    ?>
-      <div id="flashMessage" class="flash-message-container">
-        <div class="alert alert-<?= $alert_type ?> flash-message">
-          <?= $message ?>
-        </div>
-      </div>
-    <?php
-      // Clear the session variables after displaying the message
-      unset($_SESSION['message']);
-      unset($_SESSION['alert_type']);
-    endif; ?>
+    <?php include 'toast.php'; ?>
 
     <!-- Form Heading -->
     <h2 class="text-center mb-3"><?= $company_name ?> - <?= $category ?> - <?= ucfirst($action) ?> Report</h2>
@@ -884,8 +859,8 @@ body, .main-content, .container-fluid {
 
             <div class="col-md-4">
               <div class="form-floating">
-                <input type="text" class="form-control" id="serial_number" name="serial_number" placeholder="PRD Serial Number" required>
-                <label for="serial_number">PRD Serial Number <span class="text-danger">*</span></label>
+                <input type="text" class="form-control" id="prd_serial_number" name="prd_serial_number" placeholder="PRD Serial Number" required>
+                <label for="prd_serial_number">PRD Serial Number <span class="text-danger">*</span></label>
               </div>
             </div>
 
@@ -985,9 +960,9 @@ OR (location = :company_code AND delete_flag = 0 AND scrap_flag = 0))";
 
       if (!empty($search)) {
         if (is_numeric($search)) {
-          $query .= " AND (serial_no = :search OR purbani_serial_number = :search OR serial_number = :search OR purchase_for LIKE :search_like)";
+          $query .= " AND (serial_no = :search OR purbani_serial_number = :search OR prd_serial_number = :search OR purchase_for LIKE :search_like)";
         } else {
-          $query .= " AND (purbani_serial_number = :search OR serial_number = :search OR brand_model LIKE :search_like OR purchase_for LIKE :search_like)";
+          $query .= " AND (purbani_serial_number = :search OR prd_serial_number = :search OR brand_model LIKE :search_like OR purchase_for LIKE :search_like)";
         }
       }
 
@@ -1058,7 +1033,7 @@ OR (location = :company_code AND delete_flag = 0 AND scrap_flag = 0))";
                 <td><?= isset($item['item_name']) ? htmlspecialchars($item['item_name']) : '' ?></td>
                 <td><?= isset($item['brand_model']) ? htmlspecialchars($item['brand_model']) : '' ?></td>
                 <td class="specification-column"><?= isset($item['specification']) ? htmlspecialchars($item['specification']) : '' ?></td>
-                <td><?= isset($item['serial_number']) ? htmlspecialchars($item['serial_number']) : '' ?></td>
+                <td><?= isset($item['prd_serial_number']) ? htmlspecialchars($item['prd_serial_number']) : '' ?></td>
                 <td><?= isset($item['purchase_from']) ? htmlspecialchars($item['purchase_from']) : '' ?></td>
                 <td><?= isset($item['purchase_date']) ? htmlspecialchars($item['purchase_date']) : '' ?></td>
                 <td><?= isset($item['warranty_period']) ? htmlspecialchars($item['warranty_period']) : '' ?></td>
@@ -1160,9 +1135,9 @@ OR (location = :company_code AND delete_flag = 0 AND scrap_flag = 0))";
 
       if (!empty($search)) {
         if (is_numeric($search)) {
-          $query .= " AND (serial_no = :search OR purbani_serial_number = :search OR serial_number = :search OR purchase_for LIKE :search_like)";
+          $query .= " AND (serial_no = :search OR purbani_serial_number = :search OR prd_serial_number = :search OR purchase_for LIKE :search_like)";
         } else {
-          $query .= " AND (purbani_serial_number = :search OR serial_number = :search OR brand_model LIKE :search_like OR purchase_for LIKE :search_like)";
+          $query .= " AND (purbani_serial_number = :search OR prd_serial_number = :search OR brand_model LIKE :search_like OR purchase_for LIKE :search_like)";
         }
       }
 
@@ -1232,7 +1207,7 @@ OR (location = :company_code AND delete_flag = 0 AND scrap_flag = 0))";
                   <td><input type="text" name="item_name" value="<?= htmlspecialchars($item['item_name'] ?? '') ?>"></td>
                   <td><input type="text" name="brand_model" value="<?= htmlspecialchars($item['brand_model'] ?? '') ?>"></td>
                   <td><input type="text" name="specification" value="<?= htmlspecialchars($item['specification'] ?? '') ?>"></td>
-                  <td><input type="text" name="serial_number" value="<?= htmlspecialchars($item['serial_number'] ?? '') ?>" readonly></td>
+                  <td><input type="text" name="prd_serial_number" value="<?= htmlspecialchars($item['prd_serial_number'] ?? '') ?>" readonly></td>
                   <td><input type="text" name="purchase_from" value="<?= htmlspecialchars($item['purchase_from'] ?? '') ?>"></td>
                   <td><input type="date" name="purchase_date" value="<?= !empty($item['purchase_date']) ? date('Y-m-d', strtotime($item['purchase_date'])) : '' ?>"></td>
                   <td><input type="text" name="warranty_period" value="<?= htmlspecialchars($item['warranty_period'] ?? '') ?>"></td>
@@ -1351,6 +1326,7 @@ OR (location = :company_code AND delete_flag = 0 AND scrap_flag = 0))";
 
 <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 <script src="js/employee_autofill.js"></script>
+<script src="js/stock_in_autofill.js"></script>
 
 <?php if ($action !== 'entry') { include('bulk_import.php'); } ?>
 </body>

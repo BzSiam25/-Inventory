@@ -424,14 +424,22 @@ document.querySelectorAll('.vd-dots-btn').forEach(btn => {
   btn.addEventListener('click', function(e) {
     e.stopPropagation();
     const dd = this.nextElementSibling;
+    const card = this.closest('.vd-asset-card');
     if (dd) {
-      document.querySelectorAll('.vd-dropdown.open').forEach(d => { if (d !== dd) d.classList.remove('open'); });
-      dd.classList.toggle('open');
+      document.querySelectorAll('.vd-dropdown.open').forEach(d => {
+        if (d !== dd) {
+          d.classList.remove('open');
+          d.closest('.vd-asset-card')?.classList.remove('menu-open');
+        }
+      });
+      const isOpen = dd.classList.toggle('open');
+      if (card) card.classList.toggle('menu-open', isOpen);
     }
   });
 });
 document.addEventListener('click', () => {
   document.querySelectorAll('.vd-dropdown.open').forEach(d => d.classList.remove('open'));
+  document.querySelectorAll('.vd-asset-card.menu-open').forEach(c => c.classList.remove('menu-open'));
 });
 
 document.addEventListener('DOMContentLoaded', () => {

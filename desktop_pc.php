@@ -53,6 +53,7 @@ if ($action == 'entry') {
     $unique_code = $_POST['unique_code'];
     $category = isset($_GET['category']) ? htmlspecialchars($_GET['category']) : '';
     $item_name = ucwords(str_replace('_', ' ', strtolower($category))); // "Desktop PC"
+    $prd_serial_number = $_POST['prd_serial_number']; // PRD Serial Number printed on the device body
     $brand_model = $_POST['brand_model'];
     $motherboard = $_POST['motherboard'];
     $processor = $_POST['processor'];
@@ -93,12 +94,12 @@ if ($action == 'entry') {
     $purbani_serial_number = $company_code . '-' . $unique_code . '-' . $serialNo;
 
     // Step 3: Prepare SQL to insert data into the database
-    $sql = "INSERT INTO desktop_pc (company_code, unique_code, purbani_serial_number, item_name, 
+    $sql = "INSERT INTO desktop_pc (company_code, unique_code, purbani_serial_number, item_name, prd_serial_number,
                                  brand_model, motherboard, processor, ram, ssd, hdd, existing_user_name, existing_user_id, 
                                  existing_user_designation, existing_section, existing_dept, existing_company, purchase_from_vendor, purchase_date, 
                                  warranty_period, purchased_for_user, purchased_for_user_designation, purchased_for_user_section, purchased_for_user_company, purchased_for_dept, purchased_for_user_id, 
                                  present_condition, installed_location, comments, serial_no, emp_id, date_and_time) 
-            VALUES (:company_code, :unique_code, :purbani_serial_number, :item_name, 
+            VALUES (:company_code, :unique_code, :purbani_serial_number, :item_name, :prd_serial_number,
                     :brand_model, :motherboard, :processor, :ram, :ssd, :hdd, :existing_user_name, :existing_user_id, 
                     :existing_user_designation, :existing_section, :existing_dept, :existing_company, :purchase_from_vendor, :purchase_date, 
                     :warranty_period, :purchased_for_user, :purchased_for_user_designation, :purchased_for_user_section, :purchased_for_user_company, :purchased_for_dept, :purchased_for_user_id, 
@@ -109,6 +110,7 @@ if ($action == 'entry') {
     $stmt->bindParam(':unique_code', $unique_code);
     $stmt->bindParam(':purbani_serial_number', $purbani_serial_number);
     $stmt->bindParam(':item_name', $item_name);
+    $stmt->bindParam(':prd_serial_number', $prd_serial_number);
     $stmt->bindParam(':brand_model', $brand_model);
     $stmt->bindParam(':motherboard', $motherboard);
     $stmt->bindParam(':processor', $processor);
@@ -142,16 +144,7 @@ if ($action == 'entry') {
       $_SESSION['alert_type'] = "success";
 
       // Auto Stock Out & Deduct Stock if item was assigned from Stock In
-      $stock_product_id = !empty($_POST['stock_in_product_id']) ? (int)$_POST['stock_in_product_id'] : 0;
-      if (!$stock_product_id && !empty($category)) {
-          $stmt_pid = $pdo->prepare("SELECT id FROM products WHERE LOWER(category) = LOWER(?) LIMIT 1");
-          $stmt_pid->execute([$category]);
-          $stock_product_id = $stmt_pid->fetchColumn() ?: 0;
-      }
-      if ($stock_product_id) {
-          $assigned_emp = !empty($existing_user_id) ? $existing_user_id : (!empty($purchased_for_user_id) ? $purchased_for_user_id : $emp_id);
-          record_stock_out_assignment($pdo, $stock_product_id, $company_code, $assigned_emp, 'Assigned via ' . $category . ' entry report');
-      }
+      handle_asset_assignment_stock_out($pdo, $category, $company_code, $_POST);
 
       if (!empty($purbani_serial_number)) {
           try {
@@ -478,6 +471,7 @@ company_code = :company_code,
 unique_code = :unique_code,
 purbani_serial_number = :purbani_serial_number,
 item_name = :item_name,
+prd_serial_number = :prd_serial_number,
 brand_model = :brand_model,
 motherboard = :motherboard,
 processor = :processor,
@@ -511,6 +505,7 @@ installed_location = :installed_location
       $stmt->bindParam(':company_code', $_POST['company_code']);
       $stmt->bindParam(':unique_code', $_POST['unique_code']);
       $stmt->bindParam(':item_name', $_POST['item_name']);
+      $stmt->bindParam(':prd_serial_number', $_POST['prd_serial_number']);
       $stmt->bindParam(':brand_model', $_POST['brand_model']);
       $stmt->bindParam(':motherboard', $_POST['motherboard']);
       $stmt->bindParam(':processor', $_POST['processor']);
@@ -926,23 +921,7 @@ body, .main-content, .container-fluid {
 
 <body>
   <div class="container py-2">
-    <!-- Flash Message Section -->
-    <?php
-    // Check if there's a message in the session and display it
-    if (isset($_SESSION['message'])):
-      $alert_type = $_SESSION['alert_type']; // success, warning, danger
-      $message = $_SESSION['message']; // Message to be displayed
-    ?>
-      <div id="flashMessage" class="flash-message-container">
-        <div class="alert alert-<?= $alert_type ?> flash-message">
-          <?= $message ?>
-        </div>
-      </div>
-    <?php
-      // Clear the session variables after displaying the message
-      unset($_SESSION['message']);
-      unset($_SESSION['alert_type']);
-    endif; ?>
+    <?php include 'toast.php'; ?>
 
     <!-- Form Heading -->
     <h2 class="text-center mb-3"><?= $company_name ?> - <?= $category ?> - <?= ucfirst($action) ?> Report</h2>
@@ -975,15 +954,14 @@ body, .main-content, .container-fluid {
                 <input type="text" class="form-control d-none" id="unique_code_input" name="unique_code_input" placeholder="Enter custom unique code" />
               </div>
 
-              <!-- Serial Number -->
+              <!-- Brand Model -->
               <div class="col-md-4">
                 <div class="form-floating">
-                  <input type="text" class="form-control" id="serial_number" name="serial_number" placeholder="PRD Serial Number" required>
-                  <label for="serial_number">PRD Serial Number <span class="text-danger">*</span></label>
+                  <input type="text" class="form-control" id="prd_serial_number" name="prd_serial_number" placeholder="PRD Serial Number">
+                  <label for="prd_serial_number">PRD Serial Number</label>
                 </div>
               </div>
 
-              <!-- Brand Model -->
               <div class="col-md-4">
                 <div class="form-floating">
                   <input type="text" class="form-control" id="brand_model" name="brand_model" placeholder="Brand/Model">
@@ -1245,6 +1223,7 @@ body, .main-content, .container-fluid {
           <th>Unique Code</th>
           <th>Serial No</th>
           <th>Purbani Serial No</th>
+          <th>Serial Number</th>
           <th>Item Name</th>
           <th>Brand Model</th>
           <th>Motherboard</th>
@@ -1280,6 +1259,7 @@ body, .main-content, .container-fluid {
             <td><?= isset($item['unique_code']) ? htmlspecialchars($item['unique_code']) : '' ?></td>
             <td><?= isset($item['serial_no']) ? htmlspecialchars($item['serial_no']) : '' ?></td>
             <td><?= isset($item['purbani_serial_number']) ? htmlspecialchars($item['purbani_serial_number']) : '' ?></td>
+            <td><?= isset($item['prd_serial_number']) ? htmlspecialchars($item['prd_serial_number']) : '' ?></td>
             <td><?= isset($item['item_name']) ? htmlspecialchars($item['item_name']) : '' ?></td>
             <td><?= isset($item['brand_model']) ? htmlspecialchars($item['brand_model']) : '' ?></td>
             <td><?= isset($item['motherboard']) ? htmlspecialchars($item['motherboard']) : '' ?></td>
@@ -1301,6 +1281,7 @@ body, .main-content, .container-fluid {
             <td><?= isset($item['purchased_for_user_section']) ? htmlspecialchars($item['purchased_for_user_section']) : '' ?></td>
             <td><?= isset($item['purchased_for_user_company']) ? htmlspecialchars($item['purchased_for_user_company']) : '' ?></td>
             <td><?= isset($item['purchased_for_dept']) ? htmlspecialchars($item['purchased_for_dept']) : '' ?></td>
+            <td><?= isset($item['purchased_for_user_id']) ? htmlspecialchars($item['purchased_for_user_id']) : '' ?></td>
             <td><?= isset($item['present_condition']) ? htmlspecialchars($item['present_condition']) : '' ?></td>
             <td>
               <button class="btn btn-link" data-bs-toggle="modal" data-bs-target="#historyModal" data-history="<?= !empty($item['h_w_replace_history']) ? str_replace("\n", '<br>', htmlspecialchars($item['h_w_replace_history'])) : '' ?>">
@@ -1471,6 +1452,7 @@ body, .main-content, .container-fluid {
           <th>Unique Code</th>
           <th>Serial No</th>
           <th>Purbani Serial No</th>
+          <th>Serial Number</th>
           <th>Item Name</th>
           <th>Brand Model</th>
           <th>Motherboard</th>
@@ -1512,6 +1494,7 @@ body, .main-content, .container-fluid {
               <td><input type="text" name="unique_code" value="<?= htmlspecialchars($item['unique_code'] ?? '') ?>" readonly></td>
               <td><input type="text" name="serial_no" value="<?= htmlspecialchars($item['serial_no'] ?? '') ?>" readonly></td>
               <td><input type="text" name="purbani_serial_number" value="<?= htmlspecialchars($item['purbani_serial_number'] ?? '') ?>" readonly></td>
+              <td><input type="text" name="prd_serial_number" value="<?= htmlspecialchars($item['prd_serial_number'] ?? '') ?>"></td>
               <td><input type="text" name="item_name" value="<?= htmlspecialchars($item['item_name'] ?? '') ?>"></td>
               <td><input type="text" name="brand_model" value="<?= htmlspecialchars($item['brand_model'] ?? '') ?>"></td>
               <td><input type="text" name="motherboard" value="<?= htmlspecialchars($item['motherboard'] ?? '') ?>"></td>
@@ -1683,6 +1666,7 @@ body, .main-content, .container-fluid {
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/js/bootstrap.bundle.min.js"></script>
 <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 <script src="js/employee_autofill.js"></script>
+<script src="js/stock_in_autofill.js"></script>
 
 <?php if ($action !== 'entry') { include('bulk_import.php'); } ?>
 </body>

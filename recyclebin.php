@@ -37,7 +37,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_GET['action']) && $_GET['act
     $d_where  = ['1=1'];
     $d_params = [];
     if (!empty($_POST['f_search'])) {
-      $d_where[] = '(serial_no LIKE :search OR serial_number LIKE :search OR brand_model LIKE :search)';
+      $d_where[] = '(serial_no LIKE :search OR prd_serial_number LIKE :search OR brand_model LIKE :search)';
       $d_params[':search'] = '%' . $_POST['f_search'] . '%';
     }
     if (!empty($_POST['f_company'])) {
@@ -128,6 +128,116 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_GET['action']) && $_GET['act
       header('Location: recyclebin.php?status=error');
       exit;
     }
+  }
+}
+
+if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_GET['action']) && $_GET['action'] == 'restore_batch') {
+  $table_mapping = [
+    'SVR' => 'server',
+    'LP'  => 'laptop',
+    'DC'  => 'desktop_pc',
+    'PRNT' => 'printer',
+    'SCN' => 'scanner',
+    'RT'  => 'router_and_ap',
+    'SW'  => 'switch',
+    'PHTR' => 'photocopier',
+    'DVR' => 'dvr_nvr',
+    'NVR' => 'dvr_nvr',
+    'CCTV' => 'cctv',
+    'PRJ' => 'projector',
+    'PBX' => 'pabx',
+    'ATT' => 'attendance_device',
+    'OTH' => 'accessories_and_others'
+  ];
+
+  if (isset($_POST['selected_items'])) {
+    $selected_items = $_POST['selected_items'];
+    try {
+      $pdo->beginTransaction();
+      $restored_count = 0;
+      foreach ($selected_items as $item_val) {
+        $parts = explode('|', $item_val);
+        if (count($parts) === 2) {
+          $p_serial = htmlspecialchars($parts[0]);
+          $u_code   = htmlspecialchars($parts[1]);
+          if (isset($table_mapping[$u_code])) {
+            $tbl = $table_mapping[$u_code];
+            $pdo->prepare("UPDATE `$tbl` SET delete_flag = 0 WHERE purbani_serial_number = :ps")->execute([':ps' => $p_serial]);
+            $pdo->prepare("DELETE FROM recycle_bin WHERE purbani_serial_number = :ps AND unique_code = :uc")->execute([':ps' => $p_serial, ':uc' => $u_code]);
+            $restored_count++;
+          }
+        }
+      }
+      $pdo->commit();
+      $_SESSION['message']    = 'Selected ' . $restored_count . ' item(s) have been successfully restored!';
+      $_SESSION['alert_type'] = 'success';
+      header('Location: recyclebin.php?status=restored');
+      exit;
+    } catch (PDOException $e) {
+      if ($pdo->inTransaction()) $pdo->rollBack();
+      $_SESSION['message']    = 'Error in batch restore: ' . $e->getMessage();
+      $_SESSION['alert_type'] = 'danger';
+      header('Location: recyclebin.php?status=error');
+      exit;
+    }
+  }
+}
+
+if (isset($_GET['action']) && $_GET['action'] == 'restore_all') {
+  $table_mapping = [
+    'SVR' => 'server',
+    'LP'  => 'laptop',
+    'DC'  => 'desktop_pc',
+    'PRNT' => 'printer',
+    'SCN' => 'scanner',
+    'RT'  => 'router_and_ap',
+    'SW'  => 'switch',
+    'PHTR' => 'photocopier',
+    'DVR' => 'dvr_nvr',
+    'NVR' => 'dvr_nvr',
+    'CCTV' => 'cctv',
+    'PRJ' => 'projector',
+    'PBX' => 'pabx',
+    'ATT' => 'attendance_device',
+    'OTH' => 'accessories_and_others'
+  ];
+
+  try {
+    $pdo->beginTransaction();
+
+    $fetch = $pdo->query("SELECT purbani_serial_number, unique_code FROM recycle_bin");
+    $all_rows = $fetch->fetchAll(PDO::FETCH_ASSOC);
+
+    if (count($all_rows) > 0) {
+      $grouped = [];
+      foreach ($all_rows as $r) {
+        $uc = $r['unique_code'];
+        if (!isset($grouped[$uc])) $grouped[$uc] = [];
+        $grouped[$uc][] = $r['purbani_serial_number'];
+      }
+
+      foreach ($grouped as $uc => $serials) {
+        if (isset($table_mapping[$uc])) {
+          $tbl = $table_mapping[$uc];
+          $ph  = implode(',', array_fill(0, count($serials), '?'));
+          $pdo->prepare("UPDATE `$tbl` SET delete_flag = 0 WHERE purbani_serial_number IN ($ph)")->execute($serials);
+        }
+      }
+
+      $pdo->exec("DELETE FROM recycle_bin");
+    }
+
+    $pdo->commit();
+    $_SESSION['message']    = 'All ' . count($all_rows) . ' items have been successfully restored!';
+    $_SESSION['alert_type'] = 'success';
+    header('Location: recyclebin.php?status=restored');
+    exit;
+  } catch (PDOException $e) {
+    if ($pdo->inTransaction()) $pdo->rollBack();
+    $_SESSION['message']    = 'Error restoring items: ' . $e->getMessage();
+    $_SESSION['alert_type'] = 'danger';
+    header('Location: recyclebin.php?status=error');
+    exit;
   }
 }
 
@@ -301,7 +411,7 @@ $where_clauses = ["1=1"];
 $params = [];
 
 if ($search) {
-  $where_clauses[] = "(serial_no LIKE :search OR serial_number LIKE :search OR serial_number LIKE :search OR brand_model LIKE :search)";
+  $where_clauses[] = "(serial_no LIKE :search OR prd_serial_number LIKE :search OR prd_serial_number LIKE :search OR brand_model LIKE :search)";
   $params[':search'] = "%$search%";
 }
 if ($company_filter) {
@@ -498,12 +608,7 @@ $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
         <p class="page-subtitle mb-0">Manage deleted inventory assets and restore them when needed.</p>
       </div>
       
-      <?php if (isset($_SESSION['message'])): ?>
-        <div class="alert alert-<?= $_SESSION['alert_type'] ?> alert-dismissible fade show py-2 px-3 mb-0" style="font-size: 0.85rem; border-radius: 8px;">
-          <?= $_SESSION['message'] ?>
-          <button type="button" class="btn-close" data-bs-dismiss="alert" style="padding: 0.75rem;"></button>
-        </div>
-      <?php unset($_SESSION['message']); unset($_SESSION['alert_type']); endif; ?>
+
     </div>
 
     <!-- Filter Section -->
@@ -553,10 +658,8 @@ $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
         </div>
         
         <div class="filter-actions">
-          <a href="recyclebin.php" class="btn-reset"><i class="fas fa-sync-alt me-1"></i> Reset Filters</a>
-          <div class="d-flex gap-2">
-            <button type="button" class="btn-outline-primary"><i class="fas fa-undo me-1"></i> Restore Selected</button>
-            <button type="button" class="btn-primary-action"><i class="fas fa-undo-alt me-1"></i> Restore All</button>
+          <div>
+            <a href="recyclebin.php" class="btn btn-outline-secondary btn-sm font-weight-bold"><i class="fas fa-sync-alt me-1"></i> Restore Filter</a>
           </div>
         </div>
       </form>
@@ -580,6 +683,7 @@ $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
           </div>
           <div class="d-flex gap-2">
             <button type="submit" id="deleteSelectedBtn" class="btn btn-danger btn-sm py-1 font-weight-bold" style="display: none;" onclick="return submitBatchDelete();"><i class="far fa-trash-alt me-1"></i> <span id="deleteSelectedLabel">Delete Selected</span></button>
+            <button type="button" class="btn btn-success btn-sm py-1 font-weight-bold" onclick="confirmRestoreAll();"><i class="fas fa-undo-alt me-1"></i> Restore All</button>
             <button type="button" class="btn-export"><i class="fas fa-download me-1"></i> Export</button>
           </div>
         </div>
@@ -904,156 +1008,41 @@ $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
     return true;
   }
 
+  function submitBatchRestore() {
+    const stored = loadSelections();
+    const keys   = Object.keys(stored);
+    if (keys.length === 0) return false;
+    if (!confirm(`Are you sure you want to restore the ${keys.length} selected item(s)?`)) return false;
+    const form = document.getElementById('batchDeleteForm');
+    form.action = 'recyclebin.php?action=restore_batch';
+    form.querySelectorAll('input[data-cross-page]').forEach(el => el.remove());
+    keys.forEach(val => {
+      const input = document.createElement('input');
+      input.type  = 'hidden';
+      input.name  = 'selected_items[]';
+      input.value = val;
+      input.setAttribute('data-cross-page', '1');
+      form.appendChild(input);
+    });
+    clearSelections();
+    form.submit();
+  }
+
   function confirmRestore(purbaniSerialNumber, uniqueCode) {
     if (confirm('Are you sure you want to restore this item?')) {
       window.location.href = `recyclebin.php?action=restore&purbani_serial_number=${encodeURIComponent(purbaniSerialNumber)}&unique_code=${encodeURIComponent(uniqueCode)}`;
+    }
+  }
+
+  function confirmRestoreAll() {
+    if (confirm('Are you sure you want to restore ALL items currently in the recycle bin?')) {
+      window.location.href = 'recyclebin.php?action=restore_all';
     }
   }
 
   function confirmDelete(purbaniSerialNumber, uniqueCode) {
     if (confirm('Are you sure you want to permanently delete this item? This action cannot be undone.')) {
       window.location.href = 'recyclebin.php?action=delete&purbani_serial_number=' + encodeURIComponent(purbaniSerialNumber) + '&unique_code=' + encodeURIComponent(uniqueCode);
-    }
-  }
-</script>
-
-  // On page load: restore checkbox states from storage and sync count
-  document.addEventListener('DOMContentLoaded', function() {
-    const stored = loadSelections();
-    document.querySelectorAll('.row-checkbox').forEach(cb => {
-      if (stored[cb.value]) cb.checked = true;
-    });
-    syncCount();
-
-    // History modal
-    const historyModal = document.getElementById('historyModal');
-    if (historyModal) {
-      const modalHistoryContent = document.getElementById('modalHistoryContent');
-      historyModal.addEventListener('show.bs.modal', function(event) {
-        const button = event.relatedTarget;
-        const history = button.getAttribute('data-history');
-        modalHistoryContent.innerHTML = (!history || history.trim() === '')
-          ? 'No Hardware item changed yet'
-          : history.replace(/\n/g, '<br>');
-      });
-    }
-  });
-
-  // Whenever a row checkbox changes, update storage
-  document.addEventListener('change', function(e) {
-    if (!e.target.classList.contains('row-checkbox')) return;
-    const stored = loadSelections();
-    if (e.target.checked) {
-      stored[e.target.value] = true;
-    } else {
-      delete stored[e.target.value];
-    }
-    saveSelections(stored);
-    syncCount();
-  });
-
-  // Sync the count badge and Delete button visibility from storage
-  function syncCount() {
-    const stored = loadSelections();
-    const total = Object.keys(stored).length;
-    document.getElementById('selectedCountText').textContent =
-      `${total} item${total === 1 ? '' : 's'} selected`;
-
-    const deleteBtn = document.getElementById('deleteSelectedBtn');
-    if (deleteBtn) deleteBtn.style.display = total > 0 ? 'inline-block' : 'none';
-
-    // Sync current-page checkboxes vs. stored state
-    const checkboxes = document.querySelectorAll('.row-checkbox');
-    const allOnPageChecked = checkboxes.length > 0 &&
-      Array.from(checkboxes).every(cb => stored[cb.value]);
-    document.getElementById('selectAllToolbar').checked = allOnPageChecked;
-    const headerCb = document.getElementById('selectAllHeader');
-    if (headerCb) headerCb.checked = allOnPageChecked;
-
-    const btn = document.getElementById('selectAllBtn');
-    if (btn) {
-      btn.textContent = allOnPageChecked ? 'Deselect All' : 'Select All';
-      btn.className = allOnPageChecked
-        ? 'btn btn-secondary btn-sm me-2 py-1'
-        : 'btn btn-outline-secondary btn-sm me-2 py-1';
-    }
-  }
-
-  // Select/deselect all visible rows AND update storage
-  function toggleSelectAll(master) {
-    const stored = loadSelections();
-    document.querySelectorAll('.row-checkbox').forEach(cb => {
-      cb.checked = master.checked;
-      if (master.checked) stored[cb.value] = true;
-      else delete stored[cb.value];
-    });
-    saveSelections(stored);
-
-    document.getElementById('selectAllToolbar').checked = master.checked;
-    const headerCb = document.getElementById('selectAllHeader');
-    if (headerCb) headerCb.checked = master.checked;
-
-    const btn = document.getElementById('selectAllBtn');
-    if (btn) {
-      btn.textContent = master.checked ? 'Deselect All' : 'Select All';
-      btn.className = master.checked
-        ? 'btn btn-secondary btn-sm me-2 py-1'
-        : 'btn btn-outline-secondary btn-sm me-2 py-1';
-    }
-    syncCount();
-  }
-
-  function clickSelectAll() {
-    const checkboxes = document.querySelectorAll('.row-checkbox');
-    if (checkboxes.length === 0) return;
-    const stored = loadSelections();
-    const isAllChecked = Array.from(checkboxes).every(cb => stored[cb.value]);
-    checkboxes.forEach(cb => {
-      cb.checked = !isAllChecked;
-      if (!isAllChecked) stored[cb.value] = true;
-      else delete stored[cb.value];
-    });
-    saveSelections(stored);
-    syncCount();
-  }
-
-  // Keep legacy function name in case anything else calls it
-  function updateSelectedCount() { syncCount(); }
-
-  // Submit: inject ALL stored selections as hidden inputs, then confirm
-  function submitBatchDelete() {
-    const stored = loadSelections();
-    const keys = Object.keys(stored);
-    if (keys.length === 0) return false;
-    if (!confirm(`Are you sure you want to permanently delete all ${keys.length} selected item(s) across ALL pages? This action cannot be undone.`)) {
-      return false;
-    }
-    const form = document.getElementById('batchDeleteForm');
-    // Remove any previously injected hidden inputs
-    form.querySelectorAll('input[data-cross-page]').forEach(el => el.remove());
-    // Inject one hidden input per selected item
-    keys.forEach(val => {
-      const input = document.createElement('input');
-      input.type = 'hidden';
-      input.name = 'selected_items[]';
-      input.value = val;
-      input.setAttribute('data-cross-page', '1');
-      form.appendChild(input);
-    });
-    // Clear storage after successful submission
-    clearSelections();
-    return true; // allow form to submit
-  }
-
-  function confirmRestore(purbaniSerialNumber, uniqueCode) {
-    if (confirm('Are you sure you want to restore this item?')) {
-      window.location.href = `recyclebin.php?action=restore&purbani_serial_number=${encodeURIComponent(purbaniSerialNumber)}&unique_code=${encodeURIComponent(uniqueCode)}`;
-    }
-  }
-
-  function confirmDelete(purbaniSerialNumber, uniqueCode) {
-    if (confirm("Are you sure you want to permanently delete this item? This action cannot be undone.")) {
-      window.location.href = "recyclebin.php?action=delete&purbani_serial_number=" + encodeURIComponent(purbaniSerialNumber) + "&unique_code=" + encodeURIComponent(uniqueCode);
     }
   }
 </script>

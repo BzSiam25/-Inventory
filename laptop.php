@@ -65,7 +65,7 @@ if ($action == 'entry') {
     $unique_code = $_POST['unique_code']; // Selected short_name used as unique_code
     $category = isset($_GET['category']) ? htmlspecialchars($_GET['category']) : '';
     $item_name = ucfirst(strtolower($category));
-    $serial_number = $_POST['serial_number']; // User input for Serial Number
+    $prd_serial_number = $_POST['prd_serial_number']; // User input for Serial Number
     $brand_model = $_POST['brand_model'];
     $processor = $_POST['processor'];
     $ram = $_POST['ram'];
@@ -106,12 +106,12 @@ if ($action == 'entry') {
     $purbani_serial_number = $company_code . '-' . $unique_code . '-' . $serialNo;
 
     // Prepare SQL to insert data into the database
-    $sql = "INSERT INTO laptop (company_code, unique_code, purbani_serial_number, item_name, serial_number, 
+    $sql = "INSERT INTO laptop (company_code, unique_code, purbani_serial_number, item_name, prd_serial_number, 
                                      brand_model, processor, ram, nv, ssd, hdd, display_size, existing_user, existing_user_id, 
                                      existing_user_designation, existing_section, existing_dept, existing_company, purchased_for_user, 
                                      purchased_for_user_id, purchased_for_user_section, purchased_for_user_company, purchased_for_dept, purchase_date, replacement_warranty, service_warranty, 
                                   purchase_from_vendor, present_condition, servicing_date, comments, serial_no, emp_id, date_and_time) 
-              VALUES (:company_code, :unique_code, :purbani_serial_number, :item_name, :serial_number, 
+              VALUES (:company_code, :unique_code, :purbani_serial_number, :item_name, :prd_serial_number, 
                       :brand_model, :processor, :ram, :nv, :ssd, :hdd, :display_size, :existing_user, :existing_user_id, 
                       :existing_user_designation, :existing_section, :existing_dept, :existing_company, :purchased_for_user, 
                       :purchased_for_user_id, :purchased_for_user_section, :purchased_for_user_company, :purchased_for_dept, :purchase_date, :replacement_warranty, :service_warranty, 
@@ -123,7 +123,7 @@ if ($action == 'entry') {
     $stmt->bindParam(':unique_code', $unique_code);
     $stmt->bindParam(':purbani_serial_number', $purbani_serial_number);
     $stmt->bindParam(':item_name', $item_name);
-    $stmt->bindParam(':serial_number', $serial_number);
+    $stmt->bindParam(':prd_serial_number', $prd_serial_number);
     $stmt->bindParam(':brand_model', $brand_model);
     $stmt->bindParam(':processor', $processor);
     $stmt->bindParam(':ram', $ram);
@@ -159,16 +159,7 @@ if ($action == 'entry') {
         $_SESSION['alert_type'] = "success";
 
         // Auto Stock Out & Deduct Stock if item was assigned from Stock In
-        $stock_product_id = !empty($_POST['stock_in_product_id']) ? (int)$_POST['stock_in_product_id'] : 0;
-        if (!$stock_product_id && !empty($category)) {
-            $stmt_pid = $pdo->prepare("SELECT id FROM products WHERE LOWER(category) = LOWER(?) LIMIT 1");
-            $stmt_pid->execute([$category]);
-            $stock_product_id = $stmt_pid->fetchColumn() ?: 0;
-        }
-        if ($stock_product_id) {
-            $assigned_emp = !empty($existing_user_id) ? $existing_user_id : (!empty($purchased_for_user_id) ? $purchased_for_user_id : $emp_id);
-            record_stock_out_assignment($pdo, $stock_product_id, $company_code, $assigned_emp, 'Assigned via ' . $category . ' entry report');
-        }
+        handle_asset_assignment_stock_out($pdo, $category, $company_code, $_POST);
 
         // If purbani_serial_number existed as In Stock, mark it as Assigned
         if (!empty($purbani_serial_number)) {
@@ -458,7 +449,7 @@ if ($action == 'entry') {
 
       // Update the record
       $sql = "UPDATE $table_name SET company_code = :company_code,unique_code = :unique_code,
-      purbani_serial_number = :purbani_serial_number,item_name = :item_name,serial_number = :serial_number,
+      purbani_serial_number = :purbani_serial_number,item_name = :item_name,prd_serial_number = :prd_serial_number,
       brand_model = :brand_model,processor = :processor,ram = :ram,nv = :nv,ssd = :ssd,hdd = :hdd,display_size = :display_size,
       existing_user = :existing_user,existing_user_id = :existing_user_id,existing_user_designation = :existing_user_designation,
       existing_section = :existing_section,existing_dept = :existing_dept,existing_company = :existing_company,purchased_for_user = :purchased_for_user,
@@ -476,7 +467,7 @@ if ($action == 'entry') {
       $stmt->bindParam(':company_code', $_POST['company_code']);
       $stmt->bindParam(':unique_code', $_POST['unique_code']);
       $stmt->bindParam(':item_name', $_POST['item_name']);
-      $stmt->bindParam(':serial_number', $_POST['serial_number']);
+      $stmt->bindParam(':prd_serial_number', $_POST['prd_serial_number']);
       $stmt->bindParam(':brand_model', $_POST['brand_model']);
       $stmt->bindParam(':processor', $_POST['processor']);
       $stmt->bindParam(':ram', $_POST['ram']);
@@ -540,12 +531,12 @@ if ($action == 'entry') {
     if (!empty($search)) {
       if (is_numeric($search)) {
         $stmt = $pdo->prepare("SELECT * FROM $table_name 
-              WHERE ((serial_no = :search OR purbani_serial_number = :search OR serial_number = :search OR existing_user_id = :search OR purchased_for_user_id = :search) 
+              WHERE ((serial_no = :search OR purbani_serial_number = :search OR prd_serial_number = :search OR existing_user_id = :search OR purchased_for_user_id = :search) 
               AND delete_flag = 0 AND (transfer_flag = 0 OR location = :company_code))");
         $stmt->bindValue(':search', $search);
       } else {
         $stmt = $pdo->prepare("SELECT * FROM $table_name 
-              WHERE ((purbani_serial_number = :search OR serial_number = :search OR brand_model LIKE :search_like OR existing_user LIKE :search_like OR purchased_for_user LIKE :search_like) 
+              WHERE ((purbani_serial_number = :search OR prd_serial_number = :search OR brand_model LIKE :search_like OR existing_user LIKE :search_like OR purchased_for_user LIKE :search_like) 
               AND delete_flag = 0 AND (transfer_flag = 0 OR location = :company_code))");
         $stmt->bindValue(':search', $search);
         $stmt->bindValue(':search_like', "%$search%");
@@ -896,23 +887,7 @@ body, .main-content, .container-fluid {
 <body>
   <?php $container_class = 'container py-2'; ?>
   <div class="<?= $container_class ?>">
-    <!-- Flash Message Section -->
-    <?php
-    // Check if there's a message in the session and display it
-    if (isset($_SESSION['message'])):
-      $alert_type = $_SESSION['alert_type']; // success, warning, danger
-      $message = $_SESSION['message']; // Message to be displayed
-    ?>
-      <div id="flashMessage" class="flash-message-container">
-        <div class="alert alert-<?= $alert_type ?> flash-message">
-          <?= $message ?>
-        </div>
-      </div>
-    <?php
-      // Clear the session variables after displaying the message
-      unset($_SESSION['message']);
-      unset($_SESSION['alert_type']);
-    endif; ?>
+    <?php include 'toast.php'; ?>
 
     <!-- Form Heading -->
     <h2 class="text-center mb-3"><?= $company_name ?> - <?= $category ?> - <?= ucfirst($action) ?> Report</h2>
@@ -954,17 +929,15 @@ body, .main-content, .container-fluid {
               <!-- Serial Number -->
               <div class="col-md-4">
                 <div class="form-floating">
-                  <input type="text" class="form-control" id="serial_number" name="serial_number" placeholder="Item Serial" required>
-                  <label for="serial_number">PRD Serial Number <span class="text-danger">*</span></label>
+                  <input type="text" class="form-control" id="prd_serial_number" name="prd_serial_number" placeholder="Item Serial" required>
+                  <label for="prd_serial_number">PRD Serial Number <span class="text-danger">*</span></label>
                 </div>
               </div>
 
               <!-- Brand Model and Processor -->
               <div class="col-md-4">
                 <div class="form-floating">
-                  <select class="form-select" id="brand_model" name="brand_model" aria-label="Brand/Model">
-                    <option value="" selected>-- Select Brand/Model from Stock In --</option>
-                  </select>
+                  <input type="text" class="form-control" id="brand_model" name="brand_model" placeholder="Enter Brand / Model">
                   <label for="brand_model">Brand/Model</label>
                 </div>
               </div>
@@ -1172,9 +1145,9 @@ body, .main-content, .container-fluid {
       // Prepare query dynamically
       if (!empty($search)) {
         if (is_numeric($search)) {
-          $search_condition = " AND (serial_no = :search OR purbani_serial_number = :search OR serial_number = :search OR existing_user_id = :search OR purchased_for_user_id = :search)";
+          $search_condition = " AND (serial_no = :search OR purbani_serial_number = :search OR prd_serial_number = :search OR existing_user_id = :search OR purchased_for_user_id = :search)";
         } else {
-          $search_condition = " AND (purbani_serial_number = :search OR serial_number = :search OR brand_model LIKE :search_like OR existing_user LIKE :search_like OR purchased_for_user LIKE :search_like)";
+          $search_condition = " AND (purbani_serial_number = :search OR prd_serial_number = :search OR brand_model LIKE :search_like OR existing_user LIKE :search_like OR purchased_for_user LIKE :search_like)";
         }
 
         // 1. Get total items for this specific search
@@ -1257,20 +1230,23 @@ body, .main-content, .container-fluid {
               <th>HDD</th>
               <th>Display Size (Inch)</th>
               <th>Existing User</th>
-              <th>Existing user ID</th>
-              <th>Existing user Designation</th>
-              <th>Existing user Department</th>
-              <th>Existing user Company</th>
+              <th>Existing User ID</th>
+              <th>Existing User Designation</th>
+              <th>Existing Section</th>
+              <th>Existing Dept</th>
+              <th>Existing Company</th>
               <th>Purchased For User</th>
               <th>Purchased For User ID</th>
-              <th>Purchased For User Dept</th>
+              <th>Purchased For User Section</th>
+              <th>Purchased For User Company</th>
+              <th>Purchased For Dept</th>
               <th>Purchase Date</th>
               <th>Replacement Warranty</th>
               <th>Service Warranty</th>
-              <th>Purchased From vendor</th>
+              <th>Purchased From Vendor</th>
               <th>Present Condition</th>
               <th>Servicing Date</th>
-              <th>H_W_Replace_History</th>
+              <th>H/W Replace History</th>
               <th>Comments</th>
             </tr>
           </thead>
@@ -1282,7 +1258,7 @@ body, .main-content, .container-fluid {
                 <td><?= isset($item['serial_no']) ? htmlspecialchars($item['serial_no']) : '' ?></td>
                 <td><?= isset($item['purbani_serial_number']) ? htmlspecialchars($item['purbani_serial_number']) : '' ?></td>
                 <td><?= isset($item['item_name']) ? htmlspecialchars($item['item_name']) : '' ?></td>
-                <td><?= isset($item['serial_number']) ? htmlspecialchars($item['serial_number']) : '' ?></td>
+                <td><?= isset($item['prd_serial_number']) ? htmlspecialchars($item['prd_serial_number']) : '' ?></td>
                 <td><?= isset($item['brand_model']) ? htmlspecialchars($item['brand_model']) : '' ?></td>
                 <td><?= isset($item['processor']) ? htmlspecialchars($item['processor']) : '' ?></td>
                 <td><?= isset($item['ram']) ? htmlspecialchars($item['ram']) : '' ?></td>
@@ -1425,9 +1401,9 @@ body, .main-content, .container-fluid {
       // Prepare query dynamically
       if (!empty($search)) {
         if (is_numeric($search)) {
-          $search_condition = " AND (serial_no = :search OR purbani_serial_number = :search OR serial_number = :search OR existing_user_id = :search OR purchased_for_user_id = :search)";
+          $search_condition = " AND (serial_no = :search OR purbani_serial_number = :search OR prd_serial_number = :search OR existing_user_id = :search OR purchased_for_user_id = :search)";
         } else {
-          $search_condition = " AND (purbani_serial_number = :search OR serial_number = :search OR brand_model LIKE :search_like OR existing_user LIKE :search_like OR purchased_for_user LIKE :search_like)";
+          $search_condition = " AND (purbani_serial_number = :search OR prd_serial_number = :search OR brand_model LIKE :search_like OR existing_user LIKE :search_like OR purchased_for_user LIKE :search_like)";
         }
 
         // 1. Get total items for this specific search
@@ -1545,7 +1521,7 @@ body, .main-content, .container-fluid {
                   <td><input type="text" name="serial_no" value="<?= htmlspecialchars($item['serial_no'] ?? '') ?>" readonly></td>
                   <td><input type="text" name="purbani_serial_number" value="<?= htmlspecialchars($item['purbani_serial_number'] ?? '') ?>" readonly></td>
                   <td><input type="text" name="item_name" value="<?= htmlspecialchars($item['item_name'] ?? '') ?>"></td>
-                  <td><input type="text" name="serial_number" value="<?= htmlspecialchars($item['serial_number'] ?? '') ?>" readonly></td>
+                  <td><input type="text" name="prd_serial_number" value="<?= htmlspecialchars($item['prd_serial_number'] ?? '') ?>" readonly></td>
                   <td><input type="text" name="brand_model" value="<?= htmlspecialchars($item['brand_model'] ?? '') ?>"></td>
                   <td><input type="text" name="processor" value="<?= htmlspecialchars($item['processor'] ?? '') ?>"></td>
                   <td><input type="text" name="ram" value="<?= htmlspecialchars($item['ram'] ?? '') ?>"></td>
@@ -1724,6 +1700,7 @@ body, .main-content, .container-fluid {
 
 <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 <script src="js/employee_autofill.js"></script>
+<script src="js/stock_in_autofill.js"></script>
 </body>
 
 </html>

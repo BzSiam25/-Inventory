@@ -14,7 +14,7 @@ if (isset($_GET['action']) && $_GET['action'] == 'get_available_assets') {
     if ($product && ($product['tracking_type'] ?? 'Quantity Only') === 'Serialized Asset') {
         $table = get_table_for_category($pdo, $product['category'] ?? '');
         if ($table) {
-            $sql = "SELECT purbani_serial_number, serial_number, brand_model, present_condition 
+            $sql = "SELECT purbani_serial_number, prd_serial_number, brand_model, present_condition 
                     FROM `$table` 
                     WHERE company_code = :company_code 
                       AND (present_condition = 'In Stock' OR present_condition IS NULL OR present_condition = '') 
@@ -116,8 +116,8 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['submit_stock_out'])) {
         if ($branch_stock && $branch_stock['current_stock'] >= $quantity) {
             
             // 1. Insert into stock_out history with company tracking
-            $stmt = $pdo->prepare("INSERT INTO stock_out (product_id, quantity, out_date, emp_id, requisition_id, remarks, company_code) VALUES (?, ?, ?, ?, ?, ?, ?)");
-            $stmt->execute([$product_id, $quantity, $out_date, $emp_id, $requisition_id, $remarks, $company_code]);
+            $stmt = $pdo->prepare("INSERT INTO stock_out (product_id, quantity, out_date, emp_id, remarks, company_code) VALUES (?, ?, ?, ?, ?, ?)");
+            $stmt->execute([$product_id, $quantity, $out_date, $emp_id, $remarks, $company_code]);
 
             // 2. Deduct from specific branch stock
             $updateBranch = $pdo->prepare("UPDATE branch_stocks SET current_stock = current_stock - ? WHERE product_id = ? AND company_name = ?");
@@ -496,15 +496,11 @@ $stockHistory = $historyStmt->fetchAll(PDO::FETCH_ASSOC);
                     <div class="section-header"><i class="fas fa-id-badge me-2"></i> 2. Receiver & Authorization Details</div>
                     <div class="section-body">
                         <div class="row g-2">
-                            <div class="col-md-4">
+                            <div class="col-md-6">
                                 <label class="form-label text-primary">Employee ID (Receiver) *</label>
                                 <input type="text" name="emp_id" class="form-control border-primary" placeholder="e.g. 1045" required>
                             </div>
-                            <div class="col-md-4">
-                                <label class="form-label">Requisition ID (Optional)</label>
-                                <input type="text" name="requisition_id" class="form-control" placeholder="e.g. HO-Requisition-5">
-                            </div>
-                            <div class="col-md-4">
+                            <div class="col-md-6">
                                 <label class="form-label">Remarks / Purpose</label>
                                 <input type="text" name="remarks" class="form-control" placeholder="Any specific note">
                             </div>
@@ -531,7 +527,7 @@ $stockHistory = $historyStmt->fetchAll(PDO::FETCH_ASSOC);
                             <th>Product Name</th>
                             <th>Issued Qty</th>
                             <th>Employee ID</th>
-                            <th>Requisition Ref.</th>
+                            <th>Remarks / Asset & User Details</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -543,7 +539,7 @@ $stockHistory = $historyStmt->fetchAll(PDO::FETCH_ASSOC);
                             <td class="text-start fw-bold text-primary"><?= htmlspecialchars($row['product_name']) ?></td>
                             <td><span class="badge badge-qty">-<?= htmlspecialchars($row['quantity']) ?></span></td>
                             <td><span class="badge badge-company"><?= htmlspecialchars($row['emp_id']) ?></span></td>
-                            <td><span class="fw-bold"><?= htmlspecialchars($row['requisition_id'] ?? '-') ?></span></td>
+                            <td class="text-start small text-muted"><?= htmlspecialchars($row['remarks'] ?? $row['requisition_id'] ?? '-') ?></td>
                         </tr>
                         <?php endforeach; ?>
                     <?php else: ?>
@@ -602,7 +598,7 @@ $(document).ready(function() {
                                 html += '<tr>' +
                                     '<td><input type="checkbox" name="selected_assets[]" class="asset-checkbox" value="' + asset.purbani_serial_number + '"></td>' +
                                     '<td class="fw-bold">' + asset.purbani_serial_number + '</td>' +
-                                    '<td>' + (asset.serial_number || 'N/A') + '</td>' +
+                                    '<td>' + (asset.prd_serial_number || 'N/A') + '</td>' +
                                     '<td>' + (asset.brand_model || 'N/A') + '</td>' +
                                     '</tr>';
                             });

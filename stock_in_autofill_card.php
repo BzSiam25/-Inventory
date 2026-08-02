@@ -41,33 +41,91 @@ document.addEventListener('DOMContentLoaded', function() {
         if (resetBtn) resetBtn.style.display = 'inline-block';
 
         function setVal(idOrName, val) {
-            if (val === null || val === undefined) return;
+            if (val === null || val === undefined || val === '') return;
             var el = document.getElementById(idOrName) || document.querySelector('[name="' + idOrName + '"]');
             if (el) el.value = val;
         }
 
+        // 1. Dynamic loop over all properties in item object
+        Object.keys(item).forEach(function(key) {
+            if (item[key] !== null && item[key] !== undefined && item[key] !== '') {
+                setVal(key, item[key]);
+                var normKey = key.toLowerCase().replace(/[^a-z0-9]/g, '_');
+                setVal(normKey, item[key]);
+            }
+        });
+
+        // Brand / Model fallbacks
         if (item.brand_model) setVal('brand_model', item.brand_model);
-        if (item.serial_number) setVal('serial_number', item.serial_number);
-        if (item.unique_code) {
-            setVal('unique_code', item.unique_code);
+        if (item.product_name && (!document.getElementById('brand_model') || !document.getElementById('brand_model').value)) {
+            setVal('brand_model', item.product_name);
+        }
+        if (item.prd_serial_number) setVal('prd_serial_number', item.prd_serial_number);
+        if (item.unique_code || item.unique_id) {
+            var uCode = item.unique_code || item.unique_id;
+            setVal('unique_code', uCode);
             var uInput = document.getElementById('unique_code_input');
             if (uInput && !uInput.classList.contains('d-none')) {
-                uInput.value = item.unique_code;
+                uInput.value = uCode;
             }
         }
-        if (item.processor) setVal('processor', item.processor);
-        if (item.ram) setVal('ram', item.ram);
-        if (item.nv) setVal('nv', item.nv);
-        if (item.ssd) setVal('ssd', item.ssd);
-        if (item.hdd) setVal('hdd', item.hdd);
-        if (item.display_size) setVal('display_size', item.display_size);
-        if (item.specification) setVal('specification', item.specification);
+
+        // 2. Dynamic specification string parser for formatted key-value pairs
+        if (item.specification) {
+            setVal('specification', item.specification);
+
+            var specParts = item.specification.split('|');
+            specParts.forEach(function(part) {
+                var kv = part.split(':');
+                if (kv.length >= 2) {
+                    var keyRaw = kv[0].trim();
+                    var val = kv.slice(1).join(':').trim();
+                    var key = keyRaw.toLowerCase();
+
+                    // Direct & normalized setting
+                    setVal(keyRaw, val);
+                    var normKey = keyRaw.toLowerCase().replace(/[^a-z0-9]/g, '_');
+                    setVal(normKey, val);
+
+                    // Fuzzy / Keyword pattern matching for all category fields
+                    if (/processor/i.test(key)) setVal('processor', val);
+                    else if (/ram/i.test(key)) setVal('ram', val);
+                    else if (/display/i.test(key)) setVal('display_size', val);
+                    else if (/nvme|nv\b/i.test(key)) { setVal('nv', val); setVal('nvme', val); }
+                    else if (/ssd/i.test(key)) setVal('ssd', val);
+                    else if (/hdd/i.test(key)) setVal('hdd', val);
+                    else if (/brand|model/i.test(key)) setVal('brand_model', val);
+                    else if (/motherboard/i.test(key)) setVal('motherboard', val);
+                    else if (/casing/i.test(key)) setVal('casing', val);
+                    else if (/psu|power/i.test(key)) setVal('psu', val);
+                    else if (/graphics|gpu/i.test(key)) setVal('graphics_card', val);
+                    else if (/keyboard|mouse/i.test(key)) setVal('keyboard_mouse', val);
+                    else if (/color|b_w|bw/i.test(key)) setVal('color_bw', val);
+                    else if (/toner|cart/i.test(key)) { setVal('toner_cartiage', val); setVal('toner_cartridge', val); }
+                    else if (/mode/i.test(key)) setVal('mode', val);
+                    else if (/channel/i.test(key)) setVal('channel', val);
+                    else if (/port/i.test(key)) setVal('port_count', val);
+                    else if (/camera/i.test(key)) setVal('camera_type', val);
+                }
+            });
+        }
+
+        // 3. Purchase & Warranty info
         if (item.purchase_from_vendor || item.purchase_from) setVal('purchase_from_vendor', item.purchase_from_vendor || item.purchase_from);
         if (item.purchase_from_vendor || item.purchase_from) setVal('purchase_from', item.purchase_from_vendor || item.purchase_from);
-        if (item.purchase_date || item.sr_date) setVal('purchase_date', item.purchase_date || item.sr_date);
+        if (item.purchase_date || item.sr_date) setVal('purchase_date', (item.purchase_date || item.sr_date).split(' ')[0]);
         if (item.replacement_warranty) setVal('replacement_warranty', item.replacement_warranty);
         if (item.service_warranty) setVal('service_warranty', item.service_warranty);
         if (item.warranty_period || item.replacement_warranty) setVal('warranty_period', item.warranty_period || item.replacement_warranty);
+
+        // 4. User Details
+        if (item.purchased_for_user || item.purchase_for_user) setVal('purchased_for_user', item.purchased_for_user || item.purchase_for_user);
+        if (item.purchased_for_user_id) setVal('purchased_for_user_id', item.purchased_for_user_id);
+        if (item.purchased_user_designation || item.purchased_for_user_designation) setVal('purchased_for_user_designation', item.purchased_user_designation || item.purchased_for_user_designation);
+        if (item.purchased_user_dept || item.purchased_for_dept) setVal('purchased_for_dept', item.purchased_user_dept || item.purchased_for_dept);
+        if (item.purchased_user_section || item.purchased_for_user_section) setVal('purchased_for_user_section', item.purchased_user_section || item.purchased_for_user_section);
+        if (item.existing_user_company || item.purchased_for_user_company) setVal('purchased_for_user_company', item.existing_user_company || item.purchased_for_user_company);
+
         if (item.product_id) setVal('stock_in_product_id', item.product_id);
         if (item.purbani_serial_number) setVal('stock_in_ref_serial', item.purbani_serial_number);
     }
@@ -92,9 +150,9 @@ document.addEventListener('DOMContentLoaded', function() {
                         }
 
                         data.items.forEach(function(item, idx) {
-                            var tag = item.purbani_serial_number || item.serial_number || ('Item #' + (idx + 1));
+                            var tag = item.purbani_serial_number || item.prd_serial_number || ('Item #' + (idx + 1));
                             var brand = item.brand_model || 'Unspecified Model';
-                            var mfgSn = item.serial_number ? (' [S/N: ' + item.serial_number + ']') : '';
+                            var mfgSn = item.prd_serial_number ? (' [S/N: ' + item.prd_serial_number + ']') : '';
                             var itemJson = JSON.stringify(item);
 
                             if (selector) {

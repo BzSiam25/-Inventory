@@ -232,6 +232,19 @@ try {
     $employees = [];
     $message = "<div class='alert alert-danger'>Database error: " . htmlspecialchars($e->getMessage()) . "</div>";
 }
+
+// Extract unique values for dynamic dropdown filters
+$distinct_designations = array_values(array_filter(array_unique(array_column($employees, 'designation'))));
+sort($distinct_designations);
+
+$distinct_sections = array_values(array_filter(array_unique(array_column($employees, 'section'))));
+sort($distinct_sections);
+
+$distinct_departments = array_values(array_filter(array_unique(array_column($employees, 'department'))));
+sort($distinct_departments);
+
+$distinct_companies = array_values(array_filter(array_unique(array_column($employees, 'company'))));
+sort($distinct_companies);
 ?>
 
 <!DOCTYPE html>
@@ -276,13 +289,43 @@ try {
         .btn-delete-sm:hover { background: #fee2e2; color: #991b1b; }
         .btn-action { border-radius: 6px; padding: 0.35rem 0.75rem; font-size: 0.8rem; font-weight: 500; }
 
-        /* Table */
-        .table-container { background: #fff; border-radius: 8px; border: 1px solid #f3f4f6; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.02); overflow: hidden; margin-bottom: 1rem; }
-        .table-responsive { max-height: 55vh; overflow-y: auto; }
-        .table { margin-bottom: 0; width: 100%; border-collapse: collapse; }
-        .table thead th { position: sticky; top: 0; background: #f9fafb; color: #374151; font-weight: 600; font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.05em; padding: 0.6rem 0.8rem; border-bottom: 1px solid #e5e7eb; white-space: nowrap; z-index: 10; }
-        .table tbody td { padding: 0.5rem 0.8rem; vertical-align: middle; border-bottom: 1px solid #f3f4f6; font-size: 0.8rem; color: #4b5563; white-space: nowrap; }
-        .table tbody tr:hover { background-color: #f9fafb; }
+        /* Filter Toolbar Card */
+        .filter-card {
+            background: #ffffff;
+            border-radius: 8px;
+            padding: 1rem;
+            border: 1px solid #e5e7eb;
+            box-shadow: 0 4px 6px -1px rgba(0,0,0,0.02);
+            margin-bottom: 1rem;
+        }
+
+        /* Statistics Pills */
+        .stat-pill {
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 6px;
+            padding: 0.35rem 0.75rem;
+            font-size: 0.8rem;
+            font-weight: 500;
+            color: #475569;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.35rem;
+        }
+        .stat-pill strong {
+            color: #0f172a;
+            font-weight: 700;
+        }
+
+        /* Table Structure & ERP Aesthetics */
+        .table-container { background: #fff; border-radius: 8px; border: 1px solid #e5e7eb; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.02); overflow: hidden; margin-bottom: 1rem; }
+        .table-responsive { max-height: 55vh; overflow-y: auto; overflow-x: auto; }
+        .table { margin-bottom: 0; width: 100%; border-collapse: separate; border-spacing: 0; }
+        .table thead th { position: sticky; top: 0; background: #f8fafc; color: #374151; font-weight: 600; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em; padding: 0.65rem 0.8rem; border-bottom: 2px solid #e5e7eb; white-space: nowrap; z-index: 10; }
+        .table tbody tr:nth-of-type(odd) { background-color: #ffffff; }
+        .table tbody tr:nth-of-type(even) { background-color: #f9fafb; }
+        .table tbody tr:hover { background-color: #eef2ff !important; transition: background-color 0.15s ease-in-out; }
+        .table tbody td { padding: 0.55rem 0.8rem; vertical-align: middle; border-bottom: 1px solid #f3f4f6; font-size: 0.8rem; color: #4b5563; white-space: nowrap; }
         
         .emp-id-dark { color: #111827; font-weight: 700; }
         .date-text { color: #4b5563; font-weight: 500; }
@@ -375,12 +418,93 @@ try {
     <?php endif; ?>
 
     <!-- DATA TABLE -->
+    <!-- FILTER / SEARCH TOOLBAR -->
+    <div class="filter-card">
+        <div class="card-header-title text-primary mb-2" style="border-bottom: none; padding-bottom: 0;">
+            <i class="fa-solid fa-filter"></i> Employee Filter & Search Toolbar
+        </div>
+        <div class="row g-2">
+            <div class="col-6 col-md-3 col-lg-2">
+                <label class="form-label">Employee ID</label>
+                <input type="text" id="filter_emp_id" class="form-control form-control-sm filter-input" placeholder="Search ID...">
+            </div>
+            <div class="col-6 col-md-3 col-lg-2">
+                <label class="form-label">Employee Name</label>
+                <input type="text" id="filter_name" class="form-control form-control-sm filter-input" placeholder="Search Name...">
+            </div>
+            <div class="col-6 col-md-3 col-lg-2">
+                <label class="form-label">Email</label>
+                <input type="text" id="filter_email" class="form-control form-control-sm filter-input" placeholder="Search Email...">
+            </div>
+            <div class="col-6 col-md-3 col-lg-2">
+                <label class="form-label">Designation</label>
+                <select id="filter_designation" class="form-select form-select-sm filter-input">
+                    <option value="">All Designations</option>
+                    <?php foreach ($distinct_designations as $desig): ?>
+                        <option value="<?= htmlspecialchars($desig) ?>"><?= htmlspecialchars($desig) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+            <div class="col-6 col-md-3 col-lg-2">
+                <label class="form-label">Section</label>
+                <select id="filter_section" class="form-select form-select-sm filter-input">
+                    <option value="">All Sections</option>
+                    <?php foreach ($distinct_sections as $sec): ?>
+                        <option value="<?= htmlspecialchars($sec) ?>"><?= htmlspecialchars($sec) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+            <div class="col-6 col-md-3 col-lg-2">
+                <label class="form-label">Department</label>
+                <select id="filter_department" class="form-select form-select-sm filter-input">
+                    <option value="">All Departments</option>
+                    <?php foreach ($distinct_departments as $dept): ?>
+                        <option value="<?= htmlspecialchars($dept) ?>"><?= htmlspecialchars($dept) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+            <div class="col-6 col-md-3 col-lg-2">
+                <label class="form-label">Company</label>
+                <select id="filter_company" class="form-select form-select-sm filter-input">
+                    <option value="">All Companies</option>
+                    <?php foreach ($distinct_companies as $comp): ?>
+                        <option value="<?= htmlspecialchars($comp) ?>"><?= htmlspecialchars($comp) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+            <div class="col-6 col-md-3 col-lg-2">
+                <label class="form-label">DOJ From</label>
+                <input type="date" id="filter_doj_from" class="form-control form-control-sm filter-input">
+            </div>
+            <div class="col-6 col-md-3 col-lg-2">
+                <label class="form-label">DOJ To</label>
+                <input type="date" id="filter_doj_to" class="form-control form-control-sm filter-input">
+            </div>
+            <div class="col-12 col-md-6 col-lg-4 d-flex align-items-end gap-2 mt-2 mt-lg-0">
+                <button type="button" id="btn_search" class="btn btn-primary btn-sm px-3 flex-fill">
+                    <i class="fa-solid fa-magnifying-glass me-1"></i> Search
+                </button>
+                <button type="button" id="btn_reset" class="btn btn-outline-secondary btn-sm px-3 flex-fill">
+                    <i class="fa-solid fa-rotate-right me-1"></i> Reset
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- DATA TABLE & STATISTICS -->
     <?php if ($is_admin): ?>
     <form method="POST" action="manage_employees.php" id="deleteForm">
-        <div class="d-flex justify-content-between align-items-center mb-2 px-1">
-            <div class="text-muted" style="font-size: 0.8rem;">
-                <i class="fa-solid fa-circle-info text-primary me-1"></i> <span id="selected-count">0</span> employees selected
+    <?php endif; ?>
+
+        <!-- STATISTICS BAR -->
+        <div class="d-flex flex-wrap justify-content-between align-items-center mb-2 px-1 gap-2">
+            <div class="d-flex flex-wrap gap-2 align-items-center">
+                <div class="stat-pill"><i class="fa-solid fa-users text-primary"></i> Total Employees: <strong id="stat_total"><?= count($employees) ?></strong></div>
+                <div class="stat-pill"><i class="fa-solid fa-eye text-success"></i> Showing: <strong id="stat_showing"><?= count($employees) ?></strong></div>
+                <div class="stat-pill"><i class="fa-solid fa-filter text-info"></i> Filtered: <strong id="stat_filtered"><?= count($employees) ?></strong></div>
+                <div class="stat-pill"><i class="fa-solid fa-square-check text-warning"></i> Selected: <strong id="stat_selected">0</strong></div>
             </div>
+            <?php if ($is_admin): ?>
             <div>
                 <button type="submit" name="action" value="delete_selected" class="btn btn-danger btn-action">
                     <i class="fa-solid fa-trash me-1"></i> Delete
@@ -389,11 +513,12 @@ try {
                     <i class="fa-solid fa-trash-can me-1"></i> Delete All
                 </button>
             </div>
+            <?php endif; ?>
         </div>
-    <?php endif; ?>
+
     <div class="table-container mt-2">
         <div class="table-responsive">
-            <table class="table">
+            <table class="table" id="employeeTable">
                 <thead>
                     <tr>
                         <?php if ($is_admin): ?>
@@ -415,7 +540,15 @@ try {
                 <tbody>
                     <?php if (count($employees) > 0): ?>
                         <?php foreach ($employees as $emp): ?>
-                            <tr>
+                            <tr class="emp-row"
+                                data-emp-id="<?= htmlspecialchars(strtolower($emp['emp_id'] ?? '')) ?>"
+                                data-name="<?= htmlspecialchars(strtolower($emp['name'] ?? '')) ?>"
+                                data-email="<?= htmlspecialchars(strtolower($emp['email'] ?? '')) ?>"
+                                data-designation="<?= htmlspecialchars(strtolower($emp['designation'] ?? '')) ?>"
+                                data-section="<?= htmlspecialchars(strtolower($emp['section'] ?? '')) ?>"
+                                data-department="<?= htmlspecialchars(strtolower($emp['department'] ?? '')) ?>"
+                                data-company="<?= htmlspecialchars(strtolower($emp['company'] ?? '')) ?>"
+                                data-doj="<?= htmlspecialchars(!empty($emp['date_of_joining']) ? date('Y-m-d', strtotime($emp['date_of_joining'])) : '') ?>">
                                 <?php if ($is_admin): ?>
                                 <td style="text-align: center;"><input type="checkbox" name="emp_ids[]" value="<?= htmlspecialchars($emp['emp_id']) ?>" class="emp-checkbox form-check-input"></td>
                                 <?php endif; ?>
@@ -436,6 +569,12 @@ try {
                                 <?php endif; ?>
                             </tr>
                         <?php endforeach; ?>
+                        <tr id="no-records-row" style="display: none;">
+                            <td colspan="<?= $is_admin ? '9' : '7' ?>" class="text-center py-5 text-muted">
+                                <i class="fa-solid fa-filter-circle-xmark mb-2" style="font-size:2rem; opacity:0.5;"></i><br>
+                                No matching employee records found for the applied filter.
+                            </td>
+                        </tr>
                     <?php else: ?>
                         <tr>
                             <td colspan="<?= $is_admin ? '9' : '7' ?>" class="text-center py-5 text-muted">
@@ -460,13 +599,16 @@ try {
 document.addEventListener('DOMContentLoaded', function () {
     const selectAll = document.getElementById('selectAll');
     const checkboxes = document.querySelectorAll('.emp-checkbox');
-    const selectedCount = document.getElementById('selected-count');
+    const selectedCount = document.getElementById('stat_selected');
     const deleteForm = document.getElementById('deleteForm');
 
     if (selectAll) {
         selectAll.addEventListener('change', function () {
-            checkboxes.forEach(cb => {
-                cb.checked = this.checked;
+            document.querySelectorAll('.emp-row').forEach(row => {
+                if (row.style.display !== 'none') {
+                    const cb = row.querySelector('.emp-checkbox');
+                    if (cb) cb.checked = this.checked;
+                }
             });
             updateCount();
         });
@@ -482,6 +624,86 @@ document.addEventListener('DOMContentLoaded', function () {
             selectedCount.textContent = checkedCount;
         }
     }
+
+    // Client-side Filter Implementation
+    function filterEmployees() {
+        const empId = document.getElementById('filter_emp_id').value.trim().toLowerCase();
+        const name = document.getElementById('filter_name').value.trim().toLowerCase();
+        const email = document.getElementById('filter_email').value.trim().toLowerCase();
+        const designation = document.getElementById('filter_designation').value.trim().toLowerCase();
+        const section = document.getElementById('filter_section').value.trim().toLowerCase();
+        const department = document.getElementById('filter_department').value.trim().toLowerCase();
+        const company = document.getElementById('filter_company').value.trim().toLowerCase();
+        const dojFrom = document.getElementById('filter_doj_from').value;
+        const dojTo = document.getElementById('filter_doj_to').value;
+
+        const rows = document.querySelectorAll('.emp-row');
+        let visibleCount = 0;
+
+        rows.forEach(row => {
+            const rowEmpId = row.dataset.empId || '';
+            const rowName = row.dataset.name || '';
+            const rowEmail = row.dataset.email || '';
+            const rowDesig = row.dataset.designation || '';
+            const rowSec = row.dataset.section || '';
+            const rowDept = row.dataset.department || '';
+            const rowComp = row.dataset.company || '';
+            const rowDoj = row.dataset.doj || '';
+
+            let match = true;
+
+            if (empId && !rowEmpId.includes(empId)) match = false;
+            if (name && !rowName.includes(name)) match = false;
+            if (email && !rowEmail.includes(email)) match = false;
+            if (designation && rowDesig !== designation) match = false;
+            if (section && rowSec !== section) match = false;
+            if (department && rowDept !== department) match = false;
+            if (company && rowComp !== company) match = false;
+
+            if (dojFrom && (!rowDoj || rowDoj < dojFrom)) match = false;
+            if (dojTo && (!rowDoj || rowDoj > dojTo)) match = false;
+
+            if (match) {
+                row.style.display = '';
+                visibleCount++;
+            } else {
+                row.style.display = 'none';
+                const cb = row.querySelector('.emp-checkbox');
+                if (cb && cb.checked) {
+                    cb.checked = false;
+                }
+            }
+        });
+
+        const noRecordsRow = document.getElementById('no-records-row');
+        if (noRecordsRow) {
+            noRecordsRow.style.display = (visibleCount === 0 && rows.length > 0) ? '' : 'none';
+        }
+
+        document.getElementById('stat_showing').textContent = visibleCount;
+        document.getElementById('stat_filtered').textContent = visibleCount;
+        updateCount();
+    }
+
+    function resetFilters() {
+        document.querySelectorAll('.filter-input').forEach(input => {
+            input.value = '';
+        });
+        filterEmployees();
+    }
+
+    // Trigger filtering ONLY on Search button click or Enter keypress
+    document.getElementById('btn_search').addEventListener('click', filterEmployees);
+    document.getElementById('btn_reset').addEventListener('click', resetFilters);
+
+    document.querySelectorAll('.filter-input').forEach(input => {
+        input.addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                filterEmployees();
+            }
+        });
+    });
 
     if (deleteForm) {
         deleteForm.addEventListener('submit', function (e) {

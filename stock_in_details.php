@@ -40,8 +40,20 @@ if (isset($_GET['action']) && $_GET['action'] == 'delete_doc') {
 }
 
 // Fetch active documents
-$stmt_docs = $pdo->prepare("SELECT * FROM stock_in_documents WHERE stock_in_id = ? AND status = 'active' ORDER BY id ASC");
-$stmt_docs->execute([$stock_in_id]);
+$stmt_docs = $pdo->prepare("
+    SELECT DISTINCT d.* 
+    FROM stock_in_documents d
+    WHERE d.status = 'active'
+      AND (
+        d.stock_in_id = :sid
+        OR (d.stock_in_id = 0 AND d.uploaded_at >= DATE_SUB(:created_at, INTERVAL 10 MINUTE))
+      )
+    ORDER BY d.id ASC
+");
+$stmt_docs->execute([
+    ':sid' => $stock_in_id,
+    ':created_at' => $stock_in['created_at'] ?? date('Y-m-d H:i:s')
+]);
 $documents = $stmt_docs->fetchAll(PDO::FETCH_ASSOC);
 
 $message = '';
@@ -116,12 +128,42 @@ if (isset($_GET['msg']) && $_GET['msg'] == 'deleted') {
                                     <div class="label-value"><?= htmlspecialchars($stock_in['sl_no'] ?? '-') ?></div>
                                 </div>
                                 <div class="col-md-3">
-                                    <div class="label-title">Product Serial</div>
-                                    <div class="label-value"><?= htmlspecialchars($stock_in['product_serial_number'] ?? '-') ?></div>
+                                    <?php 
+                                    $qty = (int)($stock_in['quantity'] ?? 1);
+                                    $co = $stock_in['company_code'] ?? '';
+                                    $uniq = $stock_in['unique_id'] ?? '';
+                                    $sl = $stock_in['sl_no'] ?? '';
+                                    $has_seq = (!empty($co) && !empty($uniq) && is_numeric($sl));
+
+                                    if ($qty > 1): ?>
+                                        <div class="label-title">PRODUCT SERIAL RANGE</div>
+                                        <div class="label-value fw-bold text-primary">
+                                            <?php 
+                                            if ($has_seq) {
+                                                $end_sl = (int)$sl + $qty - 1;
+                                                echo htmlspecialchars("{$co}-{$uniq}-{$sl} – {$co}-{$uniq}-{$end_sl}");
+                                                echo "<br><span class='text-muted small' style='font-weight: 500;'>({$qty} Units)</span>";
+                                            } else {
+                                                echo htmlspecialchars($stock_in['product_prd_serial_number'] ?? '-');
+                                            }
+                                            ?>
+                                        </div>
+                                    <?php else: ?>
+                                        <div class="label-title">PRODUCT SERIAL</div>
+                                        <div class="label-value fw-bold text-primary">
+                                            <?php 
+                                            if ($has_seq) {
+                                                echo htmlspecialchars("{$co}-{$uniq}-{$sl}");
+                                            } else {
+                                                echo htmlspecialchars($stock_in['product_prd_serial_number'] ?? '-');
+                                            }
+                                            ?>
+                                        </div>
+                                    <?php endif; ?>
                                 </div>
                                 <div class="col-md-3">
-                                    <div class="label-title">Serial Number</div>
-                                    <div class="label-value"><?= htmlspecialchars($stock_in['serial_number'] ?? '-') ?></div>
+                                    <div class="label-title">Hardware S/N</div>
+                                    <div class="label-value"><?= htmlspecialchars($stock_in['prd_serial_number'] ?? '-') ?></div>
                                 </div>
                                 
                                 <div class="col-md-4">
@@ -148,6 +190,43 @@ if (isset($_GET['msg']) && $_GET['msg'] == 'deleted') {
                             </div>
                         </div>
                     </div>
+
+                    <?php if ($qty > 1 && !empty($co) && !empty($uniq) && is_numeric($sl)): ?>
+                    <!-- PRD Serial Number Breakout Table for Multi-Quantity Stock In -->
+                    <div class="details-card">
+                        <div class="details-header d-flex justify-content-between align-items-center">
+                            <span><i class="fas fa-barcode me-2 text-primary"></i> Generated PRD Serial Numbers (<?= $qty ?> Units Batch)</span>
+                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle font-monospace" style="font-size: 0.8rem;"><?= "{$co}-{$uniq}-{$sl}" ?> &rarr; <?= "{$co}-{$uniq}-" . ((int)$sl + $qty - 1) ?></span>
+                        </div>
+                        <div class="details-body p-3">
+                            <div class="table-responsive">
+                                <table class="table table-sm table-hover table-bordered align-middle m-0" style="font-size: 0.85rem;">
+                                    <thead class="table-light">
+                                        <tr>
+                                            <th style="width: 80px;" class="text-center">Unit #</th>
+                                            <th>PRD Serial Number</th>
+                                            <th>Sequence No</th>
+                                            <th>Status</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <?php for ($i = 0; $i < $qty; $i++): 
+                                            $current_num = (int)$sl + $i;
+                                            $unit_prd_sn = "{$co}-{$uniq}-{$current_num}";
+                                        ?>
+                                        <tr>
+                                            <td class="text-center font-monospace text-muted"><?= ($i + 1) ?></td>
+                                            <td class="fw-bold text-primary font-monospace"><i class="fas fa-tag me-1 text-secondary"></i> <?= $unit_prd_sn ?></td>
+                                            <td>SL-<?= $current_num ?></td>
+                                            <td><span class="badge bg-success-subtle text-success border border-success-subtle">Available in Batch</span></td>
+                                        </tr>
+                                        <?php endfor; ?>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                    <?php endif; ?>
                 </div>
                 
                 <div class="col-lg-4">

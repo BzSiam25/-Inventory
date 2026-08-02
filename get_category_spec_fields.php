@@ -81,7 +81,7 @@ if ($file_name && file_exists(__DIR__ . '/' . $file_name)) {
         
         $fields_html = [];
         foreach ($colMatches[0] as $col) {
-            if (preg_match('/name="(unique_code|company_code|serial_number|purbani_serial_number|existing_user|existing_user_id|existing_dept|existing_company|purchased_for_user|purchased_for_user_id|purchased_for_dept|emp_id)"/i', $col)) {
+            if (preg_match('/name="(unique_code|company_code|prd_serial_number|purbani_serial_number|existing_user|existing_user_id|existing_dept|existing_company|purchased_for_user|purchased_for_user_id|purchased_for_dept|emp_id)"/i', $col)) {
                 continue;
             }
             if (preg_match('/name="(brand_model|processor|ram|display_size|nv|ssd|hdd|motherboard|casing|psu|graphics_card|keyboard_mouse|color_bw|toner_cartiage|specification|mode|channel|port_count|camera_type)"/i', $col)) {
@@ -98,8 +98,8 @@ if ($file_name && file_exists(__DIR__ . '/' . $file_name)) {
 if (empty($extracted_html)) {
     $extracted_html = '
     <div class="col-md-4">
-        <label class="form-label">Brand/Model</label>
-        <input type="text" name="brand_model" class="form-control" placeholder="e.g. Model Name">
+        <label class="form-label text-primary">Brand / Model *</label>
+        <input type="text" name="brand_model" id="brand_model" class="form-control border-primary" placeholder="Enter Brand / Model" required>
     </div>
     <div class="col-md-8">
         <label class="form-label">Specification</label>

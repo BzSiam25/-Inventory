@@ -57,7 +57,7 @@ if ($action == 'entry') {
     $existing_dept = $_POST['existing_dept'];
     $user_designation = $_POST['user_designation'];
     $installed_location = $_POST['installed_location'];
-    $serial_number = $_POST['serial_number'];
+    $prd_serial_number = $_POST['prd_serial_number'];
     $purchase_from = $_POST['purchase_from'];
     $purchase_date = empty($_POST['purchase_date']) ? '0000-00-00' : $_POST['purchase_date'];
     $warranty_period = $_POST['warranty_period'];
@@ -80,11 +80,11 @@ if ($action == 'entry') {
     // Step 3: Insert data
     $sql = "INSERT INTO scanner (company_code, unique_code, purbani_serial_number, item_name, 
                                     brand_model, specification, purchase_for, existing_dept, user_designation, 
-                                    installed_location, serial_number, purchase_from, purchase_date, 
+                                    installed_location, prd_serial_number, purchase_from, purchase_date, 
                                     warranty_period, present_condition, comments, serial_no, emp_id, date_and_time) 
             VALUES (:company_code, :unique_code, :purbani_serial_number, :item_name, 
                     :brand_model, :specification, :purchase_for, :existing_dept, :user_designation,
-                    :installed_location, :serial_number, :purchase_from, :purchase_date, 
+                    :installed_location, :prd_serial_number, :purchase_from, :purchase_date, 
                     :warranty_period, :present_condition, :comments, :serial_no, :emp_id, NOW())";
 
     $stmt = $pdo->prepare($sql);
@@ -99,7 +99,7 @@ if ($action == 'entry') {
         ':existing_dept' => $existing_dept,
         ':user_designation' => $user_designation,
         ':installed_location' => $installed_location,
-        ':serial_number' => $serial_number,
+        ':prd_serial_number' => $prd_serial_number,
         ':purchase_from' => $purchase_from,
         ':purchase_date' => $purchase_date,
         ':warranty_period' => $warranty_period,
@@ -113,16 +113,7 @@ if ($action == 'entry') {
     $_SESSION['alert_type'] = "success";
 
     // Auto Stock Out & Deduct Stock if item was assigned from Stock In
-    $stock_product_id = !empty($_POST['stock_in_product_id']) ? (int)$_POST['stock_in_product_id'] : 0;
-    if (!$stock_product_id && !empty($category)) {
-        $stmt_pid = $pdo->prepare("SELECT id FROM products WHERE LOWER(category) = LOWER(?) LIMIT 1");
-        $stmt_pid->execute([$category]);
-        $stock_product_id = $stmt_pid->fetchColumn() ?: 0;
-    }
-    if ($stock_product_id) {
-        $assigned_emp = !empty($_POST['existing_user_id']) ? $_POST['existing_user_id'] : (!empty($_POST['purchased_for_user_id']) ? $_POST['purchased_for_user_id'] : $emp_id);
-        record_stock_out_assignment($pdo, $stock_product_id, $company_code, $assigned_emp, 'Assigned via ' . $category . ' entry report');
-    }
+    handle_asset_assignment_stock_out($pdo, $category, $company_code, $_POST);
 
     if (!empty($purbani_serial_number)) {
         try {
@@ -325,7 +316,7 @@ if ($action == 'entry') {
       $sql = "UPDATE $table_name SET 
             item_name = :item_name, brand_model = :brand_model, specification = :specification,
             purchase_for = :purchase_for, existing_dept = :existing_dept, user_designation = :user_designation,
-            installed_location = :installed_location, serial_number = :serial_number,
+            installed_location = :installed_location, prd_serial_number = :prd_serial_number,
             purchase_from = :purchase_from, purchase_date = :purchase_date,
             warranty_period = :warranty_period, present_condition = :present_condition, comments = :comments
         WHERE purbani_serial_number = :purbani_serial_number";
@@ -334,7 +325,7 @@ if ($action == 'entry') {
       $stmt->execute([
         ':item_name' => $_POST['item_name'], ':brand_model' => $_POST['brand_model'], ':specification' => $_POST['specification'],
         ':purchase_for' => $_POST['purchase_for'], ':existing_dept' => $_POST['existing_dept'], ':user_designation' => $_POST['user_designation'],
-        ':installed_location' => $_POST['installed_location'], ':serial_number' => $_POST['serial_number'],
+        ':installed_location' => $_POST['installed_location'], ':prd_serial_number' => $_POST['prd_serial_number'],
         ':purchase_from' => $_POST['purchase_from'], ':purchase_date' => $purchase_date,
         ':warranty_period' => $_POST['warranty_period'], ':present_condition' => $_POST['present_condition'],
         ':comments' => $_POST['comments'], ':purbani_serial_number' => $purbani_serial_number
@@ -377,7 +368,7 @@ if ($action == 'entry') {
   <style>
     .table-container, .view-table-container, .search-container-modern, .search-container {
         position: relative !important;
-        z-index: 99999 !important;
+        z-index: 10 !important;
         pointer-events: auto !important;
     }
     body {
@@ -418,13 +409,13 @@ if ($action == 'entry') {
       flex-wrap: nowrap !important;
       gap: 1rem !important;
       position: relative !important;
-      z-index: 9999 !important;
+      z-index: 10 !important;
       pointer-events: auto !important;
     }
 
     .item-entry-form-container {
       position: relative !important;
-      z-index: 9999 !important;
+      z-index: 10 !important;
       pointer-events: auto !important;
     }
 
@@ -433,7 +424,7 @@ if ($action == 'entry') {
     .edit-table-container,
     .editable-container {
       position: relative !important;
-      z-index: 9999 !important;
+      z-index: 10 !important;
       pointer-events: auto !important;
       max-height: 68vh !important;
       width: 100% !important;
@@ -625,23 +616,7 @@ body, .main-content, .container-fluid {
 <body>
   <?php $container_class = ($action == 'view' || $action == 'edit') ? 'container-fluid px-4 py-4' : 'container py-2'; ?>
   <div class="<?= $container_class ?> main-content-panel">
-    <!-- Flash Message Section -->
-    <?php
-    // Check if there's a message in the session and display it
-    if (isset($_SESSION['message'])):
-      $alert_type = $_SESSION['alert_type']; // success, warning, danger
-      $message = $_SESSION['message']; // Message to be displayed
-    ?>
-      <div id="flashMessage" class="flash-message-container">
-        <div class="alert alert-<?= $alert_type ?> flash-message">
-          <?= $message ?>
-        </div>
-      </div>
-    <?php
-      // Clear the session variables after displaying the message
-      unset($_SESSION['message']);
-      unset($_SESSION['alert_type']);
-    endif; ?>
+    <?php include 'toast.php'; ?>
 
     <h2 class="text-center mb-3"><?= $company_name ?> - <?= $category ?> - <?= ucfirst($action) ?> Report</h2>
 
@@ -670,7 +645,7 @@ body, .main-content, .container-fluid {
               <div class="col-md-4"><div class="form-floating"><input type="text" class="form-control" id="purchased_for_dept" name="purchased_for_dept" placeholder="Purchased for User Dept"><label for="purchased_for_dept">Purchased for User Dept</label></div></div>
               <div class="col-md-4"><div class="form-floating"><input type="text" class="form-control" id="purchased_for_user_company" name="purchased_for_user_company" placeholder="Purchased for User Company" readonly><label for="purchased_for_user_company">Purchased for User Company</label></div></div>
               <div class="col-md-4"><div class="form-floating"><input type="text" class="form-control" name="installed_location"><label>Installed Location</label></div></div>
-              <div class="col-md-4"><div class="form-floating"><input type="text" class="form-control" name="serial_number" required><label>PRD Serial Number *</label></div></div>
+              <div class="col-md-4"><div class="form-floating"><input type="text" class="form-control" name="prd_serial_number" required><label>PRD Serial Number *</label></div></div>
               <div class="col-md-4"><div class="form-floating"><input type="text" class="form-control" name="purchase_from"><label>Purchase from</label></div></div>
               <div class="col-md-4"><div class="form-floating"><input type="date" class="form-control" name="purchase_date" required><label>Purchase Date *</label></div></div>
               <div class="col-md-4"><div class="form-floating"><input type="text" class="form-control" name="warranty_period"><label>Warranty Period</label></div></div>
@@ -706,7 +681,7 @@ body, .main-content, .container-fluid {
                      OR (location = :company_code AND delete_flag = 0 AND scrap_flag = 0))";
 
       if (!empty($search)) {
-        $search_where = "(serial_no = :search OR serial_number = :search OR brand_model = :search OR purbani_serial_number = :search OR existing_dept = :search)";
+        $search_where = "(serial_no = :search OR prd_serial_number = :search OR brand_model = :search OR purbani_serial_number = :search OR existing_dept = :search)";
         
         $stmt = $pdo->prepare("SELECT * FROM $table_name WHERE ($search_where) AND ($base_where) ORDER BY serial_no");
         $stmt->bindValue(':search', $search, PDO::PARAM_STR);
@@ -788,7 +763,7 @@ body, .main-content, .container-fluid {
                 <td><?= isset($item['existing_dept']) ? htmlspecialchars($item['existing_dept']) : '' ?></td>
                 <td><?= isset($item['user_designation']) ? htmlspecialchars($item['user_designation']) : '' ?></td>
                 <td><?= isset($item['installed_location']) ? htmlspecialchars($item['installed_location']) : '' ?></td>
-                <td><?= isset($item['serial_number']) ? htmlspecialchars($item['serial_number']) : '' ?></td>
+                <td><?= isset($item['prd_serial_number']) ? htmlspecialchars($item['prd_serial_number']) : '' ?></td>
                 <td><?= isset($item['purchase_from']) ? htmlspecialchars($item['purchase_from']) : '' ?></td>
                 <td><?= isset($item['purchase_date']) ? htmlspecialchars($item['purchase_date']) : '' ?></td>
                 <td><?= isset($item['warranty_period']) ? htmlspecialchars($item['warranty_period']) : '' ?></td>
@@ -867,7 +842,7 @@ body, .main-content, .container-fluid {
                      OR (location = :company_code AND delete_flag = 0 AND scrap_flag = 0))";
 
       if (!empty($search)) {
-        $search_where = "(serial_no = :search OR serial_number = :search OR brand_model = :search OR purbani_serial_number = :search OR existing_dept = :search)";
+        $search_where = "(serial_no = :search OR prd_serial_number = :search OR brand_model = :search OR purbani_serial_number = :search OR existing_dept = :search)";
         
         $stmt = $pdo->prepare("SELECT * FROM $table_name WHERE ($search_where) AND ($base_where) ORDER BY serial_no");
         $stmt->bindValue(':search', $search, PDO::PARAM_STR);
@@ -953,7 +928,7 @@ body, .main-content, .container-fluid {
                   <td><input type="text" name="existing_dept" value="<?= htmlspecialchars($item['existing_dept'] ?? '') ?>"></td>
                   <td><input type="text" name="user_designation" value="<?= htmlspecialchars($item['user_designation'] ?? '') ?>"></td>
                   <td><input type="text" name="installed_location" value="<?= htmlspecialchars($item['installed_location'] ?? '') ?>"></td>
-                  <td><input type="text" name="serial_number" value="<?= htmlspecialchars($item['serial_number'] ?? '') ?>" readonly></td>
+                  <td><input type="text" name="prd_serial_number" value="<?= htmlspecialchars($item['prd_serial_number'] ?? '') ?>" readonly></td>
                   <td><input type="text" name="purchase_from" value="<?= htmlspecialchars($item['purchase_from'] ?? '') ?>"></td>
                   <td><input type="date" name="purchase_date" value="<?= !empty($item['purchase_date']) ? date('Y-m-d', strtotime($item['purchase_date'])) : '' ?>"></td>
                   <td><input type="text" name="warranty_period" value="<?= htmlspecialchars($item['warranty_period'] ?? '') ?>"></td>
@@ -1038,6 +1013,7 @@ body, .main-content, .container-fluid {
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/js/bootstrap.bundle.min.js"></script>
 <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 <script src="js/employee_autofill.js"></script>
+<script src="js/stock_in_autofill.js"></script>
 </body>
 </html>
 

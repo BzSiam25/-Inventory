@@ -65,11 +65,11 @@ function get_asset_details($pdo, $category, $serial_no) {
             $selects[] = "NULL AS brand_model";
         }
         
-        // serial_number (Product Serial)
-        if (in_array('serial_number', $columns)) {
-            $selects[] = "serial_number";
+        // prd_serial_number (Product Serial)
+        if (in_array('prd_serial_number', $columns)) {
+            $selects[] = "prd_serial_number";
         } else {
-            $selects[] = "NULL AS serial_number";
+            $selects[] = "NULL AS prd_serial_number";
         }
         
         // existing_user
@@ -120,10 +120,10 @@ try {
     $total_transfers = $pdo->query("SELECT COUNT(*) FROM transfer_history")->fetchColumn();
     
     // Today's Transfers
-    $today_transfers = $pdo->query("SELECT COUNT(*) FROM transfer_history WHERE DATE(transfer_datetime) = CURDATE()")->fetchColumn();
+    $today_transfers = $pdo->query("SELECT COUNT(*) FROM transfer_history WHERE DATE(COALESCE(transfer_datetime, transfer_date)) = CURDATE()")->fetchColumn();
     
     // Transfers This Month
-    $month_transfers = $pdo->query("SELECT COUNT(*) FROM transfer_history WHERE MONTH(transfer_datetime) = MONTH(CURDATE()) AND YEAR(transfer_datetime) = YEAR(CURDATE())")->fetchColumn();
+    $month_transfers = $pdo->query("SELECT COUNT(*) FROM transfer_history WHERE MONTH(COALESCE(transfer_datetime, transfer_date)) = MONTH(CURDATE()) AND YEAR(COALESCE(transfer_datetime, transfer_date)) = YEAR(CURDATE())")->fetchColumn();
     
     // Active Companies
     $active_companies_cnt = $pdo->query("SELECT COUNT(DISTINCT company) FROM (SELECT from_company_code AS company FROM transfer_history UNION SELECT to_location AS company FROM transfer_history) AS active_cos")->fetchColumn();
@@ -172,15 +172,15 @@ if ($filter_category !== '') {
 
 if ($filter_date_range !== '') {
     if ($filter_date_range === 'today') {
-        $conditions[] = "DATE(th.transfer_datetime) = CURDATE()";
+        $conditions[] = "DATE(COALESCE(th.transfer_datetime, th.transfer_date)) = CURDATE()";
     } elseif ($filter_date_range === 'yesterday') {
-        $conditions[] = "DATE(th.transfer_datetime) = SUBDATE(CURDATE(), 1)";
+        $conditions[] = "DATE(COALESCE(th.transfer_datetime, th.transfer_date)) = SUBDATE(CURDATE(), 1)";
     } elseif ($filter_date_range === 'last_7') {
-        $conditions[] = "th.transfer_datetime >= SUBDATE(CURDATE(), 7)";
+        $conditions[] = "COALESCE(th.transfer_datetime, th.transfer_date) >= SUBDATE(CURDATE(), 7)";
     } elseif ($filter_date_range === 'last_30') {
-        $conditions[] = "th.transfer_datetime >= SUBDATE(CURDATE(), 30)";
+        $conditions[] = "COALESCE(th.transfer_datetime, th.transfer_date) >= SUBDATE(CURDATE(), 30)";
     } elseif ($filter_date_range === 'custom' && !empty($filter_start_date) && !empty($filter_end_date)) {
-        $conditions[] = "DATE(th.transfer_datetime) BETWEEN :start_date AND :end_date";
+        $conditions[] = "DATE(COALESCE(th.transfer_datetime, th.transfer_date)) BETWEEN :start_date AND :end_date";
         $bindings[':start_date'] = $filter_start_date;
         $bindings[':end_date'] = $filter_end_date;
     }
@@ -204,7 +204,7 @@ $data_query = "SELECT th.*, e.name AS emp_name
                FROM transfer_history th
                LEFT JOIN employee_info e ON th.emp_id = e.emp_id
                $where_clause
-               ORDER BY th.transfer_datetime DESC";
+               ORDER BY COALESCE(th.transfer_datetime, th.transfer_date) DESC";
 
 $data_stmt = $pdo->prepare($data_query);
 foreach ($bindings as $key => $val) {
@@ -220,14 +220,14 @@ foreach ($all_records as $history) {
     if ($details) {
         $history['item_name'] = $details['item_name'] ?: 'Unknown ' . ucfirst($history['category']);
         $history['brand_model'] = $details['brand_model'] ?: 'N/A';
-        $history['serial_number'] = $details['serial_number'] ?: 'N/A';
+        $history['prd_serial_number'] = $details['prd_serial_number'] ?: 'N/A';
         $history['existing_user'] = $details['existing_user'] ?: 'N/A';
         $history['comments'] = $details['comments'] ?: '';
         $history['new_purbani_serial'] = $history['to_location'] . '-' . ($details['unique_code'] ? $details['unique_code'] . '-' : '') . $history['serial_no'];
     } else {
         $history['item_name'] = 'Unknown ' . ucfirst($history['category']);
         $history['brand_model'] = 'N/A';
-        $history['serial_number'] = 'N/A';
+        $history['prd_serial_number'] = 'N/A';
         $history['existing_user'] = 'N/A';
         $history['comments'] = '';
         $history['new_purbani_serial'] = $history['to_location'] . '-' . $history['serial_no'];
@@ -251,7 +251,7 @@ if ($search_param !== '') {
         if (
             strpos(strtolower($row['purbani_serial_number']), $search_term) !== false ||
             strpos(strtolower($row['new_purbani_serial']), $search_term) !== false ||
-            strpos(strtolower($row['serial_number']), $search_term) !== false ||
+            strpos(strtolower($row['prd_serial_number']), $search_term) !== false ||
             strpos(strtolower($row['brand']), $search_term) !== false ||
             strpos(strtolower($row['model']), $search_term) !== false ||
             strpos(strtolower($row['existing_user']), $search_term) !== false ||
@@ -292,12 +292,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_SERVER['HTTP_X_REQUESTED_WI
     ]);
     
     foreach ($transfer_history as $row) {
+        $row_dt = !empty($row['transfer_datetime']) ? $row['transfer_datetime'] : (!empty($row['transfer_date']) ? $row['transfer_date'] : 'now');
         fputcsv($out, [
-            date('d-m-Y', strtotime($row['transfer_datetime'])),
-            date('h:i A', strtotime($row['transfer_datetime'])),
+            date('d-m-Y', strtotime($row_dt)),
+            date('h:i A', strtotime($row_dt)),
             ucfirst($row['category']),
             $row['new_purbani_serial'] . ' (Old: ' . $row['purbani_serial_number'] . ')',
-            $row['serial_number'],
+            $row['prd_serial_number'],
             $row['item_name'],
             $row['brand'],
             $row['model'],
@@ -575,16 +576,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_SERVER['HTTP_X_REQUESTED_WI
             </thead>
             <tbody>
               <?php if (!empty($paginated_history)): ?>
-                <?php foreach ($paginated_history as $row): ?>
+                <?php foreach ($paginated_history as $row): 
+                  $row_dt = !empty($row['transfer_datetime']) ? $row['transfer_datetime'] : (!empty($row['transfer_date']) ? $row['transfer_date'] : 'now');
+                ?>
                   <tr>
-                    <td><?= date('d-m-Y', strtotime($row['transfer_datetime'])) ?></td>
-                    <td><?= date('h:i A', strtotime($row['transfer_datetime'])) ?></td>
+                    <td><?= date('d-m-Y', strtotime($row_dt)) ?></td>
+                    <td><?= date('h:i A', strtotime($row_dt)) ?></td>
                     <td><span class="badge-category"><?= htmlspecialchars(str_replace('_', ' ', $row['category'])) ?></span></td>
                     <td class="text-primary" style="font-size: 0.82rem; font-family: monospace; font-weight: 600;">
                       <?= htmlspecialchars($row['new_purbani_serial']) ?>
                       <br><small class="text-muted">Old: <?= htmlspecialchars($row['purbani_serial_number']) ?></small>
                     </td>
-                    <td class="text-secondary" style="font-size: 0.82rem; font-family: monospace;"><?= htmlspecialchars($row['serial_number']) ?></td>
+                    <td class="text-secondary" style="font-size: 0.82rem; font-family: monospace;"><?= htmlspecialchars($row['prd_serial_number']) ?></td>
                     <td><strong><?= htmlspecialchars($row['item_name']) ?></strong></td>
                     <td><?= htmlspecialchars($row['brand']) ?></td>
                     <td><?= htmlspecialchars($row['model']) ?></td>
