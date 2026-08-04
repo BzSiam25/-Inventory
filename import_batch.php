@@ -539,9 +539,7 @@ foreach ($rows as $index => $row) {
                 }
             }
             $af_value = null;
-            if ($af_col === 'prd_serial_number') {
-                $af_value = $purbani_serial_number;
-            } elseif ($af_col === 'unique_code') {
+            if ($af_col === 'unique_code') {
                 $af_value = $row_unique;
             } elseif (strpos($af_col, 'date') !== false) {
                 $af_value = null;
@@ -579,8 +577,6 @@ foreach ($rows as $index => $row) {
                     $val_clean = null;
                 } elseif (strpos($db_col, 'date') !== false) {
                     $val_clean = '0000-00-00';
-                } elseif ($db_col === 'prd_serial_number') {
-                    $val_clean = $purbani_serial_number;
                 } else {
                     $val_clean = '';
                 }
