@@ -1205,6 +1205,11 @@ body, .main-content, .container-fluid {
         </form>
         <!-- Total Servers Count -->
         <h3 style="color: green;">Total <?= htmlspecialchars($category) ?> for Company <?= htmlspecialchars($company_code) ?>: <?= $total_items ?></h3>
+        <?php if ($total_items > 0): ?>
+          <button type="button" class="btn btn-danger btn-sm ms-2" onclick="confirmDeleteAll()">
+            <i class="fa fa-trash-alt"></i> Delete All
+          </button>
+        <?php endif; ?>
         <!-- Save as CSV Button -->
         <button type="button" class="btn btn-secondary" onclick="downloadCSV()">
           <i class="fa fa-file-csv"></i> Save as CSV

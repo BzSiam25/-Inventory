@@ -13,7 +13,7 @@ $assigned_assets = [];
 $searched_emp_id = "";
 $emp_details = null;
 
-// 1. DYNAMIC TABLE DISCOVERY
+// 1. DYNAMIC TABLE DISCOVERY — clearance only applies to laptop + desktop_pc
 $tables = [];
 try {
     $stmt = $pdo->query("
@@ -21,6 +21,7 @@ try {
         FROM information_schema.COLUMNS 
         WHERE TABLE_SCHEMA = DATABASE() 
         AND COLUMN_NAME = 'purbani_serial_number'
+        AND TABLE_NAME IN ('laptop', 'desktop_pc')
     ");
     while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
         $tables[] = $row['TABLE_NAME'];
@@ -169,7 +170,8 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                         ':item_condition' => $i_condition
                     ]);
 
-                    $update_parts = ["`{$mapping['filter_col']}` = 0", "return_status = :r_status", "item_condition = :i_condition"];
+                    // Set the assignment user key to NULL (FK is SET NULL on delete; 0 is invalid via FK).
+                    $update_parts = ["`{$mapping['filter_col']}` = NULL", "return_status = :r_status", "item_condition = :i_condition"];
                     if (in_array('comments', $mapping['cols'])) $update_parts[] = "comments = CONCAT(IFNULL(comments, ''), ' | ', :comment)";
                     if ($mapping['name_col']) $update_parts[] = "`{$mapping['name_col']}` = 'IT Stock'";
                     if ($mapping['desig_col']) $update_parts[] = "`{$mapping['desig_col']}` = 'N/A'";

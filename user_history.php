@@ -58,6 +58,45 @@ $stmt = $pdo->prepare("SELECT * FROM user_history WHERE $where_sql ORDER BY clea
 $stmt->execute($params);
 $records = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
+// CSV Export (respects all active filters; exports every matching row)
+if (isset($_GET['export']) && $_GET['export'] === 'csv') {
+    $export_stmt = $pdo->prepare("SELECT * FROM user_history WHERE $where_sql ORDER BY clearance_date DESC");
+    $export_stmt->execute($params);
+    $export_records = $export_stmt->fetchAll(PDO::FETCH_ASSOC);
+
+    header('Content-Type: text/csv; charset=utf-8');
+    header('Content-Disposition: attachment; filename="resigned_user_history.csv"');
+    header('Pragma: no-cache');
+    header('Expires: 0');
+
+    $output = fopen('php://output', 'w');
+    fwrite($output, "\xEF\xBB\xBF"); // UTF-8 BOM so Excel opens Bangla correctly
+    fputcsv($output, [
+        'Sl No', 'Clearance Date', 'Employee ID', 'Employee Name', 'Designation',
+        'Department', 'Resign Date', 'Last Working Date', 'Device Category',
+        'Purbani Serial Number', 'Original PRD Serial Number', 'Return Status', 'Item Condition'
+    ]);
+    foreach ($export_records as $i => $r) {
+        fputcsv($output, [
+            $i + 1,
+            !empty($r['clearance_date']) ? date('d M Y, h:i A', strtotime($r['clearance_date'])) : '',
+            $r['emp_id'],
+            $r['emp_name'],
+            $r['designation'],
+            $r['department'],
+            !empty($r['resign_date']) ? date('d M Y', strtotime($r['resign_date'])) : '',
+            !empty($r['last_working_date']) ? date('d M Y', strtotime($r['last_working_date'])) : '',
+            strtoupper($r['device_category']),
+            $r['purbani_serial_number'],
+            $r['original_prd_serial_number'] ?? '',
+            $r['return_status'] ?? '',
+            $r['item_condition'] ?? ''
+        ]);
+    }
+    fclose($output);
+    exit();
+}
+
 if ($total_records == 0 && $search_query !== '') {
     $active_records = [];
     $tables = [];
@@ -334,7 +373,7 @@ $pending_pct = $stats['total_devices'] > 0 ? round(($stats['pending'] / $stats['
             <h1 class="page-title">Resigned User Device History</h1>
             <p class="page-subtitle">Track devices assigned to resigned users and their return status.</p>
         </div>
-        <button class="btn-export" onclick="window.print()"><i class="fa-solid fa-download me-2"></i> Export Report</button>
+        <a class="btn-export" style="background: #16a34a; border-color: #16a34a; color: #fff; text-decoration: none;" href="?export=csv&search=<?= urlencode($search_query) ?>&from_date=<?= urlencode($from_date) ?>&to_date=<?= urlencode($to_date) ?>&department=<?= urlencode($department_filter) ?>"><i class="fa-solid fa-file-csv me-2"></i> Export CSV</a>
     </div>
 
     <!-- STATS CARDS -->
