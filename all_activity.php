@@ -250,6 +250,7 @@ $paginated_activities = array_slice($all_activities, $offset, $records_per_page)
       <?php 
       // Set variables for header.php
       $page_title = $company_name . " | Activity History";
+      $page_icon = 'fas fa-clock-rotate-left';
       include 'header.php'; 
       ?>
 

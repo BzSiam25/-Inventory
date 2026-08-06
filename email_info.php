@@ -62,9 +62,36 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['upload_xlsx']) && $is
       $worksheet = $spreadsheet->getActiveSheet();
 
       $insert_stmt = $pdo->prepare("
-        INSERT INTO email_info (company, email, name, designation, department, emp_id)
-        VALUES (?, ?, ?, ?, ?, ?)
+        INSERT INTO email_info (company, email, name, designation, department, section, emp_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
       ");
+
+      // Build column map from the header row (row 1), so any column order works.
+      $headerMap = [];
+      foreach ($worksheet->getRowIterator(1, 1) as $headerRow) {
+        $ci = $headerRow->getCellIterator();
+        $ci->setIterateOnlyExistingCells(false);
+        $colIndex = 0;
+        foreach ($ci as $cell) {
+          $header = strtolower(trim((string) $cell->getValue()));
+          $header = preg_replace('/\s+/', ' ', $header);
+          $key = null;
+          if (strpos($header, 'company') !== false) $key = 'company';
+          elseif (preg_match('/(^|[\s_])(emp(ployee)?)?\s*id|sap/i', $header) && strpos($header, 'email') === false && strpos($header, 'name') === false) $key = 'emp_id';
+          elseif (strpos($header, 'email') !== false) $key = 'email';
+          elseif (preg_match('/(name|employee)/i', $header)) $key = 'name';
+          elseif (strpos($header, 'designation') !== false) $key = 'designation';
+          elseif (strpos($header, 'department') !== false) $key = 'department';
+          elseif (strpos($header, 'section') !== false) $key = 'section';
+          if ($key && !isset($headerMap[$key])) $headerMap[$key] = $colIndex;
+          $colIndex++;
+        }
+      }
+
+      // Fall back to positional mapping if no recognizable headers were found.
+      if (count($headerMap) === 0) {
+        $headerMap = ['company' => 0, 'email' => 1, 'name' => 2, 'designation' => 3, 'department' => 4, 'section' => 5];
+      }
 
       $inserted = 0;
       $rowIndex = 1;
@@ -76,19 +103,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['upload_xlsx']) && $is
 
         $cells = [];
         foreach ($cellIterator as $cell) {
-          $cells[] = trim((string) $cell->getValue());
+          $v = trim((string) $cell->getValue());
+          // Excel formula errors (#N/A, #REF!, etc.) become null.
+          if ($v === '' || preg_match('/^#(N\/A|REF|VALUE|DIV\/0|NAME|NULL|NUM)!?$/', $v)) $v = null;
+          $cells[] = $v;
         }
 
-        if (count($cells) < 5) continue; // Skip incomplete rows
+        $get = function ($key) use ($cells, $headerMap) {
+          return isset($headerMap[$key]) && isset($cells[$headerMap[$key]]) ? $cells[$headerMap[$key]] : null;
+        };
 
-        $company_xlsx = $cells[0];
-        $email = $cells[1];
-        $name = $cells[2] ?? null;
-        $designation = $cells[3] ?? null;
-        $department = $cells[4] ?? null;
+        $company_xlsx = $get('company') ?? 'HO';
+        $email = $get('email');
+        $name = $get('name');
+        $designation = $get('designation');
+        $department = $get('department');
+        $section = $get('section');
+        $xlsx_emp_id = $get('emp_id');
+
+        if (!$name && !$email) continue; // Skip rows with neither name nor email
+
+        // email column is NOT NULL — use empty string fallback if missing
+        if ($email === null) $email = '';
 
         try {
-          $insert_stmt->execute([$company_xlsx, $email, $name, $designation, $department, $emp_id]);
+          $insert_stmt->execute([$company_xlsx, $email, $name, $designation, $department, $section, $xlsx_emp_id]);
           $inserted++;
         } catch (PDOException $e) {
           // skip errors
@@ -113,16 +152,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !isset($_POST['delete_all']) && !is
     $name = $_POST['name'] ?? null;
     $designation = $_POST['designation'] ?? null;
     $department = $_POST['department'] ?? null;
+    $section = $_POST['section'] ?? null;
     $form_emp_id = !empty($_POST['emp_id']) ? $_POST['emp_id'] : $emp_id;
 
     try {
       if ($id) {
-        $stmt = $pdo->prepare("UPDATE email_info SET company=?, email=?, name=?, designation=?, department=?, emp_id=? WHERE id=?");
-        $stmt->execute([$company, $email, $name, $designation, $department, $form_emp_id, $id]);
+        $stmt = $pdo->prepare("UPDATE email_info SET company=?, email=?, name=?, designation=?, department=?, section=?, emp_id=? WHERE id=?");
+        $stmt->execute([$company, $email, $name, $designation, $department, $section, $form_emp_id, $id]);
         $message = "Updated successfully.";
       } else {
-        $stmt = $pdo->prepare("INSERT INTO email_info (company, email, name, designation, department, emp_id) VALUES (?, ?, ?, ?, ?, ?)");
-        $stmt->execute([$company, $email, $name, $designation, $department, $form_emp_id]);
+        $stmt = $pdo->prepare("INSERT INTO email_info (company, email, name, designation, department, section, emp_id) VALUES (?, ?, ?, ?, ?, ?, ?)");
+        $stmt->execute([$company, $email, $name, $designation, $department, $section, $form_emp_id]);
         $message = "Saved successfully.";
       }
     } catch (PDOException $e) {
@@ -136,7 +176,7 @@ if (isset($_GET['export']) && $_GET['export'] === 'csv') {
   header('Content-Type: text/csv');
   header('Content-Disposition: attachment; filename="email_info.csv"');
   $output = fopen('php://output', 'w');
-  fputcsv($output, ['ID', 'Company', 'Email', 'Name', 'Designation', 'Department', 'Emp ID']);
+  fputcsv($output, ['ID', 'Company', 'Email', 'Name', 'Designation', 'Department', 'Section', 'Emp ID']);
 
   if ($is_admin) {
     $stmt = $pdo->query("SELECT * FROM email_info ORDER BY id ASC");
@@ -201,7 +241,7 @@ $new_this_month = min($total_emails, 12); // Mock data for new this month
     .main-wrapper { padding: 20px; height: 100vh; overflow-y: auto; }
 
     .header-section { margin-bottom: 20px; display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 12px; }
-    .header-title { font-size: 1.4rem; font-weight: 700; color: #111827; margin: 0; letter-spacing: -0.025em; }
+    .header-title { font-size: 1.5rem; font-weight: 700; color: #111827; margin: 0; letter-spacing: -0.025em; display: flex; align-items: center; gap: 10px; }
     .header-subtitle { color: #6b7280; font-size: 0.85rem; margin-top: 2px; }
     
     .btn-primary-modern { background-color: #2563EB; color: white; border: none; border-radius: 6px; padding: 8px 14px; font-weight: 500; font-size: 0.85rem; transition: all 0.2s; box-shadow: 0 2px 4px rgba(37, 99, 235, 0.1); display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
@@ -293,19 +333,16 @@ $new_this_month = min($total_emails, 12); // Mock data for new this month
     <!-- Top Header -->
     <div class="header-section">
         <div>
-            <h1 class="header-title">Email Management</h1>
+            <h1 class="header-title"><i class="fas fa-envelope text-primary"></i> Email Management</h1>
             <p class="header-subtitle">Manage employee email accounts across all companies.</p>
         </div>
         <div class="d-flex gap-2 flex-wrap">
-            <a href="?export=csv" class="btn-secondary-modern">
+            <a href="?export=csv" class="btn-secondary-modern" style="background-color: #16a34a; border-color: #16a34a; color: #ffffff;">
                 <i class="fas fa-file-csv"></i> Export CSV
             </a>
             <?php if ($is_admin): ?>
-            <button type="button" class="btn-secondary-modern" data-bs-toggle="modal" data-bs-target="#uploadXlsxModal">
+            <button type="button" class="btn-secondary-modern" style="background-color: #2563EB; border-color: #2563EB; color: #ffffff;" data-bs-toggle="modal" data-bs-target="#uploadXlsxModal">
                 <i class="fas fa-upload"></i> Upload XLSX
-            </button>
-            <button class="btn-primary-modern" onclick="document.getElementById('emailForm').scrollIntoView({behavior: 'smooth'})">
-                <i class="fas fa-plus"></i> Add Email
             </button>
             <?php endif; ?>
         </div>
@@ -412,6 +449,14 @@ $new_this_month = min($total_emails, 12); // Mock data for new this month
                     </div>
 
                     <div class="col-md-6">
+                        <label class="form-label">Section</label>
+                        <div class="input-icon-wrapper">
+                            <i class="fas fa-layer-group"></i>
+                            <input type="text" class="form-control" name="section" id="section" placeholder="e.g. Sales" />
+                        </div>
+                    </div>
+
+                    <div class="col-md-6">
                         <label class="form-label">Designation</label>
                         <div class="input-icon-wrapper">
                             <i class="fas fa-briefcase"></i>
@@ -479,7 +524,7 @@ $new_this_month = min($total_emails, 12); // Mock data for new this month
                 <ul class="rules-list">
                     <li><strong>Accepted Formats:</strong> .xlsx only</li>
                     <li><strong>Max File Size:</strong> 2MB</li>
-                    <li><strong>Required Columns:</strong><br><span class="text-muted">company, email, name, designation, department</span></li>
+                    <li><strong>Required Columns:</strong><br><span class="text-muted">company, email, name, designation, department, section (optional)</span></li>
                     <li><strong>Header Row:</strong> Must be in row 1</li>
                 </ul>
             </div>
@@ -529,7 +574,7 @@ $new_this_month = min($total_emails, 12); // Mock data for new this month
                 <div class="col-12 col-xl-4">
                     <div class="search-box w-100">
                         <i class="fas fa-search position-absolute" style="left: 14px; top: 50%; transform: translateY(-50%); color: #9ca3af;"></i>
-                        <input type="text" class="form-control" id="searchInput" placeholder="Search by name, email..." style="padding-left: 40px; border-radius: 8px;">
+                        <input type="text" class="form-control" id="searchInput" placeholder="Search by name, email, or employee ID..." style="padding-left: 40px; border-radius: 8px;">
                     </div>
                 </div>
                 
@@ -591,11 +636,12 @@ $new_this_month = min($total_emails, 12); // Mock data for new this month
                 <thead>
                     <tr>
                         <?php if ($is_admin): ?><th style="width: 40px; text-align: center;">#</th><?php endif; ?>
-                        <th>ID</th>
+                        <th>Serial No</th>
                         <th>Company</th>
                         <th>Employee Name</th>
                         <th>Email</th>
                         <th>Department</th>
+                        <th>Section</th>
                         <th>Designation</th>
                         <th>Emp ID</th>
                         <th>Status</th>
@@ -603,12 +649,13 @@ $new_this_month = min($total_emails, 12); // Mock data for new this month
                     </tr>
                 </thead>
                 <tbody>
+                    <?php $sl = 1; ?>
                     <?php foreach ($records as $row): ?>
                     <tr class="table-row" data-company="<?= htmlspecialchars($row['company']) ?>" data-department="<?= htmlspecialchars($row['department'] ?? '') ?>">
                         <?php if ($is_admin): ?>
                         <td class="text-center"><input class="form-check-input bulk-checkbox row-checkbox" type="checkbox"></td>
                         <?php endif; ?>
-                        <td class="fw-medium text-muted">#<?= $row['id'] ?></td>
+                        <td class="fw-medium text-muted"><?= $sl++ ?></td>
                         <td><span class="fw-semibold text-dark"><?= htmlspecialchars($row['company']) ?></span></td>
                         <td>
                             <div class="d-flex align-items-center gap-2">
@@ -620,6 +667,7 @@ $new_this_month = min($total_emails, 12); // Mock data for new this month
                         </td>
                         <td><a href="mailto:<?= htmlspecialchars($row['email']) ?>" class="text-decoration-none text-primary"><?= htmlspecialchars($row['email']) ?></a></td>
                         <td><?= htmlspecialchars($row['department'] ?: '-') ?></td>
+                        <td><span class="text-muted"><?= htmlspecialchars($row['section'] ?? '') ?: '-' ?></span></td>
                         <td><span class="text-muted"><?= htmlspecialchars($row['designation'] ?: '-') ?></span></td>
                         <td><code class="bg-light px-2 py-1 rounded text-dark border"><?= htmlspecialchars($row['emp_id'] ?? 'N/A') ?></code></td>
                         <td><span class="status-badge status-active"><i class="fas fa-circle" style="font-size: 6px;"></i> Active</span></td>
@@ -682,6 +730,7 @@ $new_this_month = min($total_emails, 12); // Mock data for new this month
 </div>
 <?php endif; ?>
 
+<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
 <script>
     // Fade out alert
@@ -704,6 +753,7 @@ $new_this_month = min($total_emails, 12); // Mock data for new this month
         document.getElementById('name').value = row.name;
         document.getElementById('designation').value = row.designation;
         document.getElementById('department').value = row.department;
+        document.getElementById('section').value = row.section || '';
         document.getElementById('emp_id').value = row.emp_id || '';
         document.getElementById('emailForm').scrollIntoView({ behavior: 'smooth' });
     }
@@ -754,6 +804,32 @@ $new_this_month = min($total_emails, 12); // Mock data for new this month
             });
         });
     }
+</script>
+<script>
+    // Auto-fill employee details (Section, Designation, Department, Name) from Employee Info
+    // when an Employee ID is entered, same mechanism as the asset entry forms.
+    $(document).ready(function() {
+        var $empId = $('#emp_id');
+        $empId.on('change blur', function() {
+            var empId = $(this).val().trim();
+            if (empId === '') return;
+
+            $.post('fetch_employee.php', { emp_id: empId }, function(response) {
+                try {
+                    var res = typeof response === 'object' ? response : JSON.parse(response);
+                    if (res.status === 'success' && res.data) {
+                        if (res.data.name) $('#name').val(res.data.name);
+                        if (res.data.designation) $('#designation').val(res.data.designation);
+                        if (res.data.department) $('#department').val(res.data.department);
+                        if (res.data.section) $('#section').val(res.data.section);
+                        if (res.data.company) $('#company').val(res.data.company);
+                    }
+                } catch (e) {
+                    console.error('Error fetching employee details:', e);
+                }
+            });
+        });
+    });
 </script>
 <?php include 'footer.php'; ?>
 </body>

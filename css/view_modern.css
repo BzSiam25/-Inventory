@@ -1,0 +1,289 @@
+/* =============================================================================
+   view_modern.css — Modern, consistent styling for category view/edit pages
+   Color scheme matches the project (blue primary #2563EB, slate text, white cards)
+   ============================================================================= */
+
+/* ── Page base ── */
+body {
+  background: #f1f5f9 !important;
+  font-family: 'Inter', system-ui, -apple-system, sans-serif !important;
+}
+
+.container, .container-fluid {
+  max-width: 100% !important;
+  padding: 1rem !important;
+}
+
+/* ── Page title ── */
+h2.text-center.mb-3 {
+  font-size: 1.2rem !important;
+  font-weight: 700 !important;
+  color: #1e293b !important;
+  letter-spacing: -0.02em !important;
+  text-align: left !important;
+  border-bottom: 2px solid #e2e8f0 !important;
+  padding-bottom: 0.75rem !important;
+  margin-bottom: 1rem !important;
+}
+
+/* ── Search bar (no card box) ── */
+.search-container,
+.search-container-modern {
+  background: transparent !important;
+  border: none !important;
+  border-radius: 0 !important;
+  padding: 0 0 0.75rem 0 !important;
+  margin-bottom: 0.5rem !important;
+  box-shadow: none !important;
+  display: flex !important;
+  justify-content: space-between !important;
+  align-items: center !important;
+  flex-wrap: nowrap !important;
+  gap: 0.75rem !important;
+}
+
+.search-form {
+  display: flex !important;
+  align-items: center !important;
+  gap: 0.5rem !important;
+  flex-wrap: nowrap !important;
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+}
+
+.search-form input[type="text"] {
+  border: 1.5px solid #e2e8f0 !important;
+  border-radius: 8px !important;
+  padding: 0.5rem 0.9rem !important;
+  font-size: 0.85rem !important;
+  font-family: inherit !important;
+  background: #f8fafc !important;
+  min-width: 200px !important;
+  width: auto !important;
+  flex: 1 1 260px !important;
+  color: #1e293b !important;
+  transition: border-color 0.2s, box-shadow 0.2s, background 0.2s !important;
+}
+
+.search-container > h3 {
+  flex-shrink: 0 !important;
+  margin-left: auto !important;
+}
+
+.search-container > .btn {
+  flex-shrink: 0 !important;
+  white-space: nowrap !important;
+}
+
+.search-form input[type="text"]:focus {
+  border-color: #2563eb !important;
+  background: #ffffff !important;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12) !important;
+  outline: none !important;
+}
+
+/* ── Search button (blue primary) ── */
+.search-form button,
+.search-container button,
+.search-container .btn-primary,
+.search-btn,
+.search-btn-pill,
+.search-btn-modern {
+  background: #2563eb !important;
+  background-color: #2563eb !important;
+  border: none !important;
+  border-color: #2563eb !important;
+  color: #ffffff !important;
+  border-radius: 8px !important;
+  padding: 0.5rem 1.1rem !important;
+  font-weight: 600 !important;
+  font-size: 0.85rem !important;
+  font-family: inherit !important;
+  transition: all 0.2s !important;
+}
+
+.search-form button:hover,
+.search-container button:hover,
+.search-btn:hover {
+  background: #1d4ed8 !important;
+  background-color: #1d4ed8 !important;
+  border-color: #1d4ed8 !important;
+  transform: translateY(-1px) !important;
+  box-shadow: 0 4px 8px rgba(37, 99, 235, 0.2) !important;
+}
+
+/* ── Total count pill (replaces the green h3) ── */
+.search-container h3 {
+  background: #ecfdf5 !important;
+  border: 1px solid #a7f3d0 !important;
+  color: #047857 !important;
+  border-radius: 9999px !important;
+  padding: 0.4rem 1rem !important;
+  font-size: 0.8rem !important;
+  font-weight: 600 !important;
+  margin: 0 !important;
+  white-space: nowrap !important;
+}
+
+/* ── Action buttons in the search bar ── */
+.search-container .btn-danger {
+  background: #dc2626 !important;
+  background-color: #dc2626 !important;
+  border-color: #dc2626 !important;
+  color: #ffffff !important;
+  border-radius: 8px !important;
+  font-weight: 600 !important;
+  font-size: 0.8rem !important;
+  padding: 0.45rem 0.9rem !important;
+  transition: all 0.2s !important;
+}
+
+.search-container .btn-danger:hover {
+  background: #b91c1c !important;
+  background-color: #b91c1c !important;
+}
+
+.search-container .btn-secondary {
+  background: #16a34a !important;
+  background-color: #16a34a !important;
+  border-color: #16a34a !important;
+  color: #ffffff !important;
+  border-radius: 8px !important;
+  font-weight: 600 !important;
+  font-size: 0.8rem !important;
+  padding: 0.45rem 0.9rem !important;
+  transition: all 0.2s !important;
+}
+
+.search-container .btn-secondary:hover {
+  background: #15803d !important;
+  background-color: #15803d !important;
+}
+
+.search-container .btn-outline-warning {
+  border-radius: 8px !important;
+  font-weight: 600 !important;
+  font-size: 0.8rem !important;
+  padding: 0.45rem 0.9rem !important;
+}
+
+/* ── Table card ── */
+.table-container,
+.view-table-container,
+.edit-table-container,
+.editable-container {
+  background: #ffffff !important;
+  border: 1px solid #e2e8f0 !important;
+  border-radius: 12px !important;
+  overflow-x: auto !important;
+  overflow-y: auto !important;
+  max-width: 100% !important;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06) !important;
+  margin-bottom: 1.5rem !important;
+  -webkit-overflow-scrolling: touch !important;
+}
+
+/* ── Ensure wide tables still trigger the horizontal scrollbar ── */
+.view-table,
+.table,
+.edit-table,
+.editable-table {
+  width: 100% !important;
+  min-width: max-content !important;
+}
+
+/* ── Table header: light slate, uppercase, sticky ── */
+.view-table thead th,
+.table thead th,
+.edit-table thead th {
+  position: sticky !important;
+  top: 0 !important;
+  z-index: 100 !important;
+  background: #2563eb !important;
+  background-color: #2563eb !important;
+  color: #ffffff !important;
+  font-size: 0.7rem !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.05em !important;
+  font-weight: 700 !important;
+  padding: 0.75rem 0.9rem !important;
+  border-bottom: 1px solid #e2e8f0 !important;
+  border-right: 1px solid rgba(255, 255, 255, 0.35) !important;
+  box-shadow: none !important;
+  white-space: nowrap !important;
+  text-align: left !important;
+}
+
+.view-table thead th:last-child,
+.table thead th:last-child,
+.edit-table thead th:last-child {
+  border-right: none !important;
+}
+
+/* ── Table cells ── */
+.view-table td,
+.table td,
+.edit-table td,
+.editable-table td {
+  padding: 0.65rem 0.9rem !important;
+  font-size: 0.82rem !important;
+  color: #334155 !important;
+  border-bottom: 1px solid #f1f5f9 !important;
+  border-right: 1px solid #e2e8f0 !important;
+  vertical-align: middle !important;
+}
+
+/* ── Column separator: thin vertical line between columns ── */
+.view-table td:last-child,
+.table td:last-child,
+.edit-table td:last-child,
+.editable-table td:last-child {
+  border-right: none !important;
+}
+
+.view-table tbody tr:nth-child(even),
+.table tbody tr:nth-child(even) {
+  background: #fafaf9 !important;
+}
+
+.view-table tbody tr:hover,
+.table tbody tr:hover {
+  background: #eff6ff !important;
+}
+
+.view-table tbody tr:last-child td,
+.table tbody tr:last-child td {
+  border-bottom: none !important;
+}
+
+/* ── Pagination ── */
+.pagination {
+  gap: 4px !important;
+}
+
+.pagination .page-link {
+  border-radius: 8px !important;
+  border: 1px solid #e2e8f0 !important;
+  color: #2563eb !important;
+  font-size: 0.85rem !important;
+  padding: 0.4rem 0.75rem !important;
+  transition: all 0.2s !important;
+}
+
+.pagination .page-link:hover {
+  background: #eff6ff !important;
+  border-color: #bfdbfe !important;
+  color: #1d4ed8 !important;
+}
+
+.pagination .page-item.active .page-link {
+  background: #2563eb !important;
+  border-color: #2563eb !important;
+  color: #ffffff !important;
+}
+
+.pagination .page-item.disabled .page-link {
+  color: #94a3b8 !important;
+  background: #f8fafc !important;
+  border-color: #e2e8f0 !important;
+}

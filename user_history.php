@@ -221,7 +221,7 @@ $pending_pct = $stats['total_devices'] > 0 ? round(($stats['pending'] / $stats['
         
         /* Header */
         .page-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 2rem; }
-        .page-title { font-weight: 700; font-size: 1.75rem; color: #111827; margin: 0; }
+        .page-title { font-weight: 700; font-size: 1.5rem; color: #111827; margin: 0; display: flex; align-items: center; gap: 10px; }
         .page-subtitle { color: #6b7280; font-size: 0.95rem; margin-top: 0.25rem; }
         .btn-export { background: #fff; border: 1px solid #e5e7eb; color: #374151; font-weight: 500; padding: 0.5rem 1rem; border-radius: 8px; box-shadow: 0 1px 2px rgba(0,0,0,0.05); transition: all 0.2s; }
         .btn-export:hover { background: #f3f4f6; color: #111827; }
@@ -370,7 +370,7 @@ $pending_pct = $stats['total_devices'] > 0 ? round(($stats['pending'] / $stats['
     <!-- HEADER -->
     <div class="page-header">
         <div>
-            <h1 class="page-title">Resigned User Device History</h1>
+            <h1 class="page-title"><i class="fa-solid fa-history text-primary"></i> Resigned User Device History</h1>
             <p class="page-subtitle">Track devices assigned to resigned users and their return status.</p>
         </div>
         <a class="btn-export" style="background: #16a34a; border-color: #16a34a; color: #fff; text-decoration: none;" href="?export=csv&search=<?= urlencode($search_query) ?>&from_date=<?= urlencode($from_date) ?>&to_date=<?= urlencode($to_date) ?>&department=<?= urlencode($department_filter) ?>"><i class="fa-solid fa-file-csv me-2"></i> Export CSV</a>

@@ -410,12 +410,12 @@ $stockHistory = $historyStmt->fetchAll(PDO::FETCH_ASSOC);
 
         /* Page Title */
         .page-title {
-            color: #0a2540 !important;
-            font-size: 1.3rem;
+            color: #111827 !important;
+            font-size: 1.5rem;
             font-weight: 700;
         }
         .page-title i {
-            color: #635bff;
+            color: #2563eb;
         }
         
         /* Custom Scrollbar */

@@ -368,7 +368,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_SERVER['HTTP_X_REQUESTED_WI
       <!-- Page Header -->
       <div class="dashboard-header d-flex justify-content-between align-items-center">
         <div>
-          <h1 class="dashboard-title">Transfer Center</h1>
+          <h1 class="dashboard-title"><i class="fas fa-exchange-alt text-primary"></i> Transfer Center</h1>
           <p class="dashboard-subtitle">View and track all transferred assets across all companies.</p>
         </div>
       </div>

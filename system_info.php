@@ -493,7 +493,7 @@ try {
           <p class="header-subtitle">Manage infrastructure, servers, networking devices, and system configurations.</p>
       </div>
       <div class="d-flex gap-2">
-          <a href="?export=csv" class="btn-secondary-modern"><i class="fas fa-download"></i> Export CSV</a>
+          <a href="?export=csv" class="btn-secondary-modern" style="background-color: #16a34a; border-color: #16a34a; color: #ffffff;"><i class="fas fa-download"></i> Export CSV</a>
           <button onclick="window.location.reload();" class="btn-primary-modern"><i class="fas fa-sync-alt"></i> Refresh</button>
       </div>
   </div>

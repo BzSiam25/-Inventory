@@ -36,10 +36,13 @@ body {
 }
 
 .dashboard-title {
-  font-size: 1.75rem;
-  font-weight: 600;
+  font-size: 1.5rem;
+  font-weight: 700;
   color: var(--text-primary);
   margin-bottom: 0.25rem;
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 
 .dashboard-subtitle {

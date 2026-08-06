@@ -282,7 +282,7 @@ body, .main-content, .container-fluid {
 <?php include 'sidebar.php'; ?>
 <!-- MAIN CONTENT MUST BE SECOND -->
 <div class="col-md-9 col-lg-10 p-0" style="height: 100vh; overflow-y: auto; background-color: #f4f7f6;">
-<?php include 'header.php'; ?>
+<?php $page_icon = 'fas fa-table'; include 'header.php'; ?>
   <div class="container-fluid my-2 px-3">
       
       <!-- Top Stats Bar -->

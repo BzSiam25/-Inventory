@@ -262,7 +262,7 @@ sort($distinct_companies);
         
         /* Header */
         .page-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 1rem; }
-        .page-title { font-weight: 700; font-size: 1.4rem; color: #111827; margin: 0; }
+        .page-title { font-weight: 700; font-size: 1.5rem; color: #111827; margin: 0; display: flex; align-items: center; gap: 10px; }
         .page-subtitle { color: #6b7280; font-size: 0.85rem; margin-top: 0.15rem; }
 
         /* Premium Cards */
@@ -342,7 +342,7 @@ sort($distinct_companies);
     <!-- HEADER -->
     <div class="page-header">
         <div>
-            <h1 class="page-title">Manage Employee Information</h1>
+            <h1 class="page-title"><i class="fa-solid fa-users-cog text-primary"></i> Manage Employee Information</h1>
             <p class="page-subtitle">Add, update, or import employee records across the organization.</p>
         </div>
     </div>

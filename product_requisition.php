@@ -163,7 +163,8 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
 /* Added custom styles for the new form layout */
 .section-label { background: #f1f5f9; padding: 10px 15px; border-left: 4px solid #2563eb; font-weight: bold; margin-bottom: 15px; font-size: 15px; }
 .form-card { background: white; padding: 30px; border-radius: 12px; box-shadow: 0 5px 15px rgba(0,0,0,0.05); }
-.header-title { font-weight: bold; color: #334155; margin-bottom: 20px; border-bottom: 2px solid #e2e8f0; padding-bottom: 10px; }
+    .header-title { font-size: 1.5rem; font-weight: 700; color: #111827; margin-bottom: 20px; display: flex; align-items: center; gap: 10px; }
+    .header-title i { color: #2563eb; }
 .btn-purple { background: #2563eb; color: white; border: none; padding: 10px 20px; font-weight: bold; }
 .btn-purple:hover { background: #732d91; color: white; }
   </style>

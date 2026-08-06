@@ -243,7 +243,7 @@ $items = [
       
       <!-- Page Header -->
       <div class="page-header">
-          <h2>All Table Data</h2>
+          <h2><i class="fas fa-table text-primary"></i> All Table Data</h2>
           <p>Browse and manage all inventory records across asset categories</p>
       </div>
 

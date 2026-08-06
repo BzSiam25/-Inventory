@@ -158,6 +158,9 @@ pointer-events: auto !important;
         <!-- ── Top Navigation Bar ── -->
         <div class="item-topnav" id="item-topnav">
           <div class="item-topnav-left">
+            <a href="view_details.php?company=<?= urlencode($short_code) ?>" class="btn item-back-btn" title="Back to Company Details">
+              <i class="fas fa-arrow-left"></i> Back
+            </a>
             <span class="item-topnav-breadcrumb" id="topnav-breadcrumb">
               <i class="fas fa-building"></i>
               <span id="topnav-company-label"><?= htmlspecialchars($company_name) ?></span>

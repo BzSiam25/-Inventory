@@ -134,7 +134,7 @@ try {
   <div class="row g-0">
       <?php include 'sidebar.php'; ?>
       <div class="col-md-9 col-lg-10 p-0 d-flex flex-column" style="height: 100vh; overflow-y: auto;">
-          <?php include 'header.php'; ?>
+          <?php $page_icon = 'fas fa-upload'; include 'header.php'; ?>
           <div class="pw">
               <!-- Header -->
               <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">

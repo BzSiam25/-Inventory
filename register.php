@@ -82,7 +82,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     .left::after{content:'';position:absolute;bottom:-15%;left:-10%;width:500px;height:500px;background:radial-gradient(circle,rgba(79,70,229,.1) 0%,transparent 70%);pointer-events:none}
     .left-inner{position:relative;z-index:2;display:flex;flex-direction:column;height:100%}
     .brand{display:flex;align-items:center;gap:10px;margin-bottom:32px}
-    .brand img{height:30px;width:auto}.brand span{font-weight:800;font-size:1rem;letter-spacing:.04em}
+    .brand img{height:24px;width:auto}.brand span{font-weight:800;font-size:1rem;letter-spacing:.04em}
     .left h1{font-size:1.6rem;font-weight:800;letter-spacing:-.5px;margin-bottom:10px;line-height:1.15}
     .left .desc{font-size:.82rem;line-height:1.5;color:rgba(203,213,225,.85);margin-bottom:24px;max-width:400px}
     .features{display:flex;flex-direction:column;gap:8px;margin-bottom:auto}

@@ -1,6 +1,7 @@
 <?php
 // Include the database connection
 include('config.php');
+include('custom_columns_helper.php');
 
 // Set session cookie parameters for modern browser compatibility
 session_set_cookie_params([
@@ -58,6 +59,23 @@ if ($category) {
   }
 }
 
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['cc_action'])) {
+    if ($_POST['cc_action'] === 'add_column') {
+        $res = add_custom_column($pdo, 'laptop', $_POST['cc_label'] ?? '', $_POST['cc_type'] ?? 'text');
+        $_SESSION['message'] = $res[1];
+        $_SESSION['alert_type'] = $res[0] ? 'success' : 'danger';
+        header("Location: laptop.php?company=" . urlencode($company_code) . "&action=entry&category=laptop");
+        exit();
+    }
+    if ($_POST['cc_action'] === 'drop_column') {
+        $res = drop_custom_column($pdo, 'laptop', $_POST['cc_column'] ?? '');
+        $_SESSION['message'] = $res[1];
+        $_SESSION['alert_type'] = $res[0] ? 'success' : 'danger';
+        header("Location: laptop.php?company=" . urlencode($company_code) . "&action=edit&category=laptop");
+        exit();
+    }
+}
+
 if ($action == 'entry') {
   if ($_SERVER["REQUEST_METHOD"] == "POST") {
     // Get form data and process it
@@ -106,17 +124,27 @@ if ($action == 'entry') {
     $purbani_serial_number = $company_code . '-' . $unique_code . '-' . $serialNo;
 
     // Prepare SQL to insert data into the database
+    $custom_data = collect_custom_post($pdo, 'laptop');
+    $extra_cols = '';
+    $extra_placeholders = '';
+    $extra_binds = [];
+    foreach ($custom_data as $ccol => $cval) {
+        $extra_cols .= ", `$ccol`";
+        $extra_placeholders .= ", :$ccol";
+        $extra_binds[":$ccol"] = $cval;
+    }
+
     $sql = "INSERT INTO laptop (company_code, unique_code, purbani_serial_number, item_name, prd_serial_number, 
                                      brand_model, processor, ram, nv, ssd, hdd, display_size, existing_user, existing_user_id, 
                                      existing_user_designation, existing_section, existing_dept, existing_company, purchased_for_user, 
                                      purchased_for_user_id, purchased_for_user_section, purchased_for_user_company, purchased_for_dept, purchase_date, replacement_warranty, service_warranty, 
-                                  purchase_from_vendor, present_condition, servicing_date, comments, serial_no, emp_id, date_and_time) 
+                                  purchase_from_vendor, present_condition, servicing_date, comments, serial_no, emp_id, date_and_time$extra_cols) 
               VALUES (:company_code, :unique_code, :purbani_serial_number, :item_name, :prd_serial_number, 
                       :brand_model, :processor, :ram, :nv, :ssd, :hdd, :display_size, :existing_user, :existing_user_id, 
                       :existing_user_designation, :existing_section, :existing_dept, :existing_company, :purchased_for_user, 
                       :purchased_for_user_id, :purchased_for_user_section, :purchased_for_user_company, :purchased_for_dept, :purchase_date, :replacement_warranty, :service_warranty, 
                       :purchase_from_vendor,:present_condition,
-                      :servicing_date, :comments, :serial_no, :emp_id, NOW())";
+                      :servicing_date, :comments, :serial_no, :emp_id, NOW()$extra_placeholders)";
 
     $stmt = $pdo->prepare($sql);
     $stmt->bindParam(':company_code', $company_code);
@@ -152,6 +180,10 @@ if ($action == 'entry') {
     $stmt->bindParam(':serial_no', $serialNo);
     $stmt->bindParam(':emp_id', $emp_id);
 
+    // Bind custom column values
+    foreach ($extra_binds as $ph => $bv) {
+        $stmt->bindValue($ph, $bv);
+    }
 
     try {
       if ($stmt->execute()) {
@@ -448,6 +480,14 @@ if ($action == 'entry') {
       $display_size = number_format($display_size, 2, '.', '');
 
       // Update the record
+      $custom_data = collect_custom_post($pdo, 'laptop');
+      $extra_set = '';
+      $extra_binds_u = [];
+      foreach ($custom_data as $ccol => $cval) {
+        $extra_set .= ", `$ccol` = :$ccol";
+        $extra_binds_u[":$ccol"] = $cval;
+      }
+
       $sql = "UPDATE $table_name SET company_code = :company_code,unique_code = :unique_code,
       purbani_serial_number = :purbani_serial_number,item_name = :item_name,prd_serial_number = :prd_serial_number,
       brand_model = :brand_model,processor = :processor,ram = :ram,nv = :nv,ssd = :ssd,hdd = :hdd,display_size = :display_size,
@@ -456,7 +496,7 @@ if ($action == 'entry') {
       purchased_for_user_id = :purchased_for_user_id,purchased_for_user_section = :purchased_for_user_section,purchased_for_user_company = :purchased_for_user_company,purchased_for_dept = :purchased_for_dept, purchase_date = :purchase_date,replacement_warranty = :replacement_warranty,
       service_warranty = :service_warranty,purchase_from_vendor = :purchase_from_vendor,
       present_condition = :present_condition,servicing_date = :servicing_date,comments = :comments,
-      h_w_replace_history = :final_hw_history
+      h_w_replace_history = :final_hw_history$extra_set
 
         WHERE purbani_serial_number = :purbani_serial_number";
 
@@ -495,6 +535,11 @@ if ($action == 'entry') {
       $stmt->bindParam(':comments', $_POST['comments']);
       $stmt->bindParam(':final_hw_history', $final_hw_history);
       $stmt->bindParam(':purbani_serial_number', $purbani_serial_number);
+
+      // Bind custom column values
+      foreach ($extra_binds_u as $ph => $bv) {
+        $stmt->bindValue($ph, $bv);
+      }
 
       // Execute the query
       if ($stmt->execute()) {
@@ -749,6 +794,7 @@ body, .main-content, .container-fluid {
   display: table !important;
   table-layout: auto !important;
 }</style>
+  <link rel="stylesheet" href="css/view_modern.css">
 
   <script>
     function handleOtherOption() {
@@ -893,6 +939,38 @@ body, .main-content, .container-fluid {
     <h2 class="text-center mb-3"><?= $company_name ?> - <?= $category ?> - <?= ucfirst($action) ?> Report</h2>
 
     <?php if ($action == 'entry'): ?>
+      <div class="text-center mb-3">
+        <button type="button" class="btn btn-outline-success" onclick="document.getElementById('ccAddModal').style.display='flex';">
+          <i class="fa fa-plus"></i> Add Column
+        </button>
+      </div>
+
+      <!-- Add Custom Column Modal -->
+      <div id="ccAddModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,.5); z-index:9999; align-items:center; justify-content:center;">
+        <div style="background:#fff; border-radius:10px; padding:24px; width:min(420px, 92vw); box-shadow:0 10px 30px rgba(0,0,0,.2);">
+          <h5 style="margin-bottom:16px;">Add New Column</h5>
+          <form method="POST" action="laptop.php">
+            <input type="hidden" name="cc_action" value="add_column">
+            <div class="mb-3">
+              <label class="form-label">Column Label</label>
+              <input type="text" name="cc_label" class="form-control" placeholder="e.g. Warranty Expiry" required>
+            </div>
+            <div class="mb-3">
+              <label class="form-label">Data Type</label>
+              <select name="cc_type" class="form-select">
+                <option value="text">Text</option>
+                <option value="number">Number</option>
+                <option value="date">Date</option>
+              </select>
+            </div>
+            <div class="d-flex justify-content-end gap-2">
+              <button type="button" class="btn btn-secondary" onclick="document.getElementById('ccAddModal').style.display='none';">Cancel</button>
+              <button type="submit" class="btn btn-success">Add Column</button>
+            </div>
+          </form>
+        </div>
+      </div>
+
       <div class="item-entry-form-container">
         <form action="laptop.php?action=entry&company=<?= urlencode($company_code) ?>&category=<?= urlencode($category) ?>" method="POST">
             <div class="entry-form-grid">
@@ -1101,6 +1179,15 @@ body, .main-content, .container-fluid {
                 </div>
               </div>
 
+              <?php
+              // Custom dynamic columns (entry form) — rendered BEFORE Comments
+              $cc_entry_fields = render_custom_entry_fields($pdo, 'laptop');
+              if ($cc_entry_fields !== '') {
+                echo '<div class="col-span-3 cc-custom-heading"><hr><h6 style="color:#0f766e;">Custom Fields</h6></div>';
+                echo $cc_entry_fields;
+              }
+              ?>
+
               <!-- Comments -->
               <div class="col-span-3">
                 <div class="form-floating">
@@ -1253,6 +1340,7 @@ body, .main-content, .container-fluid {
               <th>Servicing Date</th>
               <th>H/W Replace History</th>
               <th>Comments</th>
+              <?= render_custom_view_th($pdo, 'laptop') ?>
             </tr>
           </thead>
           <tbody>
@@ -1294,6 +1382,7 @@ body, .main-content, .container-fluid {
                   </button>
                 </td>
                 <td><?= isset($item['comments']) ? htmlspecialchars($item['comments']) : '' ?></td>
+                <?= render_custom_view_td($pdo, 'laptop', $item) ?>
               </tr>
             <?php endforeach; ?>
           </tbody>
@@ -1470,8 +1559,41 @@ body, .main-content, .container-fluid {
             <i class="fa fa-trash-alt"></i> Delete All
           </button>
         <?php endif; ?>
+        <?php
+        $cc_for_edit = get_custom_columns($pdo, 'laptop');
+        if (!empty($cc_for_edit)):
+        ?>
+          <button type="button" class="btn btn-outline-warning btn-sm ms-2" onclick="document.getElementById('ccDropModal').style.display='flex';">
+            <i class="fa fa-minus"></i> Delete Column
+          </button>
+        <?php endif; ?>
         <!-- Save as CSV Button -->
       </div>
+
+      <!-- Delete Custom Column Modal -->
+      <?php if (!empty($cc_for_edit)): ?>
+      <div id="ccDropModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,.5); z-index:9999; align-items:center; justify-content:center;">
+        <div style="background:#fff; border-radius:10px; padding:24px; width:min(420px, 92vw); box-shadow:0 10px 30px rgba(0,0,0,.2);">
+          <h5 style="margin-bottom:16px; color:#b45309;">Delete Custom Column</h5>
+          <p style="color:#6b7280; font-size:0.9rem;">Select a column to permanently remove it (data will be lost).</p>
+          <form method="POST" action="laptop.php" onsubmit="return confirm('Are you sure you want to delete this column permanently?');">
+            <input type="hidden" name="cc_action" value="drop_column">
+            <div class="mb-3">
+              <label class="form-label">Column</label>
+              <select name="cc_column" class="form-select" required>
+                <?php foreach ($cc_for_edit as $cce): ?>
+                  <option value="<?= htmlspecialchars($cce['column_name']) ?>"><?= htmlspecialchars($cce['label']) ?> (<?= htmlspecialchars($cce['column_name']) ?>)</option>
+                <?php endforeach; ?>
+              </select>
+            </div>
+            <div class="d-flex justify-content-end gap-2">
+              <button type="button" class="btn btn-secondary" onclick="document.getElementById('ccDropModal').style.display='none';">Cancel</button>
+              <button type="submit" class="btn btn-warning">Delete Column</button>
+            </div>
+          </form>
+        </div>
+      </div>
+      <?php endif; ?>
 
       <!-- Table Section -->
       <div class="edit-table-container">
@@ -1510,6 +1632,7 @@ body, .main-content, .container-fluid {
               <th>Servicing Date</th>
               <th> H_W_Replace_History</th>
               <th>Comments</th>
+              <?= render_custom_edit_th($pdo, 'laptop') ?>
               <th class="actions-column">Actions</th>
             </tr>
           </thead>
@@ -1589,6 +1712,7 @@ body, .main-content, .container-fluid {
 
 
                   <td><input type="text" name="comments" value="<?= htmlspecialchars($item['comments'] ?? '') ?>"></td>
+                  <?= render_custom_edit_td($pdo, 'laptop', $item) ?>
                   <td class="actions-column">
                     <div class="button-group">
                       <button type="submit" class="btn btn-success btn-sm">Save</button>

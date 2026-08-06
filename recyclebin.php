@@ -604,7 +604,7 @@ $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
     <!-- Header -->
     <div class="d-flex justify-content-between align-items-center mb-4">
       <div>
-        <h2 class="page-title">Recycle Bin</h2>
+        <h2 class="page-title"><i class="fas fa-trash-restore text-primary"></i> Recycle Bin</h2>
         <p class="page-subtitle mb-0">Manage deleted inventory assets and restore them when needed.</p>
       </div>
       

@@ -37,6 +37,22 @@ try {
     // If table or columns do not exist
 }
 
+// 3. Real-time Stock In available quantity for this category + company
+$stock_in_available = 0;
+try {
+    $norm_cat = strtolower(preg_replace('/[^a-z0-9]/i', '', $js_category));
+    $si_stmt = $pdo->prepare("SELECT COALESCE(SUM(s.quantity), 0)
+        FROM stock_in s
+        JOIN products p ON s.product_id = p.id
+        WHERE (LOWER(REPLACE(REPLACE(p.category, '-', ''), '_', '')) = :norm_cat
+               OR LOWER(REPLACE(REPLACE(p.product_name, '-', ''), '_', '')) = :norm_cat)
+          AND s.company_code = :c
+          AND (s.present_status = 'In Stock' OR s.present_status IS NULL OR s.present_status = '')");
+    $si_stmt->execute([':norm_cat' => $norm_cat, ':c' => $js_company_code]);
+    $stock_in_available = (int)$si_stmt->fetchColumn();
+} catch (Exception $e) {
+}
+
 // Format plural category name
 $plural_category = ucfirst(str_replace(['_', '-'], ' ', $js_category));
 if (substr(strtolower($plural_category), -1) !== 's') {
@@ -568,8 +584,8 @@ body > div {
         <div class="entry-info-card">
             <div class="card-icon green"><i class="fas fa-check-circle"></i></div>
             <div class="card-body">
-                <div class="card-label">Available</div>
-                <div class="card-value"><?= $available_assets ?> In Stock</div>
+                <div class="card-label">Available in Stock In</div>
+                <div class="card-value"><?= $stock_in_available ?> In Stock</div>
             </div>
         </div>
         <!-- Card 5: Last Updated -->
@@ -692,6 +708,7 @@ document.addEventListener("DOMContentLoaded", () => {
     
     inputsToReorganize.forEach(input => {
         if (input.type === 'hidden' || input.type === 'submit') return;
+        if (!input.name) return; // skip label-only inputs (e.g. disabled custom field labels)
         
         const name = input.name;
         let parentDiv = input.closest('.mb-3') || input.parentNode;
@@ -710,6 +727,10 @@ document.addEventListener("DOMContentLoaded", () => {
 
         let label = parentDiv.querySelector('label');
         let labelText = label ? label.innerHTML : name.replace(/_/g, ' ');
+        if (!label) {
+            const labelBox = parentDiv.querySelector('input[disabled]');
+            if (labelBox && labelBox.value) labelText = labelBox.value;
+        }
 
         const fieldGroup = document.createElement('div');
         fieldGroup.className = 'erp-field-group';
@@ -768,6 +789,40 @@ document.addEventListener("DOMContentLoaded", () => {
         section.appendChild(grid);
         formGridWrapper.appendChild(section);
     });
+
+    // Append any controls not listed in grouping (e.g. dynamic custom columns)
+    const groupedNames = new Set();
+    Object.values(grouping).forEach(fields => fields.forEach(f => groupedNames.add(f)));
+    const leftoverControls = formControls.filter(ctrl => !groupedNames.has(ctrl.name));
+    if (leftoverControls.length > 0) {
+        const section = document.createElement('div');
+        section.className = 'erp-form-section';
+
+        const title = document.createElement('h4');
+        title.className = 'erp-section-title';
+        title.innerHTML = '<i class="fas fa-list-alt"></i> Custom Fields';
+        section.appendChild(title);
+
+        const divider = document.createElement('div');
+        divider.className = 'erp-section-divider';
+        section.appendChild(divider);
+
+        const grid = document.createElement('div');
+        grid.className = 'erp-input-grid';
+
+        leftoverControls.forEach(ctrl => grid.appendChild(ctrl.element));
+        section.appendChild(grid);
+
+        // Place custom fields BEFORE the "Additional Information" section (i.e. before Comments)
+        const extraSection = Array.from(formGridWrapper.children).find(
+            el => el.querySelector('.erp-section-title') && el.querySelector('.erp-section-title').textContent.includes('Additional')
+        );
+        if (extraSection) {
+            formGridWrapper.insertBefore(section, extraSection);
+        } else {
+            formGridWrapper.appendChild(section);
+        }
+    }
 
     formElement.insertBefore(formGridWrapper, formElement.firstChild);
 

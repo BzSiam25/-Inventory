@@ -28,6 +28,29 @@
 
 <script>
 document.addEventListener('DOMContentLoaded', function() {
+    // Convert static brand_model <input> into a <select> so the stock-in
+    // dropdown population + auto-fill works on every category entry form.
+    var brandInput = document.getElementById('brand_model');
+    if (brandInput && brandInput.tagName === 'INPUT') {
+        var brandParent = brandInput.parentElement;
+        var brandSel = document.createElement('select');
+        brandSel.id = 'brand_model';
+        brandSel.name = 'brand_model';
+        brandSel.className = brandInput.className === 'form-select' ? 'form-select' : 'form-control form-select';
+        var ph = document.createElement('option');
+        ph.value = '';
+        ph.textContent = '-- Select Brand/Model from Stock In --';
+        brandSel.appendChild(ph);
+        if (brandInput.value) {
+            var cur = document.createElement('option');
+            cur.value = brandInput.value;
+            cur.textContent = brandInput.value;
+            cur.selected = true;
+            brandSel.appendChild(cur);
+        }
+        brandParent.replaceChild(brandSel, brandInput);
+    }
+
     var selector = document.getElementById('stock_in_item_selector');
     var brandModelSelect = document.getElementById('brand_model');
     var badge = document.getElementById('stock_in_count_badge');

@@ -302,7 +302,7 @@ try {
     <!-- MAIN CONTENT MUST BE SECOND -->
     <div class="col-md-9 col-lg-10 p-0 d-flex flex-column" style="height: 100vh; background-color: #f8fafc; overflow-y: auto; overflow-x: hidden;">
 
-      <?php include 'header.php'; ?>
+      <?php $page_icon = 'fas fa-home'; include 'header.php'; ?>
 
       <!-- MAIN GRID -->
       <div class="main-grid">

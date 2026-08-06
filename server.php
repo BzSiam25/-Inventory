@@ -1,6 +1,7 @@
 <?php
 // Include the database connection
 include('config.php');
+include('custom_columns_helper.php');
 
 session_start();
 header("Cache-Control: no-cache, no-store, must-revalidate");
@@ -79,6 +80,23 @@ if ($category) {
   }
 }
 
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['cc_action'])) {
+    if ($_POST['cc_action'] === 'add_column') {
+        $res = add_custom_column($pdo, 'server', $_POST['cc_label'] ?? '', $_POST['cc_type'] ?? 'text');
+        $_SESSION['message'] = $res[1];
+        $_SESSION['alert_type'] = $res[0] ? 'success' : 'danger';
+        header("Location: server.php?company=" . urlencode($company_code) . "&action=entry&category=" . urlencode($category));
+        exit();
+    }
+    if ($_POST['cc_action'] === 'drop_column') {
+        $res = drop_custom_column($pdo, 'server', $_POST['cc_column'] ?? '');
+        $_SESSION['message'] = $res[1];
+        $_SESSION['alert_type'] = $res[0] ? 'success' : 'danger';
+        header("Location: server.php?company=" . urlencode($company_code) . "&action=edit&category=" . urlencode($category));
+        exit();
+    }
+}
+
 if ($action == 'entry') {
   if ($_SERVER["REQUEST_METHOD"] == "POST") {
     // Get form data and process it
@@ -114,12 +132,22 @@ if ($action == 'entry') {
     $purbani_serial_number = $company_code . '-' . $unique_code . '-' . $serialNo;
 
     // Step 3: Prepare SQL to insert data into the database
+    $custom_data = collect_custom_post($pdo, 'server');
+    $extra_cols = '';
+    $extra_placeholders = '';
+    $extra_binds = [];
+    foreach ($custom_data as $ccol => $cval) {
+        $extra_cols .= ", `$ccol`";
+        $extra_placeholders .= ", :$ccol";
+        $extra_binds[":$ccol"] = $cval;
+    }
+
     $sql = "INSERT INTO server (company_code, unique_code, purbani_serial_number, item_name, brand_model, 
                                     specification, used_for, installed_location, prd_serial_number, 
-                                    purchase_from, purchase_date, warranty_period, present_condition, comments, serial_no, emp_id, date_and_time) 
+                                    purchase_from, purchase_date, warranty_period, present_condition, comments, serial_no, emp_id, date_and_time$extra_cols) 
               VALUES (:company_code, :unique_code, :purbani_serial_number, :item_name, :brand_model, 
                       :specification, :used_for, :installed_location, :prd_serial_number, 
-                      :purchase_from, :purchase_date, :warranty_period, :present_condition, :comments, :serial_no, :emp_id, NOW())";
+                      :purchase_from, :purchase_date, :warranty_period, :present_condition, :comments, :serial_no, :emp_id, NOW()$extra_placeholders)";
 
     $stmt = $pdo->prepare($sql);
     $stmt->bindParam(':company_code', $company_code);
@@ -138,6 +166,11 @@ if ($action == 'entry') {
     $stmt->bindParam(':comments', $comments);
     $stmt->bindParam(':serial_no', $serialNo);
     $stmt->bindParam(':emp_id', $emp_id);
+
+    // Bind custom column values
+    foreach ($extra_binds as $ph => $bv) {
+        $stmt->bindValue($ph, $bv);
+    }
 
     try {
       if ($stmt->execute()) {
@@ -430,6 +463,14 @@ if ($action == 'entry') {
       $old_record = $old_stmt->fetch(PDO::FETCH_ASSOC);
 
       // Prepare the update statement
+      $custom_data = collect_custom_post($pdo, 'server');
+      $extra_set = '';
+      $extra_binds_u = [];
+      foreach ($custom_data as $ccol => $cval) {
+        $extra_set .= ", `$ccol` = :$ccol";
+        $extra_binds_u[":$ccol"] = $cval;
+      }
+
       $stmt = $pdo->prepare("UPDATE $table_name SET 
         company_code = :company_code,
         unique_code = :unique_code,
@@ -443,8 +484,13 @@ if ($action == 'entry') {
         purchase_date = :purchase_date,
         warranty_period = :warranty_period,
         present_condition = :present_condition,
-        comments = :comments
+        comments = :comments$extra_set
         WHERE purbani_serial_number = :purbani_serial_number");
+
+      // Bind custom column values
+      foreach ($extra_binds_u as $ph => $bv) {
+        $stmt->bindValue($ph, $bv);
+      }
 
       // Execute the update
       $stmt->execute([
@@ -684,6 +730,7 @@ if ($action == 'entry') {
 }
 
 </style>
+  <link rel="stylesheet" href="css/view_modern.css">
 
   <script>
     function handleOtherOption() {
@@ -804,6 +851,38 @@ if ($action == 'entry') {
     <h2 class="text-center mb-3"><?= $company_name ?> - <?= $category ?> - <?= ucfirst($action) ?> Report</h2>
 
     <?php if ($action == 'entry'): ?>
+      <div class="text-center mb-3">
+        <button type="button" class="btn btn-outline-success" onclick="document.getElementById('ccAddModal').style.display='flex';">
+          <i class="fa fa-plus"></i> Add Column
+        </button>
+      </div>
+
+      <!-- Add Custom Column Modal -->
+      <div id="ccAddModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,.5); z-index:9999; align-items:center; justify-content:center;">
+        <div style="background:#fff; border-radius:10px; padding:24px; width:min(420px, 92vw); box-shadow:0 10px 30px rgba(0,0,0,.2);">
+          <h5 style="margin-bottom:16px;">Add New Column</h5>
+          <form method="POST" action="server.php">
+            <input type="hidden" name="cc_action" value="add_column">
+            <div class="mb-3">
+              <label class="form-label">Column Label</label>
+              <input type="text" name="cc_label" class="form-control" placeholder="e.g. Warranty Expiry" required>
+            </div>
+            <div class="mb-3">
+              <label class="form-label">Data Type</label>
+              <select name="cc_type" class="form-select">
+                <option value="text">Text</option>
+                <option value="number">Number</option>
+                <option value="date">Date</option>
+              </select>
+            </div>
+            <div class="d-flex justify-content-end gap-2">
+              <button type="button" class="btn btn-secondary" onclick="document.getElementById('ccAddModal').style.display='none';">Cancel</button>
+              <button type="submit" class="btn btn-success">Add Column</button>
+            </div>
+          </form>
+        </div>
+      </div>
+
       <div class="item-entry-form-container">
         <form action="server.php?action=entry&company=<?= urlencode($company_code) ?>&category=<?= urlencode($category) ?>" method="POST">
             <div class="entry-form-grid">
@@ -871,6 +950,15 @@ if ($action == 'entry') {
                 <input type="text" class="form-control" id="present_condition" name="present_condition" placeholder="Present Condition">
                 <label for="present_condition">Present Condition</label>
               </div>
+
+              <?php
+              // Custom dynamic columns (entry form) — rendered BEFORE Comments
+              $cc_entry_fields = render_custom_entry_fields($pdo, 'server');
+              if ($cc_entry_fields !== '') {
+                echo '<div class="col-span-3 cc-custom-heading"><hr><h6 style="color:#0f766e;">Custom Fields</h6></div>';
+                echo $cc_entry_fields;
+              }
+              ?>
 
               <div class="form-floating col-span-3">
                 <textarea class="form-control" id="comments" name="comments" rows="4" placeholder="Comments"></textarea>
@@ -990,6 +1078,7 @@ if ($action == 'entry') {
               <th>Warranty Period</th>
               <th>Present Condition</th>
               <th>Comments</th>
+              <?= render_custom_view_th($pdo, 'server') ?>
             </tr>
           </thead>
           <tbody>
@@ -1010,6 +1099,7 @@ if ($action == 'entry') {
                 <td><?= isset($item['warranty_period']) ? htmlspecialchars($item['warranty_period']) : '' ?></td>
                 <td><?= isset($item['present_condition']) ? htmlspecialchars($item['present_condition']) : '' ?></td>
                 <td><?= isset($item['comments']) ? htmlspecialchars($item['comments']) : '' ?></td>
+                <?= render_custom_view_td($pdo, 'server', $item) ?>
               </tr>
             <?php endforeach; ?>
           </tbody>
@@ -1145,7 +1235,40 @@ if ($action == 'entry') {
         <?php if ($total_items > 0): ?>
           <button type="button" class="btn btn-danger btn-sm ms-2" onclick="confirmDeleteAll()" style="height: 30px; font-size: 13px;"><i class="fa fa-trash-alt"></i> Delete All</button>
         <?php endif; ?>
+        <?php
+        $cc_for_edit = get_custom_columns($pdo, 'server');
+        if (!empty($cc_for_edit)):
+        ?>
+          <button type="button" class="btn btn-outline-warning btn-sm ms-2" onclick="document.getElementById('ccDropModal').style.display='flex';">
+            <i class="fa fa-minus"></i> Delete Column
+          </button>
+        <?php endif; ?>
       </div>
+
+      <!-- Delete Custom Column Modal -->
+      <?php if (!empty($cc_for_edit)): ?>
+      <div id="ccDropModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,.5); z-index:9999; align-items:center; justify-content:center;">
+        <div style="background:#fff; border-radius:10px; padding:24px; width:min(420px, 92vw); box-shadow:0 10px 30px rgba(0,0,0,.2);">
+          <h5 style="margin-bottom:16px; color:#b45309;">Delete Custom Column</h5>
+          <p style="color:#6b7280; font-size:0.9rem;">Select a column to permanently remove it (data will be lost).</p>
+          <form method="POST" action="server.php" onsubmit="return confirm('Are you sure you want to delete this column permanently?');">
+            <input type="hidden" name="cc_action" value="drop_column">
+            <div class="mb-3">
+              <label class="form-label">Column</label>
+              <select name="cc_column" class="form-select" required>
+                <?php foreach ($cc_for_edit as $cce): ?>
+                  <option value="<?= htmlspecialchars($cce['column_name']) ?>"><?= htmlspecialchars($cce['label']) ?> (<?= htmlspecialchars($cce['column_name']) ?>)</option>
+                <?php endforeach; ?>
+              </select>
+            </div>
+            <div class="d-flex justify-content-end gap-2">
+              <button type="button" class="btn btn-secondary" onclick="document.getElementById('ccDropModal').style.display='none';">Cancel</button>
+              <button type="submit" class="btn btn-warning">Delete Column</button>
+            </div>
+          </form>
+        </div>
+      </div>
+      <?php endif; ?>
 
       <!-- Table Section -->
       <div class="edit-table-container view-table-container">
@@ -1167,6 +1290,7 @@ if ($action == 'entry') {
               <th>Warranty Period</th>
               <th>Present Condition</th>
               <th>Comments</th>
+              <?= render_custom_edit_th($pdo, 'server') ?>
               <th class="actions-column">Actions</th> <!-- Added Actions column for Edit and Save -->
             </tr>
           </thead>
@@ -1189,6 +1313,7 @@ if ($action == 'entry') {
                   <td><input type="text" name="warranty_period" value="<?= htmlspecialchars($item['warranty_period'] ?? '') ?>"></td>
                   <td><input type="text" name="present_condition" value="<?= htmlspecialchars($item['present_condition'] ?? '') ?>"></td>
                   <td><input type="text" name="comments" value="<?= htmlspecialchars($item['comments'] ?? '') ?>"></td>
+                  <?= render_custom_edit_td($pdo, 'server', $item) ?>
                   <td class="actions-column">
                     <div class="button-group">
                       <button type="submit" class="btn btn-success btn-sm">Save</button>

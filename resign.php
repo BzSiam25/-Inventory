@@ -248,10 +248,10 @@ try {
 
         /* Top Title */
         .page-title {
-            font-family: 'Outfit', sans-serif;
+            font-family: 'Inter', sans-serif;
             color: #0f172a;
-            font-weight: 800;
-            font-size: 1.25rem;
+            font-weight: 700;
+            font-size: 1.5rem;
             margin-bottom: 1rem;
             display: flex;
             align-items: center;

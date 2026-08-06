@@ -11,7 +11,8 @@
   width: 100%;
 }
 .header-title { display: flex; flex-direction: column; justify-content: center; }
-.header-title h2 { font-size: 1.5rem; font-weight: 700; color: #111827; margin: 0; border: none; padding: 0; }
+.header-title h2 { font-size: 1.5rem; font-weight: 700; color: #111827; margin: 0; border: none; padding: 0; display: flex; align-items: center; gap: 10px; }
+.header-title h2 i { color: #2563EB; }
 .header-title h2::after { display: none; }
 .header-title p { color: #9ca3af; font-size: 0.85rem; margin: 2px 0 0 0; }
 
@@ -39,7 +40,7 @@
 
 <div class="dashboard-header">
   <div class="header-title">
-    <h2><?php echo isset($page_title) ? htmlspecialchars($page_title) : 'Company Dashboard'; ?></h2>
+    <h2><?php if (!empty($page_icon)): ?><i class="<?= htmlspecialchars($page_icon) ?>"></i><?php endif; ?><?php echo isset($page_title) ? htmlspecialchars($page_title) : 'Company Dashboard'; ?></h2>
     <p><?php echo isset($page_subtitle) ? htmlspecialchars($page_subtitle) : 'Manage and monitor all company inventories from one place.'; ?></p>
   </div>
   <div class="header-actions">
