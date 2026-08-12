@@ -310,6 +310,20 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['submit_stock_in'])) {
         }
 
         $pdo->commit();
+
+        require_once 'notification_helper.php';
+        create_notification(
+            $pdo,
+            'Stock In',
+            'Stock In Completed',
+            "Received {$quantity} unit(s) into {$company_code} inventory",
+            'ID #' . $stock_in_id,
+            'Stock In',
+            $stock_in_id,
+            $_SESSION['emp_id'] ?? 'Admin User',
+            'product_list.php'
+        );
+
         $message = "<div class='alert alert-success'><i class='fas fa-check-circle'></i> Massive Stock In entry recorded successfully for <b>$company_code</b>!</div>";
     } catch (Exception $e) {
         if ($pdo->inTransaction()) { $pdo->rollBack(); }

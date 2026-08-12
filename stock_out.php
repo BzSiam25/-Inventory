@@ -201,6 +201,20 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['submit_stock_out'])) {
             }
 
             $pdo->commit();
+
+            require_once 'notification_helper.php';
+            create_notification(
+                $pdo,
+                'Stock Out',
+                'Stock Out / Dispatch Request',
+                "Dispatched {$quantity} item(s) for {$company_code} (Requested for Emp ID: {$emp_id})",
+                'Emp #' . $emp_id,
+                'Stock Out',
+                $product_id,
+                $emp_id,
+                'stock_out.php'
+            );
+
             $message = "<div class='alert alert-success alert-dismissible fade show'><i class='fas fa-check-circle'></i> Product issued successfully from <b>" . htmlspecialchars($company_code) . "</b>! Stock has been updated.<button type='button' class='btn-close' data-bs-dismiss='alert'></button></div>";
         } else {
             $pdo->rollBack();
@@ -534,7 +548,7 @@ $stockHistory = $historyStmt->fetchAll(PDO::FETCH_ASSOC);
                     <?php if (count($stockHistory) > 0): ?>
                         <?php foreach ($stockHistory as $row): ?>
                         <tr>
-                            <td><?= htmlspecialchars(date('d-M-Y', strtotime($row['out_date']))) ?></td>
+                            <td><?= htmlspecialchars(date('Y-M-d', strtotime($row['out_date']))) ?></td>
                             <td><span class="badge badge-company"><?= htmlspecialchars($row['company_code'] ?? '') ?></span></td>
                             <td class="text-start fw-bold text-primary"><?= htmlspecialchars($row['product_name']) ?></td>
                             <td><span class="badge badge-qty">-<?= htmlspecialchars($row['quantity']) ?></span></td>

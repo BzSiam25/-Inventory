@@ -18,7 +18,7 @@ try{$u=$pdo->query("SELECT DATEDIFF(NOW(),MIN(created_at))FROM users WHERE creat
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/css/bootstrap.min.css" rel="stylesheet">
 <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" rel="stylesheet">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-<link rel="icon" href="img/logo.png">
+<link rel="icon" href="img/logo_purbani.png">
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 :root{--p:#2563EB;--pd:#1D4ED8;--nv:#0F172A;--ac:#4F46E5;--bg:#F8FAFC;--cd:#FFFFFF;--bd:#E2E8F0;--mu:#64748B;--tx:#111827}
@@ -101,7 +101,7 @@ html{scroll-behavior:smooth}body{font-family:Inter,system-ui,sans-serif;backgrou
 .cta-btns .btn-p:hover{transform:translateY(-2px);box-shadow:0 8px 24px rgba(0,0,0,.15)}
 .cta-btns .btn-o{background:transparent;color:#fff;font-size:1rem;font-weight:600;padding:14px 32px;border-radius:12px;text-decoration:none;transition:all .25s;border:1.5px solid rgba(255,255,255,.2);display:inline-flex;align-items:center;gap:10px}
 .cta-btns .btn-o:hover{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.4);transform:translateY(-2px)}
-.footer{background:#fff;border-top:1px solid var(--bd);padding:48px 0 32px}
+@media(max-width:1024px){
 .footer-inner{max-width:1320px;margin:0 auto;padding:0 32px}
 .footer-grid{display:grid;grid-template-columns:2fr 1fr 1fr 1fr;gap:40px;margin-bottom:36px}
 .footer-brand .logo-wrap{display:flex;align-items:center;gap:12px;margin-bottom:14px}
@@ -137,14 +137,12 @@ html{scroll-behavior:smooth}body{font-family:Inter,system-ui,sans-serif;backgrou
 <body>
 
 <nav class="nav" id="navbar">
-<a href="index.php" class="brand"><img src="img/logo.png" alt="IT Asset Management"></a>
+<a href="index.php" class="brand"><img src="img/logo_purbani.png" alt="IT Asset Management"></a>
 <ul class="nav-links" id="navLinks">
 <li><a href="#home" class="active">Home</a></li>
 <li><a href="#features">Features</a></li>
-<li><a href="#solutions">Solutions</a></li>
-<li><a href="#benefits">Benefits</a></li>
 <li><a href="#about">About</a></li>
-<li><a href="#contact">Contact</a></li>
+<li><a href="contact.php">Contact</a></li>
 </ul>
 <div class="nav-actions">
 <a href="login.php" class="btn-ghost">Sign In</a>
@@ -228,21 +226,21 @@ html{scroll-behavior:smooth}body{font-family:Inter,system-ui,sans-serif;backgrou
 <p>Join our centralized IT Asset Management Platform.</p>
 <div class="cta-btns">
 <a href="login.php" class="btn-p"><i class="fas fa-arrow-right"></i> Access Platform</a>
-<a href="#contact" class="btn-o"><i class="fas fa-headset"></i> Contact IT</a>
+<a href="contact.php" class="btn-o"><i class="fas fa-headset"></i> Contact IT</a>
 </div>
 </div>
 </section>
 
-<footer class="footer" id="contact">
+<footer class="footer" id="contact-foot">
 <div class="footer-inner">
 <div class="footer-grid">
 <div class="footer-brand">
-<div class="logo-wrap"><img src="img/logo.png" alt="IT Asset Management"></div>
+<div class="logo-wrap"><img src="img/logo_purbani.png" alt="IT Asset Management"></div>
 <p>Enterprise-grade IT Asset Management system powering inventory tracking, lifecycle management, and compliance across all companies.</p>
 </div>
 </div>
 <div class="footer-bottom">
-<p>&copy; 2026 IT Asset Management System. All rights reserved.</p>
+<p>&copy; 2026 Purbani Group. All rights reserved.</p>
 <p style="color:var(--p)"><i class="far fa-heart"></i> Powered by IT Asset Management System</p>
 </div>
 </div>

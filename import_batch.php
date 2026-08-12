@@ -72,7 +72,29 @@ function clean($str) {
         'company' => 'companycode',
         'uniquecode' => 'uniquecode',
         'existinguserid' => 'existinguserid',
-        'purchasedforuserid' => 'purchasedforuserid'
+        'existingusersid' => 'existinguserid',
+        'existinguserids' => 'existinguserid',
+        'purchasedforuserid' => 'purchasedforuserid',
+        'purchaseduserid' => 'purchasedforuserid',
+        'ramgb' => 'ram',
+        'ram' => 'ram',
+        'm2nvme' => 'nv',
+        'nvme' => 'nv',
+        'displayedsizeinch' => 'displaysize',
+        'displaysizeinch' => 'displaysize',
+        'display size inch' => 'displaysize',
+        'installedlocation' => 'location',
+        'purchaseddate' => 'purchasedate',
+        'purchasedfromvendor' => 'purchasefromvendor',
+        'existinguserdept' => 'existingdept',
+        'existingusersdept' => 'existingdept',
+        'existinguserdepartment' => 'existingdept',
+        'existingusercompany' => 'existingcompany',
+        'existinguserscompany' => 'existingcompany',
+        'purchasedforuserdept' => 'purchasedfordept',
+        'purchasedfordept' => 'purchasedfordept',
+        'purchasedusercompany' => 'purchasedforusercompany',
+        'purchasedforusercompany' => 'purchasedforusercompany'
     ];
     return $aliases[$str] ?? $str;
 }

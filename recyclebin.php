@@ -727,7 +727,7 @@ $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
                     <td><?= htmlspecialchars($item['type'] ?? 'Asset') ?></td>
                     <td><?= htmlspecialchars($item['brand_model'] ?? '') ?></td>
                     <td><?= htmlspecialchars($item['existing_user_name'] ?? 'Admin User') ?></td>
-                    <td><?= htmlspecialchars($item['assign_date'] ?? '06 Jul 2026') ?><br><span class="text-muted" style="font-size: 0.7rem;">11:45 AM</span></td>
+                    <td><?= htmlspecialchars(fmt_date($item['assign_date'] ?? '')) ?><br><span class="text-muted" style="font-size: 0.7rem;">11:45 AM</span></td>
                     <td><span class="status-pill pill-warning">In Recycle Bin</span></td>
                     <td class="text-end">
                       <div class="action-group justify-content-end">

@@ -8,7 +8,7 @@ require 'config.php';
 if (!isset($_GET['req_id'])) { die("Requisition ID missing!"); }
 $req_id = $_GET['req_id'];
 
-// Using PDO to prevent undefined variable $conn error
+// Fetch Requisition Data
 $sql = "SELECT * FROM product_requisition WHERE requisition_id = " . $pdo->quote($req_id);
 $result = $pdo->query($sql);
 if ($result->rowCount() == 0) { die("Requisition not found!"); }
@@ -16,7 +16,7 @@ $row = $result->fetch(PDO::FETCH_ASSOC);
 
 $items_sql = "SELECT * FROM requisition_items WHERE requisition_id = " . $pdo->quote($req_id);
 $items_result = $pdo->query($items_sql);
-$items = $items_result->fetchAll(PDO::FETCH_ASSOC); // Fetching as array for the HTML iteration below
+$items = $items_result->fetchAll(PDO::FETCH_ASSOC);
 
 $isNew = ($row['emp_status'] == 'New') ? '<i class="fas fa-check-square text-dark"></i>' : '<i class="fas fa-square" style="color: #ccc;"></i>';
 $isOld = ($row['emp_status'] == 'Old') ? '<i class="fas fa-check-square text-dark"></i>' : '<i class="fas fa-square" style="color: #ccc;"></i>';
@@ -35,7 +35,6 @@ $isOld = ($row['emp_status'] == 'Old') ? '<i class="fas fa-check-square text-dar
 
 <div class="container text-center mt-4 mb-2 no-print">
     <button onclick="window.print()" class="btn btn-dark px-4 py-2 fw-bold shadow-sm"><i class="fas fa-print me-2"></i> Print Requisition</button>
-    <!-- Edit Button -->
     <a href="edit_product_req.php?req_id=<?= urlencode($req_id) ?>" class="btn btn-primary px-4 py-2 ms-2 fw-bold shadow-sm"><i class="fas fa-edit me-2"></i> Edit</a>
     <a href="product_requisition.php" class="btn btn-secondary px-4 py-2 ms-2 fw-bold shadow-sm"><i class="fas fa-arrow-left me-2"></i> Back to Form</a>
 </div>
@@ -53,39 +52,70 @@ $isOld = ($row['emp_status'] == 'Old') ? '<i class="fas fa-check-square text-dar
     </td>
     </tr>
     </table>
-    
+
+    <!-- Section 1 – Requester Details -->
+    <div class="section-title">SECTION 1 Requester Details</div>
     <table>
         <tr>
-            <td class="td-label">Date</td>
-            <td class="td-value"><?= htmlspecialchars($row['req_date'] ?? '') ?></td>
-            <td class="td-label">Join Date</td>
-            <td class="td-value"><?= htmlspecialchars($row['emp_join_date'] ?? '') ?></td>
-            <td class="td-label">Employee Status</td>
-            <td class="td-value"><?= $isNew ?> New &nbsp;&nbsp; <?= $isOld ?> Old</td>
+            <td class="td-label" width="18%">Requisition Date</td>
+            <td class="td-value" width="32%"><?= htmlspecialchars($row['req_date'] ?? '') ?></td>
+            <td class="td-label" width="18%">Requester ID</td>
+            <td class="td-value" width="32%"><?= htmlspecialchars($row['emp_id'] ?? '') ?></td>
         </tr>
         <tr>
-            <td class="td-label">Requested By</td>
-            <td colspan="5" class="td-value fw-bold"><?= htmlspecialchars($row['requested_by'] ?? '') ?></td>
-        </tr>
-        <tr>
+            <td class="td-label">Requested User Name</td>
+            <td class="td-value fw-bold"><?= htmlspecialchars($row['requested_by'] ?? '') ?></td>
             <td class="td-label">Designation</td>
-            <td colspan="5" class="td-value"><?= htmlspecialchars($row['designation'] ?? '') ?></td>
+            <td class="td-value"><?= htmlspecialchars($row['designation'] ?? '') ?></td>
         </tr>
         <tr>
             <td class="td-label">Department</td>
-            <td colspan="3" class="td-value"><?= htmlspecialchars($row['dept'] ?? '') ?></td>
-            <td class="td-label">Employee ID</td>
-            <td class="td-value fw-bold"><?= htmlspecialchars($row['emp_id'] ?? '') ?></td>
+            <td class="td-value"><?= htmlspecialchars($row['dept'] ?? '') ?></td>
+            <td class="td-label">Section</td>
+            <td class="td-value"><?= htmlspecialchars($row['section'] ?? '') ?></td>
+        </tr>
+    </table>
+
+    <!-- Section 2 – Beneficiary Details -->
+    <div class="section-title" style="margin-top: 15px;">SECTION 2 Beneficiary Details</div>
+    <table>
+        <tr>
+            <td class="td-label" width="18%">Employee Status</td>
+            <td class="td-value" width="32%"><?= $isNew ?> New &nbsp;&nbsp; <?= $isOld ?> Old</td>
+            <td class="td-label" width="18%">Joining Date</td>
+            <td class="td-value" width="32%"><?= htmlspecialchars($row['emp_join_date'] ?? '') ?></td>
         </tr>
         <tr>
-            <td class="td-label">Required Type</td>
-            <td colspan="5" class="td-value" style="padding-left: 10px; padding-top: 8px; padding-bottom: 8px;">
+            <td class="td-label">Beneficiary Name</td>
+            <td class="td-value fw-bold"><?= htmlspecialchars($row['beneficiary_name'] ?? '') ?></td>
+            <td class="td-label">Beneficiary ID</td>
+            <td class="td-value fw-bold"><?= htmlspecialchars($row['beneficiary_emp_id'] ?? '') ?></td>
+        </tr>
+        <tr>
+            <td class="td-label">Designation</td>
+            <td class="td-value"><?= htmlspecialchars($row['beneficiary_designation'] ?? '') ?></td>
+            <td class="td-label">Department</td>
+            <td class="td-value"><?= htmlspecialchars($row['beneficiary_dept'] ?? '') ?></td>
+        </tr>
+        <tr>
+            <td class="td-label">Section</td>
+            <td colspan="3" class="td-value"><?= htmlspecialchars($row['beneficiary_section'] ?? '') ?></td>
+        </tr>
+    </table>
+
+    <!-- Section 3 – Requisition Details -->
+    <div class="section-title" style="margin-top: 15px;">SECTION 3 Requisition Details</div>
+    <?php if (!empty($row['required_type'])): ?>
+    <table style="margin-bottom: 10px;">
+        <tr>
+            <td class="td-label" width="18%">Required for</td>
+            <td class="td-value" style="padding-left: 10px; padding-top: 8px; padding-bottom: 8px;">
                 <?= nl2br(htmlspecialchars($row['required_type'] ?? '')) ?>
             </td>
         </tr>
     </table>
+    <?php endif; ?>
 
-    <div class="section-title">SECTION 2 Requisition Details</div>
     <table class="text-center">
         <tr class="td-label fw-bold">
             <td width="6%">Sl.<br>No.</td>
@@ -133,11 +163,5 @@ $isOld = ($row['emp_status'] == 'Old') ? '<i class="fas fa-check-square text-dar
 
 <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/js/bootstrap.bundle.min.js"></script>
-<script>
-window.onload = function() {
-    // Optional: auto print
-    // setTimeout(function() { window.print(); }, 500);
-};
-</script>
 </body>
 </html>

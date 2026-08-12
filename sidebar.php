@@ -4,6 +4,7 @@
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
 body {
+    margin: 0 !important;
     font-family: 'Inter', system-ui, sans-serif !important;
     font-size: 14px !important;
     -webkit-font-smoothing: antialiased;
@@ -17,7 +18,7 @@ body {
     overflow-y: auto; 
     overflow-x: hidden; 
     z-index: 1000; 
-    padding-top: 16px; 
+    padding-top: 0; 
     -ms-overflow-style: none; 
     scrollbar-width: none;
 }
@@ -74,8 +75,8 @@ body {
 }
 .sidebar-column .btn-danger i { width: 22px !important; text-align: center; margin-right: 10px; font-size: 13px !important; }
 .sidebar-column .btn-danger:hover { background: rgba(220, 38, 38, 0.3) !important; color: #FCA5A5 !important; border-color: rgba(220, 38, 38, 0.4) !important; transform: none !important; box-shadow: none !important; }
-.sidebar-logo-container { text-align: center; margin-bottom: 16px; padding-bottom: 16px; border-bottom: 1px solid rgba(255, 255, 255, 0.06); }
-.sidebar-logo-container img { max-width: 130px; padding-top: 6px; }
+.sidebar-logo-container { position: sticky; top: 0; z-index: 20; margin: 0 0 12px; text-align: center; padding: 0 0 12px; border-bottom: 1px solid rgba(255, 255, 255, 0.06); background: #0F172A; left: 0; right: 0; box-shadow: 0 1px 6px rgba(0,0,0,0.35); }
+.sidebar-logo-container img { max-width: 130px; padding: 4px 0 0; display: inline-block; }
 </style>
 <div class="col-md-3 col-lg-2 sidebar-column d-flex flex-column">
 <div class="sidebar-logo-container">
@@ -87,7 +88,8 @@ body {
 <li class="nav-item"><a href="upload.php" class="nav-link <?= $currentPage == 'upload.php' ? 'active' : '' ?>"><i class="fas fa-upload"></i> <span>Upload</span></a></li>
 <li class="nav-item"><a href="recyclebin.php" class="nav-link <?= $currentPage == 'recyclebin.php' ? 'active' : '' ?>"><i class="fas fa-trash-restore"></i> <span>Recycle Item</span></a></li>
 <li class="nav-item"><a href="all_table_data.php" class="nav-link <?= $currentPage == 'all_table_data.php' ? 'active' : '' ?>"><i class="fas fa-table"></i> <span>ALL Table Data</span></a></li>
-<li class="nav-item"><a href="transfer_history.php" class="nav-link <?= $currentPage == 'transfer_history.php' ? 'active' : '' ?>"><i class="fas fa-exchange-alt"></i> <span>Transfer Center</span></a></li>
+<li class="nav-item"><a href="transfer_center.php" class="nav-link <?= $currentPage == 'transfer_center.php' ? 'active' : '' ?>"><i class="fas fa-exchange-alt"></i> <span>Transfer Center</span></a></li>
+<li class="nav-item"><a href="transfer_history.php" class="nav-link <?= $currentPage == 'transfer_history.php' ? 'active' : '' ?>"><i class="fas fa-history"></i> <span>Transfer History</span></a></li>
 
 <li class="nav-item">
 <?php
@@ -109,7 +111,7 @@ $isTrackingActive = in_array($currentPage, $trackingPages);
 
 <li class="nav-item">
 <?php
-$requisitionPages = ['product_requisition.php', 'email_requisition.php'];
+$requisitionPages = ['product_requisition.php', 'email_requisition.php', 'requisition_history.php'];
 $isRequisitionActive = in_array($currentPage, $requisitionPages);
 ?>
 <a class="nav-link <?= $isRequisitionActive ? 'active' : '' ?>" data-bs-toggle="collapse" href="#requisitionMenu" role="button" aria-expanded="<?= $isRequisitionActive ? 'true' : 'false' ?>">
@@ -120,6 +122,7 @@ $isRequisitionActive = in_array($currentPage, $requisitionPages);
 <ul class="nav flex-column">
 <li class="nav-item"><a href="product_requisition.php" class="nav-link <?= $currentPage == 'product_requisition.php' ? 'active' : '' ?>" style="padding-left: 35px !important; font-size: 13.5px !important;"><i class="fas fa-laptop"></i> <span>Product Requisition</span></a></li>
 <li class="nav-item"><a href="email_requisition.php" class="nav-link <?= $currentPage == 'email_requisition.php' ? 'active' : '' ?>" style="padding-left: 35px !important; font-size: 13.5px !important;"><i class="fas fa-envelope-open-text"></i> <span>Email Requisition</span></a></li>
+<li class="nav-item"><a href="requisition_history.php" class="nav-link <?= $currentPage == 'requisition_history.php' ? 'active' : '' ?>" style="padding-left: 35px !important; font-size: 13.5px !important;"><i class="fas fa-history"></i> <span>Requisition History</span></a></li>
 </ul>
 </div>
 </li>

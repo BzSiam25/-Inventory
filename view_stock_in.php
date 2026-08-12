@@ -688,7 +688,7 @@ try {
                                     </div>
                                     <div class="meta-item">
                                         <div class="meta-label">Purchase Date</div>
-                                        <div class="meta-val"><?= htmlspecialchars($row['sr_date'] ?? '-') ?></div>
+                                        <div class="meta-val"><?= !empty($row['sr_date']) ? htmlspecialchars(fmt_date($row['sr_date'])) : '-' ?></div>
                                     </div>
                                     <div class="meta-item">
                                         <div class="meta-label">Challan / Invoice</div>
@@ -851,7 +851,7 @@ try {
                                         <?= htmlspecialchars($row['quantity'] ?? '1') ?>
                                     </span>
                                 </td>
-                                <td><?= htmlspecialchars($row['sr_date'] ?? '-') ?></td>
+                                <td><?= !empty($row['sr_date']) ? htmlspecialchars(fmt_date($row['sr_date'])) : '-' ?></td>
                                 <td><?= htmlspecialchars($row['consignee_company'] ?? '-') ?></td>
                                 <td><span class="font-mono"><?= htmlspecialchars($row['challan_no'] ?? '-') ?></span></td>
                                 <td class="fw-semibold text-primary"><?= htmlspecialchars($row['purchase_from'] ?? '-') ?></td>

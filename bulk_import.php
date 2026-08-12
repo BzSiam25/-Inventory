@@ -593,7 +593,7 @@ body > div {
             <div class="card-icon purple"><i class="fas fa-calendar-alt"></i></div>
             <div class="card-body">
                 <div class="card-label">Last Updated</div>
-                <div class="card-value"><?= date('d M Y, h:i A') ?></div>
+                <div class="card-value"><?= date('Y-M-d h:i A') ?></div>
             </div>
         </div>
     </div>

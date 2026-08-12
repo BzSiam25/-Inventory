@@ -294,7 +294,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_SERVER['HTTP_X_REQUESTED_WI
     foreach ($transfer_history as $row) {
         $row_dt = !empty($row['transfer_datetime']) ? $row['transfer_datetime'] : (!empty($row['transfer_date']) ? $row['transfer_date'] : 'now');
         fputcsv($out, [
-            date('d-m-Y', strtotime($row_dt)),
+            date('Y-M-d', strtotime($row_dt)),
             date('h:i A', strtotime($row_dt)),
             ucfirst($row['category']),
             $row['new_purbani_serial'] . ' (Old: ' . $row['purbani_serial_number'] . ')',
@@ -320,7 +320,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_SERVER['HTTP_X_REQUESTED_WI
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Transfer Center — IT Asset Management</title>
+  <title>Transfer History — IT Asset Management</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/css/bootstrap.min.css" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" />
   <link rel="stylesheet" href="css/transfer.css">
@@ -368,7 +368,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_SERVER['HTTP_X_REQUESTED_WI
       <!-- Page Header -->
       <div class="dashboard-header d-flex justify-content-between align-items-center">
         <div>
-          <h1 class="dashboard-title"><i class="fas fa-exchange-alt text-primary"></i> Transfer Center</h1>
+          <h1 class="dashboard-title"><i class="fas fa-history text-primary"></i> Transfer History</h1>
           <p class="dashboard-subtitle">View and track all transferred assets across all companies.</p>
         </div>
       </div>
@@ -580,7 +580,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_SERVER['HTTP_X_REQUESTED_WI
                   $row_dt = !empty($row['transfer_datetime']) ? $row['transfer_datetime'] : (!empty($row['transfer_date']) ? $row['transfer_date'] : 'now');
                 ?>
                   <tr>
-                    <td><?= date('d-m-Y', strtotime($row_dt)) ?></td>
+                    <td><?= date('Y-M-d', strtotime($row_dt)) ?></td>
                     <td><?= date('h:i A', strtotime($row_dt)) ?></td>
                     <td><span class="badge-category"><?= htmlspecialchars(str_replace('_', ' ', $row['category'])) ?></span></td>
                     <td class="text-primary" style="font-size: 0.82rem; font-family: monospace; font-weight: 600;">
@@ -778,7 +778,7 @@ function downloadCSV() {
     .then(blob => {
         const link = document.createElement('a');
         link.href = URL.createObjectURL(blob);
-        link.download = 'transfer_center_report_' + new Date().toISOString().slice(0, 10) + '.csv';
+        link.download = 'transfer_history_report_' + new Date().toISOString().slice(0, 10) + '.csv';
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);

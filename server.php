@@ -825,19 +825,35 @@ if ($action == 'entry') {
       }
     }
 
-    function openTransferModal(itemJson, company, category) {
-      const item = JSON.parse(itemJson);
-      document.getElementById('transferPurbaniSerialNo').value = item.purbani_serial_number;
-      document.getElementById('transferCurrentLocation').value = item.installed_location;
-
-      const form = document.getElementById('transferForm');
-      form.action = `server.php?action=edit&company=${encodeURIComponent(company)}&category=${encodeURIComponent(category)}`;
-
-      const transferInput = document.createElement('input');
-      transferInput.type = 'hidden';
-      transferInput.name = 'transfer';
-      transferInput.value = 'true';
-      form.appendChild(transferInput);
+    function openEditModal(item) {
+      const map = {
+        edit_company_code: 'company_code',
+        edit_unique_code: 'unique_code',
+        edit_serial_no: 'serial_no',
+        edit_purbani_serial_number: 'purbani_serial_number',
+        edit_prd_serial_number: 'prd_serial_number',
+        edit_item_name: 'item_name',
+        edit_brand_model: 'brand_model',
+        edit_specification: 'specification',
+        edit_used_for: 'used_for',
+        edit_installed_location: 'installed_location',
+        edit_purchase_from: 'purchase_from',
+        edit_purchase_date: 'purchase_date',
+        edit_warranty_period: 'warranty_period',
+        edit_present_condition: 'present_condition',
+        edit_comments: 'comments'
+      };
+      for (const [elId, key] of Object.entries(map)) {
+        const el = document.getElementById(elId);
+        if (el) el.value = (item[key] ?? '');
+      }
+      // Custom columns (prefixed with edit_custom_)
+      document.querySelectorAll('[id^="edit_custom_"]').forEach(function (el) {
+        const col = el.id.replace('edit_custom_', '');
+        el.value = (item[col] ?? '');
+      });
+      const modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('editItemModal'));
+      modal.show();
     }
   </script>
 </head>
@@ -1095,7 +1111,7 @@ if ($action == 'entry') {
                 <td><?= isset($item['installed_location']) ? htmlspecialchars($item['installed_location']) : '' ?></td>
                 <td><?= isset($item['prd_serial_number']) ? htmlspecialchars($item['prd_serial_number']) : '' ?></td>
                 <td><?= isset($item['purchase_from']) ? htmlspecialchars($item['purchase_from']) : '' ?></td>
-                <td><?= isset($item['purchase_date']) ? htmlspecialchars($item['purchase_date']) : '' ?></td>
+                <td><?= isset($item['purchase_date']) ? htmlspecialchars(fmt_date($item['purchase_date'])) : '' ?></td>
                 <td><?= isset($item['warranty_period']) ? htmlspecialchars($item['warranty_period']) : '' ?></td>
                 <td><?= isset($item['present_condition']) ? htmlspecialchars($item['present_condition']) : '' ?></td>
                 <td><?= isset($item['comments']) ? htmlspecialchars($item['comments']) : '' ?></td>
@@ -1221,25 +1237,31 @@ if ($action == 'entry') {
     }
       ?>
 
-      <!-- Your HTML code remains the same, below is where the company code is printed in the page -->
-      <div class="search-container search-container-modern" style="padding: 5px 15px !important; margin-bottom: 10px !important;">
+      <!-- Search / Toolbar -->
+      <div class="search-container search-container-modern">
         <form class="search-form d-flex align-items-center" action="server.php" method="GET" style="margin-bottom: 0;">
-          <input type="text" class="form-control form-control-sm me-2" placeholder="Search" name="search" value="<?= htmlspecialchars($search) ?>" required style="height: 30px; font-size: 13px;">
+          <i class="fa fa-search search-prefix" aria-hidden="true"></i>
+          <input type="text" class="form-control form-control-sm me-2" placeholder="Search by Purbani / PRD Serial / Used for..." name="search" value="<?= htmlspecialchars($search) ?>" required>
           <input type="hidden" name="action" value="edit">
           <input type="hidden" name="company" value="<?= htmlspecialchars($company_code) ?>">
           <input type="hidden" name="category" value="<?= htmlspecialchars($category) ?>">
-          <button type="submit" class="btn btn-sm btn-secondary d-flex align-items-center" style="height: 30px; padding: 0 10px; font-size: 13px;"><i class="fa fa-search me-1"></i> Search</button>
+          <button type="submit" class="btn btn-sm btn-primary d-flex align-items-center"><i class="fa fa-search me-1"></i> Search</button>
         </form>
-        <!-- Total Servers Count -->
-        <span class="badge bg-success" style="font-size: 13px; padding: 6px 12px; font-weight: 500;">Total <?= htmlspecialchars($category) ?>: <?= $total_items ?></span>
+        <?php if (!empty($search)): ?>
+          <a href="?action=edit&company=<?= urlencode($company_code) ?>&category=<?= urlencode($category) ?>" class="btn btn-sm btn-outline-secondary clear-search">
+            <i class="fa fa-times"></i> Clear
+          </a>
+        <?php endif; ?>
+        <!-- Total Count Pill -->
+        <span class="total-pill"><?= htmlspecialchars($category) ?>: <?= $total_items ?></span>
         <?php if ($total_items > 0): ?>
-          <button type="button" class="btn btn-danger btn-sm ms-2" onclick="confirmDeleteAll()" style="height: 30px; font-size: 13px;"><i class="fa fa-trash-alt"></i> Delete All</button>
+          <button type="button" class="btn btn-sm btn-danger" onclick="confirmDeleteAll()"><i class="fa fa-trash-alt"></i> Delete All</button>
         <?php endif; ?>
         <?php
         $cc_for_edit = get_custom_columns($pdo, 'server');
         if (!empty($cc_for_edit)):
         ?>
-          <button type="button" class="btn btn-outline-warning btn-sm ms-2" onclick="document.getElementById('ccDropModal').style.display='flex';">
+          <button type="button" class="btn btn-sm btn-outline-warning" onclick="document.getElementById('ccDropModal').style.display='flex';">
             <i class="fa fa-minus"></i> Delete Column
           </button>
         <?php endif; ?>
@@ -1270,105 +1292,155 @@ if ($action == 'entry') {
       </div>
       <?php endif; ?>
 
-      <!-- Table Section -->
+      <!-- Table Card Section -->
       <div class="edit-table-container view-table-container">
-        <table class="edit-table table table-sm table-hover table-bordered" style="font-size: 13px;">
+        <table class="edit-table table table-hover" id="serverEditTable">
           <thead>
             <tr>
-              <th>Company Code</th>
+              <th>Company</th>
               <th>Unique Code</th>
               <th>Serial No</th>
-              <th>Purbani Serial No</th>
+              <th>Purbani Serial</th>
               <th>Item Name</th>
               <th>Brand Model</th>
               <th>Specification</th>
               <th>Used For</th>
-              <th>Installed Location</th>
-              <th>PRD Serial Number</th>
-              <th>Purchase From</th>
+              <th>Location</th>
+              <th>PRD Serial No</th>
+              <th>Purchased From</th>
               <th>Purchase Date</th>
-              <th>Warranty Period</th>
-              <th>Present Condition</th>
+              <th>Warranty</th>
+              <th>Condition</th>
               <th>Comments</th>
-              <?= render_custom_edit_th($pdo, 'server') ?>
-              <th class="actions-column">Actions</th> <!-- Added Actions column for Edit and Save -->
+              <?= render_custom_view_th($pdo, 'server') ?>
+              <th class="actions-column">Actions</th>
             </tr>
           </thead>
           <tbody>
             <?php foreach ($items as $item): ?>
               <tr>
-                <form action="server.php?action=edit&company=<?= urlencode($company_code) ?>&category=<?= urlencode($category) ?>" method="POST">
-                  <td><input type="text" name="company_code" value="<?= htmlspecialchars($item['company_code'] ?? '') ?>" readonly></td>
-                  <td><input type="text" name="unique_code" value="<?= htmlspecialchars($item['unique_code'] ?? '') ?>" readonly></td>
-                  <td><input type="text" name="serial_no" value="<?= htmlspecialchars($item['serial_no'] ?? '') ?>" readonly></td>
-                  <td><input type="text" name="purbani_serial_number" value="<?= htmlspecialchars($item['purbani_serial_number'] ?? '') ?>" readonly></td>
-                  <td><input type="text" name="item_name" value="<?= htmlspecialchars($item['item_name'] ?? '') ?>"></td>
-                  <td><input type="text" name="brand_model" value="<?= htmlspecialchars($item['brand_model'] ?? '') ?>"></td>
-                  <td><input type="text" name="specification" value="<?= htmlspecialchars($item['specification'] ?? '') ?>"></td>
-                  <td><input type="text" name="used_for" value="<?= htmlspecialchars($item['used_for'] ?? '') ?>"></td>
-                  <td><input type="text" name="installed_location" value="<?= htmlspecialchars($item['installed_location'] ?? '') ?>"></td>
-                  <td><input type="text" name="prd_serial_number" value="<?= htmlspecialchars($item['prd_serial_number'] ?? '') ?>" readonly></td>
-                  <td><input type="text" name="purchase_from" value="<?= htmlspecialchars($item['purchase_from'] ?? '') ?>"></td>
-                  <td><input type="date" name="purchase_date" value="<?= htmlspecialchars($item['purchase_date'] ?? '') ?>"></td>
-                  <td><input type="text" name="warranty_period" value="<?= htmlspecialchars($item['warranty_period'] ?? '') ?>"></td>
-                  <td><input type="text" name="present_condition" value="<?= htmlspecialchars($item['present_condition'] ?? '') ?>"></td>
-                  <td><input type="text" name="comments" value="<?= htmlspecialchars($item['comments'] ?? '') ?>"></td>
-                  <?= render_custom_edit_td($pdo, 'server', $item) ?>
-                  <td class="actions-column">
-                    <div class="button-group">
-                      <button type="submit" class="btn btn-success btn-sm">Save</button>
-                      <button type="button" class="btn btn-danger btn-sm" onclick="confirmDelete('<?= $item['purbani_serial_number'] ?>')">Delete</button>
-                      <!-- Trigger button -->
-                      <button type="button" class="btn btn-primary btn-sm"
-                        data-bs-toggle="modal"
-                        data-bs-target="#transferModal"
-                        onclick="openTransferModal('<?= htmlspecialchars(json_encode($item)) ?>', '<?= urlencode($company_code) ?>', '<?= urlencode($category) ?>')">
-                        Transfer
-                      </button>
-                      <button type="button" class="btn btn-warning btn-sm" onclick="confirmScrap('<?= $item['purbani_serial_number'] ?>')">Scrap</button>
-                    </div>
-                  </td>
-                </form>
+                <td><?= htmlspecialchars($item['company_code'] ?? '') ?></td>
+                <td><?= htmlspecialchars($item['unique_code'] ?? '') ?></td>
+                <td><?= htmlspecialchars($item['serial_no'] ?? '') ?></td>
+                <td><span class="badge-serial"><?= htmlspecialchars($item['purbani_serial_number'] ?? '') ?></span></td>
+                <td><?= htmlspecialchars($item['item_name'] ?? '') ?></td>
+                <td><?= htmlspecialchars($item['brand_model'] ?? '') ?></td>
+                <td><?= htmlspecialchars($item['specification'] ?? '') ?></td>
+                <td><?= htmlspecialchars($item['used_for'] ?? '') ?></td>
+                <td><?= htmlspecialchars($item['installed_location'] ?? '') ?></td>
+                <td><?= htmlspecialchars($item['prd_serial_number'] ?? '') ?></td>
+                <td><?= htmlspecialchars($item['purchase_from'] ?? '') ?></td>
+                <td><?= fmt_date($item['purchase_date'] ?? '') ?></td>
+                <td><?= htmlspecialchars($item['warranty_period'] ?? '') ?></td>
+                <td><span class="condition-badge"><?= htmlspecialchars($item['present_condition'] ?? '') ?></span></td>
+                <td class="comments-cell"><?= htmlspecialchars($item['comments'] ?? '') ?></td>
+                <?= render_custom_view_td($pdo, 'server', $item) ?>
+                <td class="actions-column">
+                  <div class="button-group">
+                    <button type="button" class="btn btn-outline-primary btn-sm pill-btn" title="Edit" onclick='openEditModal(<?= json_encode($item) ?>)'><i class="fa fa-edit"></i> <span>Edit</span></button>
+                    <button type="button" class="btn btn-outline-danger btn-sm icon-btn" title="Delete" onclick="confirmDelete('<?= $item['purbani_serial_number'] ?>')"><i class="fa fa-trash-alt"></i></button>
+                    <button type="button" class="btn btn-outline-warning btn-sm icon-btn" title="Scrap" onclick="confirmScrap('<?= $item['purbani_serial_number'] ?>')"><i class="fa fa-ban"></i></button>
+                  </div>
+                </td>
               </tr>
             <?php endforeach; ?>
           </tbody>
         </table>
       </div>
 
-      <!-- Transfer Modal -->
-      <div class="modal fade" id="transferModal" tabindex="-1" aria-labelledby="transferModalLabel" aria-hidden="true">
-        <div class="modal-dialog">
+      <!-- Edit Item Modal -->
+      <div class="modal fade" id="editItemModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
           <div class="modal-content">
-            <div class="modal-header">
-              <h5 class="modal-title" id="transferModalLabel">Transfer Item</h5>
+            <div class="modal-header edit-modal-header">
+              <h5 class="modal-title"><i class="fa fa-edit me-1"></i> Edit Server Asset</h5>
               <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <form id="transferForm" method="POST">
+            <form id="editItemForm" action="server.php?action=edit&company=<?= urlencode($company_code) ?>&category=<?= urlencode($category) ?>" method="POST" enctype="multipart/form-data">
+              <input type="hidden" name="company_code" id="edit_company_code">
+              <input type="hidden" name="unique_code" id="edit_unique_code">
+              <input type="hidden" name="serial_no" id="edit_serial_no">
+              <input type="hidden" name="purbani_serial_number" id="edit_purbani_serial_number">
+              <input type="hidden" name="prd_serial_number" id="edit_prd_serial_number">
               <div class="modal-body">
-                <input type="hidden" name="purbani_serial_number" id="transferPurbaniSerialNo">
-                <input type="hidden" name="current_location" id="transferCurrentLocation">
-                <div class="mb-3">
-                  <label for="transferLocation" class="form-label">Select New Location</label>
-                  <select class="form-control" id="transferLocation" name="new_location" required>
-                    <?php
-                    // Define factory names
-                    $factory_names = get_factory_names();
-
-                    // Dynamically exclude the current factory
-                    $current_factory = $short_code; // This should hold the current factory short code dynamically
-
-                    foreach ($factory_names as $short_code => $full_name) {
-                      if ($short_code !== $current_factory) {
-                        echo "<option value='{$short_code}'>{$full_name} ({$short_code})</option>";
-                      }
-                    }
-                    ?>
-                  </select>
+                <h6 class="section-label"><i class="fa-regular fa-file-lines me-2"></i>General Information</h6>
+                <div class="row g-3 mb-2">
+                  <div class="col-md-4">
+                    <label class="form-label">Item Name</label>
+                    <input type="text" class="form-control" name="item_name" id="edit_item_name">
+                  </div>
+                  <div class="col-md-4">
+                    <label class="form-label">Brand / Model</label>
+                    <input type="text" class="form-control" name="brand_model" id="edit_brand_model">
+                  </div>
+                  <div class="col-md-4">
+                    <label class="form-label">Specification</label>
+                    <input type="text" class="form-control" name="specification" id="edit_specification">
+                  </div>
                 </div>
+                <h6 class="section-label mt-3"><i class="bi bi-geo-alt me-2"></i>Usage & Location</h6>
+                <div class="row g-3 mb-2">
+                  <div class="col-md-6">
+                    <label class="form-label">Used For</label>
+                    <input type="text" class="form-control" name="used_for" id="edit_used_for">
+                  </div>
+                  <div class="col-md-6">
+                    <label class="form-label">Installed Location</label>
+                    <input type="text" class="form-control" name="installed_location" id="edit_installed_location">
+                  </div>
+                </div>
+                <h6 class="section-title mt-3"><i class="bi bi-cart3 me-2"></i>Purchase Details</h6>
+                <div class="row g-3 mb-2">
+                  <div class="col-md-6">
+                    <label class="form-label">Purchased From</label>
+                    <input type="text" class="form-control" name="purchase_from" id="edit_purchase_from">
+                  </div>
+                  <div class="col-md-3">
+                    <label class="form-label">Purchase Date</label>
+                    <input type="date" class="form-control" name="purchase_date" id="edit_purchase_date">
+                  </div>
+                  <div class="col-md-3">
+                    <label class="form-label">Warranty Period</label>
+                    <input type="text" class="form-control" name="warranty_period" id="edit_warranty_period">
+                  </div>
+                </div>
+                <div class="row g-3 mb-2">
+                  <div class="col-md-6">
+                    <label class="form-label">Present Condition</label>
+                    <input type="text" class="form-control" name="present_condition" id="edit_present_condition">
+                  </div>
+                  <div class="col-md-6">
+                    <label class="form-label">Comments</label>
+                    <textarea class="form-control" name="comments" id="edit_comments" rows="2"></textarea>
+                  </div>
+                </div>
+
+                <?php
+                $custom_cols_edit = get_custom_columns($pdo, 'server');
+                if (!empty($custom_cols_edit)):
+                ?>
+                <h6 class="section-title mt-3"><i class="bi bi-diagram-3 me-2"></i>Custom Fields</h6>
+                <div class="row g-3 mb-2">
+                  <?php foreach ($custom_cols_edit as $cc_field):
+                    $fcol = $cc_field['column_name'];
+                    $f_type = $cc_field['data_type'];
+                    $f_input = ($f_type === 'date')
+                      ? '<input type="date" class="form-control" name="' . htmlspecialchars($fcol) . '" id="edit_custom_' . htmlspecialchars($fcol) . '">'
+                      : (($f_type === 'number')
+                        ? '<input type="number" class="form-control" name="' . htmlspecialchars($fcol) . '" id="edit_custom_' . htmlspecialchars($fcol) . '">'
+                        : '<input type="text" class="form-control" name="' . htmlspecialchars($fcol) . '" id="edit_custom_' . htmlspecialchars($fcol) . '">');
+                  ?>
+                    <div class="col-md-4">
+                      <label class="form-label"><?= htmlspecialchars($cc_field['label']) ?></label>
+                      <?= $f_input ?>
+                    </div>
+                  <?php endforeach; ?>
+                </div>
+                <?php endif; ?>
               </div>
               <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                <button type="submit" class="btn btn-primary">Transfer</button>
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-primary"><i class="fa-solid fa-floppy-disk me-1"></i> Save Changes</button>
               </div>
             </form>
           </div>

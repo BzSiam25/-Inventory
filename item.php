@@ -18,7 +18,7 @@ $category = isset($_GET['category']) ? htmlspecialchars($_GET['category']) : '';
 $action = isset($_GET['action']) ? htmlspecialchars($_GET['action']) : 'entry'; // Default action to 'entry'
 
 if ($action === 'transfer') {
-    $redir_url = "transfer_history.php";
+    $redir_url = "transfer_center.php";
     $params = [];
     if ($short_code) $params['company'] = $short_code;
     if ($category) $params['category'] = $category;
@@ -84,7 +84,7 @@ pointer-events: auto !important;
 
         <div class="sidebar-logo-container">
           <a href="dashboard.php">
-            <img src="img/logo.png" alt="Logo">
+            <img src="img/logo_transparent.png" alt="Logo">
           </a>
         </div>
 

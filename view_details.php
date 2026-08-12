@@ -213,7 +213,7 @@ $user_initials     = strtoupper(substr($current_user_name, 0, 1) . (strpos($curr
       <div class="vd-topbar-right">
         <div class="vd-topbar-clock">
           <i data-lucide="clock" class="lucide-icon"></i>
-          <span id="vd-live-date"><?= date('d M, Y') ?></span>
+          <span id="vd-live-date"><?= date('Y-M-d') ?></span>
           <span class="vd-clock-dot"></span>
           <span id="vd-live-time"><?= date('h:i A') ?></span>
         </div>
@@ -271,10 +271,10 @@ $user_initials     = strtoupper(substr($current_user_name, 0, 1) . (strpos($curr
                 <a class="vd-dd-item" href="item.php?company=<?= $short_code ?>&action=edit&category=<?= urlencode($s['table']) ?>">
                   <i data-lucide="pencil" class="lucide-icon"></i> Edit
                 </a>
-                <a class="vd-dd-item" href="transfer_history.php?company=<?= $short_code ?>&category=<?= urlencode($s['table']) ?>">
+                <a class="vd-dd-item" href="transfer_center.php?company=<?= $short_code ?>&category=<?= urlencode($s['table']) ?>">
                   <i data-lucide="arrow-right-left" class="lucide-icon"></i> Transfer Center
                 </a>
-                <a class="vd-dd-item" href="transfer_history.php">
+                <a class="vd-dd-item" href="transfer_history.php?company=<?= $short_code ?>">
                   <i data-lucide="history" class="lucide-icon"></i> Transfer History
                 </a>
               </div>
@@ -330,7 +330,7 @@ $user_initials     = strtoupper(substr($current_user_name, 0, 1) . (strpos($curr
                     <span class="vd-act-category"><?= htmlspecialchars($act['label']) ?></span>
                   </div>
                   <div class="vd-act-time">
-                    <span><?= date('d M', strtotime($act['ts'])) ?></span>
+                    <span><?= date('Y-M-d', strtotime($act['ts'])) ?></span>
                     <span><?= date('h:i A', strtotime($act['ts'])) ?></span>
                   </div>
                 </div>
@@ -410,7 +410,7 @@ function updateClock() {
   const min = String(now.getMinutes()).padStart(2,'0');
   const ampm = h >= 12 ? 'PM' : 'AM';
   h = h % 12 || 12;
-  document.getElementById('vd-live-date').textContent = `${d} ${m}, ${y}`;
+  document.getElementById('vd-live-date').textContent = `${y}-${m}-${d}`;
   document.getElementById('vd-live-time').textContent = `${String(h).padStart(2,'0')}:${min} ${ampm}`;
 }
 updateClock();

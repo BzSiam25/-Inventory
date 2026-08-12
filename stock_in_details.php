@@ -116,7 +116,7 @@ if (isset($_GET['msg']) && $_GET['msg'] == 'deleted') {
                                 </div>
                                 <div class="col-md-3">
                                     <div class="label-title">SR Date</div>
-                                    <div class="label-value"><?= htmlspecialchars($stock_in['sr_date'] ?? '') ?></div>
+                                    <div class="label-value"><?= htmlspecialchars(fmt_date($stock_in['sr_date'] ?? '')) ?></div>
                                 </div>
                                 
                                 <div class="col-md-3">
@@ -276,7 +276,7 @@ if (isset($_GET['msg']) && $_GET['msg'] == 'deleted') {
                                             <td><span class="badge-type"><?= htmlspecialchars($doc['document_type']) ?></span></td>
                                             <td class="text-start fw-bold"><?= htmlspecialchars($doc['original_file_name']) ?></td>
                                             <td><?= number_format($doc['file_size'] / 1024, 2) ?> KB</td>
-                                            <td><?= htmlspecialchars(date('d-M-Y H:i', strtotime($doc['uploaded_at']))) ?></td>
+                                            <td><?= htmlspecialchars(date('Y-M-d H:i', strtotime($doc['uploaded_at']))) ?></td>
                                             <td><span class="badge bg-secondary"><?= htmlspecialchars($doc['uploaded_by']) ?></span></td>
                                             <td>
                                                 <!-- Open securely via download.php -->

@@ -120,7 +120,7 @@ if ($action_filter !== '') {
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_SERVER['HTTP_X_REQUESTED_WITH'])) {
   $csvOutput = "Date & Time,Category,Purbani Serial Number,Action,Description,Performed By\n";
   foreach ($all_activities as $row) {
-    $date_formatted = date('d-M-Y h:i A', strtotime($row['date_added']));
+    $date_formatted = date('Y-M-d h:i A', strtotime($row['date_added']));
     $desc = ($row['action'] === 'transferred') 
       ? "Transferred from " . $row['from_location'] . " to " . $row['to_location']
       : "New asset registered at " . $company_name;
@@ -314,7 +314,7 @@ $paginated_activities = array_slice($all_activities, $offset, $records_per_page)
                   <?php foreach ($paginated_activities as $row): ?>
                     <tr>
                       <td class="fw-semibold text-slate">
-                        <?= date('d M, Y', strtotime($row['date_added'])) ?>
+                        <?= date('Y-M-d', strtotime($row['date_added'])) ?>
                         <div class="small text-muted fw-normal"><?= date('h:i A', strtotime($row['date_added'])) ?></div>
                       </td>
                       <td>

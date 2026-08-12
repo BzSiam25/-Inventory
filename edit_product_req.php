@@ -14,21 +14,43 @@ $req_id = $_GET['req_id'];
 $message = '';
 
 if ($_SERVER['REQUEST_METHOD'] == 'POST') {
+    // Section 1: Requester Details
     $req_date = !empty($_POST['req_date']) ? $_POST['req_date'] : null; 
-    $emp_join_date = !empty($_POST['emp_join_date']) ? $_POST['emp_join_date'] : null; 
-    $emp_status = $_POST['emp_status'] ?? '';
     $requested_by = $_POST['requested_by'] ?? ''; 
-    $designation = $_POST['designation'] ?? ''; 
-    $dept = $_POST['dept'] ?? '';
     $emp_id = $_POST['emp_id'] ?? ''; 
+    $dept = $_POST['dept'] ?? '';
+    $section = $_POST['section'] ?? '';
+    $designation = $_POST['designation'] ?? ''; 
+
+    // Section 2: Beneficiary Details
+    $emp_status = $_POST['emp_status'] ?? 'New';
+    $emp_join_date = !empty($_POST['emp_join_date']) ? $_POST['emp_join_date'] : null; 
+    $beneficiary_name = $_POST['beneficiary_name'] ?? '';
+    $beneficiary_emp_id = $_POST['beneficiary_emp_id'] ?? '';
+    $beneficiary_designation = $_POST['beneficiary_designation'] ?? '';
+    $beneficiary_dept = $_POST['beneficiary_dept'] ?? '';
+    $beneficiary_section = $_POST['beneficiary_section'] ?? '';
+
+    // Section 3: Requisition Details
     $others_type = $_POST['others_type'] ?? '';
     $required_type = trim($_POST['required_type'] ?? '');
 
     try {
         $pdo->beginTransaction();
 
-        $stmt = $pdo->prepare("UPDATE product_requisition SET req_date=?, emp_join_date=?, emp_status=?, requested_by=?, designation=?, dept=?, emp_id=?, required_type=?, others_type=? WHERE requisition_id=?");
-        $stmt->execute([$req_date, $emp_join_date, $emp_status, $requested_by, $designation, $dept, $emp_id, $required_type, $others_type, $req_id]);
+        $stmt = $pdo->prepare("UPDATE product_requisition SET 
+            req_date=?, emp_join_date=?, emp_status=?, requested_by=?, designation=?, 
+            dept=?, section=?, emp_id=?, beneficiary_name=?, beneficiary_emp_id=?, 
+            beneficiary_designation=?, beneficiary_dept=?, beneficiary_section=?, 
+            required_type=?, others_type=? 
+            WHERE requisition_id=?");
+            
+        $stmt->execute([
+            $req_date, $emp_join_date, $emp_status, $requested_by, $designation, 
+            $dept, $section, $emp_id, $beneficiary_name, $beneficiary_emp_id, 
+            $beneficiary_designation, $beneficiary_dept, $beneficiary_section, 
+            $required_type, $others_type, $req_id
+        ]);
 
         $pdo->prepare("DELETE FROM requisition_items WHERE requisition_id=?")->execute([$req_id]);
 
@@ -108,35 +130,86 @@ if (empty($items)) {
 <?= $message ?>
 <div class="form-card">
 <form method="POST" action="">
-<div class="section-label">SECTION 1  General Details</div>
+
+<!-- Section 1 – Requester Details -->
+<div class="section-label">SECTION 1 – Requester Details</div>
 <div class="row g-3 mb-4">
-<div class="col-md-3"><label>Date</label><input type="date" name="req_date" class="form-control" value="<?= htmlspecialchars($req['req_date'] ?? '') ?>" required></div>
-<div class="col-md-3"><label>Join Date</label><input type="date" name="emp_join_date" class="form-control" value="<?= htmlspecialchars($req['emp_join_date'] ?? '') ?>"></div>
-<div class="col-md-3"><label>Employee Status</label>
-<select name="emp_status" class="form-select">
-    <option value="New" <?= ($req['emp_status'] ?? '') == 'New' ? 'selected' : '' ?>>New</option>
-    <option value="Old" <?= ($req['emp_status'] ?? '') == 'Old' ? 'selected' : '' ?>>Old</option>
-</select>
+    <div class="col-md-4">
+        <label class="form-label">Requisition Date</label>
+        <input type="date" name="req_date" class="form-control" value="<?= htmlspecialchars($req['req_date'] ?? date('Y-m-d')) ?>" required>
+    </div>
+    <div class="col-md-4">
+        <label class="form-label">ID</label>
+        <div class="d-flex">
+            <input type="text" name="emp_id" id="emp_id" class="form-control" value="<?= htmlspecialchars($req['emp_id'] ?? '') ?>" required>
+            <button type="button" class="fetch-btn" id="fetchRequester" title="Search Requester"><i class="fas fa-search"></i></button>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <label class="form-label">Requested User Name</label>
+        <input type="text" name="requested_by" id="requested_by" class="form-control" value="<?= htmlspecialchars($req['requested_by'] ?? '') ?>" required>
+    </div>
+    <div class="col-md-4">
+        <label class="form-label">Department</label>
+        <input type="text" name="dept" id="dept" class="form-control" value="<?= htmlspecialchars($req['dept'] ?? '') ?>" required>
+    </div>
+    <div class="col-md-4">
+        <label class="form-label">Section</label>
+        <input type="text" name="section" id="section" class="form-control" value="<?= htmlspecialchars($req['section'] ?? '') ?>">
+    </div>
+    <div class="col-md-4">
+        <label class="form-label">Designation</label>
+        <input type="text" name="designation" id="designation" class="form-control" value="<?= htmlspecialchars($req['designation'] ?? '') ?>" required>
+    </div>
 </div>
-<div class="col-md-3"><label>Employee ID</label>
-<div class="d-flex">
-<input type="text" name="emp_id" id="emp_id" class="form-control" value="<?= htmlspecialchars($req['emp_id'] ?? '') ?>" required>
-<button type="button" class="fetch-btn" id="fetchEmp" title="Verify Employee"><i class="fas fa-search"></i></button>
+
+<!-- Section 2 – Beneficiary Details -->
+<div class="section-label">SECTION 2 – Beneficiary Details</div>
+<div class="row g-3 mb-4">
+    <div class="col-md-3">
+        <label class="form-label">Employee Status</label>
+        <select name="emp_status" class="form-select">
+            <option value="New" <?= ($req['emp_status'] ?? '') == 'New' ? 'selected' : '' ?>>New</option>
+            <option value="Old" <?= ($req['emp_status'] ?? '') == 'Old' ? 'selected' : '' ?>>Old</option>
+        </select>
+    </div>
+    <div class="col-md-3">
+        <label class="form-label">Employee Joining Date</label>
+        <input type="date" name="emp_join_date" id="emp_join_date" class="form-control" value="<?= htmlspecialchars($req['emp_join_date'] ?? '') ?>">
+    </div>
+    <div class="col-md-3">
+        <label class="form-label">ID</label>
+        <div class="d-flex">
+            <input type="text" name="beneficiary_emp_id" id="beneficiary_emp_id" class="form-control" value="<?= htmlspecialchars($req['beneficiary_emp_id'] ?? '') ?>">
+            <button type="button" class="fetch-btn" id="fetchBeneficiary" title="Search Beneficiary"><i class="fas fa-search"></i></button>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <label class="form-label">Name</label>
+        <input type="text" name="beneficiary_name" id="beneficiary_name" class="form-control" value="<?= htmlspecialchars($req['beneficiary_name'] ?? '') ?>">
+    </div>
+    <div class="col-md-4">
+        <label class="form-label">Designation</label>
+        <input type="text" name="beneficiary_designation" id="beneficiary_designation" class="form-control" value="<?= htmlspecialchars($req['beneficiary_designation'] ?? '') ?>">
+    </div>
+    <div class="col-md-4">
+        <label class="form-label">Department</label>
+        <input type="text" name="beneficiary_dept" id="beneficiary_dept" class="form-control" value="<?= htmlspecialchars($req['beneficiary_dept'] ?? '') ?>">
+    </div>
+    <div class="col-md-4">
+        <label class="form-label">Section</label>
+        <input type="text" name="beneficiary_section" id="beneficiary_section" class="form-control" value="<?= htmlspecialchars($req['beneficiary_section'] ?? '') ?>">
+    </div>
 </div>
-</div>
-<div class="col-md-4"><label>Requested By</label><input type="text" name="requested_by" class="form-control" value="<?= htmlspecialchars($req['requested_by'] ?? '') ?>" required></div>
-<div class="col-md-4"><label>Designation</label><input type="text" name="designation" id="designation" class="form-control" value="<?= htmlspecialchars($req['designation'] ?? '') ?>" required></div>
-<div class="col-md-4"><label>Section</label><input type="text" name="section" id="section" class="form-control" readonly></div>
-<div class="col-md-4"><label>Department</label><input type="text" name="dept" id="dept" class="form-control" value="<?= htmlspecialchars($req['dept'] ?? '') ?>" required></div>
-<div class="col-12 mt-3">
-<label class="fw-bold mb-2">Required Type:</label>
-<textarea name="required_type" class="form-control" rows="2" placeholder="e.g. Hardware, Computer, specific software..." required><?= htmlspecialchars($req['required_type'] ?? '') ?></textarea>
-</div>
-</div>
+
+<!-- Section 3 – Requisition Details -->
 <div class="section-label d-flex justify-content-between align-items-center mt-4">
-    <span>SECTION 2  Requisition Details</span>
+    <span>SECTION 3 – Requisition Details</span>
     <button type="button" class="btn btn-sm btn-success fw-bold" onclick="addItemRow()"><i class="fas fa-plus"></i> Add Item</button>
 </div>
+
+
+
 <div id="dynamic_items">
     <?php foreach($items as $index => $item): ?>
     <div class="row g-3 item-row mb-3 border-bottom pb-3">
@@ -171,25 +244,57 @@ if (empty($items)) {
 <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/js/bootstrap.bundle.min.js"></script>
 <script>
-    $('#fetchEmp').click(function() {
-        let empId = $('#emp_id').val();
-        if(!empId) return alert("Please enter Employee ID");
+    // Auto-fetch Requester Details
+    function fetchRequesterDetails() {
+        let empId = $('#emp_id').val().trim();
+        if(!empId) return;
+        
         $.post('fetch_employee.php', { emp_id: empId }, function(data) {
             try {
                 let res = typeof data === 'string' ? JSON.parse(data) : data;
                 if(res.status == 'success') {
+                    if(res.data.name) $('#requested_by').val(res.data.name);
                     if(res.data.designation) $('#designation').val(res.data.designation);
                     if(res.data.section) $('#section').val(res.data.section);
                     if(res.data.department) $('#dept').val(res.data.department);
-                    if(res.data.company_name) $('input[name="company_name[]"]').val(res.data.company_name);
-                } else {
-                    alert("Employee not found.");
                 }
-            } catch(e) {
-                alert("Error fetching employee details.");
-            }
+            } catch(e) {}
         });
+    }
+
+    // Auto-fetch Beneficiary Details
+    function fetchBeneficiaryDetails() {
+        let empId = $('#beneficiary_emp_id').val().trim();
+        if(!empId) return;
+        
+        $.post('fetch_employee.php', { emp_id: empId }, function(data) {
+            try {
+                let res = typeof data === 'string' ? JSON.parse(data) : data;
+                if(res.status == 'success') {
+                    if(res.data.name) $('#beneficiary_name').val(res.data.name);
+                    if(res.data.designation) $('#beneficiary_designation').val(res.data.designation);
+                    if(res.data.section) $('#beneficiary_section').val(res.data.section);
+                    if(res.data.department) $('#beneficiary_dept').val(res.data.department);
+                    if(res.data.date_of_joining) $('#emp_join_date').val(res.data.date_of_joining);
+                }
+            } catch(e) {}
+        });
+    }
+
+    $('#fetchRequester').click(function() {
+        let empId = $('#emp_id').val().trim();
+        if(!empId) return alert("Please enter Requester Employee ID");
+        fetchRequesterDetails();
     });
+
+    $('#fetchBeneficiary').click(function() {
+        let empId = $('#beneficiary_emp_id').val().trim();
+        if(!empId) return alert("Please enter Beneficiary Employee ID");
+        fetchBeneficiaryDetails();
+    });
+
+    $('#emp_id').on('change blur', fetchRequesterDetails);
+    $('#beneficiary_emp_id').on('change blur', fetchBeneficiaryDetails);
 </script>
 <script src="js/employee_autofill.js"></script>
 <script>

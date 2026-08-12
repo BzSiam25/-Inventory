@@ -5,7 +5,7 @@ if(isset($_POST['emp_id'])) {
     $emp_id = $_POST['emp_id'];
 
     try {
-        $sql = "SELECT name, section, designation, department, company FROM employee_info WHERE emp_id = :emp_id LIMIT 1";
+        $sql = "SELECT name, section, designation, department, company, date_of_joining FROM employee_info WHERE emp_id = :emp_id LIMIT 1";
         $stmt = $pdo->prepare($sql);
         $stmt->execute([':emp_id' => $emp_id]);
         $user = $stmt->fetch(PDO::FETCH_ASSOC);

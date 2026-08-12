@@ -97,7 +97,7 @@ if (!$data) die("<div style='padding:50px; text-align:center; font-family:sans-s
     <table class="info-table">
         <tr>
             <td class="label">Date:</td>
-            <td><strong><?= date('d-M-Y', strtotime($data['req_date'])) ?></strong></td>
+            <td><strong><?= date('Y-M-d', strtotime($data['req_date'])) ?></strong></td>
             <td class="label" style="text-align: right; padding-right: 20px;">Req. ID:</td>
             <td><strong>#<?= str_pad($data['id'], 5, '0', STR_PAD_LEFT) ?></strong></td>
         </tr>

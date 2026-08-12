@@ -2,6 +2,28 @@
 // config.php
 require_once __DIR__ . '/config/app.php';
 
+/**
+ * Format a date/datetime value for display as Y-M-d (e.g. 2026-Aug-08).
+ * Returns '' for empty / '0000-00-00' values.
+ */
+function fmt_date($value) {
+    if (empty($value) || $value === '0000-00-00' || $value === '0000-00-00 00:00:00') return '';
+    $ts = strtotime($value);
+    if ($ts === false) return '';
+    return date('Y-M-d', $ts);
+}
+
+/**
+ * Format a date/datetime value for display as Y-M-d h:i A (e.g. 2026-Aug-08 03:45 PM).
+ * Returns '' for empty / '0000-00-00' values.
+ */
+function fmt_date_time($value) {
+    if (empty($value) || $value === '0000-00-00' || $value === '0000-00-00 00:00:00') return '';
+    $ts = strtotime($value);
+    if ($ts === false) return '';
+    return date('Y-M-d h:i A', $ts);
+}
+
 $host = "127.0.0.1";
 $port = 3306;
 $db_name = "inventory_db";

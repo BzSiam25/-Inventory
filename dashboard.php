@@ -265,7 +265,7 @@ try {
           hours = hours ? hours : 12; // the hour '0' should be '12'
           const strHours = String(hours).padStart(2, '0');
           
-          liveDateTime.textContent = `${dayName}, ${dayNum} ${monthName} ${year} ${strHours}:${minutes}:${seconds} ${ampm}`;
+          liveDateTime.textContent = `${year}-${monthName}-${dayNum} ${strHours}:${minutes}:${seconds} ${ampm}`;
         }, 1000);
       }
 

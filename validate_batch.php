@@ -109,7 +109,7 @@ if ($action === 'validate') {
 
 } elseif ($action === 'get_history') {
     try {
-        $stmt = $pdo->prepare("SELECT file_name, uploaded_by, DATE_FORMAT(upload_time, '%Y-%m-%d %h:%i:%s %p') as upload_time_formatted, total_rows, inserted_rows, skipped_rows, failed_rows FROM upload_history WHERE category = ? ORDER BY id DESC LIMIT 15");
+        $stmt = $pdo->prepare("SELECT file_name, uploaded_by, DATE_FORMAT(upload_time, '%Y-%b-%d %h:%i:%s %p') as upload_time_formatted, total_rows, inserted_rows, skipped_rows, failed_rows FROM upload_history WHERE category = ? ORDER BY id DESC LIMIT 15");
         $stmt->execute([$category]);
         $history = $stmt->fetchAll(PDO::FETCH_ASSOC);
         echo json_encode(['status' => 'success', 'history' => $history]);
@@ -141,7 +141,7 @@ if ($action === 'validate') {
         $time_cols = ['date_and_time', 'updated_at', 'created_at'];
         foreach ($time_cols as $col) {
             try {
-                $stmt = $pdo->prepare("SELECT DATE_FORMAT(MAX(`$col`), '%Y-%m-%d %h:%i %p') FROM `$table_name` WHERE company_code = ? AND `$col` IS NOT NULL");
+                $stmt = $pdo->prepare("SELECT DATE_FORMAT(MAX(`$col`), '%Y-%b-%d %h:%i %p') FROM `$table_name` WHERE company_code = ? AND `$col` IS NOT NULL");
                 $stmt->execute([$company]);
                 $val = $stmt->fetchColumn();
                 if ($val) {

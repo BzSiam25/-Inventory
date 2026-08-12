@@ -68,6 +68,9 @@ if (isset($_GET['category']) && isset($_GET['short_code'])) {
 
         $output = fopen('php://output', 'w');
 
+        // UTF-8 BOM so Excel opens Bangla/Unicode text correctly
+        fwrite($output, "\xEF\xBB\xBF");
+
         // Add CSV headers
         if (!empty($items)) {
             fputcsv($output, array_keys($items[0]));

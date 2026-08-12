@@ -79,13 +79,13 @@ if (isset($_GET['export']) && $_GET['export'] === 'csv') {
     foreach ($export_records as $i => $r) {
         fputcsv($output, [
             $i + 1,
-            !empty($r['clearance_date']) ? date('d M Y, h:i A', strtotime($r['clearance_date'])) : '',
+            !empty($r['clearance_date']) ? date('Y-M-d h:i A', strtotime($r['clearance_date'])) : '',
             $r['emp_id'],
             $r['emp_name'],
             $r['designation'],
             $r['department'],
-            !empty($r['resign_date']) ? date('d M Y', strtotime($r['resign_date'])) : '',
-            !empty($r['last_working_date']) ? date('d M Y', strtotime($r['last_working_date'])) : '',
+            !empty($r['resign_date']) ? date('Y-M-d', strtotime($r['resign_date'])) : '',
+            !empty($r['last_working_date']) ? date('Y-M-d', strtotime($r['last_working_date'])) : '',
             strtoupper($r['device_category']),
             $r['purbani_serial_number'],
             $r['original_prd_serial_number'] ?? '',
@@ -486,13 +486,13 @@ $pending_pct = $stats['total_devices'] > 0 ? round(($stats['pending'] / $stats['
                         ?>
                             <tr>
                                 <td><?= $i++ ?></td>
-                                <td><?= date('d M Y, h:i A', strtotime($row['clearance_date'])) ?></td>
+                                <td><?= date('Y-M-d h:i A', strtotime($row['clearance_date'])) ?></td>
                                 <td class="emp-id-dark"><?= htmlspecialchars($row['emp_id']) ?></td>
                                 <td><?= htmlspecialchars($row['emp_name']) ?></td>
                                 <td><?= htmlspecialchars($row['designation']) ?></td>
                                 <td><?= htmlspecialchars($row['department']) ?></td>
-                                <td class="date-red"><?= !empty($row['resign_date']) ? date('d M Y', strtotime($row['resign_date'])) : 'N/A' ?></td>
-                                <td class="date-red"><?= !empty($row['last_working_date']) ? date('d M Y', strtotime($row['last_working_date'])) : 'N/A' ?></td>
+                                <td class="date-red"><?= !empty($row['resign_date']) ? date('Y-M-d', strtotime($row['resign_date'])) : 'N/A' ?></td>
+                                <td class="date-red"><?= !empty($row['last_working_date']) ? date('Y-M-d', strtotime($row['last_working_date'])) : 'N/A' ?></td>
                                 <td><span class="badge-device"><?= strtoupper(htmlspecialchars($row['device_category'])) ?></span></td>
                                 <td class="serial-blue"><?= htmlspecialchars($row['purbani_serial_number']) ?></td>
                                 <td>
@@ -507,12 +507,12 @@ $pending_pct = $stats['total_devices'] > 0 ? round(($stats['pending'] / $stats['
                                             data-emp-name="<?= htmlspecialchars($row['emp_name']) ?>"
                                             data-designation="<?= htmlspecialchars($row['designation']) ?>"
                                             data-department="<?= htmlspecialchars($row['department']) ?>"
-                                            data-resign-date="<?= !empty($row['resign_date']) ? date('d M Y', strtotime($row['resign_date'])) : 'N/A' ?>"
-                                            data-last-day="<?= !empty($row['last_working_date']) ? date('d M Y', strtotime($row['last_working_date'])) : 'N/A' ?>"
+                                            data-resign-date="<?= !empty($row['resign_date']) ? date('Y-M-d', strtotime($row['resign_date'])) : 'N/A' ?>"
+                                            data-last-day="<?= !empty($row['last_working_date']) ? date('Y-M-d', strtotime($row['last_working_date'])) : 'N/A' ?>"
                                             data-device-cat="<?= strtoupper(htmlspecialchars($row['device_category'])) ?>"
                                             data-purbani-sn="<?= htmlspecialchars($row['purbani_serial_number']) ?>"
                                             data-original-sn="<?= htmlspecialchars($row['original_prd_serial_number'] ?? 'N/A') ?>"
-                                            data-clearance-date="<?= date('d M Y, h:i A', strtotime($row['clearance_date'])) ?>"
+                                            data-clearance-date="<?= date('Y-M-d h:i A', strtotime($row['clearance_date'])) ?>"
                                             data-status="<?= htmlspecialchars($status) ?>"
                                             data-condition="<?= htmlspecialchars($row['item_condition'] ?? 'Good') ?>">
                                         <i class="fa-regular fa-eye"></i>

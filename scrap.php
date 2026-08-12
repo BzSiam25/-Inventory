@@ -881,7 +881,7 @@ WHERE 1=1
                 <td><?= htmlspecialchars($item['item_name'] ?? '') ?></td>
                 <td><?= htmlspecialchars($item['brand_model'] ?? '') ?></td>
                 <td class="specification-column"><?= htmlspecialchars($item['specification'] ?? '') ?></td>
-                <td><?= htmlspecialchars($item['purchase_date'] ?? '') ?></td>
+                <td><?= htmlspecialchars(fmt_date($item['purchase_date'] ?? '')) ?></td>
                 <td><?= htmlspecialchars($item['warranty_period'] ?? '') ?></td>
                 <td><?= htmlspecialchars($item['present_condition'] ?? '') ?></td>
                 <td><?= htmlspecialchars($item['comments'] ?? '') ?></td>
@@ -906,7 +906,7 @@ WHERE 1=1
                 <td><?= htmlspecialchars($item['purchased_for_user_id'] ?? '') ?></td>
                 <td><?= htmlspecialchars($item['replacement_warranty'] ?? '') ?></td>
                 <td><?= htmlspecialchars($item['service_warranty'] ?? '') ?></td>
-                <td><?= htmlspecialchars($item['servicing_date'] ?? '') ?></td>
+                <td><?= htmlspecialchars(fmt_date($item['servicing_date'] ?? '')) ?></td>
                 <!-- <td><?= htmlspecialchars($item['h_w_replace_history'] ?? '') ?></td> -->
                 <td>
                   <button class="btn btn-link" data-bs-toggle="modal" data-bs-target="#historyModal" data-history="<?= !empty($item['h_w_replace_history']) ? str_replace("\n", '<br>', htmlspecialchars($item['h_w_replace_history'])) : '' ?>">
@@ -922,7 +922,7 @@ WHERE 1=1
                 <td><?= htmlspecialchars($item['purchase_for'] ?? '') ?></td>
                 <td><?= htmlspecialchars($item['mode'] ?? '') ?></td>
                 <td><?= htmlspecialchars($item['quantity'] ?? '') ?></td>
-                <td><?= htmlspecialchars($item['assign_date'] ?? '') ?></td>
+                <td><?= htmlspecialchars(fmt_date($item['assign_date'] ?? '')) ?></td>
                 <td><?= htmlspecialchars($item['user_id'] ?? '') ?></td>
                 <td><?= htmlspecialchars($item['user_designation'] ?? '') ?></td>
                 <td><?= htmlspecialchars($item['user_dept'] ?? '') ?></td>

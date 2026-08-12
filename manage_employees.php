@@ -67,6 +67,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
             try {
                 $stmt = $pdo->prepare("INSERT INTO employee_info (emp_id, name, email, designation, section, department, company, date_of_joining) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
                 $stmt->execute([$emp_id, $name, $email, $designation, $section, $department, $company, $date_of_joining]);
+                
+                require_once 'notification_helper.php';
+                create_notification(
+                    $pdo,
+                    'Employee',
+                    'New Employee Added',
+                    "Added new employee {$name} (ID: {$emp_id}) in {$department} department",
+                    $emp_id,
+                    'Employee',
+                    null,
+                    $name,
+                    'manage_employees.php'
+                );
+
                 $message = "<div class='alert alert-success'>Employee added successfully.</div>";
             } catch (PDOException $e) {
                 $message = "<div class='alert alert-danger'>Database Error: " . htmlspecialchars($e->getMessage()) . "</div>";
@@ -559,7 +573,7 @@ sort($distinct_companies);
                                 <td><?= htmlspecialchars($emp['section'] ?? '') ?></td>
                                 <td><?= htmlspecialchars($emp['department'] ?? '') ?></td>
                                 <td><span class="badge-company"><?= htmlspecialchars($emp['company'] ?? '') ?></span></td>
-                                <td class="date-text"><?= htmlspecialchars(!empty($emp['date_of_joining']) ? date('d M Y', strtotime($emp['date_of_joining'])) : 'N/A') ?></td>
+                                <td class="date-text"><?= htmlspecialchars(!empty($emp['date_of_joining']) ? date('Y-M-d', strtotime($emp['date_of_joining'])) : 'N/A') ?></td>
                                 <?php if ($is_admin): ?>
                                 <td class="text-end">
                                     <a href="manage_employees.php?delete_id=<?= urlencode($emp['emp_id']) ?>" class="btn-delete-sm" onclick="return confirm('Are you sure you want to delete this employee?');" title="Delete">

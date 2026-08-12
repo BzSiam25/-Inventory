@@ -173,20 +173,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !isset($_POST['delete_all']) && !is
 
 // Handle CSV export (still CSV export as before)
 if (isset($_GET['export']) && $_GET['export'] === 'csv') {
-  header('Content-Type: text/csv');
+  header('Content-Type: text/csv; charset=UTF-8');
   header('Content-Disposition: attachment; filename="email_info.csv"');
   $output = fopen('php://output', 'w');
+  fwrite($output, "\xEF\xBB\xBF"); // UTF-8 BOM so Excel opens headers/values correctly
   fputcsv($output, ['ID', 'Company', 'Email', 'Name', 'Designation', 'Department', 'Section', 'Emp ID']);
 
+  $cols = 'id, company, email, name, designation, department, section, emp_id';
   if ($is_admin) {
-    $stmt = $pdo->query("SELECT * FROM email_info ORDER BY id ASC");
+    $stmt = $pdo->query("SELECT $cols FROM email_info ORDER BY id ASC");
   } elseif ($factory_name) {
-    $stmt = $pdo->prepare("SELECT * FROM email_info WHERE company = ? ORDER BY id ASC");
+    $stmt = $pdo->prepare("SELECT $cols FROM email_info WHERE company = ? ORDER BY id ASC");
     $stmt->execute([$factory_name]);
   }
 
   foreach ($stmt as $row) {
-    fputcsv($output, $row);
+    fputcsv($output, [$row['id'], $row['company'], $row['email'], $row['name'], $row['designation'], $row['department'], $row['section'], $row['emp_id']]);
   }
   fclose($output);
   exit;
@@ -211,6 +213,13 @@ $total_emails = count($records);
 $companies = count(array_unique(array_column($records, 'company')));
 $departments = count(array_unique(array_filter(array_column($records, 'department'))));
 $new_this_month = min($total_emails, 12); // Mock data for new this month
+
+// Pagination for the view table
+$records_per_page = 10;
+$page = isset($_GET['page']) ? max(1, (int)$_GET['page']) : 1;
+$total_pages = max(1, (int)ceil($total_emails / $records_per_page));
+$page = min($page, $total_pages);
+$page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $records_per_page, $records_per_page) : [];
 
 ?>
 <!DOCTYPE html>
@@ -630,7 +639,7 @@ $new_this_month = min($total_emails, 12); // Mock data for new this month
         </div>
         <?php endif; ?>
 
-        <?php if (count($records) > 0): ?>
+        <?php if (count($page_records) > 0): ?>
         <div class="table-container">
             <table class="enterprise-table" id="dataTable">
                 <thead>
@@ -649,8 +658,8 @@ $new_this_month = min($total_emails, 12); // Mock data for new this month
                     </tr>
                 </thead>
                 <tbody>
-                    <?php $sl = 1; ?>
-                    <?php foreach ($records as $row): ?>
+                    <?php $sl = ($page - 1) * $records_per_page + 1; ?>
+                    <?php foreach ($page_records as $row): ?>
                     <tr class="table-row" data-company="<?= htmlspecialchars($row['company']) ?>" data-department="<?= htmlspecialchars($row['department'] ?? '') ?>">
                         <?php if ($is_admin): ?>
                         <td class="text-center"><input class="form-check-input bulk-checkbox row-checkbox" type="checkbox"></td>
@@ -695,6 +704,25 @@ $new_this_month = min($total_emails, 12); // Mock data for new this month
             </button>
             <?php endif; ?>
         </div>
+        <?php endif; ?>
+
+        <?php if ($total_pages > 1): ?>
+        <nav aria-label="Page navigation" class="d-flex justify-content-center mt-3">
+            <ul class="pagination pagination-sm mb-0">
+                <li class="page-item <?= ($page <= 1) ? 'disabled' : '' ?>">
+                    <a class="page-link" href="?page=<?= $page - 1 ?>">Previous</a>
+                </li>
+                <?php $start = max(1, $page - 2); $end = min($total_pages, $start + 4); $start = max(1, $end - 4); ?>
+                <?php for ($i = $start; $i <= $end; $i++): ?>
+                <li class="page-item <?= ($i === $page) ? 'active' : '' ?>">
+                    <a class="page-link" href="?page=<?= $i ?>"><?= $i ?></a>
+                </li>
+                <?php endfor; ?>
+                <li class="page-item <?= ($page >= $total_pages) ? 'disabled' : '' ?>">
+                    <a class="page-link" href="?page=<?= $page + 1 ?>">Next</a>
+                </li>
+            </ul>
+        </nav>
         <?php endif; ?>
     </div>
 

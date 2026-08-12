@@ -71,7 +71,7 @@ if (isset($_GET['action']) && $_GET['action'] === 'get_columns') {
 // Fetch all upload history logs from the database
 $upload_history_logs = [];
 try {
-    $stmt = $pdo->query("SELECT id, file_name, uploaded_by, DATE_FORMAT(upload_time, '%Y-%m-%d %h:%i:%s %p') as upload_time_formatted, category, total_rows, inserted_rows, skipped_rows, failed_rows FROM upload_history ORDER BY id DESC LIMIT 20");
+    $stmt = $pdo->query("SELECT id, file_name, uploaded_by, DATE_FORMAT(upload_time, '%Y-%b-%d %h:%i:%s %p') as upload_time_formatted, category, total_rows, inserted_rows, skipped_rows, failed_rows FROM upload_history ORDER BY id DESC LIMIT 20");
     $upload_history_logs = $stmt->fetchAll(PDO::FETCH_ASSOC);
 } catch (Exception $e) {
     // Table may not exist or query fails
@@ -357,7 +357,26 @@ document.addEventListener('DOMContentLoaded', () => {
             'deviceserialnumber': 'prdserialnumber',
             'hardwareserialnumber': 'prdserialnumber',
             'mfgserialnumber': 'prdserialnumber',
-            'manufacturerserialnumber': 'prdserialnumber'
+            'manufacturerserialnumber': 'prdserialnumber',
+            'ramgb': 'ram',
+            'ram': 'ram',
+            'm2nvme': 'nv',
+            'nvme': 'nv',
+            'displaysizeinch': 'displaysize',
+            'installedlocation': 'location',
+            'purchasedate': 'purchasedate',
+            'purchaseddate': 'purchasedate',
+            'purchasedfromvendor': 'purchasefromvendor',
+            'existinguserdept': 'existingdept',
+            'existingusersdept': 'existingdept',
+            'existinguserdepartment': 'existingdept',
+            'existingusercompany': 'existingcompany',
+            'existinguserscompany': 'existingcompany',
+            'purchasedforuserdept': 'purchasedfordept',
+            'purchasedfordept': 'purchasedfordept',
+            'purchasedusercompany': 'purchasedforusercompany',
+            'purchaseduserscompany': 'purchasedforusercompany',
+            'purchasedforusercompany': 'purchasedforusercompany'
         };
         return aliases[s] || s;
     }

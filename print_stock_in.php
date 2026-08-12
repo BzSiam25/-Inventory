@@ -63,7 +63,7 @@ $doc_count = (int)$stmt_docs->fetchColumn();
         </div>
         <div class="text-end">
             <h5 class="m-0 fw-bold">Voucher ID: #<?= htmlspecialchars($stock_in['id']) ?></h5>
-            <small class="text-muted">Date: <?= htmlspecialchars(date('d-M-Y', strtotime($stock_in['created_at']))) ?></small>
+            <small class="text-muted">Date: <?= htmlspecialchars(date('Y-M-d', strtotime($stock_in['created_at']))) ?></small>
         </div>
     </div>
 
@@ -113,7 +113,7 @@ $doc_count = (int)$stmt_docs->fetchColumn();
             </tr>
             <tr>
                 <td class="label">SR Date</td>
-                <td><?= htmlspecialchars(date('d-M-Y', strtotime($stock_in['sr_date']))) ?></td>
+                <td><?= htmlspecialchars(date('Y-M-d', strtotime($stock_in['sr_date']))) ?></td>
             </tr>
             <tr>
                 <td class="label">Challan / Invoice Reference</td>

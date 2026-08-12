@@ -123,7 +123,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
         $searched_emp_id = trim($_POST['emp_id']);
         $resign_date = !empty($_POST['resign_date']) ? $_POST['resign_date'] : null;
         $last_working_date = !empty($_POST['last_working_date']) ? $_POST['last_working_date'] : null;
-        $release_date_str = date('d-M-Y h:i A');
+        $release_date_str = date('Y-M-d h:i A');
         $comment_append = "[Cleared to IT Stock on $release_date_str]";
         $released_count = 0;
 

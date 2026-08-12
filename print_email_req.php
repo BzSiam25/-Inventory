@@ -31,7 +31,6 @@ $isOld = ($row['emp_status'] == 'Old') ? '<i class="fas fa-check-square text-dar
 
 <div class="container text-center mt-4 mb-2 no-print">
     <button onclick="window.print()" class="btn btn-dark px-4 py-2 fw-bold shadow-sm"><i class="fas fa-print me-2"></i> Print Requisition</button>
-    <!-- Edit Button -->
     <a href="edit_email_req.php?req_id=<?= urlencode($req_id) ?>" class="btn btn-primary px-4 py-2 ms-2 fw-bold shadow-sm"><i class="fas fa-edit me-2"></i> Edit</a>
     <a href="email_requisition.php" class="btn btn-secondary px-4 py-2 ms-2 fw-bold shadow-sm"><i class="fas fa-arrow-left me-2"></i> Back to Form</a>
 </div>
@@ -49,37 +48,63 @@ $isOld = ($row['emp_status'] == 'Old') ? '<i class="fas fa-check-square text-dar
     </td>
     </tr>
     </table>
-    
+
+    <!-- Section 1 – Requester Details -->
+    <div class="section-title">SECTION 1 Requester Details</div>
     <table>
         <tr>
-            <td class="td-label">Date</td>
-            <td class="td-value"><?= htmlspecialchars($row['req_date'] ?? '') ?></td>
-            <td class="td-label">Join Date</td>
-            <td class="td-value"><?= htmlspecialchars($row['emp_join_date'] ?? '') ?></td>
-            <td class="td-label">Employee Status</td>
-            <td class="td-value"><?= $isNew ?> New &nbsp;&nbsp; <?= $isOld ?> Old</td>
+            <td class="td-label" width="18%">Requisition Date</td>
+            <td class="td-value" width="32%"><?= htmlspecialchars($row['req_date'] ?? '') ?></td>
+            <td class="td-label" width="18%">Requester ID</td>
+            <td class="td-value" width="32%"><?= htmlspecialchars($row['emp_id'] ?? '') ?></td>
         </tr>
         <tr>
-            <td class="td-label">Requested By</td>
-            <td colspan="5" class="td-value fw-bold"><?= htmlspecialchars($row['requested_by'] ?? '') ?></td>
-        </tr>
-        <tr>
+            <td class="td-label">Requested User Name</td>
+            <td class="td-value fw-bold"><?= htmlspecialchars($row['requested_by'] ?? '') ?></td>
             <td class="td-label">Designation</td>
-            <td colspan="5" class="td-value"><?= htmlspecialchars($row['designation'] ?? '') ?></td>
+            <td class="td-value"><?= htmlspecialchars($row['designation'] ?? '') ?></td>
         </tr>
         <tr>
             <td class="td-label">Department</td>
-            <td colspan="3" class="td-value"><?= htmlspecialchars($row['dept'] ?? '') ?></td>
-            <td class="td-label">Employee ID</td>
-            <td class="td-value fw-bold"><?= htmlspecialchars($row['emp_id'] ?? '') ?></td>
+            <td class="td-value"><?= htmlspecialchars($row['dept'] ?? '') ?></td>
+            <td class="td-label">Section</td>
+            <td class="td-value"><?= htmlspecialchars($row['section'] ?? '') ?></td>
         </tr>
     </table>
 
-    <div class="section-title">SECTION 2 EMAIL CONFIGURATION DETAILS</div>
+    <!-- Section 2 – Beneficiary Details -->
+    <div class="section-title" style="margin-top: 15px;">SECTION 2 Beneficiary Details</div>
+    <table>
+        <tr>
+            <td class="td-label" width="18%">Employee Status</td>
+            <td class="td-value" width="32%"><?= $isNew ?> New &nbsp;&nbsp; <?= $isOld ?> Old</td>
+            <td class="td-label" width="18%">Joining Date</td>
+            <td class="td-value" width="32%"><?= htmlspecialchars($row['emp_join_date'] ?? '') ?></td>
+        </tr>
+        <tr>
+            <td class="td-label">Beneficiary Name</td>
+            <td class="td-value fw-bold"><?= htmlspecialchars($row['beneficiary_name'] ?? '') ?></td>
+            <td class="td-label">Beneficiary ID</td>
+            <td class="td-value fw-bold"><?= htmlspecialchars($row['beneficiary_emp_id'] ?? '') ?></td>
+        </tr>
+        <tr>
+            <td class="td-label">Designation</td>
+            <td class="td-value"><?= htmlspecialchars($row['beneficiary_designation'] ?? '') ?></td>
+            <td class="td-label">Department</td>
+            <td class="td-value"><?= htmlspecialchars($row['beneficiary_dept'] ?? '') ?></td>
+        </tr>
+        <tr>
+            <td class="td-label">Section</td>
+            <td colspan="3" class="td-value"><?= htmlspecialchars($row['beneficiary_section'] ?? '') ?></td>
+        </tr>
+    </table>
+
+    <!-- Section 3 – Email Requisition Details -->
+    <div class="section-title" style="margin-top: 15px;">SECTION 3 Email Requisition Details</div>
     <table>
         <tr>
             <td class="td-label" style="width: 30%;">Suggested Email</td>
-            <td class="td-value fw-bold"><?= htmlspecialchars($row['suggested_email'] ?? '') ?></td>
+            <td class="td-value fw-bold"><?= htmlspecialchars($row['suggested_email'] ?? '') ?><?php if (!empty($row['suggested_email']) && strpos($row['suggested_email'], '@') === false) echo '@purbanigroup.com'; ?></td>
         </tr>
         <tr>
             <td class="td-label">Group Access</td>
@@ -101,11 +126,5 @@ $isOld = ($row['emp_status'] == 'Old') ? '<i class="fas fa-check-square text-dar
 
 <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/js/bootstrap.bundle.min.js"></script>
-<script>
-window.onload = function() {
-    // Optional: auto print
-    // setTimeout(function() { window.print(); }, 500);
-};
-</script>
 </body>
 </html>
