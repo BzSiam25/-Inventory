@@ -23,7 +23,7 @@ try {
         beneficiary_designation VARCHAR(100) NULL,
         beneficiary_dept VARCHAR(100) NULL,
         beneficiary_section VARCHAR(100) NULL,
-        required_type TEXT NULL,
+        required_type VARCHAR(50) NULL,
         others_type VARCHAR(150) NULL,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     )");
@@ -32,6 +32,7 @@ try {
         id INT AUTO_INCREMENT PRIMARY KEY,
         requisition_id VARCHAR(50) NOT NULL,
         item_name VARCHAR(150) NULL,
+        specification TEXT NULL,
         quantity INT DEFAULT 1,
         company_name VARCHAR(150) NULL,
         required_for VARCHAR(150) NULL,
@@ -39,14 +40,21 @@ try {
         product_status VARCHAR(50) NULL
     )");
 
-    $pdo->exec("ALTER TABLE product_requisition ADD COLUMN IF NOT EXISTS requested_by varchar(150) AFTER emp_status");
-    $pdo->exec("ALTER TABLE product_requisition ADD COLUMN IF NOT EXISTS others_type varchar(150) AFTER required_type");
-    $pdo->exec("ALTER TABLE product_requisition ADD COLUMN IF NOT EXISTS section varchar(100) AFTER dept");
-    $pdo->exec("ALTER TABLE product_requisition ADD COLUMN IF NOT EXISTS beneficiary_name varchar(150) AFTER emp_id");
-    $pdo->exec("ALTER TABLE product_requisition ADD COLUMN IF NOT EXISTS beneficiary_emp_id varchar(50) AFTER beneficiary_name");
-    $pdo->exec("ALTER TABLE product_requisition ADD COLUMN IF NOT EXISTS beneficiary_designation varchar(100) AFTER beneficiary_emp_id");
-    $pdo->exec("ALTER TABLE product_requisition ADD COLUMN IF NOT EXISTS beneficiary_dept varchar(100) AFTER beneficiary_designation");
-    $pdo->exec("ALTER TABLE product_requisition ADD COLUMN IF NOT EXISTS beneficiary_section varchar(100) AFTER beneficiary_dept");
+    $pdo->exec("CREATE TABLE IF NOT EXISTS requisition_beneficiaries (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        requisition_id VARCHAR(50) NOT NULL,
+        employee_status VARCHAR(50) DEFAULT 'New',
+        employee_join_date DATE NULL,
+        beneficiary_emp_id VARCHAR(50) NOT NULL,
+        beneficiary_name VARCHAR(150) NOT NULL,
+        beneficiary_designation VARCHAR(100) NULL,
+        beneficiary_dept VARCHAR(100) NULL,
+        beneficiary_section VARCHAR(100) NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_req_id (requisition_id),
+        INDEX idx_beneficiary_emp_id (beneficiary_emp_id),
+        UNIQUE KEY uk_req_emp (requisition_id, beneficiary_emp_id)
+    )");
 } catch (PDOException $e) {}
 
 $message = '';
@@ -63,86 +71,158 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     }
     $requisition_id = $prefix . $new_number;
     
-
     // Section 1: Requester Details
     $req_date = !empty($_POST['req_date']) ? $_POST['req_date'] : date('Y-m-d'); 
-    $requested_by = $_POST['requested_by'] ?? ''; 
-    $emp_id = $_POST['emp_id'] ?? ''; 
-    $dept = $_POST['dept'] ?? '';
-    $section = $_POST['section'] ?? '';
-    $designation = $_POST['designation'] ?? ''; 
+    $requested_by = trim($_POST['requested_by'] ?? ''); 
+    $emp_id = trim($_POST['emp_id'] ?? ''); 
+    $dept = trim($_POST['dept'] ?? '');
+    $section = trim($_POST['section'] ?? '');
+    $designation = trim($_POST['designation'] ?? ''); 
 
-    // Section 2: Beneficiary Details
-    $emp_status = $_POST['emp_status'] ?? 'New';
-    $emp_join_date = !empty($_POST['emp_join_date']) ? $_POST['emp_join_date'] : null; 
-    $beneficiary_name = $_POST['beneficiary_name'] ?? '';
-    $beneficiary_emp_id = $_POST['beneficiary_emp_id'] ?? '';
-    $beneficiary_designation = $_POST['beneficiary_designation'] ?? '';
-    $beneficiary_dept = $_POST['beneficiary_dept'] ?? '';
-    $beneficiary_section = $_POST['beneficiary_section'] ?? '';
+    // Section 2: Multi-Beneficiary Details Validation
+    $b_emp_ids = $_POST['beneficiary_emp_id'] ?? [];
+    $b_names = $_POST['beneficiary_name'] ?? [];
+    $b_designations = $_POST['beneficiary_designation'] ?? [];
+    $b_depts = $_POST['beneficiary_dept'] ?? [];
+    $b_sections = $_POST['beneficiary_section'] ?? [];
+    $b_statuses = $_POST['emp_status'] ?? [];
+    $b_join_dates = $_POST['emp_join_date'] ?? [];
 
-    // Section 3: Requisition Details
-    $others_type = $_POST['others_type'] ?? '';
-    $required_type = trim($_POST['required_type'] ?? '');
+    $beneficiaries_data = [];
+    $seen_emp_ids = [];
+    $validation_error = '';
 
-    try {
-        $pdo->beginTransaction();
+    if (!is_array($b_emp_ids) || count($b_emp_ids) === 0) {
+        $validation_error = "At least one beneficiary is required.";
+    } else {
+        for ($i = 0; $i < count($b_emp_ids); $i++) {
+            $cur_id = trim($b_emp_ids[$i] ?? '');
+            $cur_name = trim($b_names[$i] ?? '');
+            $cur_desig = trim($b_designations[$i] ?? '');
+            $cur_dept = trim($b_depts[$i] ?? '');
+            $cur_sec = trim($b_sections[$i] ?? '');
+            $cur_status = trim($b_statuses[$i] ?? 'New');
+            $cur_join = !empty($b_join_dates[$i]) ? $b_join_dates[$i] : null;
 
-        // 1. Insert parent requisition details
-        $stmt = $pdo->prepare("INSERT INTO product_requisition (
-            requisition_id, req_date, emp_join_date, emp_status, requested_by, 
-            designation, dept, section, emp_id, beneficiary_name, 
-            beneficiary_emp_id, beneficiary_designation, beneficiary_dept, beneficiary_section, 
-            required_type, others_type
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+            if (empty($cur_id)) {
+                $validation_error = "Beneficiary Employee ID cannot be empty (Beneficiary #" . ($i + 1) . ").";
+                break;
+            }
+            if (empty($cur_name)) {
+                $validation_error = "Beneficiary Name cannot be empty (Beneficiary #" . ($i + 1) . ").";
+                break;
+            }
+            if (in_array($cur_id, $seen_emp_ids)) {
+                $validation_error = "Beneficiary ID {$cur_id} has already been added to this requisition.";
+                break;
+            }
+            $seen_emp_ids[] = $cur_id;
 
-        $stmt->execute([
-            $requisition_id, $req_date, $emp_join_date, $emp_status, $requested_by, 
-            $designation, $dept, $section, $emp_id, $beneficiary_name, 
-            $beneficiary_emp_id, $beneficiary_designation, $beneficiary_dept, $beneficiary_section, 
-            $required_type, $others_type
-        ]);
+            $beneficiaries_data[] = [
+                'emp_id' => $cur_id,
+                'name' => $cur_name,
+                'designation' => $cur_desig,
+                'dept' => $cur_dept,
+                'section' => $cur_sec,
+                'status' => $cur_status,
+                'join_date' => $cur_join
+            ];
+        }
+    }
 
-        // 2. Array-based insert logic for dynamic items
-        if (!empty($_POST['item_name']) && is_array($_POST['item_name'])) {
-            $stmt_item = $pdo->prepare("INSERT INTO requisition_items (requisition_id, item_name, specification, quantity, company_name, required_for, purpose_reason, product_status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
-            for ($i = 0; $i < count($_POST['item_name']); $i++) {
-                if (!empty($_POST['item_name'][$i])) {
-                    $stmt_item->execute([
-                        $requisition_id,
-                        $_POST['item_name'][$i],
-                        $_POST['specification'][$i] ?? '',
-                        $_POST['quantity'][$i] ?? 1,
-                        $_POST['company_name'][$i] ?? '',
-                        $_POST['required_for'][$i] ?? '',
-                        $_POST['purpose_reason'][$i] ?? '',
-                        $_POST['product_status'][$i] ?? 'New'
-                    ]);
+    if (!empty($validation_error)) {
+        $message = "<div class='alert alert-danger'><i class='fas fa-exclamation-triangle me-2'></i>" . htmlspecialchars($validation_error) . "</div>";
+    } else {
+        // Section 3: Requisition Details
+        $others_type = $_POST['others_type'] ?? '';
+        $required_type = trim($_POST['required_type'] ?? '');
+
+        // Legacy first beneficiary fallback
+        $first_b = $beneficiaries_data[0];
+
+        try {
+            $pdo->beginTransaction();
+
+            // 1. Insert parent requisition header
+            $stmt = $pdo->prepare("INSERT INTO product_requisition (
+                requisition_id, req_date, emp_join_date, emp_status, requested_by, 
+                designation, dept, section, emp_id, beneficiary_name, 
+                beneficiary_emp_id, beneficiary_designation, beneficiary_dept, beneficiary_section, 
+                required_type, others_type
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+
+            $stmt->execute([
+                $requisition_id, $req_date, $first_b['join_date'], $first_b['status'], $requested_by, 
+                $designation, $dept, $section, $emp_id, $first_b['name'], 
+                $first_b['emp_id'], $first_b['designation'], $first_b['dept'], $first_b['section'], 
+                $required_type, $others_type
+            ]);
+
+            // 2. Insert all beneficiaries into requisition_beneficiaries
+            $stmt_b = $pdo->prepare("INSERT INTO requisition_beneficiaries (
+                requisition_id, employee_status, employee_join_date, beneficiary_emp_id, 
+                beneficiary_name, beneficiary_designation, beneficiary_dept, beneficiary_section
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+
+            foreach ($beneficiaries_data as $b) {
+                $stmt_b->execute([
+                    $requisition_id,
+                    $b['status'],
+                    $b['join_date'],
+                    $b['emp_id'],
+                    $b['name'],
+                    $b['designation'],
+                    $b['dept'],
+                    $b['section']
+                ]);
+            }
+
+            // 3. Array-based insert logic for dynamic items
+            if (!empty($_POST['item_name']) && is_array($_POST['item_name'])) {
+                $stmt_item = $pdo->prepare("INSERT INTO requisition_items (requisition_id, item_name, specification, quantity, company_name, required_for, purpose_reason, product_status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+                for ($i = 0; $i < count($_POST['item_name']); $i++) {
+                    if (!empty($_POST['item_name'][$i])) {
+                        $stmt_item->execute([
+                            $requisition_id,
+                            $_POST['item_name'][$i],
+                            $_POST['specification'][$i] ?? '',
+                            $_POST['quantity'][$i] ?? 1,
+                            $_POST['company_name'][$i] ?? '',
+                            $_POST['required_for'][$i] ?? '',
+                            $_POST['purpose_reason'][$i] ?? '',
+                            $_POST['product_status'][$i] ?? 'New'
+                        ]);
+                    }
                 }
             }
+
+            $pdo->commit();
+
+            require_once 'notification_helper.php';
+            $b_count = count($beneficiaries_data);
+            $person_target = $first_b['name'];
+            $notification_msg = ($b_count > 1) 
+                ? "Req #{$requisition_id} issued for {$b_count} beneficiaries ({$person_target}, etc.)" 
+                : "Req #{$requisition_id} issued for {$person_target}";
+
+            create_notification(
+                $pdo,
+                'Product Requisition',
+                'Product Requisition Issued',
+                $notification_msg,
+                $requisition_id,
+                'Requisition',
+                null,
+                $person_target,
+                "print_product_req.php?req_id=" . urlencode($requisition_id)
+            );
+
+            $message = "<div class='alert alert-success'><i class='fas fa-check-circle me-2'></i> Requisition Saved! Generating Official Form...</div>";
+            echo "<script>setTimeout(function() { window.open('print_product_req.php?req_id=$requisition_id', '_blank'); }, 1500);</script>";
+        } catch (Exception $e) {
+            $pdo->rollBack();
+            $message = "<div class='alert alert-danger'><i class='fas fa-exclamation-circle me-2'></i> Error: " . htmlspecialchars($e->getMessage()) . "</div>";
         }
-
-        $pdo->commit();
-
-        require_once 'notification_helper.php';
-        $person_target = !empty($beneficiary_name) ? $beneficiary_name : $requested_by;
-        create_notification(
-            $pdo,
-            'Product Requisition',
-            'Product Requisition Issued',
-            "Req #{$requisition_id} issued for {$person_target}",
-            $requisition_id,
-            'Requisition',
-            null,
-            $person_target,
-            "print_product_req.php?req_id=" . urlencode($requisition_id)
-        );
-
-        $message = "<div class='alert alert-success'><i class='fas fa-check-circle'></i> Requisition Saved! Generating Official Form...</div>";
-        echo "<script>setTimeout(function() { window.open('print_product_req.php?req_id=$requisition_id', '_blank'); }, 1500);</script>";
-    } catch (Exception $e) {
-        $pdo->rollBack();
-        $message = "<div class='alert alert-danger'>Error: " . $e->getMessage() . "</div>";
     }
 }
 ?>
@@ -211,11 +291,43 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     }
     .fetch-btn:hover { background: #cbd5e1; }
     .section-label { background: #f1f5f9; padding: 10px 15px; border-left: 4px solid #2563eb; font-weight: bold; margin-bottom: 15px; font-size: 15px; }
+    .subsection-label { background: #f8fafc; padding: 8px 15px; border-left: 3px solid #94a3b8; border-bottom: 1px solid #e2e8f0; font-weight: 700; color: #334155; margin-bottom: 15px; font-size: 14px; }
     .form-card { background: white; padding: 30px; border-radius: 12px; box-shadow: 0 5px 15px rgba(0,0,0,0.05); }
     .header-title { font-size: 1.5rem; font-weight: 700; color: #111827; margin-bottom: 20px; display: flex; align-items: center; gap: 10px; }
     .header-title i { color: #2563eb; }
     .btn-purple { background: #2563eb; color: white; border: none; padding: 10px 20px; font-weight: bold; }
     .btn-purple:hover { background: #732d91; color: white; }
+    
+    /* Beneficiary Card Styling */
+    .beneficiary-card {
+        background: #fafafa;
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+        padding: 20px;
+        margin-bottom: 20px;
+        position: relative;
+        transition: all 0.2s ease-in-out;
+    }
+    .beneficiary-card:hover {
+        border-color: #cbd5e1;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.03);
+    }
+    .beneficiary-card-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 15px;
+        padding-bottom: 10px;
+        border-bottom: 1px solid #edf2f7;
+    }
+    .beneficiary-title {
+        font-weight: 700;
+        color: #1e293b;
+        font-size: 15px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
   </style>
 </head>
 <body>
@@ -227,7 +339,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
 <h3 class="header-title"><i class="fas fa-file-signature"></i> Official Product Requisition</h3>
 <?= $message ?>
 <div class="form-card">
-<form method="POST" action="">
+<form method="POST" action="" id="reqForm">
 
 <!-- Section 1 – Requester Details -->
 <div class="section-label">SECTION 1 – Requester Details</div>
@@ -261,71 +373,89 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     </div>
 </div>
 
-<!-- Section 2 – Beneficiary Details -->
-<div class="section-label">SECTION 2 – Beneficiary Details</div>
-<div class="row g-3 mb-4">
-    <div class="col-md-3">
-        <label class="form-label">Employee Status</label>
-        <select name="emp_status" class="form-select">
-            <option value="New">New</option>
-            <option value="Old">Old</option>
-        </select>
-    </div>
-    <div class="col-md-3">
-        <label class="form-label">Employee Joining Date</label>
-        <input type="date" name="emp_join_date" id="emp_join_date" class="form-control">
-    </div>
-    <div class="col-md-3">
-        <label class="form-label">ID</label>
-        <div class="d-flex">
-            <input type="text" name="beneficiary_emp_id" id="beneficiary_emp_id" class="form-control" placeholder="Beneficiary ID">
-            <button type="button" class="fetch-btn" id="fetchBeneficiary" title="Search Beneficiary"><i class="fas fa-search"></i></button>
+<!-- Section 2 – Beneficiary & Requisition Details -->
+<div class="section-label mb-3">
+    <span>SECTION 2 – Beneficiary & Requisition Details</span>
+</div>
+
+<!-- Subsection: Beneficiary Details -->
+<div class="subsection-label d-flex justify-content-between align-items-center mb-3">
+    <span>Beneficiary Details</span>
+    <button type="button" class="btn btn-sm btn-primary fw-bold" onclick="addBeneficiaryBlock()"><i class="fas fa-plus me-1"></i> Add Beneficiary</button>
+</div>
+
+<div id="beneficiaries_container">
+    <div class="beneficiary-card" data-b-index="1">
+        <div class="beneficiary-card-header">
+            <span class="beneficiary-title"><i class="fas fa-user-tag text-primary"></i> Beneficiary #1</span>
+            <div class="remove-b-wrapper" style="display: none;">
+                <button type="button" class="btn btn-sm btn-outline-danger fw-bold" onclick="removeBeneficiaryBlock(this)"><i class="fas fa-trash me-1"></i> Remove Beneficiary</button>
+            </div>
+        </div>
+        <div class="row g-3">
+            <div class="col-md-3">
+                <label class="form-label">Employee Status</label>
+                <select name="emp_status[]" class="form-select">
+                    <option value="New">New</option>
+                    <option value="Old">Old</option>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label">Employee Joining Date</label>
+                <input type="date" name="emp_join_date[]" class="form-control b-join-date">
+            </div>
+            <div class="col-md-3">
+                <label class="form-label">Beneficiary ID</label>
+                <div class="d-flex">
+                    <input type="text" name="beneficiary_emp_id[]" class="form-control b-emp-id" placeholder="Beneficiary ID" required>
+                    <button type="button" class="fetch-btn search-b-btn" title="Search Beneficiary"><i class="fas fa-search"></i></button>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label">Beneficiary Name</label>
+                <input type="text" name="beneficiary_name[]" class="form-control b-name" placeholder="Beneficiary Name" required>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label">Designation</label>
+                <input type="text" name="beneficiary_designation[]" class="form-control b-desig" placeholder="Designation">
+            </div>
+            <div class="col-md-4">
+                <label class="form-label">Department</label>
+                <input type="text" name="beneficiary_dept[]" class="form-control b-dept" placeholder="Department">
+            </div>
+            <div class="col-md-4">
+                <label class="form-label">Section</label>
+                <input type="text" name="beneficiary_section[]" class="form-control b-sec" placeholder="Section">
+            </div>
         </div>
     </div>
-    <div class="col-md-3">
-        <label class="form-label">Name</label>
-        <input type="text" name="beneficiary_name" id="beneficiary_name" class="form-control" placeholder="Beneficiary Name">
-    </div>
-    <div class="col-md-4">
-        <label class="form-label">Designation</label>
-        <input type="text" name="beneficiary_designation" id="beneficiary_designation" class="form-control" placeholder="Designation">
-    </div>
-    <div class="col-md-4">
-        <label class="form-label">Department</label>
-        <input type="text" name="beneficiary_dept" id="beneficiary_dept" class="form-control" placeholder="Department">
-    </div>
-    <div class="col-md-4">
-        <label class="form-label">Section</label>
-        <input type="text" name="beneficiary_section" id="beneficiary_section" class="form-control" placeholder="Section">
-    </div>
 </div>
 
-<!-- Section 3 – Requisition Details -->
-<div class="section-label d-flex justify-content-between align-items-center">
-    <span>SECTION 3 – Requisition Details</span>
-    <button type="button" class="btn btn-sm btn-success fw-bold" onclick="addItemRow()"><i class="fas fa-plus"></i> Add Item</button>
+<!-- Subsection: Requisition Details -->
+<div class="subsection-label d-flex justify-content-between align-items-center mt-4 mb-3">
+    <span>Requisition Details</span>
+    <button type="button" class="btn btn-sm btn-success fw-bold" onclick="addItemRow()"><i class="fas fa-plus me-1"></i> Add Item</button>
 </div>
-
-
 
 <div id="dynamic_items">
     <div class="row g-3 item-row mb-3 border-bottom pb-3">
-        <div class="col-md-4"><label>Item Name</label><input type="text" name="item_name[]" class="form-control" required></div>
-        <div class="col-md-2"><label>Quantity</label><input type="number" name="quantity[]" class="form-control" value="1" min="1" required></div>
-        <div class="col-md-3"><label>Company</label><input type="text" name="company_name[]" class="form-control" required></div>
-        <div class="col-md-3"><label>User / Required for</label><input type="text" name="required_for[]" class="form-control"></div>
-        <div class="col-md-6"><label>Specification</label><input type="text" name="specification[]" class="form-control" placeholder="e.g. 16GB RAM, Intel i7..."></div>
-        <div class="col-md-6"><label>Purpose / Reason</label><input type="text" name="purpose_reason[]" class="form-control"></div>
-        <div class="col-md-3"><label>New/Replacement</label>
+        <div class="col-md-4"><label class="form-label">Item Name</label><input type="text" name="item_name[]" class="form-control" required></div>
+        <div class="col-md-2"><label class="form-label">Quantity</label><input type="number" name="quantity[]" class="form-control" value="1" min="1" required></div>
+        <div class="col-md-3"><label class="form-label">Company</label><input type="text" name="company_name[]" class="form-control" required></div>
+        <div class="col-md-3"><label class="form-label">User / Required for</label><input type="text" name="required_for[]" class="form-control"></div>
+        <div class="col-md-6"><label class="form-label">Specification</label><input type="text" name="specification[]" class="form-control" placeholder="e.g. 16GB RAM, Intel i7..."></div>
+        <div class="col-md-6"><label class="form-label">Purpose / Reason</label><input type="text" name="purpose_reason[]" class="form-control"></div>
+        <div class="col-md-3"><label class="form-label">New/Replacement</label>
             <select name="product_status[]" class="form-select"><option value="New">New</option><option value="Replacement">Replacement</option></select>
         </div>
         <div class="col-md-3 text-end align-self-end">
-            <!-- First row cannot be removed -->
+            <!-- First item row cannot be removed -->
         </div>
     </div>
 </div>
+
 <div class="mt-4 text-end">
-<button type="submit" class="btn btn-purple"><i class="fas fa-print"></i> Generate Standard Print Form</button>
+    <button type="submit" class="btn btn-purple shadow-sm"><i class="fas fa-print me-2"></i> Generate Standard Print Form</button>
 </div>
 </form>
 </div>
@@ -354,20 +484,21 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
         });
     }
 
-    // Auto-fetch Beneficiary Details
-    function fetchBeneficiaryDetails() {
-        let empId = $('#beneficiary_emp_id').val().trim();
+    // Scoped Auto-fetch for a specific Beneficiary Block
+    function fetchScopedBeneficiaryDetails($card) {
+        let $empInput = $card.find('.b-emp-id');
+        let empId = $empInput.val().trim();
         if(!empId) return;
         
         $.post('fetch_employee.php', { emp_id: empId }, function(data) {
             try {
                 let res = typeof data === 'string' ? JSON.parse(data) : data;
                 if(res.status == 'success') {
-                    if(res.data.name) $('#beneficiary_name').val(res.data.name);
-                    if(res.data.designation) $('#beneficiary_designation').val(res.data.designation);
-                    if(res.data.section) $('#beneficiary_section').val(res.data.section);
-                    if(res.data.department) $('#beneficiary_dept').val(res.data.department);
-                    if(res.data.date_of_joining) $('#emp_join_date').val(res.data.date_of_joining);
+                    if(res.data.name) $card.find('.b-name').val(res.data.name);
+                    if(res.data.designation) $card.find('.b-desig').val(res.data.designation);
+                    if(res.data.section) $card.find('.b-sec').val(res.data.section);
+                    if(res.data.department) $card.find('.b-dept').val(res.data.department);
+                    if(res.data.date_of_joining) $card.find('.b-join-date').val(res.data.date_of_joining);
                 }
             } catch(e) {}
         });
@@ -379,35 +510,114 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
         fetchRequesterDetails();
     });
 
-    $('#fetchBeneficiary').click(function() {
-        let empId = $('#beneficiary_emp_id').val().trim();
+    $('#emp_id').on('change blur', fetchRequesterDetails);
+
+    // Delegated events for beneficiary cards
+    $(document).on('click', '.search-b-btn', function() {
+        let $card = $(this).closest('.beneficiary-card');
+        let empId = $card.find('.b-emp-id').val().trim();
         if(!empId) return alert("Please enter Beneficiary Employee ID");
-        fetchBeneficiaryDetails();
+        fetchScopedBeneficiaryDetails($card);
     });
 
-    $('#emp_id').on('change blur', fetchRequesterDetails);
-    $('#beneficiary_emp_id').on('change blur', fetchBeneficiaryDetails);
+    $(document).on('change blur', '.b-emp-id', function() {
+        let $card = $(this).closest('.beneficiary-card');
+        fetchScopedBeneficiaryDetails($card);
+    });
+
+    // Dynamic Beneficiary Cards Management
+    function updateBeneficiaryNumbers() {
+        let $cards = $('#beneficiaries_container .beneficiary-card');
+        $cards.each(function(index) {
+            let num = index + 1;
+            $(this).attr('data-b-index', num);
+            $(this).find('.beneficiary-title').html('<i class="fas fa-user-tag text-primary"></i> Beneficiary #' + num);
+            
+            // Show/hide remove button based on total cards
+            if ($cards.length > 1) {
+                $(this).find('.remove-b-wrapper').show();
+            } else {
+                $(this).find('.remove-b-wrapper').hide();
+            }
+        });
+    }
+
+    function addBeneficiaryBlock() {
+        let count = $('#beneficiaries_container .beneficiary-card').length + 1;
+        let html = `
+        <div class="beneficiary-card" data-b-index="${count}">
+            <div class="beneficiary-card-header">
+                <span class="beneficiary-title"><i class="fas fa-user-tag text-primary"></i> Beneficiary #${count}</span>
+                <div class="remove-b-wrapper">
+                    <button type="button" class="btn btn-sm btn-outline-danger fw-bold" onclick="removeBeneficiaryBlock(this)"><i class="fas fa-trash me-1"></i> Remove Beneficiary</button>
+                </div>
+            </div>
+            <div class="row g-3">
+                <div class="col-md-3">
+                    <label class="form-label">Employee Status</label>
+                    <select name="emp_status[]" class="form-select">
+                        <option value="New">New</option>
+                        <option value="Old">Old</option>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Employee Joining Date</label>
+                    <input type="date" name="emp_join_date[]" class="form-control b-join-date">
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Beneficiary ID</label>
+                    <div class="d-flex">
+                        <input type="text" name="beneficiary_emp_id[]" class="form-control b-emp-id" placeholder="Beneficiary ID" required>
+                        <button type="button" class="fetch-btn search-b-btn" title="Search Beneficiary"><i class="fas fa-search"></i></button>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Beneficiary Name</label>
+                    <input type="text" name="beneficiary_name[]" class="form-control b-name" placeholder="Beneficiary Name" required>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label">Designation</label>
+                    <input type="text" name="beneficiary_designation[]" class="form-control b-desig" placeholder="Designation">
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label">Department</label>
+                    <input type="text" name="beneficiary_dept[]" class="form-control b-dept" placeholder="Department">
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label">Section</label>
+                    <input type="text" name="beneficiary_section[]" class="form-control b-sec" placeholder="Section">
+                </div>
+            </div>
+        </div>`;
+        $('#beneficiaries_container').append(html);
+        updateBeneficiaryNumbers();
+    }
+
+    function removeBeneficiaryBlock(btn) {
+        if ($('#beneficiaries_container .beneficiary-card').length <= 1) return;
+        $(btn).closest('.beneficiary-card').remove();
+        updateBeneficiaryNumbers();
+    }
+
+    function addItemRow() {
+        let rowHtml = `
+        <div class="row g-3 item-row mb-3 border-bottom pb-3">
+            <div class="col-md-4"><label class="form-label">Item Name</label><input type="text" name="item_name[]" class="form-control" required></div>
+            <div class="col-md-2"><label class="form-label">Quantity</label><input type="number" name="quantity[]" class="form-control" value="1" min="1" required></div>
+            <div class="col-md-3"><label class="form-label">Company</label><input type="text" name="company_name[]" class="form-control" required></div>
+            <div class="col-md-3"><label class="form-label">User / Required for</label><input type="text" name="required_for[]" class="form-control"></div>
+            <div class="col-md-6"><label class="form-label">Specification</label><input type="text" name="specification[]" class="form-control" placeholder="e.g. 16GB RAM, Intel i7..."></div>
+            <div class="col-md-6"><label class="form-label">Purpose / Reason</label><input type="text" name="purpose_reason[]" class="form-control"></div>
+            <div class="col-md-3"><label class="form-label">New/Replacement</label>
+                <select name="product_status[]" class="form-select"><option value="New">New</option><option value="Replacement">Replacement</option></select>
+            </div>
+            <div class="col-md-3 text-end align-self-end">
+                <button type="button" class="btn btn-danger btn-sm fw-bold" onclick="this.closest('.item-row').remove()"><i class="fas fa-trash me-1"></i> Remove</button>
+            </div>
+        </div>`;
+        $('#dynamic_items').append(rowHtml);
+    }
 </script>
 <script src="js/employee_autofill.js"></script>
-<script>
-function addItemRow() {
-    let rowHtml = `
-    <div class="row g-3 item-row mb-3 border-bottom pb-3">
-        <div class="col-md-4"><label>Item Name</label><input type="text" name="item_name[]" class="form-control" required></div>
-        <div class="col-md-2"><label>Quantity</label><input type="number" name="quantity[]" class="form-control" value="1" min="1" required></div>
-        <div class="col-md-3"><label>Company</label><input type="text" name="company_name[]" class="form-control" required></div>
-        <div class="col-md-3"><label>User / Required for</label><input type="text" name="required_for[]" class="form-control"></div>
-        <div class="col-md-6"><label>Specification</label><input type="text" name="specification[]" class="form-control" placeholder="e.g. 16GB RAM, Intel i7..."></div>
-        <div class="col-md-6"><label>Purpose / Reason</label><input type="text" name="purpose_reason[]" class="form-control"></div>
-        <div class="col-md-3"><label>New/Replacement</label>
-            <select name="product_status[]" class="form-select"><option value="New">New</option><option value="Replacement">Replacement</option></select>
-        </div>
-        <div class="col-md-3 text-end align-self-end">
-            <button type="button" class="btn btn-danger btn-sm fw-bold" onclick="this.closest('.item-row').remove()"><i class="fas fa-trash"></i> Remove</button>
-        </div>
-    </div>`;
-    $('#dynamic_items').append(rowHtml);
-}
-</script>
 </body>
 </html>

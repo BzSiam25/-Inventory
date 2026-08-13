@@ -14,146 +14,295 @@ $result = $pdo->query($sql);
 if ($result->rowCount() == 0) { die("Requisition not found!"); }
 $row = $result->fetch(PDO::FETCH_ASSOC);
 
+// Fetch Beneficiaries from requisition_beneficiaries
+$b_sql = "SELECT * FROM requisition_beneficiaries WHERE requisition_id = " . $pdo->quote($req_id) . " ORDER BY id ASC";
+$b_result = $pdo->query($b_sql);
+$beneficiaries = $b_result ? $b_result->fetchAll(PDO::FETCH_ASSOC) : [];
+
+// Legacy fallback if no rows in child table
+if (empty($beneficiaries)) {
+    $beneficiaries = [
+        [
+            'employee_status' => $row['emp_status'] ?? 'New',
+            'employee_join_date' => $row['emp_join_date'] ?? null,
+            'beneficiary_emp_id' => $row['beneficiary_emp_id'] ?? '',
+            'beneficiary_name' => $row['beneficiary_name'] ?? '',
+            'beneficiary_designation' => $row['beneficiary_designation'] ?? '',
+            'beneficiary_dept' => $row['beneficiary_dept'] ?? '',
+            'beneficiary_section' => $row['beneficiary_section'] ?? ''
+        ]
+    ];
+}
+
 $items_sql = "SELECT * FROM requisition_items WHERE requisition_id = " . $pdo->quote($req_id);
 $items_result = $pdo->query($items_sql);
 $items = $items_result->fetchAll(PDO::FETCH_ASSOC);
 
-$isNew = ($row['emp_status'] == 'New') ? '<i class="fas fa-check-square text-dark"></i>' : '<i class="fas fa-square" style="color: #ccc;"></i>';
-$isOld = ($row['emp_status'] == 'Old') ? '<i class="fas fa-check-square text-dark"></i>' : '<i class="fas fa-square" style="color: #ccc;"></i>';
+// First beneficiary for section 1 metadata
+$first_b = $beneficiaries[0];
 ?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Print Requisition - <?= htmlspecialchars($row['requisition_id'] ?? '') ?></title>
+    <title>Product Requisition Form - <?= htmlspecialchars($row['requisition_id'] ?? '') ?></title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
-    <link rel="stylesheet" href="css/print_template.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+        
+        * { box-sizing: border-box; }
+        body { font-family: 'Inter', Arial, sans-serif; background-color: #f8f9fa; color: #000; margin: 0; padding: 0; }
+        
+        .print-container {
+            background: #ffffff;
+            max-width: 900px;
+            margin: 20px auto;
+            padding: 30px 35px;
+            box-shadow: 0 0 15px rgba(0,0,0,0.1);
+            box-sizing: border-box;
+        }
+
+        .header-table { width: 100%; border-collapse: collapse; margin-bottom: 20px; border: none !important; }
+        .header-table td { border: none !important; padding: 0; vertical-align: middle; }
+
+        .form-main-title {
+            font-size: 20px;
+            font-weight: 800;
+            text-align: center;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 20px;
+            color: #000;
+        }
+
+        .section-header {
+            background-color: #f1f5f9;
+            font-weight: 800;
+            font-size: 14px;
+            padding: 8px 12px;
+            border: 1px solid #000;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-top: 15px;
+        }
+
+        .form-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 0;
+        }
+        .form-table td, .form-table th {
+            border: 1px solid #000;
+            padding: 7px 10px;
+            font-size: 12.5px;
+            vertical-align: middle;
+        }
+        .lbl-col {
+            font-weight: 700;
+            background-color: #f8fafc;
+            color: #000;
+            width: 18%;
+        }
+        .val-col {
+            font-weight: 500;
+            color: #000;
+        }
+
+        /* Section 2 Items Table */
+        .items-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 0;
+        }
+        .items-table th {
+            border: 1px solid #000;
+            background-color: #f8fafc;
+            padding: 8px;
+            font-size: 12.5px;
+            font-weight: 800;
+            text-align: center;
+        }
+        .items-table td {
+            border: 1px solid #000;
+            padding: 8px 10px;
+            font-size: 12.5px;
+            vertical-align: middle;
+            word-wrap: break-word;
+            overflow-wrap: break-word;
+            white-space: normal;
+        }
+
+        /* Signatures Section */
+        .signatures-wrapper {
+            margin-top: 60px;
+            display: flex;
+            justify-content: space-between;
+            page-break-inside: avoid;
+        }
+        .sig-box {
+            text-align: center;
+            width: 22%;
+        }
+        .sig-line {
+            border-top: 1px solid #000;
+            padding-top: 6px;
+            font-weight: 700;
+            font-size: 12px;
+            color: #000;
+        }
+
+        @media print {
+            * {
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+            }
+            @page { margin: 10mm; size: A4 portrait; }
+            body { margin: 0 !important; padding: 0 !important; background: #fff !important; }
+            .print-container {
+                box-shadow: none !important;
+                margin: 0 !important;
+                width: 100% !important;
+                max-width: 100% !important;
+                padding: 0 !important;
+            }
+            .no-print { display: none !important; }
+            thead { display: table-header-group; }
+            tr { page-break-inside: avoid; }
+        }
+    </style>
 </head>
 <body>
 
-<div class="container text-center mt-4 mb-2 no-print">
+<div class="container text-center mt-4 mb-3 no-print">
     <button onclick="window.print()" class="btn btn-dark px-4 py-2 fw-bold shadow-sm"><i class="fas fa-print me-2"></i> Print Requisition</button>
     <a href="edit_product_req.php?req_id=<?= urlencode($req_id) ?>" class="btn btn-primary px-4 py-2 ms-2 fw-bold shadow-sm"><i class="fas fa-edit me-2"></i> Edit</a>
     <a href="product_requisition.php" class="btn btn-secondary px-4 py-2 ms-2 fw-bold shadow-sm"><i class="fas fa-arrow-left me-2"></i> Back to Form</a>
 </div>
 
 <div class="print-container">
-    <table style="width: 100%; border-collapse: collapse; border: none; margin-bottom: 20px; margin-top: 10px;">
-    <tr>
-    <td style="width: 25%; border: none;"></td>
-    <td style="width: 50%; text-align: center; border: none; vertical-align: middle;">
-    <h1 style="font-weight: 900; font-size: 42px; margin: 0; padding: 0; color: #000; font-family: 'Arial Black', Arial, sans-serif; letter-spacing: -1px;">Purbani Group</h1>
-    <h3 style="font-size: 17px; font-weight: bold; text-decoration: underline; margin-top: 0px; color: #000; margin-bottom: 0;"><?= htmlspecialchars($row['requisition_id']) ?></h3>
-    </td>
-    <td style="width: 25%; text-align: right; border: none; vertical-align: middle;">
-    <img src="img/logo.png" alt="Purbani Logo" style="max-width: 160px;">
-    </td>
-    </tr>
-    </table>
-
-    <!-- Section 1 – Requester Details -->
-    <div class="section-title">SECTION 1 Requester Details</div>
-    <table>
+    <!-- Company Header -->
+    <table class="header-table">
         <tr>
-            <td class="td-label" width="18%">Requisition Date</td>
-            <td class="td-value" width="32%"><?= htmlspecialchars($row['req_date'] ?? '') ?></td>
-            <td class="td-label" width="18%">Requester ID</td>
-            <td class="td-value" width="32%"><?= htmlspecialchars($row['emp_id'] ?? '') ?></td>
-        </tr>
-        <tr>
-            <td class="td-label">Requested User Name</td>
-            <td class="td-value fw-bold"><?= htmlspecialchars($row['requested_by'] ?? '') ?></td>
-            <td class="td-label">Designation</td>
-            <td class="td-value"><?= htmlspecialchars($row['designation'] ?? '') ?></td>
-        </tr>
-        <tr>
-            <td class="td-label">Department</td>
-            <td class="td-value"><?= htmlspecialchars($row['dept'] ?? '') ?></td>
-            <td class="td-label">Section</td>
-            <td class="td-value"><?= htmlspecialchars($row['section'] ?? '') ?></td>
-        </tr>
-    </table>
-
-    <!-- Section 2 – Beneficiary Details -->
-    <div class="section-title" style="margin-top: 15px;">SECTION 2 Beneficiary Details</div>
-    <table>
-        <tr>
-            <td class="td-label" width="18%">Employee Status</td>
-            <td class="td-value" width="32%"><?= $isNew ?> New &nbsp;&nbsp; <?= $isOld ?> Old</td>
-            <td class="td-label" width="18%">Joining Date</td>
-            <td class="td-value" width="32%"><?= htmlspecialchars($row['emp_join_date'] ?? '') ?></td>
-        </tr>
-        <tr>
-            <td class="td-label">Beneficiary Name</td>
-            <td class="td-value fw-bold"><?= htmlspecialchars($row['beneficiary_name'] ?? '') ?></td>
-            <td class="td-label">Beneficiary ID</td>
-            <td class="td-value fw-bold"><?= htmlspecialchars($row['beneficiary_emp_id'] ?? '') ?></td>
-        </tr>
-        <tr>
-            <td class="td-label">Designation</td>
-            <td class="td-value"><?= htmlspecialchars($row['beneficiary_designation'] ?? '') ?></td>
-            <td class="td-label">Department</td>
-            <td class="td-value"><?= htmlspecialchars($row['beneficiary_dept'] ?? '') ?></td>
-        </tr>
-        <tr>
-            <td class="td-label">Section</td>
-            <td colspan="3" class="td-value"><?= htmlspecialchars($row['beneficiary_section'] ?? '') ?></td>
-        </tr>
-    </table>
-
-    <!-- Section 3 – Requisition Details -->
-    <div class="section-title" style="margin-top: 15px;">SECTION 3 Requisition Details</div>
-    <?php if (!empty($row['required_type'])): ?>
-    <table style="margin-bottom: 10px;">
-        <tr>
-            <td class="td-label" width="18%">Required for</td>
-            <td class="td-value" style="padding-left: 10px; padding-top: 8px; padding-bottom: 8px;">
-                <?= nl2br(htmlspecialchars($row['required_type'] ?? '')) ?>
+            <td style="width: 25%;"></td>
+            <td style="width: 50%; text-align: center;">
+                <h1 style="font-weight: 900; font-size: 38px; margin: 0; padding: 0; color: #000; font-family: 'Arial Black', Arial, sans-serif; letter-spacing: -1px;">Purbani Group</h1>
+                <div style="font-size: 14px; font-weight: 800; text-decoration: underline; margin-top: 2px; color: #000;"><?= htmlspecialchars($row['requisition_id']) ?></div>
+            </td>
+            <td style="width: 25%; text-align: right;">
+                <img src="img/logo_purbani.png" alt="Purbani Logo" style="max-width: 170px; height: auto;">
             </td>
         </tr>
     </table>
-    <?php endif; ?>
 
-    <table class="text-center">
-        <tr class="td-label fw-bold">
-            <td width="6%">Sl.<br>No.</td>
-            <td width="24%">Item Name</td>
-            <td width="10%">Quantity</td>
-            <td width="20%">User/Required for</td>
-            <td width="20%">Purpose/Reason</td>
-            <td width="10%">New or<br>Replacement</td>
-            <td width="10%">Company</td>
+    <div class="form-main-title">Requisition Form</div>
+
+    <!-- SECTION 1 – Requester Details -->
+    <div class="section-header">SECTION 1 – Requester Details</div>
+    <table class="form-table">
+        <tr>
+            <td class="lbl-col" style="width: 18%;">1.01 Date</td>
+            <td class="val-col" style="width: 32%;"><?= htmlspecialchars($row['req_date'] ?? '') ?></td>
+            <td class="lbl-col" style="width: 18%;">1.02 Requested By</td>
+            <td class="val-col" style="width: 34%; font-weight: 700;"><?= htmlspecialchars($row['requested_by'] ?? '') ?></td>
         </tr>
-        <?php 
-        if (!empty($items)): 
-            $sl = 1; 
-            foreach ($items as $item): 
-        ?>
-        <tr class="td-value">
-            <td><?= $sl++ ?></td>
-            <td class="fw-bold">
-                <?= htmlspecialchars($item['item_name'] ?? '') ?>
-                <?php if (!empty($item['specification'])): ?>
-                    <br><small style="font-weight: normal; color: #555;"><?= htmlspecialchars($item['specification']) ?></small>
-                <?php endif; ?>
-            </td>
-            <td><?= htmlspecialchars($item['quantity'] ?? '') ?></td>
-            <td><?= htmlspecialchars($item['required_for'] ?? '') ?></td>
-            <td><?= nl2br(htmlspecialchars($item['purpose_reason'] ?? '')) ?></td>
-            <td><?= htmlspecialchars($item['product_status'] ?? '') ?></td>
-            <td><?= htmlspecialchars($item['company_name'] ?? '') ?></td>
+        <tr>
+            <td class="lbl-col">1.03 Designation</td>
+            <td class="val-col"><?= htmlspecialchars($row['designation'] ?? '') ?></td>
+            <td class="lbl-col">1.04 Dept. / Section</td>
+            <td class="val-col"><?= htmlspecialchars($row['dept'] ?? '') ?><?= !empty($row['section']) ? ' / ' . htmlspecialchars($row['section']) : '' ?></td>
         </tr>
-        <?php 
-            endforeach; 
-        else: 
-        ?>
-        <tr><td colspan="7" class="text-muted p-3">No items found for this requisition.</td></tr>
-        <?php endif; ?>
+        <tr>
+            <td class="lbl-col">1.05 Employee ID</td>
+            <td class="val-col" colspan="3" style="font-weight: 700;"><?= htmlspecialchars($row['emp_id'] ?? '') ?></td>
+        </tr>
     </table>
 
-    <div class="signatures">
+    <!-- SECTION 2 – Beneficiary Details -->
+    <div class="section-header" style="margin-top: 15px;">SECTION 2 – Beneficiary Details</div>
+    <table class="items-table text-center">
+        <thead>
+            <tr>
+                <th style="width: 6%;">Sl. No.</th>
+                <th style="width: 14%;">Employee ID</th>
+                <th style="width: 20%;">Name</th>
+                <th style="width: 16%;">Designation</th>
+                <th style="width: 18%;">Department</th>
+                <th style="width: 12%;">Section</th>
+                <th style="width: 8%;">Status</th>
+                <th style="width: 6%;">Join Date</th>
+            </tr>
+        </thead>
+        <tbody>
+            <?php if (!empty($beneficiaries)): ?>
+                <?php $bsl = 1; foreach ($beneficiaries as $b_item): ?>
+                <tr>
+                    <td style="font-weight: 700;"><?= $bsl++ ?></td>
+                    <td><?= htmlspecialchars($b_item['beneficiary_emp_id'] ?? '') ?></td>
+                    <td style="text-align: left; font-weight: 700;"><?= htmlspecialchars($b_item['beneficiary_name'] ?? '') ?></td>
+                    <td style="text-align: left;"><?= htmlspecialchars($b_item['beneficiary_designation'] ?? '') ?></td>
+                    <td style="text-align: left;"><?= htmlspecialchars($b_item['beneficiary_dept'] ?? '') ?></td>
+                    <td style="text-align: left;"><?= htmlspecialchars($b_item['beneficiary_section'] ?? '') ?></td>
+                    <td><?= htmlspecialchars($b_item['employee_status'] ?? 'New') ?></td>
+                    <td><?= htmlspecialchars($b_item['employee_join_date'] ?? '') ?></td>
+                </tr>
+                <?php endforeach; ?>
+            <?php else: ?>
+            <tr><td colspan="8" class="text-muted p-3">No beneficiaries found for this requisition.</td></tr>
+            <?php endif; ?>
+        </tbody>
+    </table>
+
+    <!-- Requisition Details -->
+    <div class="section-header" style="margin-top: 15px;">Requisition Details</div>
+    <table class="items-table text-center">
+        <thead>
+            <tr>
+                <th style="width: 5%;">Sl. No.</th>
+                <th style="width: 26%;">Item Name</th>
+                <th style="width: 8%;">Quantity</th>
+                <th style="width: 24%;">User/Required for</th>
+                <th style="width: 17%;">Purpose/Reason</th>
+                <th style="width: 10%;">New or Replacement</th>
+                <th style="width: 10%;">Company</th>
+            </tr>
+        </thead>
+        <tbody>
+            <?php 
+            if (!empty($items)): 
+                $sl = 1; 
+                foreach ($items as $item): 
+                    $user_req_for = !empty($item['required_for']) ? $item['required_for'] : '';
+                    if (empty($user_req_for)) {
+                        $user_req_for = htmlspecialchars($first_b['beneficiary_name'] ?? '');
+                    }
+            ?>
+            <tr>
+                <td style="font-weight: 700;"><?= $sl++ ?></td>
+                <td style="text-align: left; font-weight: 700;">
+                    <?= htmlspecialchars($item['item_name'] ?? '') ?>
+                    <?php if (!empty($item['specification'])): ?>
+                        <br><span style="font-weight: 400; font-size: 11.5px; color: #333;"><?= htmlspecialchars($item['specification']) ?></span>
+                    <?php endif; ?>
+                </td>
+                <td style="font-weight: 700;"><?= htmlspecialchars($item['quantity'] ?? '1') ?></td>
+                <td style="text-align: left;"><?= htmlspecialchars($user_req_for) ?></td>
+                <td style="text-align: left;"><?= nl2br(htmlspecialchars($item['purpose_reason'] ?? '')) ?></td>
+                <td><?= htmlspecialchars($item['product_status'] ?? 'New') ?></td>
+                <td><?= htmlspecialchars($item['company_name'] ?? '') ?></td>
+            </tr>
+            <?php 
+                endforeach; 
+            else: 
+            ?>
+            <tr><td colspan="7" class="text-muted p-3">No items found for this requisition.</td></tr>
+            <?php endif; ?>
+        </tbody>
+    </table>
+
+    <!-- Signature Section -->
+    <div class="signatures-wrapper">
         <div class="sig-box"><div class="sig-line">Prepared By</div></div>
         <div class="sig-box"><div class="sig-line">Head of IT</div></div>
         <div class="sig-box"><div class="sig-line">Executive Director</div></div>

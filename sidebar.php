@@ -96,7 +96,7 @@ body {
 $trackingPages = ['stock_in.php', 'stock_out.php', 'product_list.php'];
 $isTrackingActive = in_array($currentPage, $trackingPages);
 ?>
-<a class="nav-link <?= $isTrackingActive ? 'active' : '' ?>" data-bs-toggle="collapse" href="#trackingMenu" role="button" aria-expanded="<?= $isTrackingActive ? 'true' : 'false' ?>">
+<a class="nav-link sidebar-collapse-toggle <?= $isTrackingActive ? 'active' : '' ?>" href="#trackingMenu" role="button" aria-expanded="<?= $isTrackingActive ? 'true' : 'false' ?>">
 <i class="fas fa-boxes"></i> <span>Product Tracking</span>
 <i class="fas fa-chevron-down ms-auto" style="font-size: 12px; transition: transform 0.3s ease;"></i>
 </a>
@@ -114,7 +114,7 @@ $isTrackingActive = in_array($currentPage, $trackingPages);
 $requisitionPages = ['product_requisition.php', 'email_requisition.php', 'requisition_history.php'];
 $isRequisitionActive = in_array($currentPage, $requisitionPages);
 ?>
-<a class="nav-link <?= $isRequisitionActive ? 'active' : '' ?>" data-bs-toggle="collapse" href="#requisitionMenu" role="button" aria-expanded="<?= $isRequisitionActive ? 'true' : 'false' ?>">
+<a class="nav-link sidebar-collapse-toggle <?= $isRequisitionActive ? 'active' : '' ?>" href="#requisitionMenu" role="button" aria-expanded="<?= $isRequisitionActive ? 'true' : 'false' ?>">
 <i class="fas fa-clipboard-list"></i> <span>Requisition</span>
 <i class="fas fa-chevron-down ms-auto" style="font-size: 12px; transition: transform 0.3s ease;"></i>
 </a>
@@ -138,7 +138,7 @@ $isRequisitionActive = in_array($currentPage, $requisitionPages);
 <?php include 'toast.php'; ?>
 <script>
 document.addEventListener('DOMContentLoaded', function() {
-    var collapseToggles = document.querySelectorAll('.sidebar-column [data-bs-toggle="collapse"]');
+    var collapseToggles = document.querySelectorAll('.sidebar-column .sidebar-collapse-toggle');
     collapseToggles.forEach(function(toggleEl) {
         toggleEl.addEventListener('click', function(e) {
             e.preventDefault();

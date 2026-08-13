@@ -16,54 +16,149 @@ $message = '';
 if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     // Section 1: Requester Details
     $req_date = !empty($_POST['req_date']) ? $_POST['req_date'] : null; 
-    $requested_by = $_POST['requested_by'] ?? ''; 
-    $emp_id = $_POST['emp_id'] ?? ''; 
-    $dept = $_POST['dept'] ?? '';
-    $section = $_POST['section'] ?? '';
-    $designation = $_POST['designation'] ?? ''; 
+    $requested_by = trim($_POST['requested_by'] ?? ''); 
+    $emp_id = trim($_POST['emp_id'] ?? ''); 
+    $dept = trim($_POST['dept'] ?? '');
+    $section = trim($_POST['section'] ?? '');
+    $designation = trim($_POST['designation'] ?? ''); 
 
-    // Section 2: Beneficiary Details
-    $emp_status = $_POST['emp_status'] ?? 'New';
-    $emp_join_date = !empty($_POST['emp_join_date']) ? $_POST['emp_join_date'] : null; 
-    $beneficiary_name = $_POST['beneficiary_name'] ?? '';
-    $beneficiary_emp_id = $_POST['beneficiary_emp_id'] ?? '';
-    $beneficiary_designation = $_POST['beneficiary_designation'] ?? '';
-    $beneficiary_dept = $_POST['beneficiary_dept'] ?? '';
-    $beneficiary_section = $_POST['beneficiary_section'] ?? '';
+    // Section 2: Multi-Beneficiary Details Validation
+    $b_emp_ids = $_POST['beneficiary_emp_id'] ?? [];
+    $b_names = $_POST['beneficiary_name'] ?? [];
+    $b_designations = $_POST['beneficiary_designation'] ?? [];
+    $b_depts = $_POST['beneficiary_dept'] ?? [];
+    $b_sections = $_POST['beneficiary_section'] ?? [];
+    $b_statuses = $_POST['emp_status'] ?? [];
+    $b_join_dates = $_POST['emp_join_date'] ?? [];
 
-    // Section 3: Requisition Details
-    $suggested_email = $_POST['suggested_email'] ?? '';
-    $group_access = $_POST['group_access'] ?? '';
-    $justification = $_POST['justification'] ?? '';
+    $beneficiaries_data = [];
+    $seen_emp_ids = [];
+    $validation_error = '';
 
-    try {
-        $stmt = $pdo->prepare("UPDATE email_requisition SET 
-            req_date=?, emp_join_date=?, emp_status=?, requested_by=?, designation=?, 
-            dept=?, section=?, emp_id=?, beneficiary_name=?, beneficiary_emp_id=?, 
-            beneficiary_designation=?, beneficiary_dept=?, beneficiary_section=?, 
-            suggested_email=?, group_access=?, justification=? 
-            WHERE requisition_id=?");
+    if (!is_array($b_emp_ids) || count($b_emp_ids) === 0) {
+        $validation_error = "At least one beneficiary is required.";
+    } else {
+        for ($i = 0; $i < count($b_emp_ids); $i++) {
+            $cur_id = trim($b_emp_ids[$i] ?? '');
+            $cur_name = trim($b_names[$i] ?? '');
+            $cur_desig = trim($b_designations[$i] ?? '');
+            $cur_dept = trim($b_depts[$i] ?? '');
+            $cur_sec = trim($b_sections[$i] ?? '');
+            $cur_status = trim($b_statuses[$i] ?? 'New');
+            $cur_join = !empty($b_join_dates[$i]) ? $b_join_dates[$i] : null;
 
-        $stmt->execute([
-            $req_date, $emp_join_date, $emp_status, $requested_by, $designation, 
-            $dept, $section, $emp_id, $beneficiary_name, $beneficiary_emp_id, 
-            $beneficiary_designation, $beneficiary_dept, $beneficiary_section, 
-            $suggested_email, $group_access, $justification, $req_id
-        ]);
+            if (empty($cur_id)) {
+                $validation_error = "Beneficiary Employee ID cannot be empty (Beneficiary #" . ($i + 1) . ").";
+                break;
+            }
+            if (empty($cur_name)) {
+                $validation_error = "Beneficiary Name cannot be empty (Beneficiary #" . ($i + 1) . ").";
+                break;
+            }
+            if (in_array($cur_id, $seen_emp_ids)) {
+                $validation_error = "Beneficiary ID {$cur_id} has already been added to this requisition.";
+                break;
+            }
+            $seen_emp_ids[] = $cur_id;
 
-        $message = "<div class='alert alert-success'><i class='fas fa-check-circle'></i> Requisition Updated successfully!</div>";
-    } catch (Exception $e) {
-        $message = "<div class='alert alert-danger'>Error: " . $e->getMessage() . "</div>";
+            $beneficiaries_data[] = [
+                'emp_id' => $cur_id,
+                'name' => $cur_name,
+                'designation' => $cur_desig,
+                'dept' => $cur_dept,
+                'section' => $cur_sec,
+                'status' => $cur_status,
+                'join_date' => $cur_join
+            ];
+        }
+    }
+
+    if (!empty($validation_error)) {
+        $message = "<div class='alert alert-danger'><i class='fas fa-exclamation-triangle me-2'></i>" . htmlspecialchars($validation_error) . "</div>";
+    } else {
+        // Section 3: Requisition Details
+        $suggested_email = trim($_POST['suggested_email'] ?? '');
+        $group_access = trim($_POST['group_access'] ?? '');
+        $justification = trim($_POST['justification'] ?? '');
+
+        // Legacy first beneficiary fallback
+        $first_b = $beneficiaries_data[0];
+
+        try {
+            $pdo->beginTransaction();
+
+            // 1. Update parent email requisition record
+            $stmt = $pdo->prepare("UPDATE email_requisition SET 
+                req_date=?, emp_join_date=?, emp_status=?, requested_by=?, designation=?, 
+                dept=?, section=?, emp_id=?, beneficiary_name=?, beneficiary_emp_id=?, 
+                beneficiary_designation=?, beneficiary_dept=?, beneficiary_section=?, 
+                suggested_email=?, group_access=?, justification=? 
+                WHERE requisition_id=?");
+
+            $stmt->execute([
+                $req_date, $first_b['join_date'], $first_b['status'], $requested_by, $designation, 
+                $dept, $section, $emp_id, $first_b['name'], $first_b['emp_id'], 
+                $first_b['designation'], $first_b['dept'], $first_b['section'], 
+                $suggested_email, $group_access, $justification, $req_id
+            ]);
+
+            // 2. Replace beneficiary records in child table
+            $pdo->prepare("DELETE FROM email_requisition_beneficiaries WHERE requisition_id=?")->execute([$req_id]);
+
+            $stmt_b = $pdo->prepare("INSERT INTO email_requisition_beneficiaries (
+                requisition_id, employee_status, employee_join_date, beneficiary_emp_id, 
+                beneficiary_name, beneficiary_designation, beneficiary_dept, beneficiary_section
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+
+            foreach ($beneficiaries_data as $b) {
+                $stmt_b->execute([
+                    $req_id,
+                    $b['status'],
+                    $b['join_date'],
+                    $b['emp_id'],
+                    $b['name'],
+                    $b['designation'],
+                    $b['dept'],
+                    $b['section']
+                ]);
+            }
+
+            $pdo->commit();
+            $message = "<div class='alert alert-success'><i class='fas fa-check-circle me-2'></i> Requisition Updated successfully!</div>";
+        } catch (Exception $e) {
+            $pdo->rollBack();
+            $message = "<div class='alert alert-danger'><i class='fas fa-exclamation-circle me-2'></i> Error: " . htmlspecialchars($e->getMessage()) . "</div>";
+        }
     }
 }
 
-// Fetch current data
+// Fetch current header data
 $stmt = $pdo->prepare("SELECT * FROM email_requisition WHERE requisition_id = ?");
 $stmt->execute([$req_id]);
 $req = $stmt->fetch(PDO::FETCH_ASSOC);
 
 if (!$req) {
     die("Requisition not found!");
+}
+
+// Fetch beneficiaries from email_requisition_beneficiaries
+$stmt_b = $pdo->prepare("SELECT * FROM email_requisition_beneficiaries WHERE requisition_id = ? ORDER BY id ASC");
+$stmt_b->execute([$req_id]);
+$beneficiaries = $stmt_b->fetchAll(PDO::FETCH_ASSOC);
+
+// Legacy fallback if no rows in child table
+if (empty($beneficiaries)) {
+    $beneficiaries = [
+        [
+            'employee_status' => $req['emp_status'] ?? 'New',
+            'employee_join_date' => $req['emp_join_date'] ?? null,
+            'beneficiary_emp_id' => $req['beneficiary_emp_id'] ?? '',
+            'beneficiary_name' => $req['beneficiary_name'] ?? '',
+            'beneficiary_designation' => $req['beneficiary_designation'] ?? '',
+            'beneficiary_dept' => $req['beneficiary_dept'] ?? '',
+            'beneficiary_section' => $req['beneficiary_section'] ?? ''
+        ]
+    ];
 }
 ?>
 <!DOCTYPE html>
@@ -86,6 +181,36 @@ if (!$req) {
     .input-group-text { border-top-left-radius: 0; border-bottom-left-radius: 0; border-left: none; background: #e2e8f0; font-weight:600; color:#475569; }
     .form-control.with-addon { border-top-right-radius: 0; border-bottom-right-radius: 0; border-right: none;}
     .form-label { font-weight: 600; color: #495057; font-family: 'Inter', sans-serif; font-size: 14px; margin-bottom: 8px; }
+
+    .beneficiary-card {
+        background: #fafafa;
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+        padding: 20px;
+        margin-bottom: 20px;
+        position: relative;
+        transition: all 0.2s ease-in-out;
+    }
+    .beneficiary-card:hover {
+        border-color: #cbd5e1;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.03);
+    }
+    .beneficiary-card-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 15px;
+        padding-bottom: 10px;
+        border-bottom: 1px solid #edf2f7;
+    }
+    .beneficiary-title {
+        font-weight: 700;
+        color: #1e293b;
+        font-size: 15px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
   </style>
 </head>
 <body>
@@ -95,12 +220,12 @@ if (!$req) {
 <div class="col-md-9 col-lg-10 p-4" style="height: 100vh; overflow-y: auto; background-color: #f4f7f6;">
 <div class="container mt-3 max-w-4xl" style="max-width: 900px;">
 <div class="d-flex justify-content-between align-items-center mb-3">
-    <h3 class="header-title mb-0"><i class="fas fa-edit"></i> Edit Requisition: <?= htmlspecialchars($req_id) ?></h3>
-    <a href="print_email_req.php?req_id=<?= urlencode($req_id) ?>" class="btn btn-secondary"><i class="fas fa-arrow-left"></i> Back to Print</a>
+    <h3 class="header-title mb-0"><i class="fas fa-edit me-2"></i> Edit Requisition: <?= htmlspecialchars($req_id) ?></h3>
+    <a href="print_email_req.php?req_id=<?= urlencode($req_id) ?>" class="btn btn-secondary"><i class="fas fa-arrow-left me-1"></i> Back to Print</a>
 </div>
 <?= $message ?>
 <div class="form-card">
-<form method="POST" action="">
+<form method="POST" action="" id="emailReqForm">
 
 <!-- Section 1 – Requester Details -->
 <div class="section-label">SECTION 1 – Requester Details</div>
@@ -135,47 +260,63 @@ if (!$req) {
 </div>
 
 <!-- Section 2 – Beneficiary Details -->
-<div class="section-label">SECTION 2 – Beneficiary Details</div>
-<div class="row g-3 mb-4">
-    <div class="col-md-3">
-        <label class="form-label">Employee Status</label>
-        <select name="emp_status" class="form-select">
-            <option value="New" <?= ($req['emp_status'] ?? '') == 'New' ? 'selected' : '' ?>>New</option>
-            <option value="Old" <?= ($req['emp_status'] ?? '') == 'Old' ? 'selected' : '' ?>>Old</option>
-        </select>
-    </div>
-    <div class="col-md-3">
-        <label class="form-label">Employee Joining Date</label>
-        <input type="date" name="emp_join_date" id="emp_join_date" class="form-control" value="<?= htmlspecialchars($req['emp_join_date'] ?? '') ?>">
-    </div>
-    <div class="col-md-3">
-        <label class="form-label">ID</label>
-        <div class="d-flex">
-            <input type="text" name="beneficiary_emp_id" id="beneficiary_emp_id" class="form-control" value="<?= htmlspecialchars($req['beneficiary_emp_id'] ?? '') ?>">
-            <button type="button" class="fetch-btn" id="fetchBeneficiary" title="Search Beneficiary"><i class="fas fa-search"></i></button>
+<div class="section-label d-flex justify-content-between align-items-center mb-3">
+    <span>SECTION 2 – Beneficiary Details</span>
+    <button type="button" class="btn btn-sm btn-primary fw-bold" onclick="addBeneficiaryBlock()"><i class="fas fa-plus me-1"></i> Add Beneficiary</button>
+</div>
+
+<div id="beneficiaries_container">
+    <?php foreach ($beneficiaries as $b_idx => $b): ?>
+    <div class="beneficiary-card" data-b-index="<?= $b_idx + 1 ?>">
+        <div class="beneficiary-card-header">
+            <span class="beneficiary-title"><i class="fas fa-user-tag text-primary"></i> Beneficiary #<?= $b_idx + 1 ?></span>
+            <div class="remove-b-wrapper" style="<?= count($beneficiaries) <= 1 ? 'display: none;' : '' ?>">
+                <button type="button" class="btn btn-sm btn-outline-danger fw-bold" onclick="removeBeneficiaryBlock(this)"><i class="fas fa-trash me-1"></i> Remove Beneficiary</button>
+            </div>
+        </div>
+        <div class="row g-3">
+            <div class="col-md-3">
+                <label class="form-label">Employee Status</label>
+                <select name="emp_status[]" class="form-select">
+                    <option value="New" <?= ($b['employee_status'] ?? 'New') == 'New' ? 'selected' : '' ?>>New</option>
+                    <option value="Old" <?= ($b['employee_status'] ?? '') == 'Old' ? 'selected' : '' ?>>Old</option>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label">Employee Joining Date</label>
+                <input type="date" name="emp_join_date[]" class="form-control b-join-date" value="<?= htmlspecialchars($b['employee_join_date'] ?? '') ?>">
+            </div>
+            <div class="col-md-3">
+                <label class="form-label">Beneficiary ID</label>
+                <div class="d-flex">
+                    <input type="text" name="beneficiary_emp_id[]" class="form-control b-emp-id" placeholder="Beneficiary ID" value="<?= htmlspecialchars($b['beneficiary_emp_id'] ?? '') ?>" required>
+                    <button type="button" class="fetch-btn search-b-btn" title="Search Beneficiary"><i class="fas fa-search"></i></button>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label">Beneficiary Name</label>
+                <input type="text" name="beneficiary_name[]" class="form-control b-name" placeholder="Beneficiary Name" value="<?= htmlspecialchars($b['beneficiary_name'] ?? '') ?>" required>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label">Designation</label>
+                <input type="text" name="beneficiary_designation[]" class="form-control b-desig" placeholder="Designation" value="<?= htmlspecialchars($b['beneficiary_designation'] ?? '') ?>">
+            </div>
+            <div class="col-md-4">
+                <label class="form-label">Department</label>
+                <input type="text" name="beneficiary_dept[]" class="form-control b-dept" placeholder="Department" value="<?= htmlspecialchars($b['beneficiary_dept'] ?? '') ?>">
+            </div>
+            <div class="col-md-4">
+                <label class="form-label">Section</label>
+                <input type="text" name="beneficiary_section[]" class="form-control b-sec" placeholder="Section" value="<?= htmlspecialchars($b['beneficiary_section'] ?? '') ?>">
+            </div>
         </div>
     </div>
-    <div class="col-md-3">
-        <label class="form-label">Name</label>
-        <input type="text" name="beneficiary_name" id="beneficiary_name" class="form-control" value="<?= htmlspecialchars($req['beneficiary_name'] ?? '') ?>">
-    </div>
-    <div class="col-md-4">
-        <label class="form-label">Designation</label>
-        <input type="text" name="beneficiary_designation" id="beneficiary_designation" class="form-control" value="<?= htmlspecialchars($req['beneficiary_designation'] ?? '') ?>">
-    </div>
-    <div class="col-md-4">
-        <label class="form-label">Department</label>
-        <input type="text" name="beneficiary_dept" id="beneficiary_dept" class="form-control" value="<?= htmlspecialchars($req['beneficiary_dept'] ?? '') ?>">
-    </div>
-    <div class="col-md-4">
-        <label class="form-label">Section</label>
-        <input type="text" name="beneficiary_section" id="beneficiary_section" class="form-control" value="<?= htmlspecialchars($req['beneficiary_section'] ?? '') ?>">
-    </div>
+    <?php endforeach; ?>
 </div>
 
 <!-- Section 3 – Requisition Details -->
-<div class="section-label d-flex justify-content-between align-items-center mt-4">
-    <span>SECTION 3 – Requisition Details</span>
+<div class="section-label d-flex justify-content-between align-items-center mt-4 mb-3">
+    <span>SECTION 3 – Email Requisition Details</span>
 </div>
 <div class="row g-3">
     <div class="col-12 mb-3">
@@ -196,7 +337,7 @@ if (!$req) {
 </div>
 
 <div class="mt-4 text-end">
-<button type="submit" class="btn btn-purple"><i class="fas fa-save"></i> Update Requisition</button>
+<button type="submit" class="btn btn-purple shadow-sm"><i class="fas fa-save me-2"></i> Update Requisition</button>
 </div>
 </form>
 </div>
@@ -225,20 +366,21 @@ if (!$req) {
         });
     }
 
-    // Auto-fetch Beneficiary Details
-    function fetchBeneficiaryDetails() {
-        let empId = $('#beneficiary_emp_id').val().trim();
+    // Scoped Auto-fetch for a specific Beneficiary Block
+    function fetchScopedBeneficiaryDetails($card) {
+        let $empInput = $card.find('.b-emp-id');
+        let empId = $empInput.val().trim();
         if(!empId) return;
         
         $.post('fetch_employee.php', { emp_id: empId }, function(data) {
             try {
                 let res = typeof data === 'string' ? JSON.parse(data) : data;
                 if(res.status == 'success') {
-                    if(res.data.name) $('#beneficiary_name').val(res.data.name);
-                    if(res.data.designation) $('#beneficiary_designation').val(res.data.designation);
-                    if(res.data.section) $('#beneficiary_section').val(res.data.section);
-                    if(res.data.department) $('#beneficiary_dept').val(res.data.department);
-                    if(res.data.date_of_joining) $('#emp_join_date').val(res.data.date_of_joining);
+                    if(res.data.name) $card.find('.b-name').val(res.data.name);
+                    if(res.data.designation) $card.find('.b-desig').val(res.data.designation);
+                    if(res.data.section) $card.find('.b-sec').val(res.data.section);
+                    if(res.data.department) $card.find('.b-dept').val(res.data.department);
+                    if(res.data.date_of_joining) $card.find('.b-join-date').val(res.data.date_of_joining);
                 }
             } catch(e) {}
         });
@@ -250,14 +392,93 @@ if (!$req) {
         fetchRequesterDetails();
     });
 
-    $('#fetchBeneficiary').click(function() {
-        let empId = $('#beneficiary_emp_id').val().trim();
+    $('#emp_id').on('change blur', fetchRequesterDetails);
+
+    // Delegated events for beneficiary cards
+    $(document).on('click', '.search-b-btn', function() {
+        let $card = $(this).closest('.beneficiary-card');
+        let empId = $card.find('.b-emp-id').val().trim();
         if(!empId) return alert("Please enter Beneficiary Employee ID");
-        fetchBeneficiaryDetails();
+        fetchScopedBeneficiaryDetails($card);
     });
 
-    $('#emp_id').on('change blur', fetchRequesterDetails);
-    $('#beneficiary_emp_id').on('change blur', fetchBeneficiaryDetails);
+    $(document).on('change blur', '.b-emp-id', function() {
+        let $card = $(this).closest('.beneficiary-card');
+        fetchScopedBeneficiaryDetails($card);
+    });
+
+    // Dynamic Beneficiary Cards Management
+    function updateBeneficiaryNumbers() {
+        let $cards = $('#beneficiaries_container .beneficiary-card');
+        $cards.each(function(index) {
+            let num = index + 1;
+            $(this).attr('data-b-index', num);
+            $(this).find('.beneficiary-title').html('<i class="fas fa-user-tag text-primary"></i> Beneficiary #' + num);
+            
+            if ($cards.length > 1) {
+                $(this).find('.remove-b-wrapper').show();
+            } else {
+                $(this).find('.remove-b-wrapper').hide();
+            }
+        });
+    }
+
+    function addBeneficiaryBlock() {
+        let count = $('#beneficiaries_container .beneficiary-card').length + 1;
+        let html = `
+        <div class="beneficiary-card" data-b-index="${count}">
+            <div class="beneficiary-card-header">
+                <span class="beneficiary-title"><i class="fas fa-user-tag text-primary"></i> Beneficiary #${count}</span>
+                <div class="remove-b-wrapper">
+                    <button type="button" class="btn btn-sm btn-outline-danger fw-bold" onclick="removeBeneficiaryBlock(this)"><i class="fas fa-trash me-1"></i> Remove Beneficiary</button>
+                </div>
+            </div>
+            <div class="row g-3">
+                <div class="col-md-3">
+                    <label class="form-label">Employee Status</label>
+                    <select name="emp_status[]" class="form-select">
+                        <option value="New">New</option>
+                        <option value="Old">Old</option>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Employee Joining Date</label>
+                    <input type="date" name="emp_join_date[]" class="form-control b-join-date">
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Beneficiary ID</label>
+                    <div class="d-flex">
+                        <input type="text" name="beneficiary_emp_id[]" class="form-control b-emp-id" placeholder="Beneficiary ID" required>
+                        <button type="button" class="fetch-btn search-b-btn" title="Search Beneficiary"><i class="fas fa-search"></i></button>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Beneficiary Name</label>
+                    <input type="text" name="beneficiary_name[]" class="form-control b-name" placeholder="Beneficiary Name" required>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label">Designation</label>
+                    <input type="text" name="beneficiary_designation[]" class="form-control b-desig" placeholder="Designation">
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label">Department</label>
+                    <input type="text" name="beneficiary_dept[]" class="form-control b-dept" placeholder="Department">
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label">Section</label>
+                    <input type="text" name="beneficiary_section[]" class="form-control b-sec" placeholder="Section">
+                </div>
+            </div>
+        </div>`;
+        $('#beneficiaries_container').append(html);
+        updateBeneficiaryNumbers();
+    }
+
+    function removeBeneficiaryBlock(btn) {
+        if ($('#beneficiaries_container .beneficiary-card').length <= 1) return;
+        $(btn).closest('.beneficiary-card').remove();
+        updateBeneficiaryNumbers();
+    }
 </script>
 <script src="js/employee_autofill.js"></script>
 </body>

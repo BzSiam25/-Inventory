@@ -14,8 +14,25 @@ $result = $pdo->query($sql);
 if ($result->rowCount() == 0) { die("Requisition not found!"); }
 $row = $result->fetch(PDO::FETCH_ASSOC);
 
-$isNew = ($row['emp_status'] == 'New') ? '<i class="fas fa-check-square text-dark"></i>' : '<i class="fas fa-square" style="color: #ccc;"></i>';
-$isOld = ($row['emp_status'] == 'Old') ? '<i class="fas fa-check-square text-dark"></i>' : '<i class="fas fa-square" style="color: #ccc;"></i>';
+// Fetch Beneficiaries from email_requisition_beneficiaries
+$b_sql = "SELECT * FROM email_requisition_beneficiaries WHERE requisition_id = " . $pdo->quote($req_id) . " ORDER BY id ASC";
+$b_result = $pdo->query($b_sql);
+$beneficiaries = $b_result ? $b_result->fetchAll(PDO::FETCH_ASSOC) : [];
+
+// Legacy fallback if no rows in child table
+if (empty($beneficiaries)) {
+    $beneficiaries = [
+        [
+            'employee_status' => $row['emp_status'] ?? 'New',
+            'employee_join_date' => $row['emp_join_date'] ?? null,
+            'beneficiary_emp_id' => $row['beneficiary_emp_id'] ?? '',
+            'beneficiary_name' => $row['beneficiary_name'] ?? '',
+            'beneficiary_designation' => $row['beneficiary_designation'] ?? '',
+            'beneficiary_dept' => $row['beneficiary_dept'] ?? '',
+            'beneficiary_section' => $row['beneficiary_section'] ?? ''
+        ]
+    ];
+}
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -26,6 +43,23 @@ $isOld = ($row['emp_status'] == 'Old') ? '<i class="fas fa-check-square text-dar
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
     <link rel="stylesheet" href="css/print_template.css">
+    <style>
+        .b-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 5px;
+        }
+        .b-table th, .b-table td {
+            border: 1px solid #000;
+            padding: 6px 8px;
+            font-size: 13px;
+        }
+        .b-table th {
+            background-color: #f2f2f2;
+            font-weight: bold;
+            text-align: center;
+        }
+    </style>
 </head>
 <body>
 
@@ -73,30 +107,34 @@ $isOld = ($row['emp_status'] == 'Old') ? '<i class="fas fa-check-square text-dar
     </table>
 
     <!-- Section 2 – Beneficiary Details -->
-    <div class="section-title" style="margin-top: 15px;">SECTION 2 Beneficiary Details</div>
-    <table>
-        <tr>
-            <td class="td-label" width="18%">Employee Status</td>
-            <td class="td-value" width="32%"><?= $isNew ?> New &nbsp;&nbsp; <?= $isOld ?> Old</td>
-            <td class="td-label" width="18%">Joining Date</td>
-            <td class="td-value" width="32%"><?= htmlspecialchars($row['emp_join_date'] ?? '') ?></td>
-        </tr>
-        <tr>
-            <td class="td-label">Beneficiary Name</td>
-            <td class="td-value fw-bold"><?= htmlspecialchars($row['beneficiary_name'] ?? '') ?></td>
-            <td class="td-label">Beneficiary ID</td>
-            <td class="td-value fw-bold"><?= htmlspecialchars($row['beneficiary_emp_id'] ?? '') ?></td>
-        </tr>
-        <tr>
-            <td class="td-label">Designation</td>
-            <td class="td-value"><?= htmlspecialchars($row['beneficiary_designation'] ?? '') ?></td>
-            <td class="td-label">Department</td>
-            <td class="td-value"><?= htmlspecialchars($row['beneficiary_dept'] ?? '') ?></td>
-        </tr>
-        <tr>
-            <td class="td-label">Section</td>
-            <td colspan="3" class="td-value"><?= htmlspecialchars($row['beneficiary_section'] ?? '') ?></td>
-        </tr>
+    <div class="section-title" style="margin-top: 15px;">SECTION 2 Beneficiary Details (Total: <?= count($beneficiaries) ?>)</div>
+    <table class="b-table text-center">
+        <thead>
+            <tr>
+                <th width="5%">SL</th>
+                <th width="14%">Employee ID</th>
+                <th width="23%">Beneficiary Name</th>
+                <th width="18%">Designation</th>
+                <th width="16%">Department</th>
+                <th width="12%">Section</th>
+                <th width="6%">Status</th>
+                <th width="6%">Joining Date</th>
+            </tr>
+        </thead>
+        <tbody>
+            <?php foreach ($beneficiaries as $b_idx => $b): ?>
+            <tr>
+                <td><?= $b_idx + 1 ?></td>
+                <td class="fw-bold"><?= htmlspecialchars($b['beneficiary_emp_id'] ?? '') ?></td>
+                <td class="fw-bold text-start"><?= htmlspecialchars($b['beneficiary_name'] ?? '') ?></td>
+                <td><?= htmlspecialchars($b['beneficiary_designation'] ?? '') ?></td>
+                <td><?= htmlspecialchars($b['beneficiary_dept'] ?? '') ?></td>
+                <td><?= htmlspecialchars($b['beneficiary_section'] ?? '') ?></td>
+                <td><?= htmlspecialchars($b['employee_status'] ?? 'New') ?></td>
+                <td><?= htmlspecialchars($b['employee_join_date'] ?? '') ?></td>
+            </tr>
+            <?php endforeach; ?>
+        </tbody>
     </table>
 
     <!-- Section 3 – Email Requisition Details -->
