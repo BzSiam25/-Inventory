@@ -31,8 +31,7 @@ $username = "root";
 $password = "pgadmin";
 
 try {
-    $pdo = new PDO("mysql:host=$host;port=$port;dbname=$db_name", $username, $password);
-    $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+    $pdo = new CentralizedPDOWrapper("mysql:host=$host;port=$port;dbname=$db_name", $username, $password);
 } catch (PDOException $e) {
     $is_json_request = (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) == 'xmlhttprequest') ||
                        (isset($_SERVER['HTTP_ACCEPT']) && strpos($_SERVER['HTTP_ACCEPT'], 'application/json') !== false) ||
@@ -104,13 +103,22 @@ if (!function_exists('get_table_for_category')) {
             $table = str_replace('-', '_', $cat);
         }
         try {
+            // First check categories table (dynamic categories)
+            $stmt = $pdo->prepare("SELECT slug FROM categories WHERE slug = ? OR slug = ?");
+            $stmt->execute([$cat, str_replace('_', '-', $cat)]);
+            $db_slug = $stmt->fetchColumn();
+            if ($db_slug) {
+                return str_replace('-', '_', $db_slug);
+            }
+            
+            // Fallback: check if the table actually exists
             $stmt = $pdo->prepare("SHOW TABLES LIKE ?");
             $stmt->execute([$table]);
             if ($stmt->rowCount() > 0) {
                 return $table;
             }
         } catch (Exception $e) {}
-        return null;
+        return $table; // default to normalized name
     }
 }
 
@@ -468,6 +476,600 @@ if (!function_exists('handle_asset_assignment_stock_out')) {
 
         // 4. Record stock out and deduct from stock_in
         return record_stock_out_assignment($pdo, $stock_product_id, $company_code, $assigned_emp, $remarks, $stock_in_id);
+    }
+}
+
+// === CENTRALIZED DATABASE VIRTUALIZATION LAYER (PHASE 4) ===
+
+class MockStatement {
+    private $data;
+    private $index = 0;
+
+    public function __construct($data) {
+        $this->data = $data;
+    }
+    public function fetchAll($mode = null, ...$args) {
+        if ($mode === PDO::FETCH_COLUMN || $mode === 7) {
+            return $this->data;
+        }
+        $out = [];
+        foreach ($this->data as $c) {
+            $out[] = ['Field' => $c, 0 => $c];
+        }
+        return $out;
+    }
+    public function fetch($mode = PDO::FETCH_DEFAULT, $cursorOrient = PDO::FETCH_ORI_NEXT, $cursorOffset = 0) {
+        if ($this->index >= count($this->data)) {
+            return false;
+        }
+        $col = $this->data[$this->index++];
+        return ['Field' => $col, 0 => $col];
+    }
+    public function fetchColumn($col = 0) {
+        if ($this->index >= count($this->data)) {
+            return false;
+        }
+        return $this->data[$this->index++];
+    }
+    public function rowCount() {
+        return count($this->data);
+    }
+    public function execute($params = null) {
+        return true;
+    }
+}
+
+class CentralizedPDOWrapper extends PDO {
+    private $category_tables = [];
+
+    public function __construct($dsn, $username, $password, $options = []) {
+        parent::__construct($dsn, $username, $password, $options);
+        $this->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+        $this->category_tables = $this->getCategoryTablesList();
+    }
+
+    private function getCategoryTablesList() {
+        static $tables = null;
+        if ($tables === null) {
+            try {
+                $stmt = parent::query("SELECT slug FROM categories");
+                $slugs = $stmt->fetchAll(PDO::FETCH_COLUMN);
+                $tables = [];
+                foreach ($slugs as $slug) {
+                    $tables[] = $slug;
+                    $norm = str_replace('-', '_', $slug);
+                    if ($norm !== $slug) {
+                        $tables[] = $norm;
+                    }
+                }
+            } catch (Exception $e) {
+                $tables = [
+                    'server', 'laptop', 'desktop_pc', 'printer', 'scanner', 'router_and_ap', 'switch', 
+                    'photocopier', 'dvr_nvr', 'cctv', 'projector', 'pabx', 'attendance_device', 'accessories_and_others'
+                ];
+            }
+        }
+        return $tables;
+    }
+
+    public function prepare($sql, $options = []) {
+        $clean_sql = preg_replace('/\s+/', ' ', trim($sql));
+        if (preg_match('/^SHOW\s+COLUMNS\s+FROM\s+[`"\'\s]*([a-zA-Z0-9_-]+)[`"\'\s]*/i', $clean_sql, $matches)) {
+            $table = strtolower($matches[1]);
+            $category_tables = $this->getCategoryTablesList();
+            if (in_array($table, $category_tables)) {
+                $rewriter = new SQLRewriter($this, $category_tables);
+                $columns = $rewriter->getTableColumns($table);
+                return new MockStatement($columns);
+            }
+        }
+
+        $rewriter = new SQLRewriter($this, $this->getCategoryTablesList());
+        $res = $rewriter->rewrite($sql);
+        if ($res['rewritten']) {
+            $stmt = parent::prepare($res['sql'], $options);
+            return new CentralizedPDOStatementWrapper($stmt, $res['mapping']);
+        }
+        return parent::prepare($sql, $options);
+    }
+
+    public function query($sql, $fetchMode = null, ...$fetchModeArgs) {
+        $clean_sql = preg_replace('/\s+/', ' ', trim($sql));
+        if (preg_match('/^SHOW\s+COLUMNS\s+FROM\s+[`"\'\s]*([a-zA-Z0-9_-]+)[`"\'\s]*/i', $clean_sql, $matches)) {
+            $table = strtolower($matches[1]);
+            $category_tables = $this->getCategoryTablesList();
+            if (in_array($table, $category_tables)) {
+                $rewriter = new SQLRewriter($this, $category_tables);
+                $columns = $rewriter->getTableColumns($table);
+                return new MockStatement($columns);
+            }
+        }
+
+        $rewriter = new SQLRewriter($this, $this->getCategoryTablesList());
+        $res = $rewriter->rewrite($sql);
+        if ($fetchMode !== null) {
+            return parent::query($res['sql'], $fetchMode, ...$fetchModeArgs);
+        }
+        return parent::query($res['sql']);
+    }
+
+    public function exec($sql) {
+        $clean_sql = preg_replace('/\s+/', ' ', trim($sql));
+        if (preg_match('/^ALTER\s+TABLE\s+[`"\'\s]*([a-zA-Z0-9_-]+)[`"\'\s]*/i', $clean_sql, $matches)) {
+            $table = strtolower($matches[1]);
+            $category_tables = $this->getCategoryTablesList();
+            if (in_array($table, $category_tables)) {
+                return 1;
+            }
+        }
+
+        $rewriter = new SQLRewriter($this, $this->getCategoryTablesList());
+        $res = $rewriter->rewrite($sql);
+        return parent::exec($res['sql']);
+    }
+}
+
+class CentralizedPDOStatementWrapper {
+    private $stmt;
+    private $mapping;
+    private $bound_params = [];
+
+    public function __construct($stmt, $mapping) {
+        $this->stmt = $stmt;
+        $this->mapping = $mapping;
+    }
+
+    public function bindValue($param, $value, $type = PDO::PARAM_STR) {
+        $this->bound_params[$param] = $value;
+        return $this->stmt->bindValue($param, $value, $type);
+    }
+
+    public function bindParam($param, &$var, $type = PDO::PARAM_STR, $maxLength = null, $driverOptions = null) {
+        $this->bound_params[$param] = &$var;
+        return $this->stmt->bindParam($param, $var, $type, $maxLength, $driverOptions);
+    }
+
+    public function execute($params = null) {
+        if ($this->mapping['type'] === 'INSERT' || $this->mapping['type'] === 'UPDATE') {
+            $original_params = $params !== null ? $params : $this->bound_params;
+            
+            $normalized_params = [];
+            foreach ($original_params as $key => $val) {
+                $norm_key = $key[0] === ':' ? $key : ":$key";
+                $normalized_params[$norm_key] = $val;
+            }
+
+            $assets_params = [];
+            $custom_data = [];
+
+            if ($this->mapping['type'] === 'INSERT') {
+                $assets_params[':category_id'] = $this->mapping['category_id'];
+            }
+
+            foreach ($normalized_params as $key => $val) {
+                if (isset($this->mapping['standard_params'][$key])) {
+                    $assets_params[$key] = $val;
+                } elseif (in_array($key, $this->mapping['custom_params'])) {
+                    $col_name = ltrim($key, ':');
+                    $custom_data[$col_name] = $val;
+                } else {
+                    $assets_params[$key] = $val;
+                }
+            }
+
+            if ($this->mapping['type'] === 'INSERT' || !empty($this->mapping['custom_params'])) {
+                $assets_params[':custom_fields'] = !empty($custom_data) ? json_encode($custom_data) : null;
+            }
+
+            return $this->stmt->execute($assets_params);
+        }
+        return $this->stmt->execute($params);
+    }
+
+    public function fetch($mode = PDO::FETCH_DEFAULT, $cursorOrient = PDO::FETCH_ORI_NEXT, $cursorOffset = 0) {
+        return $this->stmt->fetch($mode, $cursorOrient, $cursorOffset);
+    }
+
+    public function fetchAll($mode = PDO::FETCH_DEFAULT, ...$args) {
+        if ($mode !== PDO::FETCH_DEFAULT) {
+            return $this->stmt->fetchAll($mode, ...$args);
+        }
+        return $this->stmt->fetchAll();
+    }
+
+    public function fetchColumn($column = 0) {
+        return $this->stmt->fetchColumn($column);
+    }
+
+    public function rowCount() {
+        return $this->stmt->rowCount();
+    }
+
+    public function columnCount() {
+        return $this->stmt->columnCount();
+    }
+
+    public function setFetchMode($mode, ...$args) {
+        return $this->stmt->setFetchMode($mode, ...$args);
+    }
+
+    public function __call($method, $args) {
+        return call_user_func_array([$this->stmt, $method], $args);
+    }
+}
+
+class SQLRewriter {
+    private $pdo;
+    private $category_tables;
+    private static $columns_cache = [];
+
+    public function __construct($pdo, $category_tables) {
+        $this->pdo = $pdo;
+        $this->category_tables = $category_tables;
+    }
+
+    public function getTableColumns($table) {
+        $legacy_columns = [
+            'server' => [
+                'company_code', 'unique_code', 'serial_no', 'purbani_serial_number', 'prd_serial_number',
+                'item_name', 'brand_model', 'processor', 'ram', 'ssd', 'hdd', 'existing_user',
+                'existing_user_id', 'existing_user_designation', 'existing_dept', 'purchase_from_vendor',
+                'purchase_date', 'warranty_period', 'purchased_for_user', 'purchased_for_user_id',
+                'purchased_for_dept', 'present_condition', 'installed_location', 'comments', 'created_at',
+                'updated_at', 'emp_id', 'delete_flag', 'transfer_flag', 'scrap_flag', 'location',
+                'date_and_time', 'existing_section', 'existing_company', 'purchased_for_user_section',
+                'purchased_for_user_company', 'return_status', 'item_condition'
+            ],
+            'laptop' => [
+                'company_code', 'unique_code', 'serial_no', 'purbani_serial_number', 'prd_serial_number',
+                'item_name', 'brand_model', 'processor', 'ram', 'nv', 'ssd', 'hdd', 'display_size',
+                'existing_user', 'existing_user_id', 'existing_user_designation', 'existing_dept',
+                'existing_company', 'purchased_for_user', 'purchased_for_user_id', 'purchased_for_dept',
+                'purchase_date', 'replacement_warranty', 'service_warranty', 'purchase_from_vendor',
+                'present_condition', 'servicing_date', 'comments', 'emp_id', 'h_w_replace_history',
+                'delete_flag', 'transfer_flag', 'scrap_flag', 'location', 'date_and_time',
+                'existing_section', 'purchased_for_user_section', 'purchased_for_user_company',
+                'return_status', 'item_condition', 'old_user'
+            ],
+            'desktop_pc' => [
+                'company_code', 'unique_code', 'serial_no', 'purbani_serial_number', 'prd_serial_number',
+                'item_name', 'brand_model', 'motherboard', 'processor', 'ram', 'ssd', 'hdd',
+                'existing_user_name', 'existing_user_id', 'existing_user_designation', 'existing_dept',
+                'purchase_from_vendor', 'purchase_date', 'warranty_period', 'purchased_for_user',
+                'purchased_for_user_designation', 'purchased_for_dept', 'purchased_for_user_id',
+                'present_condition', 'h_w_replace_history', 'installed_location', 'comments', 'emp_id',
+                'delete_flag', 'transfer_flag', 'scrap_flag', 'location', 'date_and_time',
+                'existing_section', 'existing_company', 'purchased_for_user_section',
+                'purchased_for_user_company', 'return_status', 'item_condition'
+            ],
+            'printer' => [
+                'company_code', 'unique_code', 'serial_no', 'purbani_serial_number', 'item_name',
+                'brand_model', 'specification', 'prd_serial_number', 'existing_user', 'user_designation',
+                'existing_dept', 'type', 'color_bw', 'toner_cartiage', 'purchase_from', 'purchase_date',
+                'warranty_period', 'present_condition', 'installed_location', 'comments', 'created_at',
+                'updated_at', 'emp_id', 'delete_flag', 'transfer_flag', 'scrap_flag', 'location',
+                'date_and_time', 'assignment_type', 'assigned_department', 'existing_user_id'
+            ],
+            'scanner' => [
+                'company_code', 'unique_code', 'serial_no', 'purbani_serial_number', 'item_name',
+                'brand_model', 'specification', 'purchase_for', 'existing_dept', 'user_designation',
+                'installed_location', 'prd_serial_number', 'purchase_from', 'purchase_date',
+                'warranty_period', 'present_condition', 'comments', 'created_at', 'updated_at',
+                'emp_id', 'delete_flag', 'transfer_flag', 'scrap_flag', 'location', 'date_and_time'
+            ],
+            'router_and_ap' => [
+                'company_code', 'unique_code', 'serial_no', 'purbani_serial_number', 'item_name', 'mode',
+                'brand_model', 'specification', 'prd_serial_number', 'purchase_from', 'purchase_date',
+                'warranty_period', 'purchase_for', 'present_condition', 'comments', 'created_at',
+                'updated_at', 'emp_id', 'delete_flag', 'transfer_flag', 'scrap_flag', 'location',
+                'date_and_time'
+            ],
+            'switch' => [
+                'company_code', 'unique_code', 'serial_no', 'purbani_serial_number', 'item_name',
+                'brand_model', 'specification', 'prd_serial_number', 'purchase_from', 'purchase_date',
+                'warranty_period', 'purchase_for', 'present_condition', 'comments', 'created_at',
+                'updated_at', 'emp_id', 'delete_flag', 'transfer_flag', 'scrap_flag', 'location',
+                'date_and_time'
+            ],
+            'photocopier' => [
+                'company_code', 'unique_code', 'serial_no', 'purbani_serial_number', 'item_name',
+                'brand_model', 'specification', 'prd_serial_number', 'purchase_from', 'purchase_date',
+                'warranty_period', 'purchase_for', 'present_condition', 'installed_location', 'comments',
+                'created_at', 'updated_at', 'emp_id', 'delete_flag', 'transfer_flag', 'scrap_flag',
+                'location', 'date_and_time'
+            ],
+            'dvr_nvr' => [
+                'company_code', 'unique_code', 'serial_no', 'purbani_serial_number', 'item_name',
+                'brand_model', 'specification', 'prd_serial_number', 'purchase_from', 'purchase_date',
+                'warranty_period', 'purchase_for', 'present_condition', 'comments', 'created_at',
+                'updated_at', 'emp_id', 'delete_flag', 'transfer_flag', 'scrap_flag', 'location',
+                'date_and_time'
+            ],
+            'cctv' => [
+                'company_code', 'unique_code', 'serial_no', 'purbani_serial_number', 'item_name',
+                'brand_model', 'specification', 'prd_serial_number', 'purchase_from', 'purchase_date',
+                'warranty_period', 'purchase_for', 'present_condition', 'comments', 'created_at',
+                'updated_at', 'emp_id', 'delete_flag', 'transfer_flag', 'scrap_flag', 'location',
+                'date_and_time'
+            ],
+            'projector' => [
+                'company_code', 'unique_code', 'serial_no', 'purbani_serial_number', 'item_name',
+                'brand_model', 'specification', 'prd_serial_number', 'purchase_from', 'purchase_date',
+                'warranty_period', 'purchase_for', 'present_condition', 'installed_location', 'comments',
+                'created_at', 'updated_at', 'emp_id', 'delete_flag', 'transfer_flag', 'scrap_flag',
+                'location', 'date_and_time'
+            ],
+            'pabx' => [
+                'company_code', 'unique_code', 'serial_no', 'purbani_serial_number', 'item_name',
+                'brand_model', 'specification', 'prd_serial_number', 'purchase_from', 'purchase_date',
+                'warranty_period', 'purchase_for', 'present_condition', 'installed_location', 'comments',
+                'created_at', 'updated_at', 'emp_id', 'delete_flag', 'transfer_flag', 'scrap_flag',
+                'location', 'date_and_time'
+            ],
+            'attendance_device' => [
+                'company_code', 'unique_code', 'serial_no', 'purbani_serial_number', 'item_name',
+                'brand_model', 'specification', 'prd_serial_number', 'purchase_from', 'purchase_date',
+                'warranty_period', 'purchase_for', 'present_condition', 'comments', 'created_at',
+                'updated_at', 'emp_id', 'delete_flag', 'transfer_flag', 'scrap_flag', 'location',
+                'date_and_time'
+            ],
+            'accessories_and_others' => [
+                'company_code', 'unique_code', 'serial_no', 'purbani_serial_number', 'item_name',
+                'brand_model', 'specification', 'prd_serial_number', 'quantity', 'purchase_from',
+                'purchase_date', 'warranty_period', 'assign_date', 'purchased_for_user', 'user_id',
+                'user_designation', 'user_dept', 'present_condition', 'comments', 'created_at',
+                'updated_at', 'emp_id', 'delete_flag', 'transfer_flag', 'scrap_flag', 'location',
+                'date_and_time'
+            ]
+        ];
+
+        if (isset(self::$columns_cache[$table])) {
+            return self::$columns_cache[$table];
+        }
+
+        if (isset($legacy_columns[$table])) {
+            $cols = $legacy_columns[$table];
+        } else {
+            $cols = [
+                'company_code', 'unique_code', 'serial_no', 'purbani_serial_number', 'prd_serial_number', 
+                'item_name', 'brand_model', 'purchase_from', 'purchase_date', 'warranty_period', 
+                'present_condition', 'comments', 'emp_id', 'delete_flag', 'transfer_flag', 
+                'scrap_flag', 'location', 'date_and_time', 'custom_fields', 'created_at', 'updated_at'
+            ];
+        }
+
+        try {
+            $stmt = $this->pdo->prepare("SELECT column_name FROM custom_columns WHERE table_name = ? OR table_name = ?");
+            $stmt->execute([$table, str_replace('_', '-', $table)]);
+            $custom_cols = $stmt->fetchAll(PDO::FETCH_COLUMN);
+            if (!empty($custom_cols)) {
+                $cols = array_unique(array_merge($cols, $custom_cols));
+            }
+        } catch (Exception $e) {}
+
+        self::$columns_cache[$table] = $cols;
+        return $cols;
+    }
+
+    private function getCategoryId($slug) {
+        static $cat_ids = [];
+        if (isset($cat_ids[$slug])) {
+            return $cat_ids[$slug];
+        }
+        try {
+            $stmt = $this->pdo->prepare("SELECT id FROM categories WHERE slug = ?");
+            $stmt->execute([$slug]);
+            $id = (int)$stmt->fetchColumn();
+            $cat_ids[$slug] = $id;
+            return $id;
+        } catch (Exception $e) {
+            return 1;
+        }
+    }
+
+    private function getCategorySubquery($table) {
+        $standard = [
+            'company_code', 'unique_code', 'serial_no', 'purbani_serial_number', 'prd_serial_number', 
+            'item_name', 'brand_model', 'purchase_from', 'purchase_date', 'warranty_period', 
+            'present_condition', 'comments', 'emp_id', 'delete_flag', 'transfer_flag', 
+            'scrap_flag', 'location', 'date_and_time'
+        ];
+        $mapped = [
+            'purchase_from_vendor' => 'purchase_from',
+            'item_condition' => 'present_condition',
+            'replacement_warranty' => 'warranty_period',
+            'service_warranty' => 'warranty_period',
+        ];
+        
+        $cols = $this->getTableColumns($table);
+        if (empty($cols)) {
+            return "`$table`";
+        }
+        
+        $select_parts = ["a.`id`", "a.`category_id`"];
+        foreach ($cols as $col) {
+            if ($col === 'id' || $col === 'category_id') continue;
+            if (in_array($col, $standard)) {
+                $select_parts[] = "a.`$col`";
+            } elseif (isset($mapped[$col])) {
+                $select_parts[] = "a.`{$mapped[$col]}` AS `$col`";
+            } else {
+                $select_parts[] = "JSON_UNQUOTE(JSON_EXTRACT(a.custom_fields, '$.$col')) AS `$col`";
+            }
+        }
+        
+        $select_str = implode(', ', $select_parts);
+        return "(SELECT $select_str FROM assets a WHERE a.category_id = (SELECT id FROM categories WHERE slug = '$table'))";
+    }
+
+    public function rewrite($sql) {
+        $clean_sql = preg_replace('/\s+/', ' ', trim($sql));
+        
+        // 1. Rewrite INSERT
+        if (preg_match('/^INSERT\s+INTO\s+([a-zA-Z0-9_]+)\s*\(([^)]+)\)\s*VALUES\s*\(([^)]+)\)/i', $clean_sql, $matches)) {
+            $table = strtolower($matches[1]);
+            if (in_array($table, $this->category_tables)) {
+                $columns = array_map('trim', explode(',', $matches[2]));
+                $placeholders = array_map('trim', explode(',', $matches[3]));
+                
+                $cat_id = $this->getCategoryId($table);
+                
+                $standard = [
+                    'company_code', 'unique_code', 'serial_no', 'purbani_serial_number', 'prd_serial_number', 
+                    'item_name', 'brand_model', 'purchase_from', 'purchase_date', 'warranty_period', 
+                    'present_condition', 'comments', 'emp_id', 'delete_flag', 'transfer_flag', 
+                    'scrap_flag', 'location', 'date_and_time'
+                ];
+                $mapped = [
+                    'purchase_from_vendor' => 'purchase_from',
+                    'item_condition' => 'present_condition',
+                    'replacement_warranty' => 'warranty_period',
+                    'service_warranty' => 'warranty_period',
+                ];
+
+                $assets_cols = ['category_id'];
+                $assets_placeholders = [':category_id'];
+                $param_mapping = [
+                    'type' => 'INSERT',
+                    'category_id' => $cat_id,
+                    'standard_params' => [],
+                    'custom_params' => []
+                ];
+
+                for ($i = 0; $i < count($columns); $i++) {
+                    $col = $columns[$i];
+                    $placeholder = $placeholders[$i];
+
+                    if (in_array($col, $standard)) {
+                        $assets_cols[] = $col;
+                        $assets_placeholders[] = $placeholder;
+                        $param_mapping['standard_params'][$placeholder] = $col;
+                    } elseif (isset($mapped[$col])) {
+                        $mapped_col = $mapped[$col];
+                        $assets_cols[] = $mapped_col;
+                        $assets_placeholders[] = $placeholder;
+                        $param_mapping['standard_params'][$placeholder] = $mapped_col;
+                    } else {
+                        $param_mapping['custom_params'][] = $placeholder;
+                    }
+                }
+
+                $assets_cols[] = 'custom_fields';
+                $assets_placeholders[] = ':custom_fields';
+
+                $rewritten_sql = "INSERT INTO `assets` (" . implode(', ', $assets_cols) . ") VALUES (" . implode(', ', $assets_placeholders) . ")";
+                return [
+                    'rewritten' => true,
+                    'sql' => $rewritten_sql,
+                    'mapping' => $param_mapping
+                ];
+            }
+        }
+
+        // 2. Rewrite UPDATE
+        if (preg_match('/^UPDATE\s+([a-zA-Z0-9_]+)\s+SET\s+(.+?)\s+WHERE\s+(.+)$/i', $clean_sql, $matches)) {
+            $table = strtolower($matches[1]);
+            if (in_array($table, $this->category_tables)) {
+                $raw_assignments = explode(',', $matches[2]);
+                $where = $matches[3];
+                
+                $standard = [
+                    'company_code', 'unique_code', 'serial_no', 'purbani_serial_number', 'prd_serial_number', 
+                    'item_name', 'brand_model', 'purchase_from', 'purchase_date', 'warranty_period', 
+                    'present_condition', 'comments', 'emp_id', 'delete_flag', 'transfer_flag', 
+                    'scrap_flag', 'location', 'date_and_time'
+                ];
+                $mapped = [
+                    'purchase_from_vendor' => 'purchase_from',
+                    'item_condition' => 'present_condition',
+                    'replacement_warranty' => 'warranty_period',
+                    'service_warranty' => 'warranty_period',
+                ];
+
+                $standard_assignments = [];
+                $json_sets = [];
+                $param_mapping = [
+                    'type' => 'UPDATE',
+                    'standard_params' => [],
+                    'custom_params' => []
+                ];
+
+                foreach ($raw_assignments as $assignment) {
+                    if (preg_match('/^\s*([a-zA-Z0-9_]+)\s*=\s*(.+)\s*$/', $assignment, $as_match)) {
+                        $col = trim($as_match[1]);
+                        $val = trim($as_match[2]);
+
+                        if (in_array($col, $standard)) {
+                            $standard_assignments[] = "`$col` = $val";
+                            if ($val[0] === ':') {
+                                $param_mapping['standard_params'][$val] = $col;
+                            }
+                        } elseif (isset($mapped[$col])) {
+                            $mapped_col = $mapped[$col];
+                            $standard_assignments[] = "`$mapped_col` = $val";
+                            if ($val[0] === ':') {
+                                $param_mapping['standard_params'][$val] = $mapped_col;
+                            }
+                        } else {
+                            $json_sets[] = "'$.$col'";
+                            $json_sets[] = $val;
+                            if ($val[0] === ':') {
+                                $param_mapping['custom_params'][] = $val;
+                            }
+                        }
+                    }
+                }
+
+                if (!empty($json_sets)) {
+                    $json_expr = "custom_fields = JSON_SET(COALESCE(custom_fields, '{}'), " . implode(', ', $json_sets) . ")";
+                    $standard_assignments[] = $json_expr;
+                }
+
+                $rewritten_sql = "UPDATE `assets` SET " . implode(', ', $standard_assignments) . " WHERE $where";
+                return [
+                    'rewritten' => true,
+                    'sql' => $rewritten_sql,
+                    'mapping' => $param_mapping
+                ];
+            }
+        }
+
+        // 3. Rewrite DELETE
+        if (preg_match('/^DELETE\s+FROM\s+([a-zA-Z0-9_]+)\s+WHERE\s+(.+)$/i', $clean_sql, $matches)) {
+            $table = strtolower($matches[1]);
+            if (in_array($table, $this->category_tables)) {
+                $rewritten_sql = "DELETE FROM `assets` WHERE {$matches[2]}";
+                return [
+                    'rewritten' => true,
+                    'sql' => $rewritten_sql,
+                    'mapping' => ['type' => 'DELETE']
+                ];
+            }
+        }
+
+        // 4. Rewrite SELECT
+        $rewritten = false;
+        foreach ($this->category_tables as $table) {
+            $pattern = '/\b(FROM|JOIN)\s+`?' . $table . '`?(?!\w)/i';
+            if (preg_match($pattern, $sql)) {
+                $subquery = $this->getCategorySubquery($table);
+                $sql = preg_replace($pattern, "$1 $subquery AS `$table`", $sql);
+                $rewritten = true;
+            }
+        }
+        if ($rewritten) {
+            return [
+                'rewritten' => true,
+                'sql' => $sql,
+                'mapping' => ['type' => 'SELECT']
+            ];
+        }
+
+        return [
+            'rewritten' => false,
+            'sql' => $sql,
+            'mapping' => []
+        ];
     }
 }
 ?>

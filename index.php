@@ -2,12 +2,44 @@
 session_start();include('config.php');
 if(isset($_SESSION['user_id'])){header("Location: dashboard.php");exit();}
 $ta=0;$tu=0;$tc=0;$td=0;$ud=0;
-try{$tbls=['server','laptop','desktop_pc','printer','cctv','switch','router_and_ap','projector','photocopier','pabx','dvr_nvr','scanner','attendance_device','accessories_and_others'];
-foreach($tbls as $t){try{$s=$pdo->query("SELECT COUNT(*) FROM `$t` WHERE delete_flag=0 OR delete_flag IS NULL");$ta+=(int)$s->fetchColumn();}catch(Exception $e){}}
-try{$c=$pdo->query("SELECT COUNT(*) FROM companies");$tc=(int)$c->fetchColumn();}catch(Exception$e){}
-try{$d=$pdo->query("SELECT COUNT(DISTINCT department)FROM users WHERE department IS NOT NULL AND department!=''");$td=(int)$d->fetchColumn();}catch(Exception$e){}
-try{$u=$pdo->query("SELECT DATEDIFF(NOW(),MIN(created_at))FROM users WHERE created_at IS NOT NULL");$ud=(int)$u->fetchColumn();}catch(Exception$e){}
-}catch(Exception$e){}
+try{
+    $tbls=['server','laptop','desktop_pc','printer','cctv','switch','router_and_ap','projector','photocopier','pabx','dvr_nvr','scanner','attendance_device','accessories_and_others'];
+    foreach($tbls as $t){
+        try{
+            $s=$pdo->query("SELECT COUNT(*) FROM `$t` WHERE delete_flag=0 OR delete_flag IS NULL");
+            $ta+=(int)$s->fetchColumn();
+        }catch(Exception $e){}
+    }
+    try{
+        $tc = count(get_factory_names());
+    }catch(Exception $e){
+        $tc = 9;
+    }
+    try{
+        $td = (int)$pdo->query("SELECT COUNT(DISTINCT department) FROM employee_info WHERE department IS NOT NULL AND department!=''")->fetchColumn();
+    }catch(Exception $e){
+        try{
+            $td = (int)$pdo->query("SELECT COUNT(DISTINCT department) FROM users WHERE department IS NOT NULL AND department!=''")->fetchColumn();
+        }catch(Exception $e2){
+            $td = 0;
+        }
+    }
+    try{
+        $min_date = $pdo->query("SELECT MIN(created_at) FROM users WHERE created_at IS NOT NULL")->fetchColumn();
+        if($min_date){
+            $ud = (int)$pdo->query("SELECT DATEDIFF(NOW(), '$min_date')")->fetchColumn();
+        }
+    }catch(Exception $e){
+        try{
+            $min_date = $pdo->query("SELECT MIN(created_at) FROM employee_info WHERE created_at IS NOT NULL")->fetchColumn();
+            if($min_date){
+                $ud = (int)$pdo->query("SELECT DATEDIFF(NOW(), '$min_date')")->fetchColumn();
+            }
+        }catch(Exception $e2){
+            $ud = 0;
+        }
+    }
+}catch(Exception $e){}
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -101,21 +133,66 @@ html{scroll-behavior:smooth}body{font-family:Inter,system-ui,sans-serif;backgrou
 .cta-btns .btn-p:hover{transform:translateY(-2px);box-shadow:0 8px 24px rgba(0,0,0,.15)}
 .cta-btns .btn-o{background:transparent;color:#fff;font-size:1rem;font-weight:600;padding:14px 32px;border-radius:12px;text-decoration:none;transition:all .25s;border:1.5px solid rgba(255,255,255,.2);display:inline-flex;align-items:center;gap:10px}
 .cta-btns .btn-o:hover{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.4);transform:translateY(-2px)}
-@media(max-width:1024px){
-.footer-inner{max-width:1320px;margin:0 auto;padding:0 32px}
-.footer-grid{display:grid;grid-template-columns:2fr 1fr 1fr 1fr;gap:40px;margin-bottom:36px}
-.footer-brand .logo-wrap{display:flex;align-items:center;gap:12px;margin-bottom:14px}
-.footer-brand .logo-wrap img{height:26px;width:auto}.footer-brand .logo-wrap span{font-weight:800;font-size:1.1rem;letter-spacing:.04em;color:var(--nv)}
-.footer-brand p{font-size:.88rem;color:var(--mu);line-height:1.6;max-width:360px}
-.footer-col h4{font-size:.82rem;font-weight:700;color:var(--tx);text-transform:uppercase;letter-spacing:.06em;margin-bottom:16px}
-.footer-col ul{list-style:none;padding:0;margin:0}.footer-col ul li{margin-bottom:10px}
-.footer-col ul a{font-size:.88rem;color:var(--mu);text-decoration:none;transition:color .2s}
-.footer-col ul a:hover{color:var(--p)}
-.footer-bottom{border-top:1px solid var(--bd);padding-top:20px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px}
-.footer-bottom p{font-size:.82rem;color:var(--mu);margin:0}
+/* Modern SaaS Footer Styling */
+.footer {
+  background-color: #0f172a !important; /* Dark Slate to match hero section */
+  color: #94a3b8 !important; /* Muted gray text */
+  padding: 60px 20px !important;
+  font-family: 'Inter', sans-serif;
+  border-top: 1px solid rgba(255, 255, 255, 0.05);
+}
+.footer-container {
+  max-width: 800px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 24px;
+}
+.footer-logo img {
+  max-height: 40px;
+  width: auto;
+  object-fit: contain;
+}
+.footer-desc {
+  font-size: 0.95rem;
+  line-height: 1.6;
+  color: #cbd5e1; /* Lighter gray for description legibility */
+  max-width: 600px;
+  margin: 0;
+}
+.footer-divider {
+  width: 100%;
+  height: 1px;
+  background-color: rgba(255, 255, 255, 0.08);
+  margin: 10px 0;
+}
+.footer-bottom-flex {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+  font-size: 0.85rem;
+}
+.footer-copyright {
+  margin: 0;
+  color: #94a3b8;
+}
+.footer-powered {
+  margin: 0;
+  color: #3b82f6; /* Blue highlight */
+  font-weight: 500;
+}
+.footer-powered i {
+  color: #ef4444; /* Red heart icon */
+  margin-right: 4px;
+}
 @media(max-width:1024px){
 .hero-container{grid-template-columns:1fr;gap:40px}.hero h1{font-size:2.8rem}.hero-visual{min-height:auto}.hero-cards{max-width:500px;margin:0 auto}
-.features-grid{grid-template-columns:repeat(2,1fr)}.stats-grid{grid-template-columns:repeat(2,1fr)}.footer-grid{grid-template-columns:1fr 1fr}
+.features-grid{grid-template-columns:repeat(2,1fr)}.stats-grid{grid-template-columns:repeat(2,1fr)}
 }
 @media(max-width:768px){
 .nav{padding:0 20px;width:calc(100% - 20px)}.nav-links{display:none}
@@ -126,7 +203,8 @@ html{scroll-behavior:smooth}body{font-family:Inter,system-ui,sans-serif;backgrou
 .hero-btns a{justify-content:center;text-align:center}.hero-visual{min-height:auto;margin-top:20px}.hero-cards{grid-template-columns:1fr}
 .hero-card-lg{grid-column:1}.section-header h2{font-size:1.8rem}.features-grid{grid-template-columns:1fr}
 .stats-grid{grid-template-columns:1fr 1fr;gap:14px}.stat-card{padding:24px 12px}.stat-card .number{font-size:1.8rem}
-.cta-section h2{font-size:1.6rem}.footer-grid{grid-template-columns:1fr;gap:28px}.footer-bottom{flex-direction:column;text-align:center}
+.cta-section h2{font-size:1.6rem}
+.footer-bottom-flex{flex-direction:column;text-align:center;gap:10px}
 }
 @media(max-width:480px){
 .nav{padding:0 16px;height:68px}.nav .brand span{display:none}.nav-actions .btn-ghost{display:none}
@@ -169,12 +247,37 @@ html{scroll-behavior:smooth}body{font-family:Inter,system-ui,sans-serif;backgrou
 <div class="hero-card"><div class="ic indigo"><i class="fas fa-laptop"></i></div><div class="info"><div class="label">Endpoint</div><div class="value">Laptop Fleet</div></div></div>
 <div class="hero-card"><div class="ic green"><i class="fas fa-shield-halved"></i></div><div class="info"><div class="label">Security</div><div class="value">Asset Shield</div></div></div>
 <div class="hero-card"><div class="ic amber"><i class="fas fa-print"></i></div><div class="info"><div class="label">Peripheral</div><div class="value">POS &amp; Printers</div></div></div>
-<div class="hero-card-lg"><div class="ic"><i class="fas fa-chart-simple"></i></div><div class="info"><div class="label">Enterprise Dashboard</div><div class="value">Real-time monitoring across 9 companies</div></div></div>
+<div class="hero-card-lg"><div class="ic"><i class="fas fa-chart-simple"></i></div><div class="info"><div class="label">Enterprise Dashboard</div><div class="value">Real-time monitoring across <?= $tc ?> companies</div></div></div>
 <div class="hero-card"><div class="ic cyan"><i class="fas fa-wifi"></i></div><div class="info"><div class="label">Network</div><div class="value">Switches &amp; APs</div></div></div>
 <div class="hero-card"><div class="ic purple"><i class="fas fa-clipboard-list"></i></div><div class="info"><div class="label">Procurement</div><div class="value">Asset Register</div></div></div>
 </div>
 </div>
 </div>
+</section>
+
+<section class="stats-section">
+  <div class="stats-grid">
+    <div class="stat-card">
+      <div class="icon-stat text-primary"><i class="fas fa-laptop-code"></i></div>
+      <div class="number"><?= number_format($ta) ?><span class="plus">+</span></div>
+      <div class="label">Total IT Assets</div>
+    </div>
+    <div class="stat-card">
+      <div class="icon-stat text-success"><i class="fas fa-building"></i></div>
+      <div class="number"><?= number_format($tc) ?></div>
+      <div class="label">Registered Companies</div>
+    </div>
+    <div class="stat-card">
+      <div class="icon-stat text-info"><i class="fas fa-network-wired"></i></div>
+      <div class="number"><?= number_format($td) ?></div>
+      <div class="label">Active Departments</div>
+    </div>
+    <div class="stat-card">
+      <div class="icon-stat text-warning"><i class="fas fa-calendar-check"></i></div>
+      <div class="number"><?= number_format($ud) ?><span class="plus">+</span></div>
+      <div class="label">Days Active</div>
+    </div>
+  </div>
 </section>
 
 <section class="features" id="features">
@@ -232,18 +335,17 @@ html{scroll-behavior:smooth}body{font-family:Inter,system-ui,sans-serif;backgrou
 </section>
 
 <footer class="footer" id="contact-foot">
-<div class="footer-inner">
-<div class="footer-grid">
-<div class="footer-brand">
-<div class="logo-wrap"><img src="img/logo_purbani.png" alt="IT Asset Management"></div>
-<p>Enterprise-grade IT Asset Management system powering inventory tracking, lifecycle management, and compliance across all companies.</p>
-</div>
-</div>
-<div class="footer-bottom">
-<p>&copy; 2026 Purbani Group. All rights reserved.</p>
-<p style="color:var(--p)"><i class="far fa-heart"></i> Powered by IT Asset Management System</p>
-</div>
-</div>
+  <div class="footer-container">
+    <div class="footer-logo">
+      <img src="img/logo_purbani.png" alt="IT Asset Management Logo">
+    </div>
+    <p class="footer-desc">Enterprise-grade IT Asset Management system powering inventory tracking, lifecycle management, and compliance across all companies.</p>
+    <div class="footer-divider"></div>
+    <div class="footer-bottom-flex">
+      <p class="footer-copyright">&copy; 2026 Purbani Group. All rights reserved.</p>
+      <p class="footer-powered"><i class="far fa-heart"></i> Powered by IT Asset Management System</p>
+    </div>
+  </div>
 </footer>
 
 <script>

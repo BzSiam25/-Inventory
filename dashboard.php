@@ -34,20 +34,17 @@ if (!$is_admin && !empty($user_factory)) {
 
 // 2. Total Assets
 $total_assets_count = 0;
-foreach ($items as $item) {
-    $table_name = strtolower($item);
-    try {
-        if ($is_admin) {
-            $stmt = $pdo->query("SELECT COUNT(*) FROM $table_name WHERE delete_flag = 0");
-            $total_assets_count += (int)$stmt->fetchColumn();
-        } else {
-            $stmt = $pdo->prepare("SELECT COUNT(*) FROM $table_name WHERE delete_flag = 0 AND company_code = ?");
-            $stmt->execute([$user_factory]);
-            $total_assets_count += (int)$stmt->fetchColumn();
-        }
-    } catch (PDOException $e) {
-        // Table might not exist yet, skip
+try {
+    if ($is_admin) {
+        $stmt = $pdo->query("SELECT COUNT(*) FROM assets WHERE delete_flag = 0");
+        $total_assets_count = (int)$stmt->fetchColumn();
+    } else {
+        $stmt = $pdo->prepare("SELECT COUNT(*) FROM assets WHERE delete_flag = 0 AND company_code = ?");
+        $stmt->execute([$user_factory]);
+        $total_assets_count = (int)$stmt->fetchColumn();
     }
+} catch (PDOException $e) {
+    // Skip if error
 }
 
 // 3. Pending Requests
@@ -341,15 +338,12 @@ try {
               
               // Calculate dynamic asset count for this company across all products
               $company_assets = 0;
-              foreach ($items as $item) {
-                  $table_name = strtolower($item);
-                  try {
-                      $stmt = $pdo->prepare("SELECT COUNT(*) FROM `$table_name` WHERE delete_flag = 0 AND (company_code = ? OR location = ?)");
-                      $stmt->execute([$short_code, $short_code]);
-                      $company_assets += (int)$stmt->fetchColumn();
-                  } catch (PDOException $e) {
-                      // skip if table doesn't exist
-                  }
+              try {
+                  $stmt = $pdo->prepare("SELECT COUNT(*) FROM assets WHERE delete_flag = 0 AND (company_code = ? OR location = ?)");
+                  $stmt->execute([$short_code, $short_code]);
+                  $company_assets = (int)$stmt->fetchColumn();
+              } catch (PDOException $e) {
+                  // skip if error
               }
               $ast = number_format($company_assets);
               

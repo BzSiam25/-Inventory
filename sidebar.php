@@ -77,6 +77,45 @@ body {
 .sidebar-column .btn-danger:hover { background: rgba(220, 38, 38, 0.3) !important; color: #FCA5A5 !important; border-color: rgba(220, 38, 38, 0.4) !important; transform: none !important; box-shadow: none !important; }
 .sidebar-logo-container { position: sticky; top: 0; z-index: 20; margin: 0 0 12px; text-align: center; padding: 0 0 12px; border-bottom: 1px solid rgba(255, 255, 255, 0.06); background: #0F172A; left: 0; right: 0; box-shadow: 0 1px 6px rgba(0,0,0,0.35); }
 .sidebar-logo-container img { max-width: 130px; padding: 4px 0 0; display: inline-block; }
+
+/* Sidebar Collapse Toggle Styles */
+.global-sidebar-toggle {
+    position: fixed;
+    top: 15px;
+    left: 235px;
+    z-index: 1050;
+    background: #1e293b;
+    color: #f8fafc;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    width: 38px;
+    height: 38px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+    transition: all 0.3s ease;
+}
+.global-sidebar-toggle:hover {
+    background: #334155;
+    color: #ffffff;
+}
+body.sidebar-collapsed .global-sidebar-toggle {
+    left: 15px !important;
+}
+body.sidebar-collapsed .sidebar-column {
+    display: none !important;
+}
+body.sidebar-collapsed div.col-md-9,
+body.sidebar-collapsed div.col-lg-10 {
+    width: 100% !important;
+    max-width: 100% !important;
+    flex: 0 0 100% !important;
+}
+.sidebar-column, .global-sidebar-toggle, div.col-md-9, div.col-lg-10 {
+    transition: all 0.3s ease;
+}
 </style>
 <div class="col-md-3 col-lg-2 sidebar-column d-flex flex-column">
 <div class="sidebar-logo-container">
@@ -132,6 +171,7 @@ $isRequisitionActive = in_array($currentPage, $requisitionPages);
 <li class="nav-item"><a href="resign.php" class="nav-link <?= $currentPage == 'resign.php' ? 'active' : '' ?>"><i class="fas fa-user-times"></i> <span>IT Clearance</span></a></li>
 <li class="nav-item"><a href="user_history.php" class="nav-link <?= $currentPage == 'user_history.php' ? 'active' : '' ?>"><i class="fas fa-history"></i> <span>User History</span></a></li>
 <li class="nav-item"><a href="manage_employees.php" class="nav-link <?= $currentPage == 'manage_employees.php' ? 'active' : '' ?>"><i class="fas fa-users-cog"></i> <span>Manage Employees</span></a></li>
+<li class="nav-item"><a href="manage_categories.php" class="nav-link <?= $currentPage == 'manage_categories.php' ? 'active' : '' ?>"><i class="fas fa-tags"></i> <span>Manage Categories</span></a></li>
 </ul>
 <a href="logout.php" class="btn btn-danger mt-auto" style="font-size: 14px; padding: 10px; margin: 10px 15px; font-weight: bold; border-radius: 8px;"><i class="fas fa-sign-out-alt"></i> Logout</a>
 </div>
@@ -158,5 +198,12 @@ document.addEventListener('DOMContentLoaded', function() {
             }
         });
     });
+
+    var mainToggle = document.querySelector('.global-sidebar-toggle');
+    if (mainToggle) {
+        mainToggle.addEventListener('click', function() {
+            document.body.classList.toggle('sidebar-collapsed');
+        });
+    }
 });
 </script>

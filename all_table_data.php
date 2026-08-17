@@ -1,5 +1,6 @@
 <?php
 session_start();
+include 'config.php';
 
 // Check if the user is logged in
 if (!isset($_SESSION['logged_in']) || !$_SESSION['logged_in']) {
@@ -9,12 +10,42 @@ if (!isset($_SESSION['logged_in']) || !$_SESSION['logged_in']) {
 
 $is_admin = isset($_SESSION['is_admin']) && $_SESSION['is_admin'];
 
-// Define the items dropdown options
-$items = [
-  'Server', 'Laptop', 'Desktop_PC', 'Printer', 'Scanner', 'Router_and_AP',
-  'Switch', 'Photocopier', 'DVR_NVR', 'CCTV', 'Projector', 'PABX',
-  'Attendance_Device', 'Accessories_and_Others', 'Scrap'
+// Fetch all active categories dynamically
+$categories_list = [];
+try {
+    $stmt = $pdo->query("SELECT * FROM categories WHERE status = 'active' ORDER BY name ASC");
+    $categories_list = $stmt->fetchAll(PDO::FETCH_ASSOC);
+} catch (Exception $e) {}
+
+// Append special option Scrap
+$categories_list[] = [
+    'id' => 'scrap',
+    'name' => 'Scrap',
+    'slug' => 'scrap',
+    'icon_class' => 'fas fa-recycle'
 ];
+
+// Fetch dynamic live record counts
+$asset_counts = [];
+try {
+    $stmt = $pdo->query("SELECT category_id, COUNT(*) as cnt FROM assets WHERE delete_flag = 0 AND scrap_flag = 0 GROUP BY category_id");
+    while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
+        $asset_counts[$row['category_id']] = $row['cnt'];
+    }
+    // Scrap count
+    $asset_counts['scrap'] = $pdo->query("SELECT COUNT(*) FROM assets WHERE scrap_flag = 1 AND delete_flag = 0")->fetchColumn();
+} catch (Exception $e) {}
+
+// Fetch dynamic top stats
+try {
+    $total_tables_count = count($categories_list);
+    $active_categories_count = count($categories_list) - 1; // Exclude Scrap
+    $total_records_count = $pdo->query("SELECT COUNT(*) FROM assets WHERE delete_flag = 0")->fetchColumn();
+} catch (Exception $e) {
+    $total_tables_count = 15;
+    $active_categories_count = 15;
+    $total_records_count = 0;
+}
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -23,6 +54,9 @@ $items = [
   <title>All Table Data</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/css/bootstrap.min.css" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+  <!-- DataTables CSS -->
+  <link rel="stylesheet" href="https://cdn.datatables.net/1.13.6/css/dataTables.bootstrap5.min.css">
+  <link rel="stylesheet" href="https://cdn.datatables.net/buttons/2.4.2/css/buttons.bootstrap5.min.css">
   <style>
       @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
       body {
@@ -116,6 +150,7 @@ $items = [
           text-decoration: none;
           color: #334155;
           transition: background 0.2s;
+          border-left: 4px solid transparent;
       }
       .category-item:hover {
           background: #F8FAFC;
@@ -123,6 +158,15 @@ $items = [
       }
       .category-item:last-child {
           border-bottom: none;
+      }
+      .category-item.active-category {
+          background: #EFF6FF !important;
+          color: #3B82F6 !important;
+          border-left: 4px solid #3B82F6;
+      }
+      .category-item.active-category .category-icon {
+          background: #3B82F6 !important;
+          color: #FFFFFF !important;
       }
       .category-info {
           display: flex;
@@ -154,6 +198,10 @@ $items = [
           border-radius: 20px;
           font-size: 0.75rem;
           font-weight: 600;
+      }
+      .category-item.active-category .record-badge {
+          background: #3B82F6;
+          color: #FFFFFF;
       }
 
       /* Empty State */
@@ -254,7 +302,7 @@ $items = [
                   <div class="stat-icon stat-blue"><i class="fas fa-database"></i></div>
                   <div class="stat-details">
                       <h6>Total Tables</h6>
-                      <h3>15</h3>
+                      <h3><?= $total_tables_count ?></h3>
                   </div>
               </div>
           </div>
@@ -263,7 +311,7 @@ $items = [
                   <div class="stat-icon stat-green"><i class="fas fa-layer-group"></i></div>
                   <div class="stat-details">
                       <h6>Active Categories</h6>
-                      <h3>15</h3>
+                      <h3><?= $active_categories_count ?></h3>
                   </div>
               </div>
           </div>
@@ -272,7 +320,7 @@ $items = [
                   <div class="stat-icon stat-purple"><i class="fas fa-chart-line"></i></div>
                   <div class="stat-details">
                       <h6>Total Records</h6>
-                      <h3>12,485</h3>
+                      <h3><?= number_format($total_records_count) ?></h3>
                   </div>
               </div>
           </div>
@@ -296,24 +344,31 @@ $items = [
                       <h5>Available Categories</h5>
                   </div>
                   <ul class="category-list">
-                      <?php foreach ($items as $item) : ?>
-                          <a href="all_data.php?item=<?= strtolower($item) ?>" class="category-item">
+                      <?php foreach ($categories_list as $cat) : ?>
+                          <?php
+                          $cat_name = $cat['name'];
+                          $cat_slug = $cat['slug'];
+                          $cat_icon = $cat['icon_class'] ?? 'fas fa-folder';
+                          $cat_id = $cat['id'];
+                          $count = $asset_counts[$cat_id] ?? 0;
+                          ?>
+                          <a href="all_data.php?item=<?= htmlspecialchars($cat_slug) ?>" class="category-item">
                               <div class="category-info">
                                   <div class="category-icon">
-                                      <i class="fas fa-folder"></i>
+                                      <i class="<?= htmlspecialchars($cat_icon) ?>"></i>
                                   </div>
-                                  <span class="category-name"><?= str_replace('_', ' ', $item) ?></span>
+                                  <span class="category-name"><?= htmlspecialchars($cat_name) ?></span>
                               </div>
-                              <span class="record-badge"><i class="fas fa-chevron-right" style="font-size: 0.65rem;"></i></span>
+                              <span class="record-badge"><?= number_format($count) ?></span>
                           </a>
                       <?php endforeach; ?>
                   </ul>
               </div>
           </div>
           
-          <!-- Right Column: Empty State -->
-          <div class="col-lg-8 mb-4">
-              <div class="content-card">
+          <!-- Right Column: SPA Content Container -->
+          <div class="col-lg-8 mb-4" id="rightPanel">
+              <div class="content-card h-100">
                   <div class="empty-state">
                       <div class="empty-icon">
                           <i class="far fa-folder-open"></i>
@@ -378,9 +433,103 @@ $items = [
 </div>
 </div>
 </div>
+
+<!-- jQuery & Bootstrap -->
+<script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/js/bootstrap.bundle.min.js"></script>
-<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
-<script src="js/employee_autofill.js"></script>
+
+<!-- DataTables JS & Dependencies -->
+<script src="https://cdn.datatables.net/1.13.6/js/jquery.dataTables.min.js"></script>
+<script src="https://cdn.datatables.net/1.13.6/js/dataTables.bootstrap5.min.js"></script>
+<script src="https://cdn.datatables.net/buttons/2.4.2/js/dataTables.buttons.min.js"></script>
+<script src="https://cdn.datatables.net/buttons/2.4.2/js/buttons.bootstrap5.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.7/pdfmake.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.7/vfs_fonts.js"></script>
+<script src="https://cdn.datatables.net/buttons/2.4.2/js/buttons.html5.min.js"></script>
+<script src="https://cdn.datatables.net/buttons/2.4.2/js/buttons.print.min.js"></script>
+<script src="https://cdn.datatables.net/buttons/2.4.2/js/buttons.colVis.min.js"></script>
+
+<script>
+function getUrlParameter(url, name) {
+    name = name.replace(/[\[]/, '\\[').replace(/[\]]/, '\\]');
+    var regex = new RegExp('[\\?&]' + name + '=([^&#]*)');
+    var results = regex.exec(url);
+    return results === null ? '' : decodeURIComponent(results[1].replace(/\+/g, ' '));
+}
+
+function loadCategoryData(url) {
+    $('#rightPanel').html(
+        '<div class="content-card h-100"><div class="empty-state"><div class="spinner-border text-primary" role="status" style="width: 3rem; height: 3rem;"><span class="visually-hidden">Loading...</span></div><h5 class="mt-3">Loading Category Records</h5><p class="text-muted">Fetching live inventory details from the master tables...</p></div></div>'
+    );
+    
+    var separator = url.indexOf('?') !== -1 ? '&' : '?';
+    var ajaxUrl = url;
+    if (url.indexOf('ajax=1') === -1) {
+        ajaxUrl = url + separator + 'ajax=1';
+    }
+    
+    $.get(ajaxUrl, function(data) {
+        $('#rightPanel').html(data);
+        
+        // Intercept form submission inside the AJAX panel
+        $('#rightPanel form').off('submit').on('submit', function(e) {
+            e.preventDefault();
+            var formData = $(this).serialize();
+            var actionUrl = $(this).attr('action') || 'all_data.php';
+            loadCategoryData(actionUrl + '?' + formData);
+        });
+        
+        // Intercept pagination clicks
+        $('#rightPanel .pagination a').off('click').on('click', function(e) {
+            e.preventDefault();
+            var pageUrl = $(this).attr('href');
+            if (pageUrl && pageUrl !== '#') {
+                loadCategoryData(pageUrl);
+            }
+        });
+        
+        // Intercept reset link clicks
+        $('#rightPanel a.btn-light').off('click').on('click', function(e) {
+            e.preventDefault();
+            var resetUrl = $(this).attr('href');
+            loadCategoryData(resetUrl);
+        });
+    }).fail(function(xhr, status, error) {
+        $('#rightPanel').html('<div class="alert alert-danger m-3">Error loading data: ' + error + '</div>');
+    });
+}
+
+$(document).ready(function() {
+    // Intercept category item clicks
+    $('.category-item').on('click', function(e) {
+        e.preventDefault();
+        var href = $(this).attr('href');
+        
+        $('.category-item').removeClass('active-category');
+        $(this).addClass('active-category');
+        
+        loadCategoryData(href);
+    });
+
+    // Intercept recent card clicks
+    $('.recent-card').on('click', function(e) {
+        e.preventDefault();
+        var href = $(this).attr('href');
+        
+        var itemParam = getUrlParameter(href, 'item');
+        if (itemParam) {
+            $('.category-item').removeClass('active-category');
+            $('.category-item').each(function() {
+                if ($(this).attr('href').indexOf('item=' + itemParam) !== -1) {
+                    $(this).addClass('active-category');
+                }
+            });
+        }
+        
+        loadCategoryData(href);
+    });
+});
+</script>
 </body>
 </html>
-

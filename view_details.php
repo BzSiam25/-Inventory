@@ -22,23 +22,31 @@ $factory_names = get_factory_names();
 $short_code   = isset($_GET['company']) ? htmlspecialchars($_GET['company']) : null;
 $company_name = $factory_names[$short_code] ?? 'Unknown Company';
 
-/* ── Asset categories with icons & accent colours ──────────── */
-$labels_tables = [
-    'Server'              => ['table'=>'server',              'icon'=>'server',         'color'=>'#7c3aed'],
-    'Laptop'              => ['table'=>'laptop',              'icon'=>'laptop',          'color'=>'#2563eb'],
-    'Desktop-PC'          => ['table'=>'desktop_pc',          'icon'=>'monitor',         'color'=>'#16a34a'],
-    'Printer'             => ['table'=>'printer',             'icon'=>'printer',         'color'=>'#d97706'],
-    'Scanner'             => ['table'=>'scanner',             'icon'=>'scan-line',       'color'=>'#7c3aed'],
-    'Router & AP'         => ['table'=>'router_and_ap',       'icon'=>'wifi',            'color'=>'#0891b2'],
-    'Switch'              => ['table'=>'switch',              'icon'=>'arrow-left-right','color'=>'#2563eb'],
-    'Photocopier'         => ['table'=>'photocopier',         'icon'=>'copy',            'color'=>'#0e7490'],
-    'CCTV'                => ['table'=>'cctv',                'icon'=>'cctv',            'color'=>'#dc2626'],
-    'DVR-NVR'             => ['table'=>'dvr_nvr',             'icon'=>'video',           'color'=>'#16a34a'],
-    'Projector'           => ['table'=>'projector',           'icon'=>'projector',       'color'=>'#d97706'],
-    'PABX'                => ['table'=>'pabx',                'icon'=>'phone',           'color'=>'#7c3aed'],
-    'Attendance Device'   => ['table'=>'attendance_device',   'icon'=>'fingerprint',     'color'=>'#0891b2'],
-    'Accessories & Others'=> ['table'=>'accessories_and_others','icon'=>'package',       'color'=>'#64748b'],
+/* ── Category mapping to Lucide icons & accent colors ──────── */
+$category_meta = [
+    'server'                 => ['icon' => 'server',           'color' => '#7c3aed'],
+    'laptop'                 => ['icon' => 'laptop',           'color' => '#2563eb'],
+    'desktop_pc'             => ['icon' => 'monitor',          'color' => '#16a34a'],
+    'printer'                => ['icon' => 'printer',          'color' => '#d97706'],
+    'scanner'                => ['icon' => 'scan-line',        'color' => '#7c3aed'],
+    'router_and_ap'          => ['icon' => 'wifi',             'color' => '#0891b2'],
+    'switch'                 => ['icon' => 'arrow-left-right', 'color' => '#2563eb'],
+    'photocopier'            => ['icon' => 'copy',             'color' => '#0e7490'],
+    'cctv'                   => ['icon' => 'cctv',             'color' => '#dc2626'],
+    'dvr_nvr'                => ['icon' => 'video',            'color' => '#16a34a'],
+    'projector'              => ['icon' => 'projector',        'color' => '#d97706'],
+    'pabx'                   => ['icon' => 'phone',            'color' => '#7c3aed'],
+    'attendance_device'      => ['icon' => 'fingerprint',      'color' => '#0891b2'],
+    'accessories_and_others' => ['icon' => 'package',          'color' => '#64748b'],
 ];
+
+/* ── Fetch active categories from database ────────────────── */
+try {
+    $categories_stmt = $pdo->query("SELECT * FROM categories WHERE status = 'active' OR status IS NULL ORDER BY name ASC");
+    $db_categories = $categories_stmt->fetchAll(PDO::FETCH_ASSOC);
+} catch (PDOException $e) {
+    $db_categories = [];
+}
 
 /* ── Search / table view ────────────────────────────────────── */
 $search_value  = htmlspecialchars($_GET['search'] ?? '');
@@ -47,28 +55,24 @@ $table_data    = [];
 $paginated_data= [];
 
 if (!empty($search_value)) {
-    $normalized_search = strtolower(str_replace([' ', '-', '&'], '_', $search_value));
-    $search_table = $normalized_search;
     try {
-        $stmt = $pdo->prepare("SHOW TABLES LIKE :pat");
-        $stmt->execute([':pat' => $search_table . '%']);
-        $matched_table = $stmt->fetchColumn();
-        if ($matched_table) {
-            $stmt = $pdo->prepare("SHOW COLUMNS FROM `$matched_table`");
-            $stmt->execute();
-            $columns = $stmt->fetchAll(PDO::FETCH_COLUMN);
-            $excluded_columns = ['delete_flag','scrap_flag','location','created_at','updated_at','transfer_flag'];
-            $selected_columns = array_diff($columns, $excluded_columns);
-            if (!empty($selected_columns)) {
-                $cols_sql = implode(", ", array_map(fn($c)=>"`$c`", $selected_columns));
-                $stmt = $pdo->prepare(
-                    "SELECT $cols_sql FROM `$matched_table`
-                     WHERE (company_code = :cc AND transfer_flag = 0 AND delete_flag = 0 AND scrap_flag = 0)
-                        OR (transfer_flag = 1 AND location = :cc AND delete_flag = 0 AND scrap_flag = 0)"
-                );
-                $stmt->execute([':cc' => $short_code]);
-                $table_data = $stmt->fetchAll(PDO::FETCH_ASSOC);
-            }
+        // Find matched category by name or slug
+        $cat_stmt = $pdo->prepare("SELECT * FROM categories WHERE slug = :val OR name = :val");
+        $cat_stmt->execute([':val' => $search_value]);
+        $matched_cat = $cat_stmt->fetch(PDO::FETCH_ASSOC);
+        if ($matched_cat) {
+            $cat_id = $matched_cat['id'];
+            $search_table = $matched_cat['slug'];
+            // Fetch all assets for this category and company
+            $stmt = $pdo->prepare("
+                SELECT purbani_serial_number, prd_serial_number, item_name, brand_model, present_condition, comments, date_and_time
+                FROM assets
+                WHERE category_id = :cat_id
+                  AND (((company_code = :cc AND transfer_flag = 0 AND delete_flag = 0 AND scrap_flag = 0)
+                    OR (transfer_flag = 1 AND location = :cc AND delete_flag = 0 AND scrap_flag = 0)))
+            ");
+            $stmt->execute([':cat_id' => $cat_id, ':cc' => $short_code]);
+            $table_data = $stmt->fetchAll(PDO::FETCH_ASSOC);
         }
     } catch (PDOException $e) {}
 }
@@ -80,61 +84,68 @@ $page             = max(1, min((int)($_GET['page'] ?? 1), $total_pages));
 $start_row        = ($page - 1) * $results_per_page;
 $paginated_data   = array_slice($table_data, $start_row, $results_per_page);
 
-/* ── Asset counts (stat cards) ──────────────────────────────── */
+/* ── Asset counts (stat cards) from unified assets table ───── */
 $stats = [];
-foreach ($labels_tables as $label => $cfg) {
-    $t = $cfg['table'];
-    try {
-        $stmt = $pdo->prepare(
-            "SELECT COUNT(*) FROM `$t`
-             WHERE ((company_code = :cc AND transfer_flag = 0 AND delete_flag = 0 AND scrap_flag = 0)
-                 OR (transfer_flag = 1 AND location = :cc AND delete_flag = 0 AND scrap_flag = 0))"
-        );
-        $stmt->execute([':cc' => $short_code]);
-        $stats[$label] = array_merge($cfg, ['count' => (int)$stmt->fetchColumn()]);
-    } catch (PDOException $e) {
-        $stats[$label] = array_merge($cfg, ['count' => 0]);
-    }
+try {
+    // Fetch counts grouped by category_id for this company
+    $counts_stmt = $pdo->prepare("
+        SELECT category_id, COUNT(*) as cnt 
+        FROM assets
+        WHERE ((company_code = :cc AND transfer_flag = 0 AND delete_flag = 0 AND scrap_flag = 0)
+           OR (transfer_flag = 1 AND location = :cc AND delete_flag = 0 AND scrap_flag = 0))
+        GROUP BY category_id
+    ");
+    $counts_stmt->execute([':cc' => $short_code]);
+    $category_counts = $counts_stmt->fetchAll(PDO::FETCH_KEY_PAIR);
+} catch (PDOException $e) {
+    $category_counts = [];
 }
 
-/* ── Asset Summary: aggregate present_condition across all tables ── */
+foreach ($db_categories as $cat) {
+    $slug = $cat['slug'];
+    $cat_id = $cat['id'];
+    $meta = $category_meta[$slug] ?? ['icon' => 'package', 'color' => '#64748b'];
+    
+    $stats[$cat['name']] = [
+        'id'     => $cat_id,
+        'table'  => $slug,
+        'icon'   => $meta['icon'],
+        'color'  => $meta['color'],
+        'count'  => (int)($category_counts[$cat_id] ?? 0)
+    ];
+}
+
+/* ── Asset Summary: condition counts from unified assets table ── */
 $cond_active = 0; $cond_inactive = 0; $cond_maintenance = 0;
 $active_keywords      = ['running','active','ok'];
 $inactive_keywords    = ['stock in hand','idle','inactive','transferred'];
 $maintenance_keywords = ['out of order','under maintenance','repair','recycled'];
 
-foreach ($labels_tables as $label => $cfg) {
-    $t = $cfg['table'];
-    try {
-        // Check if present_condition column exists
-        $cols = $pdo->query("SHOW COLUMNS FROM `$t` LIKE 'present_condition'")->fetchAll();
-        if (empty($cols)) continue;
-
-        $stmt = $pdo->prepare(
-            "SELECT present_condition, COUNT(*) as cnt FROM `$t`
-             WHERE ((company_code = :cc AND transfer_flag = 0 AND delete_flag = 0 AND scrap_flag = 0)
-                 OR (transfer_flag = 1 AND location = :cc AND delete_flag = 0 AND scrap_flag = 0))
-             GROUP BY present_condition"
-        );
-        $stmt->execute([':cc' => $short_code]);
-        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
-        foreach ($rows as $r) {
-            $c   = strtolower(trim($r['present_condition'] ?? ''));
-            $cnt = (int)$r['cnt'];
-            $matched = false;
-            foreach ($active_keywords as $kw) {
-                if (str_contains($c, $kw)) { $cond_active += $cnt; $matched = true; break; }
-            }
-            if (!$matched) foreach ($maintenance_keywords as $kw) {
-                if (str_contains($c, $kw)) { $cond_maintenance += $cnt; $matched = true; break; }
-            }
-            if (!$matched) foreach ($inactive_keywords as $kw) {
-                if (str_contains($c, $kw)) { $cond_inactive += $cnt; $matched = true; break; }
-            }
-            if (!$matched && $cnt > 0) $cond_inactive += $cnt; // anything else = inactive
+try {
+    $stmt = $pdo->prepare("
+        SELECT present_condition, COUNT(*) as cnt 
+        FROM assets
+        WHERE ((company_code = :cc AND transfer_flag = 0 AND delete_flag = 0 AND scrap_flag = 0)
+           OR (transfer_flag = 1 AND location = :cc AND delete_flag = 0 AND scrap_flag = 0))
+        GROUP BY present_condition
+    ");
+    $stmt->execute([':cc' => $short_code]);
+    foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        $c   = strtolower(trim($r['present_condition'] ?? ''));
+        $cnt = (int)$r['cnt'];
+        $matched = false;
+        foreach ($active_keywords as $kw) {
+            if (str_contains($c, $kw)) { $cond_active += $cnt; $matched = true; break; }
         }
-    } catch (PDOException $e) {}
-}
+        if (!$matched) foreach ($maintenance_keywords as $kw) {
+            if (str_contains($c, $kw)) { $cond_maintenance += $cnt; $matched = true; break; }
+        }
+        if (!$matched) foreach ($inactive_keywords as $kw) {
+            if (str_contains($c, $kw)) { $cond_inactive += $cnt; $matched = true; break; }
+        }
+        if (!$matched && $cnt > 0) $cond_inactive += $cnt;
+    }
+} catch (PDOException $e) {}
 $grand_total = $cond_active + $cond_inactive + $cond_maintenance;
 
 $max_count = 0;
@@ -142,35 +153,32 @@ foreach ($stats as $s) {
     if ($s['count'] > $max_count) $max_count = $s['count'];
 }
 
-/* ── Recent Activity: latest records across all asset tables ── */
+/* ── Recent Activity: latest records from unified assets table ── */
 $recent_activity = [];
-foreach ($labels_tables as $label => $cfg) {
-    $t = $cfg['table'];
-    try {
-        $hasCols = $pdo->query("SHOW COLUMNS FROM `$t` LIKE 'date_and_time'")->fetchAll();
-        if (empty($hasCols)) continue;
-        $stmt = $pdo->prepare(
-            "SELECT purbani_serial_number, item_name, date_and_time FROM `$t`
-             WHERE company_code = :cc AND delete_flag = 0 AND scrap_flag = 0
-             ORDER BY date_and_time DESC LIMIT 2"
-        );
-        $stmt->execute([':cc' => $short_code]);
-        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
-            $recent_activity[] = [
-                'label'  => $label,
-                'serial' => $row['purbani_serial_number'],
-                'name'   => $row['item_name'],
-                'action' => 'Added',
-                'ts'     => $row['date_and_time'],
-                'icon'   => $cfg['icon'],
-                'color'  => $cfg['color'],
-            ];
-        }
-    } catch (PDOException $e) {}
-}
-// Sort by timestamp desc and keep latest 6
-usort($recent_activity, fn($a,$b) => strtotime($b['ts']) - strtotime($a['ts']));
-$recent_activity = array_slice($recent_activity, 0, 6);
+try {
+    $stmt = $pdo->prepare("
+        SELECT a.purbani_serial_number, a.item_name, a.date_and_time, c.name as cat_name, c.slug as cat_slug
+        FROM assets a
+        JOIN categories c ON a.category_id = c.id
+        WHERE a.company_code = :cc AND a.delete_flag = 0 AND a.scrap_flag = 0
+        ORDER BY a.date_and_time DESC
+        LIMIT 6
+    ");
+    $stmt->execute([':cc' => $short_code]);
+    foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+        $slug = $row['cat_slug'];
+        $meta = $category_meta[$slug] ?? ['icon' => 'package', 'color' => '#64748b'];
+        $recent_activity[] = [
+            'label'  => $row['cat_name'],
+            'serial' => $row['purbani_serial_number'],
+            'name'   => $row['item_name'],
+            'action' => 'Added',
+            'ts'     => $row['date_and_time'],
+            'icon'   => $meta['icon'],
+            'color'  => $meta['color'],
+        ];
+    }
+} catch (PDOException $e) {}
 
 /* ── Current user display info ──────────────────────────────── */
 $current_user_name = $_SESSION['name'] ?? 'User';

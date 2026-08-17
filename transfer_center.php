@@ -23,12 +23,25 @@ $emp_id = $_SESSION['emp_id'];
 
 $factory_names = get_factory_names();
 
-// Allowed category (table) names
-$allowed_tables = [
-    'laptop', 'server', 'printer', 'scanner', 'cctv', 'desktop_pc',
-    'accessories_and_others', 'attendance_device', 'dvr_nvr',
-    'pabx', 'photocopier', 'projector', 'router_and_ap', 'switch'
-];
+// Allowed category (table) names loaded dynamically from database
+try {
+    $stmt_allowed = $pdo->query("SELECT slug FROM categories");
+    $db_slugs = $stmt_allowed->fetchAll(PDO::FETCH_COLUMN);
+    $allowed_tables = [];
+    foreach ($db_slugs as $slug) {
+        $allowed_tables[] = $slug;
+        $norm = str_replace('-', '_', $slug);
+        if ($norm !== $slug) {
+            $allowed_tables[] = $norm;
+        }
+    }
+} catch (Exception $e) {
+    $allowed_tables = [
+        'laptop', 'server', 'printer', 'scanner', 'cctv', 'desktop_pc',
+        'accessories_and_others', 'attendance_device', 'dvr_nvr',
+        'pabx', 'photocopier', 'projector', 'router_and_ap', 'switch'
+    ];
+}
 
 // Parse filters
 $company_code = isset($_GET['company']) ? trim($_GET['company']) : '';
@@ -254,20 +267,18 @@ unset($_SESSION['message'], $_SESSION['alert_type']);
               <label for="category">Category</label>
               <select name="category" id="category" onchange="this.form.submit()">
                 <option value="">All Categories</option>
-                <option value="laptop" <?= ($category === 'laptop') ? 'selected' : '' ?>>Laptop</option>
-                <option value="server" <?= ($category === 'server') ? 'selected' : '' ?>>Server</option>
-                <option value="desktop_pc" <?= ($category === 'desktop_pc') ? 'selected' : '' ?>>Desktop PC</option>
-                <option value="printer" <?= ($category === 'printer') ? 'selected' : '' ?>>Printer</option>
-                <option value="scanner" <?= ($category === 'scanner') ? 'selected' : '' ?>>Scanner</option>
-                <option value="router_and_ap" <?= ($category === 'router_and_ap') ? 'selected' : '' ?>>Router & AP</option>
-                <option value="switch" <?= ($category === 'switch') ? 'selected' : '' ?>>Switch</option>
-                <option value="photocopier" <?= ($category === 'photocopier') ? 'selected' : '' ?>>Photocopier</option>
-                <option value="dvr_nvr" <?= ($category === 'dvr_nvr') ? 'selected' : '' ?>>DVR-NVR</option>
-                <option value="cctv" <?= ($category === 'cctv') ? 'selected' : '' ?>>CCTV Camera</option>
-                <option value="projector" <?= ($category === 'projector') ? 'selected' : '' ?>>Projector</option>
-                <option value="pabx" <?= ($category === 'pabx') ? 'selected' : '' ?>>PABX</option>
-                <option value="attendance_device" <?= ($category === 'attendance_device') ? 'selected' : '' ?>>Attendance Device</option>
-                <option value="accessories_and_others" <?= ($category === 'accessories_and_others') ? 'selected' : '' ?>>Accessories</option>
+                <?php
+                try {
+                    $cat_stmt = $pdo->query("SELECT name, slug FROM categories WHERE status = 'active' OR status IS NULL ORDER BY name ASC");
+                    $all_cats = $cat_stmt->fetchAll(PDO::FETCH_ASSOC);
+                    foreach ($all_cats as $cat) {
+                        $sel = ($category === $cat['slug'] || $category === str_replace('-', '_', $cat['slug'])) ? 'selected' : '';
+                        echo "<option value='" . htmlspecialchars($cat['slug']) . "' $sel>" . htmlspecialchars($cat['name']) . "</option>";
+                    }
+                } catch (Exception $e) {
+                    // fallback
+                }
+                ?>
               </select>
             </div>
 

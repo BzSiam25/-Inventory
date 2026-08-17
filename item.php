@@ -32,25 +32,34 @@ if ($action === 'transfer') {
 // Get the full name of the company based on the short code
 $company_name = isset($factory_names[$short_code]) ? $factory_names[$short_code] : 'Unknown Company';
 
-// Define the buttons for Head Office (HO)
-$ho_buttons = [
-  ['Server', 'fas fa-server'],
-  ['Laptop', 'fas fa-laptop'],
-  ['Desktop-PC', 'fas fa-desktop'],
-  ['Printer', 'fas fa-print'],
-  ['Scanner', 'fas fa-qrcode'],
-  ['Router and AP', 'fas fa-wifi'],
-  ['Switch', 'fas fa-exchange-alt'],
-  ['Photocopier', 'fas fa-copy'],
-  ['DVR-NVR', 'fas fa-video'],
-  ['CCTV', 'fas fa-camera'],
-  ['Projector', 'fas fa-film'],
-  ['PABX', 'fas fa-phone'],
-  ['Attendance Device', 'fas fa-fingerprint'],
-  ['Accessories and Others', 'fas fa-tools'],
-  ['Scrap', 'fas fa-recycle'],
-  ['List', 'fas fa-list']
-];
+// Fetch active categories from the database
+try {
+    $stmt = $pdo->prepare("SELECT name, slug, icon_class FROM categories WHERE status = 'active' ORDER BY id ASC");
+    $stmt->execute();
+    $db_categories = $stmt->fetchAll(PDO::FETCH_ASSOC);
+} catch (Exception $e) {
+    // Graceful fallback to static array if database table is not created yet
+    $db_categories = [
+        ['name' => 'Server', 'slug' => 'server', 'icon_class' => 'fas fa-server'],
+        ['name' => 'Laptop', 'slug' => 'laptop', 'icon_class' => 'fas fa-laptop'],
+        ['name' => 'Desktop-PC', 'slug' => 'desktop_pc', 'icon_class' => 'fas fa-desktop'],
+        ['name' => 'Printer', 'slug' => 'printer', 'icon_class' => 'fas fa-print'],
+        ['name' => 'Scanner', 'slug' => 'scanner', 'icon_class' => 'fas fa-qrcode'],
+        ['name' => 'Router and AP', 'slug' => 'router_and_ap', 'icon_class' => 'fas fa-wifi'],
+        ['name' => 'Switch', 'slug' => 'switch', 'icon_class' => 'fas fa-exchange-alt'],
+        ['name' => 'Photocopier', 'slug' => 'photocopier', 'icon_class' => 'fas fa-copy'],
+        ['name' => 'DVR-NVR', 'slug' => 'dvr_nvr', 'icon_class' => 'fas fa-video'],
+        ['name' => 'CCTV Camera', 'slug' => 'cctv', 'icon_class' => 'fas fa-camera'],
+        ['name' => 'Projector', 'slug' => 'projector', 'icon_class' => 'fas fa-film'],
+        ['name' => 'PABX', 'slug' => 'pabx', 'icon_class' => 'fas fa-phone'],
+        ['name' => 'Attendance Device', 'slug' => 'attendance_device', 'icon_class' => 'fas fa-fingerprint'],
+        ['name' => 'Accessories and Others', 'slug' => 'accessories_and_others', 'icon_class' => 'fas fa-tools']
+    ];
+}
+
+// Append special options: Scrap
+$categories_list = $db_categories;
+$categories_list[] = ['name' => 'Scrap', 'slug' => 'scrap', 'icon_class' => 'fas fa-recycle'];
 ?>
 
 <!DOCTYPE html>
@@ -98,27 +107,25 @@ pointer-events: auto !important;
           <?php
           // Pre-determine which category button should be active on page load
           $active_file = null;
-          foreach ($ho_buttons as $button) {
-            $category_name = $button[0];
-            if ($category_name === 'Scrap' && $action === 'entry') continue;
-            if ($short_code !== 'HO' && $category_name === 'List') continue;
+          foreach ($categories_list as $cat) {
+            $cat_slug = $cat['slug'];
+            $cat_name = $cat['name'];
+            if ($cat_name === 'Scrap' && $action === 'entry') continue;
+            if ($short_code !== 'HO' && $cat_name === 'List') continue;
 
-            $file_name = ($category_name === 'Router and AP') ? str_replace([' ', '-'], '_', strtolower($category_name)) : $category_name;
-            $file_name = str_replace([' ', '-'], '_', strtolower($file_name));
-            if ($category === $file_name) {
-              $active_file = $file_name;
+            if ($category === $cat_slug) {
+              $active_file = $cat_slug;
               break;
             }
           }
           if ($active_file === null) {
-            foreach ($ho_buttons as $button) {
-              $category_name = $button[0];
-              if ($category_name === 'Scrap' && $action === 'entry') continue;
-              if ($short_code !== 'HO' && $category_name === 'List') continue;
+            foreach ($categories_list as $cat) {
+              $cat_slug = $cat['slug'];
+              $cat_name = $cat['name'];
+              if ($cat_name === 'Scrap' && $action === 'entry') continue;
+              if ($short_code !== 'HO' && $cat_name === 'List') continue;
 
-              $file_name = ($category_name === 'Router and AP') ? str_replace([' ', '-'], '_', strtolower($category_name)) : $category_name;
-              $file_name = str_replace([' ', '-'], '_', strtolower($file_name));
-              $active_file = $file_name;
+              $active_file = $cat_slug;
               break;
             }
           }
@@ -127,27 +134,28 @@ pointer-events: auto !important;
           <div class="row g-2">
               <?php
               $first_page = null;
-              foreach ($ho_buttons as $button) {
-                $category_name = $button[0];
-                $formatted_category = str_replace([' ', '-'], '_', strtolower($category_name));
+              foreach ($categories_list as $cat) {
+                $cat_name = $cat['name'];
+                $cat_slug = $cat['slug'];
+                $icon_class = $cat['icon_class'];
 
-                if ($category_name === 'Scrap' && $action === 'entry') continue;
-                if ($short_code !== 'HO' && $category_name === 'List') continue;
+                if ($cat_name === 'Scrap' && $action === 'entry') continue;
+                if ($short_code !== 'HO' && $cat_name === 'List') continue;
 
-                $file_name = ($category_name === 'Router and AP') ? $formatted_category : $category_name;
-                $file_name = str_replace([' ', '-'], '_', strtolower($file_name));
-                $target_page = "{$file_name}.php?action={$action}&company={$short_code}&category=" . urlencode($file_name);
+                $physical_file = "{$cat_slug}.php";
+                $base_file = file_exists($physical_file) ? "{$cat_slug}.php" : "category_template.php";
+                
+                $target_page = "{$base_file}?action={$action}&company={$short_code}&category=" . urlencode($cat_slug);
                 if (isset($_GET['tab'])) {
                     $target_page .= "&tab=" . urlencode($_GET['tab']);
                 }
 
-                $is_active = ($file_name === $active_file);
+                $is_active = ($cat_slug === $active_file);
                 if ($is_active) $first_page = $target_page;
 
-                $display_name = ($category_name === 'CCTV') ? 'CCTV Camera' : $category_name;
                 echo '<div class="col-12">';
-                echo '<a href="' . $target_page . '" class="card-button ' . ($is_active ? 'active' : '') . '" target="content-frame" onclick="setActive(this)" data-category="' . htmlspecialchars($file_name) . '" data-action="' . htmlspecialchars($action) . '">';
-                echo '<i class="' . $button[1] . '"></i>' . $display_name . '</a>';
+                echo '<a href="' . $target_page . '" class="card-button ' . ($is_active ? 'active' : '') . '" target="content-frame" onclick="setActive(this)" data-category="' . htmlspecialchars($cat_slug) . '" data-action="' . htmlspecialchars($action) . '" data-base-url="' . htmlspecialchars($base_file) . '">';
+                echo '<i class="' . $icon_class . '"></i>' . htmlspecialchars($cat_name) . '</a>';
                 echo '</div>';
               }
               ?>
@@ -296,13 +304,16 @@ pointer-events: auto !important;
           document.querySelectorAll('.card-button[data-category]').forEach(btn => {
             const cat    = btn.dataset.category;
             const action = btn.dataset.action || _currentAction;
-            btn.href = `${cat}.php?action=${action}&company=${encodeURIComponent(newCode)}&category=${encodeURIComponent(cat)}`;
+            const baseUrl = btn.dataset.baseUrl || `${cat}.php`;
+            btn.href = `${baseUrl}?action=${action}&company=${encodeURIComponent(newCode)}&category=${encodeURIComponent(cat)}`;
           });
 
           // Reload iframe with new company, same category
           const iframe = document.getElementById('content-frame');
-          if (iframe) {
-            iframe.src = `${_currentCategory}.php?action=${encodeURIComponent(_currentAction)}&company=${encodeURIComponent(newCode)}&category=${encodeURIComponent(_currentCategory)}&t=` + new Date().getTime();
+          const activeBtn = document.querySelector('.card-button.active');
+          if (iframe && activeBtn) {
+            const baseUrl = activeBtn.dataset.baseUrl || `${_currentCategory}.php`;
+            iframe.src = `${baseUrl}?action=${encodeURIComponent(_currentAction)}&company=${encodeURIComponent(newCode)}&category=${encodeURIComponent(_currentCategory)}&t=` + new Date().getTime();
           }
 
           // Push to history

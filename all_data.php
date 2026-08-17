@@ -3,6 +3,7 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 include 'config.php';
+$is_ajax = isset($_GET['ajax']) && $_GET['ajax'] == 1;
 
 // Get item (table name)
 $item = isset($_GET['item']) ? $_GET['item'] : '';
@@ -106,6 +107,7 @@ try {
   exit;
 }
 ?>
+<?php if (!$is_ajax): ?>
 <!DOCTYPE html>
 <html lang="en">
 
@@ -269,7 +271,8 @@ body, .main-content, .container-fluid {
   border-collapse: collapse !important;
   display: table !important;
   table-layout: auto !important;
-}</style>
+}
+</style>
   <!-- DataTables CSS -->
   <link rel="stylesheet" href="https://cdn.datatables.net/1.13.6/css/dataTables.bootstrap5.min.css">
   <link rel="stylesheet" href="https://cdn.datatables.net/buttons/2.4.2/css/buttons.bootstrap5.min.css">
@@ -283,6 +286,7 @@ body, .main-content, .container-fluid {
 <!-- MAIN CONTENT MUST BE SECOND -->
 <div class="col-md-9 col-lg-10 p-0" style="height: 100vh; overflow-y: auto; background-color: #f4f7f6;">
 <?php $page_icon = 'fas fa-table'; include 'header.php'; ?>
+<?php endif; ?>
   <div class="container-fluid my-2 px-3">
       
       <!-- Top Stats Bar -->
@@ -492,11 +496,11 @@ $factory_names = array_keys(get_factory_names());
                       <li class="page-item <?= ($page >= $total_pages) ? 'disabled' : '' ?>">
                           <a class="page-link" href="<?= buildPageUrl($page + 1) ?>">Next</a>
                       </li>
-                  </ul>
               </nav>
           </div>
       </div>
   </div>
+<?php if (!$is_ajax): ?>
 <?php include 'footer.php'; ?>
 <!-- jQuery & DataTables JS -->
 <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
@@ -553,13 +557,41 @@ $(document).ready(function() {
     });
 });
 </script>
+</body>
+</html>
+<?php else: ?>
+<script>
+$(document).ready(function() {
+    var table = $('#myTable').DataTable({
+        dom: 'Bfrtip',
+        buttons: ['copy', 'csv', 'excel', 'pdf', 'print', 'colvis'],
+        pageLength: 20,
+        ordering: true,
+        order: []
+    });
 
+    // Map custom buttons to DataTables API
+    $('#btn-export').off('click').on('click', function(e) {
+        e.preventDefault();
+        table.button('.buttons-excel').trigger();
+    });
 
+    $('#btn-colvis').off('click').on('click', function(e) {
+        e.preventDefault();
+        table.button('.buttons-colvis').trigger();
+    });
 
+    $('#dt-length').off('change').on('change', function() {
+        table.page.len($(this).val()).draw();
+    });
 
-
-
-
-
+    $('#btn-refresh').off('click').on('click', function(e) {
+        e.preventDefault();
+        var itemVal = '<?= htmlspecialchars($item) ?>';
+        loadCategoryData('all_data.php?item=' + itemVal);
+    });
+});
+</script>
+<?php endif; ?>
 
 
