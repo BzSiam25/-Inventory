@@ -21,7 +21,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             $name = trim($_POST['name'] ?? '');
             $slug = trim($_POST['slug'] ?? '');
             $icon_class = trim($_POST['icon_class'] ?? 'fas fa-tags');
-            $short_name = trim($_POST['short_name'] ?? '');
+            $short_name = trim($_POST['unique_code'] ?? '');
             $status = trim($_POST['status'] ?? 'active');
             $is_cat = isset($_POST['is_category']);
             $is_lst = isset($_POST['is_list']);
@@ -82,7 +82,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             $name = trim($_POST['name'] ?? '');
             $slug = trim($_POST['slug'] ?? '');
             $icon_class = trim($_POST['icon_class'] ?? 'fas fa-tags');
-            $short_name = trim($_POST['short_name'] ?? '');
+            $short_name = trim($_POST['unique_code'] ?? '');
             $status = trim($_POST['status'] ?? 'active');
             
             $is_cat = isset($_POST['is_category']);
@@ -328,8 +328,8 @@ try {
                                 </div>
 
                                 <div class="col-md-12">
-                                    <label class="form-label fw-semibold">Short Code (Serial Code)</label>
-                                    <input type="text" name="short_name" class="form-control" placeholder="e.g. SW" style="text-transform: uppercase;">
+                                    <label class="form-label fw-semibold">Unique Code</label>
+                                    <input type="text" name="unique_code" class="form-control" placeholder="e.g. SW" style="text-transform: uppercase;">
                                     <div class="form-text text-muted">Optional code for generating serial numbers.</div>
                                 </div>
                                 
@@ -388,7 +388,7 @@ try {
                                                 <th style="width: 80px;">ID</th>
                                                 <th>Name</th>
                                                 <th>Slug</th>
-                                                <th>Short Code</th>
+                                                <th>Unique Code</th>
                                                 <th style="width: 80px; text-align: center;">Icon</th>
                                                 <th>Status</th>
                                                 <?php if ($is_admin): ?><th style="width: 150px; text-align: center;">Actions</th><?php endif; ?>
@@ -492,8 +492,8 @@ try {
                                 </div>
 
                                 <div class="col-md-12">
-                                    <label class="form-label fw-semibold">Short Code (Serial Code)</label>
-                                    <input type="text" name="short_name" id="edit_short_name" class="form-control" placeholder="e.g. SW" style="text-transform: uppercase;">
+                                    <label class="form-label fw-semibold">Unique Code</label>
+                                    <input type="text" name="unique_code" id="edit_unique_code" class="form-control" placeholder="e.g. SW" style="text-transform: uppercase;">
                                 </div>
                                 
                                 <div class="col-md-12">
@@ -600,7 +600,7 @@ function openEditModal(catId, listId, name, slug, shortName, iconClass, status, 
     document.getElementById('edit_list_id').value = listId || '';
     document.getElementById('edit_cat_name').value = name || '';
     document.getElementById('edit_cat_slug').value = slug || '';
-    document.getElementById('edit_short_name').value = shortName || '';
+    document.getElementById('edit_unique_code').value = shortName || '';
     document.getElementById('edit_icon_class').value = iconClass || 'fas fa-tags';
     document.getElementById('edit_icon_preview').className = iconClass || 'fas fa-tags';
     document.getElementById('edit_status').value = status || 'active';

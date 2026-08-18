@@ -639,29 +639,33 @@ class CentralizedPDOStatementWrapper {
                 $normalized_params[$norm_key] = $val;
             }
 
-            $assets_params = [];
-            $custom_data = [];
-
-            if ($this->mapping['type'] === 'INSERT') {
-                $assets_params[':category_id'] = $this->mapping['category_id'];
-            }
-
-            foreach ($normalized_params as $key => $val) {
-                if (isset($this->mapping['standard_params'][$key])) {
-                    $assets_params[$key] = $val;
-                } elseif (in_array($key, $this->mapping['custom_params'])) {
-                    $col_name = ltrim($key, ':');
-                    $custom_data[$col_name] = $val;
-                } else {
-                    $assets_params[$key] = $val;
-                }
-            }
-
-            if ($this->mapping['type'] === 'INSERT' || !empty($this->mapping['custom_params'])) {
-                $assets_params[':custom_fields'] = !empty($custom_data) ? json_encode($custom_data) : null;
-            }
-
-            return $this->stmt->execute($assets_params);
+             $assets_params = [];
+             $custom_data = [];
+ 
+             if ($this->mapping['type'] === 'INSERT') {
+                 $assets_params[':category_id'] = $this->mapping['category_id'];
+             }
+ 
+             foreach ($normalized_params as $key => $val) {
+                 if (isset($this->mapping['standard_params'][$key])) {
+                     $assets_params[$key] = $val;
+                 } elseif (in_array($key, $this->mapping['custom_params'])) {
+                     $col_name = ltrim($key, ':');
+                     $custom_data[$col_name] = $val;
+                     // Keep individual placeholders for UPDATE's JSON_SET rewrite
+                     if ($this->mapping['type'] === 'UPDATE') {
+                         $assets_params[$key] = $val;
+                     }
+                 } else {
+                     $assets_params[$key] = $val;
+                 }
+             }
+ 
+             if ($this->mapping['type'] === 'INSERT') {
+                 $assets_params[':custom_fields'] = !empty($custom_data) ? json_encode($custom_data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : null;
+             }
+ 
+             return $this->stmt->execute($assets_params);
         }
         return $this->stmt->execute($params);
     }
@@ -906,7 +910,7 @@ class SQLRewriter {
         $clean_sql = preg_replace('/\s+/', ' ', trim($sql));
         
         // 1. Rewrite INSERT
-        if (preg_match('/^INSERT\s+INTO\s+([a-zA-Z0-9_]+)\s*\(([^)]+)\)\s*VALUES\s*\(([^)]+)\)/i', $clean_sql, $matches)) {
+        if (preg_match('/^INSERT\s+INTO\s+[`"\'\s]*([a-zA-Z0-9_-]+)[`"\'\s]*\s*\(([^)]+)\)\s*VALUES\s*\(([^)]+)\)/i', $clean_sql, $matches)) {
             $table = strtolower($matches[1]);
             if (in_array($table, $this->category_tables)) {
                 $columns = array_map('trim', explode(',', $matches[2]));
@@ -967,7 +971,7 @@ class SQLRewriter {
         }
 
         // 2. Rewrite UPDATE
-        if (preg_match('/^UPDATE\s+([a-zA-Z0-9_]+)\s+SET\s+(.+?)\s+WHERE\s+(.+)$/i', $clean_sql, $matches)) {
+        if (preg_match('/^UPDATE\s+[`"\'\s]*([a-zA-Z0-9_-]+)[`"\'\s]*\s+SET\s+(.+?)\s+WHERE\s+(.+)$/i', $clean_sql, $matches)) {
             $table = strtolower($matches[1]);
             if (in_array($table, $this->category_tables)) {
                 $raw_assignments = explode(',', $matches[2]);
@@ -1035,7 +1039,7 @@ class SQLRewriter {
         }
 
         // 3. Rewrite DELETE
-        if (preg_match('/^DELETE\s+FROM\s+([a-zA-Z0-9_]+)\s+WHERE\s+(.+)$/i', $clean_sql, $matches)) {
+        if (preg_match('/^DELETE\s+FROM\s+[`"\'\s]*([a-zA-Z0-9_-]+)[`"\'\s]*\s+WHERE\s+(.+)$/i', $clean_sql, $matches)) {
             $table = strtolower($matches[1]);
             if (in_array($table, $this->category_tables)) {
                 $rewritten_sql = "DELETE FROM `assets` WHERE {$matches[2]}";

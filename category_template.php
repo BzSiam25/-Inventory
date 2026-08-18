@@ -93,7 +93,7 @@ if (empty($item_name)) {
     $emp_id = $_SESSION['emp_id'];
 
     // Step 1: Query the database to get the last serial number
-    $stmt = $pdo->prepare("SELECT MAX(serial_no) AS last_serial_no FROM $table_name");
+    $stmt = $pdo->prepare("SELECT MAX(serial_no) AS last_serial_no FROM `$table_name`");
     $stmt->execute();
     $result = $stmt->fetch();
 
@@ -116,7 +116,7 @@ if (empty($item_name)) {
         $extra_binds[":$ccol"] = $cval;
     }
 
-    $sql = "INSERT INTO $table_name (company_code, unique_code, purbani_serial_number, item_name, 
+    $sql = "INSERT INTO `$table_name` (company_code, unique_code, purbani_serial_number, item_name, 
                                brand_model, specification, prd_serial_number, purchase_from, 
                                purchase_date, warranty_period, purchase_for, present_condition, 
                                installed_location, comments, serial_no, emp_id, date_and_time$extra_cols) 
@@ -175,16 +175,16 @@ if (empty($item_name)) {
       $table_name = strtolower($category);
 
       // Step 1: Select the item from the original table (using only serial_no)
-      $stmt = $pdo->prepare("SELECT * FROM $table_name WHERE purbani_serial_number = :purbani_serial_number");
+      $stmt = $pdo->prepare("SELECT * FROM `$table_name` WHERE purbani_serial_number = :purbani_serial_number");
       $stmt->execute([':purbani_serial_number' => $purbani_serial_number]);
       $item = $stmt->fetch(PDO::FETCH_ASSOC);
-
+ 
       if ($item) {
         // Step 2: Insert the selected data into the recycle_bin table (without delete_flag)
         insert_binned_or_scrapped_record($pdo, 'recycle_bin', $item);
-
+ 
         // Step 3: Update delete_flag to 1 in the main table
-        $update_query = "UPDATE $table_name SET delete_flag = 1 WHERE purbani_serial_number = :purbani_serial_number";
+        $update_query = "UPDATE `$table_name` SET delete_flag = 1 WHERE purbani_serial_number = :purbani_serial_number";
         $update_stmt = $pdo->prepare($update_query);
         $update_stmt->execute([':purbani_serial_number' => $purbani_serial_number]);
 
@@ -210,12 +210,12 @@ if (empty($item_name)) {
       $table_name = strtolower($category);
 
       // Select all visible items for this company in this category
-      $stmt = $pdo->prepare("SELECT * FROM $table_name 
+      $stmt = $pdo->prepare("SELECT * FROM `$table_name` 
           WHERE ((company_code = :company_code AND delete_flag = 0 AND transfer_flag = 0 AND scrap_flag = 0) 
           OR (location = :company_code AND delete_flag = 0 AND scrap_flag = 0))");
       $stmt->execute([':company_code' => $company_code]);
       $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
-
+ 
       if (!empty($items)) {
         $pdo->beginTransaction();
         
@@ -224,9 +224,9 @@ if (empty($item_name)) {
           
           // Prepare the item for insertion into recycle_bin (remove unwanted flags)
           insert_binned_or_scrapped_record($pdo, 'recycle_bin', $item);
-
+ 
           // Update delete_flag = 1 in original table
-          $update_query = "UPDATE $table_name SET delete_flag = 1 WHERE purbani_serial_number = :purbani_serial_number";
+          $update_query = "UPDATE `$table_name` SET delete_flag = 1 WHERE purbani_serial_number = :purbani_serial_number";
           $update_stmt = $pdo->prepare($update_query);
           $update_stmt->execute([':purbani_serial_number' => $purbani_serial_number]);
         }
@@ -258,27 +258,27 @@ if (empty($item_name)) {
 
     try {
       // 1. Fetch existing item
-      $stmt = $pdo->prepare("SELECT * FROM $table_name WHERE purbani_serial_number = :purbani_serial_number");
+      $stmt = $pdo->prepare("SELECT * FROM `$table_name` WHERE purbani_serial_number = :purbani_serial_number");
       $stmt->execute([':purbani_serial_number' => $purbani_serial_number]);
       $item = $stmt->fetch(PDO::FETCH_ASSOC);
-
+ 
       if (!$item) {
         throw new Exception("Item not found.");
       }
-
+ 
       $old_company_code = $item['company_code'];
       $unique_code = $item['unique_code'];
       $serial_no = $item['serial_no'];
       $old_purbani_serial = $item['purbani_serial_number'];
-
+ 
       // 2. Generate new purbani_serial_number (keeping old serial_no)
       // Check if new purbani_serial_number already exists, and dynamically find an available serial_no
-      $check = $pdo->prepare("SELECT COUNT(*) FROM $table_name WHERE purbani_serial_number = :psn");
+      $check = $pdo->prepare("SELECT COUNT(*) FROM `$table_name` WHERE purbani_serial_number = :psn");
       $exists = true;
       while ($exists) {
           $check->execute([':psn' => "$new_company_code-$unique_code-$serial_no"]);
           if ($check->fetchColumn() > 0) {
-              $max_stmt = $pdo->prepare("SELECT MAX(serial_no) AS max_sn FROM $table_name");
+              $max_stmt = $pdo->prepare("SELECT MAX(serial_no) AS max_sn FROM `$table_name`");
               $max_stmt->execute();
               $max_result = $max_stmt->fetch();
               $max_sn = (int)($max_result['max_sn'] ?? 0);
@@ -292,10 +292,10 @@ if (empty($item_name)) {
           }
       }
       $new_purbani_serial = "$new_company_code-$unique_code-$serial_no";
-
+ 
       // 3. Update item
       $update = $pdo->prepare("
-            UPDATE $table_name SET 
+            UPDATE `$table_name` SET 
                 company_code = :new_company,
                 purbani_serial_number = :new_purbani,
                 location = :new_company,
@@ -349,29 +349,29 @@ if (empty($item_name)) {
       $table_name = strtolower($category);
 
       // Step 1: Select the item from the original table (using only serial_no)
-      $stmt = $pdo->prepare("SELECT * FROM $table_name WHERE purbani_serial_number = :purbani_serial_number");
+      $stmt = $pdo->prepare("SELECT * FROM `$table_name` WHERE purbani_serial_number = :purbani_serial_number");
       $stmt->execute([':purbani_serial_number' => $purbani_serial_number]);
       $item = $stmt->fetch(PDO::FETCH_ASSOC);
-
+ 
       if ($item) {
         // Unset unnecessary fields before inserting into scrap table
         unset($item['delete_flag'], $item['transfer_flag'], $item['scrap_flag']);
-
+ 
         // Step 2: Handle the location column. If location is NULL, set it to the company code
         if (empty($item['location'])) {
           $item['location'] = $company_code;  // Set location to company_code if location is empty
         }
-
+ 
         // Step 3: Insert the selected data into the scrap table
         $columns = array_keys($item);
         $placeholders = array_map(fn($col) => ":$col", $columns);
         $values = array_combine($placeholders, $item);
-
+ 
         // Prepare the INSERT statement for scrap table
         insert_binned_or_scrapped_record($pdo, 'scrap', $item, false);
-
+ 
         // Step 4: Update scrap_flag to 1 in the original table
-        $update_query = "UPDATE $table_name SET scrap_flag = 1 WHERE purbani_serial_number = :purbani_serial_number";
+        $update_query = "UPDATE `$table_name` SET scrap_flag = 1 WHERE purbani_serial_number = :purbani_serial_number";
         $update_stmt = $pdo->prepare($update_query);
         $update_stmt->execute([':purbani_serial_number' => $purbani_serial_number]);
 
@@ -394,12 +394,12 @@ if (empty($item_name)) {
       $table_name = strtolower($category);
 
       // Select all visible items for this company in this category
-      $stmt = $pdo->prepare("SELECT * FROM $table_name 
+      $stmt = $pdo->prepare("SELECT * FROM `$table_name` 
           WHERE ((company_code = :company_code AND delete_flag = 0 AND transfer_flag = 0 AND scrap_flag = 0) 
           OR (location = :company_code AND delete_flag = 0 AND scrap_flag = 0))");
       $stmt->execute([':company_code' => $company_code]);
       $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
-
+ 
       if (!empty($items)) {
         $pdo->beginTransaction();
         
@@ -408,9 +408,9 @@ if (empty($item_name)) {
           
           // Prepare the item for insertion into recycle_bin (remove unwanted flags)
           insert_binned_or_scrapped_record($pdo, 'recycle_bin', $item);
-
+ 
           // Update delete_flag = 1 in original table
-          $update_query = "UPDATE $table_name SET delete_flag = 1 WHERE purbani_serial_number = :purbani_serial_number";
+          $update_query = "UPDATE `$table_name` SET delete_flag = 1 WHERE purbani_serial_number = :purbani_serial_number";
           $update_stmt = $pdo->prepare($update_query);
           $update_stmt->execute([':purbani_serial_number' => $purbani_serial_number]);
         }
@@ -442,10 +442,10 @@ if (empty($item_name)) {
       $purchase_date = empty($_POST['purchase_date']) ? '0000-00-00' : $_POST['purchase_date'];
 
       // Fetch old record for edit history
-      $old_stmt = $pdo->prepare("SELECT * FROM $table_name WHERE purbani_serial_number = :psn");
+      $old_stmt = $pdo->prepare("SELECT * FROM `$table_name` WHERE purbani_serial_number = :psn");
       $old_stmt->execute([':psn' => $purbani_serial_number]);
       $old_record = $old_stmt->fetch(PDO::FETCH_ASSOC);
-
+ 
       // Step 1: Prepare the UPDATE SQL query
       $custom_data = collect_custom_post($pdo, $table_name);
       $extra_set = '';
@@ -454,8 +454,8 @@ if (empty($item_name)) {
         $extra_set .= ", `$ccol` = :$ccol";
         $extra_binds_u[":$ccol"] = $cval;
       }
-
-      $sql = "UPDATE $table_name SET 
+ 
+      $sql = "UPDATE `$table_name` SET 
       company_code = :company_code,
       unique_code = :unique_code,
       purbani_serial_number = :purbani_serial_number,
@@ -531,13 +531,13 @@ if (empty($item_name)) {
     // Prepare query dynamically
     if (!empty($search)) {
       if (is_numeric($search)) {
-        $stmt = $pdo->prepare("SELECT * FROM $table_name 
+        $stmt = $pdo->prepare("SELECT * FROM `$table_name` 
               WHERE ((serial_no = :search OR purbani_serial_number = :search OR prd_serial_number = :search OR purchase_for LIKE :search_like) 
               AND delete_flag = 0 AND (transfer_flag = 0 OR location = :company_code))");
         $stmt->bindValue(':search', $search);
         $stmt->bindValue(':search_like', "%$search%");
       } else {
-        $stmt = $pdo->prepare("SELECT * FROM $table_name 
+        $stmt = $pdo->prepare("SELECT * FROM `$table_name` 
               WHERE ((purbani_serial_number = :search OR prd_serial_number = :search OR brand_model LIKE :search_like OR purchase_for LIKE :search_like) 
               AND delete_flag = 0 AND (transfer_flag = 0 OR location = :company_code))");
         $stmt->bindValue(':search', $search);
@@ -545,7 +545,7 @@ if (empty($item_name)) {
       }
       $stmt->bindValue(':company_code', $company_code, PDO::PARAM_STR);
     } else {
-      $stmt = $pdo->prepare("SELECT * FROM $table_name 
+      $stmt = $pdo->prepare("SELECT * FROM `$table_name` 
             WHERE ((company_code = :company_code AND delete_flag = 0 AND transfer_flag = 0 AND scrap_flag = 0) 
             OR (location = :company_code AND delete_flag = 0 AND scrap_flag = 0)) ORDER BY serial_no");
       $stmt->bindValue(':company_code', $company_code, PDO::PARAM_STR);
@@ -1193,23 +1193,23 @@ if (empty($category)) { $category = 'laptop'; }
 
       // Fetch total items count with company_code filter
       $total_items_stmt = $pdo->prepare("SELECT COUNT(*) AS total 
-          FROM $table_name 
+          FROM `$table_name` 
           WHERE ((company_code = :company_code  
           AND delete_flag = 0 
           AND transfer_flag = 0 AND scrap_flag = 0) 
           OR (location = :company_code AND delete_flag = 0 AND scrap_flag = 0))");
-
+ 
       $total_items_stmt->bindValue(':company_code', $company_code, PDO::PARAM_STR);
       $total_items_stmt->execute();
       $total_items = $total_items_stmt->fetchColumn();
-
+ 
       $total_pages = ceil($total_items / $records_per_page);
-
+ 
       // Search filter
       $search = isset($_GET['search']) ? trim($_GET['search']) : '';
-
+ 
       // Base query for fetching data
-      $query = "SELECT * FROM $table_name 
+      $query = "SELECT * FROM `$table_name` 
       WHERE ((company_code = :company_code  
       AND delete_flag = 0 
       AND transfer_flag = 0 AND scrap_flag = 0) 
