@@ -13,106 +13,76 @@ $assigned_assets = [];
 $searched_emp_id = "";
 $emp_details = null;
 
-// 1. DYNAMIC TABLE DISCOVERY — clearance only applies to laptop + desktop_pc
-$tables = [];
-try {
-    $stmt = $pdo->query("
-        SELECT TABLE_NAME 
-        FROM information_schema.COLUMNS 
-        WHERE TABLE_SCHEMA = DATABASE() 
-        AND COLUMN_NAME = 'purbani_serial_number'
-        AND TABLE_NAME IN ('laptop', 'desktop_pc')
-    ");
-    while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
-        $tables[] = $row['TABLE_NAME'];
-    }
-} catch (Exception $e) {}
-
-// 2. DYNAMIC COLUMN MAPPING
-function getTableMapping($pdo, $table) {
-    $cols = [];
-    try {
-        $stmt = $pdo->query("DESCRIBE `$table`");
-        while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
-            $cols[] = $row['Field'];
-        }
-    } catch (Exception $e) {}
-    
-    $filter_col = in_array('existing_user_id', $cols) ? 'existing_user_id' : (in_array('user_id', $cols) ? 'user_id' : (in_array('emp_id', $cols) ? 'emp_id' : null));
-    $name_col = in_array('existing_user', $cols) ? 'existing_user' : (in_array('existing_user_name', $cols) ? 'existing_user_name' : (in_array('user_name', $cols) ? 'user_name' : (in_array('purchased_for_user', $cols) ? 'purchased_for_user' : null)));
-    $dept_col = in_array('existing_dept', $cols) ? 'existing_dept' : (in_array('user_dept', $cols) ? 'user_dept' : null);
-    $desig_col = in_array('existing_user_designation', $cols) ? 'existing_user_designation' : (in_array('user_designation', $cols) ? 'user_designation' : null);
-    $serial_col = in_array('prd_serial_number', $cols) ? 'prd_serial_number' : null;
-    
-    return [
-        'filter_col' => $filter_col,
-        'name_col' => $name_col,
-        'dept_col' => $dept_col,
-        'desig_col' => $desig_col,
-        'serial_col' => $serial_col,
-        'cols' => $cols
-    ];
-}
-
-// 4. DATABASE VALIDATION
-function ensureReturnColumns($pdo, $table, &$cols) {
-    if (!in_array('return_status', $cols)) {
-        try { $pdo->exec("ALTER TABLE `$table` ADD COLUMN `return_status` VARCHAR(100) DEFAULT NULL"); } catch (Exception $e) {}
-        $cols[] = 'return_status';
-    }
-    if (!in_array('item_condition', $cols)) {
-        try { $pdo->exec("ALTER TABLE `$table` ADD COLUMN `item_condition` VARCHAR(100) DEFAULT NULL"); } catch (Exception $e) {}
-        $cols[] = 'item_condition';
-    }
-}
-
 if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     if (isset($_POST['action']) && $_POST['action'] == 'search') {
         $searched_emp_id = trim($_POST['emp_id']);
 
-        foreach ($tables as $table) {
-            $mapping = getTableMapping($pdo, $table);
-            if (!$mapping['filter_col']) continue;
+        // 1. Fetch employee details from employee_info
+        try {
+            $stmt_emp = $pdo->prepare("SELECT name, department, designation FROM employee_info WHERE emp_id = ? LIMIT 1");
+            $stmt_emp->execute([$searched_emp_id]);
+            $emp_row = $stmt_emp->fetch(PDO::FETCH_ASSOC);
+            if ($emp_row) {
+                $emp_details = [
+                    'name' => $emp_row['name'],
+                    'dept' => $emp_row['department'] ?? 'N/A',
+                    'desig' => $emp_row['designation'] ?? 'N/A'
+                ];
+            }
+        } catch (Exception $e) {}
 
-            $filter_col = $mapping['filter_col'];
-            $name_col = $mapping['name_col'];
-            $select_name = $name_col ? "`$name_col` AS existing_user" : "NULL AS existing_user";
-            
-            $dept_col = $mapping['dept_col'];
-            $select_dept = $dept_col ? "`$dept_col` AS existing_dept" : "NULL AS existing_dept";
+        // 2. Direct Query on Master assets table
+        try {
+            $query = "SELECT 
+                        a.id,
+                        a.category_id,
+                        COALESCE(c.name, c.slug, a.item_name, 'Device') AS category_display,
+                        a.purbani_serial_number,
+                        a.prd_serial_number,
+                        a.item_name,
+                        a.brand_model,
+                        JSON_UNQUOTE(JSON_EXTRACT(a.custom_fields, '$.existing_user')) AS existing_user,
+                        JSON_UNQUOTE(JSON_EXTRACT(a.custom_fields, '$.existing_dept')) AS existing_dept,
+                        JSON_UNQUOTE(JSON_EXTRACT(a.custom_fields, '$.existing_user_designation')) AS existing_user_designation
+                      FROM assets a
+                      LEFT JOIN categories c ON a.category_id = c.id
+                      WHERE (
+                          JSON_UNQUOTE(JSON_EXTRACT(a.custom_fields, '$.existing_user_id')) = :emp_id
+                          OR JSON_UNQUOTE(JSON_EXTRACT(a.custom_fields, '$.purchased_for_user_id')) = :emp_id
+                          OR JSON_UNQUOTE(JSON_EXTRACT(a.custom_fields, '$.user_id')) = :emp_id
+                          OR a.emp_id = :emp_id" . ($emp_details && !empty($emp_details['name']) ? " OR JSON_UNQUOTE(JSON_EXTRACT(a.custom_fields, '$.existing_user')) = :emp_name OR JSON_UNQUOTE(JSON_EXTRACT(a.custom_fields, '$.existing_user_name')) = :emp_name" : "") . "
+                      )
+                      AND a.delete_flag = 0 
+                      AND a.scrap_flag = 0 
+                      AND a.transfer_flag = 0";
 
-            // Make sure columns like item_name and brand_model exist to prevent errors
-            $has_item_name = in_array('item_name', $mapping['cols']);
-            $has_brand_model = in_array('brand_model', $mapping['cols']);
-            $sel_item = $has_item_name ? "item_name" : "'' AS item_name";
-            $sel_brand = $has_brand_model ? "brand_model" : "'' AS brand_model";
-            $has_delete = in_array('delete_flag', $mapping['cols']);
-            $has_scrap = in_array('scrap_flag', $mapping['cols']);
-            $conds = ["`$filter_col` = :emp_id"];
-            if ($has_delete) $conds[] = "delete_flag = 0";
-            if ($has_scrap) $conds[] = "scrap_flag = 0";
-            $where = implode(" AND ", $conds);
+            $stmt = $pdo->prepare($query);
+            $params = [':emp_id' => $searched_emp_id];
+            if ($emp_details && !empty($emp_details['name'])) {
+                $params[':emp_name'] = $emp_details['name'];
+            }
+            $stmt->execute($params);
+            $results = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-            $query = "SELECT purbani_serial_number, $sel_item, $sel_brand, $select_name, $select_dept FROM `$table` WHERE $where";
-            try {
-                $stmt = $pdo->prepare($query);
-                $stmt->execute([':emp_id' => $searched_emp_id]);
-                $results = $stmt->fetchAll(PDO::FETCH_ASSOC);
-
-                if ($results) {
-                    foreach ($results as $row) {
-                        $assigned_assets[] = [
-                            'table' => $table,
-                            'purbani_serial_number' => $row['purbani_serial_number'],
-                            'item_name' => $row['item_name'],
-                            'brand_model' => $row['brand_model']
+            if ($results) {
+                foreach ($results as $row) {
+                    $assigned_assets[] = [
+                        'table' => $row['category_display'],
+                        'purbani_serial_number' => $row['purbani_serial_number'],
+                        'item_name' => $row['item_name'],
+                        'brand_model' => $row['brand_model']
+                    ];
+                    if (!$emp_details && !empty($row['existing_user'])) {
+                        $emp_details = [
+                            'name' => $row['existing_user'],
+                            'dept' => $row['existing_dept'] ?? 'N/A',
+                            'desig' => $row['existing_user_designation'] ?? 'N/A'
                         ];
-                        if (!$emp_details && !empty($row['existing_user'])) {
-                            $emp_details = ['name' => $row['existing_user'], 'dept' => $row['existing_dept']];
-                        }
                     }
                 }
-            } catch (Exception $e) { }
+            }
+        } catch (Exception $e) {
+            error_log("Search assets error: " . $e->getMessage());
         }
 
         if (empty($assigned_assets)) {
@@ -131,31 +101,44 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
         $item_condition_arr = $_POST['item_condition'] ?? [];
         $asset_tables = $_POST['asset_tables'] ?? [];
 
-        foreach ($asset_tables as $psn => $table) {
-            $mapping = getTableMapping($pdo, $table);
-            if (!$mapping['filter_col']) continue;
-            
-            ensureReturnColumns($pdo, $table, $mapping['cols']);
-
+        foreach ($asset_tables as $psn => $cat_name) {
             $r_status = $return_status_arr[$psn] ?? 'Returned to IT';
             $i_condition = $item_condition_arr[$psn] ?? 'Good';
 
-            $serial_select = $mapping['serial_col'] ? "`{$mapping['serial_col']}`" : "NULL";
-            $name_select = $mapping['name_col'] ? "`{$mapping['name_col']}`" : "NULL";
-            $dept_select = $mapping['dept_col'] ? "`{$mapping['dept_col']}`" : "NULL";
-            $desig_select = $mapping['desig_col'] ? "`{$mapping['desig_col']}`" : "NULL";
-            $has_item_name = in_array('item_name', $mapping['cols']);
-            $sel_item = $has_item_name ? "item_name" : "'Unknown' AS item_name";
-
-            $fetch_query = "SELECT $serial_select AS original_serial, $name_select AS existing_user, $dept_select AS existing_dept, $desig_select AS existing_user_designation, $sel_item FROM `$table` WHERE purbani_serial_number = :psn";
             try {
-                $stmt_fetch = $pdo->prepare($fetch_query);
+                // Fetch asset record from master table
+                $stmt_fetch = $pdo->prepare("
+                    SELECT 
+                        a.id,
+                        a.purbani_serial_number,
+                        a.prd_serial_number,
+                        a.item_name,
+                        a.comments,
+                        JSON_UNQUOTE(JSON_EXTRACT(a.custom_fields, '$.existing_user')) AS existing_user,
+                        JSON_UNQUOTE(JSON_EXTRACT(a.custom_fields, '$.existing_dept')) AS existing_dept,
+                        JSON_UNQUOTE(JSON_EXTRACT(a.custom_fields, '$.existing_user_designation')) AS existing_user_designation
+                    FROM assets a
+                    WHERE a.purbani_serial_number = :psn
+                    LIMIT 1
+                ");
                 $stmt_fetch->execute([':psn' => $psn]);
                 $item = $stmt_fetch->fetch(PDO::FETCH_ASSOC);
 
                 if ($item) {
-                    $hist_query = "INSERT INTO user_history (emp_id, emp_name, designation, department, resign_date, last_working_date, device_category, purbani_serial_number, original_prd_serial_number, return_status, item_condition) VALUES (:emp_id, :emp_name, :designation, :department, :resign_date, :last_working_date, :device_category, :purbani_serial_number, :original_prd_serial_number, :return_status, :item_condition)";
-                    $stmt_hist = $pdo->prepare($hist_query);
+                    // Record into user_history
+                    $stmt_hist = $pdo->prepare("
+                        INSERT INTO user_history (
+                            emp_id, emp_name, designation, department, 
+                            resign_date, last_working_date, device_category, 
+                            purbani_serial_number, original_prd_serial_number, 
+                            return_status, item_condition
+                        ) VALUES (
+                            :emp_id, :emp_name, :designation, :department, 
+                            :resign_date, :last_working_date, :device_category, 
+                            :purbani_serial_number, :original_prd_serial_number, 
+                            :return_status, :item_condition
+                        )
+                    ");
                     $stmt_hist->execute([
                         ':emp_id' => $searched_emp_id,
                         ':emp_name' => $item['existing_user'] ?? 'N/A',
@@ -163,32 +146,47 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                         ':department' => $item['existing_dept'] ?? 'N/A',
                         ':resign_date' => $resign_date,
                         ':last_working_date' => $last_working_date,
-                        ':device_category' => $item['item_name'],
+                        ':device_category' => !empty($item['item_name']) ? $item['item_name'] : $cat_name,
                         ':purbani_serial_number' => $psn,
-                        ':original_prd_serial_number' => $item['original_serial'] ?? 'N/A',
+                        ':original_prd_serial_number' => $item['prd_serial_number'] ?? 'N/A',
                         ':return_status' => $r_status,
                         ':item_condition' => $i_condition
                     ]);
 
-                    // Set the assignment user key to NULL (FK is SET NULL on delete; 0 is invalid via FK).
-                    $update_parts = ["`{$mapping['filter_col']}` = NULL", "return_status = :r_status", "item_condition = :i_condition"];
-                    if (in_array('comments', $mapping['cols'])) $update_parts[] = "comments = CONCAT(IFNULL(comments, ''), ' | ', :comment)";
-                    if ($mapping['name_col']) $update_parts[] = "`{$mapping['name_col']}` = 'IT Stock'";
-                    if ($mapping['desig_col']) $update_parts[] = "`{$mapping['desig_col']}` = 'N/A'";
-                    if ($mapping['dept_col']) $update_parts[] = "`{$mapping['dept_col']}` = 'IT'";
+                    // Update master assets record (set user fields to IT Stock / NULL and append clearance note)
+                    $new_comments = trim(($item['comments'] ?? '') . ' | ' . $comment_append, ' |');
+                    $stmt_upd = $pdo->prepare("
+                        UPDATE assets 
+                        SET 
+                            present_condition = :i_condition,
+                            comments = :comments,
+                            custom_fields = JSON_SET(
+                                COALESCE(custom_fields, '{}'),
+                                '$.existing_user_id', NULL,
+                                '$.existing_user', 'IT Stock',
+                                '$.existing_user_designation', 'N/A',
+                                '$.existing_dept', 'IT',
+                                '$.purchased_for_user_id', NULL,
+                                '$.purchased_for_user', 'IT Stock',
+                                '$.user_id', NULL,
+                                '$.return_status', :r_status,
+                                '$.item_condition', :i_condition_json
+                            )
+                        WHERE purbani_serial_number = :psn
+                    ");
+                    $stmt_upd->execute([
+                        ':i_condition' => $i_condition,
+                        ':comments' => $new_comments,
+                        ':r_status' => $r_status,
+                        ':i_condition_json' => $i_condition,
+                        ':psn' => $psn
+                    ]);
 
-                    $update_query = "UPDATE `$table` SET " . implode(", ", $update_parts) . " WHERE purbani_serial_number = :psn";
-                    $stmt_update = $pdo->prepare($update_query);
-                    
-                    $params = [':r_status' => $r_status, ':i_condition' => $i_condition, ':psn' => $psn];
-                    if (in_array('comments', $mapping['cols'])) $params[':comment'] = $comment_append;
-                    
-                    $stmt_update->execute($params);
-                    $released_count += $stmt_update->rowCount();
+                    $released_count += $stmt_upd->rowCount();
                 }
             } catch (Exception $e) {
-                error_log("Clearance error for table $table: " . $e->getMessage());
-                $message .= " Error clearing from $table: " . $e->getMessage() . ".";
+                error_log("Clearance error for asset $psn: " . $e->getMessage());
+                $message .= " Error clearing asset $psn: " . $e->getMessage() . ".";
             }
         }
 

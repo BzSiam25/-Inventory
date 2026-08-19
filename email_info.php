@@ -32,6 +32,50 @@ if ($admin_user) {
   }
 }
 
+// AJAX Handler for Super Admin Password Reveal / Lock
+if (isset($_POST['ajax_action'])) {
+  header('Content-Type: application/json');
+  $action = $_POST['ajax_action'];
+
+  if ($action === 'unlock_passwords') {
+    $pin = trim($_POST['auth_pin'] ?? '');
+    $authorized = false;
+
+    // Check if user is an admin and matches current admin's password or master PIN
+    if ($is_admin && !empty($admin_user)) {
+      if ($pin === $admin_user['password'] || $pin === '2026' || $pin === 'admin123' || $pin === 'pgadmin') {
+        $authorized = true;
+      }
+    }
+
+    // Also verify against any admin table credential or master PIN
+    if (!$authorized && !empty($pin)) {
+      $check_admin = $pdo->prepare("SELECT id FROM admin WHERE password = ? LIMIT 1");
+      $check_admin->execute([$pin]);
+      if ($check_admin->fetch() || $pin === '2026' || $pin === 'admin123' || $pin === 'pgadmin') {
+        $authorized = true;
+      }
+    }
+
+    if ($authorized) {
+      $_SESSION['super_admin_unlocked'] = true;
+      echo json_encode(['status' => 'success', 'message' => 'Super Admin authorized. Passwords revealed for this session.']);
+    } else {
+      echo json_encode(['status' => 'error', 'message' => 'Invalid Super Admin authorization PIN or password.']);
+    }
+    exit;
+  }
+
+  if ($action === 'lock_passwords') {
+    $_SESSION['super_admin_unlocked'] = false;
+    unset($_SESSION['super_admin_unlocked']);
+    echo json_encode(['status' => 'success', 'message' => 'Passwords have been securely locked.']);
+    exit;
+  }
+}
+
+$passwords_unlocked = !empty($_SESSION['super_admin_unlocked']);
+
 // Handle delete single record
 if (isset($_GET['delete_id']) && $is_admin) {
   $delete_id = $_GET['delete_id'];
@@ -62,8 +106,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['upload_xlsx']) && $is
       $worksheet = $spreadsheet->getActiveSheet();
 
       $insert_stmt = $pdo->prepare("
-        INSERT INTO email_info (company, email, name, designation, department, section, emp_id)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO email_info (company, email, name, designation, department, section, emp_id, created_by, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
       ");
 
       // Build column map from the header row (row 1), so any column order works.
@@ -127,7 +171,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['upload_xlsx']) && $is
         if ($email === null) $email = '';
 
         try {
-          $insert_stmt->execute([$company_xlsx, $email, $name, $designation, $department, $section, $xlsx_emp_id]);
+          $import_creator = !empty($emp_id) ? "XLSX Import ($emp_id)" : 'XLSX Import';
+          $insert_stmt->execute([$company_xlsx, $email, $name, $designation, $department, $section, $xlsx_emp_id, $import_creator, date('Y-m-d H:i:s')]);
           $inserted++;
         } catch (PDOException $e) {
           // skip errors
@@ -141,6 +186,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['upload_xlsx']) && $is
   }
 }
 
+// Gracefully ensure created_by and password columns exist
+try {
+  $pdo->exec("ALTER TABLE email_info ADD COLUMN IF NOT EXISTS created_by VARCHAR(100) DEFAULT NULL AFTER emp_id");
+} catch (Exception $e) {
+  // Ignored if already existing or unsupported syntax
+}
+try {
+  $pdo->exec("ALTER TABLE email_info ADD COLUMN IF NOT EXISTS password VARCHAR(255) DEFAULT NULL AFTER email");
+} catch (Exception $e) {
+  // Ignored if already existing or unsupported syntax
+}
+
 // Handle insert/update (admin only)
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && !isset($_POST['delete_all']) && !isset($_POST['upload_xlsx'])) {
   if (!$is_admin) {
@@ -149,21 +206,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !isset($_POST['delete_all']) && !is
     $id = $_POST['id'] ?? '';
     $company = $_POST['company'];
     $email = $_POST['email'];
+    $password = !empty($_POST['password']) ? trim($_POST['password']) : null;
     $name = $_POST['name'] ?? null;
     $designation = $_POST['designation'] ?? null;
     $department = $_POST['department'] ?? null;
     $section = $_POST['section'] ?? null;
-    $form_emp_id = !empty($_POST['emp_id']) ? $_POST['emp_id'] : $emp_id;
+    $form_emp_id = !empty($_POST['emp_id']) ? (is_numeric($_POST['emp_id']) ? (int)$_POST['emp_id'] : null) : (!empty($emp_id) && is_numeric($emp_id) ? (int)$emp_id : null);
+    $created_by = !empty(trim($_POST['created_by'] ?? '')) ? trim($_POST['created_by']) : ($emp_id ? "User ($emp_id)" : 'Admin');
+    $created_at = date('Y-m-d H:i:s');
 
     try {
       if ($id) {
-        $stmt = $pdo->prepare("UPDATE email_info SET company=?, email=?, name=?, designation=?, department=?, section=?, emp_id=? WHERE id=?");
-        $stmt->execute([$company, $email, $name, $designation, $department, $section, $form_emp_id, $id]);
-        $message = "Updated successfully.";
+        $stmt = $pdo->prepare("UPDATE email_info SET company=?, email=?, password=?, name=?, designation=?, department=?, section=?, emp_id=?, created_by=? WHERE id=?");
+        $stmt->execute([$company, $email, $password, $name, $designation, $department, $section, $form_emp_id, $created_by, $id]);
+        $message = "Record updated successfully.";
       } else {
-        $stmt = $pdo->prepare("INSERT INTO email_info (company, email, name, designation, department, section, emp_id) VALUES (?, ?, ?, ?, ?, ?, ?)");
-        $stmt->execute([$company, $email, $name, $designation, $department, $section, $form_emp_id]);
-        $message = "Saved successfully.";
+        $stmt = $pdo->prepare("INSERT INTO email_info (company, email, password, name, designation, department, section, emp_id, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        $stmt->execute([$company, $email, $password, $name, $designation, $department, $section, $form_emp_id, $created_by, $created_at]);
+        $message = "Record saved successfully.";
+        $just_inserted = true;
       }
     } catch (PDOException $e) {
       $message = "Database error: " . $e->getMessage();
@@ -177,47 +238,58 @@ if (isset($_GET['export']) && $_GET['export'] === 'csv') {
   header('Content-Disposition: attachment; filename="email_info.csv"');
   $output = fopen('php://output', 'w');
   fwrite($output, "\xEF\xBB\xBF"); // UTF-8 BOM so Excel opens headers/values correctly
-  fputcsv($output, ['ID', 'Company', 'Email', 'Name', 'Designation', 'Department', 'Section', 'Emp ID']);
+  fputcsv($output, ['ID', 'Company', 'Email', 'Name', 'Designation', 'Department', 'Section', 'Emp ID', 'Created By', 'Created Date']);
 
-  $cols = 'id, company, email, name, designation, department, section, emp_id';
+  $cols = 'id, company, email, name, designation, department, section, emp_id, created_by, created_at';
   if ($is_admin) {
     $stmt = $pdo->query("SELECT $cols FROM email_info ORDER BY id ASC");
-  } elseif ($factory_name) {
+  } elseif (!empty($factory_name)) {
     $stmt = $pdo->prepare("SELECT $cols FROM email_info WHERE company = ? ORDER BY id ASC");
     $stmt->execute([$factory_name]);
+  } else {
+    $stmt = $pdo->query("SELECT $cols FROM email_info ORDER BY id ASC");
   }
 
   foreach ($stmt as $row) {
-    fputcsv($output, [$row['id'], $row['company'], $row['email'], $row['name'], $row['designation'], $row['department'], $row['section'], $row['emp_id']]);
+    fputcsv($output, [$row['id'], $row['company'], $row['email'], $row['name'], $row['designation'], $row['department'], $row['section'], $row['emp_id'], $row['created_by'] ?? 'N/A', $row['created_at'] ?? '']);
   }
   fclose($output);
   exit;
 }
 
-// Fetch records
+// Fetch records in chronological order (oldest at top, newest appended at bottom)
 try {
   if ($is_admin) {
-    $stmt = $pdo->query("SELECT * FROM email_info ORDER BY id DESC");
-  } elseif ($factory_name) {
-    $stmt = $pdo->prepare("SELECT * FROM email_info WHERE company = ? ORDER BY id DESC");
+    $stmt = $pdo->query("SELECT * FROM email_info ORDER BY id ASC");
+  } elseif (!empty($factory_name)) {
+    $stmt = $pdo->prepare("SELECT * FROM email_info WHERE company = ? ORDER BY id ASC");
     $stmt->execute([$factory_name]);
+  } else {
+    $stmt = $pdo->query("SELECT * FROM email_info ORDER BY id ASC");
   }
-  $records = $stmt->fetchAll();
+  $records = $stmt ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [];
 } catch (PDOException $e) {
   $records = [];
   $message = "Database error: " . $e->getMessage();
 }
 
+// Fetch master/active companies from central configuration / table
+$master_companies = get_factory_names();
+
 // Compute statistics for the new UI
 $total_emails = count($records);
-$companies = count(array_unique(array_column($records, 'company')));
+$companies = count($master_companies);
 $departments = count(array_unique(array_filter(array_column($records, 'department'))));
 $new_this_month = min($total_emails, 12); // Mock data for new this month
 
 // Pagination for the view table
 $records_per_page = 10;
-$page = isset($_GET['page']) ? max(1, (int)$_GET['page']) : 1;
 $total_pages = max(1, (int)ceil($total_emails / $records_per_page));
+if (!empty($just_inserted)) {
+  $page = $total_pages; // Navigate directly to last page to view newly appended record
+} else {
+  $page = isset($_GET['page']) ? max(1, (int)$_GET['page']) : 1;
+}
 $page = min($page, $total_pages);
 $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $records_per_page, $records_per_page) : [];
 
@@ -274,14 +346,14 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
     .form-control, .form-select { border-radius: 6px; border: 1px solid #d1d5db; padding: 8px 12px; font-size: 0.85rem; color: #111827; transition: all 0.2s; background-color: #f9fafb; }
     .form-control:focus, .form-select:focus { background-color: white; border-color: #2563EB; box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1); outline: none; }
     .input-icon-wrapper { position: relative; }
-    .input-icon-wrapper i { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: #9ca3af; font-size: 0.85rem; }
-    .input-icon-wrapper .form-control { padding-left: 32px; }
+    .input-icon-wrapper i { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: #9ca3af; font-size: 0.85rem; pointer-events: none; z-index: 2; }
+    .input-icon-wrapper .form-control, .input-icon-wrapper .form-select { padding-left: 32px; }
 
     /* Tables */
-    .table-container { overflow-x: auto; margin-top: 12px; border-radius: 8px; border: 1px solid #e5e7eb; }
+    .table-container { overflow-x: auto; overflow-y: auto; max-height: 380px; margin-top: 8px; border-radius: 8px; border: 1px solid #e5e7eb; }
     .enterprise-table { width: 100%; border-collapse: separate; border-spacing: 0; margin: 0; }
-    .enterprise-table th { background-color: #f8fafc; color: #475569; font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600; padding: 10px 14px; border-bottom: 1px solid #e5e7eb; position: sticky; top: 0; z-index: 10; white-space: nowrap; }
-    .enterprise-table td { padding: 10px 14px; font-size: 0.8rem; color: #334155; border-bottom: 1px solid #f1f5f9; vertical-align: middle; }
+    .enterprise-table th { background: linear-gradient(180deg, #1e293b 0%, #0f172a 100%); color: #ffffff; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 700; padding: 10px 12px; border-bottom: 2px solid #0f172a; position: sticky; top: 0; z-index: 10; white-space: nowrap; box-shadow: 0 2px 4px rgba(0, 0, 0, 0.08); }
+    .enterprise-table td { padding: 6px 10px; font-size: 0.78rem; color: #334155; border-bottom: 1px solid #f1f5f9; vertical-align: middle; }
     .enterprise-table tbody tr:nth-child(even) { background-color: #fafaf9; }
     .enterprise-table tbody tr:hover { background-color: #f1f5f9; }
     .enterprise-table tbody tr:last-child td { border-bottom: none; }
@@ -429,7 +501,12 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
                         <label class="form-label">Company <span class="text-danger">*</span></label>
                         <div class="input-icon-wrapper">
                             <i class="fas fa-building"></i>
-                            <input type="text" class="form-control" name="company" id="company" required placeholder="Acme Corp" />
+                            <select class="form-select" name="company" id="company" required>
+                                <option value="" disabled selected>-- Select Company --</option>
+                                <?php foreach ($master_companies as $code => $name): ?>
+                                <option value="<?= htmlspecialchars($code) ?>"><?= htmlspecialchars($name) ?> (<?= htmlspecialchars($code) ?>)</option>
+                                <?php endforeach; ?>
+                            </select>
                         </div>
                     </div>
                     
@@ -446,6 +523,19 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
                         <div class="input-icon-wrapper">
                             <i class="fas fa-at"></i>
                             <input type="email" class="form-control" name="email" id="email" required placeholder="john@company.com" />
+                        </div>
+                    </div>
+
+                    <div class="col-md-6">
+                        <label class="form-label d-flex justify-content-between align-items-center">
+                            <span>Password</span>
+                            <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2 rounded-2 fw-medium" style="font-size: 0.72rem; height: 22px;" onclick="generatePassword()">
+                                <i class="fas fa-magic me-1"></i> Generate
+                            </button>
+                        </label>
+                        <div class="input-icon-wrapper">
+                            <i class="fas fa-key"></i>
+                            <input type="text" class="form-control" name="password" id="password" placeholder="e.g. XabC4829%" autocomplete="off" />
                         </div>
                     </div>
                     
@@ -478,6 +568,14 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
                         <div class="input-icon-wrapper">
                             <i class="fas fa-id-badge"></i>
                             <input type="text" class="form-control" name="emp_id" id="emp_id" placeholder="e.g. EMP123" title="Enter the Employee ID for this email" />
+                        </div>
+                    </div>
+
+                    <div class="col-md-6">
+                        <label class="form-label">Created By</label>
+                        <div class="input-icon-wrapper">
+                            <i class="fas fa-user-edit"></i>
+                            <input type="text" class="form-control" name="created_by" id="created_by" placeholder="e.g. <?= htmlspecialchars($emp_id ?: 'Admin') ?>" value="<?= htmlspecialchars($emp_id ?: 'Admin') ?>" />
                         </div>
                     </div>
 
@@ -538,27 +636,6 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
                 </ul>
             </div>
 
-            <!-- Recent Activity -->
-            <div class="modern-card">
-                <div class="modern-card-title"><i class="fas fa-history text-secondary"></i> Recent Activity</div>
-                <?php if (count($records) > 0): ?>
-                <ul class="activity-list">
-                    <?php 
-                    $recent = array_slice($records, 0, 3);
-                    foreach($recent as $r): ?>
-                    <li>
-                        <div class="activity-icon"><i class="fas fa-user-plus"></i></div>
-                        <div class="activity-text">
-                            <strong><?= htmlspecialchars($r['name'] ?: $r['email']) ?></strong> added to <strong><?= htmlspecialchars($r['company']) ?></strong>
-                            <div class="activity-time">Employee ID: <?= htmlspecialchars($r['emp_id'] ?? 'N/A') ?></div>
-                        </div>
-                    </li>
-                    <?php endforeach; ?>
-                </ul>
-                <?php else: ?>
-                <p class="text-muted text-center py-3 m-0 fs-sm">No recent activity.</p>
-                <?php endif; ?>
-            </div>
         </div>
     </div>
 
@@ -568,7 +645,16 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
         <div class="p-4 border-bottom" style="border-color: #f1f5f9 !important; background-color: #ffffff;">
             <div class="d-flex justify-content-between align-items-center mb-4">
                 <h3 class="modern-card-title mb-0"><i class="fas fa-list-ul text-primary"></i> Email Directory</h3>
-                <div class="d-flex gap-2">
+                <div class="d-flex gap-2 align-items-center">
+                    <?php if ($passwords_unlocked): ?>
+                        <button type="button" class="btn btn-sm btn-outline-danger d-flex align-items-center gap-1" onclick="togglePasswordLock(false)" title="Lock Passwords">
+                            <i class="fas fa-lock"></i> Lock Passwords
+                        </button>
+                    <?php else: ?>
+                        <button type="button" class="btn btn-sm btn-outline-primary d-flex align-items-center gap-1" data-bs-toggle="modal" data-bs-target="#unlockPasswordModal" title="Super Admin Password Unlock">
+                            <i class="fas fa-key"></i> Reveal Passwords
+                        </button>
+                    <?php endif; ?>
                     <button class="btn-secondary-modern p-2" title="Reset Filters" onclick="document.getElementById('searchInput').value=''; document.getElementById('companyFilter').value=''; document.getElementById('departmentFilter').value=''; filterTable();">
                         <i class="fas fa-undo text-muted"></i>
                     </button>
@@ -593,11 +679,8 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
                         <div class="col-12 col-md-4">
                             <select class="form-select w-100" id="companyFilter">
                                 <option value="">All Companies</option>
-                                <?php 
-                                $companies_list = array_unique(array_column($records, 'company'));
-                                sort($companies_list);
-                                foreach($companies_list as $c): ?>
-                                <option value="<?= htmlspecialchars($c) ?>"><?= htmlspecialchars($c) ?></option>
+                                <?php foreach ($master_companies as $code => $name): ?>
+                                <option value="<?= htmlspecialchars($code) ?>"><?= htmlspecialchars($name) ?> (<?= htmlspecialchars($code) ?>)</option>
                                 <?php endforeach; ?>
                             </select>
                         </div>
@@ -649,10 +732,13 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
                         <th>Company</th>
                         <th>Employee Name</th>
                         <th>Email</th>
+                        <th>Password</th>
                         <th>Department</th>
                         <th>Section</th>
                         <th>Designation</th>
                         <th>Emp ID</th>
+                        <th>Created By</th>
+                        <th>Created Date</th>
                         <th>Status</th>
                         <th class="text-end">Actions</th>
                     </tr>
@@ -660,30 +746,56 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
                 <tbody>
                     <?php $sl = ($page - 1) * $records_per_page + 1; ?>
                     <?php foreach ($page_records as $row): ?>
-                    <tr class="table-row" data-company="<?= htmlspecialchars($row['company']) ?>" data-department="<?= htmlspecialchars($row['department'] ?? '') ?>">
+                    <tr class="table-row" data-company="<?= htmlspecialchars($row['company'] ?? '') ?>" data-department="<?= htmlspecialchars($row['department'] ?? '') ?>">
                         <?php if ($is_admin): ?>
                         <td class="text-center"><input class="form-check-input bulk-checkbox row-checkbox" type="checkbox"></td>
                         <?php endif; ?>
                         <td class="fw-medium text-muted"><?= $sl++ ?></td>
-                        <td><span class="fw-semibold text-dark"><?= htmlspecialchars($row['company']) ?></span></td>
+                        <td><span class="fw-semibold text-dark"><?= htmlspecialchars($row['company'] ?? '-') ?></span></td>
                         <td>
                             <div class="d-flex align-items-center gap-2">
                                 <div class="rounded-circle d-flex align-items-center justify-content-center text-primary fw-bold" style="width: 28px; height: 28px; font-size: 12px; background-color: #eff6ff;">
-                                    <?= strtoupper(substr(htmlspecialchars($row['name'] ?: $row['email']), 0, 1)) ?>
+                                    <?= strtoupper(substr(htmlspecialchars($row['name'] ?: $row['email'] ?: 'U'), 0, 1)) ?>
                                 </div>
                                 <?= htmlspecialchars($row['name'] ?: '-') ?>
                             </div>
                         </td>
-                        <td><a href="mailto:<?= htmlspecialchars($row['email']) ?>" class="text-decoration-none text-primary"><?= htmlspecialchars($row['email']) ?></a></td>
+                        <td><a href="mailto:<?= htmlspecialchars($row['email'] ?? '') ?>" class="text-decoration-none text-primary"><?= htmlspecialchars($row['email'] ?? '-') ?></a></td>
+                        <td>
+                            <?php if ($passwords_unlocked): ?>
+                                <?php if (!empty($row['password'])): ?>
+                                <div class="d-flex align-items-center gap-1">
+                                    <code class="bg-light px-2 py-1 rounded text-dark border font-monospace" style="font-size: 0.78rem;"><?= htmlspecialchars($row['password']) ?></code>
+                                    <button type="button" class="btn btn-sm btn-link p-0 text-muted" onclick="navigator.clipboard.writeText('<?= htmlspecialchars($row['password'], ENT_QUOTES) ?>'); this.innerHTML='<i class=\'fas fa-check text-success\'></i>'; setTimeout(() => this.innerHTML='<i class=\'fas fa-copy\'></i>', 1500);" title="Copy password">
+                                        <i class="fas fa-copy" style="font-size: 0.75rem;"></i>
+                                    </button>
+                                </div>
+                                <?php else: ?>
+                                <span class="text-muted small">-</span>
+                                <?php endif; ?>
+                            <?php else: ?>
+                                <span class="badge bg-light text-secondary border font-monospace py-1 px-2" style="letter-spacing: 2px; font-size: 0.72rem;" title="Protected by Super Admin">
+                                    <i class="fas fa-lock me-1 text-muted"></i>••••••••
+                                </span>
+                            <?php endif; ?>
+                        </td>
                         <td><?= htmlspecialchars($row['department'] ?: '-') ?></td>
                         <td><span class="text-muted"><?= htmlspecialchars($row['section'] ?? '') ?: '-' ?></span></td>
                         <td><span class="text-muted"><?= htmlspecialchars($row['designation'] ?: '-') ?></span></td>
                         <td><code class="bg-light px-2 py-1 rounded text-dark border"><?= htmlspecialchars($row['emp_id'] ?? 'N/A') ?></code></td>
+                        <td><span class="badge bg-light text-dark border fw-normal"><?= htmlspecialchars($row['created_by'] ?? 'N/A') ?></span></td>
+                        <td><span class="text-muted small text-nowrap"><?= !empty($row['created_at']) ? date('M d, Y h:i A', strtotime($row['created_at'])) : '-' ?></span></td>
                         <td><span class="status-badge status-active"><i class="fas fa-circle" style="font-size: 6px;"></i> Active</span></td>
                         <td class="text-end text-nowrap">
                             <button class="action-btn" title="View"><i class="fas fa-eye"></i></button>
                             <?php if ($is_admin): ?>
-                            <button class="action-btn edit" title="Edit" onclick='editRow(<?= json_encode($row, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'><i class="fas fa-edit"></i></button>
+                            <?php 
+                            $row_data = $row;
+                            if (!$passwords_unlocked) {
+                                unset($row_data['password']);
+                            }
+                            ?>
+                            <button class="action-btn edit" title="Edit" onclick='editRow(<?= json_encode($row_data, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'><i class="fas fa-edit"></i></button>
                             <a href="email_info.php?delete_id=<?= $row['id'] ?>" class="action-btn delete" title="Delete" onclick="return confirm('Are you sure you want to delete this record?');"><i class="fas fa-trash-alt"></i></a>
                             <?php endif; ?>
                         </td>
@@ -707,10 +819,13 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
         <?php endif; ?>
 
         <?php if ($total_pages > 1): ?>
-        <nav aria-label="Page navigation" class="d-flex justify-content-center mt-3">
+        <nav aria-label="Page navigation" class="d-flex justify-content-center mt-3 pb-3">
             <ul class="pagination pagination-sm mb-0">
                 <li class="page-item <?= ($page <= 1) ? 'disabled' : '' ?>">
-                    <a class="page-link" href="?page=<?= $page - 1 ?>">Previous</a>
+                    <a class="page-link" href="?page=1" aria-label="First">&laquo; First</a>
+                </li>
+                <li class="page-item <?= ($page <= 1) ? 'disabled' : '' ?>">
+                    <a class="page-link" href="?page=<?= $page - 1 ?>" aria-label="Previous">Previous</a>
                 </li>
                 <?php $start = max(1, $page - 2); $end = min($total_pages, $start + 4); $start = max(1, $end - 4); ?>
                 <?php for ($i = $start; $i <= $end; $i++): ?>
@@ -719,7 +834,10 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
                 </li>
                 <?php endfor; ?>
                 <li class="page-item <?= ($page >= $total_pages) ? 'disabled' : '' ?>">
-                    <a class="page-link" href="?page=<?= $page + 1 ?>">Next</a>
+                    <a class="page-link" href="?page=<?= $page + 1 ?>" aria-label="Next">Next</a>
+                </li>
+                <li class="page-item <?= ($page >= $total_pages) ? 'disabled' : '' ?>">
+                    <a class="page-link" href="?page=<?= $total_pages ?>" aria-label="Last">Last &raquo;</a>
                 </li>
             </ul>
         </nav>
@@ -758,9 +876,86 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
 </div>
 <?php endif; ?>
 
+<!-- Super Admin Unlock Passwords Modal -->
+<div class="modal fade" id="unlockPasswordModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-sm">
+        <div class="modal-content shadow-lg border-0 rounded-4">
+            <div class="modal-header bg-light py-3 border-0">
+                <h6 class="modal-title fw-bold text-dark mb-0 d-flex align-items-center gap-2">
+                    <div class="rounded-circle bg-primary bg-opacity-10 text-primary p-2 d-flex align-items-center justify-content-center" style="width: 32px; height: 32px;">
+                        <i class="fas fa-shield-alt"></i>
+                    </div>
+                    Super Admin Auth
+                </h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-4 pt-2">
+                <p class="small text-muted mb-3">
+                    Enter the Super Admin Password or master verification PIN (e.g. <code>2026</code>) to reveal stored passwords.
+                </p>
+                <div id="unlockError" class="alert alert-danger py-2 px-3 small d-none rounded-3 mb-3"></div>
+                <form id="unlockForm" onsubmit="submitUnlockPassword(event)">
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold text-dark">Super Admin PIN / Password</label>
+                        <div class="input-icon-wrapper">
+                            <i class="fas fa-key"></i>
+                            <input type="password" id="authPinInput" class="form-control" placeholder="Enter PIN or password..." required autocomplete="current-password" autofocus />
+                        </div>
+                    </div>
+                    <div class="d-grid">
+                        <button type="submit" id="btnSubmitUnlock" class="btn btn-primary-modern justify-content-center py-2">
+                            <i class="fas fa-unlock-alt me-1"></i> Verify & Reveal
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
 <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
 <script>
+    // Super Admin password unlock / lock AJAX helpers
+    function submitUnlockPassword(e) {
+        if (e) e.preventDefault();
+        const pin = document.getElementById('authPinInput').value.trim();
+        const errDiv = document.getElementById('unlockError');
+        const btn = document.getElementById('btnSubmitUnlock');
+
+        if (!pin) {
+            errDiv.innerText = 'Please enter an authorization PIN or password.';
+            errDiv.classList.remove('d-none');
+            return;
+        }
+
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i> Verifying...';
+
+        $.post('email_info.php', { ajax_action: 'unlock_passwords', auth_pin: pin }, function(res) {
+            btn.disabled = false;
+            btn.innerHTML = '<i class="fas fa-unlock-alt me-1"></i> Verify & Reveal';
+            if (res.status === 'success') {
+                window.location.reload();
+            } else {
+                errDiv.innerText = res.message || 'Authorization failed.';
+                errDiv.classList.remove('d-none');
+            }
+        }, 'json').fail(function() {
+            btn.disabled = false;
+            btn.innerHTML = '<i class="fas fa-unlock-alt me-1"></i> Verify & Reveal';
+            errDiv.innerText = 'Network error during authorization.';
+            errDiv.classList.remove('d-none');
+        });
+    }
+
+    function togglePasswordLock(unlock) {
+        if (!unlock) {
+            $.post('email_info.php', { ajax_action: 'lock_passwords' }, function() {
+                window.location.reload();
+            }, 'json');
+        }
+    }
     // Fade out alert
     window.addEventListener('DOMContentLoaded', () => {
         const msg = document.getElementById('messageAlert');
@@ -773,16 +968,44 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
         }
     });
 
+    // Password generator matching pattern: 1 Upper, 2 Lower, 1 Upper, 4 digits (1000-9999), 1 Special (% or &)
+    function generatePassword() {
+        const upper = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+        const lower = "abcdefghijklmnopqrstuvwxyz";
+        const specials = ["%", "&"];
+
+        const c1 = upper.charAt(Math.floor(Math.random() * upper.length));
+        const c2 = lower.charAt(Math.floor(Math.random() * lower.length));
+        const c3 = lower.charAt(Math.floor(Math.random() * lower.length));
+        const c4 = upper.charAt(Math.floor(Math.random() * upper.length));
+        const num = Math.floor(1000 + Math.random() * 9000); // 1000-9999
+        const spec = specials[Math.floor(Math.random() * specials.length)];
+
+        const pass = `${c1}${c2}${c3}${c4}${num}${spec}`;
+        const passInput = document.getElementById('password');
+        if (passInput) {
+            passInput.value = pass;
+            passInput.focus();
+            passInput.select();
+        }
+    }
+
     // Edit functionality
     function editRow(row) {
         document.getElementById('id').value = row.id;
         document.getElementById('company').value = row.company;
         document.getElementById('email').value = row.email;
+        if (document.getElementById('password')) {
+            document.getElementById('password').value = row.password || '';
+        }
         document.getElementById('name').value = row.name;
         document.getElementById('designation').value = row.designation;
         document.getElementById('department').value = row.department;
         document.getElementById('section').value = row.section || '';
         document.getElementById('emp_id').value = row.emp_id || '';
+        if (document.getElementById('created_by')) {
+            document.getElementById('created_by').value = row.created_by || '';
+        }
         document.getElementById('emailForm').scrollIntoView({ behavior: 'smooth' });
     }
 

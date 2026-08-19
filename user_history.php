@@ -211,7 +211,7 @@ $pending_pct = $stats['total_devices'] > 0 ? round(($stats['pending'] / $stats['
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <title>Resigned User Device History</title>
+    <title>Resigned User Info</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
     <style>
@@ -370,7 +370,7 @@ $pending_pct = $stats['total_devices'] > 0 ? round(($stats['pending'] / $stats['
     <!-- HEADER -->
     <div class="page-header">
         <div>
-            <h1 class="page-title"><i class="fa-solid fa-history text-primary"></i> Resigned User Device History</h1>
+            <h1 class="page-title"><i class="fa-solid fa-history text-primary"></i> Resigned User Info</h1>
             <p class="page-subtitle">Track devices assigned to resigned users and their return status.</p>
         </div>
         <a class="btn-export" style="background: #16a34a; border-color: #16a34a; color: #fff; text-decoration: none;" href="?export=csv&search=<?= urlencode($search_query) ?>&from_date=<?= urlencode($from_date) ?>&to_date=<?= urlencode($to_date) ?>&department=<?= urlencode($department_filter) ?>"><i class="fa-solid fa-file-csv me-2"></i> Export CSV</a>
