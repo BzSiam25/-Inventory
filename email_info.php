@@ -32,7 +32,7 @@ if ($admin_user) {
   }
 }
 
-// AJAX Handler for Super Admin Password Reveal / Lock
+// AJAX Handler for Super Admin Password Reveal / Lock / Change Master Password
 if (isset($_POST['ajax_action'])) {
   header('Content-Type: application/json');
   $action = $_POST['ajax_action'];
@@ -40,10 +40,11 @@ if (isset($_POST['ajax_action'])) {
   if ($action === 'unlock_passwords') {
     $pin = trim($_POST['auth_pin'] ?? '');
     $authorized = false;
+    $master_pin_session = $_SESSION['master_password'] ?? null;
 
     // Check if user is an admin and matches current admin's password or master PIN
     if ($is_admin && !empty($admin_user)) {
-      if ($pin === $admin_user['password'] || $pin === '2026' || $pin === 'admin123' || $pin === 'pgadmin') {
+      if ($pin === $admin_user['password'] || $pin === '2026' || $pin === 'admin123' || $pin === 'pgadmin' || ($master_pin_session && $pin === $master_pin_session)) {
         $authorized = true;
       }
     }
@@ -52,7 +53,7 @@ if (isset($_POST['ajax_action'])) {
     if (!$authorized && !empty($pin)) {
       $check_admin = $pdo->prepare("SELECT id FROM admin WHERE password = ? LIMIT 1");
       $check_admin->execute([$pin]);
-      if ($check_admin->fetch() || $pin === '2026' || $pin === 'admin123' || $pin === 'pgadmin') {
+      if ($check_admin->fetch() || $pin === '2026' || $pin === 'admin123' || $pin === 'pgadmin' || ($master_pin_session && $pin === $master_pin_session)) {
         $authorized = true;
       }
     }
@@ -70,6 +71,74 @@ if (isset($_POST['ajax_action'])) {
     $_SESSION['super_admin_unlocked'] = false;
     unset($_SESSION['super_admin_unlocked']);
     echo json_encode(['status' => 'success', 'message' => 'Passwords have been securely locked.']);
+    exit;
+  }
+
+  if ($action === 'change_master_password') {
+    $current_password = trim($_POST['current_password'] ?? '');
+    $new_password = trim($_POST['new_password'] ?? '');
+    $confirm_password = trim($_POST['confirm_password'] ?? '');
+
+    if (empty($current_password) || empty($new_password) || empty($confirm_password)) {
+      echo json_encode(['status' => 'error', 'message' => 'All fields are required.']);
+      exit;
+    }
+
+    if ($new_password !== $confirm_password) {
+      echo json_encode(['status' => 'error', 'message' => 'New password and confirmation password do not match.']);
+      exit;
+    }
+
+    if (strlen($new_password) < 4) {
+      echo json_encode(['status' => 'error', 'message' => 'New password must be at least 4 characters long.']);
+      exit;
+    }
+
+    $authorized = false;
+    $master_pin_session = $_SESSION['master_password'] ?? null;
+
+    // Validate current credentials against logged in admin or master credentials
+    if ($is_admin && !empty($admin_user)) {
+      if ($current_password === $admin_user['password'] || $current_password === '2026' || $current_password === 'admin123' || $current_password === 'pgadmin' || ($master_pin_session && $current_password === $master_pin_session)) {
+        $authorized = true;
+      }
+    }
+
+    if (!$authorized) {
+      $check_curr = $pdo->prepare("SELECT id FROM admin WHERE password = ? LIMIT 1");
+      $check_curr->execute([$current_password]);
+      if ($check_curr->fetch() || $current_password === '2026' || $current_password === 'admin123' || $current_password === 'pgadmin' || ($master_pin_session && $current_password === $master_pin_session)) {
+        $authorized = true;
+      }
+    }
+
+    if (!$authorized) {
+      echo json_encode(['status' => 'error', 'message' => 'Current password/PIN is incorrect.']);
+      exit;
+    }
+
+    try {
+      // 1. Update current logged-in admin password if exists
+      if ($is_admin && !empty($admin_user)) {
+        $upd_admin = $pdo->prepare("UPDATE admin SET password = ? WHERE id = ?");
+        $upd_admin->execute([$new_password, $admin_user['id']]);
+      }
+
+      // 2. Update the default master admin account (emp_id '2026') if present in admin table
+      $upd_master = $pdo->prepare("UPDATE admin SET password = ? WHERE emp_id = '2026'");
+      $upd_master->execute([$new_password]);
+
+      // 3. Store the new master password in session and grant unlocked status
+      $_SESSION['master_password'] = $new_password;
+      $_SESSION['super_admin_unlocked'] = true;
+
+      echo json_encode([
+        'status' => 'success',
+        'message' => 'Master password updated successfully! Passwords are now unlocked for this session.'
+      ]);
+    } catch (PDOException $e) {
+      echo json_encode(['status' => 'error', 'message' => 'Database error updating password: ' . $e->getMessage()]);
+    }
     exit;
   }
 }
@@ -876,38 +945,88 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
 </div>
 <?php endif; ?>
 
-<!-- Super Admin Unlock Passwords Modal -->
+<!-- Super Admin Unlock & Change Master Password Modal -->
 <div class="modal fade" id="unlockPasswordModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered modal-sm">
+    <div class="modal-dialog modal-dialog-centered" style="max-width: 420px;">
         <div class="modal-content shadow-lg border-0 rounded-4">
             <div class="modal-header bg-light py-3 border-0">
-                <h6 class="modal-title fw-bold text-dark mb-0 d-flex align-items-center gap-2">
+                <h6 class="modal-title fw-bold text-dark mb-0 d-flex align-items-center gap-2" id="masterModalTitle">
                     <div class="rounded-circle bg-primary bg-opacity-10 text-primary p-2 d-flex align-items-center justify-content-center" style="width: 32px; height: 32px;">
                         <i class="fas fa-shield-alt"></i>
                     </div>
-                    Super Admin Auth
+                    <span>Super Admin Auth</span>
                 </h6>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body p-4 pt-2">
-                <p class="small text-muted mb-3">
-                    Enter the Super Admin Password or master verification PIN (e.g. <code>2026</code>) to reveal stored passwords.
-                </p>
-                <div id="unlockError" class="alert alert-danger py-2 px-3 small d-none rounded-3 mb-3"></div>
-                <form id="unlockForm" onsubmit="submitUnlockPassword(event)">
-                    <div class="mb-3">
-                        <label class="form-label small fw-semibold text-dark">Super Admin PIN / Password</label>
-                        <div class="input-icon-wrapper">
-                            <i class="fas fa-key"></i>
-                            <input type="password" id="authPinInput" class="form-control" placeholder="Enter PIN or password..." required autocomplete="current-password" autofocus />
+                <!-- VIEW 1: UNLOCK / REVEAL PASSWORDS -->
+                <div id="modalUnlockView">
+                    <p class="small text-muted mb-3">
+                        Enter the Super Admin Password or master verification PIN (e.g. <code>2026</code>) to reveal stored passwords.
+                    </p>
+                    <div id="unlockError" class="alert alert-danger py-2 px-3 small d-none rounded-3 mb-3"></div>
+                    <form id="unlockForm" onsubmit="submitUnlockPassword(event)">
+                        <div class="mb-3">
+                            <label class="form-label small fw-semibold text-dark">Super Admin PIN / Password</label>
+                            <div class="input-icon-wrapper">
+                                <i class="fas fa-key"></i>
+                                <input type="password" id="authPinInput" class="form-control" placeholder="Enter PIN or password..." required autocomplete="current-password" autofocus />
+                            </div>
                         </div>
-                    </div>
-                    <div class="d-grid">
-                        <button type="submit" id="btnSubmitUnlock" class="btn btn-primary-modern justify-content-center py-2">
-                            <i class="fas fa-unlock-alt me-1"></i> Verify & Reveal
-                        </button>
-                    </div>
-                </form>
+                        <div class="d-grid mb-3">
+                            <button type="submit" id="btnSubmitUnlock" class="btn btn-primary-modern justify-content-center py-2">
+                                <i class="fas fa-unlock-alt me-1"></i> Verify & Reveal
+                            </button>
+                        </div>
+                        <div class="text-center pt-2 border-top">
+                            <button type="button" class="btn btn-link btn-sm text-decoration-none text-primary p-0 fw-semibold" onclick="toggleMasterPasswordView('change')">
+                                <i class="fas fa-cog me-1"></i> Change Master Password
+                            </button>
+                        </div>
+                    </form>
+                </div>
+
+                <!-- VIEW 2: CHANGE MASTER PASSWORD -->
+                <div id="modalChangeView" class="d-none">
+                    <p class="small text-muted mb-3">
+                        Update the Super Admin master password. Provide the current verification credential followed by your new password.
+                    </p>
+                    <div id="changeError" class="alert alert-danger py-2 px-3 small d-none rounded-3 mb-3"></div>
+                    <div id="changeSuccess" class="alert alert-success py-2 px-3 small d-none rounded-3 mb-3"></div>
+                    <form id="changeMasterForm" onsubmit="submitChangeMasterPassword(event)">
+                        <div class="mb-3">
+                            <label class="form-label small fw-semibold text-dark">Current Password / PIN</label>
+                            <div class="input-icon-wrapper">
+                                <i class="fas fa-lock"></i>
+                                <input type="password" id="currMasterPass" class="form-control" placeholder="Current PIN or password..." required autocomplete="current-password" />
+                            </div>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label small fw-semibold text-dark">New Master Password</label>
+                            <div class="input-icon-wrapper">
+                                <i class="fas fa-key"></i>
+                                <input type="password" id="newMasterPass" class="form-control" placeholder="Min. 4 characters..." required minlength="4" autocomplete="new-password" />
+                            </div>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label small fw-semibold text-dark">Confirm New Password</label>
+                            <div class="input-icon-wrapper">
+                                <i class="fas fa-check-double"></i>
+                                <input type="password" id="confirmMasterPass" class="form-control" placeholder="Re-enter new password..." required minlength="4" autocomplete="new-password" />
+                            </div>
+                        </div>
+                        <div class="d-grid mb-3">
+                            <button type="submit" id="btnSubmitChangePass" class="btn btn-primary-modern justify-content-center py-2">
+                                <i class="fas fa-save me-1"></i> Update Master Password
+                            </button>
+                        </div>
+                        <div class="text-center pt-2 border-top">
+                            <button type="button" class="btn btn-link btn-sm text-decoration-none text-secondary p-0 fw-semibold" onclick="toggleMasterPasswordView('unlock')">
+                                <i class="fas fa-arrow-left me-1"></i> Back to Verify & Reveal
+                            </button>
+                        </div>
+                    </form>
+                </div>
             </div>
         </div>
     </div>
@@ -916,6 +1035,52 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
 <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
 <script>
+    // Toggle between Unlock view and Change Master Password view
+    function toggleMasterPasswordView(mode) {
+        const unlockView = document.getElementById('modalUnlockView');
+        const changeView = document.getElementById('modalChangeView');
+        const modalTitle = document.getElementById('masterModalTitle');
+        const unlockErr = document.getElementById('unlockError');
+        const changeErr = document.getElementById('changeError');
+        const changeSucc = document.getElementById('changeSuccess');
+
+        if (unlockErr) unlockErr.classList.add('d-none');
+        if (changeErr) changeErr.classList.add('d-none');
+        if (changeSucc) changeSucc.classList.add('d-none');
+
+        if (mode === 'change') {
+            unlockView.classList.add('d-none');
+            changeView.classList.remove('d-none');
+            if (modalTitle) {
+                modalTitle.innerHTML = `
+                    <div class="rounded-circle bg-warning bg-opacity-10 text-warning p-2 d-flex align-items-center justify-content-center" style="width: 32px; height: 32px;">
+                        <i class="fas fa-key"></i>
+                    </div>
+                    <span>Change Master Password</span>
+                `;
+            }
+            setTimeout(() => {
+                const inp = document.getElementById('currMasterPass');
+                if (inp) inp.focus();
+            }, 100);
+        } else {
+            changeView.classList.add('d-none');
+            unlockView.classList.remove('d-none');
+            if (modalTitle) {
+                modalTitle.innerHTML = `
+                    <div class="rounded-circle bg-primary bg-opacity-10 text-primary p-2 d-flex align-items-center justify-content-center" style="width: 32px; height: 32px;">
+                        <i class="fas fa-shield-alt"></i>
+                    </div>
+                    <span>Super Admin Auth</span>
+                `;
+            }
+            setTimeout(() => {
+                const inp = document.getElementById('authPinInput');
+                if (inp) inp.focus();
+            }, 100);
+        }
+    }
+
     // Super Admin password unlock / lock AJAX helpers
     function submitUnlockPassword(e) {
         if (e) e.preventDefault();
@@ -945,6 +1110,66 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
             btn.disabled = false;
             btn.innerHTML = '<i class="fas fa-unlock-alt me-1"></i> Verify & Reveal';
             errDiv.innerText = 'Network error during authorization.';
+            errDiv.classList.remove('d-none');
+        });
+    }
+
+    // Submit Change Master Password AJAX
+    function submitChangeMasterPassword(e) {
+        if (e) e.preventDefault();
+        const currentPass = document.getElementById('currMasterPass').value.trim();
+        const newPass = document.getElementById('newMasterPass').value.trim();
+        const confirmPass = document.getElementById('confirmMasterPass').value.trim();
+        const errDiv = document.getElementById('changeError');
+        const succDiv = document.getElementById('changeSuccess');
+        const btn = document.getElementById('btnSubmitChangePass');
+
+        errDiv.classList.add('d-none');
+        succDiv.classList.add('d-none');
+
+        if (!currentPass || !newPass || !confirmPass) {
+            errDiv.innerText = 'Please fill out all fields.';
+            errDiv.classList.remove('d-none');
+            return;
+        }
+
+        if (newPass !== confirmPass) {
+            errDiv.innerText = 'New password and confirmation do not match.';
+            errDiv.classList.remove('d-none');
+            return;
+        }
+
+        if (newPass.length < 4) {
+            errDiv.innerText = 'New password must be at least 4 characters long.';
+            errDiv.classList.remove('d-none');
+            return;
+        }
+
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i> Updating...';
+
+        $.post('email_info.php', {
+            ajax_action: 'change_master_password',
+            current_password: currentPass,
+            new_password: newPass,
+            confirm_password: confirmPass
+        }, function(res) {
+            btn.disabled = false;
+            btn.innerHTML = '<i class="fas fa-save me-1"></i> Update Master Password';
+            if (res.status === 'success') {
+                succDiv.innerText = res.message || 'Master password updated successfully!';
+                succDiv.classList.remove('d-none');
+                setTimeout(() => {
+                    window.location.reload();
+                }, 1200);
+            } else {
+                errDiv.innerText = res.message || 'Failed to update master password.';
+                errDiv.classList.remove('d-none');
+            }
+        }, 'json').fail(function() {
+            btn.disabled = false;
+            btn.innerHTML = '<i class="fas fa-save me-1"></i> Update Master Password';
+            errDiv.innerText = 'Network error during password update.';
             errDiv.classList.remove('d-none');
         });
     }

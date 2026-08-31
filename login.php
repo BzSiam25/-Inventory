@@ -89,17 +89,13 @@ body{font-family:Inter,system-ui,sans-serif;background:var(--bg);-webkit-font-sm
 .links-row{display:flex;justify-content:center;gap:20px;margin-top:14px;font-size:.78rem}
 .links-row a{color:var(--mu);text-decoration:none;font-weight:500;transition:color .2s}
 .links-row a:hover{color:var(--p)}
-.stats-row{display:flex;gap:10px;margin-top:20px;width:100%;max-width:420px;position:relative;z-index:2}
-.stat-item{flex:1;text-align:center;padding:12px 6px;background:var(--cd);border-radius:10px;border:1px solid rgba(226,232,240,.5);transition:all .25s}
-.stat-item:hover{transform:translateY(-2px);box-shadow:0 4px 16px rgba(0,0,0,.04)}
-.stat-item .num{font-size:1rem;font-weight:800;color:var(--p);line-height:1.1}
-.stat-item .lbl{font-size:.68rem;color:var(--mu);font-weight:500;margin-top:3px}
+
 @media(max-width:1024px){.left{flex:0 0 50%;padding:36px 28px}.left h1{font-size:1.8rem}}
 @media(max-width:768px){
-.split{flex-direction:column}.left{position:relative;width:100%;height:auto;border-radius:0 0 32px 32px}.right{margin-left:0}.brand{margin-bottom:24px}.features{gap:6px}.feature-row{padding:8px 12px}.illustrations{display:none}.right{padding:20px 16px 32px}.card-glass{padding:24px 20px}.stats-row{gap:8px}.stat-item{padding:10px 6px}.stat-item .num{font-size:.9rem}
+.split{flex-direction:column}.left{position:relative;width:100%;height:auto;border-radius:0 0 32px 32px}.right{margin-left:0}.brand{margin-bottom:24px}.features{gap:6px}.feature-row{padding:8px 12px}.illustrations{display:none}.right{padding:20px 16px 32px}.card-glass{padding:24px 20px}
 }
 @media(max-width:480px){
-.left{padding:24px 16px 32px}.left h1{font-size:1.3rem}.left .desc{font-size:.85rem;margin-bottom:24px}.feature-row .ff strong{font-size:.8rem}.feature-row .ff span{font-size:.72rem}.feature-row{gap:10px}.card-glass{padding:24px 18px;border-radius:16px}.card-header h2{font-size:1.25rem}.stats-row{flex-wrap:wrap}.stat-item{flex:1 0 calc(50% - 6px)}.options-row{flex-direction:column;gap:10px;align-items:flex-start}.links-row{gap:12px;flex-wrap:wrap}
+.left{padding:24px 16px 32px}.left h1{font-size:1.3rem}.left .desc{font-size:.85rem;margin-bottom:24px}.feature-row .ff strong{font-size:.8rem}.feature-row .ff span{font-size:.72rem}.feature-row{gap:10px}.card-glass{padding:24px 18px;border-radius:16px}.card-header h2{font-size:1.25rem}.options-row{flex-direction:column;gap:10px;align-items:flex-start}.links-row{gap:12px;flex-wrap:wrap}
 }
 </style>
 </head>
@@ -146,7 +142,6 @@ body{font-family:Inter,system-ui,sans-serif;background:var(--bg);-webkit-font-sm
 <a href="index.php" class="btn-outlined"><i class="fas fa-arrow-left"></i> Return to Homepage</a>
 <div class="links-row"><a href="#" data-bs-toggle="modal" data-bs-target="#signUpModal">Create Account</a></div>
 </div>
-<div class="stats-row"><div class="stat-item"><div class="num">99.9%</div><div class="lbl">System Uptime</div></div><div class="stat-item"><div class="num">500+</div><div class="lbl">Active Users</div></div><div class="stat-item"><div class="num">10K+</div><div class="lbl">Assets Managed</div></div></div>
 </div>
 </div>
 </div>
