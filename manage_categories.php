@@ -318,28 +318,25 @@ try {
                                 
                                 <div class="col-md-12">
                                     <label class="form-label fw-semibold">Item Name</label>
-                                    <input type="text" name="name" id="cat_name" class="form-control" placeholder="e.g. Smart Watch" required>
+                                    <input type="text" name="name" id="cat_name" class="form-control" required>
                                 </div>
                                 
                                 <div class="col-md-12">
                                     <label class="form-label fw-semibold">Slug (URL Slug)</label>
-                                    <input type="text" name="slug" id="cat_slug" class="form-control" placeholder="e.g. smart-watch" required readonly>
-                                    <div class="form-text text-muted">Automatically generated from category name.</div>
+                                    <input type="text" name="slug" id="cat_slug" class="form-control" required readonly>
                                 </div>
 
                                 <div class="col-md-12">
                                     <label class="form-label fw-semibold">Unique Code</label>
-                                    <input type="text" name="unique_code" class="form-control" placeholder="e.g. SW" style="text-transform: uppercase;">
-                                    <div class="form-text text-muted">Optional code for generating serial numbers.</div>
+                                    <input type="text" name="unique_code" class="form-control" style="text-transform: uppercase;">
                                 </div>
                                 
                                 <div class="col-md-12">
                                     <label class="form-label fw-semibold">Icon Class (FontAwesome)</label>
                                     <div class="input-group">
                                         <span class="input-group-text"><i id="icon-preview" class="fas fa-tags"></i></span>
-                                        <input type="text" name="icon_class" id="icon_class" class="form-control" placeholder="e.g. fas fa-clock" value="fas fa-tags">
+                                        <input type="text" name="icon_class" id="icon_class" class="form-control" value="fas fa-tags">
                                     </div>
-                                    <div class="form-text text-muted">Find classes on FontAwesome (e.g. <code>fas fa-tv</code>).</div>
                                 </div>
 
                                 <div class="col-md-12">
@@ -483,24 +480,24 @@ try {
 
                                 <div class="col-md-12">
                                     <label class="form-label fw-semibold">Item Name</label>
-                                    <input type="text" name="name" id="edit_cat_name" class="form-control" placeholder="e.g. Smart Watch" required>
+                                    <input type="text" name="name" id="edit_cat_name" class="form-control" required>
                                 </div>
                                 
                                 <div class="col-md-12">
                                     <label class="form-label fw-semibold">Slug (URL Slug)</label>
-                                    <input type="text" name="slug" id="edit_cat_slug" class="form-control" placeholder="e.g. smart-watch" required readonly>
+                                    <input type="text" name="slug" id="edit_cat_slug" class="form-control" required readonly>
                                 </div>
 
                                 <div class="col-md-12">
                                     <label class="form-label fw-semibold">Unique Code</label>
-                                    <input type="text" name="unique_code" id="edit_unique_code" class="form-control" placeholder="e.g. SW" style="text-transform: uppercase;">
+                                    <input type="text" name="unique_code" id="edit_unique_code" class="form-control" style="text-transform: uppercase;">
                                 </div>
                                 
                                 <div class="col-md-12">
                                     <label class="form-label fw-semibold">Icon Class (FontAwesome)</label>
                                     <div class="input-group">
                                         <span class="input-group-text"><i id="edit_icon_preview" class="fas fa-tags"></i></span>
-                                        <input type="text" name="icon_class" id="edit_icon_class" class="form-control" placeholder="e.g. fas fa-clock">
+                                        <input type="text" name="icon_class" id="edit_icon_class" class="form-control">
                                     </div>
                                 </div>
 

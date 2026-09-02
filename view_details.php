@@ -295,7 +295,7 @@ $user_initials     = strtoupper(substr($current_user_name, 0, 1) . (strpos($curr
           </div>
           <div class="vd-asset-footer">
             <div class="vd-bar-track"><div class="vd-bar-fill"></div></div>
-            <a href="?company=<?= $short_code ?>&search=<?= urlencode($s['table']) ?>" class="vd-asset-link" title="View <?= htmlspecialchars($label) ?>">
+            <a href="item.php?company=<?= urlencode($short_code) ?>&action=view&category=<?= urlencode($s['table']) ?>" class="vd-asset-link" title="View <?= htmlspecialchars($label) ?>">
               <i data-lucide="arrow-right" class="lucide-icon"></i>
             </a>
           </div>

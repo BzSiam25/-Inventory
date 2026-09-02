@@ -56,28 +56,28 @@ try {
 if (!function_exists('get_factory_names')) {
     function get_factory_names() {
         global $pdo;
-        static $cache = null;
-        if ($cache !== null) return $cache;
         try {
-            $stmt = $pdo->query("SELECT company_code, company_name FROM companies WHERE is_active = 1 ORDER BY company_code");
-            $cache = [];
+            $stmt = $pdo->query("SELECT company_code, company_name FROM companies WHERE is_active = 1 ORDER BY id ASC");
+            $names = [];
             while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
-                $cache[$row['company_code']] = $row['company_name'];
+                $names[$row['company_code']] = $row['company_name'];
             }
-        } catch (Exception $e) {
-            $cache = [
-                'HO' => 'Head Office',
-                'STML' => 'Shohagpur Textiles Mills LTD.',
-                'KSML' => 'Karim Spinning Mills LTD.',
-                'KTL' => 'Karim Textile LTD.',
-                'PFL' => 'Purbani Fabrics LTD.',
-                'PYDL' => 'Purbani Yarn Dyeing LTD.',
-                'PRSL' => 'Purbani Rotor Spinning LTD.',
-                'PSSL' => 'Purbani Synthetic Spinning LTD.',
-                'PFS' => 'Purbani Fashion LTD.',
-            ];
-        }
-        return $cache;
+            if (!empty($names)) {
+                return $names;
+            }
+        } catch (Exception $e) {}
+        
+        return [
+            'HO' => 'Head Office',
+            'STML' => 'Shohagpur Textiles Mills LTD.',
+            'KSML' => 'Karim Spinning Mills LTD.',
+            'KTL' => 'Karim Textile LTD.',
+            'PFL' => 'Purbani Fabrics LTD.',
+            'PYDL' => 'Purbani Yarn Dyeing LTD.',
+            'PRSL' => 'Purbani Rotor Spinning LTD.',
+            'PSSL' => 'Purbani Synthetic Spinning LTD.',
+            'PFS' => 'Purbani Fashion LTD.',
+        ];
     }
 }
 
@@ -494,7 +494,15 @@ class MockStatement {
         }
         $out = [];
         foreach ($this->data as $c) {
-            $out[] = ['Field' => $c, 0 => $c];
+            $out[] = [
+                'Field' => $c,
+                0 => $c,
+                'Type' => 'varchar(255)',
+                'Null' => 'YES',
+                'Key' => '',
+                'Default' => null,
+                'Extra' => ''
+            ];
         }
         return $out;
     }
@@ -503,7 +511,15 @@ class MockStatement {
             return false;
         }
         $col = $this->data[$this->index++];
-        return ['Field' => $col, 0 => $col];
+        return [
+            'Field' => $col,
+            0 => $col,
+            'Type' => 'varchar(255)',
+            'Null' => 'YES',
+            'Key' => '',
+            'Default' => null,
+            'Extra' => ''
+        ];
     }
     public function fetchColumn($col = 0) {
         if ($this->index >= count($this->data)) {
@@ -633,39 +649,55 @@ class CentralizedPDOStatementWrapper {
         if ($this->mapping['type'] === 'INSERT' || $this->mapping['type'] === 'UPDATE') {
             $original_params = $params !== null ? $params : $this->bound_params;
             
+            $is_positional = false;
+            if (!empty($original_params)) {
+                $keys = array_keys($original_params);
+                $is_positional = is_int($keys[0]);
+            }
+            
             $normalized_params = [];
-            foreach ($original_params as $key => $val) {
-                $norm_key = $key[0] === ':' ? $key : ":$key";
-                $normalized_params[$norm_key] = $val;
+            if ($is_positional) {
+                $pos_idx = 0;
+                foreach ($original_params as $val) {
+                    if (isset($this->mapping['pos_map'][$pos_idx])) {
+                        $p_name = $this->mapping['pos_map'][$pos_idx];
+                        $normalized_params[$p_name] = $val;
+                    }
+                    $pos_idx++;
+                }
+            } else {
+                foreach ($original_params as $key => $val) {
+                    $norm_key = (is_string($key) && $key !== '' && $key[0] === ':') ? $key : ":$key";
+                    $normalized_params[$norm_key] = $val;
+                }
             }
 
-             $assets_params = [];
-             $custom_data = [];
- 
-             if ($this->mapping['type'] === 'INSERT') {
-                 $assets_params[':category_id'] = $this->mapping['category_id'];
-             }
- 
-             foreach ($normalized_params as $key => $val) {
-                 if (isset($this->mapping['standard_params'][$key])) {
-                     $assets_params[$key] = $val;
-                 } elseif (in_array($key, $this->mapping['custom_params'])) {
-                     $col_name = ltrim($key, ':');
-                     $custom_data[$col_name] = $val;
-                     // Keep individual placeholders for UPDATE's JSON_SET rewrite
-                     if ($this->mapping['type'] === 'UPDATE') {
-                         $assets_params[$key] = $val;
-                     }
-                 } else {
-                     $assets_params[$key] = $val;
-                 }
-             }
- 
-             if ($this->mapping['type'] === 'INSERT') {
-                 $assets_params[':custom_fields'] = !empty($custom_data) ? json_encode($custom_data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : null;
-             }
- 
-             return $this->stmt->execute($assets_params);
+            $assets_params = [];
+            $custom_data = [];
+
+            if ($this->mapping['type'] === 'INSERT') {
+                $assets_params[':category_id'] = $this->mapping['category_id'];
+            }
+
+            foreach ($normalized_params as $key => $val) {
+                if (isset($this->mapping['standard_params'][$key])) {
+                    $assets_params[$key] = $val;
+                } elseif (isset($this->mapping['custom_params'][$key])) {
+                    $col_name = $this->mapping['custom_params'][$key];
+                    $custom_data[$col_name] = $val;
+                    if ($this->mapping['type'] === 'UPDATE') {
+                        $assets_params[$key] = $val;
+                    }
+                } else {
+                    $assets_params[$key] = $val;
+                }
+            }
+
+            if ($this->mapping['type'] === 'INSERT') {
+                $assets_params[':custom_fields'] = !empty($custom_data) ? json_encode($custom_data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : null;
+            }
+
+            return $this->stmt->execute($assets_params);
         }
         return $this->stmt->execute($params);
     }
@@ -913,8 +945,8 @@ class SQLRewriter {
         if (preg_match('/^INSERT\s+INTO\s+[`"\'\s]*([a-zA-Z0-9_-]+)[`"\'\s]*\s*\(([^)]+)\)\s*VALUES\s*\(([^)]+)\)/i', $clean_sql, $matches)) {
             $table = strtolower($matches[1]);
             if (in_array($table, $this->category_tables)) {
-                $columns = array_map('trim', explode(',', $matches[2]));
-                $placeholders = array_map('trim', explode(',', $matches[3]));
+                $columns = array_map(function($c) { return trim($c, " \t\n\r\0\x0B`'\""); }, explode(',', $matches[2]));
+                $raw_placeholders = array_map('trim', explode(',', $matches[3]));
                 
                 $cat_id = $this->getCategoryId($table);
                 
@@ -928,37 +960,58 @@ class SQLRewriter {
                     'purchase_from_vendor' => 'purchase_from',
                     'item_condition' => 'present_condition',
                     'replacement_warranty' => 'warranty_period',
-                    'service_warranty' => 'warranty_period',
                 ];
 
-                $assets_cols = ['category_id'];
+                $assets_cols = ['`category_id`'];
                 $assets_placeholders = [':category_id'];
                 $param_mapping = [
                     'type' => 'INSERT',
                     'category_id' => $cat_id,
                     'standard_params' => [],
-                    'custom_params' => []
+                    'custom_params' => [],
+                    'pos_map' => []
                 ];
 
+                $seen_target_cols = ['category_id' => true];
+                $pos_counter = 0;
                 for ($i = 0; $i < count($columns); $i++) {
                     $col = $columns[$i];
-                    $placeholder = $placeholders[$i];
+                    $raw_ph = $raw_placeholders[$i] ?? '?';
 
-                    if (in_array($col, $standard)) {
-                        $assets_cols[] = $col;
-                        $assets_placeholders[] = $placeholder;
-                        $param_mapping['standard_params'][$placeholder] = $col;
-                    } elseif (isset($mapped[$col])) {
-                        $mapped_col = $mapped[$col];
-                        $assets_cols[] = $mapped_col;
-                        $assets_placeholders[] = $placeholder;
-                        $param_mapping['standard_params'][$placeholder] = $mapped_col;
+                    if ($raw_ph === '?') {
+                        $placeholder = ":p_" . $i . "_" . preg_replace('/[^a-zA-Z0-9_]/', '', $col);
+                        $param_mapping['pos_map'][$pos_counter] = $placeholder;
+                        $pos_counter++;
+                    } elseif (strpos($raw_ph, ':') === 0) {
+                        $placeholder = $raw_ph;
+                        $param_mapping['pos_map'][$pos_counter] = $placeholder;
+                        $pos_counter++;
                     } else {
-                        $param_mapping['custom_params'][] = $placeholder;
+                        $placeholder = $raw_ph;
+                    }
+
+                    $target_col = null;
+                    if (in_array($col, $standard)) {
+                        $target_col = $col;
+                    } elseif (isset($mapped[$col])) {
+                        $target_col = $mapped[$col];
+                    }
+
+                    if ($target_col !== null && !isset($seen_target_cols[$target_col])) {
+                        $seen_target_cols[$target_col] = true;
+                        $assets_cols[] = "`$target_col`";
+                        $assets_placeholders[] = $placeholder;
+                        if (strpos($placeholder, ':') === 0) {
+                            $param_mapping['standard_params'][$placeholder] = $target_col;
+                        }
+                    } else {
+                        if (strpos($placeholder, ':') === 0) {
+                            $param_mapping['custom_params'][$placeholder] = $col;
+                        }
                     }
                 }
 
-                $assets_cols[] = 'custom_fields';
+                $assets_cols[] = '`custom_fields`';
                 $assets_placeholders[] = ':custom_fields';
 
                 $rewritten_sql = "INSERT INTO `assets` (" . implode(', ', $assets_cols) . ") VALUES (" . implode(', ', $assets_placeholders) . ")";
@@ -995,30 +1048,41 @@ class SQLRewriter {
                 $param_mapping = [
                     'type' => 'UPDATE',
                     'standard_params' => [],
-                    'custom_params' => []
+                    'custom_params' => [],
+                    'pos_map' => []
                 ];
 
+                $pos_counter = 0;
                 foreach ($raw_assignments as $assignment) {
-                    if (preg_match('/^\s*([a-zA-Z0-9_]+)\s*=\s*(.+)\s*$/', $assignment, $as_match)) {
+                    if (preg_match('/^\s*[`"\'\s]*([a-zA-Z0-9_]+)[`"\'\s]*\s*=\s*(.+)\s*$/', $assignment, $as_match)) {
                         $col = trim($as_match[1]);
                         $val = trim($as_match[2]);
 
+                        if ($val === '?') {
+                            $val = ":up_" . $pos_counter . "_" . $col;
+                            $param_mapping['pos_map'][$pos_counter] = $val;
+                            $pos_counter++;
+                        } elseif (is_string($val) && strpos($val, ':') === 0) {
+                            $param_mapping['pos_map'][$pos_counter] = $val;
+                            $pos_counter++;
+                        }
+
                         if (in_array($col, $standard)) {
                             $standard_assignments[] = "`$col` = $val";
-                            if ($val[0] === ':') {
+                            if (is_string($val) && strpos($val, ':') === 0) {
                                 $param_mapping['standard_params'][$val] = $col;
                             }
                         } elseif (isset($mapped[$col])) {
                             $mapped_col = $mapped[$col];
                             $standard_assignments[] = "`$mapped_col` = $val";
-                            if ($val[0] === ':') {
+                            if (is_string($val) && strpos($val, ':') === 0) {
                                 $param_mapping['standard_params'][$val] = $mapped_col;
                             }
                         } else {
                             $json_sets[] = "'$.$col'";
                             $json_sets[] = $val;
-                            if ($val[0] === ':') {
-                                $param_mapping['custom_params'][] = $val;
+                            if (is_string($val) && strpos($val, ':') === 0) {
+                                $param_mapping['custom_params'][$val] = $col;
                             }
                         }
                     }
@@ -1029,7 +1093,15 @@ class SQLRewriter {
                     $standard_assignments[] = $json_expr;
                 }
 
-                $rewritten_sql = "UPDATE `assets` SET " . implode(', ', $standard_assignments) . " WHERE $where";
+                $where_rewritten = preg_replace_callback('/\?/', function($m) use (&$pos_counter, &$param_mapping) {
+                    $ph = ":w_pos_" . $pos_counter;
+                    $param_mapping['pos_map'][$pos_counter] = $ph;
+                    $param_mapping['standard_params'][$ph] = 'where_param';
+                    $pos_counter++;
+                    return $ph;
+                }, $where);
+
+                $rewritten_sql = "UPDATE `assets` SET " . implode(', ', $standard_assignments) . " WHERE $where_rewritten";
                 return [
                     'rewritten' => true,
                     'sql' => $rewritten_sql,

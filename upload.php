@@ -1,6 +1,6 @@
 <?php
 // upload.php
-// 3-Step Bulk Upload: Select → Upload → Preview & Import
+// Dual-Mode Bulk Upload: Single Category Upload & Master Multi-Sheet Ledger Upload
 session_start();
 header("Cache-Control: no-cache, no-store, must-revalidate");
 header("Pragma: no-cache");
@@ -20,21 +20,20 @@ if (isset($_GET['action']) && $_GET['action'] === 'get_columns') {
     
     $table_name = strtolower(str_replace(['-', ' '], '_', trim($category)));
     
-    $valid_tables = [
-        'server', 'laptop', 'desktop_pc', 'printer', 'scanner', 'router_and_ap',
-        'switch', 'photocopier', 'dvr_nvr', 'cctv', 'projector', 'pabx',
-        'attendance_device', 'accessories_and_others', 'scrap'
-    ];
-    
-    if (!in_array($table_name, $valid_tables)) {
-        echo json_encode(['status' => 'error', 'message' => 'Invalid category or table selected.']);
-        exit;
-    }
-    
     try {
         $stmt = $pdo->prepare("SHOW COLUMNS FROM `$table_name`");
         $stmt->execute();
         $columns = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        
+        // Fetch custom column labels from custom_columns table if present
+        $custom_labels = [];
+        try {
+            $cc_stmt = $pdo->prepare("SELECT column_name, label FROM custom_columns WHERE table_name = ? OR table_name = ?");
+            $cc_stmt->execute([$table_name, str_replace('_', '-', $table_name)]);
+            while ($cr = $cc_stmt->fetch(PDO::FETCH_ASSOC)) {
+                $custom_labels[$cr['column_name']] = $cr['label'];
+            }
+        } catch (Exception $ce) {}
         
         $protected_fields = ['id', 'delete_flag', 'transfer_flag', 'scrap_flag', 'h_w_replace_history', 'created_at', 'updated_at'];
         $system_fields = ['serial_no', 'purbani_serial_number', 'item_name', 'emp_id', 'date_and_time'];
@@ -50,8 +49,8 @@ if (isset($_GET['action']) && $_GET['action'] === 'get_columns') {
                 $classification = 'system_generated';
             }
             
-            $label = str_replace('_', ' ', ucwords($col_name));
-            $required = ($col['Null'] === 'NO' && $col['Default'] === null && strpos($col['Extra'], 'auto_increment') === false);
+            $label = $custom_labels[$col_name] ?? str_replace('_', ' ', ucwords($col_name));
+            $required = (($col['Null'] ?? 'YES') === 'NO' && ($col['Default'] ?? null) === null && strpos($col['Extra'] ?? '', 'auto_increment') === false);
             
             $response_cols[] = [
                 'name' => $col_name,
@@ -68,65 +67,98 @@ if (isset($_GET['action']) && $_GET['action'] === 'get_columns') {
     exit;
 }
 
+// Fetch all active categories from DB for JS auto-detection
+$db_categories_json = [];
+try {
+    $cat_stmt = $pdo->query("SELECT id, name, slug FROM categories WHERE status = 'active' OR status IS NULL ORDER BY name ASC");
+    $db_categories_json = $cat_stmt->fetchAll(PDO::FETCH_ASSOC);
+} catch (Exception $e) {}
+
 // Fetch all upload history logs from the database
 $upload_history_logs = [];
 try {
-    $stmt = $pdo->query("SELECT id, file_name, uploaded_by, DATE_FORMAT(upload_time, '%Y-%b-%d %h:%i:%s %p') as upload_time_formatted, category, total_rows, inserted_rows, skipped_rows, failed_rows FROM upload_history ORDER BY id DESC LIMIT 20");
+    $stmt = $pdo->query("SELECT id, file_name, uploaded_by, DATE_FORMAT(upload_time, '%Y-%b-%d %h:%i:%s %p') as upload_time_formatted, category, total_rows, inserted_rows, skipped_rows, failed_rows FROM upload_history ORDER BY id DESC LIMIT 15");
     $upload_history_logs = $stmt->fetchAll(PDO::FETCH_ASSOC);
-} catch (Exception $e) {
-    // Table may not exist or query fails
-}
+} catch (Exception $e) {}
 ?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>Bulk Upload - Inventory</title>
+  <title>Bulk Upload &amp; Master Ledger - Inventory</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/css/bootstrap.min.css" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <script src="js/xlsx.full.min.js"></script>
   <style>
-      body { font-family: 'Inter', sans-serif; background: #f8fafc; color: #0f172a; margin: 0; }
-      .pw { padding: 24px; animation: fadeIn .35s ease-out; }
-      @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+      *, *::before, *::after { box-sizing: border-box; }
+      body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-size: 12.5px; background: #f8fafc; color: #1e293b; margin: 0; line-height: 1.45; }
+      .pw { padding: 18px 24px; animation: fadeIn .25s ease-out; }
+      @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
 
-      .step-circle { width: 36px; height: 36px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: .9rem; margin: 0 auto 6px; transition: all .25s; }
-      .step-card { border: 1px solid #e2e8f0; border-radius: 12px; padding: 20px; text-align: center; cursor: pointer; transition: all .25s; background: #fff; }
-      .step-card:hover { border-color: #2563eb; box-shadow: 0 4px 12px rgba(37,99,235,.08); }
+      .page-title { font-size: 1.15rem; font-weight: 700; color: #0f172a; letter-spacing: -.3px; margin-bottom: 2px; }
+      .page-desc { font-size: .78rem; color: #64748b; margin: 0; }
+
+      /* Mode switcher pills */
+      .mode-switcher-wrap { background: #f1f5f9; padding: 3px; border-radius: 8px; border: 1px solid #e2e8f0; display: inline-flex; max-width: 440px; width: 100%; }
+      .mode-tab-btn { border: none; background: transparent; padding: 6px 14px; border-radius: 6px; font-weight: 600; font-size: .78rem; color: #64748b; transition: all .15s; flex: 1; text-align: center; }
+      .mode-tab-btn:hover { color: #0f172a; }
+      .mode-tab-btn.active { background: #fff; color: #2563eb; font-weight: 700; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+
+      /* Step Wizard Cards */
+      .step-card { border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px 10px; text-align: center; cursor: pointer; transition: all .2s; background: #fff; }
+      .step-card:hover { border-color: #2563eb; }
       .step-card.active { border-color: #2563eb; background: #eff6ff; }
       .step-card.completed { border-color: #16a34a; background: #f0fdf4; }
-      .step-card .step-circle { background: #e2e8f0; color: #64748b; }
-      .step-card.active .step-circle { background: #2563eb; color: #fff; box-shadow: 0 0 0 4px rgba(37,99,235,.15); }
+      .step-circle { width: 22px; height: 22px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: .72rem; margin: 0 auto 3px; background: #e2e8f0; color: #64748b; }
+      .step-card.active .step-circle { background: #2563eb; color: #fff; }
       .step-card.completed .step-circle { background: #16a34a; color: #fff; }
-      .step-card .step-label { font-size: .78rem; font-weight: 600; color: #64748b; margin-top: 4px; }
+      .step-label { font-size: .73rem; font-weight: 600; color: #64748b; }
       .step-card.active .step-label { color: #2563eb; }
       .step-card.completed .step-label { color: #16a34a; }
 
-      .dropzone { border: 2px dashed #cbd5e1; border-radius: 12px; background: #f8fafc; padding: 60px 20px; text-align: center; cursor: pointer; transition: all .2s; }
-      .dropzone:hover, .dropzone.dragover { border-color: #2563eb; background: rgba(37,99,235,.02); }
-      .dropzone i { font-size: 3rem; color: #64748b; margin-bottom: 16px; }
-      .dropzone:hover i { color: #2563eb; }
-      .dropzone p { margin: 0; font-size: 1rem; font-weight: 600; }
-      .dropzone span { font-size: .85rem; color: #64748b; display: block; margin-top: 6px; }
+      /* Main container card */
+      .upload-main-card { border: 1px solid #e2e8f0; border-radius: 10px; padding: 18px 20px; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.02); margin-bottom: 18px; }
+      .section-heading { font-size: .92rem; font-weight: 700; color: #0f172a; margin-bottom: 2px; }
+      .section-sub { font-size: .76rem; color: #64748b; margin-bottom: 14px; }
 
-      .preview-wrap { border: 1px solid #e2e8f0; border-radius: 12px; overflow: auto; max-height: 400px; }
-      .preview-wrap table { width: 100%; font-size: .82rem; border-collapse: separate; border-spacing: 0; margin: 0; }
-      .preview-wrap th { background: #f8fafc; color: #475569; font-weight: 700; padding: 10px 14px; border-bottom: 1px solid #e2e8f0; position: sticky; top: 0; z-index: 2; white-space: nowrap; }
-      .preview-wrap td { padding: 8px 14px; border-bottom: 1px solid #f1f5f9; color: #334155; white-space: nowrap; max-width: 200px; overflow: hidden; text-overflow: ellipsis; }
-      .preview-wrap tr:hover td { background: #f8fafc; }
+      /* Compact Dropzone */
+      .dropzone { border: 1.5px dashed #cbd5e1; border-radius: 10px; background: #f8fafc; padding: 24px 16px; text-align: center; cursor: pointer; transition: all .2s; }
+      .dropzone:hover, .dropzone.dragover { border-color: #2563eb; background: #eff6ff; }
+      .dropzone i { font-size: 1.8rem; color: #64748b; margin-bottom: 8px; display: inline-block; }
+      .dropzone:hover i { color: #2563eb; }
+      .dropzone p { margin: 0; font-size: .84rem; font-weight: 700; color: #1e293b; }
+      .dropzone span { font-size: .74rem; color: #64748b; display: block; margin-top: 3px; }
+
+      /* Form controls */
+      .form-label { font-size: .76rem; font-weight: 600; color: #334155; margin-bottom: 3px; }
+      .form-select, .form-control { font-size: .8rem; height: 36px; border-radius: 6px; border: 1px solid #cbd5e1; }
+      .form-select:focus, .form-control:focus { border-color: #2563eb; box-shadow: 0 0 0 2px rgba(37,99,235,.15); }
+      .btn-custom { padding: 6px 14px; font-size: .78rem; font-weight: 600; border-radius: 6px; }
+
+      /* Preview wrap & tables */
+      .preview-wrap { border: 1px solid #e2e8f0; border-radius: 8px; overflow: auto; max-height: 280px; }
+      .preview-wrap table { width: 100%; font-size: .76rem; border-collapse: separate; border-spacing: 0; margin: 0; }
+      .preview-wrap th { background: #f8fafc; color: #475569; font-weight: 700; padding: 6px 10px; border-bottom: 1px solid #e2e8f0; position: sticky; top: 0; z-index: 2; white-space: nowrap; font-size: .74rem; }
+      .preview-wrap td { padding: 6px 10px; border-bottom: 1px solid #f1f5f9; color: #334155; white-space: nowrap; max-width: 180px; overflow: hidden; text-overflow: ellipsis; font-size: .76rem; }
       .col-mapped { background: #f0fdf4 !important; }
       .col-unmapped { background: #fef2f2 !important; color: #dc2626 !important; }
       .col-sys { background: #eff6ff !important; color: #2563eb !important; }
 
-      .stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 12px; }
-      .stat-card { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px; text-align: center; }
-      .stat-card .v { font-size: 1.4rem; font-weight: 800; line-height: 1.2; }
-      .stat-card .l { font-size: .72rem; color: #64748b; font-weight: 600; margin-top: 2px; }
+      .stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 8px; }
+      .stat-card { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 8px 10px; text-align: center; }
+      .stat-card .v { font-size: 1.15rem; font-weight: 800; line-height: 1.1; }
+      .stat-card .l { font-size: .68rem; color: #64748b; font-weight: 600; margin-top: 1px; }
 
-      .history-table { font-size: .82rem; }
-      .history-table th { background: #f8fafc; font-weight: 700; color: #475569; border-bottom: 1px solid #e2e8f0; padding: 10px 14px; }
-      .history-table td { padding: 8px 14px; border-bottom: 1px solid #f1f5f9; }
+      /* Sheet allocation cards grid */
+      .sheet-alloc-card { border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px 12px; background: #fff; transition: all .15s; height: 100%; display: flex; flex-direction: column; justify-content: space-between; }
+      .sheet-alloc-card:hover { border-color: #3b82f6; box-shadow: 0 2px 6px rgba(59,130,246,.08); }
+      .sheet-alloc-card.active-sheet { border-color: #2563eb; background: #f8fafc; }
+      .sheet-alloc-card.disabled-sheet { opacity: .5; background: #f8fafc; }
+
+      .history-table { font-size: .76rem; }
+      .history-table th { background: #f8fafc; font-weight: 700; color: #475569; border-bottom: 1px solid #e2e8f0; padding: 6px 10px; font-size: .74rem; }
+      .history-table td { padding: 6px 10px; border-bottom: 1px solid #f1f5f9; }
   </style>
 </head>
 <body>
@@ -136,170 +168,344 @@ try {
       <div class="col-md-9 col-lg-10 p-0 d-flex flex-column" style="height: 100vh; overflow-y: auto;">
           <?php $page_icon = 'fas fa-upload'; include 'header.php'; ?>
           <div class="pw">
-              <!-- Header -->
+              
+              <!-- Header Bar -->
               <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
                   <div>
-                      <h1 class="h4 font-weight-bold mb-1" style="font-weight: 800; color: #0f172a; letter-spacing: -.5px;">Bulk Upload</h1>
-                      <p class="text-secondary mb-0" style="font-size: .85rem;">Upload Excel files to any category. Unknown columns are ignored.</p>
+                      <h1 class="page-title">Bulk Asset Import</h1>
+                      <p class="page-desc">Upload single category spreadsheets or entire multi-sheet Master Ledgers.</p>
                   </div>
               </div>
 
-              <!-- 3-Step Progress -->
-              <div class="row g-3 mb-4" id="stepIndicators">
-                  <div class="col-4"><div class="step-card active" data-step="1"><div class="step-circle">1</div><div class="step-label">Select Company &amp; Category</div></div></div>
-                  <div class="col-4"><div class="step-card" data-step="2"><div class="step-circle">2</div><div class="step-label">Upload Excel File</div></div></div>
-                  <div class="col-4"><div class="step-card" data-step="3"><div class="step-circle">3</div><div class="step-label">Preview &amp; Import</div></div></div>
-              </div>
-
-              <!-- Step Content -->
-              <div class="card shadow-sm p-4 mb-4" style="border-radius: 16px; border: 1px solid #e2e8f0; background: #fff;">
-
-                  <!-- ===== STEP 1: Company + Category ===== -->
-                  <div id="step1Content">
-                      <h5 class="font-weight-bold mb-3" style="color: #0f172a;"><i class="fas fa-cogs text-primary me-2"></i>Step 1: Select Company &amp; Category</h5>
-                      <p class="text-secondary mb-3" style="font-size: .85rem;">Choose the target company and asset category for your bulk import.</p>
-                      <div class="row g-3" style="max-width: 650px;">
-                          <div class="col-md-6">
-                              <label class="form-label font-weight-bold" style="font-size: .82rem;">Company *</label>
-                              <select class="form-select" id="selCompany" style="height: 44px; border-radius: 10px;">
-                                  <option value="" disabled selected>-- Select Company --</option>
-                                  <?php
-                                  $companies = get_factory_names();
-                                  foreach ($companies as $code => $name) {
-                                      echo "<option value='" . htmlspecialchars($code) . "'>" . htmlspecialchars($name) . " (" . htmlspecialchars($code) . ")</option>";
-                                  }
-                                  ?>
-                              </select>
-                          </div>
-                          <div class="col-md-6">
-                              <label class="form-label font-weight-bold" style="font-size: .82rem;">Category *</label>
-                              <select class="form-select" id="selCategory" style="height: 44px; border-radius: 10px;">
-                                  <option value="" disabled selected>-- Select Category --</option>
-                                  <option value="server">Server</option><option value="laptop">Laptop</option>
-                                  <option value="desktop_pc">Desktop PC</option><option value="printer">Printer</option>
-                                  <option value="scanner">Scanner</option><option value="router_and_ap">Router and AP</option>
-                                  <option value="switch">Switch</option><option value="photocopier">Photocopier</option>
-                                  <option value="dvr_nvr">DVR NVR</option><option value="cctv">CCTV Camera</option>
-                                  <option value="projector">Projector</option><option value="pabx">PABX</option>
-                                  <option value="attendance_device">Attendance Device</option><option value="accessories_and_others">Accessories and Others</option>
-                              </select>
-                          </div>
-                      </div>
-                      <button class="btn btn-primary font-weight-bold mt-3" id="btnStep1Next" style="border-radius: 10px;"><i class="fas fa-arrow-right me-1"></i> Next — Upload File</button>
-                  </div>
-
-                  <!-- ===== STEP 2: Upload ===== -->
-                  <div id="step2Content" style="display: none;">
-                      <h5 class="font-weight-bold mb-3" style="color: #0f172a;"><i class="fas fa-cloud-upload-alt text-primary me-2"></i>Step 2: Upload Excel File</h5>
-                      <p class="text-secondary mb-3" style="font-size: .85rem;">Drag &amp; drop your Excel file (.xlsx, .xls) or click to browse. Column headers should match database field names.</p>
-                      <div class="dropzone mb-3" id="uploadDropzone">
-                          <i class="fas fa-file-excel text-success"></i>
-                          <p>Drag &amp; drop your Excel file here</p>
-                          <span>or click to browse (.xlsx, .xls)</span>
-                          <input type="file" id="fileInput" accept=".xlsx, .xls" class="d-none">
-                      </div>
-                      <div class="card p-3 border shadow-none d-none mb-3" id="fileInfo" style="border-radius: 12px; background: #f8fafc; max-width: 500px;">
-                          <table class="table table-sm table-borderless mb-0" style="font-size: .85rem;">
-                              <tr><td class="text-secondary" style="width: 35%;">File:</td><td class="font-weight-bold" id="fileName">-</td></tr>
-                              <tr><td class="text-secondary">Size:</td><td id="fileSize">-</td></tr>
-                              <tr><td class="text-secondary">Rows (data):</td><td id="fileRows">-</td></tr>
-                              <tr><td class="text-secondary">Columns found:</td><td id="fileCols">-</td></tr>
-                          </table>
-                      </div>
-                      <div class="d-flex gap-2">
-                          <button class="btn btn-outline-secondary font-weight-bold" id="btnStep2Back" style="border-radius: 10px;"><i class="fas fa-arrow-left me-1"></i> Back</button>
-                          <button class="btn btn-primary font-weight-bold" id="btnStep2Next" style="border-radius: 10px;" disabled>Next — Preview <i class="fas fa-arrow-right ms-1"></i></button>
-                      </div>
-                  </div>
-
-                  <!-- ===== STEP 3: Preview & Import ===== -->
-                  <div id="step3Content" style="display: none;">
-                      <h5 class="font-weight-bold mb-3" style="color: #0f172a;"><i class="fas fa-table text-info me-2"></i>Step 3: Preview &amp; Import</h5>
-                      <p class="text-secondary mb-3" style="font-size: .85rem;">Review column mappings and data. <span class="text-success font-weight-bold">Green</span> = mapped, <span class="text-danger font-weight-bold">Red</span> = unmapped (ignored), <span class="text-primary font-weight-bold">Blue</span> = auto-generated.</p>
-
-                      <!-- Column mapping summary -->
-                      <div class="row g-2 mb-3" id="colSummary">
-                          <div class="col-md-4"><div class="p-2 bg-light border rounded" style="font-size: .82rem;"><strong class="text-success">Mapped</strong>: <span id="colMappedCount">0</span></div></div>
-                          <div class="col-md-4"><div class="p-2 bg-light border rounded" style="font-size: .82rem;"><strong class="text-danger">Unmapped (ignored)</strong>: <span id="colUnmappedCount">0</span></div></div>
-                          <div class="col-md-4"><div class="p-2 bg-light border rounded" style="font-size: .82rem;"><strong class="text-primary">Auto-generated</strong>: <span id="colSysCount">0</span></div></div>
-                      </div>
-
-                      <!-- Column mapping detail -->
-                      <div class="preview-wrap mb-3">
-                          <table class="table" id="mappingTable">
-                              <thead><tr><th>Excel Column</th><th>DB Field</th><th>Status</th></tr></thead>
-                              <tbody id="mappingBody"></tbody>
-                          </table>
-                      </div>
-
-                      <!-- Data preview -->
-                      <h6 class="font-weight-bold mb-2 text-secondary" style="font-size: .82rem;">Data Preview (first 10 rows):</h6>
-                      <div class="preview-wrap mb-3">
-                          <table class="table" id="dataPreview">
-                              <thead id="dataPreviewHead"><tr></tr></thead>
-                              <tbody id="dataPreviewBody"></tbody>
-                          </table>
-                      </div>
-
-                      <!-- Stats -->
-                      <div class="stat-grid mb-3">
-                          <div class="stat-card"><div class="v" id="statTotal">0</div><div class="l">Total Rows</div></div>
-                          <div class="stat-card"><div class="v" id="statMapped">0</div><div class="l">Columns to Import</div></div>
-                          <div class="stat-card"><div class="v" id="statUnmapped">0</div><div class="l">Ignored Columns</div></div>
-                      </div>
-
-                      <div class="d-flex gap-2">
-                          <button class="btn btn-outline-secondary font-weight-bold" id="btnStep3Back" style="border-radius: 10px;"><i class="fas fa-arrow-left me-1"></i> Back</button>
-                          <button class="btn btn-success font-weight-bold" id="btnImport" style="border-radius: 10px;" disabled><i class="fas fa-upload me-1"></i> Import to Database</button>
-                      </div>
-
-                      <!-- Import progress -->
-                      <div id="importProgress" class="mt-3 d-none">
-                          <div class="card p-3 border shadow-none text-center" style="background: #f8fafc; border-radius: 12px;">
-                              <div class="spinner-border text-primary mb-2" role="status"><span class="visually-hidden">Importing...</span></div>
-                              <h6 class="font-weight-bold text-primary mb-1" id="importStatusText">Importing...</h6>
-                              <div class="progress mx-auto mb-2" style="height: 10px; border-radius: 6px; max-width: 400px;">
-                                  <div class="progress-bar progress-bar-striped progress-bar-animated bg-primary" id="importBar" style="width: 0%;"></div>
-                              </div>
-                              <div class="d-flex justify-content-center gap-3" style="font-size: .85rem;">
-                                  <span class="text-success"><i class="fas fa-check-circle me-1"></i> Inserted: <span id="importOk">0</span></span>
-                                  <span class="text-danger"><i class="fas fa-times-circle me-1"></i> Failed: <span id="importFail">0</span></span>
-                              </div>
-                          </div>
-                      </div>
-
-                      <!-- Result -->
-                      <div id="importResult" class="mt-3 d-none">
-                          <div class="card p-3 border shadow-none text-center" style="background: #f0fdf4; border-radius: 12px;">
-                              <i class="fas fa-check-circle text-success mb-2" style="font-size: 2.5rem;"></i>
-                              <h5 class="font-weight-bold text-success mb-1">Import Complete</h5>
-                              <p class="mb-2" style="font-size: .85rem;"><span id="resInserted">0</span> rows inserted, <span id="resFailed">0</span> failed.</p>
-                              <div id="importErrorDetails" class="d-none mt-2 text-start" style="max-height: 200px; overflow-y: auto; font-size: .8rem;">
-                                  <div class="fw-bold text-danger mb-1"><i class="fas fa-exclamation-circle me-1"></i>Errors:</div>
-                                  <ul id="importErrorList" class="mb-0" style="list-style: none; padding: 0;"></ul>
-                              </div>
-                              <button class="btn btn-primary font-weight-bold mt-2" id="btnReset" style="border-radius: 10px;"><i class="fas fa-sync-alt me-1"></i> Start New Import</button>
-                          </div>
-                      </div>
+              <!-- Compact Mode Switcher -->
+              <div class="mb-3">
+                  <div class="mode-switcher-wrap">
+                      <button type="button" class="mode-tab-btn active" id="btnModeSingle">
+                          <i class="fas fa-layer-group me-1"></i> Single Category
+                      </button>
+                      <button type="button" class="mode-tab-btn" id="btnModeLedger">
+                          <i class="fas fa-book-open text-primary me-1"></i> Master Ledger <span class="badge bg-primary ms-1" style="font-size: .65rem; padding: 2px 5px;">Multi-Sheet</span>
+                      </button>
                   </div>
               </div>
 
-              <!-- Upload History -->
+              <!-- ======================================================= -->
+              <!-- CONTAINER 1: SINGLE CATEGORY UPLOAD WIZARD              -->
+              <!-- ======================================================= -->
+              <div id="singleUploadContainer">
+                  <!-- Step Wizard Indicators -->
+                  <div class="row g-2 mb-3" id="stepIndicators">
+                      <div class="col-4"><div class="step-card active" data-step="1"><div class="step-circle">1</div><div class="step-label">Select Company &amp; Category</div></div></div>
+                      <div class="col-4"><div class="step-card" data-step="2"><div class="step-circle">2</div><div class="step-label">Upload Excel File</div></div></div>
+                      <div class="col-4"><div class="step-card" data-step="3"><div class="step-circle">3</div><div class="step-label">Preview &amp; Import</div></div></div>
+                  </div>
+
+                  <!-- Step Content Card -->
+                  <div class="upload-main-card">
+
+                      <!-- ===== STEP 1: Company + Category ===== -->
+                      <div id="step1Content">
+                          <h6 class="section-heading"><i class="fas fa-cogs text-primary me-2"></i>Step 1: Select Target</h6>
+                          <p class="section-sub">Choose company and category for this batch import.</p>
+                          <div class="row g-2" style="max-width: 580px;">
+                              <div class="col-md-6">
+                                  <label class="form-label">Company *</label>
+                                  <select class="form-select" id="selCompany">
+                                      <option value="" disabled selected>-- Select Company --</option>
+                                      <?php
+                                      $companies = get_factory_names();
+                                      foreach ($companies as $code => $name) {
+                                          echo "<option value='" . htmlspecialchars($code) . "'>" . htmlspecialchars($name) . " (" . htmlspecialchars($code) . ")</option>";
+                                      }
+                                      ?>
+                                  </select>
+                              </div>
+                              <div class="col-md-6">
+                                  <label class="form-label">Category *</label>
+                                  <select class="form-select" id="selCategory">
+                                      <option value="" disabled selected>-- Select Category --</option>
+                                      <?php
+                                      if (!empty($db_categories_json)) {
+                                          foreach ($db_categories_json as $c) {
+                                              $cat_val = str_replace('-', '_', strtolower($c['slug']));
+                                              echo "<option value='" . htmlspecialchars($cat_val) . "'>" . htmlspecialchars($c['name']) . "</option>";
+                                          }
+                                      } else {
+                                          $default_cats = [
+                                              'server' => 'Server', 'laptop' => 'Laptop', 'desktop_pc' => 'Desktop PC',
+                                              'printer' => 'Printer', 'scanner' => 'Scanner', 'router_and_ap' => 'Router and AP',
+                                              'switch' => 'Switch', 'photocopier' => 'Photocopier', 'dvr_nvr' => 'DVR NVR',
+                                              'cctv' => 'CCTV Camera', 'projector' => 'Projector', 'pabx' => 'PABX',
+                                              'attendance_device' => 'Attendance Device', 'accessories_and_others' => 'Accessories and Others'
+                                          ];
+                                          foreach ($default_cats as $val => $lbl) {
+                                              echo "<option value='$val'>$lbl</option>";
+                                          }
+                                      }
+                                      ?>
+                                  </select>
+                              </div>
+                          </div>
+                          <div class="d-flex align-items-center gap-2 mt-3 flex-wrap">
+                              <button class="btn btn-primary btn-custom" id="btnStep1Next"><i class="fas fa-arrow-right me-1"></i> Next — Upload File</button>
+                              <button class="btn btn-outline-success btn-custom" id="btnDownloadTemplate" type="button"><i class="fas fa-file-excel me-1"></i> Download Template</button>
+                          </div>
+                      </div>
+
+                      <!-- ===== STEP 2: Upload ===== -->
+                      <div id="step2Content" style="display: none;">
+                          <h6 class="section-heading"><i class="fas fa-cloud-upload-alt text-primary me-2"></i>Step 2: Upload File</h6>
+                          <p class="section-sub">Drag &amp; drop your category Excel file (.xlsx, .xls).</p>
+                          <div class="dropzone mb-2" id="uploadDropzone">
+                              <i class="fas fa-file-excel text-success"></i>
+                              <p>Drag &amp; drop Excel file here</p>
+                              <span>or click to browse (.xlsx, .xls)</span>
+                              <input type="file" id="fileInput" accept=".xlsx, .xls" class="d-none">
+                          </div>
+                          <div class="card p-2 border shadow-none d-none mb-2" id="fileInfo" style="border-radius: 8px; background: #f8fafc; max-width: 420px;">
+                              <table class="table table-sm table-borderless mb-0" style="font-size: .76rem;">
+                                  <tr><td class="text-secondary" style="width: 30%;">File:</td><td class="fw-bold" id="fileName">-</td></tr>
+                                  <tr><td class="text-secondary">Rows / Cols:</td><td><span id="fileRows">-</span> rows, <span id="fileCols">-</span> cols</td></tr>
+                              </table>
+                          </div>
+                          <div class="d-flex gap-2">
+                              <button class="btn btn-outline-secondary btn-custom" id="btnStep2Back"><i class="fas fa-arrow-left me-1"></i> Back</button>
+                              <button class="btn btn-primary btn-custom" id="btnStep2Next" disabled>Next — Preview <i class="fas fa-arrow-right ms-1"></i></button>
+                          </div>
+                      </div>
+
+                      <!-- ===== STEP 3: Preview & Import ===== -->
+                      <div id="step3Content" style="display: none;">
+                          <h6 class="section-heading"><i class="fas fa-table text-info me-2"></i>Step 3: Preview &amp; Import</h6>
+                          <p class="section-sub">Review column mappings. <span class="text-success fw-bold">Green</span> = mapped, <span class="text-danger fw-bold">Red</span> = ignored, <span class="text-primary fw-bold">Blue</span> = auto.</p>
+
+                          <div class="row g-2 mb-2" id="colSummary">
+                              <div class="col-4"><div class="p-1 px-2 bg-light border rounded text-center" style="font-size: .74rem;"><strong class="text-success">Mapped</strong>: <span id="colMappedCount">0</span></div></div>
+                              <div class="col-4"><div class="p-1 px-2 bg-light border rounded text-center" style="font-size: .74rem;"><strong class="text-danger">Ignored</strong>: <span id="colUnmappedCount">0</span></div></div>
+                              <div class="col-4"><div class="p-1 px-2 bg-light border rounded text-center" style="font-size: .74rem;"><strong class="text-primary">Auto</strong>: <span id="colSysCount">0</span></div></div>
+                          </div>
+
+                          <div class="preview-wrap mb-2">
+                              <table class="table align-middle" id="mappingTable">
+                                  <thead><tr><th style="width: 35%;">Excel Column</th><th style="width: 45%;">Database Field</th><th style="width: 20%;">Status</th></tr></thead>
+                                  <tbody id="mappingBody"></tbody>
+                              </table>
+                          </div>
+
+                          <div class="preview-wrap mb-2">
+                              <table class="table" id="dataPreview">
+                                  <thead id="dataPreviewHead"><tr></tr></thead>
+                                  <tbody id="dataPreviewBody"></tbody>
+                              </table>
+                          </div>
+
+                          <div class="stat-grid mb-3">
+                              <div class="stat-card"><div class="v" id="statTotal">0</div><div class="l">Total Rows</div></div>
+                              <div class="stat-card"><div class="v text-success" id="statMapped">0</div><div class="l">Import Columns</div></div>
+                              <div class="stat-card"><div class="v text-danger" id="statUnmapped">0</div><div class="l">Ignored</div></div>
+                          </div>
+
+                          <div class="d-flex gap-2">
+                              <button class="btn btn-outline-secondary btn-custom" id="btnStep3Back"><i class="fas fa-arrow-left me-1"></i> Back</button>
+                              <button class="btn btn-success btn-custom" id="btnImport" disabled><i class="fas fa-upload me-1"></i> Import to Database</button>
+                          </div>
+
+                          <div id="importProgress" class="mt-2 d-none">
+                              <div class="card p-2 border shadow-none text-center" style="background: #f8fafc; border-radius: 8px;">
+                                  <h6 class="fw-bold text-primary mb-1" id="importStatusText" style="font-size: .8rem;">Importing...</h6>
+                                  <div class="progress mx-auto mb-1" style="height: 6px; border-radius: 4px; max-width: 320px;">
+                                      <div class="progress-bar progress-bar-striped progress-bar-animated bg-primary" id="importBar" style="width: 0%;"></div>
+                                  </div>
+                                  <div class="d-flex justify-content-center gap-3" style="font-size: .75rem;">
+                                      <span class="text-success"><i class="fas fa-check-circle me-1"></i> Inserted: <span id="importOk">0</span></span>
+                                      <span class="text-danger"><i class="fas fa-times-circle me-1"></i> Failed: <span id="importFail">0</span></span>
+                                  </div>
+                              </div>
+                          </div>
+
+                          <div id="importResult" class="mt-2 d-none">
+                              <div class="card p-3 border shadow-none text-center" style="background: #f0fdf4; border-radius: 8px;">
+                                  <i class="fas fa-check-circle text-success mb-1" style="font-size: 1.8rem;"></i>
+                                  <h6 class="fw-bold text-success mb-1">Import Complete</h6>
+                                  <p class="mb-2" style="font-size: .78rem;"><span id="resInserted">0</span> inserted / updated, <span id="resFailed">0</span> failed.</p>
+                                  <div id="importErrorDetails" class="d-none mt-2 text-start p-2 bg-white rounded border" style="max-height: 180px; overflow-y: auto; font-size: .74rem;">
+                                      <div class="d-flex justify-content-between align-items-center mb-1">
+                                          <div class="fw-bold text-danger">Errors:</div>
+                                          <button type="button" class="btn btn-sm btn-outline-danger" id="btnDownloadErrors" style="font-size: .7rem; padding: 2px 6px;">
+                                              <i class="fas fa-file-download me-1"></i> Download Failed (.xlsx)
+                                          </button>
+                                      </div>
+                                      <ul id="importErrorList" class="mb-0" style="list-style: none; padding: 0;"></ul>
+                                  </div>
+                                  <button class="btn btn-primary btn-custom mt-2" id="btnReset"><i class="fas fa-sync-alt me-1"></i> New Import</button>
+                              </div>
+                          </div>
+                      </div>
+                  </div>
+              </div>
+
+              <!-- ======================================================= -->
+              <!-- CONTAINER 2: MASTER LEDGER MULTI-CATEGORY UPLOAD        -->
+              <!-- ======================================================= -->
+              <div id="ledgerUploadContainer" style="display: none;">
+                  <div class="upload-main-card">
+                      
+                      <!-- Ledger Step 1: Company & Ledger File Drop -->
+                      <div id="ledgerStep1">
+                          <h6 class="section-heading"><i class="fas fa-book-open text-primary me-2"></i>Master Ledger Multi-Category Upload</h6>
+                          <p class="section-sub">Upload an entire Master Ledger Excel file. Each category sheet will automatically allocate to its database table.</p>
+
+                          <div class="row g-2 mb-3" style="max-width: 440px;">
+                              <div class="col-12">
+                                  <label class="form-label">Company for this Ledger *</label>
+                                  <select class="form-select" id="ledgerCompany">
+                                      <option value="" disabled selected>-- Select Company --</option>
+                                      <?php
+                                      foreach ($companies as $code => $name) {
+                                          echo "<option value='" . htmlspecialchars($code) . "'>" . htmlspecialchars($name) . " (" . htmlspecialchars($code) . ")</option>";
+                                      }
+                                      ?>
+                                  </select>
+                              </div>
+                          </div>
+
+                          <div class="dropzone mb-3" id="ledgerDropzone">
+                              <i class="fas fa-file-excel text-primary"></i>
+                              <p>Drag &amp; drop Master Ledger Excel file here</p>
+                              <span>Supports multi-sheet workbooks like <strong>00 IT-Products-Ledger-HO.xlsx</strong></span>
+                              <input type="file" id="ledgerFileInput" accept=".xlsx, .xls" class="d-none">
+                          </div>
+
+                          <div class="alert alert-info border-0 rounded-2 d-flex align-items-center gap-2 p-2 px-3 mb-0" style="background: #eff6ff; font-size: .78rem; color: #1e40af;">
+                              <i class="fas fa-info-circle text-primary"></i>
+                              <div>
+                                  <strong>Smart Multi-Sheet Engine:</strong> Auto-scans every sheet (Laptop, Desktop, Server, Printer, Switch, CCTV, etc.), detects headers on Row 5, and allocates to proper tables.
+                              </div>
+                          </div>
+                      </div>
+
+                      <!-- Ledger Step 2: Sheet Allocation Matrix & Review -->
+                      <div id="ledgerStep2" style="display: none;">
+                          <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2 border-bottom pb-2">
+                              <div>
+                                  <h6 class="section-heading mb-0"><i class="fas fa-layer-group text-primary me-2"></i>Ledger Allocation Matrix</h6>
+                                  <span class="text-secondary" style="font-size: .74rem;">Check/uncheck categories before importing</span>
+                              </div>
+                              <div class="d-flex gap-1">
+                                  <button type="button" class="btn btn-sm btn-outline-primary" id="btnLedgerSelectAll" style="font-size: .72rem; padding: 3px 8px;">Select All</button>
+                                  <button type="button" class="btn btn-sm btn-outline-secondary" id="btnLedgerDeselectAll" style="font-size: .72rem; padding: 3px 8px;">Deselect All</button>
+                              </div>
+                          </div>
+
+                          <!-- Summary Stats Banner -->
+                          <div class="row g-2 mb-3">
+                              <div class="col-md-4">
+                                  <div class="p-2 bg-light border rounded-2 text-center">
+                                      <div class="text-secondary" style="font-size: .68rem; font-weight: 600;">LEDGER FILE</div>
+                                      <div class="fw-bold text-dark text-truncate" id="ledgerFileNameDisplay" style="font-size: .8rem;">-</div>
+                                  </div>
+                              </div>
+                              <div class="col-md-4">
+                                  <div class="p-2 bg-light border rounded-2 text-center">
+                                      <div class="text-secondary" style="font-size: .68rem; font-weight: 600;">MATCHED CATEGORIES</div>
+                                      <div class="fw-bold text-primary" id="ledgerMatchedCatCount" style="font-size: 1rem;">0</div>
+                                  </div>
+                              </div>
+                              <div class="col-md-4">
+                                  <div class="p-2 bg-light border rounded-2 text-center">
+                                      <div class="text-secondary" style="font-size: .68rem; font-weight: 600;">TOTAL ASSETS FOUND</div>
+                                      <div class="fw-bold text-success" id="ledgerTotalAssetsCount" style="font-size: 1rem;">0</div>
+                                  </div>
+                              </div>
+                          </div>
+
+                          <!-- Cards Grid (4 columns for compact balance) -->
+                          <div class="row g-2 mb-3" id="ledgerCardsContainer">
+                              <!-- Dynamic Allocation Cards will be rendered here -->
+                          </div>
+
+                          <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 pt-2 border-top">
+                              <button type="button" class="btn btn-outline-secondary btn-custom" id="btnLedgerBackTo1">
+                                  <i class="fas fa-arrow-left me-1"></i> Change File
+                              </button>
+                              <button type="button" class="btn btn-success btn-custom" id="btnStartLedgerImport">
+                                  <i class="fas fa-rocket me-1"></i> Start Master Ledger Import
+                              </button>
+                          </div>
+                      </div>
+
+                      <!-- Ledger Step 3: Coordinated Multi-Category Progress -->
+                      <div id="ledgerProgressSection" style="display: none;" class="mt-2">
+                          <div class="card p-3 border text-center shadow-none" style="background: #f8fafc; border-radius: 10px;">
+                              <h6 class="fw-bold text-primary mb-1" id="ledgerProgressTitle" style="font-size: .88rem;">Processing Master Ledger...</h6>
+                              <p class="text-secondary mb-2" id="ledgerProgressSubtitle" style="font-size: .76rem;">Allocating items into database tables...</p>
+                              
+                              <div class="progress mx-auto mb-2" style="height: 8px; border-radius: 4px; max-width: 400px;">
+                                  <div class="progress-bar progress-bar-striped progress-bar-animated bg-primary" id="ledgerProgressBar" style="width: 0%;"></div>
+                              </div>
+                              
+                              <div class="d-flex justify-content-center gap-3 mb-2" style="font-size: .8rem;">
+                                  <span class="text-success fw-bold"><i class="fas fa-check-circle me-1"></i> Inserted: <span id="ledgerTotalSuccess">0</span></span>
+                                  <span class="text-danger fw-bold"><i class="fas fa-times-circle me-1"></i> Failed: <span id="ledgerTotalFailed">0</span></span>
+                              </div>
+
+                              <div class="text-start p-2 bg-white rounded-2 border mx-auto" style="max-width: 580px; max-height: 180px; overflow-y: auto;">
+                                  <div class="fw-bold text-secondary mb-1" style="font-size: .72rem;">CATEGORY ALLOCATION STATUS</div>
+                                  <ul class="list-unstyled mb-0" id="ledgerLiveStatusList"></ul>
+                              </div>
+                          </div>
+                      </div>
+
+                      <!-- Ledger Step 4: Final Summary Report -->
+                      <div id="ledgerResultSection" style="display: none;" class="mt-2">
+                          <div class="card p-3 border text-center shadow-none" style="background: #f0fdf4; border-radius: 10px;">
+                              <i class="fas fa-check-circle text-success mb-1" style="font-size: 2.2rem;"></i>
+                              <h5 class="fw-bold text-success mb-1" style="font-size: 1rem;">Master Ledger Import Complete!</h5>
+                              <p class="text-secondary mb-2" style="font-size: .78rem;">All products from your ledger have been allocated to their respective categories.</p>
+                              
+                              <div class="table-responsive bg-white rounded-2 border p-1 mb-2 text-start mx-auto" style="max-width: 580px; font-size: .76rem;">
+                                  <table class="table table-sm mb-0">
+                                      <thead><tr><th>Category</th><th>Sheet</th><th class="text-end">Inserted</th><th class="text-end">Failed</th></tr></thead>
+                                      <tbody id="ledgerResultTableBody"></tbody>
+                                  </table>
+                              </div>
+
+                              <div id="ledgerErrorDetailsBox" class="d-none mb-2 text-start p-2 bg-white rounded border mx-auto" style="max-width: 580px; max-height: 150px; overflow-y: auto; font-size: .74rem;">
+                                  <div class="d-flex justify-content-between align-items-center mb-1">
+                                      <div class="fw-bold text-danger">Failed Rows Detected:</div>
+                                      <button type="button" class="btn btn-sm btn-outline-danger" id="btnDownloadLedgerErrors" style="font-size: .7rem; padding: 2px 6px;">
+                                          <i class="fas fa-file-download me-1"></i> Download Failed Rows (.xlsx)
+                                      </button>
+                                  </div>
+                                  <ul id="ledgerErrorList" class="mb-0" style="list-style: none; padding: 0;"></ul>
+                              </div>
+
+                              <div class="d-flex justify-content-center gap-2 flex-wrap">
+                                  <button class="btn btn-primary btn-custom" id="btnResetLedger"><i class="fas fa-sync-alt me-1"></i> Upload Another Ledger</button>
+                                  <a href="dashboard.php" class="btn btn-outline-secondary btn-custom"><i class="fas fa-th-large me-1"></i> Dashboard</a>
+                              </div>
+                          </div>
+                      </div>
+
+                  </div>
+              </div>
+
+              <!-- Upload History Table -->
               <?php if (!empty($upload_history_logs)): ?>
-              <div class="card shadow-sm p-3" style="border-radius: 16px; border: 1px solid #e2e8f0;">
-                  <h6 class="font-weight-bold mb-2"><i class="fas fa-history text-secondary me-1"></i>Recent Upload History</h6>
+              <div class="upload-main-card p-3">
+                  <h6 class="fw-bold mb-2" style="font-size: .82rem; color: #475569;"><i class="fas fa-history text-secondary me-1"></i>Recent Upload History</h6>
                   <div style="overflow-x: auto;">
                       <table class="table history-table mb-0">
-                          <thead><tr><th>File</th><th>Category</th><th>Uploaded By</th><th>Time</th><th>Total</th><th>Inserted</th><th>Skipped</th><th>Failed</th></tr></thead>
+                          <thead><tr><th>File</th><th>Category</th><th>User</th><th>Time</th><th>Total</th><th>Inserted</th><th>Skipped</th><th>Failed</th></tr></thead>
                           <tbody>
                               <?php foreach ($upload_history_logs as $log): ?>
                               <tr>
-                                  <td><?= htmlspecialchars($log['file_name']) ?></td>
+                                  <td class="text-truncate" style="max-width: 180px;"><?= htmlspecialchars($log['file_name']) ?></td>
                                   <td><?= htmlspecialchars($log['category']) ?></td>
                                   <td><?= htmlspecialchars($log['uploaded_by']) ?></td>
                                   <td><?= htmlspecialchars($log['upload_time_formatted']) ?></td>
                                   <td><?= (int)$log['total_rows'] ?></td>
-                                  <td class="text-success font-weight-bold"><?= (int)$log['inserted_rows'] ?></td>
+                                  <td class="text-success fw-bold"><?= (int)$log['inserted_rows'] ?></td>
                                   <td class="text-warning"><?= (int)$log['skipped_rows'] ?></td>
                                   <td class="text-danger"><?= (int)$log['failed_rows'] ?></td>
                               </tr>
@@ -316,38 +522,32 @@ try {
 
 <script>
 document.addEventListener('DOMContentLoaded', () => {
-    // ── State ──
-    let selectedCompany = '';
-    let selectedCategory = '';
-    let activeColumns = [];
-    let workbook = null;
-    let file = null;
-    let parsedHeaders = [];
-    let parsedRows = [];
-    let mappedCols = []; // {excel, db, status}
-
     const $ = id => document.getElementById(id);
-    const selCompany = $('selCompany');
-    const selCategory = $('selCategory');
-    const fileInput = $('fileInput');
-    const dropzone = $('uploadDropzone');
-    const fileInfo = $('fileInfo');
+    const dbCategories = <?= json_encode($db_categories_json) ?>;
 
-    // ── Step navigation ──
-    function showStep(step) {
-        document.querySelectorAll('[id^="step"]').forEach(el => { if (el.id.match(/^step\d+Content$/)) el.style.display = 'none'; });
-        document.querySelectorAll('.step-card').forEach((c, i) => { c.classList.toggle('active', i+1 === step); c.classList.toggle('completed', i+1 < step); });
-        const map = {1: 'step1Content', 2: 'step2Content', 3: 'step3Content'};
-        const el = $(map[step]);
-        if (el) el.style.display = 'block';
-    }
-    showStep(1);
+    // ── Mode Switcher Logic ──
+    const btnModeSingle = $('btnModeSingle');
+    const btnModeLedger = $('btnModeLedger');
+    const singleContainer = $('singleUploadContainer');
+    const ledgerContainer = $('ledgerUploadContainer');
 
+    btnModeSingle.addEventListener('click', () => {
+        btnModeSingle.classList.add('active');
+        btnModeLedger.classList.remove('active');
+        singleContainer.style.display = 'block';
+        ledgerContainer.style.display = 'none';
+    });
+
+    btnModeLedger.addEventListener('click', () => {
+        btnModeLedger.classList.add('active');
+        btnModeSingle.classList.remove('active');
+        ledgerContainer.style.display = 'block';
+        singleContainer.style.display = 'none';
+    });
+
+    // ── Normalization Utilities ──
     function normalize(s) {
         s = String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-        // Alias normalization so common PRD serial column headers map to prd_serial_number.
-        // NOTE: 'serialno' is intentionally NOT aliased — "Serial No." maps to the serial_no
-        // (1,2,3...) column, while "Serial Number"/"PRD Serial Number" is the device PRD serial.
         const aliases = {
             'serialnumber': 'prdserialnumber',
             'prdserial': 'prdserialnumber',
@@ -381,20 +581,96 @@ document.addEventListener('DOMContentLoaded', () => {
         return aliases[s] || s;
     }
 
-    // ── Step 1 → 2 ──
+    // Category Icon Helper
+    function getCategoryIcon(slug) {
+        const s = String(slug || '').toLowerCase();
+        if (s.includes('laptop')) return 'fas fa-laptop text-primary';
+        if (s.includes('desktop')) return 'fas fa-desktop text-success';
+        if (s.includes('server')) return 'fas fa-server text-purple';
+        if (s.includes('printer')) return 'fas fa-print text-warning';
+        if (s.includes('scan')) return 'fas fa-qrcode text-info';
+        if (s.includes('switch')) return 'fas fa-network-wired text-primary';
+        if (s.includes('router') || s.includes('ap')) return 'fas fa-wifi text-info';
+        if (s.includes('cctv')) return 'fas fa-video text-danger';
+        if (s.includes('dvr') || s.includes('nvr')) return 'fas fa-compact-disc text-secondary';
+        if (s.includes('photo')) return 'fas fa-copy text-secondary';
+        if (s.includes('proj')) return 'fas fa-film text-warning';
+        if (s.includes('pabx') || s.includes('phone')) return 'fas fa-phone text-primary';
+        if (s.includes('attend')) return 'fas fa-fingerprint text-info';
+        if (s.includes('scrap')) return 'fas fa-recycle text-danger';
+        return 'fas fa-box text-secondary';
+    }
+
+    // =========================================================
+    // SECTION 1: SINGLE CATEGORY BULK IMPORT LOGIC
+    // =========================================================
+    let selectedCompany = '';
+    let selectedCategory = '';
+    let activeColumns = [];
+    let workbook = null;
+    let file = null;
+    let parsedHeaders = [];
+    let parsedRows = [];
+    let mappedCols = [];
+    let failedRowsExportData = [];
+
+    const selCompany = $('selCompany');
+    const selCategory = $('selCategory');
+    const fileInput = $('fileInput');
+    const dropzone = $('uploadDropzone');
+    const fileInfo = $('fileInfo');
+
+    function showStep(step) {
+        document.querySelectorAll('[id^="step"]').forEach(el => { if (el.id.match(/^step\d+Content$/)) el.style.display = 'none'; });
+        document.querySelectorAll('.step-card').forEach((c, i) => { c.classList.toggle('active', i+1 === step); c.classList.toggle('completed', i+1 < step); });
+        const map = {1: 'step1Content', 2: 'step2Content', 3: 'step3Content'};
+        const el = $(map[step]);
+        if (el) el.style.display = 'block';
+    }
+    showStep(1);
+
+    const btnDownloadTemplate = $('btnDownloadTemplate');
+    if (btnDownloadTemplate) {
+        btnDownloadTemplate.addEventListener('click', async () => {
+            const cat = selCategory.value;
+            const comp = selCompany.value || 'HO';
+            if (!cat) { alert('Please select a category first.'); return; }
+            try {
+                const res = await fetch(`upload.php?action=get_columns&category=${encodeURIComponent(cat)}`);
+                const data = await res.json();
+                if (data.status !== 'success') { alert('Failed to load columns: ' + data.message); return; }
+                const userCols = data.columns.filter(c => c.type === 'user_editable');
+                const headers = userCols.map(c => c.label);
+                const sampleRow = userCols.map(c => {
+                    const n = c.name.toLowerCase();
+                    if (n.includes('company')) return comp;
+                    if (n.includes('brand') || n.includes('model')) return 'Dell / HP';
+                    if (n.includes('serial') || n.includes('prd')) return 'SN-12345';
+                    if (n.includes('date')) return '2026-08-01';
+                    return 'Sample Data';
+                });
+                const wb = XLSX.utils.book_new();
+                const ws = XLSX.utils.aoa_to_sheet([headers, sampleRow]);
+                XLSX.utils.book_append_sheet(wb, ws, "Template");
+                XLSX.writeFile(wb, `${comp}_${cat}_Bulk_Template.xlsx`);
+            } catch (err) { alert('Error generating template: ' + err.message); }
+        });
+    }
+
     $('btnStep1Next').addEventListener('click', async () => {
         selectedCompany = selCompany.value;
         selectedCategory = selCategory.value;
         if (!selectedCompany) { alert('Select a company.'); return; }
         if (!selectedCategory) { alert('Select a category.'); return; }
-        const res = await fetch(`upload.php?action=get_columns&category=${encodeURIComponent(selectedCategory)}`);
-        const data = await res.json();
-        if (data.status !== 'success') { alert('Failed to load schema: ' + data.message); return; }
-        activeColumns = data.columns;
-        showStep(2);
+        try {
+            const res = await fetch(`upload.php?action=get_columns&category=${encodeURIComponent(selectedCategory)}`);
+            const data = await res.json();
+            if (data.status !== 'success') { alert('Failed to load schema: ' + data.message); return; }
+            activeColumns = data.columns;
+            showStep(2);
+        } catch (err) { alert('Failed to load schema: ' + err.message); }
     });
 
-    // ── Step 2: File upload ──
     dropzone.addEventListener('click', () => fileInput.click());
     dropzone.addEventListener('dragover', e => { e.preventDefault(); dropzone.classList.add('dragover'); });
     dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
@@ -406,9 +682,9 @@ document.addEventListener('DOMContentLoaded', () => {
         const reader = new FileReader();
         reader.onload = function(e) {
             try {
-                const wb = XLSX.read(new Uint8Array(e.target.result), {type: 'array'});
+                const wb = XLSX.read(new Uint8Array(e.target.result), {type: 'array', cellFormula: true, cellNF: true});
                 const ws = wb.Sheets[wb.SheetNames[0]];
-                const json = XLSX.utils.sheet_to_json(ws, {header: 1});
+                const json = XLSX.utils.sheet_to_json(ws, {header: 1, raw: false});
                 if (!json || json.length < 2) { alert('File has no data rows.'); return; }
 
                 let hi = 0;
@@ -425,18 +701,11 @@ document.addEventListener('DOMContentLoaded', () => {
                     rows.push(obj);
                 }
 
-                workbook = wb;
-                file = f;
-                parsedHeaders = headers;
-                parsedRows = rows;
-
-                // Auto-map columns
+                workbook = wb; file = f; parsedHeaders = headers; parsedRows = rows;
                 mappedCols = headers.map(h => {
                     const n = normalize(h);
                     let match = activeColumns.find(c => normalize(c.name) === n || normalize(c.label) === n);
                     if (!match) {
-                        // Fallback: any header that clearly means "device serial" but not the
-                        // 1,2,3... sequence ("Serial No.") maps to prd_serial_number.
                         const hn = h.toLowerCase().replace(/[^a-z0-9]/g, '');
                         if (hn !== 'serialno' && hn.indexOf('serial') !== -1) {
                             match = activeColumns.find(c => c.name === 'prd_serial_number');
@@ -446,60 +715,72 @@ document.addEventListener('DOMContentLoaded', () => {
                     return {excel: h, db: null, label: null, type: 'unknown'};
                 });
 
-                // Show file info
                 $('fileName').textContent = f.name;
-                $('fileSize').textContent = (f.size / 1024).toFixed(1) + ' KB';
                 $('fileRows').textContent = rows.length;
                 $('fileCols').textContent = headers.length;
                 fileInfo.classList.remove('d-none');
                 $('btnStep2Next').disabled = false;
-            } catch (err) {
-                alert('File parse error: ' + err.message);
-            }
+            } catch (err) { alert('File parse error: ' + err.message); }
         };
         reader.readAsArrayBuffer(f);
     }
 
     $('btnStep2Back').addEventListener('click', () => showStep(1));
-    $('btnStep2Next').addEventListener('click', () => {
-        buildPreview();
-        showStep(3);
-    });
+    $('btnStep2Next').addEventListener('click', () => { buildPreview(); showStep(3); });
 
-    // ── Step 3: Preview ──
     function buildPreview() {
-        // Column mapping table
-        const mb = $('mappingBody');
-        mb.innerHTML = '';
+        const mb = $('mappingBody'); mb.innerHTML = '';
         let mapped = 0, unmapped = 0, sys = 0;
-        mappedCols.forEach(m => {
+        mappedCols.forEach((m, idx) => {
             const tr = document.createElement('tr');
-            let status, cls;
-            if (m.type === 'unknown') { status = 'Unmapped — ignored'; cls = 'col-unmapped'; unmapped++; }
-            else if (m.type === 'user_editable') { status = 'Mapped'; cls = 'col-mapped'; mapped++; }
-            else { status = 'Auto-generated (' + m.type.replace('_', ' ') + ')'; cls = 'col-sys'; sys++; }
+            let statusBadge = '', cls = '';
+            if (m.type === 'unknown' || !m.db) { statusBadge = '<span class="badge bg-danger" style="font-size:.68rem;">Ignored</span>'; cls = 'col-unmapped'; unmapped++; }
+            else if (m.type === 'user_editable') { statusBadge = '<span class="badge bg-success" style="font-size:.68rem;">Mapped</span>'; cls = 'col-mapped'; mapped++; }
+            else { statusBadge = `<span class="badge bg-primary" style="font-size:.68rem;">Auto</span>`; cls = 'col-sys'; sys++; }
             tr.className = cls;
-            tr.innerHTML = `<td>${m.excel}</td><td>${m.db || '<em class="text-secondary">—</em>'}</td><td>${status}</td>`;
+
+            let selectHtml = `<select class="form-select form-select-sm map-select" data-idx="${idx}" style="font-size: .74rem; height: 28px; padding: 2px 6px;"><option value="">— Ignore —</option><optgroup label="Editable Fields">`;
+            activeColumns.filter(c => c.type === 'user_editable').forEach(c => {
+                const isSelected = (m.db === c.name) ? 'selected' : '';
+                selectHtml += `<option value="${c.name}" ${isSelected}>${c.label}</option>`;
+            });
+            selectHtml += `</optgroup><optgroup label="Auto Fields">`;
+            activeColumns.filter(c => c.type !== 'user_editable').forEach(c => {
+                const isSelected = (m.db === c.name) ? 'selected' : '';
+                selectHtml += `<option value="${c.name}" ${isSelected}>${c.label} [auto]</option>`;
+            });
+            selectHtml += `</optgroup></select>`;
+
+            tr.innerHTML = `<td><strong>${m.excel}</strong></td><td>${selectHtml}</td><td>${statusBadge}</td>`;
             mb.appendChild(tr);
         });
+
+        mb.querySelectorAll('.map-select').forEach(sel => {
+            sel.addEventListener('change', e => {
+                const idx = parseInt(e.target.dataset.idx);
+                const chosenDb = e.target.value;
+                if (!chosenDb) { mappedCols[idx].db = null; mappedCols[idx].label = null; mappedCols[idx].type = 'unknown'; }
+                else {
+                    const colObj = activeColumns.find(c => c.name === chosenDb);
+                    if (colObj) { mappedCols[idx].db = colObj.name; mappedCols[idx].label = colObj.label; mappedCols[idx].type = colObj.type; }
+                }
+                buildPreview();
+            });
+        });
+
         $('colMappedCount').textContent = mapped;
         $('colUnmappedCount').textContent = unmapped;
         $('colSysCount').textContent = sys;
 
-        // Data preview
-        const editableCols = mappedCols.filter(m => m.type === 'user_editable');
-        const thead = $('dataPreviewHead');
-        const tbody = $('dataPreviewBody');
-        thead.innerHTML = '<tr>' + editableCols.map(m => `<th>${m.label}</th>`).join('') + '</tr>';
-        tbody.innerHTML = '';
-        const previewRows = parsedRows.slice(0, 10);
-        previewRows.forEach(row => {
+        const editableCols = mappedCols.filter(m => m.type === 'user_editable' && m.db);
+        const thead = $('dataPreviewHead'); thead.innerHTML = '<tr>' + (editableCols.length ? editableCols.map(m => `<th>${m.label || m.db}</th>`).join('') : '<th class="text-danger">No columns mapped</th>') + '</tr>';
+        const tbody = $('dataPreviewBody'); tbody.innerHTML = '';
+        parsedRows.slice(0, 8).forEach(row => {
             const tr = document.createElement('tr');
-            tr.innerHTML = editableCols.map(m => `<td>${row[m.excel] || ''}</td>`).join('');
+            tr.innerHTML = editableCols.length ? editableCols.map(m => `<td>${row[m.excel] || ''}</td>`).join('') : '<td class="text-secondary">—</td>';
             tbody.appendChild(tr);
         });
 
-        // Stats
         $('statTotal').textContent = parsedRows.length;
         $('statMapped').textContent = mapped;
         $('statUnmapped').textContent = unmapped;
@@ -508,93 +789,72 @@ document.addEventListener('DOMContentLoaded', () => {
 
     $('btnStep3Back').addEventListener('click', () => showStep(2));
 
-    // ── Import ──
+    const btnDownloadErrors = $('btnDownloadErrors');
+    if (btnDownloadErrors) {
+        btnDownloadErrors.addEventListener('click', () => {
+            if (!failedRowsExportData.length) return;
+            const wb = XLSX.utils.book_new();
+            const ws = XLSX.utils.json_to_sheet(failedRowsExportData);
+            XLSX.utils.book_append_sheet(wb, ws, "Failed_Rows");
+            XLSX.writeFile(wb, `${selectedCompany || 'HO'}_${selectedCategory || 'Asset'}_Failed_Rows.xlsx`);
+        });
+    }
+
     $('btnImport').addEventListener('click', async () => {
-        const btn = $('btnImport');
-        btn.disabled = true;
+        const btn = $('btnImport'); btn.disabled = true;
         $('importProgress').classList.remove('d-none');
         $('importResult').classList.add('d-none');
 
-        const editableCols = mappedCols.filter(m => m.type === 'user_editable');
-        const chunkRows = parsedRows.map(row => {
-            const obj = {};
-            editableCols.forEach(m => { obj[m.db] = row[m.excel] || ''; });
-            return obj;
+        const editableCols = mappedCols.filter(m => m.type === 'user_editable' && m.db);
+        const chunkRows = parsedRows.map((row, rIndex) => {
+            const obj = {}; editableCols.forEach(m => { obj[m.db] = row[m.excel] || ''; }); obj['_origIndex'] = rIndex; return obj;
         });
 
-        const total = chunkRows.length;
-        const chunkSize = 20;
-        const totalChunks = Math.ceil(total / chunkSize);
-        let success = 0, fail = 0;
-        const allErrors = [];
+        const total = chunkRows.length; const chunkSize = 25; const totalChunks = Math.ceil(total / chunkSize);
+        let success = 0, fail = 0; const allErrors = []; failedRowsExportData = [];
 
         for (let ci = 0; ci < totalChunks; ci++) {
-            const start = ci * chunkSize;
-            const end = Math.min(start + chunkSize, total);
-            const chunk = chunkRows.slice(start, end);
+            const start = ci * chunkSize; const end = Math.min(start + chunkSize, total); const chunk = chunkRows.slice(start, end);
             $('importStatusText').textContent = `Importing rows ${start+1}–${end} of ${total}...`;
 
             try {
                 const res = await fetch('import_batch.php', {
-                    method: 'POST',
-                    headers: {'Content-Type': 'application/json'},
+                    method: 'POST', headers: {'Content-Type': 'application/json'},
                     body: JSON.stringify({category: selectedCategory, company: selectedCompany, rows: chunk})
                 });
                 const result = await res.json();
                 if (result.status === 'success') {
-                    success += (result.imported || 0) + (result.updated || 0);
-                    fail += result.failed || 0;
+                    success += (result.imported || 0) + (result.updated || 0); fail += result.failed || 0;
                     if (result.errors && result.errors.length) {
-                        result.errors.forEach(e => allErrors.push(e));
+                        result.errors.forEach(e => {
+                            allErrors.push(e);
+                            const origRow = parsedRows[((typeof e.row === 'number') ? e.row - 2 : start)] || chunk[0] || {};
+                            failedRowsExportData.push({ ...origRow, 'Error_Reason': `${e.column}: ${e.reason}` });
+                        });
                     }
                 } else {
-                    fail += chunk.length;
-                    if (result.message) {
-                        allErrors.push({row: `${start+1}–${end}`, column: 'System', reason: result.message});
-                    }
+                    fail += chunk.length; const errMsg = result.message || 'Server error';
+                    allErrors.push({row: `${start+1}–${end}`, column: 'System', reason: errMsg});
+                    chunk.forEach(ch => failedRowsExportData.push({ ...(parsedRows[ch._origIndex] || ch), 'Error_Reason': errMsg }));
                 }
             } catch (err) {
-                fail += chunk.length;
-                allErrors.push({row: `${start+1}–${end}`, column: 'Network', reason: err.message});
+                fail += chunk.length; const errMsg = err.message || 'Network error';
+                allErrors.push({row: `${start+1}–${end}`, column: 'Network', reason: errMsg});
+                chunk.forEach(ch => failedRowsExportData.push({ ...(parsedRows[ch._origIndex] || ch), 'Error_Reason': errMsg }));
             }
-
-            const pct = Math.round((end / total) * 100);
-            $('importBar').style.width = pct + '%';
-            $('importOk').textContent = success;
-            $('importFail').textContent = fail;
+            $('importBar').style.width = Math.round((end / total) * 100) + '%';
+            $('importOk').textContent = success; $('importFail').textContent = fail;
         }
-
-        // Log history
-        try {
-            await fetch('validate_batch.php', {
-                method: 'POST',
-                headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({
-                    action: 'log_history', category: selectedCategory,
-                    file_name: `[${selectedCompany}] ${file.name}`,
-                    total_rows: parsedRows.length, inserted_rows: success,
-                    skipped_rows: parsedRows.length - success, failed_rows: fail
-                })
-            });
-        } catch (e) {}
 
         $('importProgress').classList.add('d-none');
         $('importResult').classList.remove('d-none');
-        $('resInserted').textContent = success;
-        $('resFailed').textContent = fail;
+        $('resInserted').textContent = success; $('resFailed').textContent = fail;
 
-        // Show error details
         if (allErrors.length > 0) {
-            const el = $('importErrorDetails');
-            const list = $('importErrorList');
-            list.innerHTML = '';
-            // Show last 20 errors
-            const show = allErrors.slice(-20);
-            show.forEach(e => {
-                const li = document.createElement('li');
-                li.className = 'py-1 border-bottom border-light';
-                li.style.fontSize = '.78rem';
-                li.innerHTML = `<span class="text-secondary">Row ${e.row}:</span> <span class="text-danger">${e.reason || e.message || e}</span>`;
+            const el = $('importErrorDetails'); const list = $('importErrorList'); list.innerHTML = '';
+            allErrors.slice(-15).forEach(e => {
+                const li = document.createElement('li'); li.className = 'py-1 border-bottom border-light';
+                li.innerHTML = `<span class="text-secondary fw-semibold">Row ${e.row}:</span> <span class="text-danger">${e.reason || e.message || e}</span>`;
                 list.appendChild(li);
             });
             el.classList.remove('d-none');
@@ -603,16 +863,478 @@ document.addEventListener('DOMContentLoaded', () => {
 
     $('btnReset').addEventListener('click', () => {
         selectedCompany = ''; selectedCategory = ''; activeColumns = []; workbook = null; file = null;
-        parsedHeaders = []; parsedRows = []; mappedCols = [];
+        parsedHeaders = []; parsedRows = []; mappedCols = []; failedRowsExportData = [];
         selCompany.value = ''; selCategory.value = ''; fileInput.value = '';
-        fileInfo.classList.add('d-none');
-        $('importProgress').classList.add('d-none');
-        $('importResult').classList.add('d-none');
-        $('importErrorDetails').classList.add('d-none');
-        $('mappingBody').innerHTML = '';
-        $('dataPreviewHead').innerHTML = '';
-        $('dataPreviewBody').innerHTML = '';
+        fileInfo.classList.add('d-none'); $('importProgress').classList.add('d-none');
+        $('importResult').classList.add('d-none'); $('importErrorDetails').classList.add('d-none');
         showStep(1);
+    });
+
+    // =========================================================
+    // SECTION 2: MASTER LEDGER MULTI-CATEGORY ENGINE
+    // =========================================================
+    let ledgerFile = null;
+    let ledgerWorkbook = null;
+    let ledgerCompanyVal = '';
+    let parsedLedgerSheets = [];
+    let ledgerFailedExportData = [];
+
+    const ledgerCompany = $('ledgerCompany');
+    const ledgerDropzone = $('ledgerDropzone');
+    const ledgerFileInput = $('ledgerFileInput');
+
+    const sheetCategoryMap = {
+        'server': 'server',
+        'laptop': 'laptop',
+        'desktop-pc': 'desktop_pc',
+        'desktop pc': 'desktop_pc',
+        'desktop': 'desktop_pc',
+        'switch': 'switch',
+        'network switch': 'switch',
+        'printer': 'printer',
+        'scanner': 'scanner',
+        'router & ap': 'router_and_ap',
+        'router and ap': 'router_and_ap',
+        'router': 'router_and_ap',
+        'photocopier': 'photocopier',
+        'dvr-nvr': 'dvr_nvr',
+        'dvr nvr': 'dvr_nvr',
+        'dvr': 'dvr_nvr',
+        'cctv': 'cctv',
+        'cctv camera': 'cctv',
+        'projector': 'projector',
+        'pabx': 'pabx',
+        'attendance device': 'attendance_device',
+        'attendance': 'attendance_device',
+        'product & accessories': 'accessories_and_others',
+        'product & accessories  ': 'accessories_and_others',
+        'accessories and others': 'accessories_and_others',
+        'accessories': 'accessories_and_others',
+        'scrap': 'scrap',
+        'scrab': 'scrap'
+    };
+
+    const knownHeaderKeywords = ['company', 'unique', 'serial', 'item', 'brand', 'model', 'specification', 'processor', 'ram', 'purchase', 'warranty', 'condition', 'location', 'user', 'dept'];
+
+    function detectHeaderRowAndRows(sheetData) {
+        if (!sheetData || sheetData.length === 0) return {headerRow: 0, headers: [], rows: []};
+        
+        let bestRow = 0;
+        let bestScore = -1;
+        let bestHeaders = [];
+
+        for (let r = 0; r < Math.min(12, sheetData.length); r++) {
+            const row = sheetData[r] || [];
+            let score = 0;
+            const headers = [];
+            
+            row.forEach(cell => {
+                const val = String(cell || '').trim();
+                if (val) {
+                    headers.push(val);
+                    const valLower = val.toLowerCase();
+                    for (let kw of knownHeaderKeywords) {
+                        if (valLower.includes(kw)) { score++; break; }
+                    }
+                }
+            });
+
+            if (score > bestScore && headers.length >= 3) {
+                bestScore = score;
+                bestRow = r;
+                bestHeaders = headers;
+            }
+        }
+
+        const dataRows = [];
+        const rawHeaders = (sheetData[bestRow] || []).map(h => String(h || '').trim());
+        
+        for (let r = bestRow + 1; r < sheetData.length; r++) {
+            const rd = sheetData[r];
+            if (!rd || rd.length === 0) continue;
+            const hasData = rd.some(c => c !== null && c !== undefined && String(c).trim() !== '' && !String(c).trim().startsWith('=COUNTIF'));
+            if (!hasData) continue;
+
+            const obj = {};
+            rawHeaders.forEach((h, idx) => {
+                if (h) {
+                    obj[h] = (rd[idx] !== undefined && rd[idx] !== null) ? String(rd[idx]).trim() : '';
+                }
+            });
+            dataRows.push(obj);
+        }
+
+        return {
+            headerRow: bestRow + 1,
+            headers: rawHeaders.filter(Boolean),
+            rows: dataRows
+        };
+    }
+
+    ledgerDropzone.addEventListener('click', () => ledgerFileInput.click());
+    ledgerDropzone.addEventListener('dragover', e => { e.preventDefault(); ledgerDropzone.classList.add('dragover'); });
+    ledgerDropzone.addEventListener('dragleave', () => ledgerDropzone.classList.remove('dragover'));
+    ledgerDropzone.addEventListener('drop', e => { e.preventDefault(); ledgerDropzone.classList.remove('dragover'); if (e.dataTransfer.files.length) processLedgerFile(e.dataTransfer.files[0]); });
+    ledgerFileInput.addEventListener('change', e => { if (e.target.files.length) processLedgerFile(e.target.files[0]); });
+
+    function processLedgerFile(f) {
+        ledgerCompanyVal = ledgerCompany.value;
+        if (!ledgerCompanyVal) {
+            alert('Please select a Company first before uploading the Ledger.');
+            ledgerCompany.focus();
+            return;
+        }
+        if (!f.name.match(/\.(xlsx|xls)$/i)) {
+            alert('Only .xlsx and .xls Excel files are supported.');
+            return;
+        }
+
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            try {
+                const wb = XLSX.read(new Uint8Array(e.target.result), {type: 'array', cellFormula: true, cellNF: true});
+                ledgerWorkbook = wb;
+                ledgerFile = f;
+                parsedLedgerSheets = [];
+
+                let totalMatchedAssets = 0;
+
+                wb.SheetNames.forEach(sheetName => {
+                    const cleanName = sheetName.toLowerCase().trim();
+                    if (cleanName.includes('do_not_touch') || cleanName.includes('dont touch') || cleanName === 'sheet1' || cleanName.includes('backup')) {
+                        return;
+                    }
+
+                    let catSlug = sheetCategoryMap[cleanName] || null;
+                    if (!catSlug) {
+                        const matchedCatObj = dbCategories.find(c => c.name.toLowerCase() === cleanName || c.slug.toLowerCase() === cleanName);
+                        if (matchedCatObj) catSlug = matchedCatObj.slug;
+                    }
+
+                    if (!catSlug) return;
+
+                    const ws = wb.Sheets[sheetName];
+                    const sheetData = XLSX.utils.sheet_to_json(ws, {header: 1, raw: false});
+                    const parsed = detectHeaderRowAndRows(sheetData);
+
+                    if (parsed.rows.length > 0) {
+                        const matchedCat = dbCategories.find(c => c.slug === catSlug || (c.slug && c.slug.replace(/_/g, '-') === catSlug));
+                        const catLabel = matchedCat ? matchedCat.name : catSlug.replace(/_/g, ' ').toUpperCase();
+
+                        parsedLedgerSheets.push({
+                            sheetName: sheetName,
+                            category: catSlug,
+                            categoryLabel: catLabel,
+                            icon: getCategoryIcon(catSlug),
+                            headers: parsed.headers,
+                            rows: parsed.rows,
+                            count: parsed.rows.length,
+                            selected: true
+                        });
+                        totalMatchedAssets += parsed.rows.length;
+                    }
+                });
+
+                if (parsedLedgerSheets.length === 0) {
+                    alert('No matching product category sheets found in this workbook. Please check sheet names.');
+                    return;
+                }
+
+                $('ledgerFileNameDisplay').textContent = f.name;
+                $('ledgerMatchedCatCount').textContent = parsedLedgerSheets.length;
+                $('ledgerTotalAssetsCount').textContent = totalMatchedAssets.toLocaleString();
+
+                renderLedgerAllocationCards();
+
+                $('ledgerStep1').style.display = 'none';
+                $('ledgerStep2').style.display = 'block';
+
+            } catch (err) {
+                alert('Failed to parse Master Ledger: ' + err.message);
+            }
+        };
+        reader.readAsArrayBuffer(f);
+    }
+
+    function renderLedgerAllocationCards() {
+        const container = $('ledgerCardsContainer');
+        container.innerHTML = '';
+
+        parsedLedgerSheets.forEach((s, idx) => {
+            const col = document.createElement('div');
+            col.className = 'col-6 col-md-4 col-lg-3';
+            
+            col.innerHTML = `
+                <div class="sheet-alloc-card ${s.selected ? 'active-sheet' : 'disabled-sheet'}" id="cardSheet_${idx}">
+                    <div>
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <div class="d-flex align-items-center gap-2 text-truncate">
+                                <span style="font-size: 1rem;"><i class="${s.icon}"></i></span>
+                                <div class="text-truncate">
+                                    <div class="fw-bold text-dark text-truncate" style="font-size: .8rem;">${s.categoryLabel}</div>
+                                    <span class="text-secondary" style="font-size: .68rem;">Sheet: ${s.sheetName}</span>
+                                </div>
+                            </div>
+                            <div class="form-check form-switch mb-0">
+                                <input class="form-check-input sheet-toggle" type="checkbox" data-idx="${idx}" ${s.selected ? 'checked' : ''} style="cursor: pointer; width: 1.8em; height: .95em;">
+                            </div>
+                        </div>
+                        <div class="d-flex align-items-center justify-content-between mt-1 pt-1 border-top" style="font-size: .72rem;">
+                            <span class="text-secondary"><code>${s.category}</code></span>
+                            <span class="badge bg-success-subtle text-success fw-bold px-1 py-0 rounded" style="font-size: .68rem;">${s.count} Items</span>
+                        </div>
+                    </div>
+                </div>
+            `;
+            container.appendChild(col);
+        });
+
+        container.querySelectorAll('.sheet-toggle').forEach(t => {
+            t.addEventListener('change', e => {
+                const idx = parseInt(e.target.dataset.idx);
+                parsedLedgerSheets[idx].selected = e.target.checked;
+                const card = $(`cardSheet_${idx}`);
+                if (card) {
+                    card.classList.toggle('active-sheet', e.target.checked);
+                    card.classList.toggle('disabled-sheet', !e.target.checked);
+                }
+                updateLedgerSelectedTotal();
+            });
+        });
+    }
+
+    function updateLedgerSelectedTotal() {
+        let total = 0;
+        let count = 0;
+        parsedLedgerSheets.forEach(s => {
+            if (s.selected) {
+                total += s.count;
+                count++;
+            }
+        });
+        $('ledgerMatchedCatCount').textContent = count;
+        $('ledgerTotalAssetsCount').textContent = total.toLocaleString();
+        $('btnStartLedgerImport').disabled = (count === 0);
+    }
+
+    $('btnLedgerSelectAll').addEventListener('click', () => {
+        parsedLedgerSheets.forEach(s => s.selected = true);
+        renderLedgerAllocationCards();
+        updateLedgerSelectedTotal();
+    });
+
+    $('btnLedgerDeselectAll').addEventListener('click', () => {
+        parsedLedgerSheets.forEach(s => s.selected = false);
+        renderLedgerAllocationCards();
+        updateLedgerSelectedTotal();
+    });
+
+    $('btnLedgerBackTo1').addEventListener('click', () => {
+        $('ledgerStep2').style.display = 'none';
+        $('ledgerStep1').style.display = 'block';
+    });
+
+    // ── Master Ledger Coordinated Import Execution ──
+    $('btnStartLedgerImport').addEventListener('click', async () => {
+        const selectedSheets = parsedLedgerSheets.filter(s => s.selected);
+        if (selectedSheets.length === 0) {
+            alert('Please select at least one category sheet to import.');
+            return;
+        }
+
+        $('ledgerStep2').style.display = 'none';
+        $('ledgerProgressSection').style.display = 'block';
+        $('ledgerResultSection').style.display = 'none';
+
+        const statusList = $('ledgerLiveStatusList');
+        statusList.innerHTML = '';
+        selectedSheets.forEach((s, i) => {
+            const li = document.createElement('li');
+            li.id = `statusItem_${i}`;
+            li.className = 'd-flex justify-content-between align-items-center py-1 border-bottom';
+            li.style.fontSize = '.76rem';
+            li.innerHTML = `
+                <div><i class="${s.icon} me-1"></i><strong>${s.categoryLabel}</strong> <span class="text-secondary">(${s.count} rows)</span></div>
+                <span class="badge bg-secondary" id="badgeItem_${i}" style="font-size: .68rem;"><i class="fas fa-clock me-1"></i> Waiting</span>
+            `;
+            statusList.appendChild(li);
+        });
+
+        let totalSuccess = 0;
+        let totalFailed = 0;
+        const resultSummary = [];
+        ledgerFailedExportData = [];
+
+        const totalSelected = selectedSheets.length;
+
+        for (let i = 0; i < totalSelected; i++) {
+            const currentSheet = selectedSheets[i];
+            const badge = $(`badgeItem_${i}`);
+            if (badge) {
+                badge.className = 'badge bg-primary';
+                badge.innerHTML = `<span class="spinner-border spinner-border-sm me-1" style="width: .6rem; height: .6rem;"></span> Importing...`;
+            }
+
+            $('ledgerProgressTitle').textContent = `Importing ${currentSheet.categoryLabel} (${i+1} of ${totalSelected})...`;
+
+            let sheetCols = [];
+            try {
+                const colRes = await fetch(`upload.php?action=get_columns&category=${encodeURIComponent(currentSheet.category)}`);
+                const colData = await colRes.json();
+                if (colData.status === 'success') {
+                    sheetCols = colData.columns;
+                }
+            } catch (ce) {}
+
+            const mappedCurrent = currentSheet.headers.map(h => {
+                const n = normalize(h);
+                let match = sheetCols.find(c => normalize(c.name) === n || normalize(c.label) === n);
+                if (!match) {
+                    const hn = h.toLowerCase().replace(/[^a-z0-9]/g, '');
+                    if (hn !== 'serialno' && hn.indexOf('serial') !== -1) {
+                        match = sheetCols.find(c => c.name === 'prd_serial_number');
+                    }
+                }
+                if (match) return {excel: h, db: match.name, type: match.type};
+                return {excel: h, db: null, type: 'unknown'};
+            });
+
+            const editableCols = mappedCurrent.filter(m => m.type === 'user_editable' && m.db);
+
+            const transformedRows = currentSheet.rows.map((row, rIdx) => {
+                const obj = {};
+                editableCols.forEach(m => { obj[m.db] = row[m.excel] || ''; });
+                obj['_origIndex'] = rIdx;
+                return obj;
+            });
+
+            const chunkSize = 25;
+            const chunksCount = Math.ceil(transformedRows.length / chunkSize);
+            let sheetOk = 0;
+            let sheetFail = 0;
+
+            for (let c = 0; c < chunksCount; c++) {
+                const start = c * chunkSize;
+                const end = Math.min(start + chunkSize, transformedRows.length);
+                const chunk = transformedRows.slice(start, end);
+
+                try {
+                    const res = await fetch('import_batch.php', {
+                        method: 'POST',
+                        headers: {'Content-Type': 'application/json'},
+                        body: JSON.stringify({
+                            category: currentSheet.category,
+                            company: ledgerCompanyVal,
+                            rows: chunk
+                        })
+                    });
+                    const rData = await res.json();
+                    if (rData.status === 'success') {
+                        sheetOk += (rData.imported || 0) + (rData.updated || 0);
+                        sheetFail += rData.failed || 0;
+                        if (rData.errors && rData.errors.length) {
+                            rData.errors.forEach(e => {
+                                const orig = currentSheet.rows[((typeof e.row === 'number') ? e.row - 2 : start)] || chunk[0] || {};
+                                ledgerFailedExportData.push({ ...orig, 'Category': currentSheet.categoryLabel, 'Error_Reason': `${e.column}: ${e.reason}` });
+                            });
+                        }
+                    } else {
+                        sheetFail += chunk.length;
+                        const errMsg = rData.message || 'Server error';
+                        chunk.forEach(ch => {
+                            const orig = currentSheet.rows[ch._origIndex] || ch;
+                            ledgerFailedExportData.push({ ...orig, 'Category': currentSheet.categoryLabel, 'Error_Reason': errMsg });
+                        });
+                    }
+                } catch (err) {
+                    sheetFail += chunk.length;
+                    const errMsg = err.message || 'Network error';
+                    chunk.forEach(ch => {
+                        const orig = currentSheet.rows[ch._origIndex] || ch;
+                        ledgerFailedExportData.push({ ...orig, 'Category': currentSheet.categoryLabel, 'Error_Reason': errMsg });
+                    });
+                }
+            }
+
+            totalSuccess += sheetOk;
+            totalFailed += sheetFail;
+
+            $('ledgerTotalSuccess').textContent = totalSuccess;
+            $('ledgerTotalFailed').textContent = totalFailed;
+
+            if (badge) {
+                if (sheetFail === 0) {
+                    badge.className = 'badge bg-success';
+                    badge.innerHTML = `<i class="fas fa-check me-1"></i> ${sheetOk} Ok`;
+                } else {
+                    badge.className = 'badge bg-warning text-dark';
+                    badge.innerHTML = `<i class="fas fa-check me-1"></i> ${sheetOk} | <i class="fas fa-times me-1"></i> ${sheetFail} Fail`;
+                }
+            }
+
+            resultSummary.push({
+                category: currentSheet.categoryLabel,
+                sheet: currentSheet.sheetName,
+                ok: sheetOk,
+                fail: sheetFail
+            });
+
+            const pct = Math.round(((i + 1) / totalSelected) * 100);
+            $('ledgerProgressBar').style.width = pct + '%';
+        }
+
+        $('ledgerProgressSection').style.display = 'none';
+        $('ledgerResultSection').style.display = 'block';
+
+        const resultTbody = $('ledgerResultTableBody');
+        resultTbody.innerHTML = '';
+        resultSummary.forEach(r => {
+            const tr = document.createElement('tr');
+            tr.innerHTML = `
+                <td class="fw-bold">${r.category}</td>
+                <td><code>${r.sheet}</code></td>
+                <td class="text-end text-success fw-bold">${r.ok}</td>
+                <td class="text-end ${r.fail > 0 ? 'text-danger fw-bold' : 'text-secondary'}">${r.fail}</td>
+            `;
+            resultTbody.appendChild(tr);
+        });
+
+        if (totalFailed > 0 && ledgerFailedExportData.length > 0) {
+            const errBox = $('ledgerErrorDetailsBox');
+            const errList = $('ledgerErrorList');
+            errList.innerHTML = '';
+            ledgerFailedExportData.slice(0, 15).forEach(e => {
+                const li = document.createElement('li');
+                li.className = 'py-1 border-bottom border-light';
+                li.innerHTML = `<span class="fw-bold text-dark">[${e.Category}]:</span> <span class="text-danger">${e.Error_Reason || 'Failed'}</span>`;
+                errList.appendChild(li);
+            });
+            errBox.classList.remove('d-none');
+        }
+    });
+
+    const btnDownloadLedgerErrors = $('btnDownloadLedgerErrors');
+    if (btnDownloadLedgerErrors) {
+        btnDownloadLedgerErrors.addEventListener('click', () => {
+            if (!ledgerFailedExportData.length) return;
+            const wb = XLSX.utils.book_new();
+            const ws = XLSX.utils.json_to_sheet(ledgerFailedExportData);
+            XLSX.utils.book_append_sheet(wb, ws, "Failed_Ledger_Rows");
+            XLSX.writeFile(wb, `${ledgerCompanyVal || 'HO'}_Master_Ledger_Failed_Rows.xlsx`);
+        });
+    }
+
+    $('btnResetLedger').addEventListener('click', () => {
+        ledgerFile = null; ledgerWorkbook = null; parsedLedgerSheets = []; ledgerFailedExportData = [];
+        ledgerCompany.value = ''; ledgerFileInput.value = '';
+        $('ledgerProgressBar').style.width = '0%';
+        $('ledgerTotalSuccess').textContent = '0';
+        $('ledgerTotalFailed').textContent = '0';
+        $('ledgerErrorDetailsBox').classList.add('d-none');
+        $('ledgerResultSection').style.display = 'none';
+        $('ledgerProgressSection').style.display = 'none';
+        $('ledgerStep2').style.display = 'none';
+        $('ledgerStep1').style.display = 'block';
     });
 });
 </script>

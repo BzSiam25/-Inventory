@@ -36,13 +36,18 @@ function getTableName($category) {
 
 $table_name = getTableName($category);
 
-// Check if table exists in database
+// Fetch table schema dynamically via centralized schema introspection
 try {
-    $stmt = $pdo->prepare("SHOW TABLES LIKE ?");
-    $stmt->execute([$table_name]);
-    if (!$stmt->fetch()) {
-        echo json_encode(['status' => 'error', 'message' => "Table '$table_name' does not exist in the database."]);
-        exit;
+    $stmt = $pdo->prepare("SHOW COLUMNS FROM `$table_name`");
+    $stmt->execute();
+    $columns = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    if (empty($columns)) {
+        $stmt_cat = $pdo->prepare("SELECT id FROM categories WHERE slug = ? OR slug = ?");
+        $stmt_cat->execute([$category, str_replace('_', '-', $category)]);
+        if (!$stmt_cat->fetch()) {
+            echo json_encode(['status' => 'error', 'message' => "Category/Table '$table_name' is invalid or not found."]);
+            exit;
+        }
     }
 } catch (Exception $e) {
     echo json_encode(['status' => 'error', 'message' => 'Database error: ' . $e->getMessage()]);

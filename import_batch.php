@@ -2,9 +2,13 @@
 // import_batch.php
 // Production-grade Dynamic Bulk Excel Import Engine.
 // Maps Excel headers to database columns using schema introspection and fuzzy matching.
-include('config.php');
-session_start();
-header('Content-Type: application/json');
+require_once('config.php');
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+if (!headers_sent()) {
+    header('Content-Type: application/json');
+}
 
 if (!isset($_SESSION['emp_id'])) {
     echo json_encode(['status' => 'error', 'message' => 'Unauthorized. Please log in first.']);
@@ -22,82 +26,83 @@ if (empty($category) || empty($company) || empty($rows)) {
 }
 
 // Map category to database table name dynamically
-function getTableName($category) {
-    $mapping = [
-        'desktop-pc' => 'desktop_pc',
-        'router-and-ap' => 'router_and_ap',
-        'dvr-nvr' => 'dvr_nvr',
-        'accessories-and-others' => 'accessories_and_others',
-        'attendance-device' => 'attendance_device'
-    ];
-    $category_clean = strtolower(str_replace([' ', '_'], '-', trim($category)));
-    if (isset($mapping[$category_clean])) {
-        return $mapping[$category_clean];
+if (!function_exists('getTableName')) {
+    function getTableName($category) {
+        $mapping = [
+            'desktop-pc' => 'desktop_pc',
+            'router-and-ap' => 'router_and_ap',
+            'dvr-nvr' => 'dvr_nvr',
+            'accessories-and-others' => 'accessories_and_others',
+            'attendance-device' => 'attendance_device'
+        ];
+        $category_clean = strtolower(str_replace([' ', '_'], '-', trim($category)));
+        if (isset($mapping[$category_clean])) {
+            return $mapping[$category_clean];
+        }
+        return str_replace('-', '_', $category_clean);
     }
-    return str_replace('-', '_', $category_clean);
 }
 
 $table_name = getTableName($category);
 
-// Check if table exists in database
-try {
-    $stmt = $pdo->prepare("SHOW TABLES LIKE ?");
-    $stmt->execute([$table_name]);
-    if (!$stmt->fetch()) {
-        echo json_encode(['status' => 'error', 'message' => "Table '$table_name' does not exist in the database."]);
-        exit;
-    }
-} catch (Exception $e) {
-    echo json_encode(['status' => 'error', 'message' => 'Database error: ' . $e->getMessage()]);
-    exit;
-}
-
-// Fetch table schema dynamically
+// Fetch table schema dynamically via centralized schema introspection
 try {
     $stmt = $pdo->prepare("SHOW COLUMNS FROM `$table_name`");
     $stmt->execute();
     $columns = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    if (empty($columns)) {
+        // Double check against valid categories or fallback to assets
+        $stmt_cat = $pdo->prepare("SELECT id FROM categories WHERE slug = ? OR slug = ?");
+        $stmt_cat->execute([$category, str_replace('_', '-', $category)]);
+        if (!$stmt_cat->fetch()) {
+            echo json_encode(['status' => 'error', 'message' => "Category/Table '$table_name' is invalid or not found."]);
+            exit;
+        }
+    }
 } catch (Exception $e) {
     echo json_encode(['status' => 'error', 'message' => 'Failed to fetch table schema: ' . $e->getMessage()]);
     exit;
 }
 
 // Clean utility to normalize header and column names dynamically
-function clean($str) {
-    $str = strtolower(preg_replace('/[^a-z0-9]/', '', $str));
-    // Core dynamic alias normalization to support common abbreviations:
-    $aliases = [
-        'serialnumber' => 'prdserialnumber',
-        'purbaniserialno' => 'purbaniserialnumber',
-        'company' => 'companycode',
-        'uniquecode' => 'uniquecode',
-        'existinguserid' => 'existinguserid',
-        'existingusersid' => 'existinguserid',
-        'existinguserids' => 'existinguserid',
-        'purchasedforuserid' => 'purchasedforuserid',
-        'purchaseduserid' => 'purchasedforuserid',
-        'ramgb' => 'ram',
-        'ram' => 'ram',
-        'm2nvme' => 'nv',
-        'nvme' => 'nv',
-        'displayedsizeinch' => 'displaysize',
-        'displaysizeinch' => 'displaysize',
-        'display size inch' => 'displaysize',
-        'installedlocation' => 'location',
-        'purchaseddate' => 'purchasedate',
-        'purchasedfromvendor' => 'purchasefromvendor',
-        'existinguserdept' => 'existingdept',
-        'existingusersdept' => 'existingdept',
-        'existinguserdepartment' => 'existingdept',
-        'existingusercompany' => 'existingcompany',
-        'existinguserscompany' => 'existingcompany',
-        'purchasedforuserdept' => 'purchasedfordept',
-        'purchasedfordept' => 'purchasedfordept',
-        'purchasedusercompany' => 'purchasedforusercompany',
-        'purchasedforusercompany' => 'purchasedforusercompany'
-    ];
-    return $aliases[$str] ?? $str;
+if (!function_exists('clean')) {
+    function clean($str) {
+        $str = strtolower(preg_replace('/[^a-z0-9]/', '', $str));
+        // Core dynamic alias normalization to support common abbreviations:
+        $aliases = [
+            'serialnumber' => 'prdserialnumber',
+            'purbaniserialno' => 'purbaniserialnumber',
+            'company' => 'companycode',
+            'uniquecode' => 'uniquecode',
+            'existinguserid' => 'existinguserid',
+            'existingusersid' => 'existinguserid',
+            'existinguserids' => 'existinguserid',
+            'purchasedforuserid' => 'purchasedforuserid',
+            'purchaseduserid' => 'purchasedforuserid',
+            'ramgb' => 'ram',
+            'ram' => 'ram',
+            'm2nvme' => 'nv',
+            'nvme' => 'nv',
+            'displayedsizeinch' => 'displaysize',
+            'displaysizeinch' => 'displaysize',
+            'display size inch' => 'displaysize',
+            'installedlocation' => 'location',
+            'purchaseddate' => 'purchasedate',
+            'purchasedfromvendor' => 'purchasefromvendor',
+            'existinguserdept' => 'existingdept',
+            'existingusersdept' => 'existingdept',
+            'existinguserdepartment' => 'existingdept',
+            'existingusercompany' => 'existingcompany',
+            'existinguserscompany' => 'existingcompany',
+            'purchasedforuserdept' => 'purchasedfordept',
+            'purchasedfordept' => 'purchasedfordept',
+            'purchasedusercompany' => 'purchasedforusercompany',
+            'purchasedforusercompany' => 'purchasedforusercompany'
+        ];
+        return $aliases[$str] ?? $str;
+    }
 }
+
 
 // Define Field Groups
 $protected_fields = ['id', 'delete_flag', 'transfer_flag', 'scrap_flag', 'h_w_replace_history', 'created_at', 'updated_at'];
@@ -208,8 +213,17 @@ foreach ($rows as $index => $row) {
         if ($db_col === 'prd_serial_number') $row_serial = trim($val);
     }
     
-    // Treat placeholder values as empty (e.g. '-', 'N/A', 'NA', '--')
-    $is_placeholder = fn($v) => in_array(strtoupper(trim($v)), ['', '-', '--', 'N/A', 'NA', 'NULL', 'NONE']);
+    // Treat placeholder values as empty (e.g. '-', 'N/A', 'NA', '--', zero-dates like '000-000-00', '00-00-0000')
+    $is_placeholder = function($v) {
+        $trimmed = strtoupper(trim((string)$v));
+        if (in_array($trimmed, ['', '-', '--', '---', 'N/A', 'NA', 'NULL', 'NONE', '0', '00', '000', '0000', '0000-00-00', '000-000-00', '00-00-0000', '0/0/0', '00/00/0000'])) {
+            return true;
+        }
+        if (preg_match('/^[0\-\/\.\s]+$/', $trimmed)) {
+            return true;
+        }
+        return false;
+    };
     
     if (empty($row_company) || $is_placeholder($row_company)) $row_company = $company;
     
@@ -240,12 +254,14 @@ foreach ($rows as $index => $row) {
             // In the DB `labels_tables` array, DVR-NVR maps to dvr_nvr.
             // Let's just do a generic check.
         }
-        $cat_stmt = $pdo->prepare("SELECT short_name FROM list WHERE item_name = :category LIMIT 1");
-        $cat_stmt->execute([':category' => $list_category]);
+        $cat_stmt = $pdo->prepare("SELECT short_name FROM list WHERE item_name = :category OR item_name = :raw_cat LIMIT 1");
+        $cat_stmt->execute([':category' => $list_category, ':raw_cat' => $category]);
         $row_unique = $cat_stmt->fetchColumn() ?: '';
         
         if (empty($row_unique)) {
-            $row_errors[] = ['column' => 'Unique Code', 'reason' => "Unique Code is empty and could not be dynamically resolved for category '$category'."];
+            // Dynamic fallback: generate 3-4 character prefix from category name
+            $clean_cat = preg_replace('/[^a-zA-Z]/', '', $category);
+            $row_unique = strtoupper(substr($clean_cat, 0, 4) ?: 'ITEM');
         }
     }
     
@@ -292,13 +308,13 @@ foreach ($rows as $index => $row) {
         }
         
         // Date validation and conversion — supports YYYY-MM-DD, DD-MM-YYYY, DD/MM/YYYY, etc.
-        // Placeholder values (N/A, -, NULL, etc.) are treated as empty dates.
-        if (strpos($db_col, 'date') !== false && !empty($val_clean) && $val_clean !== '0000-00-00') {
+        // Placeholder values (N/A, -, NULL, 000-000-00, etc.) are treated as empty dates.
+        if (strpos($db_col, 'date') !== false && !empty($val_clean)) {
             if ($is_placeholder($val_clean)) {
                 // For NOT NULL date columns, use zero date; otherwise NULL
                 $col_nullable = true;
                 foreach ($columns as $col) {
-                    if ($col['Field'] === $db_col && $col['Null'] === 'NO') {
+                    if ($col['Field'] === $db_col && ($col['Null'] ?? 'YES') === 'NO') {
                         $col_nullable = false;
                         break;
                     }
@@ -310,13 +326,20 @@ foreach ($rows as $index => $row) {
             } else {
                 $normalized = str_replace(['/', '.', ' '], '-', trim($val_clean));
                 $parsed = false;
-                $formats = ['Y-m-d', 'd-m-Y', 'm-d-Y', 'Y/m/d', 'd/m/Y', 'm/d/Y'];
+                $formats = ['Y-m-d', 'd-m-Y', 'm-d-Y', 'Y/m/d', 'd/m/Y', 'm/d/Y', 'Y.m.d', 'd.m.Y', 'm.d.Y', 'd-M-Y', 'd-M-y', 'Y-M-d'];
                 foreach ($formats as $fmt) {
                     $d = DateTime::createFromFormat($fmt, $normalized);
                     if ($d && $d->format($fmt) === $normalized) {
                         $row[$header] = $d->format('Y-m-d');
                         $parsed = true;
                         break;
+                    }
+                }
+                if (!$parsed) {
+                    $ts = strtotime($val_clean);
+                    if ($ts !== false && $ts > 0) {
+                        $row[$header] = date('Y-m-d', $ts);
+                        $parsed = true;
                     }
                 }
                 if (!$parsed) {
@@ -508,7 +531,8 @@ foreach ($rows as $index => $row) {
                     $insert_params[] = $val_clean;
                 }
             } else {
-                $insert_placeholders[] = 'NOW()';
+                $insert_placeholders[] = '?';
+                $insert_params[] = date('Y-m-d H:i:s');
             }
         }
 

@@ -10,30 +10,13 @@ if (!isset($_SESSION['emp_id'])) {
 $emp_id = $_SESSION['emp_id'];
 $message = "";
 
-
+// =========================================================================
+// 1. DYNAMIC BATCH DELETE (SELECTED ITEMS OR ALL MATCHING FILTERED PAGES)
+// =========================================================================
 if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_GET['action']) && $_GET['action'] == 'delete_batch') {
 
-  $table_mapping = [
-    'SVR' => 'server',
-    'LP'  => 'laptop',
-    'DC'  => 'desktop_pc',
-    'PRNT' => 'printer',
-    'SCN' => 'scanner',
-    'RT'  => 'router_and_ap',
-    'SW'  => 'switch',
-    'PHTR' => 'photocopier',
-    'DVR' => 'dvr_nvr',
-    'NVR' => 'dvr_nvr',
-    'CCTV' => 'cctv',
-    'PRJ' => 'projector',
-    'PBX' => 'pabx',
-    'ATT' => 'attendance_device',
-    'OTH' => 'accessories_and_others'
-  ];
-
-  // ── DELETE ALL PAGES mode ─────────────────────────────────────────────────
+  // Case A: Delete All Matching Filtered Pages
   if (isset($_POST['delete_all_pages']) && $_POST['delete_all_pages'] === '1') {
-    // Rebuild filter WHERE clause from the hidden POST params
     $d_where  = ['1=1'];
     $d_params = [];
     if (!empty($_POST['f_search'])) {
@@ -57,41 +40,34 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_GET['action']) && $_GET['act
     try {
       $pdo->beginTransaction();
 
-      // 1. Fetch every matching PSN + unique_code from recycle_bin
-      $fetch = $pdo->prepare("SELECT purbani_serial_number, unique_code FROM recycle_bin WHERE $d_where_sql");
+      // Fetch matching serial numbers from recycle_bin
+      $fetch = $pdo->prepare("SELECT purbani_serial_number FROM recycle_bin WHERE $d_where_sql");
       foreach ($d_params as $k => $v) $fetch->bindValue($k, $v);
       $fetch->execute();
-      $all_rows = $fetch->fetchAll(PDO::FETCH_ASSOC);
+      $serials = $fetch->fetchAll(PDO::FETCH_COLUMN);
 
-      // 2. Group PSNs by unique_code for batch deletes
-      $grouped = [];
-      foreach ($all_rows as $r) {
-        $uc = $r['unique_code'];
-        if (!isset($grouped[$uc])) $grouped[$uc] = [];
-        $grouped[$uc][] = $r['purbani_serial_number'];
-      }
-
-      // 3. Delete from each category table in batches
-      foreach ($grouped as $uc => $serials) {
-        if (isset($table_mapping[$uc])) {
-          $tbl = $table_mapping[$uc];
-          $ph  = implode(',', array_fill(0, count($serials), '?'));
-          $pdo->prepare("DELETE FROM `$tbl` WHERE purbani_serial_number IN ($ph)")->execute($serials);
+      if (!empty($serials)) {
+        // Permanently delete from central assets table in chunks
+        $chunks = array_chunk($serials, 200);
+        foreach ($chunks as $chunk) {
+          $ph = implode(',', array_fill(0, count($chunk), '?'));
+          $del_assets = $pdo->prepare("DELETE FROM assets WHERE purbani_serial_number IN ($ph)");
+          $del_assets->execute($chunk);
         }
       }
 
-      // 4. Delete all matching rows from recycle_bin
+      // Delete from recycle_bin table
       $del_all = $pdo->prepare("DELETE FROM recycle_bin WHERE $d_where_sql");
       foreach ($d_params as $k => $v) $del_all->bindValue($k, $v);
       $del_all->execute();
 
       $pdo->commit();
-      $_SESSION['message']    = 'All ' . count($all_rows) . ' records have been permanently deleted from the system!';
+      $_SESSION['message']    = 'All ' . count($serials) . ' matching records have been permanently deleted from both the database and recycle bin!';
       $_SESSION['alert_type'] = 'success';
       header('Location: recyclebin.php?status=deleted_batch');
       exit;
-    } catch (PDOException $e) {
-      $pdo->rollBack();
+    } catch (Exception $e) {
+      if ($pdo->inTransaction()) $pdo->rollBack();
       $_SESSION['message']    = 'Error deleting all records: ' . $e->getMessage();
       $_SESSION['alert_type'] = 'danger';
       header('Location: recyclebin.php?status=error');
@@ -99,30 +75,41 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_GET['action']) && $_GET['act
     }
   }
 
-  // ── DELETE SELECTED (specific items) ─────────────────────────────────────
-  if (isset($_POST['selected_items'])) {
+  // Case B: Delete Selected Specific Items
+  if (isset($_POST['selected_items']) && !empty($_POST['selected_items'])) {
     $selected_items = $_POST['selected_items'];
     try {
       $pdo->beginTransaction();
+      $serials = [];
       foreach ($selected_items as $item_val) {
         $parts = explode('|', $item_val);
-        if (count($parts) === 2) {
-          $p_serial = htmlspecialchars($parts[0]);
-          $u_code   = htmlspecialchars($parts[1]);
-          if (isset($table_mapping[$u_code])) {
-            $tbl = $table_mapping[$u_code];
-            $pdo->prepare("DELETE FROM `$tbl` WHERE purbani_serial_number = :ps")->execute([':ps' => $p_serial]);
-            $pdo->prepare("DELETE FROM recycle_bin WHERE purbani_serial_number = :ps AND unique_code = :uc")->execute([':ps' => $p_serial, ':uc' => $u_code]);
-          }
+        $ps = trim($parts[0] ?? '');
+        if (!empty($ps)) {
+          $serials[] = $ps;
         }
       }
+
+      if (!empty($serials)) {
+        $chunks = array_chunk($serials, 200);
+        foreach ($chunks as $chunk) {
+          $ph = implode(',', array_fill(0, count($chunk), '?'));
+          // 1. Delete permanently from central assets table
+          $del_assets = $pdo->prepare("DELETE FROM assets WHERE purbani_serial_number IN ($ph)");
+          $del_assets->execute($chunk);
+
+          // 2. Delete from recycle_bin table
+          $del_rc = $pdo->prepare("DELETE FROM recycle_bin WHERE purbani_serial_number IN ($ph)");
+          $del_rc->execute($chunk);
+        }
+      }
+
       $pdo->commit();
-      $_SESSION['message']    = 'Selected items have been permanently deleted from the system!';
+      $_SESSION['message']    = count($serials) . ' item(s) have been permanently deleted from both the database and recycle bin!';
       $_SESSION['alert_type'] = 'success';
       header('Location: recyclebin.php?status=deleted_batch');
       exit;
-    } catch (PDOException $e) {
-      $pdo->rollBack();
+    } catch (Exception $e) {
+      if ($pdo->inTransaction()) $pdo->rollBack();
       $_SESSION['message']    = 'Error in batch deletion: ' . $e->getMessage();
       $_SESSION['alert_type'] = 'danger';
       header('Location: recyclebin.php?status=error');
@@ -131,49 +118,76 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_GET['action']) && $_GET['act
   }
 }
 
-if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_GET['action']) && $_GET['action'] == 'restore_batch') {
-  $table_mapping = [
-    'SVR' => 'server',
-    'LP'  => 'laptop',
-    'DC'  => 'desktop_pc',
-    'PRNT' => 'printer',
-    'SCN' => 'scanner',
-    'RT'  => 'router_and_ap',
-    'SW'  => 'switch',
-    'PHTR' => 'photocopier',
-    'DVR' => 'dvr_nvr',
-    'NVR' => 'dvr_nvr',
-    'CCTV' => 'cctv',
-    'PRJ' => 'projector',
-    'PBX' => 'pabx',
-    'ATT' => 'attendance_device',
-    'OTH' => 'accessories_and_others'
-  ];
+// =========================================================================
+// 2. DYNAMIC EMPTY RECYCLE BIN (DELETE ALL RECORDS PERMANENTLY)
+// =========================================================================
+if (isset($_GET['action']) && $_GET['action'] == 'delete_all') {
+  try {
+    $pdo->beginTransaction();
 
-  if (isset($_POST['selected_items'])) {
+    // Fetch all serials in recycle_bin
+    $serials = $pdo->query("SELECT purbani_serial_number FROM recycle_bin")->fetchAll(PDO::FETCH_COLUMN);
+
+    if (!empty($serials)) {
+      $chunks = array_chunk($serials, 200);
+      foreach ($chunks as $chunk) {
+        $ph = implode(',', array_fill(0, count($chunk), '?'));
+        $del_assets = $pdo->prepare("DELETE FROM assets WHERE purbani_serial_number IN ($ph)");
+        $del_assets->execute($chunk);
+      }
+    }
+
+    // Completely empty recycle_bin table
+    $pdo->exec("DELETE FROM recycle_bin");
+
+    $pdo->commit();
+    $_SESSION['message']    = 'Recycle Bin has been completely emptied! All ' . count($serials) . ' records were permanently removed from the database.';
+    $_SESSION['alert_type'] = 'success';
+    header('Location: recyclebin.php?status=emptied');
+    exit;
+  } catch (Exception $e) {
+    if ($pdo->inTransaction()) $pdo->rollBack();
+    $_SESSION['message']    = 'Error emptying recycle bin: ' . $e->getMessage();
+    $_SESSION['alert_type'] = 'danger';
+    header('Location: recyclebin.php?status=error');
+    exit;
+  }
+}
+
+// =========================================================================
+// 3. DYNAMIC RESTORE BATCH (SELECTED ITEMS)
+// =========================================================================
+if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_GET['action']) && $_GET['action'] == 'restore_batch') {
+  if (isset($_POST['selected_items']) && !empty($_POST['selected_items'])) {
     $selected_items = $_POST['selected_items'];
     try {
       $pdo->beginTransaction();
-      $restored_count = 0;
+      $serials = [];
       foreach ($selected_items as $item_val) {
         $parts = explode('|', $item_val);
-        if (count($parts) === 2) {
-          $p_serial = htmlspecialchars($parts[0]);
-          $u_code   = htmlspecialchars($parts[1]);
-          if (isset($table_mapping[$u_code])) {
-            $tbl = $table_mapping[$u_code];
-            $pdo->prepare("UPDATE `$tbl` SET delete_flag = 0 WHERE purbani_serial_number = :ps")->execute([':ps' => $p_serial]);
-            $pdo->prepare("DELETE FROM recycle_bin WHERE purbani_serial_number = :ps AND unique_code = :uc")->execute([':ps' => $p_serial, ':uc' => $u_code]);
-            $restored_count++;
-          }
+        $ps = trim($parts[0] ?? '');
+        if (!empty($ps)) {
+          $serials[] = $ps;
         }
       }
+
+      if (!empty($serials)) {
+        $chunks = array_chunk($serials, 200);
+        foreach ($chunks as $chunk) {
+          $ph = implode(',', array_fill(0, count($chunk), '?'));
+          // Restore in assets table
+          $pdo->prepare("UPDATE assets SET delete_flag = 0 WHERE purbani_serial_number IN ($ph)")->execute($chunk);
+          // Delete from recycle_bin table
+          $pdo->prepare("DELETE FROM recycle_bin WHERE purbani_serial_number IN ($ph)")->execute($chunk);
+        }
+      }
+
       $pdo->commit();
-      $_SESSION['message']    = 'Selected ' . $restored_count . ' item(s) have been successfully restored!';
+      $_SESSION['message']    = 'Selected ' . count($serials) . ' item(s) have been successfully restored!';
       $_SESSION['alert_type'] = 'success';
       header('Location: recyclebin.php?status=restored');
       exit;
-    } catch (PDOException $e) {
+    } catch (Exception $e) {
       if ($pdo->inTransaction()) $pdo->rollBack();
       $_SESSION['message']    = 'Error in batch restore: ' . $e->getMessage();
       $_SESSION['alert_type'] = 'danger';
@@ -183,56 +197,30 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_GET['action']) && $_GET['act
   }
 }
 
+// =========================================================================
+// 4. DYNAMIC RESTORE ALL
+// =========================================================================
 if (isset($_GET['action']) && $_GET['action'] == 'restore_all') {
-  $table_mapping = [
-    'SVR' => 'server',
-    'LP'  => 'laptop',
-    'DC'  => 'desktop_pc',
-    'PRNT' => 'printer',
-    'SCN' => 'scanner',
-    'RT'  => 'router_and_ap',
-    'SW'  => 'switch',
-    'PHTR' => 'photocopier',
-    'DVR' => 'dvr_nvr',
-    'NVR' => 'dvr_nvr',
-    'CCTV' => 'cctv',
-    'PRJ' => 'projector',
-    'PBX' => 'pabx',
-    'ATT' => 'attendance_device',
-    'OTH' => 'accessories_and_others'
-  ];
-
   try {
     $pdo->beginTransaction();
 
-    $fetch = $pdo->query("SELECT purbani_serial_number, unique_code FROM recycle_bin");
-    $all_rows = $fetch->fetchAll(PDO::FETCH_ASSOC);
+    $serials = $pdo->query("SELECT purbani_serial_number FROM recycle_bin")->fetchAll(PDO::FETCH_COLUMN);
 
-    if (count($all_rows) > 0) {
-      $grouped = [];
-      foreach ($all_rows as $r) {
-        $uc = $r['unique_code'];
-        if (!isset($grouped[$uc])) $grouped[$uc] = [];
-        $grouped[$uc][] = $r['purbani_serial_number'];
+    if (!empty($serials)) {
+      $chunks = array_chunk($serials, 200);
+      foreach ($chunks as $chunk) {
+        $ph = implode(',', array_fill(0, count($chunk), '?'));
+        $pdo->prepare("UPDATE assets SET delete_flag = 0 WHERE purbani_serial_number IN ($ph)")->execute($chunk);
       }
-
-      foreach ($grouped as $uc => $serials) {
-        if (isset($table_mapping[$uc])) {
-          $tbl = $table_mapping[$uc];
-          $ph  = implode(',', array_fill(0, count($serials), '?'));
-          $pdo->prepare("UPDATE `$tbl` SET delete_flag = 0 WHERE purbani_serial_number IN ($ph)")->execute($serials);
-        }
-      }
-
       $pdo->exec("DELETE FROM recycle_bin");
     }
 
     $pdo->commit();
-    $_SESSION['message']    = 'All ' . count($all_rows) . ' items have been successfully restored!';
+    $_SESSION['message']    = 'All ' . count($serials) . ' items have been successfully restored!';
     $_SESSION['alert_type'] = 'success';
     header('Location: recyclebin.php?status=restored');
     exit;
-  } catch (PDOException $e) {
+  } catch (Exception $e) {
     if ($pdo->inTransaction()) $pdo->rollBack();
     $_SESSION['message']    = 'Error restoring items: ' . $e->getMessage();
     $_SESSION['alert_type'] = 'danger';
@@ -241,164 +229,93 @@ if (isset($_GET['action']) && $_GET['action'] == 'restore_all') {
   }
 }
 
-if (isset($_GET['action']) && $_GET['action'] == 'delete' && isset($_GET['purbani_serial_number']) && isset($_GET['unique_code'])) {
-  $purbani_serial_number = htmlspecialchars($_GET['purbani_serial_number']);
-  $unique_code = htmlspecialchars($_GET['unique_code']);
-
-  $table_mapping = [
-    'SVR' => 'server',
-    'LP'  => 'laptop',
-    'DC'  => 'desktop_pc',
-    'PRNT' => 'printer',
-    'SCN' => 'scanner',
-    'RT'  => 'router_and_ap',
-    'SW'  => 'switch',
-    'PHTR' => 'photocopier',
-    'DVR' => 'dvr_nvr',
-    'NVR' => 'dvr_nvr',
-    'CCTV' => 'cctv',
-    'PRJ' => 'projector',
-    'PBX' => 'pabx',
-    'ATT' => 'attendance_device',
-    'OTH' => 'accessories_and_others'
-  ];
-
-  // Check if the unique_code exists in the mapping
-  if (isset($table_mapping[$unique_code])) {
-    $table_name = $table_mapping[$unique_code]; // Get table name
-  } else {
-    $_SESSION['message'] = "Invalid unique_code provided.";
-    $_SESSION['alert_type'] = "danger"; // Error alert
-    header('Location: recyclebin.php?status=error');
-    exit;
-  }
+// =========================================================================
+// 5. DYNAMIC SINGLE DELETE (PERMANENT)
+// =========================================================================
+if (isset($_GET['action']) && $_GET['action'] == 'delete' && isset($_GET['purbani_serial_number'])) {
+  $purbani_serial_number = trim($_GET['purbani_serial_number']);
 
   try {
-    // Start a transaction to ensure both deletions happen together
     $pdo->beginTransaction();
 
-    // Step 1: Delete the item from the target table (server, laptop, etc.)
-    $delete_stmt = $pdo->prepare("DELETE FROM $table_name WHERE purbani_serial_number = :purbani_serial_number");
-    $delete_stmt->bindValue(':purbani_serial_number', $purbani_serial_number);
-    $delete_stmt->execute();
+    // 1. Delete permanently from central assets table
+    $delete_stmt = $pdo->prepare("DELETE FROM assets WHERE purbani_serial_number = :purbani_serial_number");
+    $delete_stmt->execute([':purbani_serial_number' => $purbani_serial_number]);
 
-    // Step 2: Delete the item from the recycle_bin table
-    $delete_recycle_stmt = $pdo->prepare("DELETE FROM recycle_bin WHERE purbani_serial_number = :purbani_serial_number AND unique_code = :unique_code");
-    $delete_recycle_stmt->bindValue(':purbani_serial_number', $purbani_serial_number);
-    $delete_recycle_stmt->bindValue(':unique_code', $unique_code);
-    $delete_recycle_stmt->execute();
+    // 2. Delete from recycle_bin table
+    $delete_recycle_stmt = $pdo->prepare("DELETE FROM recycle_bin WHERE purbani_serial_number = :purbani_serial_number");
+    $delete_recycle_stmt->execute([':purbani_serial_number' => $purbani_serial_number]);
 
-    // Commit the transaction if both deletions succeed
     $pdo->commit();
-
-    // Step 3: Set success message and redirect
-    $_SESSION['message'] = "Item has been successfully deleted!";
+    $_SESSION['message']    = "Item '{$purbani_serial_number}' has been permanently deleted from both the database and recycle bin!";
     $_SESSION['alert_type'] = "success";
     header('Location: recyclebin.php?status=deleted');
     exit;
-  } catch (PDOException $e) {
-    // Rollback in case of an error
-    $pdo->rollBack();
-
-    $_SESSION['message'] = "Error: " . $e->getMessage();
-    $_SESSION['alert_type'] = "danger"; // Error alert
+  } catch (Exception $e) {
+    if ($pdo->inTransaction()) $pdo->rollBack();
+    $_SESSION['message']    = "Error: " . $e->getMessage();
+    $_SESSION['alert_type'] = "danger";
     header('Location: recyclebin.php?status=error');
     exit;
   }
 }
 
-if (isset($_GET['action']) && $_GET['action'] == 'restore' && isset($_GET['purbani_serial_number']) && isset($_GET['unique_code'])) {
-  $purbani_serial_number = htmlspecialchars($_GET['purbani_serial_number']);
-  $unique_code = htmlspecialchars($_GET['unique_code']);
-
-  $table_mapping = [
-    'SVR' => 'server',
-    'LP'  => 'laptop',
-    'DC'  => 'desktop_pc',
-    'PRNT' => 'printer',
-    'SCN' => 'scanner',
-    'RT'  => 'router_and_ap',
-    'SW'  => 'switch',
-    'PHTR' => 'photocopier',
-    'DVR' => 'dvr_nvr',
-    'NVR' => 'dvr_nvr',
-    'CCTV' => 'cctv',
-    'PRJ' => 'projector',
-    'PBX' => 'pabx',
-    'ATT' => 'attendance_device',
-    'OTH' => 'accessories_and_others'
-  ];
-
-  // Check if the unique_code exists in the table mapping
-  if (isset($table_mapping[$unique_code])) {
-    $table_name = $table_mapping[$unique_code]; // Get the table name for the unique_code
-  } else {
-    $_SESSION['message'] = "Invalid unique_code provided.";
-    $_SESSION['alert_type'] = "danger"; // Error alert
-    header('Location: recyclebin.php?status=error'); // Redirect to the recyclebin page with error status
-    exit;
-  }
+// =========================================================================
+// 6. DYNAMIC SINGLE RESTORE
+// =========================================================================
+if (isset($_GET['action']) && $_GET['action'] == 'restore' && isset($_GET['purbani_serial_number'])) {
+  $purbani_serial_number = trim($_GET['purbani_serial_number']);
 
   try {
-    // Start a transaction to ensure atomic operations
     $pdo->beginTransaction();
 
-    // Step 1: Update delete_flag in the target table
-    $update_stmt = $pdo->prepare("UPDATE $table_name SET delete_flag = 0 WHERE purbani_serial_number = :purbani_serial_number");
-    $update_stmt->bindValue(':purbani_serial_number', $purbani_serial_number);
-    $update_stmt->execute();
+    // 1. Update delete_flag in assets table
+    $update_stmt = $pdo->prepare("UPDATE assets SET delete_flag = 0 WHERE purbani_serial_number = :purbani_serial_number");
+    $update_stmt->execute([':purbani_serial_number' => $purbani_serial_number]);
 
-    // Step 2: Delete the item from the recycle_bin table
-    $delete_stmt = $pdo->prepare("DELETE FROM recycle_bin WHERE purbani_serial_number = :purbani_serial_number AND unique_code = :unique_code");
-    $delete_stmt->bindValue(':purbani_serial_number', $purbani_serial_number);
-    $delete_stmt->bindValue(':unique_code', $unique_code);
-    $delete_stmt->execute();
+    // 2. Delete item from recycle_bin table
+    $delete_stmt = $pdo->prepare("DELETE FROM recycle_bin WHERE purbani_serial_number = :purbani_serial_number");
+    $delete_stmt->execute([':purbani_serial_number' => $purbani_serial_number]);
 
     $pdo->commit();
-
-    // Step 3: Set a success message and redirect to the recycle bin page
-    $_SESSION['message'] = "Item has been successfully restored!";
-    $_SESSION['alert_type'] = "success"; // Success alert
+    $_SESSION['message']    = "Item '{$purbani_serial_number}' has been successfully restored!";
+    $_SESSION['alert_type'] = "success";
     header('Location: recyclebin.php?status=restored');
     exit;
-  } catch (PDOException $e) {
-    // Rollback the transaction in case of any error
-    $pdo->rollBack();
-
-    // Handle any errors
-    $_SESSION['message'] = "Error: " . $e->getMessage();
-    $_SESSION['alert_type'] = "danger"; // Error alert
+  } catch (Exception $e) {
+    if ($pdo->inTransaction()) $pdo->rollBack();
+    $_SESSION['message']    = "Error: " . $e->getMessage();
+    $_SESSION['alert_type'] = "danger";
     header('Location: recyclebin.php?status=error');
     exit;
   }
 }
 
-// Number of records per page
+// =========================================================================
+// PAGINATION, DYNAMIC CATEGORIES & FILTERS
+// =========================================================================
 $records_per_page = 20;
-
-// Get the current page number from the URL, default is 1
 $page = isset($_GET['page']) ? (int)$_GET['page'] : 1;
 $offset = ($page - 1) * $records_per_page;
 
 $factory_names = get_factory_names();
 
-// Fetch all unique codes for the dropdown (master list)
-$all_categories = [
-    'SVR' => 'Server',
-    'LP'  => 'Laptop',
-    'DC'  => 'Desktop PC',
-    'PRNT' => 'Printer',
-    'SCN' => 'Scanner',
-    'RT'  => 'Router and AP',
-    'SW'  => 'Switch',
-    'PHTR' => 'Photocopier',
-    'DVR' => 'DVR/NVR',
-    'CCTV' => 'CCTV',
-    'PRJ' => 'Projector',
-    'PBX' => 'PABX',
-    'ATT' => 'Attendance Device',
-    'OTH' => 'Accessories and Others'
-];
+// Fetch all dynamic categories for dropdown filter
+$all_categories = [];
+try {
+    $cat_stmt = $pdo->query("SELECT short_name, item_name FROM list ORDER BY item_name ASC");
+    while ($cr = $cat_stmt->fetch(PDO::FETCH_ASSOC)) {
+        $all_categories[$cr['short_name']] = str_replace('_', ' ', $cr['item_name']);
+    }
+} catch (Exception $e) {}
+if (empty($all_categories)) {
+    $all_categories = [
+        'SVR' => 'Server', 'LP' => 'Laptop', 'DC' => 'Desktop PC', 'PNTR' => 'Printer',
+        'SCN' => 'Scanner', 'RT' => 'Router and AP', 'SW' => 'Switch', 'PHTR' => 'Photocopier',
+        'DVR' => 'DVR/NVR', 'CCTV' => 'CCTV', 'PRJ' => 'Projector', 'PBX' => 'PABX',
+        'ATT' => 'Attendance Device', 'OTH' => 'Accessories and Others'
+    ];
+}
 
 // Filters
 $search = isset($_GET['search']) ? htmlspecialchars(trim($_GET['search'])) : '';
@@ -411,7 +328,7 @@ $where_clauses = ["1=1"];
 $params = [];
 
 if ($search) {
-  $where_clauses[] = "(serial_no LIKE :search OR prd_serial_number LIKE :search OR prd_serial_number LIKE :search OR brand_model LIKE :search)";
+  $where_clauses[] = "(serial_no LIKE :search OR prd_serial_number LIKE :search OR brand_model LIKE :search)";
   $params[':search'] = "%$search%";
 }
 if ($company_filter) {
@@ -423,26 +340,24 @@ if ($unique_code_filter) {
   $params[':unique_code'] = $unique_code_filter;
 }
 if ($date_filter) {
-  // Use assign_date as a proxy if deleted date doesn't exist
   $where_clauses[] = "assign_date LIKE :date";
   $params[':date'] = "%$date_filter%";
 }
 
 $where_sql = implode(' AND ', $where_clauses);
 
-// Fetch the total number of rows in the table with filters
+// Fetch total count
 $total_items_stmt = $pdo->prepare("SELECT COUNT(*) AS total FROM recycle_bin WHERE $where_sql");
 foreach ($params as $key => $val) {
   $total_items_stmt->bindValue($key, $val);
 }
 $total_items_stmt->execute();
-$total_items = $total_items_stmt->fetch()['total'];
+$total_items = (int)$total_items_stmt->fetch()['total'];
 
-// Calculate the total number of pages
 $total_pages = ceil($total_items / $records_per_page);
 
-// Prepare the SQL query to fetch the current page's data
-$stmt = $pdo->prepare("SELECT * FROM recycle_bin WHERE $where_sql LIMIT :offset, :limit");
+// Fetch current page data
+$stmt = $pdo->prepare("SELECT * FROM recycle_bin WHERE $where_sql ORDER BY id DESC LIMIT :offset, :limit");
 foreach ($params as $key => $val) {
   $stmt->bindValue($key, $val);
 }
@@ -451,14 +366,12 @@ $stmt->bindValue(':limit', $records_per_page, PDO::PARAM_INT);
 $stmt->execute();
 $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
 ?>
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Recycle Bin</title>
-  <!-- Bootstrap CSS -->
+  <title>Recycle Bin - Inventory System</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/css/bootstrap.min.css" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
   <style>
@@ -475,7 +388,6 @@ $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
           min-height: 100vh;
       }
       
-      /* Header */
       .page-title {
           font-size: 1.5rem;
           font-weight: 700;
@@ -488,38 +400,6 @@ $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
           margin-bottom: 1.5rem;
       }
 
-      /* Summary Cards */
-      .summary-card {
-          background: #ffffff;
-          border-radius: 12px;
-          padding: 1.25rem;
-          display: flex;
-          align-items: center;
-          gap: 15px;
-          box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
-          border: 1px solid #E2E8F0;
-          margin-bottom: 1.5rem;
-      }
-      .icon-box {
-          width: 48px;
-          height: 48px;
-          border-radius: 10px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          font-size: 1.5rem;
-      }
-      .icon-blue { background: #EFF6FF; color: #3B82F6; }
-      .icon-green { background: #ECFDF5; color: #10B981; }
-      .icon-purple { background: #F5F3FF; color: #8B5CF6; }
-      .icon-red { background: #FEF2F2; color: #EF4444; }
-      
-      .summary-text h6 { font-size: 0.8rem; color: #64748B; margin-bottom: 2px; font-weight: 500; }
-      .summary-text h3 { font-size: 1.4rem; color: #0F172A; font-weight: 700; margin-bottom: 2px; }
-      .trend-up { color: #10B981; font-size: 0.75rem; font-weight: 500; }
-      .trend-down { color: #EF4444; font-size: 0.75rem; font-weight: 500; }
-
-      /* Filter Section */
       .filter-section {
           background: #ffffff;
           border-radius: 12px;
@@ -533,17 +413,6 @@ $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
       .form-control:focus, .form-select:focus { border-color: #3B82F6; box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.1); }
       .input-group-text { background: #fff; border-color: #E2E8F0; color: #94A3B8; }
       
-      .filter-actions { display: flex; gap: 10px; margin-top: 1rem; justify-content: space-between; align-items: center; }
-      .btn-reset { border: 1px solid #E2E8F0; color: #64748B; background: #ffffff; border-radius: 8px; font-size: 0.8rem; font-weight: 600; padding: 0.5rem 1rem; }
-      .btn-reset:hover { background: #F8FAFC; }
-      
-      .btn-outline-primary { color: #3B82F6; border-color: #3B82F6; border-radius: 8px; font-size: 0.8rem; font-weight: 600; padding: 0.5rem 1rem; background: transparent; }
-      .btn-outline-primary:hover { background: #EFF6FF; }
-      
-      .btn-primary-action { background: #3B82F6; color: white; border: none; border-radius: 8px; font-size: 0.8rem; font-weight: 600; padding: 0.5rem 1rem; }
-      .btn-primary-action:hover { background: #2563EB; color: white; }
-
-      /* Table */
       .table-card {
           background: #ffffff;
           border-radius: 12px;
@@ -566,12 +435,10 @@ $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
       .table th { background: #F8FAFC; color: #475569; font-size: 0.7rem; font-weight: 700; text-transform: uppercase; padding: 0.85rem 1rem; border-bottom: 1px solid #E2E8F0; border-top: none; letter-spacing: 0.5px; }
       .table td { padding: 0.85rem 1rem; vertical-align: middle; color: #334155; font-size: 0.8rem; border-bottom: 1px solid #F1F5F9; }
       
-      /* Status Pills */
       .status-pill { padding: 0.25rem 0.6rem; border-radius: 20px; font-size: 0.7rem; font-weight: 600; display: inline-block; white-space: nowrap; }
       .pill-warning { background: #FFFBEB; color: #D97706; }
       .pill-success { background: #ECFDF5; color: #10B981; }
 
-      /* Action Buttons */
       .action-group { display: flex; gap: 4px; }
       .btn-icon { width: 28px; height: 28px; border-radius: 6px; border: 1px solid #E2E8F0; display: inline-flex; align-items: center; justify-content: center; background: #ffffff; font-size: 0.75rem; text-decoration: none; cursor: pointer; transition: 0.2s; }
       .btn-icon-view { color: #3B82F6; }
@@ -579,11 +446,9 @@ $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
       .btn-icon-delete { color: #EF4444; }
       .btn-icon:hover { background: #F8FAFC; border-color: #CBD5E1; }
 
-      /* Checkbox */
       .form-check-input { width: 16px; height: 16px; margin-top: 0; border-color: #CBD5E1; }
       .form-check-input:checked { background-color: #3B82F6; border-color: #3B82F6; }
 
-      /* Footer / Pagination */
       .table-footer { padding: 1rem 1.25rem; display: flex; justify-content: space-between; align-items: center; font-size: 0.8rem; color: #64748B; }
       .pagination { margin: 0; gap: 4px; }
       .page-item .page-link { border: 1px solid #E2E8F0; color: #475569; border-radius: 6px; padding: 0.4rem 0.75rem; font-weight: 500; font-size: 0.8rem; }
@@ -594,9 +459,7 @@ $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
 <body>
 <div class="container-fluid p-0">
 <div class="row g-0">
-<!-- SIDEBAR MUST BE FIRST -->
 <?php include 'sidebar.php'; ?>
-<!-- MAIN CONTENT MUST BE SECOND -->
 <div class="col-md-9 col-lg-10 p-0" style="height: 100vh; overflow-y: auto;">
   
   <div class="page-wrapper">
@@ -605,10 +468,8 @@ $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
     <div class="d-flex justify-content-between align-items-center mb-4">
       <div>
         <h2 class="page-title"><i class="fas fa-trash-restore text-primary"></i> Recycle Bin</h2>
-        <p class="page-subtitle mb-0">Manage deleted inventory assets and restore them when needed.</p>
+        <p class="page-subtitle mb-0">Manage deleted inventory assets and restore or permanently remove them.</p>
       </div>
-      
-
     </div>
 
     <!-- Filter Section -->
@@ -628,7 +489,7 @@ $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
             <select class="form-select" name="company" onchange="document.getElementById('filterForm').submit();">
               <option value="">All Companies</option>
               <?php foreach ($factory_names as $code => $name): ?>
-                <option value="<?= htmlspecialchars($code) ?>" <?= $company_filter === $code ? 'selected' : '' ?>><?= htmlspecialchars($name) ?></option>
+                <option value="<?= htmlspecialchars($code) ?>" <?= $company_filter === $code ? 'selected' : '' ?>><?= htmlspecialchars($name) ?> (<?= htmlspecialchars($code) ?>)</option>
               <?php endforeach; ?>
             </select>
           </div>
@@ -657,9 +518,9 @@ $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
           </div>
         </div>
         
-        <div class="filter-actions">
+        <div class="d-flex justify-content-between align-items-center mt-3">
           <div>
-            <a href="recyclebin.php" class="btn btn-outline-secondary btn-sm font-weight-bold"><i class="fas fa-sync-alt me-1"></i> Restore Filter</a>
+            <a href="recyclebin.php" class="btn btn-outline-secondary btn-sm font-weight-bold"><i class="fas fa-sync-alt me-1"></i> Reset Filters</a>
           </div>
         </div>
       </form>
@@ -683,8 +544,10 @@ $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
           </div>
           <div class="d-flex gap-2">
             <button type="submit" id="deleteSelectedBtn" class="btn btn-danger btn-sm py-1 font-weight-bold" style="display: none;" onclick="return submitBatchDelete();"><i class="far fa-trash-alt me-1"></i> <span id="deleteSelectedLabel">Delete Selected</span></button>
+            <?php if ($total_items > 0): ?>
+            <button type="button" class="btn btn-outline-danger btn-sm py-1 font-weight-bold" onclick="confirmEmptyRecycleBin();"><i class="fas fa-trash-alt me-1"></i> Empty Recycle Bin</button>
             <button type="button" class="btn btn-success btn-sm py-1 font-weight-bold" onclick="confirmRestoreAll();"><i class="fas fa-undo-alt me-1"></i> Restore All</button>
-            <button type="button" class="btn-export"><i class="fas fa-download me-1"></i> Export</button>
+            <?php endif; ?>
           </div>
         </div>
 
@@ -719,25 +582,25 @@ $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
                     <td class="text-center"><input class="form-check-input row-checkbox" type="checkbox" name="selected_items[]" value="<?= htmlspecialchars($item['purbani_serial_number']) ?>|<?= htmlspecialchars($item['unique_code']) ?>" onclick="updateSelectedCount()"></td>
                     <td>
                       <i class="far fa-building text-primary me-2"></i> 
-                      <?= htmlspecialchars($item['company_code'] ?? 'KST-001') ?>
+                      <?= htmlspecialchars($item['company_code'] ?? 'HO') ?>
                     </td>
                     <td><?= htmlspecialchars($item['unique_code'] ?? '') ?></td>
                     <td><?= htmlspecialchars($item['serial_no'] ?? '') ?></td>
-                    <td><?= htmlspecialchars($item['purbani_serial_number'] ?? '') ?></td>
-                    <td><?= htmlspecialchars($item['type'] ?? 'Asset') ?></td>
+                    <td><strong><?= htmlspecialchars($item['purbani_serial_number'] ?? '') ?></strong></td>
+                    <td><?= htmlspecialchars($item['type'] ?? $item['item_name'] ?? 'Asset') ?></td>
                     <td><?= htmlspecialchars($item['brand_model'] ?? '') ?></td>
                     <td><?= htmlspecialchars($item['existing_user_name'] ?? 'Admin User') ?></td>
-                    <td><?= htmlspecialchars(fmt_date($item['assign_date'] ?? '')) ?><br><span class="text-muted" style="font-size: 0.7rem;">11:45 AM</span></td>
+                    <td><?= htmlspecialchars($item['assign_date'] ?? date('Y-m-d')) ?></td>
                     <td><span class="status-pill pill-warning">In Recycle Bin</span></td>
                     <td class="text-end">
                       <div class="action-group justify-content-end">
                         <button type="button" class="btn-icon btn-icon-view" data-bs-toggle="modal" data-bs-target="#historyModal" data-history="<?= !empty($item['h_w_replace_history']) ? str_replace("\n", '<br>', htmlspecialchars($item['h_w_replace_history'])) : '' ?>" title="View History">
                           <i class="far fa-eye"></i>
                         </button>
-                        <button type="button" class="btn-icon btn-icon-restore" onclick="confirmRestore('<?= $item['purbani_serial_number'] ?>', '<?= $item['unique_code'] ?>')" title="Restore">
+                        <button type="button" class="btn-icon btn-icon-restore" onclick="confirmRestore('<?= $item['purbani_serial_number'] ?>')" title="Restore">
                           <i class="fas fa-undo"></i>
                         </button>
-                        <button type="button" class="btn-icon btn-icon-delete" onclick="confirmDelete('<?= $item['purbani_serial_number'] ?>', '<?= $item['unique_code'] ?>')" title="Permanently Delete">
+                        <button type="button" class="btn-icon btn-icon-delete" onclick="confirmDelete('<?= $item['purbani_serial_number'] ?>')" title="Permanently Delete">
                           <i class="far fa-trash-alt"></i>
                         </button>
                       </div>
@@ -808,7 +671,7 @@ $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
         <!-- History loaded here -->
       </div>
       <div class="modal-footer" style="border-top: 1px solid #E2E8F0; padding: 1rem 1.25rem;">
-        <button type="button" class="btn btn-reset" data-bs-dismiss="modal">Close</button>
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
       </div>
     </div>
   </div>
@@ -816,12 +679,10 @@ $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 <script>
-  // ─── Constants from PHP ───────────────────────────────────────────────────
   const TOTAL_RECORDS  = <?= (int)$total_items ?>;
   const TOTAL_PAGES    = <?= (int)$total_pages ?>;
   const PAGE_SIZE      = <?= (int)$records_per_page ?>;
 
-  // ─── sessionStorage for cross-page selections ─────────────────────────────
   const STORAGE_KEY = 'recyclebin_selected';
   function loadSelections() {
     try { return JSON.parse(sessionStorage.getItem(STORAGE_KEY) || '{}'); } catch(e) { return {}; }
@@ -829,20 +690,17 @@ $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
   function saveSelections(map) { sessionStorage.setItem(STORAGE_KEY, JSON.stringify(map)); }
   function clearSelections()   { sessionStorage.removeItem(STORAGE_KEY); }
 
-  // ─── All-pages mode flag ──────────────────────────────────────────────────
-  // When true, "Delete Selected" will use delete_all_pages=1 (server deletes everything)
   let allPagesMode = false;
 
   function activateAllPagesMode() {
     allPagesMode = true;
-    clearSelections(); // not needed — server handles it all
+    clearSelections();
     document.getElementById('deleteAllPagesFlag').value = '1';
     document.getElementById('allPagesBanner').style.display = 'block';
     document.getElementById('selectedCountText').textContent = `All ${TOTAL_RECORDS} records selected`;
     document.getElementById('deleteSelectedLabel').textContent = `Delete All ${TOTAL_RECORDS} Records`;
     const deleteBtn = document.getElementById('deleteSelectedBtn');
     if (deleteBtn) deleteBtn.style.display = 'inline-block';
-    // Mark all visible checkboxes as checked
     document.querySelectorAll('.row-checkbox').forEach(cb => cb.checked = true);
     document.getElementById('selectAllToolbar').checked = true;
     const headerCb = document.getElementById('selectAllHeader');
@@ -868,9 +726,7 @@ $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
     if (btn) { btn.textContent = 'Select All'; btn.className = 'btn btn-outline-secondary btn-sm me-2 py-1'; }
   }
 
-  // ─── On page load: restore state ──────────────────────────────────────────
   document.addEventListener('DOMContentLoaded', function() {
-    // If we were in all-pages mode before navigating, restore it
     if (sessionStorage.getItem('recyclebin_allpages') === '1') {
       activateAllPagesMode();
     } else {
@@ -881,7 +737,6 @@ $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
       syncCount();
     }
 
-    // History modal
     const historyModal = document.getElementById('historyModal');
     if (historyModal) {
       const modalHistoryContent = document.getElementById('modalHistoryContent');
@@ -895,10 +750,9 @@ $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
   });
 
-  // ─── Per-checkbox change → update sessionStorage ──────────────────────────
   document.addEventListener('change', function(e) {
     if (!e.target.classList.contains('row-checkbox')) return;
-    if (allPagesMode) { clearAllPagesMode(); return; } // unchecking exits all-pages mode
+    if (allPagesMode) { clearAllPagesMode(); return; }
     const stored = loadSelections();
     if (e.target.checked) stored[e.target.value] = true;
     else delete stored[e.target.value];
@@ -906,9 +760,8 @@ $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
     syncCount();
   });
 
-  // ─── syncCount: update badge + delete button from sessionStorage ──────────
   function syncCount() {
-    if (allPagesMode) return; // managed by activateAllPagesMode
+    if (allPagesMode) return;
     const stored = loadSelections();
     const total  = Object.keys(stored).length;
     document.getElementById('selectedCountText').textContent = `${total} item${total === 1 ? '' : 's'} selected`;
@@ -928,11 +781,9 @@ $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
   }
 
-  // ─── toggleSelectAll (header/toolbar checkbox) ────────────────────────────
   function toggleSelectAll(master) {
     if (!master.checked && allPagesMode) { clearAllPagesMode(); return; }
     if (master.checked && !allPagesMode) {
-      // First check all on this page; if TOTAL_PAGES > 1, activate all-pages mode
       if (TOTAL_PAGES > 1) { activateAllPagesMode(); sessionStorage.setItem('recyclebin_allpages','1'); return; }
     }
     const stored = loadSelections();
@@ -952,18 +803,13 @@ $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
     syncCount();
   }
 
-  // ─── clickSelectAll ("Select All" button) ────────────────────────────────
-  // If multiple pages exist → immediately selects ALL records across all pages.
-  // Second click → clears everything.
   function clickSelectAll() {
     if (allPagesMode) { clearAllPagesMode(); sessionStorage.removeItem('recyclebin_allpages'); return; }
 
     if (TOTAL_PAGES > 1) {
-      // Multi-page: enter all-pages mode directly
       activateAllPagesMode();
       sessionStorage.setItem('recyclebin_allpages', '1');
     } else {
-      // Single page: normal select/deselect
       const checkboxes = document.querySelectorAll('.row-checkbox');
       if (checkboxes.length === 0) return;
       const stored = loadSelections();
@@ -979,21 +825,18 @@ $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
   function updateSelectedCount() { syncCount(); }
 
-  // ─── Submit handler ───────────────────────────────────────────────────────
   function submitBatchDelete() {
     if (allPagesMode) {
-      // Server-side delete all matching current filters
-      if (!confirm(`Are you sure you want to permanently delete ALL ${TOTAL_RECORDS} records across all ${TOTAL_PAGES} pages? This action CANNOT be undone.`)) return false;
+      if (!confirm(`Are you sure you want to permanently delete ALL ${TOTAL_RECORDS} records from the entire database? This action CANNOT be undone.`)) return false;
       document.getElementById('deleteAllPagesFlag').value = '1';
       sessionStorage.removeItem('recyclebin_allpages');
       clearSelections();
       return true;
     }
-    // Manual selection (cross-page via sessionStorage)
     const stored = loadSelections();
     const keys   = Object.keys(stored);
     if (keys.length === 0) return false;
-    if (!confirm(`Are you sure you want to permanently delete the ${keys.length} selected item(s)? This action cannot be undone.`)) return false;
+    if (!confirm(`Are you sure you want to permanently delete the ${keys.length} selected item(s) from the database? This action cannot be undone.`)) return false;
     const form = document.getElementById('batchDeleteForm');
     form.querySelectorAll('input[data-cross-page]').forEach(el => el.remove());
     keys.forEach(val => {
@@ -1008,41 +851,27 @@ $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
     return true;
   }
 
-  function submitBatchRestore() {
-    const stored = loadSelections();
-    const keys   = Object.keys(stored);
-    if (keys.length === 0) return false;
-    if (!confirm(`Are you sure you want to restore the ${keys.length} selected item(s)?`)) return false;
-    const form = document.getElementById('batchDeleteForm');
-    form.action = 'recyclebin.php?action=restore_batch';
-    form.querySelectorAll('input[data-cross-page]').forEach(el => el.remove());
-    keys.forEach(val => {
-      const input = document.createElement('input');
-      input.type  = 'hidden';
-      input.name  = 'selected_items[]';
-      input.value = val;
-      input.setAttribute('data-cross-page', '1');
-      form.appendChild(input);
-    });
-    clearSelections();
-    form.submit();
+  function confirmDelete(purbaniSerialNumber) {
+    if (confirm(`Are you sure you want to permanently delete item '${purbaniSerialNumber}' from the entire database? This action cannot be undone.`)) {
+      window.location.href = 'recyclebin.php?action=delete&purbani_serial_number=' + encodeURIComponent(purbaniSerialNumber);
+    }
   }
 
-  function confirmRestore(purbaniSerialNumber, uniqueCode) {
-    if (confirm('Are you sure you want to restore this item?')) {
-      window.location.href = `recyclebin.php?action=restore&purbani_serial_number=${encodeURIComponent(purbaniSerialNumber)}&unique_code=${encodeURIComponent(uniqueCode)}`;
+  function confirmEmptyRecycleBin() {
+    if (confirm('Are you sure you want to permanently delete ALL items in the Recycle Bin from the entire database? This action CANNOT be undone.')) {
+      window.location.href = 'recyclebin.php?action=delete_all';
+    }
+  }
+
+  function confirmRestore(purbaniSerialNumber) {
+    if (confirm(`Are you sure you want to restore item '${purbaniSerialNumber}'?`)) {
+      window.location.href = 'recyclebin.php?action=restore&purbani_serial_number=' + encodeURIComponent(purbaniSerialNumber);
     }
   }
 
   function confirmRestoreAll() {
     if (confirm('Are you sure you want to restore ALL items currently in the recycle bin?')) {
       window.location.href = 'recyclebin.php?action=restore_all';
-    }
-  }
-
-  function confirmDelete(purbaniSerialNumber, uniqueCode) {
-    if (confirm('Are you sure you want to permanently delete this item? This action cannot be undone.')) {
-      window.location.href = 'recyclebin.php?action=delete&purbani_serial_number=' + encodeURIComponent(purbaniSerialNumber) + '&unique_code=' + encodeURIComponent(uniqueCode);
     }
   }
 </script>
