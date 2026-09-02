@@ -357,7 +357,7 @@ $total_items = (int)$total_items_stmt->fetch()['total'];
 $total_pages = ceil($total_items / $records_per_page);
 
 // Fetch current page data
-$stmt = $pdo->prepare("SELECT * FROM recycle_bin WHERE $where_sql ORDER BY id DESC LIMIT :offset, :limit");
+$stmt = $pdo->prepare("SELECT * FROM recycle_bin WHERE $where_sql ORDER BY created_at DESC, purbani_serial_number DESC LIMIT :offset, :limit");
 foreach ($params as $key => $val) {
   $stmt->bindValue($key, $val);
 }
