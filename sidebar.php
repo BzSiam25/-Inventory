@@ -1,5 +1,24 @@
 <?php
 // sidebar.php
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+if (!isset($pdo)) {
+    require_once 'config.php';
+}
+
+$is_admin = !empty($_SESSION['is_admin']) || (isset($_SESSION['role']) && $_SESSION['role'] === 'admin');
+if (!$is_admin && !empty($_SESSION['emp_id']) && isset($pdo)) {
+    try {
+        $chk_sa = $pdo->prepare("SELECT id FROM admin WHERE emp_id = ?");
+        $chk_sa->execute([$_SESSION['emp_id']]);
+        if ($chk_sa->fetch()) {
+            $is_admin = true;
+            $_SESSION['is_admin'] = 1;
+            $_SESSION['role'] = 'admin';
+        }
+    } catch (Exception $e) {}
+}
 ?>
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
@@ -19,10 +38,23 @@ body {
     overflow-x: hidden; 
     z-index: 1000; 
     padding-top: 0; 
-    -ms-overflow-style: none; 
-    scrollbar-width: none;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.2) #0F172A;
 }
-.sidebar-column::-webkit-scrollbar { display: none; }
+.sidebar-column::-webkit-scrollbar { 
+    width: 5px; 
+    display: block; 
+}
+.sidebar-column::-webkit-scrollbar-track { 
+    background: #0F172A; 
+}
+.sidebar-column::-webkit-scrollbar-thumb { 
+    background: rgba(255, 255, 255, 0.2); 
+    border-radius: 4px; 
+}
+.sidebar-column::-webkit-scrollbar-thumb:hover { 
+    background: rgba(255, 255, 255, 0.35); 
+}
 .sidebar-column .nav-link { 
     color: rgba(255, 255, 255, 0.6); 
     padding: 9px 14px !important; 
@@ -79,7 +111,19 @@ body {
 .sidebar-logo-container img { max-width: 130px; padding: 4px 0 0; display: inline-block; }
 
 </style>
-<div class="col-md-3 col-lg-2 sidebar-column d-flex flex-column">
+<div class="col-md-3 col-lg-2 sidebar-column d-flex flex-column" id="mainSidebar">
+<script>
+// Instant scroll restoration before DOM rendering to prevent visual jump
+(function() {
+    var savedPos = sessionStorage.getItem('sidebar_scroll_pos');
+    if (savedPos !== null) {
+        var sidebar = document.getElementById('mainSidebar');
+        if (sidebar) {
+            sidebar.scrollTop = parseInt(savedPos, 10);
+        }
+    }
+})();
+</script>
 <div class="sidebar-logo-container">
 <img src="img/logo.png" alt="Purbani Logo">
 </div>
@@ -136,12 +180,44 @@ $isRequisitionActive = in_array($currentPage, $requisitionPages);
 <li class="nav-item"><a href="manage_employees.php" class="nav-link <?= $currentPage == 'manage_employees.php' ? 'active' : '' ?>"><i class="fas fa-users-cog"></i> <span>Manage Employees</span></a></li>
 <li class="nav-item"><a href="manage_categories.php" class="nav-link <?= $currentPage == 'manage_categories.php' ? 'active' : '' ?>"><i class="fas fa-tags"></i> <span>Manage Categories</span></a></li>
 <li class="nav-item"><a href="manage_companies.php" class="nav-link <?= $currentPage == 'manage_companies.php' ? 'active' : '' ?>"><i class="fas fa-building"></i> <span>Manage Companies</span></a></li>
+<?php if ($is_admin): ?>
+<li class="nav-item"><a href="company_admins_logs.php" class="nav-link <?= $currentPage == 'company_admins_logs.php' ? 'active' : '' ?>"><i class="fas fa-user-shield"></i> <span>Company Admins & Logs</span></a></li>
+<?php endif; ?>
 </ul>
 <a href="logout.php" class="btn btn-danger mt-auto" style="font-size: 14px; padding: 10px; margin: 10px 15px; font-weight: bold; border-radius: 8px;"><i class="fas fa-sign-out-alt"></i> Logout</a>
 </div>
 <?php include 'toast.php'; ?>
 <script>
 document.addEventListener('DOMContentLoaded', function() {
+    var sidebar = document.getElementById('mainSidebar') || document.querySelector('.sidebar-column');
+    
+    // Restore sidebar scroll position on DOM load
+    if (sidebar) {
+        var savedScrollPos = sessionStorage.getItem('sidebar_scroll_pos');
+        if (savedScrollPos !== null) {
+            sidebar.scrollTop = parseInt(savedScrollPos, 10);
+        }
+
+        // Real-time track scroll position
+        sidebar.addEventListener('scroll', function() {
+            sessionStorage.setItem('sidebar_scroll_pos', sidebar.scrollTop);
+        }, { passive: true });
+
+        // Save position on any link click inside sidebar
+        sidebar.querySelectorAll('a').forEach(function(link) {
+            link.addEventListener('click', function() {
+                sessionStorage.setItem('sidebar_scroll_pos', sidebar.scrollTop);
+            });
+        });
+    }
+
+    // Preserve scroll position on page unload/navigation
+    window.addEventListener('pagehide', function() {
+        if (sidebar) {
+            sessionStorage.setItem('sidebar_scroll_pos', sidebar.scrollTop);
+        }
+    });
+
     var collapseToggles = document.querySelectorAll('.sidebar-column .sidebar-collapse-toggle');
     collapseToggles.forEach(function(toggleEl) {
         toggleEl.addEventListener('click', function(e) {
@@ -158,11 +234,15 @@ document.addEventListener('DOMContentLoaded', function() {
                         targetEl.classList.add('show');
                         this.setAttribute('aria-expanded', 'true');
                     }
+                    // Save scroll position after expanding/collapsing submenus
+                    if (sidebar) {
+                        setTimeout(function() {
+                            sessionStorage.setItem('sidebar_scroll_pos', sidebar.scrollTop);
+                        }, 50);
+                    }
                 }
             }
         });
     });
-
-
 });
 </script>

@@ -210,13 +210,6 @@ unset($_SESSION['message'], $_SESSION['alert_type']);
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/css/bootstrap.min.css" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" />
   <link rel="stylesheet" href="css/transfer.css">
-  <style>
-    .table-container { max-height: 62vh; overflow-y: auto; overflow-x: auto; border: 1px solid var(--border-color); border-radius: 8px; }
-    .asset-table { min-width: 1200px; }
-    .asset-table th, .asset-table td { white-space: nowrap; }
-    .asset-table th { position: sticky !important; top: 0; z-index: 10; background-color: #f4f4f4 !important; border-bottom: 2px solid var(--border-color) !important; }
-    .transfer-btn { white-space: nowrap; }
-  </style>
 </head>
 <body>
 <div class="container-fluid p-0">
@@ -224,107 +217,116 @@ unset($_SESSION['message'], $_SESSION['alert_type']);
     <?php include 'sidebar.php'; ?>
 
     <div class="col-md-9 col-lg-10 main-content">
-      <div class="dashboard-header d-flex justify-content-between align-items-center">
-        <div>
-          <h1 class="dashboard-title"><i class="fas fa-exchange-alt text-primary"></i> Transfer Center</h1>
-          <p class="dashboard-subtitle">Select a company and category, then transfer an asset to another location.</p>
+      <!-- Compact Dashboard Header -->
+      <div class="dashboard-header">
+        <div class="header-title-group">
+          <div class="header-icon-badge">
+            <i class="fas fa-exchange-alt"></i>
+          </div>
+          <div>
+            <h1 class="dashboard-title">Transfer Center</h1>
+            <p class="dashboard-subtitle">Select company & category to reassign and transfer asset locations</p>
+          </div>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+          <span class="badge bg-white text-secondary border px-2.5 py-1.5 rounded-pill shadow-xs" style="font-size: 0.78rem;">
+            <i class="fas fa-layer-group text-primary me-1"></i><?= htmlspecialchars(ucwords(str_replace('_', ' ', $table_name))) ?>
+          </span>
+          <span class="badge bg-primary bg-opacity-10 text-primary border border-primary-subtle px-2.5 py-1.5 rounded-pill shadow-xs" style="font-size: 0.78rem;">
+            <i class="fas fa-box-open me-1"></i><?= number_format($total_records) ?> Ready
+          </span>
         </div>
       </div>
 
       <?php if ($message): ?>
-        <div class="alert alert-<?= $alert_type === 'success' ? 'success' : ($alert_type === 'danger' ? 'danger' : ($alert_type === 'warning' ? 'warning' : 'info')) ?> alert-dismissible fade show" role="alert">
+        <div class="alert alert-<?= $alert_type === 'success' ? 'success' : ($alert_type === 'danger' ? 'danger' : ($alert_type === 'warning' ? 'warning' : 'info')) ?> alert-dismissible fade show py-2 px-3 mb-2" role="alert" style="font-size: 0.84rem;">
+          <i class="fas <?= $alert_type === 'success' ? 'fa-check-circle' : 'fa-exclamation-circle' ?> me-1"></i>
           <?= htmlspecialchars($message) ?>
-          <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+          <button type="button" class="btn-close py-2.5" data-bs-dismiss="alert" aria-label="Close"></button>
         </div>
       <?php endif; ?>
 
-      <!-- Filter Card -->
+      <!-- Compact Unified Filter Card -->
       <div class="filter-card">
         <form method="GET" action="" id="searchForm">
-          <div class="enterprise-search-group">
-            <div class="search-input-wrapper">
+          <div class="filter-toolbar">
+            <div class="search-box-compact">
               <i class="fas fa-search"></i>
-              <input type="text" name="search" class="form-control" placeholder="Search by Purbani Serial, Product Serial, Brand, Model, Existing User..." value="<?= htmlspecialchars($search_param) ?>">
-            </div>
-            <button type="submit" class="btn btn-primary">Search</button>
-          </div>
-
-          <div class="filter-grid">
-            <div class="filter-item">
-              <label for="company">Company</label>
-              <select name="company" id="company" onchange="this.form.submit()">
-                <option value="">All Companies</option>
-                <?php
-                foreach ($factory_names as $code => $name) {
-                  $selected = ($company_code === $code) ? 'selected' : '';
-                  echo "<option value='{$code}' {$selected}>{$name} ({$code})</option>";
-                }
-                ?>
-              </select>
+              <input type="text" name="search" class="form-control form-control-sm" placeholder="Search serial, model, user..." value="<?= htmlspecialchars($search_param) ?>">
             </div>
 
-            <div class="filter-item">
-              <label for="category">Category</label>
-              <select name="category" id="category" onchange="this.form.submit()">
-                <option value="">All Categories</option>
-                <?php
-                try {
-                    $cat_stmt = $pdo->query("SELECT name, slug FROM categories WHERE status = 'active' OR status IS NULL ORDER BY name ASC");
-                    $all_cats = $cat_stmt->fetchAll(PDO::FETCH_ASSOC);
-                    foreach ($all_cats as $cat) {
-                        $sel = ($category === $cat['slug'] || $category === str_replace('-', '_', $cat['slug'])) ? 'selected' : '';
-                        echo "<option value='" . htmlspecialchars($cat['slug']) . "' $sel>" . htmlspecialchars($cat['name']) . "</option>";
-                    }
-                } catch (Exception $e) {
-                    // fallback
-                }
-                ?>
-              </select>
-            </div>
+            <select name="company" id="company" class="form-select form-select-sm filter-select-compact" onchange="this.form.submit()">
+              <option value="">All Companies</option>
+              <?php
+              foreach ($factory_names as $code => $name) {
+                $selected = ($company_code === $code) ? 'selected' : '';
+                echo "<option value='{$code}' {$selected}>{$name} ({$code})</option>";
+              }
+              ?>
+            </select>
 
-            <div class="filter-item filter-actions">
-              <a href="transfer_center.php" class="btn btn-enterprise w-100"><i class="fas fa-sync-alt"></i> Reset</a>
-            </div>
+            <select name="category" id="category" class="form-select form-select-sm filter-select-compact" onchange="this.form.submit()">
+              <option value="">All Categories</option>
+              <?php
+              try {
+                  $cat_stmt = $pdo->query("SELECT name, slug FROM categories WHERE status = 'active' OR status IS NULL ORDER BY name ASC");
+                  $all_cats = $cat_stmt->fetchAll(PDO::FETCH_ASSOC);
+                  foreach ($all_cats as $cat) {
+                      $sel = ($category === $cat['slug'] || $category === str_replace('-', '_', $cat['slug'])) ? 'selected' : '';
+                      echo "<option value='" . htmlspecialchars($cat['slug']) . "' $sel>" . htmlspecialchars($cat['name']) . "</option>";
+                  }
+              } catch (Exception $e) {
+                  // fallback
+              }
+              ?>
+            </select>
+
+            <button type="submit" class="btn btn-primary btn-filter-action">
+              <i class="fas fa-search"></i> Filter
+            </button>
+            <a href="transfer_center.php" class="btn btn-light border btn-filter-action text-secondary">
+              <i class="fas fa-sync-alt"></i> Reset
+            </a>
           </div>
         </form>
       </div>
 
-      <!-- Assets Table -->
-      <div class="filter-card mt-3">
-        <div class="d-flex justify-content-between align-items-center mb-2">
-          <h5 class="mb-0"><i class="fas fa-box-open text-primary"></i> Assets Ready for Transfer</h5>
-          <span class="text-muted"><?= number_format($total_records) ?> asset(s) found</span>
+      <!-- Assets Compact Table Card -->
+      <div class="table-card-compact">
+        <div class="table-card-header">
+          <h5><i class="fas fa-boxes-stacked text-primary"></i> Assets Ready for Transfer</h5>
+          <span class="text-muted small" style="font-size: 0.78rem;">Showing <?= count($items) ?> of <?= number_format($total_records) ?> entries</span>
         </div>
 
         <?php if (!empty($items)): ?>
-          <div class="table-container">
-            <table class="table table-hover table-bordered align-middle asset-table" id="assetTable">
+          <div class="table-container-compact">
+            <table class="table table-hover asset-table-compact align-middle" id="assetTable">
               <thead>
                 <tr>
-                  <th>Company</th>
-                  <th>Unique Code</th>
+                  <th style="width: 70px;">Company</th>
+                  <th style="width: 80px;">Code</th>
                   <th>Purbani Serial</th>
                   <th>Product Serial</th>
                   <th>Item Name</th>
                   <th>Brand / Model</th>
                   <th>Existing User</th>
                   <th>Location</th>
-                  <th class="text-center">Action</th>
+                  <th class="text-center" style="width: 100px;">Action</th>
                 </tr>
               </thead>
               <tbody>
                 <?php foreach ($items as $item): ?>
                   <tr>
-                    <td><?= htmlspecialchars($item['company_code'] ?? '') ?></td>
-                    <td><?= htmlspecialchars($item['unique_code'] ?? '') ?></td>
-                    <td><?= htmlspecialchars($item['purbani_serial_number'] ?? '') ?></td>
-                    <td><?= htmlspecialchars($item['prd_serial_number'] ?? '') ?></td>
-                    <td><?= htmlspecialchars($item['item_name'] ?? '') ?></td>
-                    <td><?= htmlspecialchars($item['brand_model'] ?? '') ?></td>
-                    <td><?= htmlspecialchars($item['existing_user'] ?? '') ?></td>
-                    <td><?= htmlspecialchars($item['location'] ?? $item['company_code'] ?? '') ?></td>
+                    <td><span class="badge bg-light text-dark border font-monospace"><?= htmlspecialchars($item['company_code'] ?? '') ?></span></td>
+                    <td><span class="text-muted small"><?= htmlspecialchars($item['unique_code'] ?? '') ?></span></td>
+                    <td><span class="code-badge-primary"><?= htmlspecialchars($item['purbani_serial_number'] ?? '') ?></span></td>
+                    <td><span class="code-badge-subtle"><?= htmlspecialchars($item['prd_serial_number'] ?? '') ?></span></td>
+                    <td class="fw-semibold text-dark"><?= htmlspecialchars($item['item_name'] ?? '-') ?></td>
+                    <td class="text-secondary"><?= htmlspecialchars($item['brand_model'] ?? '-') ?></td>
+                    <td><span class="text-dark"><i class="far fa-user text-muted me-1" style="font-size: 0.75rem;"></i><?= htmlspecialchars($item['existing_user'] ?? '-') ?></span></td>
+                    <td><span class="badge bg-secondary bg-opacity-10 text-secondary border"><?= htmlspecialchars($item['location'] ?? $item['company_code'] ?? '') ?></span></td>
                     <td class="text-center">
-                      <button type="button" class="btn btn-primary btn-sm"
+                      <button type="button" class="btn-transfer"
                               data-bs-toggle="modal" data-bs-target="#transferModal"
                               data-purbani="<?= htmlspecialchars($item['purbani_serial_number'] ?? '') ?>"
                               data-company="<?= htmlspecialchars($item['company_code'] ?? '') ?>"
@@ -339,28 +341,45 @@ unset($_SESSION['message'], $_SESSION['alert_type']);
             </table>
           </div>
 
-          <!-- Pagination -->
+          <!-- Compact Pagination -->
           <?php if ($total_pages > 1): ?>
-            <nav aria-label="Page navigation" class="mt-3">
-              <ul class="pagination justify-content-center">
-                <li class="page-item <?= ($page <= 1) ? 'disabled' : '' ?>">
-                  <a class="page-link" href="?page=<?= $page - 1 ?>&company=<?= urlencode($company_code) ?>&category=<?= urlencode($category) ?>&search=<?= urlencode($search_param) ?>">&laquo;</a>
-                </li>
-                <?php for ($i = 1; $i <= $total_pages; $i++): ?>
-                  <li class="page-item <?= ($i === $page) ? 'active' : '' ?>">
-                    <a class="page-link" href="?page=<?= $i ?>&company=<?= urlencode($company_code) ?>&category=<?= urlencode($category) ?>&search=<?= urlencode($search_param) ?>"><?= $i ?></a>
+            <div class="p-2.5 border-top bg-white d-flex justify-content-center">
+              <nav aria-label="Page navigation">
+                <ul class="pagination pagination-sm mb-0">
+                  <li class="page-item <?= ($page <= 1) ? 'disabled' : '' ?>">
+                    <a class="page-link rounded-start-pill" href="?page=<?= $page - 1 ?>&company=<?= urlencode($company_code) ?>&category=<?= urlencode($category) ?>&search=<?= urlencode($search_param) ?>"><i class="fas fa-chevron-left" style="font-size: 0.7rem;"></i></a>
                   </li>
-                <?php endfor; ?>
-                <li class="page-item <?= ($page >= $total_pages) ? 'disabled' : '' ?>">
-                  <a class="page-link" href="?page=<?= $page + 1 ?>&company=<?= urlencode($company_code) ?>&category=<?= urlencode($category) ?>&search=<?= urlencode($search_param) ?>">&raquo;</a>
-                </li>
-              </ul>
-            </nav>
+                  <?php 
+                  $p_start = max(1, $page - 2);
+                  $p_end = min($total_pages, $p_start + 4);
+                  if ($p_start > 1) {
+                    echo '<li class="page-item"><a class="page-link" href="?page=1&company='.urlencode($company_code).'&category='.urlencode($category).'&search='.urlencode($search_param).'">1</a></li>';
+                    if ($p_start > 2) echo '<li class="page-item disabled"><span class="page-link">...</span></li>';
+                  }
+                  for ($i = $p_start; $i <= $p_end; $i++): ?>
+                    <li class="page-item <?= ($i === $page) ? 'active' : '' ?>">
+                      <a class="page-link" href="?page=<?= $i ?>&company=<?= urlencode($company_code) ?>&category=<?= urlencode($category) ?>&search=<?= urlencode($search_param) ?>"><?= $i ?></a>
+                    </li>
+                  <?php endfor; 
+                  if ($p_end < $total_pages) {
+                    if ($p_end < $total_pages - 1) echo '<li class="page-item disabled"><span class="page-link">...</span></li>';
+                    echo '<li class="page-item"><a class="page-link" href="?page='.$total_pages.'&company='.urlencode($company_code).'&category='.urlencode($category).'&search='.urlencode($search_param).'">'.$total_pages.'</a></li>';
+                  }
+                  ?>
+                  <li class="page-item <?= ($page >= $total_pages) ? 'disabled' : '' ?>">
+                    <a class="page-link rounded-end-pill" href="?page=<?= $page + 1 ?>&company=<?= urlencode($company_code) ?>&category=<?= urlencode($category) ?>&search=<?= urlencode($search_param) ?>"><i class="fas fa-chevron-right" style="font-size: 0.7rem;"></i></a>
+                  </li>
+                </ul>
+              </nav>
+            </div>
           <?php endif; ?>
         <?php else: ?>
           <div class="text-center py-5 text-muted">
-            <i class="fas fa-inbox fa-2x mb-2"></i>
-            <p class="mb-0">No assets found matching your filters.</p>
+            <div class="mx-auto mb-2" style="width: 52px; height: 52px; border-radius: 50%; background: #F1F5F9; color: #94A3B8; display: flex; align-items: center; justify-content: center; font-size: 1.5rem;">
+              <i class="fas fa-inbox"></i>
+            </div>
+            <h6 class="fw-bold text-dark mb-1">There is no data matching your filters</h6>
+            <p class="small text-muted mb-0">Try clearing your search query or switching categories.</p>
           </div>
         <?php endif; ?>
       </div>
@@ -368,27 +387,27 @@ unset($_SESSION['message'], $_SESSION['alert_type']);
   </div>
 </div>
 
-<!-- Transfer Modal -->
+<!-- Modern Transfer Modal -->
 <div class="modal fade" id="transferModal" tabindex="-1" aria-labelledby="transferModalLabel" aria-hidden="true">
-  <div class="modal-dialog">
-    <div class="modal-content">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content modal-content-modern">
       <form id="transferForm" method="POST" action="transfer_center.php">
         <input type="hidden" name="transfer" value="true">
         <input type="hidden" name="purbani_serial_number" id="transferPurbani">
         <input type="hidden" name="category" id="transferCategory">
         <input type="hidden" name="return_url" id="transferReturn">
-        <div class="modal-header">
-          <h5 class="modal-title" id="transferModalLabel">Transfer Item</h5>
+        <div class="modal-header modal-header-modern">
+          <h5 class="modal-title" id="transferModalLabel"><i class="fas fa-exchange-alt text-primary me-2"></i>Transfer Asset Location</h5>
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
         </div>
-        <div class="modal-body">
+        <div class="modal-body modal-body-modern">
           <div class="mb-3">
-            <label class="form-label">Asset (Purbani Serial)</label>
-            <input type="text" class="form-control" id="transferPurbaniDisplay" readonly>
+            <label class="form-label">Asset (Purbani Serial Number)</label>
+            <input type="text" class="form-control fw-bold font-monospace text-primary bg-light" id="transferPurbaniDisplay" readonly>
           </div>
           <div class="mb-3">
-            <label for="transferLocation" class="form-label">Select New Location</label>
-            <select class="form-control" id="transferLocation" name="new_location" required>
+            <label for="transferLocation" class="form-label">Select Target Destination / Company</label>
+            <select class="form-select" id="transferLocation" name="new_location" required>
               <?php
               foreach ($factory_names as $fc => $fname) {
                 echo "<option value='{$fc}'>{$fname} ({$fc})</option>";
@@ -397,9 +416,9 @@ unset($_SESSION['message'], $_SESSION['alert_type']);
             </select>
           </div>
         </div>
-        <div class="modal-footer">
-          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-          <button type="submit" class="btn btn-primary">Transfer</button>
+        <div class="modal-footer modal-footer-modern">
+          <button type="button" class="btn btn-light border btn-sm px-3" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-primary btn-sm px-4 fw-semibold"><i class="fas fa-check me-1"></i> Confirm Transfer</button>
         </div>
       </form>
     </div>

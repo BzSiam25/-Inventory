@@ -288,115 +288,24 @@ body, .main-content, .container-fluid {
 <?php $page_icon = 'fas fa-table'; include 'header.php'; ?>
 <?php endif; ?>
   <div class="container-fluid my-2 px-3">
-      
-      <!-- Top Stats Bar -->
-      <div class="row mb-3 g-2">
-          <div class="col-md-3">
-              <div class="card shadow-sm border-0 rounded-3 h-100">
-                  <div class="card-body d-flex align-items-center">
-                      <div class="bg-primary bg-opacity-10 text-primary p-3 rounded-3 me-3">
-                          <i class="fas fa-table fa-lg"></i>
-                      </div>
-                      <div>
-                          <h6 class="text-muted mb-1 fs-7 text-uppercase" style="font-size: 0.75rem; letter-spacing: 0.5px;">Total Records</h6>
-                          <h4 class="mb-0 fw-bold"><?= number_format($total_rows) ?></h4>
-                      </div>
-                  </div>
+      <?php if ($total_rows === 0 || count($data) === 0): ?>
+      <!-- Empty State for Empty Category Table -->
+      <div class="card shadow-sm border-0 rounded-3 mb-4">
+          <div class="card-header bg-white border-bottom p-3 d-flex justify-content-between align-items-center">
+              <div class="d-flex align-items-center gap-3">
+                  <h6 class="mb-0 fw-bold text-capitalize" style="color: #0f172a;"><i class="fas fa-table text-primary me-2"></i><?= str_replace('_', ' ', htmlspecialchars($item)) ?> Data</h6>
+                  <span class="badge bg-secondary bg-opacity-10 text-secondary rounded-pill border" style="font-size: 0.75rem;">0 entries</span>
               </div>
           </div>
-          <div class="col-md-3">
-              <div class="card shadow-sm border-0 rounded-3 h-100">
-                  <div class="card-body d-flex align-items-center">
-                      <div class="bg-success bg-opacity-10 text-success p-3 rounded-3 me-3">
-                          <i class="fas fa-calendar-alt fa-lg"></i>
-                      </div>
-                      <div>
-                          <h6 class="text-muted mb-1 fs-7 text-uppercase" style="font-size: 0.75rem; letter-spacing: 0.5px;">Created At</h6>
-                          <h4 class="mb-0 fw-bold" style="font-size: 1.1rem;">First Record</h4>
-                      </div>
-                  </div>
+          <div class="card-body p-5 text-center">
+              <div class="mx-auto mb-3" style="width: 64px; height: 64px; border-radius: 50%; background: #F1F5F9; color: #94A3B8; display: flex; align-items: center; justify-content: center; font-size: 1.75rem;">
+                  <i class="fas fa-inbox"></i>
               </div>
-          </div>
-          <div class="col-md-3">
-              <div class="card shadow-sm border-0 rounded-3 h-100">
-                  <div class="card-body d-flex align-items-center">
-                      <div class="bg-warning bg-opacity-10 text-warning p-3 rounded-3 me-3">
-                          <i class="fas fa-clock fa-lg"></i>
-                      </div>
-                      <div>
-                          <h6 class="text-muted mb-1 fs-7 text-uppercase" style="font-size: 0.75rem; letter-spacing: 0.5px;">Last Updated</h6>
-                          <h4 class="mb-0 fw-bold" style="font-size: 1.1rem;">Latest Record</h4>
-                      </div>
-                  </div>
-              </div>
-          </div>
-          <div class="col-md-3">
-              <div class="card shadow-sm border-0 rounded-3 h-100">
-                  <div class="card-body d-flex align-items-center">
-                      <div class="bg-info bg-opacity-10 text-info p-3 rounded-3 me-3">
-                          <i class="fas fa-columns fa-lg"></i>
-                      </div>
-                      <div>
-                          <h6 class="text-muted mb-1 fs-7 text-uppercase" style="font-size: 0.75rem; letter-spacing: 0.5px;">Columns Count</h6>
-                          <h4 class="mb-0 fw-bold"><?= count($columns) ?></h4>
-                      </div>
-                  </div>
-              </div>
+              <h5 class="fw-bold text-dark mb-1">There is no data in this table.</h5>
+              <p class="text-muted small mb-0">No records have been added to the <strong><?= str_replace('_', ' ', htmlspecialchars($item)) ?></strong> master table yet.</p>
           </div>
       </div>
-
-      <!-- Search & Filter Panel -->
-      <div class="card shadow-sm border-0 rounded-3 mb-3">
-          <div class="card-body p-3">
-              <form method="GET" action="all_data.php">
-                  <input type="hidden" name="item" value="<?= htmlspecialchars($item) ?>">
-                  <div class="d-flex flex-wrap align-items-end" style="gap: 15px;">
-                      <div style="flex: 1; min-width: 200px;">
-                          <label class="form-label text-muted fw-bold text-uppercase mb-1" style="font-size: 0.7rem; letter-spacing: 0.5px;">Search</label>
-                          <div class="input-group">
-                              <span class="input-group-text bg-white text-muted"><i class="fas fa-search"></i></span>
-                              <input type="text" name="search" class="form-control" placeholder="Search records..." value="<?= htmlspecialchars($search ?? '') ?>">
-                          </div>
-                      </div>
-                      <div style="flex: 1; min-width: 200px;">
-                          <label class="form-label text-muted fw-bold text-uppercase mb-1" style="font-size: 0.7rem; letter-spacing: 0.5px;">Company Code</label>
-                          <div class="input-group">
-                              <span class="input-group-text bg-white text-muted"><i class="far fa-building"></i></span>
-                              <select name="company" class="form-select">
-                                  <option value="">All Companies</option>
-                                  <?php
-$factory_names = array_keys(get_factory_names());
-                                   foreach ($factory_names as $fac) {
-                                      $selected = (isset($company) && $company === $fac) ? 'selected' : '';
-                                      echo "<option value=\"$fac\" $selected>$fac</option>";
-                                  }
-                                  ?>
-                              </select>
-                          </div>
-                      </div>
-                      <div style="flex: 1; min-width: 200px;">
-                          <label class="form-label text-muted fw-bold text-uppercase mb-1" style="font-size: 0.7rem; letter-spacing: 0.5px;">Item Name</label>
-                          <div class="input-group">
-                              <span class="input-group-text bg-white text-muted"><i class="fas fa-tag"></i></span>
-                              <input type="text" name="item_name" class="form-control" placeholder="Filter by name..." value="<?= htmlspecialchars($item_name_filter ?? '') ?>">
-                          </div>
-                      </div>
-                      <div style="flex: 1; min-width: 200px;">
-                          <label class="form-label text-muted fw-bold text-uppercase mb-1" style="font-size: 0.7rem; letter-spacing: 0.5px;">Date Range</label>
-                          <div class="input-group">
-                              <span class="input-group-text bg-white text-muted"><i class="far fa-calendar-alt"></i></span>
-                              <input type="text" name="date_range" class="form-control" placeholder="Select dates..." value="<?= htmlspecialchars($date_range ?? '') ?>">
-                          </div>
-                      </div>
-                      <div class="d-flex gap-2" style="flex: 1; min-width: 200px;">
-                          <a href="all_data.php?item=<?= urlencode($item) ?>" class="btn btn-light border flex-grow-1 text-muted fw-semibold shadow-sm"><i class="fas fa-undo-alt me-1"></i> Reset</a>
-                          <button type="submit" class="btn btn-primary flex-grow-1 fw-semibold shadow-sm"><i class="fas fa-search me-1"></i> Search</button>
-                      </div>
-                  </div>
-              </form>
-          </div>
-      </div>
-
+      <?php else: ?>
       <!-- Table Section -->
       <div class="card shadow-sm border-0 rounded-3 mb-4">
           <!-- Table Controls -->
@@ -434,27 +343,18 @@ $factory_names = array_keys(get_factory_names());
                           </tr>
                       </thead>
                       <tbody>
-                          <?php if (count($data) > 0): ?>
-                              <?php foreach ($data as $row): ?>
-                                  <tr>
-                                      <td class="ps-3 py-1">
-                                          <input class="form-check-input" type="checkbox" style="transform: scale(0.85);">
-                                      </td>
-                                      <?php foreach ($columns as $col): ?>
-                                          <td class="py-1" style="font-size: 0.8rem; color: #334155; white-space: nowrap;">
-                                              <?= $row[$col] !== null ? htmlspecialchars($row[$col]) : '<span class="text-muted fst-italic">-</span>' ?>
-                                          </td>
-                                      <?php endforeach; ?>
-                                  </tr>
-                              <?php endforeach; ?>
-                          <?php else: ?>
+                          <?php foreach ($data as $row): ?>
                               <tr>
-                                  <td colspan="<?= count($columns) + 1 ?>" class="text-center py-4 text-muted">
-                                      <i class="fas fa-folder-open fa-2x mb-2 text-light"></i>
-                                      <p style="font-size: 0.85rem;">No records found in this table.</p>
+                                  <td class="ps-3 py-1">
+                                      <input class="form-check-input" type="checkbox" style="transform: scale(0.85);">
                                   </td>
+                                  <?php foreach ($columns as $col): ?>
+                                      <td class="py-1" style="font-size: 0.8rem; color: #334155; white-space: nowrap;">
+                                          <?= $row[$col] !== null ? htmlspecialchars($row[$col]) : '<span class="text-muted fst-italic">-</span>' ?>
+                                      </td>
+                                  <?php endforeach; ?>
                               </tr>
-                          <?php endif; ?>
+                          <?php endforeach; ?>
                       </tbody>
                   </table>
               </div>
@@ -499,6 +399,7 @@ $factory_names = array_keys(get_factory_names());
               </nav>
           </div>
       </div>
+      <?php endif; ?>
   </div>
 <?php if (!$is_ajax): ?>
 <?php include 'footer.php'; ?>
@@ -528,33 +429,39 @@ $factory_names = array_keys(get_factory_names());
 
 <script>
 $(document).ready(function() {
-    var table = $('#myTable').DataTable({
-        dom: 'Bfrtip',
-        buttons: ['copy', 'csv', 'excel', 'pdf', 'print', 'colvis'],
-        pageLength: 20,
-        ordering: true,
-        order: []
-    });
+    if ($('#myTable').length) {
+        var table = $('#myTable').DataTable({
+            dom: 'Bfrtip',
+            buttons: ['copy', 'csv', 'excel', 'pdf', 'print', 'colvis'],
+            pageLength: 20,
+            ordering: true,
+            order: [],
+            language: {
+                emptyTable: "There is no data in this table.",
+                zeroRecords: "There is no data in this table."
+            }
+        });
 
-    // Map custom buttons to DataTables API
-    $('#btn-export').on('click', function(e) {
-        e.preventDefault();
-        table.button('.buttons-excel').trigger();
-    });
+        // Map custom buttons to DataTables API
+        $('#btn-export').on('click', function(e) {
+            e.preventDefault();
+            table.button('.buttons-excel').trigger();
+        });
 
-    $('#btn-colvis').on('click', function(e) {
-        e.preventDefault();
-        table.button('.buttons-colvis').trigger();
-    });
+        $('#btn-colvis').on('click', function(e) {
+            e.preventDefault();
+            table.button('.buttons-colvis').trigger();
+        });
 
-    $('#dt-length').on('change', function() {
-        table.page.len($(this).val()).draw();
-    });
+        $('#dt-length').on('change', function() {
+            table.page.len($(this).val()).draw();
+        });
 
-    $('#btn-refresh').on('click', function(e) {
-        e.preventDefault();
-        location.reload();
-    });
+        $('#btn-refresh').on('click', function(e) {
+            e.preventDefault();
+            location.reload();
+        });
+    }
 });
 </script>
 </body>
@@ -562,34 +469,40 @@ $(document).ready(function() {
 <?php else: ?>
 <script>
 $(document).ready(function() {
-    var table = $('#myTable').DataTable({
-        dom: 'Bfrtip',
-        buttons: ['copy', 'csv', 'excel', 'pdf', 'print', 'colvis'],
-        pageLength: 20,
-        ordering: true,
-        order: []
-    });
+    if ($('#myTable').length) {
+        var table = $('#myTable').DataTable({
+            dom: 'Bfrtip',
+            buttons: ['copy', 'csv', 'excel', 'pdf', 'print', 'colvis'],
+            pageLength: 20,
+            ordering: true,
+            order: [],
+            language: {
+                emptyTable: "There is no data in this table.",
+                zeroRecords: "There is no data in this table."
+            }
+        });
 
-    // Map custom buttons to DataTables API
-    $('#btn-export').off('click').on('click', function(e) {
-        e.preventDefault();
-        table.button('.buttons-excel').trigger();
-    });
+        // Map custom buttons to DataTables API
+        $('#btn-export').off('click').on('click', function(e) {
+            e.preventDefault();
+            table.button('.buttons-excel').trigger();
+        });
 
-    $('#btn-colvis').off('click').on('click', function(e) {
-        e.preventDefault();
-        table.button('.buttons-colvis').trigger();
-    });
+        $('#btn-colvis').off('click').on('click', function(e) {
+            e.preventDefault();
+            table.button('.buttons-colvis').trigger();
+        });
 
-    $('#dt-length').off('change').on('change', function() {
-        table.page.len($(this).val()).draw();
-    });
+        $('#dt-length').off('change').on('change', function() {
+            table.page.len($(this).val()).draw();
+        });
 
-    $('#btn-refresh').off('click').on('click', function(e) {
-        e.preventDefault();
-        var itemVal = '<?= htmlspecialchars($item) ?>';
-        loadCategoryData('all_data.php?item=' + itemVal);
-    });
+        $('#btn-refresh').off('click').on('click', function(e) {
+            e.preventDefault();
+            var itemVal = '<?= htmlspecialchars($item) ?>';
+            loadCategoryData('all_data.php?item=' + itemVal);
+        });
+    }
 });
 </script>
 <?php endif; ?>

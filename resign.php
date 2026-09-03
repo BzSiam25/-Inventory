@@ -223,169 +223,347 @@ try {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>IT Asset Clearance</title>
+    <title>IT Asset Clearance - Purbani IT</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
     <style>
-        @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Inter:wght@300;400;500;600&display=swap');
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
 
-        body {
-            background: #f8fafc; position: sticky; top: 0; z-index: 10;
-            font-family: 'Inter', sans-serif;
-            font-size: 14px;
+        html, body {
+            height: 100vh;
+            overflow: hidden;
+            background: #F8FAFC;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            font-size: 13px;
             color: #334155;
             margin: 0;
             padding: 0;
         }
 
-        .main-content-wrapper {
-            padding: 1rem 1rem;
-            max-width: 1200px;
-            margin: auto;
+        .main-content-resign {
+            height: 100vh;
+            overflow-y: auto;
+            padding: 1.25rem 1.5rem;
         }
 
-        /* Top Title */
-        .page-title {
-            font-family: 'Inter', sans-serif;
-            color: #0f172a;
-            font-weight: 700;
-            font-size: 1.5rem;
+        .main-content-resign::-webkit-scrollbar {
+            width: 6px;
+        }
+        .main-content-resign::-webkit-scrollbar-track {
+            background: #F1F5F9;
+        }
+        .main-content-resign::-webkit-scrollbar-thumb {
+            background: #CBD5E1;
+            border-radius: 4px;
+        }
+        .main-content-resign::-webkit-scrollbar-thumb:hover {
+            background: #94A3B8;
+        }
+
+        .dashboard-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
             margin-bottom: 1rem;
+            padding-bottom: 0.75rem;
+            border-bottom: 1px solid #E2E8F0;
+        }
+
+        .header-title-group {
             display: flex;
             align-items: center;
             gap: 10px;
         }
 
-        /* Stats Cards */
-        .stats-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-            gap: 1rem;
-            margin-bottom: 1rem;
-        }
-        .stat-card {
-            background: #fff;
-            border-radius: 12px;
-            padding: 1rem;
-            border: 1px solid #e2e8f0;
-            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
-            display: flex;
-            align-items: center;
-            gap: 15px;
-            transition: transform 0.2s;
-        }
-        .stat-card:hover { transform: translateY(-3px); }
-        .stat-icon {
-            width: 40px;
-            height: 40px;
-            border-radius: 12px;
+        .header-icon-badge {
+            width: 36px;
+            height: 36px;
+            border-radius: 9px;
+            background: linear-gradient(135deg, #3B82F6, #2563EB);
+            color: #ffffff;
             display: flex;
             align-items: center;
             justify-content: center;
-            font-size: 1.1rem;
+            font-size: 1rem;
+            box-shadow: 0 3px 8px rgba(37,99,235,0.22);
         }
-        .stat-icon.blue { background: #e0f2fe; color: #0284c7; }
-        .stat-icon.orange { background: #ffedd5; color: #ea580c; }
-        .stat-icon.green { background: #dcfce7; color: #16a34a; }
-        .stat-icon.purple { background: #f3e8ff; color: #9333ea; }
-        .stat-details h4 { margin: 0; font-size: 1.25rem; font-weight: 700; color: #0f172a; }
-        .stat-details p { margin: 0; font-size: 0.85rem; color: #64748b; font-weight: 500; text-transform: uppercase; letter-spacing: 0.5px; }
+
+        .dashboard-title {
+            font-size: 1.15rem;
+            font-weight: 700;
+            color: #0F172A;
+            margin: 0;
+            letter-spacing: -0.01em;
+        }
+
+        .dashboard-subtitle {
+            font-size: 0.78rem;
+            color: #64748B;
+            margin: 0;
+        }
+
+        /* Stats Cards */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 0.75rem;
+            margin-bottom: 1rem;
+        }
+
+        @media (max-width: 992px) {
+            .stats-grid {
+                grid-template-columns: repeat(2, 1fr);
+            }
+        }
+
+        .stat-card {
+            background: #FFFFFF;
+            border-radius: 10px;
+            padding: 0.75rem 1rem;
+            border: 1px solid #E2E8F0;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            transition: all 0.2s ease;
+        }
+        .stat-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.05);
+            border-color: #CBD5E1;
+        }
+        .stat-icon {
+            width: 36px;
+            height: 36px;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.95rem;
+            flex-shrink: 0;
+        }
+        .stat-icon.blue { background: #EFF6FF; color: #2563EB; }
+        .stat-icon.orange { background: #FFF7ED; color: #EA580C; }
+        .stat-icon.green { background: #F0FDF4; color: #16A34A; }
+        .stat-icon.purple { background: #FAF5FF; color: #9333EA; }
+        .stat-details h4 { margin: 0; font-size: 1.25rem; font-weight: 700; color: #0F172A; line-height: 1.2; }
+        .stat-details p { margin: 0; font-size: 0.72rem; color: #64748B; font-weight: 600; text-transform: uppercase; letter-spacing: 0.4px; }
 
         /* Card Base */
-        .base-card {
-            background: #fff;
-            border-radius: 12px;
-            padding: 1rem;
-            border: 1px solid #e2e8f0;
-            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
+        .base-card-compact {
+            background: #FFFFFF;
+            border-radius: 10px;
+            padding: 1rem 1.25rem;
+            border: 1px solid #E2E8F0;
+            box-shadow: 0 1px 4px rgba(0, 0, 0, 0.03);
             margin-bottom: 1rem;
+        }
+
+        .section-label {
+            background: #F8FAFC;
+            padding: 5px 10px;
+            border-left: 3px solid #3B82F6;
+            font-weight: 700;
+            margin-bottom: 10px;
+            font-size: 0.78rem;
+            color: #0F172A;
+            border-radius: 4px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .form-label {
+            font-weight: 600 !important;
+            color: #475569 !important;
+            font-size: 0.74rem !important;
+            margin-bottom: 3px !important;
+            text-transform: uppercase !important;
+            letter-spacing: 0.3px !important;
+        }
+
+        .form-control, .form-select {
+            height: 35px !important;
+            border-radius: 6px !important;
+            padding: 0.35rem 0.65rem !important;
+            border: 1px solid #CBD5E1 !important;
+            background-color: #FFFFFF !important;
+            font-size: 0.82rem !important;
+            color: #0F172A !important;
+        }
+        .form-control:focus, .form-select:focus {
+            border-color: #3B82F6 !important;
+            box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.15) !important;
         }
 
         /* Search Section */
         .search-container {
             display: flex;
-            gap: 15px;
+            gap: 8px;
             align-items: center;
         }
         .search-input {
             flex: 1;
-            padding: 8px 16px;
-            border: 2px solid #e2e8f0;
-            border-radius: 8px;
-            font-size: 15px;
-            transition: border-color 0.3s;
+            height: 36px !important;
+            border: 1px solid #CBD5E1 !important;
+            border-radius: 6px !important;
+            font-size: 0.82rem !important;
+            padding: 0.35rem 0.75rem !important;
         }
-        .search-input:focus { border-color: #3b82f6; outline: none; }
         .btn-search {
-            padding: 8px 20px;
-            background: #2563eb;
-            color: white;
+            height: 36px;
+            padding: 0 16px;
+            background: linear-gradient(135deg, #3B82F6, #2563EB);
+            color: #FFFFFF;
             border: none;
-            border-radius: 8px;
+            border-radius: 6px;
             font-weight: 600;
-            transition: background 0.3s;
+            font-size: 0.82rem;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            transition: all 0.2s;
+            box-shadow: 0 2px 6px rgba(37, 99, 235, 0.2);
         }
-        .btn-search:hover { background: #1d4ed8; color: white; }
+        .btn-search:hover {
+            background: linear-gradient(135deg, #2563EB, #1D4ED8);
+            color: #FFFFFF;
+            transform: translateY(-1px);
+            box-shadow: 0 4px 10px rgba(37, 99, 235, 0.3);
+        }
 
         /* Profile Section */
         .profile-header {
             display: flex;
             align-items: center;
-            gap: 20px;
-            padding-bottom: 1rem;
-            margin-bottom: 1rem;
-            border-bottom: 1px solid #e2e8f0;
+            gap: 14px;
+            padding-bottom: 0.75rem;
+            margin-bottom: 0.75rem;
+            border-bottom: 1px solid #F1F5F9;
         }
         .profile-avatar {
-            width: 48px;
-            height: 48px;
-            background: #e0e7ff;
-            color: #4338ca;
-            border-radius: 16px;
+            width: 38px;
+            height: 38px;
+            background: #EEF2FF;
+            color: #4F46E5;
+            border-radius: 9px;
             display: flex;
             align-items: center;
             justify-content: center;
-            font-size: 1.25rem;
+            font-size: 1rem;
             font-weight: 700;
+            flex-shrink: 0;
         }
-        .profile-info h3 { margin: 0 0 5px; font-size: 1.1rem; font-weight: 700; color: #0f172a; }
-        .profile-info p { margin: 0; color: #64748b; font-size: 0.9rem; font-weight: 500; }
+        .profile-info h3 {
+            margin: 0 0 2px;
+            font-size: 0.95rem;
+            font-weight: 700;
+            color: #0F172A;
+        }
+        .profile-info .profile-meta {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            font-size: 0.78rem;
+            color: #64748B;
+        }
+        .profile-chip {
+            background: #F1F5F9;
+            padding: 2px 8px;
+            border-radius: 4px;
+            border: 1px solid #E2E8F0;
+            font-size: 0.74rem;
+            font-weight: 500;
+            color: #334155;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+        }
         
         /* Table Styles */
-        .table-responsive { border-radius: 8px; border: 1px solid #e2e8f0; max-height: 250px; overflow-y: auto; }
-        .table { margin-bottom: 0; }
+        .table-responsive {
+            border-radius: 8px;
+            border: 1px solid #E2E8F0;
+            max-height: 280px;
+            overflow-y: auto;
+        }
+        .table {
+            margin-bottom: 0;
+            font-size: 0.82rem;
+        }
         .table thead th {
-            background: #f8fafc; position: sticky; top: 0; z-index: 10;
+            background: #0F172A;
+            color: #FFFFFF;
+            position: sticky;
+            top: 0;
+            z-index: 10;
             font-weight: 600;
             text-transform: uppercase;
-            font-size: 12px;
+            font-size: 0.72rem;
             letter-spacing: 0.5px;
-            color: #475569;
-            padding: 8px 12px;
-            border-bottom: 2px solid #e2e8f0;
+            padding: 7px 10px;
+            border-bottom: none;
         }
         .table tbody td {
-            padding: 8px 12px;
+            padding: 6px 10px;
             vertical-align: middle;
-            font-size: 14px;
             color: #334155;
-            border-bottom: 1px solid #e2e8f0;
+            border-bottom: 1px solid #F1F5F9;
+            font-size: 0.82rem;
+        }
+        .table tbody tr:hover {
+            background-color: #F8FAFC;
         }
         
-        .badge-cat { background: #f1f5f9; color: #475569; padding: 5px 10px; border-radius: 6px; font-weight: 600; font-size: 12px; }
+        .badge-cat {
+            background: #F1F5F9;
+            color: #475569;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-weight: 600;
+            font-size: 0.72rem;
+            border: 1px solid #E2E8F0;
+        }
+
+        .sn-chip {
+            font-family: 'Consolas', monospace;
+            font-size: 0.78rem;
+            font-weight: 600;
+            color: #2563EB;
+            background: #EFF6FF;
+            border: 1px solid #DBEAFE;
+            padding: 2px 6px;
+            border-radius: 4px;
+            display: inline-block;
+        }
         
-        .form-select-sm { padding: 6px 12px; border-radius: 6px; border-color: #cbd5e1; }
+        .form-select-sm-compact {
+            height: 30px !important;
+            padding: 0.15rem 0.5rem !important;
+            font-size: 0.78rem !important;
+            border-radius: 5px !important;
+        }
 
         .btn-release {
-            background: #2563eb;
-            color: white;
-            padding: 10px 24px;
-            border-radius: 8px;
+            background: linear-gradient(135deg, #3B82F6, #1D4ED8);
+            color: #FFFFFF;
+            padding: 7px 18px;
+            border-radius: 6px;
             font-weight: 600;
+            font-size: 0.84rem;
             border: none;
-            transition: all 0.3s;
+            transition: all 0.2s;
+            box-shadow: 0 3px 8px rgba(37, 99, 235, 0.22);
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
         }
-        .btn-release:hover { background: #1d4ed8; transform: translateY(-2px); box-shadow: 0 4px 12px rgba(37, 99, 235, 0.2); color:white; }
+        .btn-release:hover {
+            background: linear-gradient(135deg, #2563EB, #1E40AF);
+            transform: translateY(-1px);
+            box-shadow: 0 5px 12px rgba(37, 99, 235, 0.32);
+            color: #FFFFFF;
+        }
     </style>
 </head>
 <body>
@@ -395,9 +573,21 @@ try {
 <?php include 'sidebar.php'; ?>
 
 <!-- MAIN CONTENT -->
-<div class="col-md-9 col-lg-10 p-2" style="height: 100vh; overflow-y: auto;">
-    <div class="main-content-wrapper">
-        <h2 class="page-title"><i class="fa-solid fa-clipboard-user text-primary"></i> Clearance Dashboard</h2>
+<div class="col-md-9 col-lg-10 main-content-resign">
+    <div style="max-width: 1050px; margin: 0 auto;">
+        
+        <!-- Header -->
+        <div class="dashboard-header">
+            <div class="header-title-group">
+                <div class="header-icon-badge">
+                    <i class="fa-solid fa-clipboard-user"></i>
+                </div>
+                <div>
+                    <h1 class="dashboard-title">IT Asset Clearance & Release</h1>
+                    <p class="dashboard-subtitle">Search resigning employee, inspect assigned IT assets, and process clearance handover</p>
+                </div>
+            </div>
+        </div>
 
         <!-- STATS CARDS -->
         <div class="stats-grid">
@@ -432,31 +622,35 @@ try {
         </div>
 
         <?php if ($message): ?>
-            <div class="alert alert-<?= $alert_type ?> mb-4 shadow-sm">
-                <i class="fa-solid fa-circle-info me-2"></i> <?= $message ?>
+            <div class="alert alert-<?= $alert_type ?> mb-3 py-2 px-3 shadow-xs rounded-2" style="font-size: 0.82rem;">
+                <i class="fa-solid fa-circle-info me-1.5"></i> <?= $message ?>
             </div>
         <?php endif; ?>
 
-                <!-- SEARCH SECTION -->
-        <div class="base-card">
-            <h6 class="mb-2 fw-bold" style="color: #0f172a;">Search Employee</h6>
+        <!-- SEARCH SECTION -->
+        <div class="base-card-compact">
+            <div class="section-label mb-2"><i class="fa-solid fa-magnifying-glass text-primary"></i> SEARCH RESIGNING EMPLOYEE</div>
             <form action="resign.php" method="POST">
                 <input type="hidden" name="action" value="search">
                 <div class="search-container">
-                    <input type="text" class="search-input" name="emp_id" placeholder="Enter Employee ID (e.g., 18003835)" required value="<?= htmlspecialchars($searched_emp_id) ?>">
-                    <button type="submit" class="btn-search"><i class="fa-solid fa-magnifying-glass me-2"></i> Find Assets</button>
+                    <input type="text" class="form-control search-input" name="emp_id" placeholder="Enter Employee ID (e.g., 18003835 or 2026)" required value="<?= htmlspecialchars($searched_emp_id) ?>">
+                    <button type="submit" class="btn-search"><i class="fa-solid fa-magnifying-glass"></i> Find Assets</button>
                 </div>
             </form>
         </div>
 
         <?php if (!empty($assigned_assets)): ?>
             <!-- EMPLOYEE PROFILE & ASSETS -->
-            <div class="base-card">
+            <div class="base-card-compact">
                 <div class="profile-header">
                     <div class="profile-avatar"><i class="fa-regular fa-user"></i></div>
                     <div class="profile-info">
                         <h3><?= htmlspecialchars($emp_details['name'] ?? 'Unknown Employee') ?></h3>
-                        <p><i class="fa-regular fa-id-badge me-1"></i> ID: <strong><?= htmlspecialchars($searched_emp_id) ?></strong> &nbsp;|&nbsp; <i class="fa-solid fa-briefcase me-1"></i> Dept: <?= htmlspecialchars($emp_details['dept'] ?? 'N/A') ?></p>
+                        <div class="profile-meta">
+                            <span class="profile-chip"><i class="fa-regular fa-id-badge text-primary"></i> ID: <strong><?= htmlspecialchars($searched_emp_id) ?></strong></span>
+                            <span class="profile-chip"><i class="fa-solid fa-building text-info"></i> Dept: <?= htmlspecialchars($emp_details['dept'] ?? 'N/A') ?></span>
+                            <span class="profile-chip"><i class="fa-solid fa-briefcase text-secondary"></i> Desig: <?= htmlspecialchars($emp_details['desig'] ?? 'N/A') ?></span>
+                        </div>
                     </div>
                 </div>
 
@@ -464,37 +658,40 @@ try {
                     <input type="hidden" name="action" value="release">
                     <input type="hidden" name="emp_id" value="<?= htmlspecialchars($searched_emp_id) ?>">
                     
-                    <h5 class="mb-3 fw-bold text-primary"><i class="fa-solid fa-boxes-stacked me-2"></i> Assigned Assets (<?= count($assigned_assets) ?>)</h5>
+                    <div class="section-label d-flex justify-content-between align-items-center mb-2">
+                        <span><i class="fa-solid fa-boxes-stacked text-primary"></i> Assigned Assets</span>
+                        <span class="badge bg-primary px-2 py-0.5 rounded-pill" style="font-size: 0.72rem; font-weight: 600;"><?= count($assigned_assets) ?> Items</span>
+                    </div>
                     
-                    <div class="table-responsive mb-4">
+                    <div class="table-responsive mb-3">
                         <table class="table table-hover">
                             <thead>
                                 <tr>
-                                    <th>Category</th>
-                                    <th>Purbani Serial No</th>
-                                    <th>Item Details</th>
-                                    <th style="width: 160px;">Return Status</th>
-                                    <th style="width: 140px;">Condition</th>
+                                    <th style="width: 12%;">Category</th>
+                                    <th style="width: 20%;">Purbani Serial No</th>
+                                    <th style="width: 38%;">Item Details</th>
+                                    <th style="width: 15%;">Return Status</th>
+                                    <th style="width: 15%;">Condition</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 <?php foreach ($assigned_assets as $asset): ?>
                                     <tr>
                                         <td><span class="badge-cat"><?= strtoupper(htmlspecialchars($asset['table'])) ?></span></td>
-                                        <td class="fw-bold" style="color: #3b82f6;"><?= htmlspecialchars($asset['purbani_serial_number']) ?></td>
+                                        <td><span class="sn-chip"><?= htmlspecialchars($asset['purbani_serial_number']) ?></span></td>
                                         <td>
-                                            <div class="fw-bold text-dark"><?= htmlspecialchars($asset['item_name']) ?></div>
-                                            <small class="text-muted"><?= htmlspecialchars($asset['brand_model']) ?></small>
+                                            <div class="fw-bold text-dark" style="font-size: 0.82rem;"><?= htmlspecialchars($asset['item_name']) ?></div>
+                                            <small class="text-muted" style="font-size: 0.74rem;"><?= htmlspecialchars($asset['brand_model']) ?></small>
                                         </td>
                                         <td>
-                                            <select name="return_status[<?= htmlspecialchars($asset['purbani_serial_number']) ?>]" class="form-select form-select-sm">
+                                            <select name="return_status[<?= htmlspecialchars($asset['purbani_serial_number']) ?>]" class="form-select form-select-sm-compact">
                                                 <option value="Returned to IT">Returned to IT</option>
                                                 <option value="Missing">Missing</option>
                                                 <option value="Pending">Pending</option>
                                             </select>
                                         </td>
                                         <td>
-                                            <select name="item_condition[<?= htmlspecialchars($asset['purbani_serial_number']) ?>]" class="form-select form-select-sm">
+                                            <select name="item_condition[<?= htmlspecialchars($asset['purbani_serial_number']) ?>]" class="form-select form-select-sm-compact">
                                                 <option value="Good">Good</option>
                                                 <option value="Minor Wear">Minor Wear</option>
                                                 <option value="Damaged">Damaged</option>
@@ -508,20 +705,20 @@ try {
                         </table>
                     </div>
 
-                    <div class="row g-3 mb-4">
+                    <div class="row g-2 mb-3">
                         <div class="col-md-6">
-                            <label class="form-label fw-bold text-secondary text-uppercase" style="font-size:12px;">Resign Date</label>
+                            <label class="form-label">Resign Date</label>
                             <input type="date" name="resign_date" class="form-control" required>
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label fw-bold text-secondary text-uppercase" style="font-size:12px;">Last Working Date</label>
+                            <label class="form-label">Last Working Date</label>
                             <input type="date" name="last_working_date" class="form-control" required>
                         </div>
                     </div>
 
-                    <div class="text-end border-top pt-3">
+                    <div class="text-end border-top pt-2">
                         <button type="submit" class="btn-release" onclick="return confirm('Are you sure you want to release these assets and process clearance?');">
-                            <i class="fa-solid fa-clipboard-check me-2"></i> Finalize Clearance
+                            <i class="fa-solid fa-clipboard-check"></i> Finalize Clearance
                         </button>
                     </div>
                 </form>

@@ -236,97 +236,215 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
   <link rel="stylesheet" href="css/dashboard.css">
   <style>
-    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
-    .req-card {
-        background: rgba(255, 255, 255, 0.95);
-        border-radius: 16px;
-        box-shadow: 0 10px 30px rgba(0,0,0,0.08);
-        border: none;
-        backdrop-filter: blur(10px);
-        overflow: hidden;
-    }
-    .req-header {
-        background: linear-gradient(135deg, #0f172a 0%, #2563eb 100%);
-        color: white;
-        padding: 25px;
-        text-align: center;
-        font-family: 'Inter', sans-serif;
-    }
-    .req-header h3 { font-weight: 700; margin-bottom: 5px; }
-    .req-header p { opacity: 0.8; margin-bottom: 0; font-size: 14px; }
-    .req-body { padding: 40px; }
-    .form-control, .form-select {
-        border-radius: 8px;
-        padding: 12px 15px;
-        border: 1px solid #e1e5eb;
-        background-color: #f8fafc;
-        transition: all 0.3s ease;
-        font-size: 14.5px;
-    }
-    .form-control:focus, .form-select:focus {
-        border-color: #2563eb;
-        box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.1);
-        background-color: #fff;
-    }
-    .form-label { font-weight: 600; color: #495057; font-family: 'Inter', sans-serif; font-size: 14px; margin-bottom: 8px; }
-    .btn-submit {
-        background: linear-gradient(135deg, #2563eb, #0f172a);
-        border: none;
-        padding: 12px 25px;
-        border-radius: 8px;
-        color: white;
-        font-weight: 600;
-        letter-spacing: 0.5px;
-        transition: all 0.3s ease;
-        width: 100%;
-        margin-top: 20px;
-    }
-    .btn-submit:hover {
-        transform: translateY(-2px);
-        box-shadow: 0 8px 20px rgba(37, 99, 235, 0.3);
-        color: white;
-    }
-    .fetch-btn {
-        background: #e2e8f0; border: none; color: #475569; font-weight: 600; border-radius: 8px; padding: 12px; margin-left: 10px; transition: all 0.3s;
-    }
-    .fetch-btn:hover { background: #cbd5e1; }
-    .section-label { background: #f1f5f9; padding: 10px 15px; border-left: 4px solid #2563eb; font-weight: bold; margin-bottom: 15px; font-size: 15px; }
-    .subsection-label { background: #f8fafc; padding: 8px 15px; border-left: 3px solid #94a3b8; border-bottom: 1px solid #e2e8f0; font-weight: 700; color: #334155; margin-bottom: 15px; font-size: 14px; }
-    .form-card { background: white; padding: 30px; border-radius: 12px; box-shadow: 0 5px 15px rgba(0,0,0,0.05); }
-    .header-title { font-size: 1.5rem; font-weight: 700; color: #111827; margin-bottom: 20px; display: flex; align-items: center; gap: 10px; }
-    .header-title i { color: #2563eb; }
-    .btn-purple { background: #2563eb; color: white; border: none; padding: 10px 20px; font-weight: bold; }
-    .btn-purple:hover { background: #732d91; color: white; }
+    @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap');
     
-    /* Beneficiary Card Styling */
+    html, body {
+        height: 100vh !important;
+        overflow: hidden !important;
+        font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
+        background-color: #F8FAFC;
+        font-size: 0.85rem;
+        margin: 0;
+        padding: 0;
+    }
+    
+    .main-content-req {
+        padding: 1rem 1.25rem !important;
+        background-color: #F8FAFC;
+        height: 100vh !important;
+        overflow-y: auto !important;
+        overflow-x: hidden !important;
+    }
+    
+    /* Compact Dashboard Header */
+    .dashboard-header {
+        margin-bottom: 0.85rem;
+        padding-bottom: 0.65rem;
+        border-bottom: 1px solid #E2E8F0;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 10px;
+    }
+    
+    .header-title-group {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+    }
+    
+    .header-icon-badge {
+        width: 36px;
+        height: 36px;
+        border-radius: 9px;
+        background: linear-gradient(135deg, #3B82F6, #2563EB);
+        color: #ffffff;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1rem;
+        box-shadow: 0 3px 8px rgba(37,99,235,0.22);
+    }
+    
+    .dashboard-title {
+        font-size: 1.15rem;
+        font-weight: 700;
+        color: #0F172A;
+        margin: 0;
+        letter-spacing: -0.01em;
+    }
+    
+    .dashboard-subtitle {
+        font-size: 0.78rem;
+        color: #64748B;
+        margin: 0;
+    }
+    
+    /* Compact Form Card */
+    .form-card-compact {
+        background: #FFFFFF;
+        border: 1px solid #E2E8F0;
+        border-radius: 12px;
+        padding: 1.25rem;
+        box-shadow: 0 1px 4px rgba(0,0,0,0.03);
+    }
+    
+    .form-control, .form-select {
+        height: 35px !important;
+        border-radius: 6px !important;
+        padding: 0.35rem 0.65rem !important;
+        border: 1px solid #CBD5E1 !important;
+        background-color: #FFFFFF !important;
+        font-size: 0.82rem !important;
+        color: #0F172A !important;
+    }
+    
+    .form-control:focus, .form-select:focus {
+        border-color: #3B82F6 !important;
+        box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.15) !important;
+    }
+    
+    .form-label {
+        font-weight: 600 !important;
+        color: #475569 !important;
+        font-size: 0.74rem !important;
+        margin-bottom: 3px !important;
+        text-transform: uppercase !important;
+        letter-spacing: 0.3px !important;
+    }
+    
+    .fetch-btn {
+        height: 35px !important;
+        width: 36px !important;
+        padding: 0 !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        border-radius: 0 6px 6px 0 !important;
+        border: 1px solid #CBD5E1 !important;
+        border-left: none !important;
+        background: #F1F5F9 !important;
+        color: #475569 !important;
+        transition: all 0.2s;
+    }
+    
+    .fetch-btn:hover {
+        background: #E2E8F0 !important;
+        color: #0F172A !important;
+    }
+    
+    .input-with-fetch {
+        border-radius: 6px 0 0 6px !important;
+    }
+    
+    .section-label {
+        background: #F8FAFC;
+        padding: 6px 12px;
+        border-left: 3px solid #3B82F6;
+        font-weight: 700;
+        margin-bottom: 12px;
+        font-size: 0.8rem;
+        color: #0F172A;
+        border-radius: 4px;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+    }
+    
+    .subsection-label {
+        background: #FAFBFD;
+        padding: 5px 10px;
+        border-left: 3px solid #8B5CF6;
+        border-bottom: 1px solid #E2E8F0;
+        font-weight: 700;
+        color: #334155;
+        margin-bottom: 10px;
+        font-size: 0.78rem;
+        border-radius: 4px;
+    }
+    
+    /* Compact Beneficiary Card */
     .beneficiary-card {
-        background: #fafafa;
-        border: 1px solid #e2e8f0;
-        border-radius: 10px;
-        padding: 20px;
-        margin-bottom: 20px;
-        position: relative;
+        background: #FAFBFD;
+        border: 1px solid #E2E8F0;
+        border-radius: 8px;
+        padding: 12px;
+        margin-bottom: 10px;
         transition: all 0.2s ease-in-out;
     }
+    
     .beneficiary-card:hover {
-        border-color: #cbd5e1;
-        box-shadow: 0 4px 12px rgba(0,0,0,0.03);
+        border-color: #CBD5E1;
+        box-shadow: 0 2px 8px rgba(0,0,0,0.03);
     }
+    
     .beneficiary-card-header {
         display: flex;
         justify-content: space-between;
         align-items: center;
-        margin-bottom: 15px;
-        padding-bottom: 10px;
-        border-bottom: 1px solid #edf2f7;
+        margin-bottom: 10px;
+        padding-bottom: 6px;
+        border-bottom: 1px solid #EDF2F7;
     }
+    
     .beneficiary-title {
         font-weight: 700;
-        color: #1e293b;
-        font-size: 15px;
+        color: #1E293B;
+        font-size: 0.8rem;
         display: flex;
         align-items: center;
-        gap: 8px;
+        gap: 6px;
+    }
+    
+    /* Compact Item Row */
+    .item-row {
+        background: #FAFBFD;
+        border: 1px solid #E2E8F0;
+        border-radius: 8px;
+        padding: 10px;
+        margin-bottom: 10px;
+    }
+    
+    .btn-submit-req {
+        background: linear-gradient(135deg, #3B82F6, #1D4ED8);
+        border: none;
+        padding: 8px 20px;
+        border-radius: 6px;
+        color: #ffffff;
+        font-weight: 600;
+        font-size: 0.84rem;
+        transition: all 0.2s ease;
+        box-shadow: 0 3px 8px rgba(37, 99, 235, 0.25);
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+    }
+    
+    .btn-submit-req:hover {
+        transform: translateY(-1px);
+        box-shadow: 0 5px 12px rgba(37, 99, 235, 0.35);
+        color: #ffffff;
     }
   </style>
 </head>
@@ -334,24 +452,43 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
 <div class="container-fluid p-0">
 <div class="row g-0">
 <?php include 'sidebar.php'; ?>
-<div class="col-md-9 col-lg-10 p-4" style="height: 100vh; overflow-y: auto; background-color: #f4f7f6;">
-<div class="container mt-3 max-w-4xl" style="max-width: 900px;">
-<h3 class="header-title"><i class="fas fa-file-signature"></i> Official Product Requisition</h3>
+<div class="col-md-9 col-lg-10 main-content-req">
+<div class="container-fluid p-0" style="max-width: 1000px; margin: 0 auto;">
+  
+  <!-- Compact Page Header -->
+  <div class="dashboard-header">
+    <div class="header-title-group">
+      <div class="header-icon-badge">
+        <i class="fas fa-file-invoice"></i>
+      </div>
+      <div>
+        <h1 class="dashboard-title">Official Product Requisition</h1>
+        <p class="dashboard-subtitle">Create & generate official IT hardware and software requisitions</p>
+      </div>
+    </div>
+    <div class="d-flex align-items-center gap-2">
+      <span class="badge bg-primary bg-opacity-10 text-primary border border-primary-subtle px-2.5 py-1.5 rounded-pill shadow-xs" style="font-size: 0.78rem;">
+        <i class="fas fa-plus-circle me-1"></i>New Entry
+      </span>
+    </div>
+  </div>
+
 <?= $message ?>
-<div class="form-card">
+
+<div class="form-card-compact">
 <form method="POST" action="" id="reqForm">
 
 <!-- Section 1 – Requester Details -->
-<div class="section-label">SECTION 1 – Requester Details</div>
-<div class="row g-3 mb-4">
+<div class="section-label"><i class="fas fa-user-circle text-primary"></i> SECTION 1 – Requester Details</div>
+<div class="row g-2 mb-3">
     <div class="col-md-4">
         <label class="form-label">Requisition Date</label>
         <input type="date" name="req_date" class="form-control" value="<?= date('Y-m-d') ?>" required>
     </div>
     <div class="col-md-4">
-        <label class="form-label">ID</label>
+        <label class="form-label">Requester ID</label>
         <div class="d-flex">
-            <input type="text" name="emp_id" id="emp_id" class="form-control" placeholder="Requester ID" required>
+            <input type="text" name="emp_id" id="emp_id" class="form-control input-with-fetch" placeholder="e.g. 2026" required>
             <button type="button" class="fetch-btn" id="fetchRequester" title="Search Requester"><i class="fas fa-search"></i></button>
         </div>
     </div>
@@ -374,14 +511,14 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
 </div>
 
 <!-- Section 2 – Beneficiary & Requisition Details -->
-<div class="section-label mb-3">
-    <span>SECTION 2 – Beneficiary & Requisition Details</span>
+<div class="section-label mb-2">
+    <i class="fas fa-users-gear text-primary"></i> SECTION 2 – Beneficiary & Requisition Details
 </div>
 
 <!-- Subsection: Beneficiary Details -->
-<div class="subsection-label d-flex justify-content-between align-items-center mb-3">
-    <span>Beneficiary Details</span>
-    <button type="button" class="btn btn-sm btn-primary fw-bold" onclick="addBeneficiaryBlock()"><i class="fas fa-plus me-1"></i> Add Beneficiary</button>
+<div class="subsection-label d-flex justify-content-between align-items-center mb-2">
+    <span><i class="fas fa-id-card text-purple me-1"></i> Beneficiary Details</span>
+    <button type="button" class="btn btn-sm btn-primary py-0.5 px-2 rounded-2" style="font-size: 0.74rem; font-weight: 600;" onclick="addBeneficiaryBlock()"><i class="fas fa-plus me-1"></i> Add Beneficiary</button>
 </div>
 
 <div id="beneficiaries_container">
@@ -389,10 +526,10 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
         <div class="beneficiary-card-header">
             <span class="beneficiary-title"><i class="fas fa-user-tag text-primary"></i> Beneficiary #1</span>
             <div class="remove-b-wrapper" style="display: none;">
-                <button type="button" class="btn btn-sm btn-outline-danger fw-bold" onclick="removeBeneficiaryBlock(this)"><i class="fas fa-trash me-1"></i> Remove Beneficiary</button>
+                <button type="button" class="btn btn-sm btn-outline-danger py-0.5 px-2 rounded-2" style="font-size: 0.72rem;" onclick="removeBeneficiaryBlock(this)"><i class="fas fa-trash me-1"></i> Remove</button>
             </div>
         </div>
-        <div class="row g-3">
+        <div class="row g-2">
             <div class="col-md-3">
                 <label class="form-label">Employee Status</label>
                 <select name="emp_status[]" class="form-select">
@@ -401,13 +538,13 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                 </select>
             </div>
             <div class="col-md-3">
-                <label class="form-label">Employee Joining Date</label>
+                <label class="form-label">Joining Date</label>
                 <input type="date" name="emp_join_date[]" class="form-control b-join-date">
             </div>
             <div class="col-md-3">
                 <label class="form-label">Beneficiary ID</label>
                 <div class="d-flex">
-                    <input type="text" name="beneficiary_emp_id[]" class="form-control b-emp-id" placeholder="Beneficiary ID" required>
+                    <input type="text" name="beneficiary_emp_id[]" class="form-control b-emp-id input-with-fetch" placeholder="Beneficiary ID" required>
                     <button type="button" class="fetch-btn search-b-btn" title="Search Beneficiary"><i class="fas fa-search"></i></button>
                 </div>
             </div>
@@ -432,30 +569,29 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
 </div>
 
 <!-- Subsection: Requisition Details -->
-<div class="subsection-label d-flex justify-content-between align-items-center mt-4 mb-3">
-    <span>Requisition Details</span>
-    <button type="button" class="btn btn-sm btn-success fw-bold" onclick="addItemRow()"><i class="fas fa-plus me-1"></i> Add Item</button>
+<div class="subsection-label d-flex justify-content-between align-items-center mt-3 mb-2">
+    <span><i class="fas fa-boxes-stacked text-success me-1"></i> Requisition Items</span>
+    <button type="button" class="btn btn-sm btn-success py-0.5 px-2 rounded-2" style="font-size: 0.74rem; font-weight: 600;" onclick="addItemRow()"><i class="fas fa-plus me-1"></i> Add Item</button>
 </div>
 
 <div id="dynamic_items">
-    <div class="row g-3 item-row mb-3 border-bottom pb-3">
-        <div class="col-md-4"><label class="form-label">Item Name</label><input type="text" name="item_name[]" class="form-control" required></div>
-        <div class="col-md-2"><label class="form-label">Quantity</label><input type="number" name="quantity[]" class="form-control" value="1" min="1" required></div>
-        <div class="col-md-3"><label class="form-label">Company</label><input type="text" name="company_name[]" class="form-control" required></div>
-        <div class="col-md-3"><label class="form-label">User / Required for</label><input type="text" name="required_for[]" class="form-control"></div>
-        <div class="col-md-6"><label class="form-label">Specification</label><input type="text" name="specification[]" class="form-control" placeholder="e.g. 16GB RAM, Intel i7..."></div>
-        <div class="col-md-6"><label class="form-label">Purpose / Reason</label><input type="text" name="purpose_reason[]" class="form-control"></div>
-        <div class="col-md-3"><label class="form-label">New/Replacement</label>
-            <select name="product_status[]" class="form-select"><option value="New">New</option><option value="Replacement">Replacement</option></select>
-        </div>
-        <div class="col-md-3 text-end align-self-end">
-            <!-- First item row cannot be removed -->
+    <div class="item-row mb-2">
+        <div class="row g-2">
+            <div class="col-md-4"><label class="form-label">Item Name</label><input type="text" name="item_name[]" class="form-control" placeholder="e.g. Laptop, Monitor" required></div>
+            <div class="col-md-2"><label class="form-label">Quantity</label><input type="number" name="quantity[]" class="form-control" value="1" min="1" required></div>
+            <div class="col-md-3"><label class="form-label">Company</label><input type="text" name="company_name[]" class="form-control" placeholder="e.g. HO, KTL" required></div>
+            <div class="col-md-3"><label class="form-label">User / Required for</label><input type="text" name="required_for[]" class="form-control" placeholder="Target user"></div>
+            <div class="col-md-5"><label class="form-label">Specification</label><input type="text" name="specification[]" class="form-control" placeholder="e.g. 16GB RAM, Intel i7..."></div>
+            <div class="col-md-5"><label class="form-label">Purpose / Reason</label><input type="text" name="purpose_reason[]" class="form-control" placeholder="Reason for requisition"></div>
+            <div class="col-md-2"><label class="form-label">Status</label>
+                <select name="product_status[]" class="form-select"><option value="New">New</option><option value="Replacement">Replacement</option></select>
+            </div>
         </div>
     </div>
 </div>
 
-<div class="mt-4 text-end">
-    <button type="submit" class="btn btn-purple shadow-sm"><i class="fas fa-print me-2"></i> Generate Standard Print Form</button>
+<div class="mt-3 text-end pt-2 border-top">
+    <button type="submit" class="btn-submit-req"><i class="fas fa-print"></i> Generate Standard Print Form</button>
 </div>
 </form>
 </div>
@@ -549,10 +685,10 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
             <div class="beneficiary-card-header">
                 <span class="beneficiary-title"><i class="fas fa-user-tag text-primary"></i> Beneficiary #${count}</span>
                 <div class="remove-b-wrapper">
-                    <button type="button" class="btn btn-sm btn-outline-danger fw-bold" onclick="removeBeneficiaryBlock(this)"><i class="fas fa-trash me-1"></i> Remove Beneficiary</button>
+                    <button type="button" class="btn btn-sm btn-outline-danger py-0.5 px-2 rounded-2" style="font-size: 0.72rem;" onclick="removeBeneficiaryBlock(this)"><i class="fas fa-trash me-1"></i> Remove</button>
                 </div>
             </div>
-            <div class="row g-3">
+            <div class="row g-2">
                 <div class="col-md-3">
                     <label class="form-label">Employee Status</label>
                     <select name="emp_status[]" class="form-select">
@@ -561,13 +697,13 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                     </select>
                 </div>
                 <div class="col-md-3">
-                    <label class="form-label">Employee Joining Date</label>
+                    <label class="form-label">Joining Date</label>
                     <input type="date" name="emp_join_date[]" class="form-control b-join-date">
                 </div>
                 <div class="col-md-3">
                     <label class="form-label">Beneficiary ID</label>
                     <div class="d-flex">
-                        <input type="text" name="beneficiary_emp_id[]" class="form-control b-emp-id" placeholder="Beneficiary ID" required>
+                        <input type="text" name="beneficiary_emp_id[]" class="form-control b-emp-id input-with-fetch" placeholder="Beneficiary ID" required>
                         <button type="button" class="fetch-btn search-b-btn" title="Search Beneficiary"><i class="fas fa-search"></i></button>
                     </div>
                 </div>
@@ -601,18 +737,21 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
 
     function addItemRow() {
         let rowHtml = `
-        <div class="row g-3 item-row mb-3 border-bottom pb-3">
-            <div class="col-md-4"><label class="form-label">Item Name</label><input type="text" name="item_name[]" class="form-control" required></div>
-            <div class="col-md-2"><label class="form-label">Quantity</label><input type="number" name="quantity[]" class="form-control" value="1" min="1" required></div>
-            <div class="col-md-3"><label class="form-label">Company</label><input type="text" name="company_name[]" class="form-control" required></div>
-            <div class="col-md-3"><label class="form-label">User / Required for</label><input type="text" name="required_for[]" class="form-control"></div>
-            <div class="col-md-6"><label class="form-label">Specification</label><input type="text" name="specification[]" class="form-control" placeholder="e.g. 16GB RAM, Intel i7..."></div>
-            <div class="col-md-6"><label class="form-label">Purpose / Reason</label><input type="text" name="purpose_reason[]" class="form-control"></div>
-            <div class="col-md-3"><label class="form-label">New/Replacement</label>
-                <select name="product_status[]" class="form-select"><option value="New">New</option><option value="Replacement">Replacement</option></select>
-            </div>
-            <div class="col-md-3 text-end align-self-end">
-                <button type="button" class="btn btn-danger btn-sm fw-bold" onclick="this.closest('.item-row').remove()"><i class="fas fa-trash me-1"></i> Remove</button>
+        <div class="item-row mb-2">
+            <div class="row g-2">
+                <div class="col-md-4"><label class="form-label">Item Name</label><input type="text" name="item_name[]" class="form-control" placeholder="e.g. Laptop, Monitor" required></div>
+                <div class="col-md-2"><label class="form-label">Quantity</label><input type="number" name="quantity[]" class="form-control" value="1" min="1" required></div>
+                <div class="col-md-3"><label class="form-label">Company</label><input type="text" name="company_name[]" class="form-control" placeholder="e.g. HO, KTL" required></div>
+                <div class="col-md-3"><label class="form-label">User / Required for</label><input type="text" name="required_for[]" class="form-control" placeholder="Target user"></div>
+                <div class="col-md-5"><label class="form-label">Specification</label><input type="text" name="specification[]" class="form-control" placeholder="e.g. 16GB RAM, Intel i7..."></div>
+                <div class="col-md-5"><label class="form-label">Purpose / Reason</label><input type="text" name="purpose_reason[]" class="form-control" placeholder="Reason for requisition"></div>
+                <div class="col-md-2 d-flex align-items-end gap-1">
+                    <div class="flex-grow-1">
+                        <label class="form-label">Status</label>
+                        <select name="product_status[]" class="form-select"><option value="New">New</option><option value="Replacement">Replacement</option></select>
+                    </div>
+                    <button type="button" class="btn btn-outline-danger btn-sm py-1 px-2 rounded-2 mb-0" style="height: 35px;" onclick="this.closest('.item-row').remove()" title="Remove Item"><i class="fas fa-trash"></i></button>
+                </div>
             </div>
         </div>`;
         $('#dynamic_items').append(rowHtml);

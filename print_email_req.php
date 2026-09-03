@@ -33,6 +33,21 @@ if (empty($beneficiaries)) {
         ]
     ];
 }
+
+// Fetch Email Accounts from email_requisition_items
+$items_sql = "SELECT * FROM email_requisition_items WHERE requisition_id = " . $pdo->quote($req_id) . " ORDER BY id ASC";
+$items_result = $pdo->query($items_sql);
+$email_items = $items_result ? $items_result->fetchAll(PDO::FETCH_ASSOC) : [];
+
+if (empty($email_items) && !empty($row['suggested_email'])) {
+    $email_items = [
+        [
+            'suggested_email' => $row['suggested_email'],
+            'group_access' => $row['group_access'] ?? '',
+            'justification' => $row['justification'] ?? ''
+        ]
+    ];
+}
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -138,21 +153,46 @@ if (empty($beneficiaries)) {
     </table>
 
     <!-- Section 3 – Email Requisition Details -->
-    <div class="section-title" style="margin-top: 15px;">SECTION 3 Email Requisition Details</div>
+    <div class="section-title" style="margin-top: 15px;">SECTION 3 Email Requisition Details (Total: <?= count($email_items) ?>)</div>
+    <?php if (count($email_items) > 1): ?>
+    <table class="b-table text-center">
+        <thead>
+            <tr>
+                <th width="5%">SL</th>
+                <th width="30%">Suggested Email Address</th>
+                <th width="32%">Access / Group Requirements</th>
+                <th width="33%">Justification / Reason</th>
+            </tr>
+        </thead>
+        <tbody>
+            <?php foreach ($email_items as $e_idx => $e_item): ?>
+            <tr>
+                <td><?= $e_idx + 1 ?></td>
+                <td class="fw-bold text-start"><?= htmlspecialchars($e_item['suggested_email'] ?? '') ?><?php if (!empty($e_item['suggested_email']) && strpos($e_item['suggested_email'], '@') === false) echo '@purbanigroup.com'; ?></td>
+                <td class="text-start"><?= nl2br(htmlspecialchars($e_item['group_access'] ?? '—')) ?></td>
+                <td class="text-start"><?= nl2br(htmlspecialchars($e_item['justification'] ?? '—')) ?></td>
+            </tr>
+            <?php endforeach; ?>
+        </tbody>
+    </table>
+    <?php else: 
+        $single_item = !empty($email_items) ? $email_items[0] : $row;
+    ?>
     <table>
         <tr>
             <td class="td-label" style="width: 30%;">Suggested Email</td>
-            <td class="td-value fw-bold"><?= htmlspecialchars($row['suggested_email'] ?? '') ?><?php if (!empty($row['suggested_email']) && strpos($row['suggested_email'], '@') === false) echo '@purbanigroup.com'; ?></td>
+            <td class="td-value fw-bold"><?= htmlspecialchars($single_item['suggested_email'] ?? '') ?><?php if (!empty($single_item['suggested_email']) && strpos($single_item['suggested_email'], '@') === false) echo '@purbanigroup.com'; ?></td>
         </tr>
         <tr>
             <td class="td-label">Group Access</td>
-            <td class="td-value"><?= nl2br(htmlspecialchars($row['group_access'] ?? '')) ?></td>
+            <td class="td-value"><?= nl2br(htmlspecialchars($single_item['group_access'] ?? '')) ?></td>
         </tr>
         <tr>
             <td class="td-label">Justification / Reason</td>
-            <td class="td-value"><?= nl2br(htmlspecialchars($row['justification'] ?? '')) ?></td>
+            <td class="td-value"><?= nl2br(htmlspecialchars($single_item['justification'] ?? '')) ?></td>
         </tr>
     </table>
+    <?php endif; ?>
 
     <div class="signatures">
         <div class="sig-box"><div class="sig-line">Prepared By</div></div>

@@ -133,82 +133,256 @@ $page_subtitle = 'Manage repairs, costs, and maintenance history for assets.';
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-  <title>Repair & Maintenance</title>
+  <title>Repair & Maintenance - Purbani IT</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/css/bootstrap.min.css" rel="stylesheet">
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
-  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
-  
   <style>
-    body { font-family: 'Outfit', sans-serif; background-color: #f8fafc !important; color: #0f172a; }
-    
-    /* Layout styling */
-    .main-content-area { padding: 25px; flex-grow: 1; }
-    
-    /* Premium Cards */
-    .card-custom { 
-      background: #fff; 
-      border: 1px solid #e2e8f0; 
-      border-radius: 12px; 
-      box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -1px rgba(0, 0, 0, 0.03); 
-      margin-bottom: 25px; 
-      transition: all 0.3s ease;
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+
+    html, body {
+      height: 100vh;
+      overflow: hidden;
+      background: #F8FAFC;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 13px;
+      color: #334155;
+      margin: 0;
+      padding: 0;
     }
-    .card-header-custom { 
-      padding: 18px 24px; 
-      border-bottom: 1px solid #e2e8f0; 
-      background: #fff; 
-      font-weight: 700; 
-      font-size: 1.1rem; 
-      display: flex; 
-      align-items: center; 
-      justify-content: space-between; 
-      color: #1e293b;
+
+    .main-content-repair {
+      height: 100vh;
+      overflow-y: auto;
+      padding: 1.25rem 1.5rem;
     }
-    .card-body-custom { padding: 24px; }
-    
-    /* Search styling */
+
+    .main-content-repair::-webkit-scrollbar {
+      width: 6px;
+    }
+    .main-content-repair::-webkit-scrollbar-track {
+      background: #F1F5F9;
+    }
+    .main-content-repair::-webkit-scrollbar-thumb {
+      background: #CBD5E1;
+      border-radius: 4px;
+    }
+
+    .dashboard-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 1rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 1px solid #E2E8F0;
+    }
+
+    .header-title-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .header-icon-badge {
+      width: 36px;
+      height: 36px;
+      border-radius: 9px;
+      background: linear-gradient(135deg, #3B82F6, #2563EB);
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1rem;
+      box-shadow: 0 3px 8px rgba(37,99,235,0.22);
+    }
+
+    .dashboard-title {
+      font-size: 1.15rem;
+      font-weight: 700;
+      color: #0F172A;
+      margin: 0;
+      letter-spacing: -0.01em;
+    }
+
+    .dashboard-subtitle {
+      font-size: 0.78rem;
+      color: #64748B;
+      margin: 0;
+    }
+
+    .card-compact {
+      background: #FFFFFF;
+      border: 1px solid #E2E8F0;
+      border-radius: 10px;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.03);
+      margin-bottom: 1rem;
+      overflow: hidden;
+    }
+
+    .card-header-compact {
+      padding: 10px 14px;
+      border-bottom: 1px solid #E2E8F0;
+      background: #FAFBFD;
+      font-weight: 700;
+      font-size: 0.82rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      color: #0F172A;
+    }
+
+    .card-body-compact {
+      padding: 12px 14px;
+    }
+
     .search-input-group {
       position: relative;
       display: flex;
       align-items: center;
     }
     .search-input-group input {
-      padding-left: 45px;
-      height: 50px;
-      border-radius: 10px;
-      border: 1px solid #cbd5e1;
-      font-size: 1rem;
-      transition: all 0.2s;
+      padding-left: 36px;
+      height: 36px !important;
+      border-radius: 6px !important;
+      border: 1px solid #CBD5E1 !important;
+      font-size: 0.82rem !important;
     }
     .search-input-group input:focus {
-      box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.15);
-      border-color: #3b82f6;
-      outline: none;
+      box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.15) !important;
+      border-color: #3B82F6 !important;
     }
     .search-input-group i {
       position: absolute;
-      left: 18px;
-      color: #94a3b8;
-      font-size: 1.1rem;
+      left: 12px;
+      color: #94A3B8;
+      font-size: 0.85rem;
     }
-    
-    /* Info block */
-    .info-label { font-size: 0.75rem; font-weight: 700; color: #64748b; text-transform: uppercase; margin-bottom: 4px; letter-spacing: 0.5px;}
-    .info-value { font-size: 0.95rem; font-weight: 600; color: #0f172a; }
-    .info-card { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px 16px; height: 100%; }
-    .info-card.highlight { background: #eff6ff; border-color: #bfdbfe; }
-    
+
+    .btn-search-repair {
+      height: 36px;
+      padding: 0 16px;
+      background: linear-gradient(135deg, #3B82F6, #2563EB);
+      color: #FFFFFF;
+      border: none;
+      border-radius: 6px;
+      font-weight: 600;
+      font-size: 0.82rem;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: all 0.2s;
+      box-shadow: 0 2px 6px rgba(37, 99, 235, 0.2);
+    }
+    .btn-search-repair:hover {
+      background: linear-gradient(135deg, #2563EB, #1D4ED8);
+      color: #FFFFFF;
+      transform: translateY(-1px);
+    }
+
+    .info-label {
+      font-size: 0.7rem;
+      font-weight: 700;
+      color: #64748B;
+      text-transform: uppercase;
+      margin-bottom: 2px;
+      letter-spacing: 0.3px;
+    }
+    .info-value {
+      font-size: 0.84rem;
+      font-weight: 600;
+      color: #0F172A;
+    }
+    .info-card {
+      background: #F8FAFC;
+      border: 1px solid #E2E8F0;
+      border-radius: 6px;
+      padding: 8px 10px;
+      height: 100%;
+    }
+    .info-card.highlight {
+      background: #EFF6FF;
+      border-color: #BFDBFE;
+    }
+
+    .form-label {
+      font-weight: 600 !important;
+      color: #475569 !important;
+      font-size: 0.74rem !important;
+      margin-bottom: 3px !important;
+      text-transform: uppercase !important;
+      letter-spacing: 0.3px !important;
+    }
+
+    .form-control, .form-select {
+      height: 35px !important;
+      border-radius: 6px !important;
+      padding: 0.35rem 0.65rem !important;
+      border: 1px solid #CBD5E1 !important;
+      background-color: #FFFFFF !important;
+      font-size: 0.82rem !important;
+      color: #0F172A !important;
+    }
+    textarea.form-control {
+      height: auto !important;
+    }
+
+    .table-responsive {
+      border-radius: 8px;
+      border: 1px solid #E2E8F0;
+      max-height: 300px;
+      overflow-y: auto;
+    }
+    .table {
+      margin-bottom: 0;
+      font-size: 0.82rem;
+    }
+    .table thead th {
+      background: #0F172A;
+      color: #FFFFFF;
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      font-weight: 600;
+      text-transform: uppercase;
+      font-size: 0.72rem;
+      letter-spacing: 0.5px;
+      padding: 7px 10px;
+      border-bottom: none;
+    }
+    .table tbody td {
+      padding: 6px 10px;
+      vertical-align: middle;
+      color: #334155;
+      border-bottom: 1px solid #F1F5F9;
+      font-size: 0.82rem;
+    }
+    .table tbody tr:hover {
+      background-color: #F8FAFC;
+    }
+
+    .btn-save-repair {
+      background: linear-gradient(135deg, #10B981, #059669);
+      color: #FFFFFF;
+      padding: 7px 18px;
+      border-radius: 6px;
+      font-weight: 600;
+      font-size: 0.84rem;
+      border: none;
+      transition: all 0.2s;
+      box-shadow: 0 3px 8px rgba(16, 185, 129, 0.25);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .btn-save-repair:hover {
+      background: linear-gradient(135deg, #059669, #047857);
+      transform: translateY(-1px);
+      color: #FFFFFF;
+    }
+
     /* Print report styling */
     @media print {
-      .global-sidebar-toggle,
-      .sidebar-column,
-      .dashboard-header,
-      .search-card,
-      .repair-form-card,
-      .no-print,
-      #markAllReadBtn,
-      .btn-danger {
+      .sidebar-column, .dashboard-header, .search-card, .repair-form-card, .no-print {
         display: none !important;
       }
       .col-md-9, .col-lg-10 {
@@ -220,36 +394,18 @@ $page_subtitle = 'Manage repairs, costs, and maintenance history for assets.';
         background-color: #fff !important;
         color: #000 !important;
       }
-      .card-custom {
+      .card-compact {
         border: none !important;
         box-shadow: none !important;
-        margin-bottom: 15px !important;
-      }
-      .card-header-custom {
-        border-bottom: 2px solid #000 !important;
-        padding-left: 0 !important;
-        padding-right: 0 !important;
       }
       .print-header {
         display: block !important;
         text-align: center;
-        margin-bottom: 30px;
-        border-bottom: 3px double #cbd5e1;
-        padding-bottom: 15px;
-      }
-      .print-header h1 {
-        font-size: 22pt;
-        font-weight: 800;
-        margin-bottom: 5px;
-        color: #0f172a;
-      }
-      .print-header p {
-        font-size: 10pt;
-        color: #64748b;
-        margin: 2px 0;
+        margin-bottom: 20px;
+        border-bottom: 2px solid #000;
+        padding-bottom: 10px;
       }
     }
-    
     .print-header {
       display: none;
     }
@@ -262,51 +418,61 @@ $page_subtitle = 'Manage repairs, costs, and maintenance history for assets.';
     <?php include 'sidebar.php'; ?>
     
     <!-- MAIN CONTENT COLUMN -->
-    <div class="col-md-9 col-lg-10 p-0 d-flex flex-column" style="height: 100vh; background-color: #f8fafc; overflow-y: auto; overflow-x: hidden;">
-      <?php include 'header.php'; ?>
-      
-      <div class="main-content-area">
+    <div class="col-md-9 col-lg-10 main-content-repair">
+      <div style="max-width: 1050px; margin: 0 auto;">
+        
+        <!-- Header -->
+        <div class="dashboard-header no-print">
+          <div class="header-title-group">
+            <div class="header-icon-badge">
+              <i class="fas fa-wrench"></i>
+            </div>
+            <div>
+              <h1 class="dashboard-title">Asset Repair & Maintenance</h1>
+              <p class="dashboard-subtitle">Search asset by serial number, inspect profile, log repairs and view maintenance audit history</p>
+            </div>
+          </div>
+        </div>
         
         <!-- Print Header -->
         <div class="print-header">
-          <h1>Purbani Group</h1>
-          <p><strong>Asset Repair & Maintenance Report</strong></p>
-          <p>Generated on: <?php echo date('Y-M-d h:i A'); ?></p>
-          <p>Asset Serial: <span id="printReportAssetInfo">-</span></p>
+          <h2 style="font-weight: 900; margin: 0;">Purbani Group</h2>
+          <p style="margin: 2px 0;"><strong>Asset Repair & Maintenance Report</strong></p>
+          <p style="margin: 2px 0; font-size: 11px;">Generated on: <?php echo date('Y-M-d h:i A'); ?> | Asset Serial: <span id="printReportAssetInfo">-</span></p>
         </div>
 
         <?php if (!empty($success_message)): ?>
-          <div class="alert alert-success alert-dismissible fade show no-print mb-4" role="alert">
-            <i class="fas fa-check-circle me-2"></i> <?= htmlspecialchars($success_message) ?>
-            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+          <div class="alert alert-success alert-dismissible fade show no-print mb-3 py-2 px-3 rounded-2" style="font-size: 0.82rem;" role="alert">
+            <i class="fas fa-check-circle me-1.5"></i> <?= htmlspecialchars($success_message) ?>
+            <button type="button" class="btn-close py-2" data-bs-dismiss="alert" aria-label="Close"></button>
           </div>
         <?php endif; ?>
 
         <?php if (!empty($error_message)): ?>
-          <div class="alert alert-danger alert-dismissible fade show no-print mb-4" role="alert">
-            <i class="fas fa-exclamation-circle me-2"></i> <?= htmlspecialchars($error_message) ?>
-            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+          <div class="alert alert-danger alert-dismissible fade show no-print mb-3 py-2 px-3 rounded-2" style="font-size: 0.82rem;" role="alert">
+            <i class="fas fa-exclamation-circle me-1.5"></i> <?= htmlspecialchars($error_message) ?>
+            <button type="button" class="btn-close py-2" data-bs-dismiss="alert" aria-label="Close"></button>
           </div>
         <?php endif; ?>
 
         <!-- SEARCH CARD -->
-        <div class="card-custom search-card no-print">
-          <div class="card-header-custom">
-            <span><i class="fas fa-search me-2 text-primary"></i> Search Asset for Maintenance</span>
+        <div class="card-compact search-card no-print">
+          <div class="card-header-compact">
+            <span><i class="fas fa-search me-1.5 text-primary"></i> Search Asset for Maintenance</span>
           </div>
-          <div class="card-body-custom">
+          <div class="card-body-compact">
             <form id="searchForm">
-              <div class="row g-3 align-items-center">
-                <div class="col-md-8">
+              <div class="row g-2 align-items-center">
+                <div class="col-md-9">
                   <div class="search-input-group">
                     <i class="fas fa-barcode"></i>
                     <input type="text" id="serialInput" class="form-control" placeholder="Enter Asset Serial Number (e.g., HO-LAP-102 or Manufacturer Serial)..." required>
                   </div>
                 </div>
-                <div class="col-md-4">
-                  <button type="submit" class="btn btn-primary w-100 h-50" style="height:50px !important; border-radius: 10px; font-weight: 600;">
-                    <i class="fas fa-search me-2"></i> Search Details
-                    <span class="spinner-border spinner-border-sm ms-2" id="loadingSpinner" style="display: none;" role="status" aria-hidden="true"></span>
+                <div class="col-md-3">
+                  <button type="submit" class="btn-search-repair w-100">
+                    <i class="fas fa-search"></i> Search Details
+                    <span class="spinner-border spinner-border-sm ms-1" id="loadingSpinner" style="display: none;" role="status" aria-hidden="true"></span>
                   </button>
                 </div>
               </div>
@@ -315,12 +481,12 @@ $page_subtitle = 'Manage repairs, costs, and maintenance history for assets.';
         </div>
 
         <!-- DEVICE DETAILS CARD -->
-        <div class="card-custom" id="deviceDetailsCard" style="display: none;">
-          <div class="card-header-custom">
-            <span><i class="fas fa-laptop-medical me-2 text-primary"></i> Asset Profile</span>
+        <div class="card-compact" id="deviceDetailsCard" style="display: none;">
+          <div class="card-header-compact">
+            <span><i class="fas fa-laptop-medical me-1.5 text-primary"></i> Asset Profile</span>
           </div>
-          <div class="card-body-custom">
-            <div class="row g-3">
+          <div class="card-body-compact">
+            <div class="row g-2">
               <div class="col-md-4 col-sm-6">
                 <div class="info-card">
                   <div class="info-label">Asset Name</div>
@@ -346,14 +512,14 @@ $page_subtitle = 'Manage repairs, costs, and maintenance history for assets.';
                 </div>
               </div>
               <div class="col-md-12 text-end">
-                <div class="mt-2">
-                  <span class="info-label me-2">Condition:</span>
-                  <span class="badge" id="detailStatus">-</span>
+                <div class="mt-1">
+                  <span class="info-label me-1">Condition:</span>
+                  <span class="badge" id="detailStatus" style="font-size: 0.74rem;">-</span>
                 </div>
               </div>
               
               <!-- CURRENT ASSIGNEE DETAILS -->
-              <div class="row g-3 mt-2 border-top pt-3 mx-0 w-100" id="assigneeDetailsRow" style="display: none;">
+              <div class="row g-2 mt-1 border-top pt-2 mx-0 w-100" id="assigneeDetailsRow" style="display: none;">
                 <div class="col-md-3 col-sm-6 px-1">
                   <div class="info-card highlight">
                     <div class="info-label">Current Assignee</div>
@@ -385,43 +551,43 @@ $page_subtitle = 'Manage repairs, costs, and maintenance history for assets.';
 
         <!-- REPAIR ENTRY FORM CARD -->
         <?php if ($is_admin): ?>
-        <div class="card-custom repair-form-card no-print" id="repairFormCard" style="display: none;">
-          <div class="card-header-custom">
-            <span><i class="fas fa-plus-circle me-2 text-primary"></i> Log New Repair & Maintenance</span>
+        <div class="card-compact repair-form-card no-print" id="repairFormCard" style="display: none;">
+          <div class="card-header-compact">
+            <span><i class="fas fa-plus-circle me-1.5 text-primary"></i> Log New Repair & Maintenance</span>
           </div>
-          <div class="card-body-custom">
+          <div class="card-body-compact">
             <form action="repair_management.php" method="POST" enctype="multipart/form-data">
               <input type="hidden" name="action" value="add_repair">
               <input type="hidden" name="asset_id" id="formAssetId">
               <input type="hidden" name="serial_number" id="formSerialNumber">
               
-              <div class="row g-3">
+              <div class="row g-2">
                 <div class="col-md-4">
-                  <label class="form-label fw-bold small text-secondary">Repair Date *</label>
+                  <label class="form-label">Repair Date *</label>
                   <input type="date" name="repair_date" class="form-control" value="<?php echo date('Y-m-d'); ?>" required>
                 </div>
                 <div class="col-md-4">
-                  <label class="form-label fw-bold small text-secondary">Cost (Tk) *</label>
+                  <label class="form-label">Cost (Tk) *</label>
                   <div class="input-group">
                     <input type="number" step="0.01" name="cost" class="form-control" placeholder="0.00" required>
-                    <span class="input-group-text">Tk</span>
+                    <span class="input-group-text py-0" style="font-size: 0.78rem; font-weight: 600;">Tk</span>
                   </div>
                 </div>
                 <div class="col-md-4">
-                  <label class="form-label fw-bold small text-secondary">Money Receipt / Invoice (PDF/Image)</label>
+                  <label class="form-label">Receipt / Invoice (PDF/Image)</label>
                   <input type="file" name="receipt_file" class="form-control" accept="image/*,.pdf">
                 </div>
                 <div class="col-md-6">
-                  <label class="form-label fw-bold small text-secondary">Issue Description *</label>
-                  <textarea name="issue_description" class="form-control" rows="3" placeholder="Describe the physical/logical issue..." required></textarea>
+                  <label class="form-label">Issue Description *</label>
+                  <textarea name="issue_description" class="form-control" rows="2" placeholder="Describe the physical/logical issue..." required></textarea>
                 </div>
                 <div class="col-md-6">
-                  <label class="form-label fw-bold small text-secondary">Remarks / Actions Taken</label>
-                  <textarea name="remarks" class="form-control" rows="3" placeholder="Any additional notes or contractor details..."></textarea>
+                  <label class="form-label">Remarks / Actions Taken</label>
+                  <textarea name="remarks" class="form-control" rows="2" placeholder="Any additional notes or contractor details..."></textarea>
                 </div>
-                <div class="col-md-12 text-end">
-                  <button type="submit" class="btn btn-success" style="font-weight: 600; padding: 10px 24px; border-radius: 8px;">
-                    <i class="fas fa-save me-2"></i> Save Repair Log
+                <div class="col-md-12 text-end pt-1">
+                  <button type="submit" class="btn-save-repair">
+                    <i class="fas fa-save"></i> Save Repair Log
                   </button>
                 </div>
               </div>
@@ -431,32 +597,32 @@ $page_subtitle = 'Manage repairs, costs, and maintenance history for assets.';
         <?php endif; ?>
 
         <!-- REPAIR HISTORY CARD -->
-        <div class="card-custom" id="repairHistoryCard" style="display: none;">
-          <div class="card-header-custom">
-            <span><i class="fas fa-history me-2 text-primary"></i> Maintenance History</span>
-            <button class="btn btn-outline-primary btn-sm no-print" onclick="window.print()" style="font-weight: 600;">
-              <i class="fas fa-print me-2"></i> Print / Generate Report
+        <div class="card-compact" id="repairHistoryCard" style="display: none;">
+          <div class="card-header-compact">
+            <span><i class="fas fa-history me-1.5 text-primary"></i> Maintenance History</span>
+            <button class="btn btn-outline-primary btn-sm no-print py-0.5 px-2 rounded-2" onclick="window.print()" style="font-size: 0.76rem; font-weight: 600;">
+              <i class="fas fa-print me-1"></i> Print Report
             </button>
           </div>
-          <div class="card-body-custom">
+          <div class="card-body-compact">
             <div class="table-responsive">
               <table class="table table-hover align-middle">
-                <thead class="table-light">
+                <thead>
                   <tr>
-                    <th style="width: 15%;">Date</th>
-                    <th style="width: 35%;">Issue Description</th>
-                    <th style="width: 15%;">Cost</th>
-                    <th style="width: 15%;">Receipt</th>
-                    <th style="width: 20%;">Remarks</th>
+                    <th style="width: 14%;">Date</th>
+                    <th style="width: 36%;">Issue Description</th>
+                    <th style="width: 14%;">Cost</th>
+                    <th style="width: 14%;">Receipt</th>
+                    <th style="width: 22%;">Remarks</th>
                   </tr>
                 </thead>
                 <tbody id="historyTableBody">
                   <!-- Loaded Dynamically via JS -->
                 </tbody>
                 <tfoot>
-                  <tr class="table-info fw-bold">
-                    <td colspan="2" class="text-end text-uppercase" style="font-size: 0.85rem; letter-spacing: 0.5px;">Cumulative Cost:</td>
-                    <td id="totalCostDisplay" colspan="3" class="fs-6">0.00 Tk</td>
+                  <tr class="table-info fw-bold" style="font-size: 0.8rem;">
+                    <td colspan="2" class="text-end text-uppercase" style="letter-spacing: 0.4px;">Cumulative Cost:</td>
+                    <td id="totalCostDisplay" colspan="3" class="fw-bold text-primary">0.00 Tk</td>
                   </tr>
                 </tfoot>
               </table>
@@ -464,9 +630,10 @@ $page_subtitle = 'Manage repairs, costs, and maintenance history for assets.';
           </div>
         </div>
 
-      </div> <!-- end main-content-area -->
-      
-      <?php include 'footer.php'; ?>
+      </div> <!-- end container -->
+    </div>
+  </div>
+</div>
 
 <script>
 document.addEventListener("DOMContentLoaded", () => {

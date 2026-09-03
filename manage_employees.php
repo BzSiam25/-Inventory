@@ -64,26 +64,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         $date_of_joining = !empty($_POST['date_of_joining']) ? $_POST['date_of_joining'] : null;
 
         if (!empty($emp_id) && !empty($name)) {
-            try {
-                $stmt = $pdo->prepare("INSERT INTO employee_info (emp_id, name, email, designation, section, department, company, date_of_joining) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
-                $stmt->execute([$emp_id, $name, $email, $designation, $section, $department, $company, $date_of_joining]);
-                
-                require_once 'notification_helper.php';
-                create_notification(
-                    $pdo,
-                    'Employee',
-                    'New Employee Added',
-                    "Added new employee {$name} (ID: {$emp_id}) in {$department} department",
-                    $emp_id,
-                    'Employee',
-                    null,
-                    $name,
-                    'manage_employees.php'
-                );
+            // Dynamic check: ensure this ID does not belong to a website system user or admin account
+            $chk_sys = $pdo->prepare("SELECT emp_id FROM admin WHERE emp_id = ? UNION SELECT emp_id FROM users WHERE emp_id = ?");
+            $chk_sys->execute([$emp_id, $emp_id]);
+            if ($chk_sys->fetch()) {
+                $message = "<div class='alert alert-warning'><i class='fa-solid fa-triangle-exclamation me-2'></i>Cannot add employee: Employee ID <strong>" . htmlspecialchars($emp_id) . "</strong> is a registered website System User / Admin login account.</div>";
+            } else {
+                try {
+                    $stmt = $pdo->prepare("INSERT INTO employee_info (emp_id, name, email, designation, section, department, company, date_of_joining) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+                    $stmt->execute([$emp_id, $name, $email, $designation, $section, $department, $company, $date_of_joining]);
+                    
+                    require_once 'notification_helper.php';
+                    create_notification(
+                        $pdo,
+                        'Employee',
+                        'New Employee Added',
+                        "Added new employee {$name} (ID: {$emp_id}) in {$department} department",
+                        $emp_id,
+                        'Employee',
+                        null,
+                        $name,
+                        'manage_employees.php'
+                    );
 
-                $message = "<div class='alert alert-success'>Employee added successfully.</div>";
-            } catch (PDOException $e) {
-                $message = "<div class='alert alert-danger'>Database Error: " . htmlspecialchars($e->getMessage()) . "</div>";
+                    $message = "<div class='alert alert-success'><i class='fa-solid fa-circle-check me-2'></i>Employee added successfully.</div>";
+                } catch (PDOException $e) {
+                    $message = "<div class='alert alert-danger'>Database Error: " . htmlspecialchars($e->getMessage()) . "</div>";
+                }
             }
         } else {
             $message = "<div class='alert alert-warning'>Employee ID and Name are required.</div>";
@@ -102,6 +109,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
             $file = $_FILES['xlsx_file']['tmp_name'];
 
             try {
+                // Fetch all registered website login account IDs dynamically to prevent them from being imported as general employees
+                $sys_ids_stmt = $pdo->query("SELECT emp_id FROM admin WHERE emp_id IS NOT NULL AND emp_id != '' UNION SELECT emp_id FROM users WHERE emp_id IS NOT NULL AND emp_id != ''");
+                $sys_account_ids = $sys_ids_stmt->fetchAll(PDO::FETCH_COLUMN);
+                $sys_account_set = array_flip($sys_account_ids);
+
                 $spreadsheet = IOFactory::load($file);
                 $worksheet = $spreadsheet->getActiveSheet();
 
@@ -113,6 +125,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                 ");
 
                 $inserted = 0;
+                $skipped_sys = 0;
                 $header_map = [];
                 $rowIndex = 1;
                 foreach ($worksheet->getRowIterator() as $row) {
@@ -176,6 +189,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                     $emp_id_val = isset($header_map['emp_id']) ? ($cells[$header_map['emp_id']] ?? null) : null;
                     if (empty($emp_id_val)) continue; // Skip empty rows
 
+                    // Dynamically skip if this ID is a registered system admin/user
+                    if (isset($sys_account_set[$emp_id_val])) {
+                        $skipped_sys++;
+                        continue;
+                    }
+
                     $name_val        = isset($header_map['name'])            ? ($cells[$header_map['name']] ?? null)            : null;
                     $email_val       = isset($header_map['email'])           ? ($cells[$header_map['email']] ?? null)           : null;
                     $designation_val = isset($header_map['designation'])     ? ($cells[$header_map['designation']] ?? null)     : null;
@@ -197,7 +216,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                         continue;
                     }
                 }
-                $message = "<div class='alert alert-success'>Excel uploaded successfully. $inserted record(s) processed.</div>";
+                $sys_note = $skipped_sys > 0 ? " ($skipped_sys system login account(s) skipped dynamically)" : "";
+                $message = "<div class='alert alert-success'><i class='fa-solid fa-circle-check me-2'></i>Excel uploaded successfully. $inserted record(s) processed.$sys_note</div>";
             } catch (Exception $e) {
                 $message = "<div class='alert alert-danger'>Error reading XLSX file: " . htmlspecialchars($e->getMessage()) . "</div>";
             }
@@ -207,6 +227,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     }
 }
 
+// Dynamic SQL exclusion condition: Exclude all registered website system accounts (admin and users)
+$sys_exclusion_sql = "emp_id NOT IN (SELECT emp_id FROM admin WHERE emp_id IS NOT NULL AND emp_id != '') AND emp_id NOT IN (SELECT emp_id FROM users WHERE emp_id IS NOT NULL AND emp_id != '')";
+
 // Handle Bulk Delete actions (Delete Selected & Delete All)
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $is_admin) {
     if ($_POST['action'] === 'delete_selected') {
@@ -214,9 +237,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $is_admi
             $emp_ids = $_POST['emp_ids'];
             try {
                 $placeholders = implode(',', array_fill(0, count($emp_ids), '?'));
-                $stmt = $pdo->prepare("DELETE FROM employee_info WHERE emp_id IN ($placeholders)");
+                $stmt = $pdo->prepare("DELETE FROM employee_info WHERE emp_id IN ($placeholders) AND $sys_exclusion_sql");
                 $stmt->execute($emp_ids);
-                $message = "<div class='alert alert-success'>Selected employee record(s) deleted successfully.</div>";
+                $message = "<div class='alert alert-success'><i class='fa-solid fa-circle-check me-2'></i>Selected employee record(s) deleted successfully.</div>";
             } catch (PDOException $e) {
                 $message = "<div class='alert alert-danger'>Error deleting selected records: " . htmlspecialchars($e->getMessage()) . "</div>";
             }
@@ -225,20 +248,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $is_admi
         }
     } elseif ($_POST['action'] === 'delete_all') {
         try {
-            $pdo->query("DELETE FROM employee_info")->execute();
-            $message = "<div class='alert alert-success'>All employee records have been deleted successfully.</div>";
+            $pdo->query("DELETE FROM employee_info WHERE $sys_exclusion_sql")->execute();
+            $message = "<div class='alert alert-success'><i class='fa-solid fa-circle-check me-2'></i>All general employee records have been deleted successfully.</div>";
         } catch (PDOException $e) {
-            $message = "<div class='alert alert-danger'>Error deleting all employee records: " . htmlspecialchars($e->getMessage()) . "</div>";
+            $message = "<div class='alert alert-danger'>Error deleting employee records: " . htmlspecialchars($e->getMessage()) . "</div>";
         }
     }
 }
 
-// Fetch all existing records
+// Fetch all genuine employee records excluding any system/admin accounts dynamically
 try {
     if ($is_admin) {
-        $stmt = $pdo->query("SELECT * FROM employee_info ORDER BY emp_id ASC");
+        $stmt = $pdo->query("SELECT * FROM employee_info WHERE $sys_exclusion_sql ORDER BY emp_id ASC");
     } else {
-        $stmt = $pdo->prepare("SELECT * FROM employee_info WHERE company = ? ORDER BY emp_id ASC");
+        $stmt = $pdo->prepare("SELECT * FROM employee_info WHERE company = ? AND $sys_exclusion_sql ORDER BY emp_id ASC");
         $stmt->execute([$factory_name_user]);
     }
     $employees = $stmt->fetchAll();
@@ -265,85 +288,245 @@ sort($distinct_companies);
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <title>Manage Employee Information</title>
+    <title>Manage Employee Information - Purbani IT</title>
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet" />
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" rel="stylesheet" />
     <style>
-        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
         
-        body { font-family: 'Inter', sans-serif; background-color: #f8f9fa; color: #111827; font-size: 13px; }
-        
-        /* Header */
-        .page-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 1rem; }
-        .page-title { font-weight: 700; font-size: 1.5rem; color: #111827; margin: 0; display: flex; align-items: center; gap: 10px; }
-        .page-subtitle { color: #6b7280; font-size: 0.85rem; margin-top: 0.15rem; }
-
-        /* Premium Cards */
-        .premium-card { 
-            background: #fff; 
-            border-radius: 8px; 
-            padding: 1rem; 
-            border: 1px solid #f3f4f6; 
-            box-shadow: 0 4px 6px -1px rgba(0,0,0,0.02); 
-            margin-bottom: 1rem; 
+        html, body {
+            height: 100vh;
+            overflow: hidden;
+            background: #F8FAFC;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            font-size: 13px;
+            color: #334155;
+            margin: 0;
+            padding: 0;
         }
-        .card-header-title { font-size: 0.95rem; font-weight: 600; color: #374151; margin-bottom: 0.75rem; display: flex; align-items: center; gap: 0.4rem; border-bottom: 1px solid #f3f4f6; padding-bottom: 0.5rem; }
-        .card-header-title i { color: #4f46e5; }
 
-        /* Form Inputs */
-        .form-label { font-size: 0.8rem; font-weight: 600; color: #374151; margin-bottom: 0.2rem; }
-        .form-control, .form-select { border: 1px solid #e5e7eb; border-radius: 6px; padding: 0.35rem 0.6rem; font-size: 0.8rem; color: #111827; background-color: #fff; transition: all 0.2s; }
-        .form-control:focus, .form-select:focus { outline: none; border-color: #4f46e5; box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.1); background-color: #fff; }
+        .main-content-emp {
+            height: 100vh;
+            overflow-y: auto;
+            padding: 1.25rem 1.5rem;
+        }
 
-        /* Buttons */
-        .btn-gradient { background: #2563eb; color: white; border: none; border-radius: 6px; padding: 0.4rem 0.75rem; font-weight: 500; font-size: 0.85rem; transition: background 0.2s; }
-        .btn-gradient:hover { background: #1d4ed8; color: white; }
-        .btn-delete-sm { background: none; border: 1px solid #fee2e2; border-radius: 6px; color: #dc2626; width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center; transition: all 0.2s; }
-        .btn-delete-sm:hover { background: #fee2e2; color: #991b1b; }
-        .btn-action { border-radius: 6px; padding: 0.35rem 0.75rem; font-size: 0.8rem; font-weight: 500; }
+        .main-content-emp::-webkit-scrollbar {
+            width: 6px;
+        }
+        .main-content-emp::-webkit-scrollbar-track {
+            background: #F1F5F9;
+        }
+        .main-content-emp::-webkit-scrollbar-thumb {
+            background: #CBD5E1;
+            border-radius: 4px;
+        }
 
-        /* Filter Toolbar Card */
-        .filter-card {
-            background: #ffffff;
-            border-radius: 8px;
-            padding: 1rem;
-            border: 1px solid #e5e7eb;
-            box-shadow: 0 4px 6px -1px rgba(0,0,0,0.02);
+        .dashboard-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
             margin-bottom: 1rem;
+            padding-bottom: 0.75rem;
+            border-bottom: 1px solid #E2E8F0;
+        }
+
+        .header-title-group {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .header-icon-badge {
+            width: 36px;
+            height: 36px;
+            border-radius: 9px;
+            background: linear-gradient(135deg, #3B82F6, #2563EB);
+            color: #ffffff;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1rem;
+            box-shadow: 0 3px 8px rgba(37,99,235,0.22);
+        }
+
+        .dashboard-title {
+            font-size: 1.15rem;
+            font-weight: 700;
+            color: #0F172A;
+            margin: 0;
+            letter-spacing: -0.01em;
+        }
+
+        .dashboard-subtitle {
+            font-size: 0.78rem;
+            color: #64748B;
+            margin: 0;
+        }
+
+        .btn-header-action {
+            font-size: 0.8rem;
+            font-weight: 600;
+            padding: 6px 14px;
+            border-radius: 6px;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            border: none;
+            transition: all 0.2s;
+        }
+        .btn-add-emp {
+            background: linear-gradient(135deg, #3B82F6, #2563EB);
+            color: #FFFFFF !important;
+            box-shadow: 0 2px 6px rgba(37, 99, 235, 0.25);
+        }
+        .btn-add-emp:hover {
+            background: linear-gradient(135deg, #2563EB, #1D4ED8);
+            transform: translateY(-1px);
+        }
+        .btn-upload-excel {
+            background: linear-gradient(135deg, #10B981, #059669);
+            color: #FFFFFF !important;
+            box-shadow: 0 2px 6px rgba(16, 185, 129, 0.25);
+        }
+        .btn-upload-excel:hover {
+            background: linear-gradient(135deg, #059669, #047857);
+            transform: translateY(-1px);
+        }
+
+        /* Filter Toolbar */
+        .filter-card {
+            background: #FFFFFF;
+            border-radius: 10px;
+            padding: 0.75rem 1rem;
+            border: 1px solid #E2E8F0;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+            margin-bottom: 0.85rem;
+        }
+        .filter-card .form-label {
+            font-size: 0.7rem;
+            font-weight: 600;
+            color: #475569;
+            margin-bottom: 2px;
+            text-transform: uppercase;
+            letter-spacing: 0.3px;
+        }
+        .filter-card .form-control, .filter-card .form-select {
+            height: 32px !important;
+            border-radius: 5px !important;
+            padding: 0.25rem 0.5rem !important;
+            font-size: 0.78rem !important;
+            border: 1px solid #CBD5E1 !important;
+        }
+        .filter-card .form-control:focus, .filter-card .form-select:focus {
+            border-color: #3B82F6 !important;
+            box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.15) !important;
         }
 
         /* Statistics Pills */
         .stat-pill {
-            background: #f8fafc;
-            border: 1px solid #e2e8f0;
+            background: #FFFFFF;
+            border: 1px solid #E2E8F0;
             border-radius: 6px;
-            padding: 0.35rem 0.75rem;
-            font-size: 0.8rem;
+            padding: 0.3rem 0.65rem;
+            font-size: 0.76rem;
             font-weight: 500;
             color: #475569;
             display: inline-flex;
             align-items: center;
-            gap: 0.35rem;
+            gap: 5px;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.02);
         }
         .stat-pill strong {
-            color: #0f172a;
+            color: #0F172A;
             font-weight: 700;
         }
 
-        /* Table Structure & ERP Aesthetics */
-        .table-container { background: #fff; border-radius: 8px; border: 1px solid #e5e7eb; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.02); overflow: hidden; margin-bottom: 1rem; }
-        .table-responsive { max-height: 55vh; overflow-y: auto; overflow-x: auto; }
-        .table { margin-bottom: 0; width: 100%; border-collapse: separate; border-spacing: 0; }
-        .table thead th { position: sticky; top: 0; background: #f8fafc; color: #374151; font-weight: 600; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em; padding: 0.65rem 0.8rem; border-bottom: 2px solid #e5e7eb; white-space: nowrap; z-index: 10; }
-        .table tbody tr:nth-of-type(odd) { background-color: #ffffff; }
-        .table tbody tr:nth-of-type(even) { background-color: #f9fafb; }
-        .table tbody tr:hover { background-color: #eef2ff !important; transition: background-color 0.15s ease-in-out; }
-        .table tbody td { padding: 0.55rem 0.8rem; vertical-align: middle; border-bottom: 1px solid #f3f4f6; font-size: 0.8rem; color: #4b5563; white-space: nowrap; }
+        /* Table */
+        .table-container {
+            background: #FFFFFF;
+            border-radius: 10px;
+            border: 1px solid #E2E8F0;
+            box-shadow: 0 1px 4px rgba(0, 0, 0, 0.03);
+            overflow: hidden;
+            margin-bottom: 1rem;
+        }
+        .table-responsive {
+            max-height: 58vh;
+            overflow-y: auto;
+            overflow-x: auto;
+        }
+        .table {
+            margin-bottom: 0;
+            width: 100%;
+            border-collapse: separate;
+            border-spacing: 0;
+            font-size: 0.8rem;
+        }
+        .table thead th {
+            position: sticky;
+            top: 0;
+            background: #0F172A;
+            color: #FFFFFF;
+            font-weight: 600;
+            font-size: 0.72rem;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            padding: 7px 10px;
+            border-bottom: none;
+            white-space: nowrap;
+            z-index: 10;
+        }
+        .table tbody td {
+            padding: 5px 10px;
+            vertical-align: middle;
+            border-bottom: 1px solid #F1F5F9;
+            color: #334155;
+            white-space: nowrap;
+        }
+        .table tbody tr:hover {
+            background-color: #F8FAFC !important;
+        }
         
-        .emp-id-dark { color: #111827; font-weight: 700; }
-        .date-text { color: #4b5563; font-weight: 500; }
-        .badge-company { background: #e0e7ff; color: #4338ca; padding: 0.2rem 0.5rem; border-radius: 4px; font-weight: 600; font-size: 0.7rem; }
+        .sn-chip {
+            font-family: 'Consolas', monospace;
+            font-size: 0.76rem;
+            font-weight: 600;
+            color: #2563EB;
+            background: #EFF6FF;
+            border: 1px solid #DBEAFE;
+            padding: 1px 5px;
+            border-radius: 4px;
+            display: inline-block;
+        }
+        .badge-company {
+            background: #F1F5F9;
+            color: #475569;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-weight: 600;
+            font-size: 0.72rem;
+            border: 1px solid #E2E8F0;
+        }
+        .btn-delete-sm {
+            background: #FEF2F2;
+            border: 1px solid #FEE2E2;
+            border-radius: 5px;
+            color: #DC2626;
+            width: 26px;
+            height: 26px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s;
+            font-size: 0.75rem;
+            text-decoration: none;
+        }
+        .btn-delete-sm:hover {
+            background: #DC2626;
+            color: #FFFFFF;
+        }
     </style>
 </head>
 <body>
@@ -351,259 +534,203 @@ sort($distinct_companies);
 <div class="row g-0">
 <?php include 'sidebar.php'; ?>
 
-<div class="col-md-9 col-lg-10 p-3" style="height: 100vh; overflow-y: auto;">
-    
-    <!-- HEADER -->
-    <div class="page-header">
-        <div>
-            <h1 class="page-title"><i class="fa-solid fa-users-cog text-primary"></i> Manage Employee Information</h1>
-            <p class="page-subtitle">Add, update, or import employee records across the organization.</p>
-        </div>
-    </div>
-
-    <?= $message ?>
-
-    <?php if ($is_admin): ?>
-    <div class="row">
-        <!-- Manual Entry Form -->
-        <div class="col-lg-7">
-            <div class="premium-card h-100">
-                <div class="card-header-title"><i class="fa-solid fa-user-plus"></i> Manual Entry</div>
-                <form method="POST" action="manage_employees.php" class="row g-3">
-                    <input type="hidden" name="action" value="add_manual">
-                    <div class="col-md-6">
-                        <label class="form-label">Employee ID</label>
-                        <input type="text" name="emp_id" class="form-control" placeholder="e.g. EMP001" required>
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label">Name</label>
-                        <input type="text" name="name" class="form-control" placeholder="Full Name" required>
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label">Email</label>
-                        <input type="email" name="email" class="form-control" placeholder="email@example.com" required>
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label">Designation</label>
-                        <input type="text" name="designation" class="form-control" placeholder="e.g. Manager">
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label">Section</label>
-                        <input type="text" name="section" class="form-control" placeholder="e.g. HR">
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label">Department</label>
-                        <input type="text" name="department" class="form-control" placeholder="e.g. IT">
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label">Company (Factory)</label>
-                        <input type="text" name="company" class="form-control" placeholder="e.g. PFL" required>
-                    </div>
-                    <div class="col-md-12">
-                        <label class="form-label">Date of Joining</label>
-                        <input type="date" name="date_of_joining" class="form-control">
-                    </div>
-                    <div class="col-12 mt-3">
-                        <button type="submit" class="btn btn-gradient w-100"><i class="fa-solid fa-floppy-disk me-2"></i> Save Employee Record</button>
-                    </div>
-                </form>
-            </div>
-        </div>
-
-        <!-- Bulk Excel Upload Form -->
-        <div class="col-lg-5">
-            <div class="premium-card h-100 d-flex flex-column">
-                <div class="card-header-title"><i class="fa-solid fa-file-excel"></i> Bulk Excel Upload</div>
-                <form method="POST" action="manage_employees.php" enctype="multipart/form-data" class="flex-grow-1 d-flex flex-column justify-content-center">
-                    <input type="hidden" name="action" value="upload_excel">
-                    <div class="mb-3">
-                        <label class="form-label">Upload HR Excel Data (.xlsx)</label>
-                        <input type="file" name="xlsx_file" class="form-control" accept=".xlsx" required>
-                        <small class="text-muted mt-2 d-block" style="font-size: 0.8rem; line-height: 1.5;">
-                            <strong>Expected columns:</strong><br>
-                            Sr. No (col A), Emp ID (col B), Name (col C), Designation (col D), Section (col E), Department (col F), Email (col G).
-                        </small>
-                    </div>
-                    <button type="submit" class="btn btn-gradient w-100"><i class="fa-solid fa-cloud-arrow-up me-2"></i> Upload & Import</button>
-                </form>
-            </div>
-        </div>
-    </div>
-    <?php endif; ?>
-
-    <!-- DATA TABLE -->
-    <!-- FILTER / SEARCH TOOLBAR -->
-    <div class="filter-card">
-        <div class="card-header-title text-primary mb-2" style="border-bottom: none; padding-bottom: 0;">
-            <i class="fa-solid fa-filter"></i> Employee Filter & Search Toolbar
-        </div>
-        <div class="row g-2">
-            <div class="col-6 col-md-3 col-lg-2">
-                <label class="form-label">Employee ID</label>
-                <input type="text" id="filter_emp_id" class="form-control form-control-sm filter-input" placeholder="Search ID...">
-            </div>
-            <div class="col-6 col-md-3 col-lg-2">
-                <label class="form-label">Employee Name</label>
-                <input type="text" id="filter_name" class="form-control form-control-sm filter-input" placeholder="Search Name...">
-            </div>
-            <div class="col-6 col-md-3 col-lg-2">
-                <label class="form-label">Email</label>
-                <input type="text" id="filter_email" class="form-control form-control-sm filter-input" placeholder="Search Email...">
-            </div>
-            <div class="col-6 col-md-3 col-lg-2">
-                <label class="form-label">Designation</label>
-                <select id="filter_designation" class="form-select form-select-sm filter-input">
-                    <option value="">All Designations</option>
-                    <?php foreach ($distinct_designations as $desig): ?>
-                        <option value="<?= htmlspecialchars($desig) ?>"><?= htmlspecialchars($desig) ?></option>
-                    <?php endforeach; ?>
-                </select>
-            </div>
-            <div class="col-6 col-md-3 col-lg-2">
-                <label class="form-label">Section</label>
-                <select id="filter_section" class="form-select form-select-sm filter-input">
-                    <option value="">All Sections</option>
-                    <?php foreach ($distinct_sections as $sec): ?>
-                        <option value="<?= htmlspecialchars($sec) ?>"><?= htmlspecialchars($sec) ?></option>
-                    <?php endforeach; ?>
-                </select>
-            </div>
-            <div class="col-6 col-md-3 col-lg-2">
-                <label class="form-label">Department</label>
-                <select id="filter_department" class="form-select form-select-sm filter-input">
-                    <option value="">All Departments</option>
-                    <?php foreach ($distinct_departments as $dept): ?>
-                        <option value="<?= htmlspecialchars($dept) ?>"><?= htmlspecialchars($dept) ?></option>
-                    <?php endforeach; ?>
-                </select>
-            </div>
-            <div class="col-6 col-md-3 col-lg-2">
-                <label class="form-label">Company</label>
-                <select id="filter_company" class="form-select form-select-sm filter-input">
-                    <option value="">All Companies</option>
-                    <?php foreach ($distinct_companies as $comp): ?>
-                        <option value="<?= htmlspecialchars($comp) ?>"><?= htmlspecialchars($comp) ?></option>
-                    <?php endforeach; ?>
-                </select>
-            </div>
-            <div class="col-6 col-md-3 col-lg-2">
-                <label class="form-label">DOJ From</label>
-                <input type="date" id="filter_doj_from" class="form-control form-control-sm filter-input">
-            </div>
-            <div class="col-6 col-md-3 col-lg-2">
-                <label class="form-label">DOJ To</label>
-                <input type="date" id="filter_doj_to" class="form-control form-control-sm filter-input">
-            </div>
-            <div class="col-12 col-md-6 col-lg-4 d-flex align-items-end gap-2 mt-2 mt-lg-0">
-                <button type="button" id="btn_search" class="btn btn-primary btn-sm px-3 flex-fill">
-                    <i class="fa-solid fa-magnifying-glass me-1"></i> Search
-                </button>
-                <button type="button" id="btn_reset" class="btn btn-outline-secondary btn-sm px-3 flex-fill">
-                    <i class="fa-solid fa-rotate-right me-1"></i> Reset
-                </button>
-            </div>
-        </div>
-    </div>
-
-    <!-- DATA TABLE & STATISTICS -->
-    <?php if ($is_admin): ?>
-    <form method="POST" action="manage_employees.php" id="deleteForm">
-    <?php endif; ?>
-
-        <!-- STATISTICS BAR -->
-        <div class="d-flex flex-wrap justify-content-between align-items-center mb-2 px-1 gap-2">
-            <div class="d-flex flex-wrap gap-2 align-items-center">
-                <div class="stat-pill"><i class="fa-solid fa-users text-primary"></i> Total Employees: <strong id="stat_total"><?= count($employees) ?></strong></div>
-                <div class="stat-pill"><i class="fa-solid fa-eye text-success"></i> Showing: <strong id="stat_showing"><?= count($employees) ?></strong></div>
-                <div class="stat-pill"><i class="fa-solid fa-filter text-info"></i> Filtered: <strong id="stat_filtered"><?= count($employees) ?></strong></div>
-                <div class="stat-pill"><i class="fa-solid fa-square-check text-warning"></i> Selected: <strong id="stat_selected">0</strong></div>
+<div class="col-md-9 col-lg-10 main-content-emp">
+    <div style="max-width: 1250px; margin: 0 auto;">
+        
+        <!-- HEADER -->
+        <div class="dashboard-header">
+            <div class="header-title-group">
+                <div class="header-icon-badge">
+                    <i class="fa-solid fa-users-cog"></i>
+                </div>
+                <div>
+                    <h1 class="dashboard-title">Manage Employee Directory</h1>
+                    <p class="dashboard-subtitle">Add, filter, update or bulk import company employees and personnel</p>
+                </div>
             </div>
             <?php if ($is_admin): ?>
-            <div>
-                <button type="submit" name="action" value="delete_selected" class="btn btn-danger btn-action">
-                    <i class="fa-solid fa-trash me-1"></i> Delete
+            <div class="d-flex gap-2">
+                <button type="button" class="btn-header-action btn-upload-excel" data-bs-toggle="modal" data-bs-target="#uploadExcelModal">
+                    <i class="fa-solid fa-file-excel"></i> Bulk Import (.xlsx)
                 </button>
-                <button type="submit" name="action" value="delete_all" class="btn btn-dark btn-action ms-2">
-                    <i class="fa-solid fa-trash-can me-1"></i> Delete All
+                <button type="button" class="btn-header-action btn-add-emp" data-bs-toggle="modal" data-bs-target="#addEmployeeModal">
+                    <i class="fa-solid fa-user-plus"></i> + Add Employee
                 </button>
             </div>
             <?php endif; ?>
         </div>
 
-    <div class="table-container mt-2">
-        <div class="table-responsive">
-            <table class="table" id="employeeTable">
-                <thead>
-                    <tr>
-                        <?php if ($is_admin): ?>
-                        <th style="width: 40px; text-align: center;"><input type="checkbox" id="selectAll" class="form-check-input"></th>
-                        <?php endif; ?>
-                        <th>Emp ID</th>
-                        <th>Name</th>
-                        <th>Email</th>
-                        <th>Designation</th>
-                        <th>Section</th>
-                        <th>Department</th>
-                        <th>Company</th>
-                        <th>Date of Joining</th>
-                        <?php if ($is_admin): ?>
-                        <th class="text-end">Action</th>
-                        <?php endif; ?>
-                    </tr>
-                </thead>
-                <tbody>
-                    <?php if (count($employees) > 0): ?>
-                        <?php foreach ($employees as $emp): ?>
-                            <tr class="emp-row"
-                                data-emp-id="<?= htmlspecialchars(strtolower($emp['emp_id'] ?? '')) ?>"
-                                data-name="<?= htmlspecialchars(strtolower($emp['name'] ?? '')) ?>"
-                                data-email="<?= htmlspecialchars(strtolower($emp['email'] ?? '')) ?>"
-                                data-designation="<?= htmlspecialchars(strtolower($emp['designation'] ?? '')) ?>"
-                                data-section="<?= htmlspecialchars(strtolower($emp['section'] ?? '')) ?>"
-                                data-department="<?= htmlspecialchars(strtolower($emp['department'] ?? '')) ?>"
-                                data-company="<?= htmlspecialchars(strtolower($emp['company'] ?? '')) ?>"
-                                data-doj="<?= htmlspecialchars(!empty($emp['date_of_joining']) ? date('Y-m-d', strtotime($emp['date_of_joining'])) : '') ?>">
+        <?= $message ?>
+
+        <!-- FILTER / SEARCH TOOLBAR -->
+        <div class="filter-card">
+            <div class="row g-2">
+                <div class="col-6 col-md-3 col-lg-2">
+                    <label class="form-label">Employee ID</label>
+                    <input type="text" id="filter_emp_id" class="form-control filter-input" placeholder="Search ID...">
+                </div>
+                <div class="col-6 col-md-3 col-lg-2">
+                    <label class="form-label">Employee Name</label>
+                    <input type="text" id="filter_name" class="form-control filter-input" placeholder="Search Name...">
+                </div>
+                <div class="col-6 col-md-3 col-lg-2">
+                    <label class="form-label">Email</label>
+                    <input type="text" id="filter_email" class="form-control filter-input" placeholder="Search Email...">
+                </div>
+                <div class="col-6 col-md-3 col-lg-2">
+                    <label class="form-label">Designation</label>
+                    <select id="filter_designation" class="form-select filter-input">
+                        <option value="">All Designations</option>
+                        <?php foreach ($distinct_designations as $desig): ?>
+                            <option value="<?= htmlspecialchars($desig) ?>"><?= htmlspecialchars($desig) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="col-6 col-md-3 col-lg-2">
+                    <label class="form-label">Section</label>
+                    <select id="filter_section" class="form-select filter-input">
+                        <option value="">All Sections</option>
+                        <?php foreach ($distinct_sections as $sec): ?>
+                            <option value="<?= htmlspecialchars($sec) ?>"><?= htmlspecialchars($sec) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="col-6 col-md-3 col-lg-2">
+                    <label class="form-label">Department</label>
+                    <select id="filter_department" class="form-select filter-input">
+                        <option value="">All Departments</option>
+                        <?php foreach ($distinct_departments as $dept): ?>
+                            <option value="<?= htmlspecialchars($dept) ?>"><?= htmlspecialchars($dept) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="col-6 col-md-3 col-lg-2">
+                    <label class="form-label">Company</label>
+                    <select id="filter_company" class="form-select filter-input">
+                        <option value="">All Companies</option>
+                        <?php foreach ($distinct_companies as $comp): ?>
+                            <option value="<?= htmlspecialchars($comp) ?>"><?= htmlspecialchars($comp) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="col-6 col-md-3 col-lg-2">
+                    <label class="form-label">DOJ From</label>
+                    <input type="date" id="filter_doj_from" class="form-control filter-input">
+                </div>
+                <div class="col-6 col-md-3 col-lg-2">
+                    <label class="form-label">DOJ To</label>
+                    <input type="date" id="filter_doj_to" class="form-control filter-input">
+                </div>
+                <div class="col-12 col-md-6 col-lg-6 d-flex align-items-end gap-1.5 mt-2 mt-lg-0">
+                    <button type="button" id="btn_search" class="btn btn-primary btn-sm px-3 flex-fill" style="height: 32px; font-weight: 600; font-size: 0.78rem;">
+                        <i class="fa-solid fa-magnifying-glass me-1"></i> Search
+                    </button>
+                    <button type="button" id="btn_reset" class="btn btn-outline-secondary btn-sm px-3 flex-fill" style="height: 32px; font-weight: 600; font-size: 0.78rem;">
+                        <i class="fa-solid fa-rotate-right me-1"></i> Reset
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- DATA TABLE & STATISTICS -->
+        <?php if ($is_admin): ?>
+        <form method="POST" action="manage_employees.php" id="deleteForm">
+        <?php endif; ?>
+
+            <!-- STATISTICS BAR -->
+            <div class="d-flex flex-wrap justify-content-between align-items-center mb-2 px-1 gap-2">
+                <div class="d-flex flex-wrap gap-1.5 align-items-center">
+                    <div class="stat-pill"><i class="fa-solid fa-users text-primary"></i> Total: <strong id="stat_total"><?= count($employees) ?></strong></div>
+                    <div class="stat-pill"><i class="fa-solid fa-eye text-success"></i> Showing: <strong id="stat_showing"><?= count($employees) ?></strong></div>
+                    <div class="stat-pill"><i class="fa-solid fa-filter text-info"></i> Filtered: <strong id="stat_filtered"><?= count($employees) ?></strong></div>
+                    <div class="stat-pill"><i class="fa-solid fa-square-check text-warning"></i> Selected: <strong id="stat_selected">0</strong></div>
+                </div>
+                <?php if ($is_admin): ?>
+                <div class="d-flex gap-1.5">
+                    <button type="submit" name="action" value="delete_selected" class="btn btn-danger btn-sm py-1 px-2.5 rounded-2" style="font-size: 0.76rem; font-weight: 600;">
+                        <i class="fa-solid fa-trash me-1"></i> Delete Selected
+                    </button>
+                    <button type="submit" name="action" value="delete_all" class="btn btn-dark btn-sm py-1 px-2.5 rounded-2" style="font-size: 0.76rem; font-weight: 600;" onclick="return confirm('Are you sure you want to delete ALL employee records?');">
+                        <i class="fa-solid fa-trash-can me-1"></i> Delete All
+                    </button>
+                </div>
+                <?php endif; ?>
+            </div>
+
+            <div class="table-container">
+                <div class="table-responsive">
+                    <table class="table" id="employeeTable">
+                        <thead>
+                            <tr>
                                 <?php if ($is_admin): ?>
-                                <td style="text-align: center;"><input type="checkbox" name="emp_ids[]" value="<?= htmlspecialchars($emp['emp_id']) ?>" class="emp-checkbox form-check-input"></td>
+                                <th style="width: 36px; text-align: center;"><input type="checkbox" id="selectAll" class="form-check-input mt-0"></th>
                                 <?php endif; ?>
-                                <td class="emp-id-dark"><?= htmlspecialchars($emp['emp_id'] ?? '') ?></td>
-                                <td><?= htmlspecialchars($emp['name'] ?? '') ?></td>
-                                <td><?= htmlspecialchars($emp['email'] ?? '') ?></td>
-                                <td><?= htmlspecialchars($emp['designation'] ?? '') ?></td>
-                                <td><?= htmlspecialchars($emp['section'] ?? '') ?></td>
-                                <td><?= htmlspecialchars($emp['department'] ?? '') ?></td>
-                                <td><span class="badge-company"><?= htmlspecialchars($emp['company'] ?? '') ?></span></td>
-                                <td class="date-text"><?= htmlspecialchars(!empty($emp['date_of_joining']) ? date('Y-M-d', strtotime($emp['date_of_joining'])) : 'N/A') ?></td>
+                                <th style="width: 90px;">Emp ID</th>
+                                <th>Name</th>
+                                <th>Email</th>
+                                <th>Designation</th>
+                                <th>Section</th>
+                                <th>Department</th>
+                                <th>Company</th>
+                                <th style="width: 105px;">Date of Joining</th>
                                 <?php if ($is_admin): ?>
-                                <td class="text-end">
-                                    <a href="manage_employees.php?delete_id=<?= urlencode($emp['emp_id']) ?>" class="btn-delete-sm" onclick="return confirm('Are you sure you want to delete this employee?');" title="Delete">
-                                        <i class="fa-solid fa-trash-can"></i>
-                                    </a>
-                                </td>
+                                <th style="width: 50px;" class="text-end">Action</th>
                                 <?php endif; ?>
                             </tr>
-                        <?php endforeach; ?>
-                        <tr id="no-records-row" style="display: none;">
-                            <td colspan="<?= $is_admin ? '9' : '7' ?>" class="text-center py-5 text-muted">
-                                <i class="fa-solid fa-filter-circle-xmark mb-2" style="font-size:2rem; opacity:0.5;"></i><br>
-                                No matching employee records found for the applied filter.
-                            </td>
-                        </tr>
-                    <?php else: ?>
-                        <tr>
-                            <td colspan="<?= $is_admin ? '9' : '7' ?>" class="text-center py-5 text-muted">
-                                <i class="fa-solid fa-folder-open mb-2" style="font-size:2rem; opacity:0.5;"></i><br>
-                                No records found in the database.
-                            </td>
-                        </tr>
-                    <?php endif; ?>
-                </tbody>
-            </table>
-        </div>
-    </div>
-    <?php if ($is_admin): ?>
-    </form>
-    <?php endif; ?>
+                        </thead>
+                        <tbody>
+                            <?php if (count($employees) > 0): ?>
+                                <?php foreach ($employees as $emp): ?>
+                                    <tr class="emp-row"
+                                        data-emp-id="<?= htmlspecialchars(strtolower($emp['emp_id'] ?? '')) ?>"
+                                        data-name="<?= htmlspecialchars(strtolower($emp['name'] ?? '')) ?>"
+                                        data-email="<?= htmlspecialchars(strtolower($emp['email'] ?? '')) ?>"
+                                        data-designation="<?= htmlspecialchars(strtolower($emp['designation'] ?? '')) ?>"
+                                        data-section="<?= htmlspecialchars(strtolower($emp['section'] ?? '')) ?>"
+                                        data-department="<?= htmlspecialchars(strtolower($emp['department'] ?? '')) ?>"
+                                        data-company="<?= htmlspecialchars(strtolower($emp['company'] ?? '')) ?>"
+                                        data-doj="<?= htmlspecialchars(!empty($emp['date_of_joining']) ? date('Y-m-d', strtotime($emp['date_of_joining'])) : '') ?>">
+                                        <?php if ($is_admin): ?>
+                                        <td style="text-align: center;"><input type="checkbox" name="emp_ids[]" value="<?= htmlspecialchars($emp['emp_id']) ?>" class="emp-checkbox form-check-input mt-0"></td>
+                                        <?php endif; ?>
+                                        <td><span class="sn-chip"><?= htmlspecialchars($emp['emp_id'] ?? '') ?></span></td>
+                                        <td class="fw-semibold text-dark"><?= htmlspecialchars($emp['name'] ?? '') ?></td>
+                                        <td class="text-muted" style="font-size: 0.78rem;"><?= htmlspecialchars($emp['email'] ?? '—') ?></td>
+                                        <td><?= htmlspecialchars($emp['designation'] ?? '—') ?></td>
+                                        <td><?= htmlspecialchars($emp['section'] ?? '—') ?></td>
+                                        <td><?= htmlspecialchars($emp['department'] ?? '—') ?></td>
+                                        <td><span class="badge-company"><?= htmlspecialchars($emp['company'] ?? '—') ?></span></td>
+                                        <td style="font-size: 0.78rem;"><?= !empty($emp['date_of_joining']) ? htmlspecialchars($emp['date_of_joining']) : '—' ?></td>
+                                        <?php if ($is_admin): ?>
+                                        <td class="text-end">
+                                            <a href="manage_employees.php?delete_id=<?= urlencode($emp['emp_id']) ?>" class="btn-delete-sm" onclick="return confirm('Are you sure you want to delete this employee?');" title="Delete">
+                                                <i class="fa-solid fa-trash"></i>
+                                            </a>
+                                        </td>
+                                        <?php endif; ?>
+                                    </tr>
+                                <?php endforeach; ?>
+                                <tr id="no-records-row" style="display: none;">
+                                    <td colspan="<?= $is_admin ? '10' : '8' ?>" class="text-center py-4 text-muted">
+                                        <i class="fa-solid fa-filter-circle-xmark mb-1" style="font-size:1.5rem; opacity:0.4;"></i><br>
+                                        No matching employee records found for the applied filter.
+                                    </td>
+                                </tr>
+                            <?php else: ?>
+                                <tr>
+                                    <td colspan="<?= $is_admin ? '10' : '8' ?>" class="text-center py-4 text-muted">
+                                        <i class="fa-solid fa-folder-open mb-1" style="font-size:1.5rem; opacity:0.4;"></i><br>
+                                        No records found in the database.
+                                    </td>
+                                </tr>
+                            <?php endif; ?>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        <?php if ($is_admin): ?>
+        </form>
+        <?php endif; ?>
 
 </div>
 </div>
@@ -739,5 +866,92 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 });
 </script>
+
+<!-- ADD EMPLOYEE MODAL -->
+<div class="modal fade" id="addEmployeeModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content" style="border-radius: 12px; border: 1px solid #E2E8F0; box-shadow: 0 10px 25px rgba(0,0,0,0.1);">
+            <div class="modal-header py-2.5 px-3 bg-light border-bottom">
+                <h6 class="modal-title fw-bold text-dark mb-0" style="font-size: 0.9rem;">
+                    <i class="fa-solid fa-user-plus text-primary me-1.5"></i> Add New Employee
+                </h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form action="manage_employees.php" method="POST">
+                <input type="hidden" name="action" value="add_manual">
+                <div class="modal-body p-3" style="font-size: 0.82rem;">
+                    <div class="row g-2">
+                        <div class="col-6">
+                            <label class="form-label mb-1">Employee ID <span class="text-danger">*</span></label>
+                            <input type="text" name="emp_id" id="add_emp_id" class="form-control" required placeholder="e.g., 11000250" style="height: 34px; font-size: 0.82rem;">
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label mb-1">Full Name <span class="text-danger">*</span></label>
+                            <input type="text" name="name" id="add_name" class="form-control" required placeholder="Employee full name" style="height: 34px; font-size: 0.82rem;">
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label mb-1">Email Address</label>
+                            <input type="email" name="email" class="form-control" placeholder="employee@purbanigroup.com" style="height: 34px; font-size: 0.82rem;">
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label mb-1">Designation</label>
+                            <input type="text" name="designation" class="form-control" placeholder="e.g., Officer" style="height: 34px; font-size: 0.82rem;">
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label mb-1">Section</label>
+                            <input type="text" name="section" class="form-control" placeholder="e.g., Accounts" style="height: 34px; font-size: 0.82rem;">
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label mb-1">Department</label>
+                            <input type="text" name="department" class="form-control" placeholder="e.g., Finance & Accounts" style="height: 34px; font-size: 0.82rem;">
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label mb-1">Company / Unit</label>
+                            <input type="text" name="company" class="form-control" placeholder="e.g., HO" value="HO" style="height: 34px; font-size: 0.82rem;">
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label mb-1">Date of Joining</label>
+                            <input type="date" name="date_of_joining" class="form-control" style="height: 34px; font-size: 0.82rem;">
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer py-2 px-3 bg-light border-top">
+                    <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-sm btn-primary fw-semibold"><i class="fa-solid fa-check me-1"></i> Save Employee</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- UPLOAD EXCEL MODAL -->
+<div class="modal fade" id="uploadExcelModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content" style="border-radius: 12px; border: 1px solid #E2E8F0; box-shadow: 0 10px 25px rgba(0,0,0,0.1);">
+            <div class="modal-header py-2.5 px-3 bg-light border-bottom">
+                <h6 class="modal-title fw-bold text-dark mb-0" style="font-size: 0.9rem;">
+                    <i class="fa-solid fa-file-excel text-success me-1.5"></i> Bulk Import Employees (.xlsx)
+                </h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form action="manage_employees.php" method="POST" enctype="multipart/form-data">
+                <input type="hidden" name="action" value="upload_excel">
+                <div class="modal-body p-3" style="font-size: 0.82rem;">
+                    <div class="mb-3">
+                        <label class="form-label mb-1 fw-semibold">Select Excel Spreadsheet (.xlsx)</label>
+                        <input type="file" name="xlsx_file" class="form-control" accept=".xlsx" required style="font-size: 0.82rem;">
+                        <div class="form-text mt-1 text-muted" style="font-size: 0.74rem;">
+                            Headers supported: <em>SAP EMP NO, Name, Designation, Section, Department, Date of Joining, Email, Company</em>.
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer py-2 px-3 bg-light border-top">
+                    <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-sm btn-success fw-semibold"><i class="fa-solid fa-upload me-1"></i> Upload & Import</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
 </body>
 </html>

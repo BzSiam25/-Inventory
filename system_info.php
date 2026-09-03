@@ -1,42 +1,42 @@
 <?php
-session_start();
-require 'config.php';
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+require_once 'config.php';
 
-// Check login, etc.
-if (!isset($_SESSION['logged_in']) || !$_SESSION['logged_in']) {
-  header("Location: login.php");
-  exit;
+// Check if user is logged in
+if (!isset($_SESSION['logged_in']) || empty($_SESSION['logged_in'])) {
+    header("Location: login.php");
+    exit();
 }
 
 $emp_id = isset($_SESSION['emp_id']) ? intval($_SESSION['emp_id']) : 0;
+$is_admin = !empty($_SESSION['is_admin']) || (isset($_SESSION['role']) && $_SESSION['role'] === 'admin');
+$user_factory = isset($_SESSION['factory_name']) ? $_SESSION['factory_name'] : '';
+
+if (!$is_admin && !empty($emp_id) && isset($pdo)) {
+    try {
+        $chk_sa = $pdo->prepare("SELECT id FROM admin WHERE emp_id = ?");
+        $chk_sa->execute([$emp_id]);
+        if ($chk_sa->fetch()) {
+            $is_admin = true;
+            $_SESSION['is_admin'] = 1;
+            $_SESSION['role'] = 'admin';
+        } else {
+            if (empty($user_factory)) {
+                $chk_u = $pdo->prepare("SELECT factory_name FROM users WHERE emp_id = ?");
+                $chk_u->execute([$emp_id]);
+                $u_row = $chk_u->fetch(PDO::FETCH_ASSOC);
+                if ($u_row) {
+                    $user_factory = $u_row['factory_name'];
+                    $_SESSION['factory_name'] = $user_factory;
+                }
+            }
+        }
+    } catch (Exception $e) {}
+}
 
 $factory_names = get_factory_names();
-
-// Check if emp_id exists in admin table
-$is_admin = false;
-$user_factory = null;
-
-try {
-  // Check admin table first
-  $adminStmt = $pdo->prepare("SELECT * FROM admin WHERE emp_id = ?");
-  $adminStmt->execute([$emp_id]);
-  $admin = $adminStmt->fetch(PDO::FETCH_ASSOC);
-
-  if ($admin) {
-    $is_admin = true;
-  } else {
-    // Check users table if not admin
-    $userStmt = $pdo->prepare("SELECT factory_name FROM users WHERE emp_id = ?");
-    $userStmt->execute([$emp_id]);
-    $user = $userStmt->fetch(PDO::FETCH_ASSOC);
-
-    if ($user) {
-      $user_factory = $user['factory_name'];
-    }
-  }
-} catch (PDOException $e) {
-  die("Database error: " . $e->getMessage());
-}
 
 // Handle Delete request
 $message = '';

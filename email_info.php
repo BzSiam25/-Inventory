@@ -6,31 +6,37 @@ require 'vendor/autoload.php'; // Adjust path if your vendor folder is elsewhere
 use PhpOffice\PhpSpreadsheet\IOFactory;
 
 // Check if user is logged in
-if (!isset($_SESSION['emp_id'])) {
+if (!isset($_SESSION['logged_in']) && !isset($_SESSION['emp_id'])) {
    header("Location: login.php");
-  exit;
+   exit;
 }
 
-$emp_id = $_SESSION['emp_id'];
+$emp_id = $_SESSION['emp_id'] ?? '';
+$is_admin = !empty($_SESSION['is_admin']) || (isset($_SESSION['role']) && $_SESSION['role'] === 'admin');
+$factory_name = $_SESSION['factory_name'] ?? null;
+$admin_user = null;
 
-// Check if admin
-$is_admin = false;
-$factory_name = null;
+try {
+  $stmt_admin = $pdo->prepare("SELECT * FROM admin WHERE emp_id = ?");
+  $stmt_admin->execute([$emp_id]);
+  $admin_user = $stmt_admin->fetch(PDO::FETCH_ASSOC);
 
-$stmt_admin = $pdo->prepare("SELECT * FROM admin WHERE emp_id = ?");
-$stmt_admin->execute([$emp_id]);
-$admin_user = $stmt_admin->fetch(PDO::FETCH_ASSOC);
-
-if ($admin_user) {
-  $is_admin = true;
-} else {
-  $stmt_user = $pdo->prepare("SELECT factory_name FROM users WHERE emp_id = ?");
-  $stmt_user->execute([$emp_id]);
-  $user = $stmt_user->fetch();
-  if ($user) {
-    $factory_name = $user['factory_name'];
+  if ($admin_user) {
+    $is_admin = true;
+    $_SESSION['is_admin'] = 1;
+    $_SESSION['role'] = 'admin';
+  } else {
+    if (empty($factory_name)) {
+      $stmt_user = $pdo->prepare("SELECT factory_name FROM users WHERE emp_id = ?");
+      $stmt_user->execute([$emp_id]);
+      $user = $stmt_user->fetch();
+      if ($user) {
+        $factory_name = $user['factory_name'];
+        $_SESSION['factory_name'] = $factory_name;
+      }
+    }
   }
-}
+} catch (Exception $e) {}
 
 // AJAX Handler for Super Admin Password Reveal / Lock / Change Master Password
 if (isset($_POST['ajax_action'])) {
@@ -267,38 +273,43 @@ try {
   // Ignored if already existing or unsupported syntax
 }
 
-// Handle insert/update (admin only)
+// Handle insert/update (both Admin and Moderator allowed)
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && !isset($_POST['delete_all']) && !isset($_POST['upload_xlsx'])) {
-  if (!$is_admin) {
-    $message = "Unauthorized action. Only admin can add or edit records.";
-  } else {
     $id = $_POST['id'] ?? '';
-    $company = $_POST['company'];
-    $email = $_POST['email'];
+    $company = !empty($_POST['company']) ? trim($_POST['company']) : ($factory_name ?: 'HO');
+    $email = trim($_POST['email'] ?? '');
     $password = !empty($_POST['password']) ? trim($_POST['password']) : null;
     $name = $_POST['name'] ?? null;
     $designation = $_POST['designation'] ?? null;
     $department = $_POST['department'] ?? null;
     $section = $_POST['section'] ?? null;
     $form_emp_id = !empty($_POST['emp_id']) ? (is_numeric($_POST['emp_id']) ? (int)$_POST['emp_id'] : null) : (!empty($emp_id) && is_numeric($emp_id) ? (int)$emp_id : null);
-    $created_by = !empty(trim($_POST['created_by'] ?? '')) ? trim($_POST['created_by']) : ($emp_id ? "User ($emp_id)" : 'Admin');
+    $created_by = !empty(trim($_POST['created_by'] ?? '')) ? trim($_POST['created_by']) : ($is_admin ? 'Admin' : "Moderator ($emp_id)");
     $created_at = date('Y-m-d H:i:s');
 
-    try {
-      if ($id) {
-        $stmt = $pdo->prepare("UPDATE email_info SET company=?, email=?, password=?, name=?, designation=?, department=?, section=?, emp_id=?, created_by=? WHERE id=?");
-        $stmt->execute([$company, $email, $password, $name, $designation, $department, $section, $form_emp_id, $created_by, $id]);
-        $message = "Record updated successfully.";
-      } else {
-        $stmt = $pdo->prepare("INSERT INTO email_info (company, email, password, name, designation, department, section, emp_id, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-        $stmt->execute([$company, $email, $password, $name, $designation, $department, $section, $form_emp_id, $created_by, $created_at]);
-        $message = "Record saved successfully.";
-        $just_inserted = true;
-      }
-    } catch (PDOException $e) {
-      $message = "Database error: " . $e->getMessage();
+    if (!empty($email) && !empty($company)) {
+        try {
+            if ($id) {
+                if ($password !== null) {
+                    $stmt = $pdo->prepare("UPDATE email_info SET company=?, email=?, password=?, name=?, designation=?, department=?, section=?, emp_id=?, created_by=? WHERE id=?");
+                    $stmt->execute([$company, $email, $password, $name, $designation, $department, $section, $form_emp_id, $created_by, $id]);
+                } else {
+                    $stmt = $pdo->prepare("UPDATE email_info SET company=?, email=?, name=?, designation=?, department=?, section=?, emp_id=?, created_by=? WHERE id=?");
+                    $stmt->execute([$company, $email, $name, $designation, $department, $section, $form_emp_id, $created_by, $id]);
+                }
+                $message = "Record updated successfully.";
+            } else {
+                $stmt = $pdo->prepare("INSERT INTO email_info (company, email, password, name, designation, department, section, emp_id, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+                $stmt->execute([$company, $email, $password, $name, $designation, $department, $section, $form_emp_id, $created_by, $created_at]);
+                $message = "Record saved successfully.";
+                $just_inserted = true;
+            }
+        } catch (PDOException $e) {
+            $message = "Database error: " . $e->getMessage();
+        }
+    } else {
+        $message = "Company and Email fields are required.";
     }
-  }
 }
 
 // Handle CSV export (still CSV export as before)
@@ -558,7 +569,6 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
     <div class="row g-4 mb-4">
         <!-- LEFT: Form -->
         <div class="col-lg-8">
-            <?php if ($is_admin): ?>
             <div class="modern-card" id="emailForm">
                 <div class="modern-card-title">
                     <i class="fas fa-envelope-open-text text-primary"></i> Add / Edit Email Record
@@ -573,7 +583,7 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
                             <select class="form-select" name="company" id="company" required>
                                 <option value="" disabled selected>-- Select Company --</option>
                                 <?php foreach ($master_companies as $code => $name): ?>
-                                <option value="<?= htmlspecialchars($code) ?>"><?= htmlspecialchars($name) ?> (<?= htmlspecialchars($code) ?>)</option>
+                                <option value="<?= htmlspecialchars($code) ?>" <?= (!$is_admin && $factory_name === $code) ? 'selected' : '' ?>><?= htmlspecialchars($name) ?> (<?= htmlspecialchars($code) ?>)</option>
                                 <?php endforeach; ?>
                             </select>
                         </div>
@@ -658,15 +668,6 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
                     </div>
                 </form>
             </div>
-            <?php else: ?>
-            <div class="modern-card" style="display: flex; align-items: center; justify-content: center; min-height: 200px;">
-                <div class="text-center text-muted">
-                    <i class="fas fa-lock fs-1 mb-3"></i>
-                    <h5>Administrative Access Required</h5>
-                    <p class="mb-0">You do not have permission to add or edit email records.</p>
-                </div>
-            </div>
-            <?php endif; ?>
         </div>
 
         <!-- RIGHT: Stacked Cards -->
@@ -857,7 +858,6 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
                         <td><span class="status-badge status-active"><i class="fas fa-circle" style="font-size: 6px;"></i> Active</span></td>
                         <td class="text-end text-nowrap">
                             <button class="action-btn" title="View"><i class="fas fa-eye"></i></button>
-                            <?php if ($is_admin): ?>
                             <?php 
                             $row_data = $row;
                             if (!$passwords_unlocked) {
@@ -865,6 +865,7 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
                             }
                             ?>
                             <button class="action-btn edit" title="Edit" onclick='editRow(<?= json_encode($row_data, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'><i class="fas fa-edit"></i></button>
+                            <?php if ($is_admin): ?>
                             <a href="email_info.php?delete_id=<?= $row['id'] ?>" class="action-btn delete" title="Delete" onclick="return confirm('Are you sure you want to delete this record?');"><i class="fas fa-trash-alt"></i></a>
                             <?php endif; ?>
                         </td>

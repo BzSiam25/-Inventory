@@ -46,236 +46,460 @@ try {
     $active_categories_count = 15;
     $total_records_count = 0;
 }
+// Recently accessed categories helper
+$recent_categories = isset($_SESSION['recent_categories']) ? $_SESSION['recent_categories'] : [];
+function timeAgo($timestamp) {
+    $diff = time() - $timestamp;
+    if ($diff < 60) return "Just now";
+    if ($diff < 3600) return floor($diff / 60) . "m ago";
+    if ($diff < 86400) return floor($diff / 3600) . "h ago";
+    return floor($diff / 86400) . "d ago";
+}
+$icon_map = [
+    'laptop' => 'fa-laptop',
+    'server' => 'fa-server',
+    'printer' => 'fa-print',
+    'router_and_ap' => 'fa-wifi',
+    'desktop_pc' => 'fa-desktop',
+    'scanner' => 'fa-print',
+    'switch' => 'fa-network-wired',
+    'cctv' => 'fa-video',
+    'projector' => 'fa-video',
+    'pabx' => 'fa-phone',
+    'photocopier' => 'fa-copy',
+    'attendance_device' => 'fa-fingerprint',
+    'accessories_and_others' => 'fa-keyboard',
+    'scrap' => 'fa-recycle'
+];
 ?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>All Table Data</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>All Table Data - IT Asset Management</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/css/bootstrap.min.css" rel="stylesheet">
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
   <!-- DataTables CSS -->
   <link rel="stylesheet" href="https://cdn.datatables.net/1.13.6/css/dataTables.bootstrap5.min.css">
   <link rel="stylesheet" href="https://cdn.datatables.net/buttons/2.4.2/css/buttons.bootstrap5.min.css">
   <style>
-      @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
-      body {
-          font-family: 'Inter', sans-serif;
-          background-color: #F8FAFC;
-      }
-      .dashboard-wrapper {
-          padding: 1.5rem;
-      }
-      .page-header {
-          margin-bottom: 2rem;
-      }
-      .page-header h2 {
-          font-size: 1.5rem;
-          font-weight: 700;
-          color: #0F172A;
-          margin-bottom: 0.25rem;
-      }
-      .page-header p {
-          color: #64748B;
-          font-size: 0.9rem;
-          margin: 0;
+      @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap');
+      
+      :root {
+          --bg-main: #F8FAFC;
+          --card-bg: #FFFFFF;
+          --border-color: #E2E8F0;
+          --text-primary: #0F172A;
+          --text-secondary: #64748B;
+          --text-muted: #94A3B8;
+          --primary: #3B82F6;
+          --primary-dark: #2563EB;
+          --primary-soft: #EFF6FF;
+          --success: #10B981;
+          --success-soft: #ECFDF5;
+          --purple: #8B5CF6;
+          --purple-soft: #F5F3FF;
+          --orange: #F97316;
+          --orange-soft: #FFF7ED;
       }
       
-      /* Stat Cards */
-      .stat-card {
-          background: #fff;
-          border-radius: 12px;
-          padding: 1.25rem;
-          box-shadow: 0 1px 3px rgba(0,0,0,0.05);
-          border: 1px solid #E2E8F0;
+      body {
+          font-family: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, sans-serif;
+          background-color: var(--bg-main);
+          color: var(--text-primary);
+          font-size: 0.85rem;
+          margin: 0;
+          padding: 0;
+      }
+
+      .dashboard-wrapper {
+          padding: 1rem 1.25rem;
+      }
+
+      /* Compact Modern Header */
+      .page-header-compact {
           display: flex;
           align-items: center;
-          gap: 15px;
-          margin-bottom: 1.5rem;
+          justify-content: space-between;
+          flex-wrap: wrap;
+          gap: 12px;
+          margin-bottom: 1rem;
+          padding-bottom: 0.75rem;
+          border-bottom: 1px solid var(--border-color);
       }
-      .stat-icon {
-          width: 48px;
-          height: 48px;
+      .header-title-box {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+      }
+      .header-icon-badge {
+          width: 38px;
+          height: 38px;
           border-radius: 10px;
+          background: linear-gradient(135deg, #3B82F6, #2563EB);
+          color: #fff;
           display: flex;
           align-items: center;
           justify-content: center;
-          font-size: 1.5rem;
+          font-size: 1.05rem;
+          box-shadow: 0 4px 10px rgba(37,99,235,0.2);
       }
-      .stat-blue { background: #EFF6FF; color: #3B82F6; }
-      .stat-green { background: #ECFDF5; color: #10B981; }
-      .stat-purple { background: #F5F3FF; color: #8B5CF6; }
-      .stat-orange { background: #FFF7ED; color: #F97316; }
+      .page-header-compact h2 {
+          font-size: 1.2rem;
+          font-weight: 700;
+          color: var(--text-primary);
+          margin: 0;
+          letter-spacing: -0.01em;
+      }
+      .page-header-compact p {
+          color: var(--text-secondary);
+          font-size: 0.78rem;
+          margin: 0;
+      }
+      
+      /* Compact KPI Stat Cards */
+      .stat-card-compact {
+          background: var(--card-bg);
+          border-radius: 10px;
+          padding: 0.75rem 1rem;
+          box-shadow: 0 1px 3px rgba(0,0,0,0.03);
+          border: 1px solid var(--border-color);
+          display: flex;
+          align-items: center;
+          gap: 12px;
+          transition: transform 0.2s, box-shadow 0.2s, border-color 0.2s;
+          position: relative;
+          overflow: hidden;
+      }
+      .stat-card-compact:hover {
+          transform: translateY(-2px);
+          box-shadow: 0 6px 16px rgba(0,0,0,0.06);
+          border-color: #CBD5E1;
+      }
+      .stat-card-compact::before {
+          content: '';
+          position: absolute;
+          left: 0;
+          top: 0;
+          bottom: 0;
+          width: 3.5px;
+      }
+      .stat-card-compact.border-blue::before { background: #3B82F6; }
+      .stat-card-compact.border-green::before { background: #10B981; }
+      .stat-card-compact.border-purple::before { background: #8B5CF6; }
+      .stat-card-compact.border-orange::before { background: #F97316; }
 
-      .stat-details h6 { color: #64748B; font-size: 0.75rem; margin-bottom: 2px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px;}
-      .stat-details h3 { color: #0F172A; font-size: 1.4rem; font-weight: 700; margin-bottom: 0; }
+      .stat-icon-compact {
+          width: 38px;
+          height: 38px;
+          border-radius: 8px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          font-size: 1.05rem;
+          flex-shrink: 0;
+      }
+      .stat-blue { background: var(--primary-soft); color: var(--primary); }
+      .stat-green { background: var(--success-soft); color: var(--success); }
+      .stat-purple { background: var(--purple-soft); color: var(--purple); }
+      .stat-orange { background: var(--orange-soft); color: var(--orange); }
+
+      .stat-details-compact h6 {
+          color: var(--text-secondary);
+          font-size: 0.68rem;
+          margin: 0 0 2px 0;
+          font-weight: 700;
+          text-transform: uppercase;
+          letter-spacing: 0.5px;
+      }
+      .stat-details-compact h3 {
+          color: var(--text-primary);
+          font-size: 1.15rem;
+          font-weight: 700;
+          margin: 0;
+          line-height: 1.2;
+      }
+
+      /* Compact Recent Strip */
+      .recent-strip {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          overflow-x: auto;
+          padding: 6px 0;
+          margin-bottom: 0.85rem;
+          white-space: nowrap;
+          scrollbar-width: none;
+      }
+      .recent-strip::-webkit-scrollbar { display: none; }
+      .recent-strip-label {
+          font-size: 0.72rem;
+          font-weight: 700;
+          color: var(--text-secondary);
+          text-transform: uppercase;
+          letter-spacing: 0.5px;
+          display: flex;
+          align-items: center;
+          gap: 5px;
+          margin-right: 4px;
+          flex-shrink: 0;
+      }
+      .recent-chip {
+          background: #FFFFFF;
+          border: 1px solid var(--border-color);
+          border-radius: 20px;
+          padding: 4px 10px;
+          font-size: 0.75rem;
+          font-weight: 600;
+          color: var(--text-primary);
+          text-decoration: none;
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          transition: all 0.2s ease;
+          box-shadow: 0 1px 2px rgba(0,0,0,0.02);
+      }
+      .recent-chip:hover {
+          background: var(--primary-soft);
+          border-color: #BFDBFE;
+          color: var(--primary-dark);
+          transform: translateY(-1px);
+      }
+      .recent-chip i {
+          color: var(--primary);
+          font-size: 0.72rem;
+      }
+      .recent-chip .chip-time {
+          font-size: 0.68rem;
+          color: var(--text-muted);
+          font-weight: 500;
+      }
 
       /* Content Cards */
-      .content-card {
-          background: #fff;
-          border-radius: 12px;
-          box-shadow: 0 1px 3px rgba(0,0,0,0.05);
-          border: 1px solid #E2E8F0;
+      .content-card-compact {
+          background: var(--card-bg);
+          border-radius: 10px;
+          box-shadow: 0 1px 4px rgba(0,0,0,0.04);
+          border: 1px solid var(--border-color);
           overflow: hidden;
-          height: 100%;
           display: flex;
           flex-direction: column;
       }
-      .card-header-modern {
-          padding: 1.25rem;
-          border-bottom: 1px solid #E2E8F0;
-          background: #fff;
+      
+      .card-header-compact {
+          padding: 0.65rem 0.9rem;
+          border-bottom: 1px solid var(--border-color);
+          background: #FFFFFF;
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 8px;
       }
-      .card-header-modern h5 {
+      .card-header-compact h5 {
           margin: 0;
-          font-size: 1rem;
-          font-weight: 600;
-          color: #0F172A;
+          font-size: 0.85rem;
+          font-weight: 700;
+          color: var(--text-primary);
+          display: flex;
+          align-items: center;
+          gap: 6px;
+      }
+
+      /* Category Search Input */
+      .category-search-box {
+          position: relative;
+          padding: 8px 10px;
+          border-bottom: 1px solid #F1F5F9;
+          background: #FAFBFD;
+      }
+      .category-search-box input {
+          font-size: 0.78rem;
+          padding-left: 28px;
+          height: 30px;
+          border-radius: 6px;
+          border: 1px solid #CBD5E1;
+          background: #FFFFFF;
+      }
+      .category-search-box input:focus {
+          border-color: var(--primary);
+          box-shadow: 0 0 0 2px rgba(59,130,246,0.15);
+      }
+      .category-search-box i {
+          position: absolute;
+          left: 19px;
+          top: 50%;
+          transform: translateY(-50%);
+          color: #94A3B8;
+          font-size: 0.75rem;
       }
 
       /* Category List */
-      .category-list {
+      .category-list-compact {
           list-style: none;
           padding: 0;
           margin: 0;
           overflow-y: auto;
-          flex-grow: 1;
+          max-height: calc(100vh - 250px);
+          scrollbar-width: thin;
+          scrollbar-color: #CBD5E1 #F8FAFC;
       }
+      .category-list-compact::-webkit-scrollbar {
+          width: 5px;
+      }
+      .category-list-compact::-webkit-scrollbar-thumb {
+          background-color: #CBD5E1;
+          border-radius: 4px;
+      }
+      
       .category-item {
-          padding: 1rem 1.25rem;
-          border-bottom: 1px solid #F1F5F9;
+          padding: 0.48rem 0.85rem;
+          border-bottom: 1px solid #F8FAFC;
           display: flex;
           align-items: center;
           justify-content: space-between;
           text-decoration: none;
           color: #334155;
-          transition: background 0.2s;
-          border-left: 4px solid transparent;
+          transition: all 0.15s ease;
+          border-left: 3px solid transparent;
       }
       .category-item:hover {
-          background: #F8FAFC;
-          color: #3B82F6;
+          background: #F1F5F9;
+          color: var(--primary-dark);
       }
       .category-item:last-child {
           border-bottom: none;
       }
       .category-item.active-category {
           background: #EFF6FF !important;
-          color: #3B82F6 !important;
-          border-left: 4px solid #3B82F6;
+          color: var(--primary-dark) !important;
+          border-left: 3px solid var(--primary-dark);
+          font-weight: 600;
       }
-      .category-item.active-category .category-icon {
-          background: #3B82F6 !important;
+      .category-item.active-category .category-icon-compact {
+          background: var(--primary) !important;
           color: #FFFFFF !important;
       }
-      .category-info {
+      .category-info-compact {
           display: flex;
           align-items: center;
-          gap: 12px;
+          gap: 9px;
       }
-      .category-icon {
-          width: 32px;
-          height: 32px;
+      .category-icon-compact {
+          width: 28px;
+          height: 28px;
           background: #F1F5F9;
-          border-radius: 8px;
+          border-radius: 6px;
           display: flex;
           align-items: center;
           justify-content: center;
           color: #64748B;
+          font-size: 0.82rem;
+          flex-shrink: 0;
+          transition: all 0.15s ease;
       }
-      .category-item:hover .category-icon {
-          background: #EFF6FF;
-          color: #3B82F6;
+      .category-item:hover .category-icon-compact {
+          background: #DBEAFE;
+          color: var(--primary-dark);
       }
-      .category-name {
+      .category-name-compact {
+          font-size: 0.82rem;
           font-weight: 500;
-          font-size: 0.9rem;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
       }
-      .record-badge {
+      .record-badge-compact {
           background: #F1F5F9;
           color: #64748B;
-          padding: 0.2rem 0.6rem;
-          border-radius: 20px;
-          font-size: 0.75rem;
+          padding: 0.15rem 0.5rem;
+          border-radius: 12px;
+          font-size: 0.7rem;
           font-weight: 600;
+          border: 1px solid #E2E8F0;
       }
-      .category-item.active-category .record-badge {
-          background: #3B82F6;
+      .category-item.active-category .record-badge-compact {
+          background: var(--primary);
           color: #FFFFFF;
+          border-color: var(--primary);
       }
 
       /* Empty State */
-      .empty-state {
+      .empty-state-compact {
           display: flex;
           flex-direction: column;
           align-items: center;
           justify-content: center;
           height: 100%;
-          min-height: 400px;
+          min-height: calc(100vh - 250px);
           text-align: center;
-          padding: 2rem;
+          padding: 2rem 1.5rem;
       }
-      .empty-icon {
-          font-size: 4rem;
-          color: #CBD5E1;
-          margin-bottom: 1.5rem;
-      }
-      .empty-state h4 {
-          color: #0F172A;
-          font-weight: 600;
-          margin-bottom: 0.5rem;
-      }
-      .empty-state p {
-          color: #64748B;
-          font-size: 0.9rem;
-          max-width: 300px;
-      }
-
-      /* Recent Cards */
-      .recent-section-title {
-          font-size: 1.1rem;
-          font-weight: 600;
-          color: #0F172A;
-          margin: 2rem 0 1rem 0;
-      }
-      .recent-card {
-          background: #fff;
-          border-radius: 10px;
-          padding: 1rem;
-          border: 1px solid #E2E8F0;
-          display: flex;
-          align-items: center;
-          gap: 12px;
-          transition: all 0.2s;
-          text-decoration: none;
-          color: inherit;
-          box-shadow: 0 1px 2px rgba(0,0,0,0.02);
-      }
-      .recent-card:hover {
-          border-color: #3B82F6;
-          box-shadow: 0 4px 12px rgba(59,130,246,0.1);
-          transform: translateY(-2px);
+      .empty-icon-wrap {
+          width: 72px;
+          height: 72px;
+          border-radius: 50%;
+          background: #EFF6FF;
           color: #3B82F6;
-      }
-      .recent-icon {
-          width: 40px;
-          height: 40px;
-          background: #F8FAFC;
-          border-radius: 8px;
           display: flex;
           align-items: center;
           justify-content: center;
-          color: #3B82F6;
-          font-size: 1.2rem;
+          font-size: 2rem;
+          margin-bottom: 1rem;
+          box-shadow: 0 4px 12px rgba(59,130,246,0.12);
       }
-      .recent-details h6 {
-          margin: 0 0 2px 0;
-          font-size: 0.9rem;
-          font-weight: 600;
+      .empty-state-compact h4 {
+          color: var(--text-primary);
+          font-weight: 700;
+          font-size: 1.1rem;
+          margin-bottom: 0.4rem;
       }
-      .recent-details span {
+      .empty-state-compact p {
+          color: var(--text-secondary);
+          font-size: 0.82rem;
+          max-width: 360px;
+          margin-bottom: 1.25rem;
+      }
+      .quick-chips-title {
+          font-size: 0.72rem;
+          font-weight: 700;
+          color: #94A3B8;
+          text-transform: uppercase;
+          letter-spacing: 0.5px;
+          margin-bottom: 8px;
+      }
+      .quick-category-pills {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 6px;
+          justify-content: center;
+          max-width: 480px;
+      }
+      .quick-pill {
+          padding: 4px 10px;
+          background: #F8FAFC;
+          border: 1px solid #E2E8F0;
+          border-radius: 16px;
           font-size: 0.75rem;
-          color: #64748B;
+          font-weight: 600;
+          color: #475569;
+          text-decoration: none;
+          transition: all 0.2s;
+      }
+      .quick-pill:hover {
+          background: var(--primary-soft);
+          border-color: var(--primary);
+          color: var(--primary-dark);
+      }
+
+      /* Loader */
+      .loading-state-compact {
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          min-height: calc(100vh - 250px);
+          padding: 2rem;
       }
   </style>
 </head>
@@ -285,65 +509,103 @@ try {
 <!-- SIDEBAR MUST BE FIRST -->
 <?php include 'sidebar.php'; ?>
 <!-- MAIN CONTENT MUST BE SECOND -->
-<div class="col-md-9 col-lg-10 p-4" style="height: 100vh; overflow-y: auto; background-color: #f4f7f6;">
+<div class="col-md-9 col-lg-10 p-0" style="height: 100vh; overflow-y: auto; background-color: #F8FAFC;">
 
   <div class="dashboard-wrapper">
       
-      <!-- Page Header -->
-      <div class="page-header">
-          <h2><i class="fas fa-table text-primary"></i> All Table Data</h2>
-          <p>Browse and manage all inventory records across asset categories</p>
+      <!-- Compact Page Header -->
+      <div class="page-header-compact">
+          <div class="header-title-box">
+              <div class="header-icon-badge">
+                  <i class="fas fa-table-cells"></i>
+              </div>
+              <div>
+                  <h2>All Table Data</h2>
+                  <p>Browse and explore live master records across all hardware & IT categories</p>
+              </div>
+          </div>
+          <div class="d-flex align-items-center gap-2">
+              <span class="badge bg-white text-secondary border px-2.5 py-1.5" style="font-size: 0.75rem; font-weight: 600;">
+                  <i class="fas fa-layer-group text-primary me-1"></i> <?= $total_tables_count ?> Categories
+              </span>
+              <span class="badge bg-white text-secondary border px-2.5 py-1.5" style="font-size: 0.75rem; font-weight: 600;">
+                  <i class="fas fa-boxes-stacked text-success me-1"></i> <?= number_format($total_records_count) ?> Records
+              </span>
+          </div>
       </div>
 
-      <!-- Stat Cards -->
-      <div class="row">
-          <div class="col-md-3">
-              <div class="stat-card">
-                  <div class="stat-icon stat-blue"><i class="fas fa-database"></i></div>
-                  <div class="stat-details">
+      <!-- Compact 4 Stat Cards -->
+      <div class="row g-2 mb-3">
+          <div class="col-6 col-md-3">
+              <div class="stat-card-compact border-blue">
+                  <div class="stat-icon-compact stat-blue"><i class="fas fa-database"></i></div>
+                  <div class="stat-details-compact">
                       <h6>Total Tables</h6>
                       <h3><?= $total_tables_count ?></h3>
                   </div>
               </div>
           </div>
-          <div class="col-md-3">
-              <div class="stat-card">
-                  <div class="stat-icon stat-green"><i class="fas fa-layer-group"></i></div>
-                  <div class="stat-details">
+          <div class="col-6 col-md-3">
+              <div class="stat-card-compact border-green">
+                  <div class="stat-icon-compact stat-green"><i class="fas fa-layer-group"></i></div>
+                  <div class="stat-details-compact">
                       <h6>Active Categories</h6>
                       <h3><?= $active_categories_count ?></h3>
                   </div>
               </div>
           </div>
-          <div class="col-md-3">
-              <div class="stat-card">
-                  <div class="stat-icon stat-purple"><i class="fas fa-chart-line"></i></div>
-                  <div class="stat-details">
+          <div class="col-6 col-md-3">
+              <div class="stat-card-compact border-purple">
+                  <div class="stat-icon-compact stat-purple"><i class="fas fa-chart-line"></i></div>
+                  <div class="stat-details-compact">
                       <h6>Total Records</h6>
                       <h3><?= number_format($total_records_count) ?></h3>
                   </div>
               </div>
           </div>
-          <div class="col-md-3">
-              <div class="stat-card">
-                  <div class="stat-icon stat-orange"><i class="far fa-clock"></i></div>
-                  <div class="stat-details">
-                      <h6>Last Updated</h6>
-                      <h3>Today</h3>
+          <div class="col-6 col-md-3">
+              <div class="stat-card-compact border-orange">
+                  <div class="stat-icon-compact stat-orange"><i class="far fa-clock"></i></div>
+                  <div class="stat-details-compact">
+                      <h6>System Status</h6>
+                      <h3 style="font-size: 0.95rem; color: #16A34A;"><i class="fas fa-check-circle me-1"></i> Live Sync</h3>
                   </div>
               </div>
           </div>
       </div>
 
+      <!-- Compact Recently Accessed Strip -->
+      <?php if (!empty($recent_categories)): ?>
+      <div class="recent-strip">
+          <div class="recent-strip-label"><i class="fas fa-history text-muted"></i> Recent:</div>
+          <?php foreach ($recent_categories as $rc_item => $rc_time): ?>
+              <?php $icon = isset($icon_map[$rc_item]) ? $icon_map[$rc_item] : 'fa-folder'; ?>
+              <a href="all_data.php?item=<?= htmlspecialchars($rc_item) ?>" class="recent-chip recent-card">
+                  <i class="fas <?= $icon ?>"></i>
+                  <span><?= ucwords(str_replace('_', ' ', $rc_item)) ?></span>
+                  <span class="chip-time"><?= timeAgo($rc_time) ?></span>
+              </a>
+          <?php endforeach; ?>
+      </div>
+      <?php endif; ?>
+
       <!-- Main Two-Column Layout -->
-      <div class="row">
-          <!-- Left Column: Available Categories -->
-          <div class="col-lg-4 mb-4">
-              <div class="content-card">
-                  <div class="card-header-modern">
-                      <h5>Available Categories</h5>
+      <div class="row g-3">
+          <!-- Left Column: Available Categories (Compact Sidebar) -->
+          <div class="col-lg-4 col-xl-3">
+              <div class="content-card-compact">
+                  <div class="card-header-compact">
+                      <h5><i class="fas fa-list-ul text-primary"></i> Categories</h5>
+                      <span class="badge bg-light text-dark border"><?= count($categories_list) ?></span>
                   </div>
-                  <ul class="category-list">
+                  
+                  <!-- Instant Search Filter -->
+                  <div class="category-search-box">
+                      <i class="fas fa-search"></i>
+                      <input type="text" id="categorySearch" class="form-control" placeholder="Filter category..." autocomplete="off">
+                  </div>
+
+                  <ul class="category-list-compact" id="categoryList">
                       <?php foreach ($categories_list as $cat) : ?>
                           <?php
                           $cat_name = $cat['name'];
@@ -352,80 +614,44 @@ try {
                           $cat_id = $cat['id'];
                           $count = $asset_counts[$cat_id] ?? 0;
                           ?>
-                          <a href="all_data.php?item=<?= htmlspecialchars($cat_slug) ?>" class="category-item">
-                              <div class="category-info">
-                                  <div class="category-icon">
+                          <a href="all_data.php?item=<?= htmlspecialchars($cat_slug) ?>" class="category-item" data-name="<?= strtolower(htmlspecialchars($cat_name)) ?>">
+                              <div class="category-info-compact">
+                                  <div class="category-icon-compact">
                                       <i class="<?= htmlspecialchars($cat_icon) ?>"></i>
                                   </div>
-                                  <span class="category-name"><?= htmlspecialchars($cat_name) ?></span>
+                                  <span class="category-name-compact"><?= htmlspecialchars($cat_name) ?></span>
                               </div>
-                              <span class="record-badge"><?= number_format($count) ?></span>
+                              <span class="record-badge-compact"><?= number_format($count) ?></span>
                           </a>
                       <?php endforeach; ?>
                   </ul>
               </div>
           </div>
           
-          <!-- Right Column: SPA Content Container -->
-          <div class="col-lg-8 mb-4" id="rightPanel">
-              <div class="content-card h-100">
-                  <div class="empty-state">
-                      <div class="empty-icon">
-                          <i class="far fa-folder-open"></i>
+          <!-- Right Column: Interactive Data Display Panel -->
+          <div class="col-lg-8 col-xl-9" id="rightPanel">
+              <div class="content-card-compact h-100">
+                  <div class="empty-state-compact">
+                      <div class="empty-icon-wrap">
+                          <i class="fas fa-folder-open"></i>
                       </div>
-                      <h4>No category selected</h4>
-                      <p>Select a category from the left sidebar to view its comprehensive data records and master tables.</p>
+                      <h4>Select a Category</h4>
+                      <p>Pick any asset category from the left sidebar to inspect and filter comprehensive master inventory records.</p>
+                      
+                      <div class="quick-chips-title">Quick Select:</div>
+                      <div class="quick-category-pills">
+                          <?php 
+                          $quick_preview = array_slice($categories_list, 0, 6);
+                          foreach ($quick_preview as $qp): 
+                          ?>
+                              <a href="all_data.php?item=<?= htmlspecialchars($qp['slug']) ?>" class="quick-pill category-item" data-name="<?= strtolower(htmlspecialchars($qp['name'])) ?>">
+                                  <i class="<?= htmlspecialchars($qp['icon_class'] ?? 'fas fa-folder') ?> me-1 text-primary"></i> <?= htmlspecialchars($qp['name']) ?>
+                              </a>
+                          <?php endforeach; ?>
+                      </div>
                   </div>
               </div>
           </div>
-      </div>
-
-      <!-- Recently Accessed Categories -->
-      <?php
-      $recent_categories = isset($_SESSION['recent_categories']) ? $_SESSION['recent_categories'] : [];
-      function timeAgo($timestamp) {
-          $diff = time() - $timestamp;
-          if ($diff < 60) return "Just now";
-          if ($diff < 3600) return floor($diff / 60) . " mins ago";
-          if ($diff < 86400) return floor($diff / 3600) . " hours ago";
-          if ($diff < 172800) return "Yesterday";
-          return floor($diff / 86400) . " days ago";
-      }
-      $icon_map = [
-          'laptop' => 'fa-laptop',
-          'server' => 'fa-server',
-          'printer' => 'fa-print',
-          'router_and_ap' => 'fa-wifi',
-          'desktop_pc' => 'fa-desktop',
-          'scanner' => 'fa-print',
-          'switch' => 'fa-network-wired',
-          'cctv' => 'fa-video',
-          'projector' => 'fa-video',
-          'pabx' => 'fa-phone',
-          'photocopier' => 'fa-copy',
-          'attendance_device' => 'fa-fingerprint',
-          'accessories_and_others' => 'fa-keyboard',
-          'scrap' => 'fa-dumpster'
-      ];
-      ?>
-      <h4 class="recent-section-title">Recently Accessed</h4>
-      <div class="row">
-          <?php if (empty($recent_categories)): ?>
-              <div class="col-12"><p class="text-muted" style="font-size: 0.9rem;">No categories have been accessed yet.</p></div>
-          <?php else: ?>
-              <?php foreach ($recent_categories as $rc_item => $rc_time): ?>
-                  <?php $icon = isset($icon_map[$rc_item]) ? $icon_map[$rc_item] : 'fa-folder'; ?>
-                  <div class="col-md-3 mb-3">
-                      <a href="all_data.php?item=<?= htmlspecialchars($rc_item) ?>" class="recent-card">
-                          <div class="recent-icon"><i class="fas <?= $icon ?>"></i></div>
-                          <div class="recent-details">
-                              <h6><?= ucwords(str_replace('_', ' ', $rc_item)) ?></h6>
-                              <span><?= timeAgo($rc_time) ?></span>
-                          </div>
-                      </a>
-                  </div>
-              <?php endforeach; ?>
-          <?php endif; ?>
       </div>
 
   </div>
@@ -460,7 +686,7 @@ function getUrlParameter(url, name) {
 
 function loadCategoryData(url) {
     $('#rightPanel').html(
-        '<div class="content-card h-100"><div class="empty-state"><div class="spinner-border text-primary" role="status" style="width: 3rem; height: 3rem;"><span class="visually-hidden">Loading...</span></div><h5 class="mt-3">Loading Category Records</h5><p class="text-muted">Fetching live inventory details from the master tables...</p></div></div>'
+        '<div class="content-card-compact h-100"><div class="loading-state-compact"><div class="spinner-border text-primary" role="status" style="width: 2.5rem; height: 2.5rem; border-width: 3px;"><span class="visually-hidden">Loading...</span></div><h6 class="mt-3 fw-bold text-dark">Loading Category Records...</h6><p class="text-muted small mb-0">Fetching live inventory details from master tables</p></div></div>'
     );
     
     var separator = url.indexOf('?') !== -1 ? '&' : '?';
@@ -501,26 +727,49 @@ function loadCategoryData(url) {
 }
 
 $(document).ready(function() {
+    // Real-time category search
+    $('#categorySearch').on('input', function() {
+        var term = $(this).val().toLowerCase().trim();
+        $('#categoryList .category-item').each(function() {
+            var name = $(this).data('name') || '';
+            if (name.indexOf(term) !== -1) {
+                $(this).show();
+            } else {
+                $(this).hide();
+            }
+        });
+    });
+
     // Intercept category item clicks
-    $('.category-item').on('click', function(e) {
+    $(document).on('click', '.category-item', function(e) {
         e.preventDefault();
         var href = $(this).attr('href');
+        var itemParam = getUrlParameter(href, 'item');
         
         $('.category-item').removeClass('active-category');
-        $(this).addClass('active-category');
+        
+        if (itemParam) {
+            $('#categoryList .category-item').each(function() {
+                if ($(this).attr('href').indexOf('item=' + itemParam) !== -1) {
+                    $(this).addClass('active-category');
+                }
+            });
+        } else {
+            $(this).addClass('active-category');
+        }
         
         loadCategoryData(href);
     });
 
     // Intercept recent card clicks
-    $('.recent-card').on('click', function(e) {
+    $(document).on('click', '.recent-card', function(e) {
         e.preventDefault();
         var href = $(this).attr('href');
         
         var itemParam = getUrlParameter(href, 'item');
         if (itemParam) {
             $('.category-item').removeClass('active-category');
-            $('.category-item').each(function() {
+            $('#categoryList .category-item').each(function() {
                 if ($(this).attr('href').indexOf('item=' + itemParam) !== -1) {
                     $(this).addClass('active-category');
                 }

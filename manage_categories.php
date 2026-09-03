@@ -220,69 +220,284 @@ try {
     $unified_items = [];
     $message .= "<div class='alert alert-danger'>Failed to load configuration items: " . htmlspecialchars($e->getMessage()) . "</div>";
 }
+
+$stat_total = count($unified_items);
+$stat_cats = count(array_filter($unified_items, function($x) { return !empty($x['is_category']); }));
+$stat_lists = count(array_filter($unified_items, function($x) { return !empty($x['is_list']); }));
+$stat_active = count(array_filter($unified_items, function($x) { return ($x['status'] ?? '') === 'active'; }));
 ?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Master Control Panel — IT Asset Management</title>
+    <title>Manage Categories - Purbani IT</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
     <style>
-        .premium-card {
-            background: #fff;
-            border-radius: 12px;
-            border: 1px solid #e2e8f0;
-            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
-            padding: 1.5rem;
-            margin-bottom: 1.5rem;
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+        
+        html, body {
+            height: 100vh;
+            overflow: hidden;
+            background: #F8FAFC;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            font-size: 13px;
+            color: #334155;
+            margin: 0;
+            padding: 0;
         }
-        .card-header-title {
-            font-size: 1.1rem;
-            font-weight: 700;
-            color: #0f172a;
-            margin-bottom: 1.25rem;
+
+        .main-content-cats {
+            height: 100vh;
+            overflow-y: auto;
+            padding: 1.25rem 1.5rem;
+        }
+
+        .main-content-cats::-webkit-scrollbar {
+            width: 6px;
+        }
+        .main-content-cats::-webkit-scrollbar-track {
+            background: #F1F5F9;
+        }
+        .main-content-cats::-webkit-scrollbar-thumb {
+            background: #CBD5E1;
+            border-radius: 4px;
+        }
+
+        .dashboard-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1rem;
+            padding-bottom: 0.75rem;
+            border-bottom: 1px solid #E2E8F0;
+        }
+
+        .header-title-group {
             display: flex;
             align-items: center;
-            gap: 0.5rem;
-            border-bottom: 1px solid #e2e8f0;
-            padding-bottom: 0.75rem;
+            gap: 10px;
         }
-        .table-container { background: #fff; border-radius: 8px; border: 1px solid #e5e7eb; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.02); overflow: hidden; margin-bottom: 1rem; }
-        .table-responsive { max-height: 60vh; overflow-y: auto; overflow-x: auto; }
-        .table { margin-bottom: 0; width: 100%; border-collapse: separate; border-spacing: 0; }
-        .table thead th { position: sticky; top: 0; background: #f8fafc; color: #374151; font-weight: 600; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em; padding: 0.65rem 0.8rem; border-bottom: 2px solid #e5e7eb; white-space: nowrap; z-index: 10; }
-        .table tbody tr:nth-of-type(odd) { background-color: #ffffff; }
-        .table tbody tr:nth-of-type(even) { background-color: #f9fafb; }
-        .table tbody tr:hover { background-color: #eef2ff !important; transition: background-color 0.15s ease-in-out; }
-        .table tbody td { padding: 0.55rem 0.8rem; vertical-align: middle; border-bottom: 1px solid #f3f4f6; font-size: 0.8rem; color: #4b5563; white-space: nowrap; }
-        .btn-gradient {
-            background: linear-gradient(135deg, #2563eb, #4f46e5);
-            color: #fff;
-            border: none;
-            transition: all 0.25s;
+
+        .header-icon-badge {
+            width: 36px;
+            height: 36px;
+            border-radius: 9px;
+            background: linear-gradient(135deg, #3B82F6, #2563EB);
+            color: #ffffff;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1rem;
+            box-shadow: 0 3px 8px rgba(37,99,235,0.22);
         }
-        .btn-gradient:hover {
-            color: #fff;
-            transform: translateY(-1px);
-            box-shadow: 0 4px 12px rgba(37, 99, 235, 0.2);
+
+        .dashboard-title {
+            font-size: 1.15rem;
+            font-weight: 700;
+            color: #0F172A;
+            margin: 0;
+            letter-spacing: -0.01em;
         }
-        .page-header {
-            margin-bottom: 1.5rem;
-        }
-        .page-title {
-            font-size: 1.5rem;
-            font-weight: 800;
-            color: #0f172a;
-            letter-spacing: -0.5px;
+
+        .dashboard-subtitle {
+            font-size: 0.78rem;
+            color: #64748B;
             margin: 0;
         }
-        .page-subtitle {
-            color: #64748b;
-            font-size: 0.85rem;
-            margin: 0.25rem 0 0 0;
+
+        .btn-add-cat {
+            background: linear-gradient(135deg, #3B82F6, #2563EB);
+            color: #ffffff !important;
+            font-weight: 600;
+            font-size: 0.8rem;
+            padding: 6px 14px;
+            border-radius: 6px;
+            border: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            box-shadow: 0 2px 6px rgba(37, 99, 235, 0.25);
+            transition: all 0.2s;
         }
+        .btn-add-cat:hover {
+            background: linear-gradient(135deg, #2563EB, #1D4ED8);
+            transform: translateY(-1px);
+        }
+
+        /* Stats Cards */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 0.75rem;
+            margin-bottom: 1rem;
+        }
+
+        @media (max-width: 992px) {
+            .stats-grid {
+                grid-template-columns: repeat(2, 1fr);
+            }
+        }
+
+        .stat-card {
+            background: #FFFFFF;
+            border-radius: 10px;
+            padding: 0.75rem 1rem;
+            border: 1px solid #E2E8F0;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            transition: all 0.2s ease;
+        }
+        .stat-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.05);
+            border-color: #CBD5E1;
+        }
+        .stat-icon {
+            width: 36px;
+            height: 36px;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.95rem;
+            flex-shrink: 0;
+        }
+        .icon-total { background: #EFF6FF; color: #2563EB; }
+        .icon-cat { background: #FAF5FF; color: #9333EA; }
+        .icon-list { background: #F0FDF4; color: #16A34A; }
+        .icon-active { background: #FFF7ED; color: #EA580C; }
+        .stat-info h5 { margin: 0; font-size: 0.72rem; color: #64748B; font-weight: 600; text-transform: uppercase; letter-spacing: 0.4px; }
+        .stat-info .value { font-size: 1.25rem; font-weight: 700; color: #0F172A; margin: 0; line-height: 1.2; }
+
+        /* Search Box */
+        .filter-section {
+            background: #FFFFFF;
+            border-radius: 10px;
+            padding: 0.65rem 1rem;
+            border: 1px solid #E2E8F0;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+            margin-bottom: 1rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+        }
+        .search-input-group {
+            position: relative;
+            flex: 1;
+            max-width: 400px;
+        }
+        .search-input-group input {
+            padding-left: 32px;
+            height: 34px !important;
+            border-radius: 6px !important;
+            border: 1px solid #CBD5E1 !important;
+            font-size: 0.82rem !important;
+        }
+        .search-input-group i {
+            position: absolute;
+            left: 10px;
+            top: 50%;
+            transform: translateY(-50%);
+            color: #94A3B8;
+            font-size: 0.82rem;
+        }
+
+        /* Table */
+        .table-container {
+            background: #FFFFFF;
+            border-radius: 10px;
+            border: 1px solid #E2E8F0;
+            box-shadow: 0 1px 4px rgba(0, 0, 0, 0.03);
+            overflow: hidden;
+            margin-bottom: 1rem;
+        }
+        .table-responsive {
+            max-height: 60vh;
+            overflow-y: auto;
+        }
+        .table {
+            margin-bottom: 0;
+            width: 100%;
+            border-collapse: separate;
+            border-spacing: 0;
+            font-size: 0.82rem;
+        }
+        .table thead th {
+            position: sticky;
+            top: 0;
+            background: #0F172A;
+            color: #FFFFFF;
+            font-weight: 600;
+            font-size: 0.72rem;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            padding: 7px 10px;
+            border-bottom: none;
+            white-space: nowrap;
+            z-index: 10;
+        }
+        .table tbody td {
+            padding: 6px 10px;
+            vertical-align: middle;
+            border-bottom: 1px solid #F1F5F9;
+            color: #334155;
+            white-space: nowrap;
+        }
+        .table tbody tr:hover {
+            background-color: #F8FAFC !important;
+        }
+
+        .sn-chip {
+            font-family: 'Consolas', monospace;
+            font-size: 0.76rem;
+            font-weight: 600;
+            color: #2563EB;
+            background: #EFF6FF;
+            border: 1px solid #DBEAFE;
+            padding: 1px 5px;
+            border-radius: 4px;
+            display: inline-block;
+        }
+        .slug-tag {
+            font-family: 'Consolas', monospace;
+            font-size: 0.76rem;
+            color: #64748B;
+            background: #F1F5F9;
+            padding: 1px 5px;
+            border-radius: 4px;
+        }
+        .badge-status {
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-weight: 600;
+            font-size: 0.72rem;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+        }
+        .status-active { background: #F0FDF4; color: #16A34A; border: 1px solid #DCFCE7; }
+        .status-inactive { background: #FEF2F2; color: #DC2626; border: 1px solid #FEE2E2; }
+
+        .btn-action-sm {
+            width: 28px;
+            height: 28px;
+            border-radius: 5px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.76rem;
+            transition: all 0.2s;
+            border: 1px solid #CBD5E1;
+            background: #FFFFFF;
+            color: #475569;
+        }
+        .btn-action-sm.btn-edit:hover { background: #EFF6FF; color: #2563EB; border-color: #BFDBFE; }
+        .btn-action-sm.btn-delete:hover { background: #FEF2F2; color: #DC2626; border-color: #FEE2E2; }
     </style>
 </head>
 <body>
@@ -292,324 +507,338 @@ try {
         <?php include 'sidebar.php'; ?>
         
         <!-- MAIN CONTENT -->
-        <div class="col-md-9 col-lg-10 p-0" style="height: 100vh; overflow-y: auto; background-color: #f4f7f6;">
-            <?php $page_icon = 'fas fa-tags'; include 'header.php'; ?>
-            
-            <div class="container-fluid my-3 px-4">
+        <div class="col-md-9 col-lg-10 main-content-cats">
+            <div style="max-width: 1150px; margin: 0 auto;">
                 
                 <!-- HEADER -->
-                <div class="page-header d-flex justify-content-between align-items-center flex-wrap gap-2">
-                    <div>
-                        <h1 class="page-title"><i class="fas fa-sliders-h text-primary me-2"></i>Master Control Panel</h1>
-                        <p class="page-subtitle">Configure asset classifications, URL slugs, and lookup codes from a single interface.</p>
+                <div class="dashboard-header">
+                    <div class="header-title-group">
+                        <div class="header-icon-badge">
+                            <i class="fas fa-tags"></i>
+                        </div>
+                        <div>
+                            <h1 class="dashboard-title">Master Categories & Classification</h1>
+                            <p class="dashboard-subtitle">Configure asset categories, URL slugs, unique prefix codes and lookup items</p>
+                        </div>
                     </div>
+                    <?php if ($is_admin): ?>
+                    <button type="button" class="btn-add-cat" data-bs-toggle="modal" data-bs-target="#addCategoryModal">
+                        <i class="fas fa-plus"></i> + Add Master Item
+                    </button>
+                    <?php endif; ?>
                 </div>
 
                 <?= $message ?>
 
-                <div class="row">
-                    <!-- Add Master Config Form -->
-                    <?php if ($is_admin): ?>
-                    <div class="col-lg-4">
-                        <div class="premium-card">
-                            <div class="card-header-title"><i class="fas fa-plus-circle me-2"></i>Add Configuration</div>
-                            <form method="POST" action="manage_categories.php" class="row g-3">
-                                <input type="hidden" name="action" value="add_category">
-                                
-                                <div class="col-md-12">
-                                    <label class="form-label fw-semibold">Item Name</label>
-                                    <input type="text" name="name" id="cat_name" class="form-control" required>
-                                </div>
-                                
-                                <div class="col-md-12">
-                                    <label class="form-label fw-semibold">Slug (URL Slug)</label>
-                                    <input type="text" name="slug" id="cat_slug" class="form-control" required readonly>
-                                </div>
-
-                                <div class="col-md-12">
-                                    <label class="form-label fw-semibold">Unique Code</label>
-                                    <input type="text" name="unique_code" class="form-control" style="text-transform: uppercase;">
-                                </div>
-                                
-                                <div class="col-md-12">
-                                    <label class="form-label fw-semibold">Icon Class (FontAwesome)</label>
-                                    <div class="input-group">
-                                        <span class="input-group-text"><i id="icon-preview" class="fas fa-tags"></i></span>
-                                        <input type="text" name="icon_class" id="icon_class" class="form-control" value="fas fa-tags">
-                                    </div>
-                                </div>
-
-                                <div class="col-md-12">
-                                    <label class="form-label fw-semibold">Status</label>
-                                    <select name="status" class="form-select">
-                                        <option value="active">Active</option>
-                                        <option value="inactive">Inactive</option>
-                                    </select>
-                                </div>
-
-                                <div class="col-md-12 my-2">
-                                    <label class="form-label fw-semibold d-block">Register As</label>
-                                    <div class="form-check form-check-inline">
-                                        <input class="form-check-input" type="checkbox" name="is_category" id="is_category" value="1" checked>
-                                        <label class="form-check-label" for="is_category">Asset Category</label>
-                                    </div>
-                                    <div class="form-check form-check-inline">
-                                        <input class="form-check-input" type="checkbox" name="is_list" id="is_list" value="1" checked>
-                                        <label class="form-check-label" for="is_list">Lookup Item</label>
-                                    </div>
-                                </div>
-                                
-                                <div class="col-12 mt-3">
-                                    <button type="submit" class="btn btn-gradient w-100"><i class="fas fa-save me-2"></i>Save Configuration</button>
-                                </div>
-                            </form>
+                <!-- STATS CARDS -->
+                <div class="stats-grid">
+                    <div class="stat-card">
+                        <div class="stat-icon icon-total"><i class="fas fa-cubes"></i></div>
+                        <div class="stat-info">
+                            <h5>Total Master Items</h5>
+                            <p class="value"><?= $stat_total ?></p>
                         </div>
                     </div>
-                    <?php endif; ?>
+                    <div class="stat-card">
+                        <div class="stat-icon icon-cat"><i class="fas fa-tags"></i></div>
+                        <div class="stat-info">
+                            <h5>Asset Categories</h5>
+                            <p class="value"><?= $stat_cats ?></p>
+                        </div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-icon icon-list"><i class="fas fa-list-check"></i></div>
+                        <div class="stat-info">
+                            <h5>Lookup Items</h5>
+                            <p class="value"><?= $stat_lists ?></p>
+                        </div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-icon icon-active"><i class="fas fa-circle-check"></i></div>
+                        <div class="stat-info">
+                            <h5>Active Items</h5>
+                            <p class="value"><?= $stat_active ?></p>
+                        </div>
+                    </div>
+                </div>
 
-                    <!-- Configurations List Table -->
-                    <div class="<?= $is_admin ? 'col-lg-8' : 'col-12' ?>">
-                        <div class="premium-card">
-                            <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-                                <div class="card-header-title mb-0 border-bottom-0 pb-0"><i class="fas fa-list me-2"></i>Master Configurations</div>
-                                <div style="max-width: 250px; width: 100%;">
-                                    <input type="text" id="tableSearch" class="form-control form-control-sm" placeholder="Search master items...">
-                                </div>
-                            </div>
-                            
-                            <div class="table-container">
-                                <div class="table-responsive">
-                                    <table class="table table-hover align-middle" id="categoryTable">
-                                        <thead>
-                                            <tr>
-                                                <th style="width: 80px;">ID</th>
-                                                <th>Name</th>
-                                                <th>Slug</th>
-                                                <th>Unique Code</th>
-                                                <th style="width: 80px; text-align: center;">Icon</th>
-                                                <th>Status</th>
-                                                <?php if ($is_admin): ?><th style="width: 150px; text-align: center;">Actions</th><?php endif; ?>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            <?php if (empty($unified_items)): ?>
-                                                <tr>
-                                                    <td colspan="7" class="text-center py-4 text-muted">No configuration records found.</td>
-                                                </tr>
-                                            <?php else: ?>
-                                                <?php foreach ($unified_items as $item): ?>
-                                                    <tr>
-                                                        <td>
-                                                            <small class="text-muted">
-                                                                Cat: <?= $item['category_id'] ? $item['category_id'] : '—' ?><br>
-                                                                List: <?= $item['list_id'] ? $item['list_id'] : '—' ?>
-                                                            </small>
-                                                        </td>
-                                                        <td class="fw-semibold text-dark"><?= htmlspecialchars($item['name']) ?></td>
-                                                        <td><code><?= htmlspecialchars($item['slug']) ?></code></td>
-                                                        <td>
-                                                            <?php if ($item['short_name']): ?>
-                                                                <span class="badge bg-primary bg-opacity-10 text-primary px-2 py-1"><?= htmlspecialchars($item['short_name']) ?></span>
-                                                            <?php else: ?>
-                                                                <span class="text-muted small">—</span>
-                                                            <?php endif; ?>
-                                                        </td>
-                                                        <td style="text-align: center;">
-                                                            <?php if ($item['icon_class']): ?>
-                                                                <i class="<?= htmlspecialchars($item['icon_class']) ?> fa-lg text-secondary"></i>
-                                                            <?php else: ?>
-                                                                <span class="text-muted small">—</span>
-                                                            <?php endif; ?>
-                                                        </td>
-                                                        <td>
-                                                            <span class="badge bg-<?= $item['status'] === 'active' ? 'success' : 'danger' ?> bg-opacity-10 text-<?= $item['status'] === 'active' ? 'success' : 'danger' ?> rounded-pill px-2 py-1" style="font-size: 0.75rem;">
-                                                                <?= htmlspecialchars(ucfirst($item['status'] ?? 'active')) ?>
-                                                            </span>
-                                                        </td>
-                                                        <?php if ($is_admin): ?>
-                                                        <td style="text-align: center;">
-                                                            <div class="btn-group gap-1">
-                                                                <button type="button" class="btn btn-sm btn-outline-primary" onclick="openEditModal(
-                                                                    '<?= $item['category_id'] ?>',
-                                                                    '<?= $item['list_id'] ?>',
-                                                                    '<?= htmlspecialchars($item['name'], ENT_QUOTES) ?>',
-                                                                    '<?= htmlspecialchars($item['slug'], ENT_QUOTES) ?>',
-                                                                    '<?= htmlspecialchars($item['short_name'], ENT_QUOTES) ?>',
-                                                                    '<?= htmlspecialchars($item['icon_class'], ENT_QUOTES) ?>',
-                                                                    '<?= $item['status'] ?>',
-                                                                    <?= $item['is_category'] ? 'true' : 'false' ?>,
-                                                                    <?= $item['is_list'] ? 'true' : 'false' ?>
-                                                                )" title="Edit"><i class="fas fa-pencil-alt"></i></button>
-                                                                
-                                                                <form method="POST" action="manage_categories.php" style="display:inline;" onsubmit="return confirm('Are you sure you want to delete this configuration? This cannot be undone.');">
-                                                                    <input type="hidden" name="action" value="delete_category">
-                                                                    <input type="hidden" name="category_id" value="<?= $item['category_id'] ?>">
-                                                                    <input type="hidden" name="list_id" value="<?= $item['list_id'] ?>">
-                                                                    <button type="submit" class="btn btn-sm btn-outline-danger" title="Delete"><i class="fas fa-trash-alt"></i></button>
-                                                                </form>
-                                                            </div>
-                                                        </td>
-                                                        <?php endif; ?>
-                                                    </tr>
-                                                <?php endforeach; ?>
+                <!-- FILTER SECTION -->
+                <div class="filter-section">
+                    <div class="search-input-group">
+                        <i class="fas fa-search"></i>
+                        <input type="text" id="tableSearch" class="form-control" placeholder="Search categories, slugs, codes...">
+                    </div>
+                    <div class="text-muted" style="font-size: 0.78rem;">
+                        Showing <strong><?= count($unified_items) ?></strong> master definitions
+                    </div>
+                </div>
+
+                <!-- TABLE CONTAINER -->
+                <div class="table-container">
+                    <div class="table-responsive">
+                        <table class="table" id="categoryTable">
+                            <thead>
+                                <tr>
+                                    <th style="width: 70px;">ID Ref</th>
+                                    <th>Category / Item Name</th>
+                                    <th>URL Slug</th>
+                                    <th>Unique Code</th>
+                                    <th style="width: 70px; text-align: center;">Icon</th>
+                                    <th style="width: 90px;">Status</th>
+                                    <?php if ($is_admin): ?>
+                                    <th style="width: 80px;" class="text-end">Actions</th>
+                                    <?php endif; ?>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <?php if (empty($unified_items)): ?>
+                                    <tr>
+                                        <td colspan="<?= $is_admin ? '7' : '6' ?>" class="text-center py-4 text-muted">
+                                            <i class="fas fa-tags mb-1" style="font-size: 1.5rem; opacity: 0.4;"></i><br>
+                                            No configuration records found.
+                                        </td>
+                                    </tr>
+                                <?php else: ?>
+                                    <?php foreach ($unified_items as $item): ?>
+                                        <tr class="cat-row">
+                                            <td style="font-size: 0.74rem; color: #64748B;">
+                                                <?= $item['category_id'] ? 'C#' . $item['category_id'] : '' ?>
+                                                <?= $item['list_id'] ? ($item['category_id'] ? ' / ' : '') . 'L#' . $item['list_id'] : '' ?>
+                                            </td>
+                                            <td class="fw-semibold text-dark"><?= htmlspecialchars($item['name']) ?></td>
+                                            <td><span class="slug-tag"><?= htmlspecialchars($item['slug']) ?></span></td>
+                                            <td>
+                                                <?php if ($item['short_name']): ?>
+                                                    <span class="sn-chip"><?= htmlspecialchars($item['short_name']) ?></span>
+                                                <?php else: ?>
+                                                    <span class="text-muted small">—</span>
+                                                <?php endif; ?>
+                                            </td>
+                                            <td style="text-align: center;">
+                                                <?php if ($item['icon_class']): ?>
+                                                    <i class="<?= htmlspecialchars($item['icon_class']) ?> text-primary" style="font-size: 0.9rem;"></i>
+                                                <?php else: ?>
+                                                    <span class="text-muted small">—</span>
+                                                <?php endif; ?>
+                                            </td>
+                                            <td>
+                                                <span class="badge-status <?= $item['status'] === 'active' ? 'status-active' : 'status-inactive' ?>">
+                                                    <i class="fas <?= $item['status'] === 'active' ? 'fa-check' : 'fa-times' ?>"></i>
+                                                    <?= htmlspecialchars(ucfirst($item['status'] ?? 'active')) ?>
+                                                </span>
+                                            </td>
+                                            <?php if ($is_admin): ?>
+                                            <td class="text-end">
+                                                <div class="d-inline-flex gap-1">
+                                                    <button type="button" class="btn-action-sm btn-edit" onclick="openEditModal(
+                                                        '<?= $item['category_id'] ?>',
+                                                        '<?= $item['list_id'] ?>',
+                                                        '<?= htmlspecialchars($item['name'], ENT_QUOTES) ?>',
+                                                        '<?= htmlspecialchars($item['slug'], ENT_QUOTES) ?>',
+                                                        '<?= htmlspecialchars($item['short_name'], ENT_QUOTES) ?>',
+                                                        '<?= htmlspecialchars($item['icon_class'], ENT_QUOTES) ?>',
+                                                        '<?= $item['status'] ?>',
+                                                        <?= $item['is_category'] ? 'true' : 'false' ?>,
+                                                        <?= $item['is_list'] ? 'true' : 'false' ?>
+                                                    )" title="Edit"><i class="fas fa-pencil-alt"></i></button>
+                                                    
+                                                    <form method="POST" action="manage_categories.php" style="display:inline;" onsubmit="return confirm('Are you sure you want to delete this configuration?');">
+                                                        <input type="hidden" name="action" value="delete_category">
+                                                        <input type="hidden" name="category_id" value="<?= $item['category_id'] ?>">
+                                                        <input type="hidden" name="list_id" value="<?= $item['list_id'] ?>">
+                                                        <button type="submit" class="btn-action-sm btn-delete" title="Delete"><i class="fas fa-trash-alt"></i></button>
+                                                    </form>
+                                                </div>
+                                            </td>
                                             <?php endif; ?>
-                                        </tbody>
-                                    </table>
-                                </div>
-                            </div>
-                        </div>
+                                        </tr>
+                                    <?php endforeach; ?>
+                                <?php endif; ?>
+                            </tbody>
+                        </table>
                     </div>
                 </div>
 
-            </div> <!-- end container-fluid -->
+            </div> <!-- end container -->
+        </div>
+    </div>
+</div>
 
-            <!-- Edit Modal -->
-            <?php if ($is_admin): ?>
-            <div class="modal fade" id="editModal" tabindex="-1" aria-labelledby="editModalLabel" aria-hidden="true">
-                <div class="modal-dialog">
-                    <div class="modal-content">
-                        <div class="modal-header">
-                            <h5 class="modal-title" id="editModalLabel"><i class="fas fa-edit me-2 text-primary"></i>Edit Configuration</h5>
-                            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                        </div>
-                        <form method="POST" action="manage_categories.php">
-                            <div class="modal-body row g-3">
-                                <input type="hidden" name="action" value="edit_category">
-                                <input type="hidden" name="category_id" id="edit_category_id">
-                                <input type="hidden" name="list_id" id="edit_list_id">
-
-                                <div class="col-md-12">
-                                    <label class="form-label fw-semibold">Item Name</label>
-                                    <input type="text" name="name" id="edit_cat_name" class="form-control" required>
-                                </div>
-                                
-                                <div class="col-md-12">
-                                    <label class="form-label fw-semibold">Slug (URL Slug)</label>
-                                    <input type="text" name="slug" id="edit_cat_slug" class="form-control" required readonly>
-                                </div>
-
-                                <div class="col-md-12">
-                                    <label class="form-label fw-semibold">Unique Code</label>
-                                    <input type="text" name="unique_code" id="edit_unique_code" class="form-control" style="text-transform: uppercase;">
-                                </div>
-                                
-                                <div class="col-md-12">
-                                    <label class="form-label fw-semibold">Icon Class (FontAwesome)</label>
-                                    <div class="input-group">
-                                        <span class="input-group-text"><i id="edit_icon_preview" class="fas fa-tags"></i></span>
-                                        <input type="text" name="icon_class" id="edit_icon_class" class="form-control">
-                                    </div>
-                                </div>
-
-                                <div class="col-md-12">
-                                    <label class="form-label fw-semibold">Status</label>
-                                    <select name="status" id="edit_status" class="form-select">
-                                        <option value="active">Active</option>
-                                        <option value="inactive">Inactive</option>
-                                    </select>
-                                </div>
-
-                                <div class="col-md-12 my-2">
-                                    <label class="form-label fw-semibold d-block">Register As</label>
-                                    <div class="form-check form-check-inline">
-                                        <input class="form-check-input" type="checkbox" name="is_category" id="edit_is_category" value="1">
-                                        <label class="form-check-label" for="edit_is_category">Asset Category</label>
-                                    </div>
-                                    <div class="form-check form-check-inline">
-                                        <input class="form-check-input" type="checkbox" name="is_list" id="edit_is_list" value="1">
-                                        <label class="form-check-label" for="edit_is_list">Lookup Item</label>
-                                    </div>
-                                </div>
-                            </div>
-                            <div class="modal-footer">
-                                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                                <button type="submit" class="btn btn-primary"><i class="fas fa-save me-1"></i>Save Changes</button>
-                            </div>
-                        </form>
-                    </div>
-                </div>
+<!-- ADD MODAL -->
+<?php if ($is_admin): ?>
+<div class="modal fade" id="addCategoryModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content" style="border-radius: 12px; border: 1px solid #E2E8F0; box-shadow: 0 10px 25px rgba(0,0,0,0.1);">
+            <div class="modal-header py-2.5 px-3 bg-light border-bottom">
+                <h6 class="modal-title fw-bold text-dark mb-0" style="font-size: 0.9rem;"><i class="fas fa-plus-circle text-primary me-1.5"></i> Add Master Item</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <?php endif; ?>
+            <form method="POST" action="manage_categories.php">
+                <input type="hidden" name="action" value="add_category">
+                <div class="modal-body p-3" style="font-size: 0.82rem;">
+                    <div class="row g-2">
+                        <div class="col-md-12">
+                            <label class="form-label fw-semibold" style="font-size: 0.72rem; text-transform: uppercase;">Item Name *</label>
+                            <input type="text" name="name" id="cat_name" class="form-control" style="height: 34px; font-size: 0.82rem;" placeholder="e.g. Laptop, Switch..." required>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold" style="font-size: 0.72rem; text-transform: uppercase;">Slug (Auto)</label>
+                            <input type="text" name="slug" id="cat_slug" class="form-control bg-light" style="height: 34px; font-size: 0.82rem;" readonly>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold" style="font-size: 0.72rem; text-transform: uppercase;">Unique Code</label>
+                            <input type="text" name="unique_code" class="form-control" style="height: 34px; font-size: 0.82rem; text-transform: uppercase;" placeholder="e.g. LP, DC, SW">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold" style="font-size: 0.72rem; text-transform: uppercase;">Icon Class</label>
+                            <div class="input-group">
+                                <span class="input-group-text py-0" style="font-size: 0.8rem;"><i id="icon-preview" class="fas fa-tags"></i></span>
+                                <input type="text" name="icon_class" id="icon_class" class="form-control" style="height: 34px; font-size: 0.82rem;" value="fas fa-tags">
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold" style="font-size: 0.72rem; text-transform: uppercase;">Status</label>
+                            <select name="status" class="form-select" style="height: 34px; font-size: 0.82rem;">
+                                <option value="active">Active</option>
+                                <option value="inactive">Inactive</option>
+                            </select>
+                        </div>
+                        <div class="col-md-12 pt-2 border-top mt-2">
+                            <label class="form-label fw-semibold d-block mb-1" style="font-size: 0.72rem; text-transform: uppercase;">Register As</label>
+                            <div class="form-check form-check-inline">
+                                <input class="form-check-input" type="checkbox" name="is_category" id="is_category" value="1" checked>
+                                <label class="form-check-label" for="is_category">Asset Category</label>
+                            </div>
+                            <div class="form-check form-check-inline">
+                                <input class="form-check-input" type="checkbox" name="is_list" id="is_list" value="1" checked>
+                                <label class="form-check-label" for="is_list">Lookup Item</label>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer py-2 px-3 bg-light border-top">
+                    <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-sm btn-primary" style="font-weight: 600;"><i class="fas fa-save me-1"></i> Save Configuration</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
 
-<?php include 'footer.php'; ?>
+<!-- EDIT MODAL -->
+<div class="modal fade" id="editModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content" style="border-radius: 12px; border: 1px solid #E2E8F0; box-shadow: 0 10px 25px rgba(0,0,0,0.1);">
+            <div class="modal-header py-2.5 px-3 bg-light border-bottom">
+                <h6 class="modal-title fw-bold text-dark mb-0" style="font-size: 0.9rem;"><i class="fas fa-edit text-primary me-1.5"></i> Edit Configuration</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form method="POST" action="manage_categories.php">
+                <input type="hidden" name="action" value="edit_category">
+                <input type="hidden" name="category_id" id="edit_category_id">
+                <input type="hidden" name="list_id" id="edit_list_id">
+                <div class="modal-body p-3" style="font-size: 0.82rem;">
+                    <div class="row g-2">
+                        <div class="col-md-12">
+                            <label class="form-label fw-semibold" style="font-size: 0.72rem; text-transform: uppercase;">Item Name *</label>
+                            <input type="text" name="name" id="edit_cat_name" class="form-control" style="height: 34px; font-size: 0.82rem;" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold" style="font-size: 0.72rem; text-transform: uppercase;">Slug (Auto)</label>
+                            <input type="text" name="slug" id="edit_cat_slug" class="form-control bg-light" style="height: 34px; font-size: 0.82rem;" readonly>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold" style="font-size: 0.72rem; text-transform: uppercase;">Unique Code</label>
+                            <input type="text" name="unique_code" id="edit_unique_code" class="form-control" style="height: 34px; font-size: 0.82rem; text-transform: uppercase;">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold" style="font-size: 0.72rem; text-transform: uppercase;">Icon Class</label>
+                            <div class="input-group">
+                                <span class="input-group-text py-0" style="font-size: 0.8rem;"><i id="edit_icon_preview" class="fas fa-tags"></i></span>
+                                <input type="text" name="icon_class" id="edit_icon_class" class="form-control" style="height: 34px; font-size: 0.82rem;">
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold" style="font-size: 0.72rem; text-transform: uppercase;">Status</label>
+                            <select name="status" id="edit_status" class="form-select" style="height: 34px; font-size: 0.82rem;">
+                                <option value="active">Active</option>
+                                <option value="inactive">Inactive</option>
+                            </select>
+                        </div>
+                        <div class="col-md-12 pt-2 border-top mt-2">
+                            <label class="form-label fw-semibold d-block mb-1" style="font-size: 0.72rem; text-transform: uppercase;">Register As</label>
+                            <div class="form-check form-check-inline">
+                                <input class="form-check-input" type="checkbox" name="is_category" id="edit_is_category" value="1">
+                                <label class="form-check-label" for="edit_is_category">Asset Category</label>
+                            </div>
+                            <div class="form-check form-check-inline">
+                                <input class="form-check-input" type="checkbox" name="is_list" id="edit_is_list" value="1">
+                                <label class="form-check-label" for="edit_is_list">Lookup Item</label>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer py-2 px-3 bg-light border-top">
+                    <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-sm btn-primary" style="font-weight: 600;"><i class="fas fa-save me-1"></i> Update Changes</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+<?php endif; ?>
+
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/js/bootstrap.bundle.min.js"></script>
 <script>
-document.addEventListener('DOMContentLoaded', function() {
-    var catName = document.getElementById('cat_name');
-    var catSlug = document.getElementById('cat_slug');
-    var iconClass = document.getElementById('icon_class');
-    var iconPreview = document.getElementById('icon-preview');
-    
-    var editCatName = document.getElementById('edit_cat_name');
-    var editCatSlug = document.getElementById('edit_cat_slug');
-    var editIconClass = document.getElementById('edit_icon_class');
-    var editIconPreview = document.getElementById('edit_icon_preview');
-    
-    // Auto-slugifier functions
-    function slugify(text) {
-        return text.toLowerCase()
-            .trim()
-            .replace(/[^\w\s-]/g, '')
-            .replace(/[\s_]+/g, '-')
-            .replace(/-+/g, '-');
-    }
+// Auto generate slug
+function generateSlug(text) {
+    return text.toString().toLowerCase()
+        .replace(/\s+/g, '-')
+        .replace(/[^\w\-]+/g, '')
+        .replace(/\-\-+/g, '-')
+        .replace(/^-+/, '')
+        .replace(/-+$/, '');
+}
 
-    if (catName && catSlug) {
-        catName.addEventListener('input', function() {
-            catSlug.value = slugify(catName.value);
-        });
-    }
-    
-    if (iconClass && iconPreview) {
-        iconClass.addEventListener('input', function() {
-            iconPreview.className = iconClass.value || 'fas fa-tags';
-        });
-    }
-
-    if (editCatName && editCatSlug) {
-        editCatName.addEventListener('input', function() {
-            editCatSlug.value = slugify(editCatName.value);
-        });
-    }
-
-    if (editIconClass && editIconPreview) {
-        editIconClass.addEventListener('input', function() {
-            editIconPreview.className = editIconClass.value || 'fas fa-tags';
-        });
-    }
-
-    // Client-side search logic
-    var searchInput = document.getElementById('tableSearch');
-    if (searchInput) {
-        searchInput.addEventListener('input', function() {
-            var filter = searchInput.value.toLowerCase();
-            var rows = document.querySelectorAll('#categoryTable tbody tr');
-            rows.forEach(function(row) {
-                var text = row.textContent.toLowerCase();
-                row.style.display = text.includes(filter) ? '' : 'none';
-            });
-        });
-    }
+document.getElementById('cat_name')?.addEventListener('input', function() {
+    document.getElementById('cat_slug').value = generateSlug(this.value);
 });
 
-function openEditModal(catId, listId, name, slug, shortName, iconClass, status, isCat, isLst) {
+document.getElementById('edit_cat_name')?.addEventListener('input', function() {
+    document.getElementById('edit_cat_slug').value = generateSlug(this.value);
+});
+
+// Dynamic Icon Preview
+document.getElementById('icon_class')?.addEventListener('input', function() {
+    document.getElementById('icon-preview').className = this.value || 'fas fa-tags';
+});
+
+document.getElementById('edit_icon_class')?.addEventListener('input', function() {
+    document.getElementById('edit_icon_preview').className = this.value || 'fas fa-tags';
+});
+
+// Real-time table search
+document.getElementById('tableSearch')?.addEventListener('input', function() {
+    const term = this.value.toLowerCase().trim();
+    document.querySelectorAll('.cat-row').forEach(row => {
+        row.style.display = row.innerText.toLowerCase().includes(term) ? '' : 'none';
+    });
+});
+
+// Modal Population
+function openEditModal(catId, listId, name, slug, code, icon, status, isCat, isList) {
     document.getElementById('edit_category_id').value = catId || '';
     document.getElementById('edit_list_id').value = listId || '';
-    document.getElementById('edit_cat_name').value = name || '';
-    document.getElementById('edit_cat_slug').value = slug || '';
-    document.getElementById('edit_unique_code').value = shortName || '';
-    document.getElementById('edit_icon_class').value = iconClass || 'fas fa-tags';
-    document.getElementById('edit_icon_preview').className = iconClass || 'fas fa-tags';
-    document.getElementById('edit_status').value = status || 'active';
-    
+    document.getElementById('edit_cat_name').value = name;
+    document.getElementById('edit_cat_slug').value = slug;
+    document.getElementById('edit_unique_code').value = code;
+    document.getElementById('edit_icon_class').value = icon;
+    document.getElementById('edit_icon_preview').className = icon || 'fas fa-tags';
+    document.getElementById('edit_status').value = status;
     document.getElementById('edit_is_category').checked = isCat;
-    document.getElementById('edit_is_list').checked = isLst;
+    document.getElementById('edit_is_list').checked = isList;
     
-    var modalEl = document.getElementById('editModal');
-    if (modalEl) {
-        var editModal = new bootstrap.Modal(modalEl);
-        editModal.show();
-    }
+    new bootstrap.Modal(document.getElementById('editModal')).show();
 }
 </script>
 </body>

@@ -40,11 +40,24 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
             $_SESSION['emp_id'] = $emp_id;
 
             if ($is_admin) {
-                $_SESSION['is_admin'] = true;
+                $_SESSION['is_admin'] = 1;
+                $_SESSION['role'] = 'admin';
+                try {
+                    $ip = $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
+                    $ua = substr($_SERVER['HTTP_USER_AGENT'] ?? '', 0, 250);
+                    $log_stmt = $pdo->prepare("INSERT INTO user_logs (emp_id, user_name, role, company_code, action_type, description, ip_address, user_agent) VALUES (?, ?, 'Super Admin', 'HO', 'Login', 'Super Admin signed in to system', ?, ?)");
+                    $log_stmt->execute([$emp_id, $user['name'] ?? 'Admin User', $ip, $ua]);
+                } catch (Exception $e) {}
                 $response = array('status' => 'success', 'message' => 'Admin login successful.');
             } else {
                 $_SESSION['is_admin'] = false;
                 $_SESSION['factory_name'] = $factory_name;
+                try {
+                    $ip = $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
+                    $ua = substr($_SERVER['HTTP_USER_AGENT'] ?? '', 0, 250);
+                    $log_stmt = $pdo->prepare("INSERT INTO user_logs (emp_id, user_name, role, company_code, action_type, description, ip_address, user_agent) VALUES (?, ?, 'Company Moderator', ?, 'Login', CONCAT('Moderator signed in to ', ?), ?, ?)");
+                    $log_stmt->execute([$emp_id, $user['name'] ?? 'Company User', $factory_name, $factory_name, $ip, $ua]);
+                } catch (Exception $e) {}
                 $response = array('status' => 'success', 'message' => 'User login successful.');
             }
         } else {

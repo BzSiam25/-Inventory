@@ -8,12 +8,32 @@ $eid=isset($_POST['emp_id'])?$_POST['emp_id']:(isset($_POST['employee_id'])?$_PO
 $pwd=$_POST['password']??'';
 $cmp=isset($_POST['factory_name'])?$_POST['factory_name']:(isset($_POST['company_name'])?$_POST['company_name']:'');
 if($role==='admin'){
-$q=$pdo->prepare("SELECT*FROM admin WHERE emp_id=? AND password=?");$q->execute([$eid,$pwd]);
-if($q->fetch()){$_SESSION+=['logged_in'=>1,'emp_id'=>$eid,'is_admin'=>1,'user_id'=>'admin','role'=>'admin','branch'=>'HO'];header("Location: dashboard.php");exit();}
+$q=$pdo->prepare("SELECT * FROM admin WHERE emp_id=? AND password=?");$q->execute([$eid,$pwd]);
+$admin_row = $q->fetch(PDO::FETCH_ASSOC);
+if($admin_row){
+    $_SESSION+=['logged_in'=>1,'emp_id'=>$eid,'is_admin'=>1,'user_id'=>'admin','role'=>'admin','branch'=>'HO'];
+    try {
+        $ip = $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
+        $ua = substr($_SERVER['HTTP_USER_AGENT'] ?? '', 0, 250);
+        $log_stmt = $pdo->prepare("INSERT INTO user_logs (emp_id, user_name, role, company_code, action_type, description, ip_address, user_agent) VALUES (?, ?, 'Super Admin', 'HO', 'Login', 'Super Admin signed in to system', ?, ?)");
+        $log_stmt->execute([$eid, $admin_row['name'] ?? 'Admin User', $ip, $ua]);
+    } catch (Exception $e) {}
+    header("Location: dashboard.php");exit();
+}
 else $error="Invalid Admin Credentials.";
 }else{
-$q=$pdo->prepare("SELECT*FROM users WHERE emp_id=? AND password=? AND factory_name=?");$q->execute([$eid,$pwd,$cmp]);
-if($q->fetch()){$_SESSION+=['logged_in'=>1,'emp_id'=>$eid,'is_admin'=>0,'factory_name'=>$cmp,'user_id'=>$eid,'role'=>'user','branch'=>$cmp];header("Location: dashboard.php");exit();}
+$q=$pdo->prepare("SELECT * FROM users WHERE emp_id=? AND password=? AND factory_name=?");$q->execute([$eid,$pwd,$cmp]);
+$user_row = $q->fetch(PDO::FETCH_ASSOC);
+if($user_row){
+    $_SESSION+=['logged_in'=>1,'emp_id'=>$eid,'is_admin'=>0,'factory_name'=>$cmp,'user_id'=>$eid,'role'=>'user','branch'=>$cmp];
+    try {
+        $ip = $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
+        $ua = substr($_SERVER['HTTP_USER_AGENT'] ?? '', 0, 250);
+        $log_stmt = $pdo->prepare("INSERT INTO user_logs (emp_id, user_name, role, company_code, action_type, description, ip_address, user_agent) VALUES (?, ?, 'Company Moderator', ?, 'Login', CONCAT('Moderator signed in to ', ?), ?, ?)");
+        $log_stmt->execute([$eid, $user_row['name'] ?? 'Company User', $cmp, $cmp, $ip, $ua]);
+    } catch (Exception $e) {}
+    header("Location: dashboard.php");exit();
+}
 else $error="Invalid User Credentials or Company.";
 }}
 ?>

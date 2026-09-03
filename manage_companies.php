@@ -198,150 +198,407 @@ try {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Company Management - IT Inventory</title>
+    <title>Manage Companies - Purbani IT</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <style>
-        *, *::before, *::after { box-sizing: border-box; }
-        body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-size: 12.5px; background: #f8fafc; color: #1e293b; margin: 0; line-height: 1.45; }
-        .pw { padding: 18px 24px; animation: fadeIn .25s ease-out; }
-        @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
 
-        .page-title { font-size: 1.15rem; font-weight: 700; color: #0f172a; letter-spacing: -.3px; margin-bottom: 2px; }
-        .page-desc { font-size: .78rem; color: #64748b; margin: 0; }
+        html, body {
+            height: 100vh;
+            overflow: hidden;
+            background: #F8FAFC;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            font-size: 13px;
+            color: #334155;
+            margin: 0;
+            padding: 0;
+        }
 
-        .stat-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px 14px; text-align: center; box-shadow: 0 1px 3px rgba(0,0,0,.02); }
-        .stat-card .v { font-size: 1.25rem; font-weight: 800; line-height: 1.1; margin-bottom: 2px; }
-        .stat-card .l { font-size: .72rem; color: #64748b; font-weight: 600; text-transform: uppercase; letter-spacing: .5px; }
+        .main-content-comp {
+            height: 100vh;
+            overflow-y: auto;
+            padding: 1.25rem 1.5rem;
+        }
 
-        .main-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 16px 20px; box-shadow: 0 1px 3px rgba(0,0,0,.02); }
-        
-        .table-custom { font-size: .78rem; border-collapse: separate; border-spacing: 0; }
-        .table-custom th { background: #f8fafc; color: #475569; font-weight: 700; padding: 8px 12px; border-bottom: 1px solid #e2e8f0; font-size: .75rem; white-space: nowrap; }
-        .table-custom td { padding: 8px 12px; border-bottom: 1px solid #f1f5f9; vertical-align: middle; }
-        .table-custom tr:hover td { background: #f8fafc; }
+        .main-content-comp::-webkit-scrollbar {
+            width: 6px;
+        }
+        .main-content-comp::-webkit-scrollbar-track {
+            background: #F1F5F9;
+        }
+        .main-content-comp::-webkit-scrollbar-thumb {
+            background: #CBD5E1;
+            border-radius: 4px;
+        }
 
-        .code-badge { font-family: monospace; font-size: .76rem; font-weight: 700; padding: 3px 8px; border-radius: 5px; background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; }
-        .badge-active { background: #f0fdf4; color: #16a34a; border: 1px solid #bbf7d0; font-size: .7rem; font-weight: 600; padding: 3px 7px; border-radius: 4px; }
-        .badge-inactive { background: #fef2f2; color: #dc2626; border: 1px solid #fecaca; font-size: .7rem; font-weight: 600; padding: 3px 7px; border-radius: 4px; }
+        .dashboard-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1rem;
+            padding-bottom: 0.75rem;
+            border-bottom: 1px solid #E2E8F0;
+        }
 
-        .btn-action { width: 28px; height: 28px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 6px; font-size: .75rem; transition: all .15s; }
-        .btn-custom { padding: 6px 14px; font-size: .78rem; font-weight: 600; border-radius: 6px; }
+        .header-title-group {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
 
-        .form-label { font-size: .76rem; font-weight: 600; color: #334155; margin-bottom: 3px; }
-        .form-control, .form-select { font-size: .8rem; height: 36px; border-radius: 6px; border: 1px solid #cbd5e1; }
-        .form-control:focus, .form-select:focus { border-color: #2563eb; box-shadow: 0 0 0 2px rgba(37,99,235,.15); }
+        .header-icon-badge {
+            width: 36px;
+            height: 36px;
+            border-radius: 9px;
+            background: linear-gradient(135deg, #3B82F6, #2563EB);
+            color: #ffffff;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1rem;
+            box-shadow: 0 3px 8px rgba(37,99,235,0.22);
+        }
+
+        .dashboard-title {
+            font-size: 1.15rem;
+            font-weight: 700;
+            color: #0F172A;
+            margin: 0;
+            letter-spacing: -0.01em;
+        }
+
+        .dashboard-subtitle {
+            font-size: 0.78rem;
+            color: #64748B;
+            margin: 0;
+        }
+
+        .btn-add-comp {
+            background: linear-gradient(135deg, #3B82F6, #2563EB);
+            color: #ffffff !important;
+            font-weight: 600;
+            font-size: 0.8rem;
+            padding: 6px 14px;
+            border-radius: 6px;
+            border: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            box-shadow: 0 2px 6px rgba(37, 99, 235, 0.25);
+            transition: all 0.2s;
+        }
+        .btn-add-comp:hover {
+            background: linear-gradient(135deg, #2563EB, #1D4ED8);
+            transform: translateY(-1px);
+        }
+
+        /* Stats Cards */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 0.75rem;
+            margin-bottom: 1rem;
+        }
+
+        @media (max-width: 992px) {
+            .stats-grid {
+                grid-template-columns: repeat(2, 1fr);
+            }
+        }
+
+        .stat-card {
+            background: #FFFFFF;
+            border-radius: 10px;
+            padding: 0.75rem 1rem;
+            border: 1px solid #E2E8F0;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            transition: all 0.2s ease;
+        }
+        .stat-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.05);
+            border-color: #CBD5E1;
+        }
+        .stat-icon {
+            width: 36px;
+            height: 36px;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.95rem;
+            flex-shrink: 0;
+        }
+        .icon-total { background: #EFF6FF; color: #2563EB; }
+        .icon-active { background: #F0FDF4; color: #16A34A; }
+        .icon-inactive { background: #FEF2F2; color: #DC2626; }
+        .icon-assets { background: #FAF5FF; color: #9333EA; }
+        .stat-info h5 { margin: 0; font-size: 0.72rem; color: #64748B; font-weight: 600; text-transform: uppercase; letter-spacing: 0.4px; }
+        .stat-info .value { font-size: 1.25rem; font-weight: 700; color: #0F172A; margin: 0; line-height: 1.2; }
+
+        /* Search Box */
+        .filter-section {
+            background: #FFFFFF;
+            border-radius: 10px;
+            padding: 0.65rem 1rem;
+            border: 1px solid #E2E8F0;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+            margin-bottom: 1rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+        }
+        .search-input-group {
+            position: relative;
+            flex: 1;
+            max-width: 400px;
+        }
+        .search-input-group input {
+            padding-left: 32px;
+            height: 34px !important;
+            border-radius: 6px !important;
+            border: 1px solid #CBD5E1 !important;
+            font-size: 0.82rem !important;
+        }
+        .search-input-group i {
+            position: absolute;
+            left: 10px;
+            top: 50%;
+            transform: translateY(-50%);
+            color: #94A3B8;
+            font-size: 0.82rem;
+        }
+
+        /* Table */
+        .table-container {
+            background: #FFFFFF;
+            border-radius: 10px;
+            border: 1px solid #E2E8F0;
+            box-shadow: 0 1px 4px rgba(0, 0, 0, 0.03);
+            overflow: hidden;
+            margin-bottom: 1rem;
+        }
+        .table-responsive {
+            max-height: 60vh;
+            overflow-y: auto;
+        }
+        .table {
+            margin-bottom: 0;
+            width: 100%;
+            border-collapse: separate;
+            border-spacing: 0;
+            font-size: 0.82rem;
+        }
+        .table thead th {
+            position: sticky;
+            top: 0;
+            background: #0F172A;
+            color: #FFFFFF;
+            font-weight: 600;
+            font-size: 0.72rem;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            padding: 7px 10px;
+            border-bottom: none;
+            white-space: nowrap;
+            z-index: 10;
+        }
+        .table tbody td {
+            padding: 6px 10px;
+            vertical-align: middle;
+            border-bottom: 1px solid #F1F5F9;
+            color: #334155;
+            white-space: nowrap;
+        }
+        .table tbody tr:hover {
+            background-color: #F8FAFC !important;
+        }
+
+        .sn-chip {
+            font-family: 'Consolas', monospace;
+            font-size: 0.76rem;
+            font-weight: 600;
+            color: #2563EB;
+            background: #EFF6FF;
+            border: 1px solid #DBEAFE;
+            padding: 1px 5px;
+            border-radius: 4px;
+            display: inline-block;
+        }
+        .badge-status {
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-weight: 600;
+            font-size: 0.72rem;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+        }
+        .status-active { background: #F0FDF4; color: #16A34A; border: 1px solid #DCFCE7; }
+        .status-inactive { background: #FEF2F2; color: #DC2626; border: 1px solid #FEE2E2; }
+
+        .btn-action-sm {
+            width: 28px;
+            height: 28px;
+            border-radius: 5px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.76rem;
+            transition: all 0.2s;
+            border: 1px solid #CBD5E1;
+            background: #FFFFFF;
+            color: #475569;
+        }
+        .btn-action-sm.btn-edit:hover { background: #EFF6FF; color: #2563EB; border-color: #BFDBFE; }
+        .btn-action-sm.btn-toggle:hover { background: #F1F5F9; color: #0F172A; }
+        .btn-action-sm.btn-delete:hover { background: #FEF2F2; color: #DC2626; border-color: #FEE2E2; }
     </style>
 </head>
 <body>
 <div class="container-fluid p-0">
   <div class="row g-0">
       <?php include 'sidebar.php'; ?>
-      <div class="col-md-9 col-lg-10 p-0 d-flex flex-column" style="height: 100vh; overflow-y: auto;">
-          <?php $page_icon = 'fas fa-building'; include 'header.php'; ?>
-          <div class="pw">
+      
+      <div class="col-md-9 col-lg-10 main-content-comp">
+          <div style="max-width: 1200px; margin: 0 auto;">
               
               <!-- Header Bar -->
-              <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-                  <div>
-                      <h1 class="page-title">Company Management</h1>
-                      <p class="page-desc">Add, edit, and manage dynamic company units across Purbani Group.</p>
+              <div class="dashboard-header">
+                  <div class="header-title-group">
+                      <div class="header-icon-badge">
+                          <i class="fas fa-building"></i>
+                      </div>
+                      <div>
+                          <h1 class="dashboard-title">Company Units & Factories</h1>
+                          <p class="dashboard-subtitle">Manage company codes, facilities, contact persons, and asset assignments</p>
+                      </div>
                   </div>
                   <?php if ($is_admin): ?>
-                  <button type="button" class="btn btn-primary btn-custom" data-bs-toggle="modal" data-bs-target="#addCompanyModal">
-                      <i class="fas fa-plus me-1"></i> Add New Company
+                  <button type="button" class="btn-add-comp" data-bs-toggle="modal" data-bs-target="#addCompanyModal">
+                      <i class="fas fa-plus"></i> + Add New Company
                   </button>
                   <?php endif; ?>
               </div>
 
+              <!-- Notifications -->
+              <?php if (!empty($_SESSION['success'])): ?>
+                  <div class="alert alert-success alert-dismissible fade show py-2 px-3 rounded-2 mb-3" style="font-size: 0.82rem;" role="alert">
+                      <i class="fas fa-check-circle me-1.5"></i> <?= htmlspecialchars($_SESSION['success']) ?>
+                      <button type="button" class="btn-close py-2" data-bs-dismiss="alert" aria-label="Close"></button>
+                  </div>
+                  <?php unset($_SESSION['success']); ?>
+              <?php endif; ?>
+
+              <?php if (!empty($_SESSION['error'])): ?>
+                  <div class="alert alert-danger alert-dismissible fade show py-2 px-3 rounded-2 mb-3" style="font-size: 0.82rem;" role="alert">
+                      <i class="fas fa-exclamation-circle me-1.5"></i> <?= htmlspecialchars($_SESSION['error']) ?>
+                      <button type="button" class="btn-close py-2" data-bs-dismiss="alert" aria-label="Close"></button>
+                  </div>
+                  <?php unset($_SESSION['error']); ?>
+              <?php endif; ?>
+
               <!-- Summary Stat Cards -->
-              <div class="row g-2 mb-3">
-                  <div class="col-6 col-md-3">
-                      <div class="stat-card">
-                          <div class="v text-primary"><?= number_format($total_companies) ?></div>
-                          <div class="l">Total Companies</div>
+              <div class="stats-grid">
+                  <div class="stat-card">
+                      <div class="stat-icon icon-total"><i class="fas fa-building"></i></div>
+                      <div class="stat-info">
+                          <h5>Total Companies</h5>
+                          <p class="value"><?= number_format($total_companies) ?></p>
                       </div>
                   </div>
-                  <div class="col-6 col-md-3">
-                      <div class="stat-card">
-                          <div class="v text-success"><?= number_format($active_companies) ?></div>
-                          <div class="l">Active Units</div>
+                  <div class="stat-card">
+                      <div class="stat-icon icon-active"><i class="fas fa-circle-check"></i></div>
+                      <div class="stat-info">
+                          <h5>Active Units</h5>
+                          <p class="value"><?= number_format($active_companies) ?></p>
                       </div>
                   </div>
-                  <div class="col-6 col-md-3">
-                      <div class="stat-card">
-                          <div class="v text-warning"><?= number_format($total_companies - $active_companies) ?></div>
-                          <div class="l">Inactive Units</div>
+                  <div class="stat-card">
+                      <div class="stat-icon icon-inactive"><i class="fas fa-ban"></i></div>
+                      <div class="stat-info">
+                          <h5>Inactive Units</h5>
+                          <p class="value"><?= number_format($total_companies - $active_companies) ?></p>
                       </div>
                   </div>
-                  <div class="col-6 col-md-3">
-                      <div class="stat-card">
-                          <div class="v text-dark"><?= number_format($total_assigned_assets) ?></div>
-                          <div class="l">Total Assets</div>
+                  <div class="stat-card">
+                      <div class="stat-icon icon-assets"><i class="fas fa-boxes"></i></div>
+                      <div class="stat-info">
+                          <h5>Total Assets</h5>
+                          <p class="value"><?= number_format($total_assigned_assets) ?></p>
                       </div>
                   </div>
               </div>
 
-              <!-- Companies Data Table -->
-              <div class="main-card">
-                  <div class="d-flex justify-content-between align-items-center mb-2">
-                      <h6 class="fw-bold mb-0" style="font-size: .88rem; color: #0f172a;"><i class="fas fa-list text-primary me-2"></i>Company Units Directory</h6>
-                      <span class="text-secondary" style="font-size: .74rem;"><?= count($companies_list) ?> entries found</span>
+              <!-- Filter / Search Section -->
+              <div class="filter-section">
+                  <div class="search-input-group">
+                      <i class="fas fa-search"></i>
+                      <input type="text" id="companySearch" class="form-control" placeholder="Search company code, name, location...">
                   </div>
+                  <div class="text-muted" style="font-size: 0.78rem;">
+                      Showing <strong><?= count($companies_list) ?></strong> business units
+                  </div>
+              </div>
 
+              <!-- Companies Data Table -->
+              <div class="table-container">
                   <div class="table-responsive">
-                      <table class="table table-custom mb-0">
+                      <table class="table" id="companyTable">
                           <thead>
                               <tr>
-                                  <th style="width: 45px;">#</th>
-                                  <th style="width: 110px;">Short Code</th>
+                                  <th style="width: 40px;">#</th>
+                                  <th style="width: 95px;">Code</th>
                                   <th>Company Full Name</th>
-                                  <th>Address / Location</th>
+                                  <th>Address / Unit Location</th>
                                   <th>Contact Person</th>
-                                  <th class="text-center" style="width: 100px;">Assets</th>
+                                  <th class="text-center" style="width: 80px;">Assets</th>
                                   <th class="text-center" style="width: 90px;">Status</th>
                                   <?php if ($is_admin): ?>
-                                  <th class="text-end" style="width: 110px;">Actions</th>
+                                  <th class="text-end" style="width: 95px;">Actions</th>
                                   <?php endif; ?>
                               </tr>
                           </thead>
                           <tbody>
                               <?php if (!empty($companies_list)): ?>
                                   <?php foreach ($companies_list as $idx => $comp): ?>
-                                  <tr>
-                                      <td class="text-secondary"><?= $idx + 1 ?></td>
-                                      <td><span class="code-badge"><?= htmlspecialchars($comp['company_code']) ?></span></td>
+                                  <tr class="comp-row">
+                                      <td class="text-muted" style="font-size: 0.76rem;"><?= $idx + 1 ?></td>
+                                      <td><span class="sn-chip"><?= htmlspecialchars($comp['company_code']) ?></span></td>
                                       <td>
-                                          <strong class="text-dark"><?= htmlspecialchars($comp['company_name']) ?></strong>
-                                          <div class="text-secondary" style="font-size: .7rem;">ID: <?= $comp['id'] ?></div>
+                                          <div class="fw-semibold text-dark"><?= htmlspecialchars($comp['company_name']) ?></div>
+                                          <div class="text-muted" style="font-size: 0.7rem;">Ref ID: <?= $comp['id'] ?></div>
                                       </td>
-                                      <td class="text-secondary"><?= htmlspecialchars($comp['address'] ?: '—') ?></td>
+                                      <td class="text-muted"><?= htmlspecialchars($comp['address'] ?: '—') ?></td>
                                       <td>
                                           <?php if ($comp['contact_person'] || $comp['contact_phone']): ?>
-                                              <div><?= htmlspecialchars($comp['contact_person'] ?: '—') ?></div>
-                                              <small class="text-secondary"><?= htmlspecialchars($comp['contact_phone'] ?: '') ?></small>
+                                              <div class="fw-medium text-dark"><?= htmlspecialchars($comp['contact_person'] ?: '—') ?></div>
+                                              <small class="text-muted"><?= htmlspecialchars($comp['contact_phone'] ?: '') ?></small>
                                           <?php else: ?>
-                                              <span class="text-secondary">—</span>
+                                              <span class="text-muted">—</span>
                                           <?php endif; ?>
                                       </td>
                                       <td class="text-center">
-                                          <a href="item.php?company=<?= urlencode($comp['company_code']) ?>&action=view&category=laptop" class="badge bg-light text-dark border text-decoration-none px-2 py-1" title="View assets in this company">
-                                              <i class="fas fa-boxes text-secondary me-1"></i> <?= number_format($comp['asset_count']) ?>
-                                          </a>
+                                          <span class="badge bg-light text-primary border px-2 py-1" style="font-size: 0.74rem;">
+                                              <i class="fas fa-boxes me-1"></i> <?= number_format($comp['asset_count']) ?>
+                                          </span>
                                       </td>
                                       <td class="text-center">
-                                          <?php if ($comp['is_active']): ?>
-                                              <span class="badge-active"><i class="fas fa-check-circle me-1"></i>Active</span>
-                                          <?php else: ?>
-                                              <span class="badge-inactive"><i class="fas fa-ban me-1"></i>Inactive</span>
-                                          <?php endif; ?>
+                                          <span class="badge-status <?= $comp['is_active'] ? 'status-active' : 'status-inactive' ?>">
+                                              <i class="fas <?= $comp['is_active'] ? 'fa-check' : 'fa-ban' ?>"></i>
+                                              <?= $comp['is_active'] ? 'Active' : 'Inactive' ?>
+                                          </span>
                                       </td>
                                       <?php if ($is_admin): ?>
                                       <td class="text-end">
                                           <div class="d-inline-flex gap-1">
                                               <!-- Edit Button -->
-                                              <button type="button" class="btn btn-outline-primary btn-action edit-company-btn"
+                                              <button type="button" class="btn-action-sm btn-edit edit-company-btn"
                                                       data-id="<?= $comp['id'] ?>"
                                                       data-code="<?= htmlspecialchars($comp['company_code']) ?>"
                                                       data-name="<?= htmlspecialchars($comp['company_name']) ?>"
@@ -358,7 +615,7 @@ try {
                                               <form method="POST" class="d-inline" onsubmit="return confirm('Toggle status for <?= htmlspecialchars($comp['company_name']) ?>?');">
                                                   <input type="hidden" name="action" value="toggle_status">
                                                   <input type="hidden" name="company_id" value="<?= $comp['id'] ?>">
-                                                  <button type="submit" class="btn btn-outline-secondary btn-action" title="Toggle Active/Inactive">
+                                                  <button type="submit" class="btn-action-sm btn-toggle" title="Toggle Active/Inactive">
                                                       <i class="fas fa-power-off"></i>
                                                   </button>
                                               </form>
@@ -368,13 +625,13 @@ try {
                                               <form method="POST" class="d-inline" onsubmit="return confirm('Are you sure you want to permanently delete <?= htmlspecialchars($comp['company_name']) ?>?');">
                                                   <input type="hidden" name="action" value="delete_company">
                                                   <input type="hidden" name="company_id" value="<?= $comp['id'] ?>">
-                                                  <button type="submit" class="btn btn-outline-danger btn-action" title="Delete Company">
+                                                  <button type="submit" class="btn-action-sm btn-delete" title="Delete Company">
                                                       <i class="fas fa-trash"></i>
                                                   </button>
                                               </form>
                                               <?php else: ?>
-                                              <button type="button" class="btn btn-outline-secondary btn-action" disabled title="Cannot delete: <?= $comp['asset_count'] ?> assets assigned">
-                                                  <i class="fas fa-trash" style="opacity: .4;"></i>
+                                              <button type="button" class="btn-action-sm btn-delete" disabled title="Cannot delete: <?= $comp['asset_count'] ?> assets assigned">
+                                                  <i class="fas fa-trash" style="opacity: 0.3;"></i>
                                               </button>
                                               <?php endif; ?>
                                           </div>
@@ -383,7 +640,7 @@ try {
                                   </tr>
                                   <?php endforeach; ?>
                               <?php else: ?>
-                                  <tr><td colspan="8" class="text-center text-secondary py-4">No companies found in database.</td></tr>
+                                  <tr><td colspan="8" class="text-center text-muted py-4">No companies found in database.</td></tr>
                               <?php endif; ?>
                           </tbody>
                       </table>
@@ -395,112 +652,107 @@ try {
   </div>
 </div>
 
-<!-- ========================================== -->
-<!-- MODAL: ADD NEW COMPANY                    -->
-<!-- ========================================== -->
+<!-- MODAL: ADD NEW COMPANY -->
 <div class="modal fade" id="addCompanyModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content" style="border-radius: 10px; border: 1px solid #cbd5e1;">
+        <div class="modal-content" style="border-radius: 12px; border: 1px solid #E2E8F0; box-shadow: 0 10px 25px rgba(0,0,0,0.1);">
             <form method="POST">
                 <input type="hidden" name="action" value="add_company">
-                <div class="modal-header py-2 px-3 bg-light border-bottom">
-                    <h6 class="modal-title fw-bold" style="font-size: .88rem;"><i class="fas fa-building text-primary me-2"></i>Add New Company Unit</h6>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close" style="font-size: .7rem;"></button>
+                <div class="modal-header py-2.5 px-3 bg-light border-bottom">
+                    <h6 class="modal-title fw-bold text-dark mb-0" style="font-size: 0.9rem;"><i class="fas fa-building text-primary me-1.5"></i> Add New Company Unit</h6>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
-                <div class="modal-body p-3">
+                <div class="modal-body p-3" style="font-size: 0.82rem;">
                     <div class="row g-2">
                         <div class="col-md-4">
-                            <label class="form-label">Company Code *</label>
-                            <input type="text" class="form-control" name="company_code" placeholder="e.g. PFL" required maxlength="20" style="text-transform: uppercase;">
-                            <div class="text-secondary" style="font-size: .68rem;">Short unique code</div>
+                            <label class="form-label fw-semibold" style="font-size: 0.72rem; text-transform: uppercase;">Company Code *</label>
+                            <input type="text" class="form-control" style="height: 34px; font-size: 0.82rem; text-transform: uppercase;" name="company_code" placeholder="e.g. PFL" required maxlength="20">
                         </div>
                         <div class="col-md-8">
-                            <label class="form-label">Company Full Name *</label>
-                            <input type="text" class="form-control" name="company_name" placeholder="e.g. Purbani Fabrics LTD." required>
+                            <label class="form-label fw-semibold" style="font-size: 0.72rem; text-transform: uppercase;">Company Full Name *</label>
+                            <input type="text" class="form-control" style="height: 34px; font-size: 0.82rem;" name="company_name" placeholder="e.g. Purbani Fabrics LTD." required>
                         </div>
                         <div class="col-12">
-                            <label class="form-label">Address / Unit Location</label>
-                            <input type="text" class="form-control" name="address" placeholder="e.g. Gazipur, Dhaka">
+                            <label class="form-label fw-semibold" style="font-size: 0.72rem; text-transform: uppercase;">Address / Unit Location</label>
+                            <input type="text" class="form-control" style="height: 34px; font-size: 0.82rem;" name="address" placeholder="e.g. Gazipur, Dhaka">
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label">Contact Person</label>
-                            <input type="text" class="form-control" name="contact_person" placeholder="Name">
+                            <label class="form-label fw-semibold" style="font-size: 0.72rem; text-transform: uppercase;">Contact Person</label>
+                            <input type="text" class="form-control" style="height: 34px; font-size: 0.82rem;" name="contact_person" placeholder="Name">
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label">Contact Phone</label>
-                            <input type="text" class="form-control" name="contact_phone" placeholder="Phone / Mobile">
+                            <label class="form-label fw-semibold" style="font-size: 0.72rem; text-transform: uppercase;">Contact Phone</label>
+                            <input type="text" class="form-control" style="height: 34px; font-size: 0.82rem;" name="contact_phone" placeholder="Phone / Mobile">
                         </div>
                         <div class="col-12">
-                            <label class="form-label">Contact Email</label>
-                            <input type="email" class="form-control" name="contact_email" placeholder="email@purbani.com">
+                            <label class="form-label fw-semibold" style="font-size: 0.72rem; text-transform: uppercase;">Contact Email</label>
+                            <input type="email" class="form-control" style="height: 34px; font-size: 0.82rem;" name="contact_email" placeholder="email@purbani.com">
                         </div>
-                        <div class="col-12 mt-2">
+                        <div class="col-12 mt-2 pt-2 border-top">
                             <div class="form-check form-switch">
                                 <input class="form-check-input" type="checkbox" name="is_active" id="addActiveSwitch" checked>
-                                <label class="form-check-label fw-bold text-secondary" for="addActiveSwitch" style="font-size: .78rem;">Active (Visible across all dropdowns &amp; menus)</label>
+                                <label class="form-check-label fw-semibold text-secondary" for="addActiveSwitch" style="font-size: 0.76rem;">Active (Visible across all dropdowns &amp; menus)</label>
                             </div>
                         </div>
                     </div>
                 </div>
                 <div class="modal-footer py-2 px-3 bg-light border-top">
-                    <button type="button" class="btn btn-outline-secondary btn-custom" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-primary btn-custom"><i class="fas fa-check me-1"></i> Save Company</button>
+                    <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-sm btn-primary" style="font-weight: 600;"><i class="fas fa-check me-1"></i> Save Company</button>
                 </div>
             </form>
         </div>
     </div>
 </div>
 
-<!-- ========================================== -->
-<!-- MODAL: EDIT COMPANY                       -->
-<!-- ========================================== -->
+<!-- MODAL: EDIT COMPANY -->
 <div class="modal fade" id="editCompanyModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content" style="border-radius: 10px; border: 1px solid #cbd5e1;">
+        <div class="modal-content" style="border-radius: 12px; border: 1px solid #E2E8F0; box-shadow: 0 10px 25px rgba(0,0,0,0.1);">
             <form method="POST">
                 <input type="hidden" name="action" value="edit_company">
                 <input type="hidden" name="company_id" id="editCompanyId">
-                <div class="modal-header py-2 px-3 bg-light border-bottom">
-                    <h6 class="modal-title fw-bold" style="font-size: .88rem;"><i class="fas fa-edit text-primary me-2"></i>Edit Company Unit</h6>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close" style="font-size: .7rem;"></button>
+                <div class="modal-header py-2.5 px-3 bg-light border-bottom">
+                    <h6 class="modal-title fw-bold text-dark mb-0" style="font-size: 0.9rem;"><i class="fas fa-edit text-primary me-1.5"></i> Edit Company Unit</h6>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
-                <div class="modal-body p-3">
+                <div class="modal-body p-3" style="font-size: 0.82rem;">
                     <div class="row g-2">
                         <div class="col-md-4">
-                            <label class="form-label">Company Code *</label>
-                            <input type="text" class="form-control" name="company_code" id="editCompanyCode" required maxlength="20" style="text-transform: uppercase;">
+                            <label class="form-label fw-semibold" style="font-size: 0.72rem; text-transform: uppercase;">Company Code *</label>
+                            <input type="text" class="form-control" style="height: 34px; font-size: 0.82rem; text-transform: uppercase;" name="company_code" id="editCompanyCode" required maxlength="20">
                         </div>
                         <div class="col-md-8">
-                            <label class="form-label">Company Full Name *</label>
-                            <input type="text" class="form-control" name="company_name" id="editCompanyName" required>
+                            <label class="form-label fw-semibold" style="font-size: 0.72rem; text-transform: uppercase;">Company Full Name *</label>
+                            <input type="text" class="form-control" style="height: 34px; font-size: 0.82rem;" name="company_name" id="editCompanyName" required>
                         </div>
                         <div class="col-12">
-                            <label class="form-label">Address / Unit Location</label>
-                            <input type="text" class="form-control" name="address" id="editAddress">
+                            <label class="form-label fw-semibold" style="font-size: 0.72rem; text-transform: uppercase;">Address / Unit Location</label>
+                            <input type="text" class="form-control" style="height: 34px; font-size: 0.82rem;" name="address" id="editAddress">
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label">Contact Person</label>
-                            <input type="text" class="form-control" name="contact_person" id="editContactPerson">
+                            <label class="form-label fw-semibold" style="font-size: 0.72rem; text-transform: uppercase;">Contact Person</label>
+                            <input type="text" class="form-control" style="height: 34px; font-size: 0.82rem;" name="contact_person" id="editContactPerson">
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label">Contact Phone</label>
-                            <input type="text" class="form-control" name="contact_phone" id="editContactPhone">
+                            <label class="form-label fw-semibold" style="font-size: 0.72rem; text-transform: uppercase;">Contact Phone</label>
+                            <input type="text" class="form-control" style="height: 34px; font-size: 0.82rem;" name="contact_phone" id="editContactPhone">
                         </div>
                         <div class="col-12">
-                            <label class="form-label">Contact Email</label>
-                            <input type="email" class="form-control" name="contact_email" id="editContactEmail">
+                            <label class="form-label fw-semibold" style="font-size: 0.72rem; text-transform: uppercase;">Contact Email</label>
+                            <input type="email" class="form-control" style="height: 34px; font-size: 0.82rem;" name="contact_email" id="editContactEmail">
                         </div>
-                        <div class="col-12 mt-2">
+                        <div class="col-12 mt-2 pt-2 border-top">
                             <div class="form-check form-switch">
                                 <input class="form-check-input" type="checkbox" name="is_active" id="editActiveSwitch">
-                                <label class="form-check-label fw-bold text-secondary" for="editActiveSwitch" style="font-size: .78rem;">Active (Visible across all dropdowns &amp; menus)</label>
+                                <label class="form-check-label fw-semibold text-secondary" for="editActiveSwitch" style="font-size: 0.76rem;">Active (Visible across all dropdowns &amp; menus)</label>
                             </div>
                         </div>
                     </div>
                 </div>
                 <div class="modal-footer py-2 px-3 bg-light border-top">
-                    <button type="button" class="btn btn-outline-secondary btn-custom" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-primary btn-custom"><i class="fas fa-save me-1"></i> Update Company</button>
+                    <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-sm btn-primary" style="font-weight: 600;"><i class="fas fa-check me-1"></i> Update Changes</button>
                 </div>
             </form>
         </div>
@@ -509,9 +761,17 @@ try {
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 <script>
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', function() {
+    // Real-time table search
+    document.getElementById('companySearch')?.addEventListener('input', function() {
+        const term = this.value.toLowerCase().trim();
+        document.querySelectorAll('.comp-row').forEach(row => {
+            row.style.display = row.innerText.toLowerCase().includes(term) ? '' : 'none';
+        });
+    });
+
+    // Populate Edit Modal
     const editModal = new bootstrap.Modal(document.getElementById('editCompanyModal'));
-    
     document.querySelectorAll('.edit-company-btn').forEach(btn => {
         btn.addEventListener('click', function() {
             document.getElementById('editCompanyId').value = this.dataset.id;
@@ -521,7 +781,7 @@ document.addEventListener('DOMContentLoaded', () => {
             document.getElementById('editContactPerson').value = this.dataset.person;
             document.getElementById('editContactEmail').value = this.dataset.email;
             document.getElementById('editContactPhone').value = this.dataset.phone;
-            document.getElementById('editActiveSwitch').checked = (this.dataset.active == 1);
+            document.getElementById('editActiveSwitch').checked = this.dataset.active == '1';
             editModal.show();
         });
     });

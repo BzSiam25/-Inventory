@@ -324,37 +324,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_SERVER['HTTP_X_REQUESTED_WI
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/css/bootstrap.min.css" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" />
   <link rel="stylesheet" href="css/transfer.css">
-  <style>
-    /* Responsive sticky header configuration */
-    .table-container {
-      max-height: 60vh;
-      overflow-y: auto;
-      overflow-x: auto;
-      border: 1px solid var(--border-color);
-      border-radius: 8px;
-    }
-    .enterprise-table {
-      min-width: 1600px; /* Force overflow container for responsive scroll */
-    }
-    .enterprise-table th {
-      position: sticky !important;
-      top: 0;
-      z-index: 10;
-      background-color: #f4f4f4 !important;
-      border-bottom: 2px solid var(--border-color) !important;
-      box-shadow: inset 0 -1px 0 var(--border-color);
-    }
-    .column-filter {
-      width: 100%;
-      height: 28px !important;
-      font-size: 0.75rem !important;
-      padding: 0.2rem 0.4rem !important;
-      border-radius: 4px !important;
-      border: 1px solid var(--border-color) !important;
-      margin-top: 4px;
-      font-weight: normal;
-    }
-  </style>
 </head>
 <body>
 <div class="container-fluid p-0">
@@ -365,180 +334,177 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_SERVER['HTTP_X_REQUESTED_WI
     <!-- Main Content Area -->
     <div class="col-md-9 col-lg-10 main-content">
       
-      <!-- Page Header -->
-      <div class="dashboard-header d-flex justify-content-between align-items-center">
-        <div>
-          <h1 class="dashboard-title"><i class="fas fa-history text-primary"></i> Transfer History</h1>
-          <p class="dashboard-subtitle">View and track all transferred assets across all companies.</p>
+      <!-- Compact Page Header -->
+      <div class="dashboard-header">
+        <div class="header-title-group">
+          <div class="header-icon-badge">
+            <i class="fas fa-history"></i>
+          </div>
+          <div>
+            <h1 class="dashboard-title">Transfer History</h1>
+            <p class="dashboard-subtitle">Track and audit asset location transfers across all companies</p>
+          </div>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+          <span class="badge bg-primary bg-opacity-10 text-primary border border-primary-subtle px-2.5 py-1.5 rounded-pill shadow-xs" style="font-size: 0.78rem;">
+            <i class="fas fa-database me-1"></i><?= number_format($total_records) ?> Logs
+          </span>
+          <span class="badge bg-success bg-opacity-10 text-success border border-success-subtle px-2.5 py-1.5 rounded-pill shadow-xs" style="font-size: 0.78rem;">
+            <i class="fas fa-check-circle me-1"></i>Live Sync
+          </span>
         </div>
       </div>
 
-      <!-- Top Summary Cards -->
-      <div class="summary-grid">
-        <div class="summary-card">
-          <div class="summary-card-info">
-            <span class="summary-card-label">Total Transfers</span>
-            <span class="summary-card-value"><?= number_format($total_transfers) ?></span>
-            <span class="summary-card-sub">All-time logs</span>
-          </div>
-          <div class="summary-card-icon">
-            <i class="fas fa-exchange-alt"></i>
-          </div>
-        </div>
-
-        <div class="summary-card">
-          <div class="summary-card-info">
-            <span class="summary-card-label">Today's Transfers</span>
-            <span class="summary-card-value"><?= number_format($today_transfers) ?></span>
-            <span class="summary-card-sub">System-wide today</span>
-          </div>
-          <div class="summary-card-icon" style="background-color: rgba(36, 161, 72, 0.08); color: var(--success-color);">
-            <i class="fas fa-calendar-day"></i>
+      <!-- Compact 4 KPI Cards -->
+      <div class="row g-2 mb-2">
+        <div class="col-6 col-md-3">
+          <div class="card border-0 shadow-sm rounded-3 p-2 bg-white" style="border-left: 3px solid #3B82F6 !important;">
+            <div class="d-flex align-items-center">
+              <div class="rounded-2 p-2 me-2" style="background: rgba(59,130,246,0.1); color: #3B82F6;">
+                <i class="fas fa-exchange-alt fa-sm"></i>
+              </div>
+              <div>
+                <div class="text-muted text-uppercase" style="font-size: 0.68rem; font-weight: 600; letter-spacing: 0.5px;">Total Transfers</div>
+                <div class="fw-bold text-dark" style="font-size: 1.1rem; line-height: 1.1;"><?= number_format($total_transfers) ?></div>
+              </div>
+            </div>
           </div>
         </div>
-
-        <div class="summary-card">
-          <div class="summary-card-info">
-            <span class="summary-card-label">This Month</span>
-            <span class="summary-card-value"><?= number_format($month_transfers) ?></span>
-            <span class="summary-card-sub">Current calendar month</span>
-          </div>
-          <div class="summary-card-icon" style="background-color: rgba(69, 137, 255, 0.08); color: var(--info-color);">
-            <i class="fas fa-calendar-alt"></i>
+        <div class="col-6 col-md-3">
+          <div class="card border-0 shadow-sm rounded-3 p-2 bg-white" style="border-left: 3px solid #10B981 !important;">
+            <div class="d-flex align-items-center">
+              <div class="rounded-2 p-2 me-2" style="background: rgba(16,185,129,0.1); color: #10B981;">
+                <i class="fas fa-calendar-day fa-sm"></i>
+              </div>
+              <div>
+                <div class="text-muted text-uppercase" style="font-size: 0.68rem; font-weight: 600; letter-spacing: 0.5px;">Today's Transfers</div>
+                <div class="fw-bold text-dark" style="font-size: 1.1rem; line-height: 1.1;"><?= number_format($today_transfers) ?></div>
+              </div>
+            </div>
           </div>
         </div>
-
-        <div class="summary-card">
-          <div class="summary-card-info">
-            <span class="summary-card-label">Active Companies</span>
-            <span class="summary-card-value"><?= number_format($active_companies_cnt) ?></span>
-            <span class="summary-card-sub">Locations involved</span>
+        <div class="col-6 col-md-3">
+          <div class="card border-0 shadow-sm rounded-3 p-2 bg-white" style="border-left: 3px solid #8B5CF6 !important;">
+            <div class="d-flex align-items-center">
+              <div class="rounded-2 p-2 me-2" style="background: rgba(139,92,246,0.1); color: #8B5CF6;">
+                <i class="fas fa-calendar-alt fa-sm"></i>
+              </div>
+              <div>
+                <div class="text-muted text-uppercase" style="font-size: 0.68rem; font-weight: 600; letter-spacing: 0.5px;">This Month</div>
+                <div class="fw-bold text-dark" style="font-size: 1.1rem; line-height: 1.1;"><?= number_format($month_transfers) ?></div>
+              </div>
+            </div>
           </div>
-          <div class="summary-card-icon" style="background-color: rgba(241, 196, 15, 0.08); color: #f1c40f;">
-            <i class="fas fa-building"></i>
+        </div>
+        <div class="col-6 col-md-3">
+          <div class="card border-0 shadow-sm rounded-3 p-2 bg-white" style="border-left: 3px solid #F59E0B !important;">
+            <div class="d-flex align-items-center">
+              <div class="rounded-2 p-2 me-2" style="background: rgba(245,158,11,0.1); color: #F59E0B;">
+                <i class="fas fa-building fa-sm"></i>
+              </div>
+              <div>
+                <div class="text-muted text-uppercase" style="font-size: 0.68rem; font-weight: 600; letter-spacing: 0.5px;">Active Companies</div>
+                <div class="fw-bold text-dark" style="font-size: 1.1rem; line-height: 1.1;"><?= number_format($active_companies_cnt) ?></div>
+              </div>
+            </div>
           </div>
         </div>
       </div>
 
-      <!-- Advanced Search & Filter Panel -->
+      <!-- Compact Advanced Search & Filter Panel -->
       <div class="filter-card">
         <form method="GET" action="" id="searchForm">
-          <div class="enterprise-search-group">
-            <div class="search-input-wrapper">
+          <div class="d-flex flex-wrap gap-2 align-items-center">
+            <div class="search-box-compact flex-grow-1" style="min-width: 180px;">
               <i class="fas fa-search"></i>
-              <input type="text" name="search" class="form-control" placeholder="Search by Purbani Serial, Product Serial, Brand, Model, Existing User..." value="<?= htmlspecialchars($search_param) ?>">
-              <button type="submit" class="btn btn-primary">Search</button>
+              <input type="text" name="search" class="form-control form-control-sm" placeholder="Search serial, user, operator..." value="<?= htmlspecialchars($search_param) ?>">
             </div>
+
+            <select name="company" id="company" class="form-select form-select-sm filter-select-compact" style="width: auto; min-width: 130px;" onchange="this.form.submit()">
+              <option value="">All Companies</option>
+              <?php
+              $factory_names = get_factory_names();
+              foreach ($factory_names as $code => $name) {
+                $selected = ($filter_company === $code) ? 'selected' : '';
+                echo "<option value='{$code}' {$selected}>{$name} ({$code})</option>";
+              }
+              ?>
+            </select>
+
+            <select name="from_company" id="from_company" class="form-select form-select-sm filter-select-compact" style="width: auto; min-width: 110px;" onchange="this.form.submit()">
+              <option value="">From: Any</option>
+              <?php
+              foreach ($factory_names as $code => $name) {
+                $selected = ($filter_from === $code) ? 'selected' : '';
+                echo "<option value='{$code}' {$selected}>From {$code}</option>";
+              }
+              ?>
+            </select>
+
+            <select name="to_company" id="to_company" class="form-select form-select-sm filter-select-compact" style="width: auto; min-width: 110px;" onchange="this.form.submit()">
+              <option value="">To: Any</option>
+              <?php
+              foreach ($factory_names as $code => $name) {
+                $selected = ($filter_to === $code) ? 'selected' : '';
+                echo "<option value='{$code}' {$selected}>To {$code}</option>";
+              }
+              ?>
+            </select>
+
+            <select name="category" id="category" class="form-select form-select-sm filter-select-compact" style="width: auto; min-width: 130px;" onchange="this.form.submit()">
+              <option value="">All Categories</option>
+              <option value="laptop" <?= $filter_category === 'laptop' ? 'selected' : '' ?>>Laptop</option>
+              <option value="server" <?= $filter_category === 'server' ? 'selected' : '' ?>>Server</option>
+              <option value="desktop_pc" <?= $filter_category === 'desktop_pc' ? 'selected' : '' ?>>Desktop PC</option>
+              <option value="printer" <?= $filter_category === 'printer' ? 'selected' : '' ?>>Printer</option>
+              <option value="scanner" <?= $filter_category === 'scanner' ? 'selected' : '' ?>>Scanner</option>
+              <option value="router_and_ap" <?= $filter_category === 'router_and_ap' ? 'selected' : '' ?>>Router & AP</option>
+              <option value="switch" <?= $filter_category === 'switch' ? 'selected' : '' ?>>Switch</option>
+              <option value="photocopier" <?= $filter_category === 'photocopier' ? 'selected' : '' ?>>Photocopier</option>
+              <option value="dvr_nvr" <?= $filter_category === 'dvr_nvr' ? 'selected' : '' ?>>DVR-NVR</option>
+              <option value="cctv" <?= $filter_category === 'cctv' ? 'selected' : '' ?>>CCTV Camera</option>
+              <option value="projector" <?= $filter_category === 'projector' ? 'selected' : '' ?>>Projector</option>
+              <option value="pabx" <?= $filter_category === 'pabx' ? 'selected' : '' ?>>PABX</option>
+              <option value="attendance_device" <?= $filter_category === 'attendance_device' ? 'selected' : '' ?>>Attendance Device</option>
+              <option value="accessories_and_others" <?= $filter_category === 'accessories_and_others' ? 'selected' : '' ?>>Accessories</option>
+            </select>
+
+            <select name="date_range" id="date_range" class="form-select form-select-sm filter-select-compact" style="width: auto; min-width: 110px;" onchange="toggleCustomDates(this.value); this.form.submit();">
+              <option value="">Any Date</option>
+              <option value="today" <?= $filter_date_range === 'today' ? 'selected' : '' ?>>Today</option>
+              <option value="yesterday" <?= $filter_date_range === 'yesterday' ? 'selected' : '' ?>>Yesterday</option>
+              <option value="last_7" <?= $filter_date_range === 'last_7' ? 'selected' : '' ?>>Last 7 Days</option>
+              <option value="last_30" <?= $filter_date_range === 'last_30' ? 'selected' : '' ?>>Last 30 Days</option>
+              <option value="custom" <?= $filter_date_range === 'custom' ? 'selected' : '' ?>>Custom...</option>
+            </select>
+
+            <button type="submit" class="btn btn-primary btn-filter-action"><i class="fas fa-search"></i> Filter</button>
+            <a href="transfer_history.php" class="btn btn-light border btn-filter-action text-secondary"><i class="fas fa-sync-alt"></i> Reset</a>
           </div>
-          
-          <div class="filter-grid">
-            <div class="filter-item">
-              <label for="company">Company</label>
-              <select name="company" id="company" onchange="this.form.submit()">
-                <option value="">All Companies</option>
-                <?php
-                $factory_names = get_factory_names();
-                foreach ($factory_names as $code => $name) {
-                  $selected = ($filter_company === $code) ? 'selected' : '';
-                  echo "<option value='{$code}' {$selected}>{$name} ({$code})</option>";
-                }
-                ?>
-              </select>
-            </div>
 
-            <div class="filter-item">
-              <label for="from_company">From Company</label>
-              <select name="from_company" id="from_company" onchange="this.form.submit()">
-                <option value="">Any Source</option>
-                <?php
-                foreach ($factory_names as $code => $name) {
-                  $selected = ($filter_from === $code) ? 'selected' : '';
-                  echo "<option value='{$code}' {$selected}>{$name} ({$code})</option>";
-                }
-                ?>
-              </select>
+          <div class="gap-2 mt-2" id="customDateRow" style="display: <?= $filter_date_range === 'custom' ? 'flex' : 'none' ?> !important;">
+            <div id="customStartDateItem">
+              <input type="date" name="start_date" id="start_date" class="form-control form-control-sm" value="<?= htmlspecialchars($filter_start_date) ?>" onchange="this.form.submit()">
             </div>
-
-            <div class="filter-item">
-              <label for="to_company">To Company</label>
-              <select name="to_company" id="to_company" onchange="this.form.submit()">
-                <option value="">Any Destination</option>
-                <?php
-                foreach ($factory_names as $code => $name) {
-                  $selected = ($filter_to === $code) ? 'selected' : '';
-                  echo "<option value='{$code}' {$selected}>{$name} ({$code})</option>";
-                }
-                ?>
-              </select>
-            </div>
-
-            <div class="filter-item">
-              <label for="category">Category</label>
-              <select name="category" id="category" onchange="this.form.submit()">
-                <option value="">All Categories</option>
-                <option value="laptop" <?= $filter_category === 'laptop' ? 'selected' : '' ?>>Laptop</option>
-                <option value="server" <?= $filter_category === 'server' ? 'selected' : '' ?>>Server</option>
-                <option value="desktop_pc" <?= $filter_category === 'desktop_pc' ? 'selected' : '' ?>>Desktop PC</option>
-                <option value="printer" <?= $filter_category === 'printer' ? 'selected' : '' ?>>Printer</option>
-                <option value="scanner" <?= $filter_category === 'scanner' ? 'selected' : '' ?>>Scanner</option>
-                <option value="router_and_ap" <?= $filter_category === 'router_and_ap' ? 'selected' : '' ?>>Router & AP</option>
-                <option value="switch" <?= $filter_category === 'switch' ? 'selected' : '' ?>>Switch</option>
-                <option value="photocopier" <?= $filter_category === 'photocopier' ? 'selected' : '' ?>>Photocopier</option>
-                <option value="dvr_nvr" <?= $filter_category === 'dvr_nvr' ? 'selected' : '' ?>>DVR-NVR</option>
-                <option value="cctv" <?= $filter_category === 'cctv' ? 'selected' : '' ?>>CCTV Camera</option>
-                <option value="projector" <?= $filter_category === 'projector' ? 'selected' : '' ?>>Projector</option>
-                <option value="pabx" <?= $filter_category === 'pabx' ? 'selected' : '' ?>>PABX</option>
-                <option value="attendance_device" <?= $filter_category === 'attendance_device' ? 'selected' : '' ?>>Attendance Device</option>
-                <option value="accessories_and_others" <?= $filter_category === 'accessories_and_others' ? 'selected' : '' ?>>Accessories</option>
-              </select>
-            </div>
-
-            <div class="filter-item">
-              <label for="date_range">Date Range</label>
-              <select name="date_range" id="date_range" onchange="toggleCustomDates(this.value); this.form.submit();">
-                <option value="">Any Time</option>
-                <option value="today" <?= $filter_date_range === 'today' ? 'selected' : '' ?>>Today</option>
-                <option value="yesterday" <?= $filter_date_range === 'yesterday' ? 'selected' : '' ?>>Yesterday</option>
-                <option value="last_7" <?= $filter_date_range === 'last_7' ? 'selected' : '' ?>>Last 7 Days</option>
-                <option value="last_30" <?= $filter_date_range === 'last_30' ? 'selected' : '' ?>>Last 30 Days</option>
-                <option value="custom" <?= $filter_date_range === 'custom' ? 'selected' : '' ?>>Custom Date...</option>
-              </select>
-            </div>
-
-            <div class="filter-item" id="customStartDateItem" style="display: <?= $filter_date_range === 'custom' ? 'block' : 'none' ?>;">
-              <label for="start_date">Start Date</label>
-              <input type="date" name="start_date" id="start_date" class="form-control" value="<?= htmlspecialchars($filter_start_date) ?>" onchange="this.form.submit()">
-            </div>
-
-            <div class="filter-item" id="customEndDateItem" style="display: <?= $filter_date_range === 'custom' ? 'block' : 'none' ?>;">
-              <label for="end_date">End Date</label>
-              <input type="date" name="end_date" id="end_date" class="form-control" value="<?= htmlspecialchars($filter_end_date) ?>" onchange="this.form.submit()">
-            </div>
-
-            <div class="filter-item">
-              <label for="transferred_by">Transfer By</label>
-              <input type="text" name="transferred_by" id="transferred_by" class="form-control" placeholder="ID or Operator Name" value="<?= htmlspecialchars($filter_transferred_by) ?>" onchange="this.form.submit()">
-            </div>
-
-            <div class="filter-item filter-actions">
-              <a href="transfer_history.php" class="btn btn-enterprise w-100"><i class="fas fa-sync-alt"></i> Reset</a>
+            <div id="customEndDateItem">
+              <input type="date" name="end_date" id="end_date" class="form-control form-control-sm" value="<?= htmlspecialchars($filter_end_date) ?>" onchange="this.form.submit()">
             </div>
           </div>
         </form>
       </div>
 
-      <!-- Table Section -->
-      <div class="table-card mb-4">
-        <div class="card-header-actions">
-          <h3 class="card-header-title">Transferred Asset Records</h3>
-          <div class="action-buttons">
-            <button type="button" class="btn btn-enterprise" onclick="downloadCSV()"><i class="fas fa-file-csv"></i> Export CSV</button>
-            <button type="button" class="btn btn-enterprise" onclick="window.print()"><i class="fas fa-print"></i> Print</button>
+      <!-- Compact Table Section -->
+      <div class="table-card-compact mb-4">
+        <div class="table-card-header">
+          <h5><i class="fas fa-list-check text-primary"></i> Transferred Asset Records</h5>
+          <div class="d-flex align-items-center gap-2">
+            <button type="button" class="btn btn-sm btn-outline-success py-1 px-2.5 rounded-2" style="font-size: 0.78rem;" onclick="downloadCSV()"><i class="fas fa-file-csv me-1"></i> Export CSV</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary py-1 px-2.5 rounded-2" style="font-size: 0.78rem;" onclick="window.print()"><i class="fas fa-print me-1"></i> Print</button>
           </div>
         </div>
 
-        <div class="table-container">
-          <table class="enterprise-table table" id="historyTable">
+        <div class="table-container-compact">
+          <table class="table table-hover asset-table-compact align-middle" id="historyTable" style="min-width: 1400px;">
             <thead>
               <tr>
                 <th onclick="sortTable(0)" style="cursor:pointer;">Date <i class="fas fa-sort text-muted ms-1"></i></th>
@@ -547,31 +513,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_SERVER['HTTP_X_REQUESTED_WI
                 <th onclick="sortTable(3)" style="cursor:pointer;">Purbani Serial <i class="fas fa-sort text-muted ms-1"></i></th>
                 <th onclick="sortTable(4)" style="cursor:pointer;">Product Serial <i class="fas fa-sort text-muted ms-1"></i></th>
                 <th onclick="sortTable(5)" style="cursor:pointer;">Item Name <i class="fas fa-sort text-muted ms-1"></i></th>
-                <th onclick="sortTable(6)" style="cursor:pointer;">Brand <i class="fas fa-sort text-muted ms-1"></i></th>
-                <th onclick="sortTable(7)" style="cursor:pointer;">Model <i class="fas fa-sort text-muted ms-1"></i></th>
-                <th onclick="sortTable(8)" style="cursor:pointer;">From Company <i class="fas fa-sort text-muted ms-1"></i></th>
-                <th onclick="sortTable(9)" style="cursor:pointer;">To Company <i class="fas fa-sort text-muted ms-1"></i></th>
-                <th onclick="sortTable(10)" style="cursor:pointer;">Previous User <i class="fas fa-sort text-muted ms-1"></i></th>
-                <th onclick="sortTable(11)" style="cursor:pointer;">New User <i class="fas fa-sort text-muted ms-1"></i></th>
-                <th onclick="sortTable(12)" style="cursor:pointer;">Transfer By <i class="fas fa-sort text-muted ms-1"></i></th>
+                <th onclick="sortTable(6)" style="cursor:pointer;">Brand / Model <i class="fas fa-sort text-muted ms-1"></i></th>
+                <th onclick="sortTable(7)" style="cursor:pointer;">From ➔ To <i class="fas fa-sort text-muted ms-1"></i></th>
+                <th onclick="sortTable(8)" style="cursor:pointer;">User <i class="fas fa-sort text-muted ms-1"></i></th>
+                <th onclick="sortTable(9)" style="cursor:pointer;">Transfer By <i class="fas fa-sort text-muted ms-1"></i></th>
                 <th>Remarks</th>
-              </tr>
-              <!-- Inline Column Filters -->
-              <tr>
-                <th><input type="text" class="column-filter" placeholder="Filter..." onkeyup="filterTable()"></th>
-                <th><input type="text" class="column-filter" placeholder="Filter..." onkeyup="filterTable()"></th>
-                <th><input type="text" class="column-filter" placeholder="Filter..." onkeyup="filterTable()"></th>
-                <th><input type="text" class="column-filter" placeholder="Filter..." onkeyup="filterTable()"></th>
-                <th><input type="text" class="column-filter" placeholder="Filter..." onkeyup="filterTable()"></th>
-                <th><input type="text" class="column-filter" placeholder="Filter..." onkeyup="filterTable()"></th>
-                <th><input type="text" class="column-filter" placeholder="Filter..." onkeyup="filterTable()"></th>
-                <th><input type="text" class="column-filter" placeholder="Filter..." onkeyup="filterTable()"></th>
-                <th><input type="text" class="column-filter" placeholder="Filter..." onkeyup="filterTable()"></th>
-                <th><input type="text" class="column-filter" placeholder="Filter..." onkeyup="filterTable()"></th>
-                <th><input type="text" class="column-filter" placeholder="Filter..." onkeyup="filterTable()"></th>
-                <th><input type="text" class="column-filter" placeholder="Filter..." onkeyup="filterTable()"></th>
-                <th><input type="text" class="column-filter" placeholder="Filter..." onkeyup="filterTable()"></th>
-                <th><input type="text" class="column-filter" placeholder="Filter..." onkeyup="filterTable()"></th>
               </tr>
             </thead>
             <tbody>
@@ -580,33 +526,37 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_SERVER['HTTP_X_REQUESTED_WI
                   $row_dt = !empty($row['transfer_datetime']) ? $row['transfer_datetime'] : (!empty($row['transfer_date']) ? $row['transfer_date'] : 'now');
                 ?>
                   <tr>
-                    <td><?= date('Y-M-d', strtotime($row_dt)) ?></td>
-                    <td><?= date('h:i A', strtotime($row_dt)) ?></td>
-                    <td><span class="badge-category"><?= htmlspecialchars(str_replace('_', ' ', $row['category'])) ?></span></td>
-                    <td class="text-primary" style="font-size: 0.82rem; font-family: monospace; font-weight: 600;">
-                      <?= htmlspecialchars($row['new_purbani_serial']) ?>
-                      <br><small class="text-muted">Old: <?= htmlspecialchars($row['purbani_serial_number']) ?></small>
-                    </td>
-                    <td class="text-secondary" style="font-size: 0.82rem; font-family: monospace;"><?= htmlspecialchars($row['prd_serial_number']) ?></td>
-                    <td><strong><?= htmlspecialchars($row['item_name']) ?></strong></td>
-                    <td><?= htmlspecialchars($row['brand']) ?></td>
-                    <td><?= htmlspecialchars($row['model']) ?></td>
-                    <td><span class="company-badge"><?= htmlspecialchars($row['from_company_code']) ?></span></td>
-                    <td><span class="company-badge" style="background-color: rgba(15, 98, 254, 0.05); border-color: rgba(15, 98, 254, 0.2);"><?= htmlspecialchars($row['to_location']) ?></span></td>
-                    <td><?= htmlspecialchars($row['existing_user']) ?></td>
-                    <td><?= htmlspecialchars($row['existing_user']) ?></td>
+                    <td><span class="text-dark fw-semibold"><?= date('d M, Y', strtotime($row_dt)) ?></span></td>
+                    <td><span class="text-muted small"><?= date('h:i A', strtotime($row_dt)) ?></span></td>
+                    <td><span class="badge bg-primary bg-opacity-10 text-primary border border-primary-subtle text-capitalize"><?= htmlspecialchars(str_replace('_', ' ', $row['category'])) ?></span></td>
                     <td>
-                      <span style="font-weight: 500;"><?= htmlspecialchars($row['emp_name'] ?: 'System') ?></span>
-                      <br><small class="text-muted">ID: <?= $row['emp_id'] ?></small>
+                      <span class="code-badge-primary"><?= htmlspecialchars($row['new_purbani_serial']) ?></span>
+                      <br><small class="text-muted" style="font-size: 0.7rem;">Old: <?= htmlspecialchars($row['purbani_serial_number']) ?></small>
                     </td>
-                    <td style="font-size: 0.82rem; max-width: 250px; white-space: normal;"><?= htmlspecialchars($row['comments'] ?: '—') ?></td>
+                    <td><span class="code-badge-subtle"><?= htmlspecialchars($row['prd_serial_number']) ?></span></td>
+                    <td><strong class="text-dark"><?= htmlspecialchars($row['item_name']) ?></strong></td>
+                    <td><span class="text-secondary small"><?= htmlspecialchars($row['brand']) ?> <?= htmlspecialchars($row['model'] !== 'N/A' ? $row['model'] : '') ?></span></td>
+                    <td>
+                      <span class="badge bg-light text-dark border font-monospace"><?= htmlspecialchars($row['from_company_code']) ?></span>
+                      <i class="fas fa-arrow-right text-primary mx-1" style="font-size: 0.7rem;"></i>
+                      <span class="badge bg-primary bg-opacity-10 text-primary border border-primary-subtle font-monospace"><?= htmlspecialchars($row['to_location']) ?></span>
+                    </td>
+                    <td><span class="text-dark small"><i class="far fa-user text-muted me-1"></i><?= htmlspecialchars($row['existing_user']) ?></span></td>
+                    <td>
+                      <span class="fw-semibold text-dark small"><?= htmlspecialchars($row['emp_name'] ?: 'System') ?></span>
+                      <br><small class="text-muted" style="font-size: 0.7rem;">ID: <?= $row['emp_id'] ?></small>
+                    </td>
+                    <td style="font-size: 0.78rem; max-width: 200px; white-space: normal; color: #64748B;"><?= htmlspecialchars($row['comments'] ?: '—') ?></td>
                   </tr>
                 <?php endforeach; ?>
               <?php else: ?>
                 <tr>
-                  <td colspan="14" class="text-center py-5 text-muted">
-                    <i class="fas fa-exchange-alt fa-2x mb-3 text-secondary" style="opacity: 0.5;"></i>
-                    <p class="mb-0">No transferred asset records found.</p>
+                  <td colspan="11" class="text-center py-5 text-muted">
+                    <div class="mx-auto mb-2" style="width: 52px; height: 52px; border-radius: 50%; background: #F1F5F9; color: #94A3B8; display: flex; align-items: center; justify-content: center; font-size: 1.5rem;">
+                      <i class="fas fa-inbox"></i>
+                    </div>
+                    <h6 class="fw-bold text-dark mb-1">There is no data in this table.</h6>
+                    <p class="small text-muted mb-0">No transferred asset records found matching your filters.</p>
                   </td>
                 </tr>
               <?php endif; ?>
@@ -614,11 +564,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_SERVER['HTTP_X_REQUESTED_WI
           </table>
         </div>
 
-        <!-- Pagination -->
+        <!-- Compact Pagination -->
         <?php if ($total_pages > 1): ?>
-          <div class="card-footer bg-white border-0 py-3">
+          <div class="p-2.5 border-top bg-white d-flex justify-content-center">
             <nav aria-label="Page navigation">
-              <ul class="pagination justify-content-center m-0">
+              <ul class="pagination pagination-sm mb-0">
                 <?php
                 $visible_pages = 5;
                 $start_page = max(1, $current_page - 2);
@@ -633,7 +583,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_SERVER['HTTP_X_REQUESTED_WI
                 <!-- Previous Page -->
                 <li class="page-item <?= ($current_page <= 1) ? 'disabled' : '' ?>">
                   <?php $query_params['page'] = max(1, $current_page - 1); ?>
-                  <a class="page-link" href="?<?= http_build_query($query_params) ?>"><i class="fas fa-chevron-left"></i></a>
+                  <a class="page-link rounded-start-pill" href="?<?= http_build_query($query_params) ?>"><i class="fas fa-chevron-left" style="font-size: 0.7rem;"></i></a>
                 </li>
 
                 <!-- Pages Numbers -->
@@ -647,7 +597,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_SERVER['HTTP_X_REQUESTED_WI
                 <!-- Next Page -->
                 <li class="page-item <?= ($current_page >= $total_pages) ? 'disabled' : '' ?>">
                   <?php $query_params['page'] = min($total_pages, $current_page + 1); ?>
-                  <a class="page-link" href="?<?= http_build_query($query_params) ?>"><i class="fas fa-chevron-right"></i></a>
+                  <a class="page-link rounded-end-pill" href="?<?= http_build_query($query_params) ?>"><i class="fas fa-chevron-right" style="font-size: 0.7rem;"></i></a>
                 </li>
               </ul>
             </nav>
@@ -735,8 +685,8 @@ function sortTable(n) {
     while (switching) {
         switching = false;
         rows = table.rows;
-        // Start loop at index 2 (after column headers and filter row)
-        for (i = 2; i < (rows.length - 1); i++) {
+        // Start loop at index 1 (after single thead row)
+        for (i = 1; i < (rows.length - 1); i++) {
             shouldSwitch = false;
             x = rows[i].getElementsByTagName("td")[n];
             y = rows[i + 1].getElementsByTagName("td")[n];
