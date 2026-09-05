@@ -555,6 +555,7 @@ if (donutCtx) {
     }
   });
 }
+</script>
 
 <!-- Quick Add Category Modal -->
 <div class="modal fade" id="quickAddCatModal" tabindex="-1" aria-hidden="true">
