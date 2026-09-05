@@ -346,6 +346,10 @@ if (!function_exists('ensure_category_table_exists')) {
         if (empty($table_name) || !preg_match('/^[a-z0-9_]+$/', $table_name)) {
             return false;
         }
+        // Commit any pending transaction before DDL statement because DDL implicitly commits in MySQL
+        if ($pdo->inTransaction()) {
+            try { $pdo->commit(); } catch (Exception $e) {}
+        }
         $sql = "CREATE TABLE IF NOT EXISTS `$table_name` (
           `serial_no` int(11) NOT NULL AUTO_INCREMENT,
           `company_code` varchar(50) DEFAULT NULL,

@@ -51,16 +51,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action_add_cat'])) {
                     $stmt_l->execute([$cat_name, $cat_code]);
                 }
             }
-            $pdo->commit();
+            if ($pdo->inTransaction()) {
+                $pdo->commit();
+            }
             
-            // Auto provision table
+            // Auto provision table after transaction commit
             ensure_category_table_exists($pdo, $cat_slug);
 
             require_once 'notification_helper.php';
             create_notification($pdo, 'System', 'New Master Item Added', "Added new master item {$cat_name}", $_SESSION['emp_id'], 'Category', null, $cat_name, 'manage_categories.php');
             $msg = "<div class='alert alert-success alert-dismissible fade show'><i class='fas fa-check-circle me-1'></i> Category '{$cat_name}' added successfully!<button type='button' class='btn-close' data-bs-dismiss='alert'></button></div>";
         } catch (Exception $e) {
-            if ($pdo->inTransaction()) $pdo->rollBack();
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
             $msg = "<div class='alert alert-danger alert-dismissible fade show'><i class='fas fa-exclamation-circle me-1'></i> Error: " . htmlspecialchars($e->getMessage()) . "<button type='button' class='btn-close' data-bs-dismiss='alert'></button></div>";
         }
     }

@@ -42,9 +42,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     
                     $stmt = $pdo->prepare("INSERT INTO categories (name, slug, icon_class, status) VALUES (?, ?, ?, ?)");
                     $stmt->execute([$name, $slug, $icon_class, $status]);
-                    
-                    // Auto-provision MySQL table for this new category
-                    ensure_category_table_exists($pdo, $slug);
                 }
                 
                 if ($is_lst && !empty($short_name)) {
@@ -52,7 +49,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     $stmt->execute([$name, $short_name]);
                 }
                 
-                $pdo->commit();
+                if ($pdo->inTransaction()) {
+                    $pdo->commit();
+                }
+
+                // Provision table after DML transaction is safely committed
+                if ($is_cat) {
+                    ensure_category_table_exists($pdo, $slug);
+                }
                 
                 // Create notification
                 require_once 'notification_helper.php';
@@ -111,9 +115,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                         }
                         $stmt = $pdo->prepare("INSERT INTO categories (name, slug, icon_class, status) VALUES (?, ?, ?, ?)");
                         $stmt->execute([$name, $slug, $icon_class, $status]);
-                        ensure_category_table_exists($pdo, $slug);
                     }
-                    ensure_category_table_exists($pdo, $slug);
                 } elseif ($category_id) {
                     $stmt = $pdo->prepare("DELETE FROM categories WHERE id = ?");
                     $stmt->execute([$category_id]);
@@ -133,7 +135,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     $stmt->execute([$list_id]);
                 }
                 
-                $pdo->commit();
+                if ($pdo->inTransaction()) {
+                    $pdo->commit();
+                }
+
+                // Provision table after DML transaction is safely committed
+                if ($is_cat) {
+                    ensure_category_table_exists($pdo, $slug);
+                }
+
                 $message = "<div class='alert alert-success'>Master item '{$name}' updated successfully.</div>";
             } catch (Exception $e) {
                 if ($pdo->inTransaction()) {
