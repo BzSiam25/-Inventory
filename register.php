@@ -58,29 +58,48 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     if ($emp_exists > 0) {
         $_SESSION['error'] = "Employee ID ($emp_id) is already registered" . ($is_admin ? " as an Admin." : ".");
     } else {
-        // Fetch valid columns for the target table
-        $col_stmt = $pdo->query("DESCRIBE `$table`");
-        $valid_columns = $col_stmt->fetchAll(PDO::FETCH_COLUMN);
-
-        $insert_data = [];
-        foreach ($data as $key => $value) {
-            if (in_array($key, $valid_columns)) {
-                $insert_data[$key] = $value;
-            }
+        // 1. Ensure employee exists in employee_info to satisfy foreign key constraints
+        if (is_numeric($emp_id)) {
+            try {
+                $chk_emp = $pdo->prepare("SELECT emp_id FROM employee_info WHERE emp_id = ?");
+                $chk_emp->execute([$emp_id]);
+                if ($chk_emp->fetch()) {
+                    $upd_emp = $pdo->prepare("UPDATE employee_info SET name = COALESCE(NULLIF(?, ''), name), designation = COALESCE(NULLIF(?, ''), designation), department = COALESCE(NULLIF(?, ''), department), company = COALESCE(NULLIF(?, ''), company) WHERE emp_id = ?");
+                    $upd_emp->execute([$name, $designation, $department, ($is_admin ? 'HO' : $factory_name), $emp_id]);
+                } else {
+                    $ins_emp = $pdo->prepare("INSERT INTO employee_info (emp_id, name, designation, department, company) VALUES (?, ?, ?, ?, ?)");
+                    $ins_emp->execute([$emp_id, $name, $designation, $department, ($is_admin ? 'HO' : $factory_name)]);
+                }
+            } catch (Exception $e) {}
         }
 
-        $columns = implode(', ', array_keys($insert_data));
-        $placeholders = implode(', ', array_map(function($key) { return ":$key"; }, array_keys($insert_data)));
+        // 2. Fetch valid columns for the target table
+        try {
+            $col_stmt = $pdo->query("DESCRIBE `$table`");
+            $valid_columns = $col_stmt->fetchAll(PDO::FETCH_COLUMN);
 
-        $sql = "INSERT INTO `$table` ($columns) VALUES ($placeholders)";
-        $stmt = $pdo->prepare($sql);
+            $insert_data = [];
+            foreach ($data as $key => $value) {
+                if (in_array($key, $valid_columns)) {
+                    $insert_data[$key] = $value;
+                }
+            }
 
-        if ($stmt->execute($insert_data)) {
-            $_SESSION['success'] = ($is_admin ? "Admin" : "User") . " account created successfully! Redirecting to sign in...";
-            header("Location: register.php?success=1");
-            exit;
-        } else {
-            $_SESSION['error'] = "Error: Could not register the " . ($is_admin ? "admin." : "user.");
+            $columns = implode(', ', array_keys($insert_data));
+            $placeholders = implode(', ', array_map(function($key) { return ":$key"; }, array_keys($insert_data)));
+
+            $sql = "INSERT INTO `$table` ($columns) VALUES ($placeholders)";
+            $stmt = $pdo->prepare($sql);
+
+            if ($stmt->execute($insert_data)) {
+                $_SESSION['success'] = ($is_admin ? "Admin" : "User") . " account created successfully! Redirecting to sign in...";
+                header("Location: register.php?success=1");
+                exit;
+            } else {
+                $_SESSION['error'] = "Error: Could not register the " . ($is_admin ? "admin." : "user.");
+            }
+        } catch (PDOException $e) {
+            $_SESSION['error'] = "Database Error during registration: " . $e->getMessage();
         }
     }
 
