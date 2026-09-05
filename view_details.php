@@ -247,10 +247,16 @@ $user_initials     = strtoupper(substr($current_user_name, 0, 1) . (strpos($curr
           <h1 class="vd-title">Asset Overview</h1>
           <p class="vd-subtitle">Click on any asset category to manage or view details</p>
         </div>
-        <a href="dashboard.php" class="vd-header-action">
-          <i data-lucide="arrow-left" class="lucide-icon"></i>
-          <span>Dashboard</span>
-        </a>
+        <div class="d-flex align-items-center gap-2">
+          <a href="manage_categories.php" class="vd-header-action" style="background: #2563EB; color: #ffffff; border: 1px solid #2563EB;">
+            <i data-lucide="plus-circle" class="lucide-icon"></i>
+            <span>Add / Manage Categories</span>
+          </a>
+          <a href="dashboard.php" class="vd-header-action">
+            <i data-lucide="arrow-left" class="lucide-icon"></i>
+            <span>Dashboard</span>
+          </a>
+        </div>
       </div>
 
       <!-- ASSET CARDS GRID -->

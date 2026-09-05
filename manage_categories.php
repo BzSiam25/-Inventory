@@ -14,155 +14,151 @@ $message = '';
 
 // Handle operations
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
-    if ($is_admin) {
-        $action = $_POST['action'];
-        
-        if ($action === 'add_category') {
-            $name = trim($_POST['name'] ?? '');
-            $slug = trim($_POST['slug'] ?? '');
-            $icon_class = trim($_POST['icon_class'] ?? 'fas fa-tags');
-            $short_name = trim($_POST['unique_code'] ?? '');
-            $status = trim($_POST['status'] ?? 'active');
-            $is_cat = isset($_POST['is_category']);
-            $is_lst = isset($_POST['is_list']);
+    $action = $_POST['action'];
+    
+    if ($action === 'add_category') {
+        $name = trim($_POST['name'] ?? '');
+        $slug = trim($_POST['slug'] ?? '');
+        $icon_class = trim($_POST['icon_class'] ?? 'fas fa-tags');
+        $short_name = trim($_POST['unique_code'] ?? '');
+        $status = trim($_POST['status'] ?? 'active');
+        $is_cat = isset($_POST['is_category']);
+        $is_lst = isset($_POST['is_list']);
 
-            if (!empty($name)) {
-                try {
-                    $pdo->beginTransaction();
+        if (!empty($name)) {
+            try {
+                $pdo->beginTransaction();
+                
+                if ($is_cat) {
+                    if (empty($slug)) {
+                        $slug = strtolower(str_replace(' ', '-', $name));
+                    }
+                    // Check unique slug
+                    $check = $pdo->prepare("SELECT COUNT(*) FROM categories WHERE slug = ?");
+                    $check->execute([$slug]);
+                    if ($check->fetchColumn() > 0) {
+                        throw new Exception("A category with slug '{$slug}' already exists.");
+                    }
                     
-                    if ($is_cat) {
-                        if (empty($slug)) {
-                            $slug = strtolower(str_replace(' ', '-', $name));
-                        }
-                        // Check unique slug
+                    $stmt = $pdo->prepare("INSERT INTO categories (name, slug, icon_class, status) VALUES (?, ?, ?, ?)");
+                    $stmt->execute([$name, $slug, $icon_class, $status]);
+                }
+                
+                if ($is_lst && !empty($short_name)) {
+                    $stmt = $pdo->prepare("INSERT INTO list (item_name, short_name) VALUES (?, ?)");
+                    $stmt->execute([$name, $short_name]);
+                }
+                
+                $pdo->commit();
+                
+                // Create notification
+                require_once 'notification_helper.php';
+                create_notification(
+                    $pdo,
+                    'System',
+                    'New Master Item Added',
+                    "Added new master item {$name}",
+                    $_SESSION['emp_id'],
+                    'Category',
+                    null,
+                    $name,
+                    'manage_categories.php'
+                );
+
+                $message = "<div class='alert alert-success'>Master item '{$name}' added successfully.</div>";
+            } catch (Exception $e) {
+                if ($pdo->inTransaction()) {
+                    $pdo->rollBack();
+                }
+                $message = "<div class='alert alert-danger'>Error: " . htmlspecialchars($e->getMessage()) . "</div>";
+            }
+        } else {
+            $message = "<div class='alert alert-warning'>Category Name is required.</div>";
+        }
+    } elseif ($action === 'edit_category') {
+        $category_id = empty($_POST['category_id']) ? null : (int)$_POST['category_id'];
+        $list_id = empty($_POST['list_id']) ? null : (int)$_POST['list_id'];
+        $name = trim($_POST['name'] ?? '');
+        $slug = trim($_POST['slug'] ?? '');
+        $icon_class = trim($_POST['icon_class'] ?? 'fas fa-tags');
+        $short_name = trim($_POST['unique_code'] ?? '');
+        $status = trim($_POST['status'] ?? 'active');
+        
+        $is_cat = isset($_POST['is_category']);
+        $is_lst = isset($_POST['is_list']);
+
+        if (!empty($name)) {
+            try {
+                $pdo->beginTransaction();
+                
+                // Update or Insert Category
+                if ($is_cat) {
+                    if (empty($slug)) {
+                        $slug = strtolower(str_replace(' ', '-', $name));
+                    }
+                    if ($category_id) {
+                        $stmt = $pdo->prepare("UPDATE categories SET name = ?, slug = ?, icon_class = ?, status = ? WHERE id = ?");
+                        $stmt->execute([$name, $slug, $icon_class, $status, $category_id]);
+                    } else {
+                        // Check unique slug before insert
                         $check = $pdo->prepare("SELECT COUNT(*) FROM categories WHERE slug = ?");
                         $check->execute([$slug]);
                         if ($check->fetchColumn() > 0) {
                             throw new Exception("A category with slug '{$slug}' already exists.");
                         }
-                        
                         $stmt = $pdo->prepare("INSERT INTO categories (name, slug, icon_class, status) VALUES (?, ?, ?, ?)");
                         $stmt->execute([$name, $slug, $icon_class, $status]);
                     }
-                    
-                    if ($is_lst && !empty($short_name)) {
-                        $stmt = $pdo->prepare("INSERT INTO list (item_name, short_name) VALUES (?, ?)");
-                        $stmt->execute([$name, $short_name]);
-                    }
-                    
-                    $pdo->commit();
-                    
-                    // Create notification
-                    require_once 'notification_helper.php';
-                    create_notification(
-                        $pdo,
-                        'System',
-                        'New Master Item Added',
-                        "Added new master item {$name}",
-                        $_SESSION['emp_id'],
-                        'Category',
-                        null,
-                        $name,
-                        'manage_categories.php'
-                    );
-
-                    $message = "<div class='alert alert-success'>Master item '{$name}' added successfully.</div>";
-                } catch (Exception $e) {
-                    if ($pdo->inTransaction()) {
-                        $pdo->rollBack();
-                    }
-                    $message = "<div class='alert alert-danger'>Error: " . htmlspecialchars($e->getMessage()) . "</div>";
-                }
-            } else {
-                $message = "<div class='alert alert-warning'>Category Name is required.</div>";
-            }
-        } elseif ($action === 'edit_category') {
-            $category_id = empty($_POST['category_id']) ? null : (int)$_POST['category_id'];
-            $list_id = empty($_POST['list_id']) ? null : (int)$_POST['list_id'];
-            $name = trim($_POST['name'] ?? '');
-            $slug = trim($_POST['slug'] ?? '');
-            $icon_class = trim($_POST['icon_class'] ?? 'fas fa-tags');
-            $short_name = trim($_POST['unique_code'] ?? '');
-            $status = trim($_POST['status'] ?? 'active');
-            
-            $is_cat = isset($_POST['is_category']);
-            $is_lst = isset($_POST['is_list']);
-
-            if (!empty($name)) {
-                try {
-                    $pdo->beginTransaction();
-                    
-                    // Update or Insert Category
-                    if ($is_cat) {
-                        if (empty($slug)) {
-                            $slug = strtolower(str_replace(' ', '-', $name));
-                        }
-                        if ($category_id) {
-                            $stmt = $pdo->prepare("UPDATE categories SET name = ?, slug = ?, icon_class = ?, status = ? WHERE id = ?");
-                            $stmt->execute([$name, $slug, $icon_class, $status, $category_id]);
-                        } else {
-                            // Check unique slug before insert
-                            $check = $pdo->prepare("SELECT COUNT(*) FROM categories WHERE slug = ?");
-                            $check->execute([$slug]);
-                            if ($check->fetchColumn() > 0) {
-                                throw new Exception("A category with slug '{$slug}' already exists.");
-                            }
-                            $stmt = $pdo->prepare("INSERT INTO categories (name, slug, icon_class, status) VALUES (?, ?, ?, ?)");
-                            $stmt->execute([$name, $slug, $icon_class, $status]);
-                        }
-                    } elseif ($category_id) {
-                        $stmt = $pdo->prepare("DELETE FROM categories WHERE id = ?");
-                        $stmt->execute([$category_id]);
-                    }
-                    
-                    // Update or Insert Lookup List
-                    if ($is_lst && !empty($short_name)) {
-                        if ($list_id) {
-                            $stmt = $pdo->prepare("UPDATE list SET item_name = ?, short_name = ? WHERE id = ?");
-                            $stmt->execute([$name, $short_name, $list_id]);
-                        } else {
-                            $stmt = $pdo->prepare("INSERT INTO list (item_name, short_name) VALUES (?, ?)");
-                            $stmt->execute([$name, $short_name]);
-                        }
-                    } elseif ($list_id) {
-                        $stmt = $pdo->prepare("DELETE FROM list WHERE id = ?");
-                        $stmt->execute([$list_id]);
-                    }
-                    
-                    $pdo->commit();
-                    $message = "<div class='alert alert-success'>Master item '{$name}' updated successfully.</div>";
-                } catch (Exception $e) {
-                    if ($pdo->inTransaction()) {
-                        $pdo->rollBack();
-                    }
-                    $message = "<div class='alert alert-danger'>Error: " . htmlspecialchars($e->getMessage()) . "</div>";
-                }
-            }
-        } elseif ($action === 'delete_category') {
-            $category_id = empty($_POST['category_id']) ? null : (int)$_POST['category_id'];
-            $list_id = empty($_POST['list_id']) ? null : (int)$_POST['list_id'];
-            
-            try {
-                $pdo->beginTransaction();
-                if ($category_id) {
+                } elseif ($category_id) {
                     $stmt = $pdo->prepare("DELETE FROM categories WHERE id = ?");
                     $stmt->execute([$category_id]);
                 }
-                if ($list_id) {
+                
+                // Update or Insert Lookup List
+                if ($is_lst && !empty($short_name)) {
+                    if ($list_id) {
+                        $stmt = $pdo->prepare("UPDATE list SET item_name = ?, short_name = ? WHERE id = ?");
+                        $stmt->execute([$name, $short_name, $list_id]);
+                    } else {
+                        $stmt = $pdo->prepare("INSERT INTO list (item_name, short_name) VALUES (?, ?)");
+                        $stmt->execute([$name, $short_name]);
+                    }
+                } elseif ($list_id) {
                     $stmt = $pdo->prepare("DELETE FROM list WHERE id = ?");
                     $stmt->execute([$list_id]);
                 }
+                
                 $pdo->commit();
-                $message = "<div class='alert alert-success'>Master item deleted successfully.</div>";
+                $message = "<div class='alert alert-success'>Master item '{$name}' updated successfully.</div>";
             } catch (Exception $e) {
                 if ($pdo->inTransaction()) {
                     $pdo->rollBack();
                 }
-                $message = "<div class='alert alert-danger'>Error deleting item: " . htmlspecialchars($e->getMessage()) . "</div>";
+                $message = "<div class='alert alert-danger'>Error: " . htmlspecialchars($e->getMessage()) . "</div>";
             }
         }
-    } else {
-        $message = "<div class='alert alert-danger'>Permission denied. Only administrators can manage configurations.</div>";
+    } elseif ($action === 'delete_category') {
+        $category_id = empty($_POST['category_id']) ? null : (int)$_POST['category_id'];
+        $list_id = empty($_POST['list_id']) ? null : (int)$_POST['list_id'];
+        
+        try {
+            $pdo->beginTransaction();
+            if ($category_id) {
+                $stmt = $pdo->prepare("DELETE FROM categories WHERE id = ?");
+                $stmt->execute([$category_id]);
+            }
+            if ($list_id) {
+                $stmt = $pdo->prepare("DELETE FROM list WHERE id = ?");
+                $stmt->execute([$list_id]);
+            }
+            $pdo->commit();
+            $message = "<div class='alert alert-success'>Master item deleted successfully.</div>";
+        } catch (Exception $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            $message = "<div class='alert alert-danger'>Error deleting item: " . htmlspecialchars($e->getMessage()) . "</div>";
+        }
     }
 }
 
@@ -521,11 +517,9 @@ $stat_active = count(array_filter($unified_items, function($x) { return ($x['sta
                             <p class="dashboard-subtitle">Configure asset categories, URL slugs, unique prefix codes and lookup items</p>
                         </div>
                     </div>
-                    <?php if ($is_admin): ?>
                     <button type="button" class="btn-add-cat" data-bs-toggle="modal" data-bs-target="#addCategoryModal">
                         <i class="fas fa-plus"></i> + Add Master Item
                     </button>
-                    <?php endif; ?>
                 </div>
 
                 <?= $message ?>
@@ -585,15 +579,13 @@ $stat_active = count(array_filter($unified_items, function($x) { return ($x['sta
                                     <th>Unique Code</th>
                                     <th style="width: 70px; text-align: center;">Icon</th>
                                     <th style="width: 90px;">Status</th>
-                                    <?php if ($is_admin): ?>
                                     <th style="width: 80px;" class="text-end">Actions</th>
-                                    <?php endif; ?>
                                 </tr>
                             </thead>
                             <tbody>
                                 <?php if (empty($unified_items)): ?>
                                     <tr>
-                                        <td colspan="<?= $is_admin ? '7' : '6' ?>" class="text-center py-4 text-muted">
+                                        <td colspan="7" class="text-center py-4 text-muted">
                                             <i class="fas fa-tags mb-1" style="font-size: 1.5rem; opacity: 0.4;"></i><br>
                                             No configuration records found.
                                         </td>
@@ -627,7 +619,6 @@ $stat_active = count(array_filter($unified_items, function($x) { return ($x['sta
                                                     <?= htmlspecialchars(ucfirst($item['status'] ?? 'active')) ?>
                                                 </span>
                                             </td>
-                                            <?php if ($is_admin): ?>
                                             <td class="text-end">
                                                 <div class="d-inline-flex gap-1">
                                                     <button type="button" class="btn-action-sm btn-edit" onclick="openEditModal(
@@ -650,7 +641,6 @@ $stat_active = count(array_filter($unified_items, function($x) { return ($x['sta
                                                     </form>
                                                 </div>
                                             </td>
-                                            <?php endif; ?>
                                         </tr>
                                     <?php endforeach; ?>
                                 <?php endif; ?>
@@ -665,7 +655,6 @@ $stat_active = count(array_filter($unified_items, function($x) { return ($x['sta
 </div>
 
 <!-- ADD MODAL -->
-<?php if ($is_admin): ?>
 <div class="modal fade" id="addCategoryModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content" style="border-radius: 12px; border: 1px solid #E2E8F0; box-shadow: 0 10px 25px rgba(0,0,0,0.1);">
@@ -786,7 +775,6 @@ $stat_active = count(array_filter($unified_items, function($x) { return ($x['sta
         </div>
     </div>
 </div>
-<?php endif; ?>
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/js/bootstrap.bundle.min.js"></script>
 <script>
