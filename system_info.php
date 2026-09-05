@@ -10,6 +10,9 @@ if (!isset($_SESSION['logged_in']) || empty($_SESSION['logged_in'])) {
     exit();
 }
 
+// Require password re-authentication for the currently logged-in account
+check_sensitive_page_auth($pdo, 'system_info', 'System Information');
+
 $emp_id = isset($_SESSION['emp_id']) ? intval($_SESSION['emp_id']) : 0;
 $is_admin = !empty($_SESSION['is_admin']) || (isset($_SESSION['role']) && $_SESSION['role'] === 'admin');
 $user_factory = isset($_SESSION['factory_name']) ? $_SESSION['factory_name'] : '';
@@ -493,6 +496,7 @@ try {
           <p class="header-subtitle">Manage infrastructure, servers, networking devices, and system configurations.</p>
       </div>
       <div class="d-flex gap-2">
+          <a href="?relock=1" class="btn-secondary-modern" title="Lock Page"><i class="fas fa-lock text-danger"></i> Lock Page</a>
           <a href="?export=csv" class="btn-secondary-modern" style="background-color: #16a34a; border-color: #16a34a; color: #ffffff;"><i class="fas fa-download"></i> Export CSV</a>
           <button onclick="window.location.reload();" class="btn-primary-modern"><i class="fas fa-sync-alt"></i> Refresh</button>
       </div>

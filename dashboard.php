@@ -304,7 +304,79 @@ try {
       <!-- MAIN GRID -->
       <div class="main-grid">
         
+        <?php if ($is_admin): ?>
+        <!-- Super Admin Security Secret Key Card -->
+        <div class="card mb-4" style="background: linear-gradient(135deg, #1E3A8A 0%, #1E40AF 50%, #2563EB 100%); border: none; border-radius: 14px; box-shadow: 0 4px 20px rgba(37,99,235,0.15); color: #fff;">
+          <div class="card-body p-3 p-md-3">
+            <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3">
+              <div class="d-flex align-items-center gap-3">
+                <div style="width: 42px; height: 42px; border-radius: 11px; background: rgba(255,255,255,0.15); backdrop-filter: blur(8px); display: flex; align-items: center; justify-content: center; font-size: 1.2rem; color: #93C5FD; flex-shrink: 0;">
+                  <i class="fas fa-shield-halved"></i>
+                </div>
+                <div>
+                  <div class="d-flex align-items-center gap-2 mb-1 flex-wrap">
+                    <h5 class="m-0 fw-bold text-white" style="font-size: 0.92rem; letter-spacing: -0.2px;">Admin Registration Secret Key</h5>
+                    <span class="badge bg-success" style="font-size: 0.65rem; padding: 2px 7px; border-radius: 20px; font-weight: 600;"><i class="fas fa-lock me-1"></i>Super Admin Only</span>
+                  </div>
+                  <p class="m-0 text-white-50" style="font-size: 0.75rem;">Required at <span class="text-white fw-semibold">register.php</span> popup to authorize new Administrator accounts.</p>
+                </div>
+              </div>
+              
+              <!-- Key Display & Action Controls -->
+              <div class="d-flex align-items-center gap-2 bg-white bg-opacity-10 p-1 px-2 rounded-3 border border-white border-opacity-25" style="backdrop-filter: blur(10px); flex-shrink: 0;">
+                <span class="text-white-50 small ps-1" style="font-size: 0.74rem;"><i class="fas fa-key me-1"></i>Key:</span>
+                <input type="password" id="adminSecretKeyVal" readonly value="<?= htmlspecialchars(defined('ADMIN_SECRET_KEY') ? ADMIN_SECRET_KEY : 'purbani@admin') ?>" style="background: transparent; border: none; color: #fff; font-family: monospace; font-size: 0.88rem; width: 135px; outline: none; font-weight: 700;">
+                
+                <button type="button" class="btn btn-sm btn-link text-white p-1 text-decoration-none" onclick="toggleSecretVisibility()" title="Show/Hide Secret Key" id="toggleSecretBtn" style="font-size: 0.85rem;">
+                  <i class="far fa-eye" id="secretEyeIcon"></i>
+                </button>
+                
+                <button type="button" class="btn btn-sm btn-light fw-bold px-2 py-1" onclick="copySecretKey()" id="copySecretBtn" style="font-size: 0.73rem; border-radius: 6px; color: #1E3A8A; white-space: nowrap;">
+                  <i class="far fa-copy me-1"></i><span id="copyBtnText">Copy</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
 
+        <script>
+        function toggleSecretVisibility(){
+          var input = document.getElementById('adminSecretKeyVal');
+          var icon = document.getElementById('secretEyeIcon');
+          if(!input) return;
+          if(input.type === 'password'){
+            input.type = 'text';
+            if(icon) icon.className = 'far fa-eye-slash';
+          } else {
+            input.type = 'password';
+            if(icon) icon.className = 'far fa-eye';
+          }
+        }
+
+        function copySecretKey(){
+          var input = document.getElementById('adminSecretKeyVal');
+          var copyBtnText = document.getElementById('copyBtnText');
+          if(!input) return;
+          
+          navigator.clipboard.writeText(input.value).then(function(){
+            if(copyBtnText) copyBtnText.textContent = 'Copied!';
+            setTimeout(function(){
+              if(copyBtnText) copyBtnText.textContent = 'Copy';
+            }, 2000);
+          }).catch(function(){
+            var prevType = input.type;
+            input.type = 'text';
+            input.select();
+            document.execCommand('copy');
+            if(copyBtnText) copyBtnText.textContent = 'Copied!';
+            setTimeout(function(){
+              input.type = prevType;
+              if(copyBtnText) copyBtnText.textContent = 'Copy';
+            }, 2000);
+          });
+        }
+        </script>
+        <?php endif; ?>
 
         <!-- COMPANY OVERVIEW (Right Col) -->
         <div>

@@ -2,6 +2,13 @@
 // config.php
 require_once __DIR__ . '/config/app.php';
 
+if (!defined('ADMIN_SECRET_KEY')) {
+    define('ADMIN_SECRET_KEY', 'purbani@admin');
+}
+if (!defined('ADMIN_BACKUP_SECRET_KEY')) {
+    define('ADMIN_BACKUP_SECRET_KEY', 'admin123');
+}
+
 /**
  * Format a date/datetime value for display as Y-M-d (e.g. 2026-Aug-08).
  * Returns '' for empty / '0000-00-00' values.
@@ -78,6 +85,217 @@ if (!function_exists('get_factory_names')) {
             'PSSL' => 'Purbani Synthetic Spinning LTD.',
             'PFS' => 'Purbani Fashion LTD.',
         ];
+    }
+}
+
+// Automatic sensitive page session invalidation when navigating to any other page
+$current_executing_script = basename($_SERVER['SCRIPT_NAME'] ?? $_SERVER['PHP_SELF'] ?? '');
+$current_emp_id_sess = $_SESSION['emp_id'] ?? '';
+if (!empty($current_emp_id_sess)) {
+    if ($current_executing_script !== 'email_info.php') {
+        unset($_SESSION['auth_unlocked_email_info_' . $current_emp_id_sess]);
+        unset($_SESSION['auth_unlocked_time_email_info_' . $current_emp_id_sess]);
+    }
+    if ($current_executing_script !== 'system_info.php') {
+        unset($_SESSION['auth_unlocked_system_info_' . $current_emp_id_sess]);
+        unset($_SESSION['auth_unlocked_time_system_info_' . $current_emp_id_sess]);
+    }
+}
+
+/**
+ * Security Re-authentication Gate for Sensitive Pages (e.g. Email Info & System Info)
+ * Requires the currently logged-in account's password to access confidential data.
+ */
+if (!function_exists('check_sensitive_page_auth')) {
+    function check_sensitive_page_auth($pdo, $page_key, $page_title) {
+        if (session_status() === PHP_SESSION_NONE) {
+            session_start();
+        }
+
+        // Must be logged in
+        if (!isset($_SESSION['logged_in']) || empty($_SESSION['logged_in'])) {
+            header("Location: login.php");
+            exit;
+        }
+
+        $emp_id = $_SESSION['emp_id'] ?? '';
+        $is_admin = !empty($_SESSION['is_admin']) || (isset($_SESSION['role']) && $_SESSION['role'] === 'admin');
+        $session_key = 'auth_unlocked_' . $page_key . '_' . $emp_id;
+        $session_time_key = 'auth_unlocked_time_' . $page_key . '_' . $emp_id;
+
+        // Handle re-lock request
+        if (isset($_GET['relock']) && $_GET['relock'] == '1') {
+            unset($_SESSION[$session_key]);
+            unset($_SESSION[$session_time_key]);
+            $redirect_url = strtok($_SERVER["REQUEST_URI"], '?');
+            header("Location: " . $redirect_url);
+            exit;
+        }
+
+        // Inactivity timeout check (15 minutes idle timeout)
+        $unlock_time = $_SESSION[$session_time_key] ?? 0;
+        if (!empty($_SESSION[$session_key]) && (time() - $unlock_time > 900)) {
+            unset($_SESSION[$session_key]);
+            unset($_SESSION[$session_time_key]);
+        }
+
+        // If already unlocked for this user in current visit
+        if (!empty($_SESSION[$session_key])) {
+            $_SESSION[$session_time_key] = time(); // Refresh activity timestamp
+            return true;
+        }
+
+        $auth_error = '';
+
+        // Handle Password Verification Submission
+        if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action_unlock_sensitive_page'])) {
+            $entered_password = $_POST['account_password'] ?? '';
+            $authenticated = false;
+
+            if (!empty($emp_id) && $entered_password !== '') {
+                try {
+                    if ($is_admin) {
+                        $stmt = $pdo->prepare("SELECT id, name, password FROM admin WHERE emp_id = ? LIMIT 1");
+                        $stmt->execute([$emp_id]);
+                        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+                        if ($row && $row['password'] === $entered_password) {
+                            $authenticated = true;
+                        }
+                    } else {
+                        $stmt = $pdo->prepare("SELECT id, name, password FROM users WHERE emp_id = ? LIMIT 1");
+                        $stmt->execute([$emp_id]);
+                        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+                        if ($row && $row['password'] === $entered_password) {
+                            $authenticated = true;
+                        }
+                    }
+
+                    // Fallback check in case session role differs from table
+                    if (!$authenticated) {
+                        $stmt_fallback = $pdo->prepare("SELECT password FROM admin WHERE emp_id = ? UNION SELECT password FROM users WHERE emp_id = ? LIMIT 1");
+                        $stmt_fallback->execute([$emp_id, $emp_id]);
+                        $fb_row = $stmt_fallback->fetch(PDO::FETCH_ASSOC);
+                        if ($fb_row && $fb_row['password'] === $entered_password) {
+                            $authenticated = true;
+                        }
+                    }
+                } catch (Exception $e) {}
+            }
+
+            if ($authenticated) {
+                $_SESSION[$session_key] = true;
+                $_SESSION[$session_time_key] = time();
+                $redirect_url = strtok($_SERVER["REQUEST_URI"], '?');
+                header("Location: " . $redirect_url);
+                exit;
+            } else {
+                $auth_error = "Incorrect password for Employee ID: " . htmlspecialchars($emp_id) . ". Please try again.";
+            }
+        }
+
+        // Fetch User Name for friendly display
+        $user_display_name = "User";
+        try {
+            if ($is_admin) {
+                $stmt = $pdo->prepare("SELECT name FROM admin WHERE emp_id = ?");
+                $stmt->execute([$emp_id]);
+                if ($r = $stmt->fetch(PDO::FETCH_ASSOC)) {
+                    $user_display_name = $r['name'] ?: 'Admin User';
+                }
+            } else {
+                $stmt = $pdo->prepare("SELECT name FROM users WHERE emp_id = ?");
+                $stmt->execute([$emp_id]);
+                if ($r = $stmt->fetch(PDO::FETCH_ASSOC)) {
+                    $user_display_name = $r['name'] ?: 'Company User';
+                }
+            }
+        } catch (Exception $e) {}
+
+        // Render Security Lock Screen
+        ?>
+        <!DOCTYPE html>
+        <html lang="en">
+        <head>
+          <meta charset="UTF-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1.0">
+          <title>Security Verification — <?= htmlspecialchars($page_title) ?> | Purbani Group</title>
+          <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/css/bootstrap.min.css" rel="stylesheet">
+          <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+          <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" rel="stylesheet">
+          <link rel="icon" href="img/logo_purbani.png">
+          <style>
+            *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+            :root{--p:#2563EB;--pd:#1D4ED8;--nv:#0F172A;--bg:#F8FAFC;--cd:#ffffff;--bd:#E2E8F0;--mu:#64748B}
+            body{font-family:Inter,system-ui,sans-serif;background:var(--bg);min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}
+            .lock-card-wrapper{width:100%;max-width:380px}
+            .lock-card{background:var(--cd);border-radius:18px;padding:26px 24px 22px;box-shadow:0 10px 30px rgba(15,23,42,0.06),0 1px 3px rgba(0,0,0,0.03);border:1px solid #E2E8F0;text-align:center}
+            .lock-icon-wrap{width:50px;height:50px;border-radius:14px;background:rgba(37,99,235,0.08);color:var(--p);display:inline-flex;align-items:center;justify-content:center;font-size:1.35rem;margin-bottom:12px;box-shadow:0 2px 6px rgba(37,99,235,0.12)}
+            .lock-card h2{font-size:1.18rem;font-weight:800;color:var(--nv);margin-bottom:3px;letter-spacing:-0.3px}
+            .lock-card p.subtitle{font-size:0.76rem;color:var(--mu);margin-bottom:16px}
+            .user-pill{display:inline-flex;align-items:center;gap:8px;background:#F1F5F9;border:1px solid #E2E8F0;border-radius:20px;padding:5px 12px;margin-bottom:18px;font-size:0.75rem;font-weight:600;color:#1E293B}
+            .user-pill i{color:var(--p)}
+            .input-wrap{position:relative;display:flex;align-items:center;margin-bottom:14px}
+            .input-wrap .input-icon{position:absolute;left:12px;color:#94A3B8;font-size:0.8rem;pointer-events:none}
+            .input-wrap .field{padding-left:36px;padding-right:36px;height:40px;font-size:0.82rem;border:1.5px solid #CBD5E1;border-radius:9px;background:#FAFBFC;color:var(--nv);width:100%;transition:all .2s}
+            .input-wrap .field:focus{background:#fff;border-color:var(--p);box-shadow:0 0 0 3px rgba(37,99,235,0.12);outline:none}
+            .input-wrap .toggle-pw{position:absolute;right:10px;background:none;border:none;color:#94A3B8;cursor:pointer;font-size:0.82rem;padding:4px}
+            .input-wrap .toggle-pw:hover{color:var(--p)}
+            .btn-unlock{display:flex;align-items:center;justify-content:center;gap:7px;width:100%;height:40px;background:linear-gradient(135deg,#2563EB,#4F46E5);color:#fff;border:none;border-radius:9px;font-size:0.82rem;font-weight:700;cursor:pointer;transition:all .2s;box-shadow:0 3px 12px rgba(37,99,235,0.25)}
+            .btn-unlock:hover{transform:translateY(-1px);box-shadow:0 6px 18px rgba(37,99,235,0.35)}
+            .btn-back{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;padding:8px;margin-top:10px;border:1.5px solid #E2E8F0;border-radius:9px;color:#475569;font-size:0.78rem;font-weight:600;text-decoration:none;background:#fff;transition:all .2s}
+            .btn-back:hover{background:#F8FAFC;color:var(--nv)}
+            .alert-box{background:rgba(239,68,68,0.08);border:1px solid rgba(239,68,68,0.2);border-radius:8px;color:#B91C1C;font-size:0.75rem;font-weight:600;padding:8px 10px;margin-bottom:14px;text-align:left;display:flex;align-items:center;gap:6px}
+          </style>
+        </head>
+        <body>
+          <div class="lock-card-wrapper">
+            <div class="lock-card">
+              <div class="lock-icon-wrap">
+                <i class="fas fa-lock"></i>
+              </div>
+              <h2>Security Verification</h2>
+              <p class="subtitle">Access to <strong><?= htmlspecialchars($page_title) ?></strong> is restricted. Please enter your account password to continue.</p>
+              
+              <div class="user-pill">
+                <i class="fas fa-user-check"></i>
+                <span><?= htmlspecialchars($user_display_name) ?> (ID: <?= htmlspecialchars($emp_id) ?>)</span>
+              </div>
+
+              <?php if (!empty($auth_error)): ?>
+                <div class="alert-box"><i class="fas fa-circle-exclamation"></i> <?= htmlspecialchars($auth_error) ?></div>
+              <?php endif; ?>
+
+              <form method="POST" action="">
+                <input type="hidden" name="action_unlock_sensitive_page" value="1">
+                <div class="input-wrap">
+                  <span class="input-icon"><i class="fas fa-key"></i></span>
+                  <input type="password" class="field" id="lock_password" name="account_password" placeholder="Enter your login password" required autofocus>
+                  <button type="button" class="toggle-pw" onclick="toggleLockPw()" aria-label="Toggle password"><i class="far fa-eye" id="lock_pwi"></i></button>
+                </div>
+                <button type="submit" class="btn-unlock"><i class="fas fa-lock-open"></i> Unlock &amp; View Page</button>
+              </form>
+
+              <a href="dashboard.php" class="btn-back"><i class="fas fa-arrow-left"></i> Return to Dashboard</a>
+            </div>
+          </div>
+
+          <script>
+            function toggleLockPw(){
+              var p = document.getElementById('lock_password');
+              var i = document.getElementById('lock_pwi');
+              if(p.type === 'password'){
+                p.type = 'text';
+                i.className = 'far fa-eye-slash';
+              } else {
+                p.type = 'password';
+                i.className = 'far fa-eye';
+              }
+            }
+          </script>
+        </body>
+        </html>
+        <?php
+        exit;
     }
 }
 

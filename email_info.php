@@ -11,6 +11,9 @@ if (!isset($_SESSION['logged_in']) && !isset($_SESSION['emp_id'])) {
    exit;
 }
 
+// Require password re-authentication for the currently logged-in account
+check_sensitive_page_auth($pdo, 'email_info', 'Email Information');
+
 $emp_id = $_SESSION['emp_id'] ?? '';
 $is_admin = !empty($_SESSION['is_admin']) || (isset($_SESSION['role']) && $_SESSION['role'] === 'admin');
 $factory_name = $_SESSION['factory_name'] ?? null;
@@ -498,6 +501,9 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
             <p class="header-subtitle">Manage employee email accounts across all companies.</p>
         </div>
         <div class="d-flex gap-2 flex-wrap">
+            <a href="?relock=1" class="btn-secondary-modern" title="Lock Page">
+                <i class="fas fa-lock text-danger"></i> Lock Page
+            </a>
             <a href="?export=csv" class="btn-secondary-modern" style="background-color: #16a34a; border-color: #16a34a; color: #ffffff;">
                 <i class="fas fa-file-csv"></i> Export CSV
             </a>

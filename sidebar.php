@@ -172,8 +172,8 @@ $isRequisitionActive = in_array($currentPage, $requisitionPages);
 </div>
 </li>
 
-<li class="nav-item"><a href="email_info.php" class="nav-link <?= $currentPage == 'email_info.php' ? 'active' : '' ?>"><i class="fas fa-envelope"></i> <span>Email Info</span></a></li>
-<li class="nav-item"><a href="system_info.php" class="nav-link <?= $currentPage == 'system_info.php' ? 'active' : '' ?>"><i class="fas fa-desktop"></i> <span>System Info</span></a></li>
+<li class="nav-item"><a href="email_info.php?relock=1" class="nav-link <?= $currentPage == 'email_info.php' ? 'active' : '' ?>"><i class="fas fa-envelope"></i> <span>Email Info</span></a></li>
+<li class="nav-item"><a href="system_info.php?relock=1" class="nav-link <?= $currentPage == 'system_info.php' ? 'active' : '' ?>"><i class="fas fa-desktop"></i> <span>System Info</span></a></li>
 <li class="nav-item"><a href="resign.php" class="nav-link <?= $currentPage == 'resign.php' ? 'active' : '' ?>"><i class="fas fa-user-times"></i> <span>IT Clearance</span></a></li>
 <li class="nav-item"><a href="repair_management.php" class="nav-link <?= $currentPage == 'repair_management.php' ? 'active' : '' ?>"><i class="fas fa-wrench"></i> <span>Repair & Maintenance</span></a></li>
 <li class="nav-item"><a href="user_history.php" class="nav-link <?= $currentPage == 'user_history.php' ? 'active' : '' ?>"><i class="fas fa-history"></i> <span>Resigned User Info</span></a></li>
