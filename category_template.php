@@ -32,7 +32,12 @@ $action = isset($_GET['action']) ? htmlspecialchars($_GET['action']) : 'entry'; 
 
 $category = isset($_GET['category']) ? htmlspecialchars($_GET['category']) : '';
 if (empty($category)) { $category = 'laptop'; }
-$table_name = strtolower($category);
+$table_name = strtolower(str_replace('-', '_', $category));
+
+// Dynamically auto-create table in database if it does not exist
+if (function_exists('ensure_category_table_exists')) {
+    ensure_category_table_exists($pdo, $table_name);
+}
 
 $short_names = [];
 if ($category) {

@@ -42,6 +42,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     
                     $stmt = $pdo->prepare("INSERT INTO categories (name, slug, icon_class, status) VALUES (?, ?, ?, ?)");
                     $stmt->execute([$name, $slug, $icon_class, $status]);
+                    
+                    // Auto-provision MySQL table for this new category
+                    ensure_category_table_exists($pdo, $slug);
                 }
                 
                 if ($is_lst && !empty($short_name)) {
@@ -108,7 +111,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                         }
                         $stmt = $pdo->prepare("INSERT INTO categories (name, slug, icon_class, status) VALUES (?, ?, ?, ?)");
                         $stmt->execute([$name, $slug, $icon_class, $status]);
+                        ensure_category_table_exists($pdo, $slug);
                     }
+                    ensure_category_table_exists($pdo, $slug);
                 } elseif ($category_id) {
                     $stmt = $pdo->prepare("DELETE FROM categories WHERE id = ?");
                     $stmt->execute([$category_id]);

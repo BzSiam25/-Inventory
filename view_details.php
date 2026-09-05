@@ -22,6 +22,50 @@ $factory_names = get_factory_names();
 $short_code   = isset($_GET['company']) ? htmlspecialchars($_GET['company']) : null;
 $company_name = $factory_names[$short_code] ?? 'Unknown Company';
 
+$msg = '';
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action_add_cat'])) {
+    $cat_name = trim($_POST['name'] ?? '');
+    $cat_slug = trim($_POST['slug'] ?? '');
+    $cat_code = trim($_POST['unique_code'] ?? '');
+    $cat_icon = trim($_POST['icon_class'] ?? 'fas fa-tags');
+    $cat_status = 'active';
+
+    if (!empty($cat_name)) {
+        if (empty($cat_slug)) {
+            $cat_slug = strtolower(str_replace(' ', '_', $cat_name));
+        }
+        $cat_slug = strtolower(str_replace('-', '_', $cat_slug));
+        try {
+            $pdo->beginTransaction();
+            $check = $pdo->prepare("SELECT COUNT(*) FROM categories WHERE slug = ? OR slug = ?");
+            $check->execute([$cat_slug, str_replace('_', '-', $cat_slug)]);
+            if ($check->fetchColumn() == 0) {
+                $stmt = $pdo->prepare("INSERT INTO categories (name, slug, icon_class, status) VALUES (?, ?, ?, ?)");
+                $stmt->execute([$cat_name, $cat_slug, $cat_icon, $cat_status]);
+            }
+            if (!empty($cat_code)) {
+                $check_l = $pdo->prepare("SELECT COUNT(*) FROM list WHERE item_name = ?");
+                $check_l->execute([$cat_name]);
+                if ($check_l->fetchColumn() == 0) {
+                    $stmt_l = $pdo->prepare("INSERT INTO list (item_name, short_name) VALUES (?, ?)");
+                    $stmt_l->execute([$cat_name, $cat_code]);
+                }
+            }
+            $pdo->commit();
+            
+            // Auto provision table
+            ensure_category_table_exists($pdo, $cat_slug);
+
+            require_once 'notification_helper.php';
+            create_notification($pdo, 'System', 'New Master Item Added', "Added new master item {$cat_name}", $_SESSION['emp_id'], 'Category', null, $cat_name, 'manage_categories.php');
+            $msg = "<div class='alert alert-success alert-dismissible fade show'><i class='fas fa-check-circle me-1'></i> Category '{$cat_name}' added successfully!<button type='button' class='btn-close' data-bs-dismiss='alert'></button></div>";
+        } catch (Exception $e) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            $msg = "<div class='alert alert-danger alert-dismissible fade show'><i class='fas fa-exclamation-circle me-1'></i> Error: " . htmlspecialchars($e->getMessage()) . "<button type='button' class='btn-close' data-bs-dismiss='alert'></button></div>";
+        }
+    }
+}
+
 /* ── Category mapping to Lucide icons & accent colors ──────── */
 $category_meta = [
     'server'                 => ['icon' => 'server',           'color' => '#7c3aed'],
@@ -247,10 +291,14 @@ $user_initials     = strtoupper(substr($current_user_name, 0, 1) . (strpos($curr
           <h1 class="vd-title">Asset Overview</h1>
           <p class="vd-subtitle">Click on any asset category to manage or view details</p>
         </div>
-        <div class="d-flex align-items-center gap-2">
-          <a href="manage_categories.php" class="vd-header-action" style="background: #2563EB; color: #ffffff; border: 1px solid #2563EB;">
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+          <button type="button" class="vd-header-action" style="background: #2563EB; color: #ffffff; border: 1px solid #2563EB; cursor: pointer;" data-bs-toggle="modal" data-bs-target="#quickAddCatModal">
             <i data-lucide="plus-circle" class="lucide-icon"></i>
-            <span>Add / Manage Categories</span>
+            <span>+ Add New Category</span>
+          </button>
+          <a href="manage_categories.php" class="vd-header-action" style="background: #f8fafc;">
+            <i data-lucide="settings" class="lucide-icon"></i>
+            <span>Manage All Categories</span>
           </a>
           <a href="dashboard.php" class="vd-header-action">
             <i data-lucide="arrow-left" class="lucide-icon"></i>
@@ -258,6 +306,8 @@ $user_initials     = strtoupper(substr($current_user_name, 0, 1) . (strpos($curr
           </a>
         </div>
       </div>
+
+      <?= $msg ?>
 
       <!-- ASSET CARDS GRID -->
       <section class="vd-assets-grid">
@@ -502,8 +552,49 @@ if (donutCtx) {
   });
 }
 
-document.addEventListener('DOMContentLoaded', () => {
-  lucide.createIcons();
+<!-- Quick Add Category Modal -->
+<div class="modal fade" id="quickAddCatModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content" style="border-radius: 12px; border: 1px solid #E2E8F0; box-shadow: 0 10px 25px rgba(0,0,0,0.1);">
+      <div class="modal-header py-2.5 px-3 bg-light border-bottom">
+        <h6 class="modal-title fw-bold text-dark mb-0" style="font-size: 0.92rem;"><i class="fas fa-plus-circle text-primary me-1.5"></i> Add New Category / Master Item</h6>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <form method="POST" action="">
+        <input type="hidden" name="action_add_cat" value="1">
+        <div class="modal-body p-3" style="font-size: 0.84rem;">
+          <div class="row g-2">
+            <div class="col-md-12 mb-2">
+              <label class="form-label fw-semibold" style="font-size: 0.74rem; text-transform: uppercase;">Category / Item Name *</label>
+              <input type="text" name="name" id="quick_cat_name" class="form-control" style="height: 36px; font-size: 0.84rem;" placeholder="e.g. Smart TV, Server, Scanner..." required>
+            </div>
+            <div class="col-md-6 mb-2">
+              <label class="form-label fw-semibold" style="font-size: 0.74rem; text-transform: uppercase;">URL Slug</label>
+              <input type="text" name="slug" id="quick_cat_slug" class="form-control bg-light" style="height: 36px; font-size: 0.84rem;" placeholder="auto-generated" readonly>
+            </div>
+            <div class="col-md-6 mb-2">
+              <label class="form-label fw-semibold" style="font-size: 0.74rem; text-transform: uppercase;">Unique Code</label>
+              <input type="text" name="unique_code" class="form-control" style="height: 36px; font-size: 0.84rem; text-transform: uppercase;" placeholder="e.g. TV, SRV, SC">
+            </div>
+            <div class="col-md-12 mb-2">
+              <label class="form-label fw-semibold" style="font-size: 0.74rem; text-transform: uppercase;">Icon Class</label>
+              <input type="text" name="icon_class" class="form-control" style="height: 36px; font-size: 0.84rem;" value="fas fa-tags">
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer py-2 px-3 bg-light border-top">
+          <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-sm btn-primary fw-semibold"><i class="fas fa-save me-1"></i> Save &amp; Create Category</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<script>
+document.getElementById('quick_cat_name')?.addEventListener('input', function() {
+  var s = this.value.toLowerCase().replace(/\s+/g, '_').replace(/[^\w\-]+/g, '').replace(/\-\-+/g, '_');
+  document.getElementById('quick_cat_slug').value = s;
 });
 </script>
 </body>

@@ -18,11 +18,18 @@ $emp_id = isset($_SESSION['emp_id']) ? $_SESSION['emp_id'] : '';
 
 $factory_names = get_factory_names();
 
-// Define the items dropdown options
-$items = [
-  'Server', 'Laptop', 'Desktop_PC', 'Printer', 'Scanner', 'Router_and_AP', 'Switch', 'Photocopier',
-  'DVR_NVR', 'CCTV', 'Projector', 'PABX', 'Attendance_Device', 'Accessories_and_Others', 'Scrap'
-];
+// Define the items dynamically from active categories
+$items = [];
+try {
+    $stmt_items = $pdo->query("SELECT name FROM categories WHERE status = 'active' ORDER BY id ASC");
+    $items = $stmt_items->fetchAll(PDO::FETCH_COLUMN);
+} catch (Exception $e) {}
+if (empty($items)) {
+    $items = [
+      'Server', 'Laptop', 'Desktop_PC', 'Printer', 'Scanner', 'Router_and_AP', 'Switch', 'Photocopier',
+      'DVR_NVR', 'CCTV', 'Projector', 'PABX', 'Attendance_Device', 'Accessories_and_Others', 'Scrap'
+    ];
+}
 
 // --- Dynamic Stats Calculation ---
 
