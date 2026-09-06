@@ -823,15 +823,10 @@ body, .main-content, .container-fluid {
   <div class="container py-2">
     <?php include 'toast.php'; ?>
 
-    <!-- Form Heading -->
-    <h2 class="text-center mb-3"><?= $company_name ?> - <?= $category ?> - <?= ucfirst($action) ?> Report</h2>
+
+
 
     <?php if ($action == 'entry'): ?>
-      <div class="text-center mb-3">
-        <button type="button" class="btn btn-outline-success" onclick="document.getElementById('ccAddModal').style.display='flex';">
-          <i class="fa fa-plus"></i> Add Column
-        </button>
-      </div>
 
       <!-- Add Custom Column Modal -->
       <div id="ccAddModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,.5); z-index:9999; align-items:center; justify-content:center;">
@@ -947,7 +942,6 @@ body, .main-content, .container-fluid {
             // Custom dynamic columns (entry form) — rendered BEFORE Comments
             $cc_entry_fields = render_custom_entry_fields($pdo, 'switch');
             if ($cc_entry_fields !== '') {
-              echo '<div class="col-md-12 cc-custom-heading"><hr><h6 style="color:#0f766e;">Custom Fields</h6></div>';
               echo $cc_entry_fields;
             }
             ?>

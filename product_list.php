@@ -1,5 +1,7 @@
 <?php
-session_start();
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
 if (!isset($_SESSION['logged_in']) || !$_SESSION['logged_in']) {
   header("Location: login.php");
   exit;
@@ -7,7 +9,7 @@ if (!isset($_SESSION['logged_in']) || !$_SESSION['logged_in']) {
 require 'config.php';
 $message = '';
 
-if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['add_product'])) {
+if (($_SERVER['REQUEST_METHOD'] ?? '') == 'POST' && isset($_POST['add_product'])) {
     $product_name = trim($_POST['product_name']);
     $category = $_POST['category'];
     $tracking_type = trim($_POST['tracking_type'] ?? 'Quantity Only');
@@ -25,20 +27,43 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['add_product'])) {
 $is_admin = isset($_SESSION['is_admin']) && $_SESSION['is_admin'];
 $user_branch = $_SESSION['factory_name'] ?? 'HO';
 
+// Fetch dynamic active categories from database
+try {
+    $cat_stmt = $pdo->query("SELECT id, name, slug FROM categories WHERE status = 'active' OR status IS NULL ORDER BY name ASC");
+    $categories_list = $cat_stmt->fetchAll(PDO::FETCH_ASSOC);
+} catch (Exception $e) {
+    $categories_list = [];
+}
+
+$filter_branch = $_GET['filter_branch'] ?? '';
+$filter_category = $_GET['filter_category'] ?? '';
+
+$where_clauses = [];
+$params = [];
+
+if (!empty($filter_category)) {
+    $where_clauses[] = "(p.category = ? OR LOWER(p.category) = LOWER(?))";
+    $params[] = $filter_category;
+    $params[] = $filter_category;
+}
+
+$where_sql = !empty($where_clauses) ? "WHERE " . implode(" AND ", $where_clauses) : "";
+
 if ($is_admin) {
-    $filter_branch = $_GET['filter_branch'] ?? '';
     if (!empty($filter_branch)) {
-        $stmt = $pdo->prepare("SELECT p.id, p.category, p.product_name, p.tracking_type, IFNULL(b.current_stock, 0) as current_stock FROM products p LEFT JOIN branch_stocks b ON p.id = b.product_id AND b.company_name = ? ORDER BY p.category ASC, p.product_name ASC");
-        $stmt->execute([$filter_branch]);
+        $branch_where = !empty($where_clauses) ? "WHERE " . implode(" AND ", $where_clauses) : "";
+        $stmt = $pdo->prepare("SELECT p.id, p.category, p.product_name, p.tracking_type, IFNULL(b.current_stock, 0) as current_stock FROM products p LEFT JOIN branch_stocks b ON p.id = b.product_id AND b.company_name = ? $branch_where ORDER BY p.category ASC, p.product_name ASC");
+        $stmt->execute(array_merge([$filter_branch], $params));
         $products = $stmt->fetchAll(PDO::FETCH_ASSOC);
     } else {
-        $stmt = $pdo->query("SELECT * FROM products ORDER BY category ASC, product_name ASC");
+        $stmt = $pdo->prepare("SELECT * FROM products p $where_sql ORDER BY p.category ASC, p.product_name ASC");
+        $stmt->execute($params);
         $products = $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 } else {
     // Regular user always sees their own branch stock
-    $stmt = $pdo->prepare("SELECT p.id, p.category, p.product_name, p.tracking_type, IFNULL(b.current_stock, 0) as current_stock FROM products p LEFT JOIN branch_stocks b ON p.id = b.product_id AND b.company_name = ? ORDER BY p.category ASC, p.product_name ASC");
-    $stmt->execute([$user_branch]);
+    $stmt = $pdo->prepare("SELECT p.id, p.category, p.product_name, p.tracking_type, IFNULL(b.current_stock, 0) as current_stock FROM products p LEFT JOIN branch_stocks b ON p.id = b.product_id AND b.company_name = ? $where_sql ORDER BY p.category ASC, p.product_name ASC");
+    $stmt->execute(array_merge([$user_branch], $params));
     $products = $stmt->fetchAll(PDO::FETCH_ASSOC);
 }
 
@@ -209,10 +234,10 @@ if ($is_admin) {
                 <h4 class="page-title fw-bold m-0"><i class="fas fa-boxes me-2 text-primary"></i> Product Master List & Inventory</h4>
                 
                 <div class="d-flex gap-2 align-items-center">
-                    <?php if(isset($_SESSION['is_admin']) && $_SESSION['is_admin']): ?>
-                    <form method="GET" action="product_list.php" class="m-0">
-                        <select name="filter_branch" class="form-select border-primary" onchange="this.form.submit()" style="width: 200px;">
-                            <option value="">All Branches (Total Stock)</option>
+                    <form method="GET" action="product_list.php" class="d-flex gap-2 m-0 align-items-center">
+                        <?php if(isset($_SESSION['is_admin']) && $_SESSION['is_admin']): ?>
+                        <select name="filter_branch" class="form-select border-primary" onchange="this.form.submit()" style="width: 170px;">
+                            <option value="">All Branches</option>
                             <?php
                             $companies = ['HO', 'STML', 'KSML', 'KTL', 'PFL', 'PYDL', 'PRSL', 'PSSL', 'PFS'];
                             $selected_filter = $_GET['filter_branch'] ?? '';
@@ -222,11 +247,25 @@ if ($is_admin) {
                             }
                             ?>
                         </select>
+                        <?php else: ?>
+                        <span class="badge badge-company"><i class="fas fa-building me-1"></i> <?= htmlspecialchars($user_branch) ?></span>
+                        <?php endif; ?>
+
+                        <select name="filter_category" class="form-select border-primary" onchange="this.form.submit()" style="width: 170px;">
+                            <option value="">All Categories</option>
+                            <?php
+                            $selected_cat = $_GET['filter_category'] ?? '';
+                            foreach($categories_list as $c) {
+                                $sel = ($selected_cat === $c['name'] || $selected_cat === strtoupper($c['name']) || $selected_cat === $c['slug']) ? 'selected' : '';
+                                echo "<option value='" . htmlspecialchars($c['name']) . "' $sel>" . htmlspecialchars($c['name']) . "</option>";
+                            }
+                            ?>
+                        </select>
+                        <?php if(!empty($filter_branch) || !empty($filter_category)): ?>
+                        <a href="product_list.php" class="btn btn-sm btn-outline-secondary" title="Reset Filters"><i class="fas fa-times"></i></a>
+                        <?php endif; ?>
                     </form>
-                    <?php else: ?>
-                    <span class="badge badge-company"><i class="fas fa-building me-1"></i> <?= htmlspecialchars($user_branch) ?></span>
-                    <?php endif; ?>
-                    <button class="btn btn-submit" data-bs-toggle="modal" data-bs-target="#addProductModal"><i class="fas fa-plus me-1"></i> Add Product</button>
+                    <button class="btn btn-submit text-nowrap" data-bs-toggle="modal" data-bs-target="#addProductModal"><i class="fas fa-plus me-1"></i> Add Product</button>
                 </div>
             </div>
             
@@ -258,7 +297,7 @@ if ($is_admin) {
                         </tr>
                         <?php endforeach; ?>
                     <?php else: ?>
-                        <tr><td colspan='4' class='text-muted py-4'>No products found. Click 'Add Product' to get started.</td></tr>
+                        <tr><td colspan='5' class='text-muted py-4'>No products found. Click 'Add Product' to get started.</td></tr>
                     <?php endif; ?>
                     </tbody>
                 </table>
@@ -282,13 +321,8 @@ if ($is_admin) {
                         <select name="category" class="form-select border-primary" required>
                             <option value="">Select Category...</option>
                             <?php
-                            $dashboard_categories = [
-                                'SERVER', 'LAPTOP', 'DESKTOP', 'PRINTER', 'SCANNER', 
-                                'ROUTER-AP', 'SWITCH', 'CCTV', 'DVR-NVR', 'PROJECTOR', 
-                                'PABX', 'ATTENDANCE', 'ACCESSORIES'
-                            ];
-                            foreach ($dashboard_categories as $cat) {
-                                echo "<option value='" . htmlspecialchars($cat) . "'>" . htmlspecialchars($cat) . "</option>";
+                            foreach ($categories_list as $cat) {
+                                echo "<option value='" . htmlspecialchars($cat['name']) . "'>" . htmlspecialchars($cat['name']) . "</option>";
                             }
                             ?>
                         </select>

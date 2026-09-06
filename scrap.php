@@ -712,8 +712,6 @@ body, .main-content, .container-fluid {
   <div class="container py-2">
     <?php include 'toast.php'; ?>
 
-    <!-- Form Heading -->
-    <h2 class="text-center mb-3"><?= $company_name ?> - <?= $category ?> - <?= ucfirst($action) ?> Report</h2>
 
     <?php if ($action == 'view'): ?>
       <div class="container">

@@ -1,38 +1,114 @@
 <?php
 // custom_columns_helper.php
-// Dynamic custom column support for asset category tables.
-// Used by laptop.php, desktop_pc.php (and later all category pages).
+// Fully dynamic custom column/field support directly via assets.custom_fields (JSON).
+// Zero dependency on separate DDL schema alterations or metadata tables.
+
+if (!function_exists('get_category_built_in_fields')) {
+    /**
+     * Predefined standard & category fields that have fixed HTML inputs
+     * and should not be rendered twice as dynamic custom fields.
+     */
+    function get_category_built_in_fields($table_name = '') {
+        $common = [
+            'id', 'category_id', 'company_code', 'unique_code', 'serial_no', 'purbani_serial_number', 
+            'prd_serial_number', 'item_name', 'brand_model', 'purchase_from', 'purchase_date', 
+            'warranty_period', 'present_condition', 'comments', 'emp_id', 'delete_flag', 
+            'transfer_flag', 'scrap_flag', 'location', 'date_and_time', 'custom_fields', 
+            'created_at', 'updated_at', 'existing_user', 'existing_user_id', 'existing_user_name',
+            'existing_user_designation', 'existing_dept', 'existing_company', 'existing_section', 
+            'purchased_for_user', 'purchased_for_user_id', 'purchased_for_dept', 
+            'purchased_for_user_section', 'purchased_for_user_company', 'purchase_from_vendor',
+            'replacement_warranty', 'service_warranty', 'servicing_date', 'h_w_replace_history',
+            'return_status', 'item_condition', 'processor', 'ram', 'nv', 'ssd', 'hdd', 
+            'motherboard', 'display_size', 'installed_location', 'color_bw', 'toner_cartiage', 
+            'mode', 'purchase_for', 'quantity', 'assign_date', 'user_id', 'user_designation', 
+            'user_dept', 'assignment_type', 'assigned_department'
+        ];
+        return array_flip($common);
+    }
+}
 
 if (!function_exists('get_custom_columns')) {
 
     /**
-     * Return custom columns (from meta) for a given asset table.
+     * Return custom columns dynamically discovered from assets.custom_fields JSON.
      * @return array list of ['id','table_name','column_name','label','data_type']
      */
     function get_custom_columns($pdo, $table_name) {
+        if (empty($table_name)) return [];
+        
+        $table = strtolower(trim(str_replace(['-', ' '], '_', $table_name)));
+        $slug = strtolower(trim(str_replace('_', '-', $table_name)));
+        $built_in = get_category_built_in_fields($table);
+        
+        $discovered = [];
         try {
-            $stmt = $pdo->prepare("SELECT * FROM custom_columns WHERE table_name = :t ORDER BY id ASC");
-            $stmt->execute([':t' => $table_name]);
-            return $stmt->fetchAll(PDO::FETCH_ASSOC);
+            // Find category_id for this category
+            $stmt_cat = $pdo->prepare("SELECT id FROM categories WHERE slug = ? OR slug = ? LIMIT 1");
+            $stmt_cat->execute([$table, $slug]);
+            $cat_id = $stmt_cat->fetchColumn();
+            
+            if ($cat_id) {
+                // Fetch non-empty custom_fields JSON payloads for this category
+                $stmt = $pdo->prepare("
+                    SELECT custom_fields 
+                    FROM assets 
+                    WHERE category_id = ? 
+                      AND custom_fields IS NOT NULL 
+                      AND custom_fields != '' 
+                      AND custom_fields != '{}'
+                ");
+                $stmt->execute([$cat_id]);
+                
+                while ($cf_json = $stmt->fetchColumn()) {
+                    if (empty($cf_json)) continue;
+                    $decoded = json_decode($cf_json, true);
+                    if (is_array($decoded)) {
+                        foreach ($decoded as $key => $val) {
+                            $key_clean = strtolower(trim($key));
+                            if ($key_clean === '' || isset($built_in[$key_clean])) {
+                                continue;
+                            }
+                            if (!isset($discovered[$key_clean])) {
+                                $data_type = 'text';
+                                if (is_numeric($val) && !preg_match('/^0[0-9]+/', (string)$val)) {
+                                    $data_type = 'number';
+                                } elseif (is_string($val) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $val)) {
+                                    $data_type = 'date';
+                                }
+                                $discovered[$key_clean] = [
+                                    'id' => $key_clean,
+                                    'table_name' => $table,
+                                    'column_name' => $key_clean,
+                                    'label' => ucwords(str_replace(['_', '-'], ' ', $key_clean)),
+                                    'data_type' => $data_type
+                                ];
+                            }
+                        }
+                    }
+                }
+            }
         } catch (Exception $e) {
             return [];
         }
+
+        return array_values($discovered);
     }
 
     /**
-     * Add a new custom column to an asset table + meta.
+     * Add a new custom field key dynamically to assets.custom_fields.
      * Returns [success(bool), message(string)].
      */
-    function add_custom_column($pdo, $table_name, $label, $data_type) {
+    function add_custom_column($pdo, $table_name, $label, $data_type = 'text') {
         $label = trim($label);
         if ($label === '') {
-            return [false, 'Column label cannot be empty.'];
+            return [false, 'Field label cannot be empty.'];
         }
         if (!in_array($data_type, ['text', 'number', 'date'], true)) {
             $data_type = 'text';
         }
 
-        // Generate a DB column name from the label (e.g. "Home Address" -> home_address)
+        // Generate a clean JSON key from the label (e.g. "Old User" -> old_user)
         $base = strtolower(trim($label));
         $base = preg_replace('/[^a-z0-9_]+/', '_', $base);
         $base = trim($base, '_');
@@ -40,86 +116,60 @@ if (!function_exists('get_custom_columns')) {
             $base = 'custom_' . $base;
         }
 
-        // Ensure uniqueness against meta + real table columns
-        $existing = [];
-        $stmt = $pdo->prepare("SELECT column_name FROM custom_columns WHERE table_name = :t");
-        $stmt->execute([':t' => $table_name]);
-        foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $c) {
-            $existing[$c] = true;
-        }
-        $real = [];
-        foreach ($pdo->query("SHOW COLUMNS FROM `$table_name`")->fetchAll(PDO::FETCH_COLUMN) as $c) {
-            $real[$c] = true;
-        }
-        $col = $base;
-        $i = 2;
-        while (isset($existing[$col]) || isset($real[$col])) {
-            $col = $base . '_' . $i;
-            $i++;
-        }
-
-        $sql_type = 'VARCHAR(255) DEFAULT NULL';
-        if ($data_type === 'number') $sql_type = 'INT(11) DEFAULT NULL';
-        if ($data_type === 'date') $sql_type = 'DATE DEFAULT NULL';
+        $table = strtolower(trim(str_replace(['-', ' '], '_', $table_name)));
+        $slug = strtolower(trim(str_replace('_', '-', $table_name)));
 
         try {
-            // Some asset tables have DATE columns defaulting to '0000-00-00', which
-            // strict SQL mode rejects during ALTER TABLE ADD COLUMN. Relax the mode
-            // for this session so the new column can be added without error.
-            $prev_mode = null;
-            try { $prev_mode = $pdo->query('SELECT @@SESSION.sql_mode')->fetchColumn(); } catch (Exception $e2) {}
-            try { $pdo->exec("SET SESSION sql_mode = ''"); } catch (Exception $e2) {}
-            $pdo->exec("ALTER TABLE `$table_name` ADD COLUMN `$col` $sql_type");
-            if ($prev_mode !== null) {
-                try { $pdo->exec("SET SESSION sql_mode = " . $pdo->quote($prev_mode)); } catch (Exception $e2) {}
+            $stmt_cat = $pdo->prepare("SELECT id FROM categories WHERE slug = ? OR slug = ? LIMIT 1");
+            $stmt_cat->execute([$table, $slug]);
+            $cat_id = $stmt_cat->fetchColumn();
+
+            if ($cat_id) {
+                // Initialize the key in the category's assets if records exist
+                $stmt = $pdo->prepare("
+                    UPDATE assets 
+                    SET custom_fields = JSON_SET(COALESCE(custom_fields, '{}'), ?, '') 
+                    WHERE category_id = ?
+                ");
+                $stmt->execute(['$.' . $base, $cat_id]);
             }
+            return [true, "Custom field '{$label}' added successfully."];
         } catch (Exception $e) {
-            return [false, 'DB error adding column: ' . $e->getMessage()];
+            return [false, 'Error initializing dynamic field: ' . $e->getMessage()];
         }
-
-        try {
-            $stmt = $pdo->prepare("INSERT INTO custom_columns (table_name, column_name, label, data_type) VALUES (:t, :c, :l, :d)");
-            $stmt->execute([':t' => $table_name, ':c' => $col, ':l' => $label, ':d' => $data_type]);
-        } catch (Exception $e) {
-            // rollback the ALTER
-            try { $pdo->exec("ALTER TABLE `$table_name` DROP COLUMN `$col`"); } catch (Exception $e2) {}
-            return [false, 'Meta insert failed: ' . $e->getMessage()];
-        }
-
-        return [true, "Column '{$label}' added successfully."];
     }
 
     /**
-     * Drop a custom column from an asset table + meta.
-     * Only allows dropping columns tracked in meta (never system columns).
+     * Drop a custom field key dynamically from assets.custom_fields.
      */
     function drop_custom_column($pdo, $table_name, $column_name) {
-        $stmt = $pdo->prepare("SELECT id FROM custom_columns WHERE table_name = :t AND column_name = :c");
-        $stmt->execute([':t' => $table_name, ':c' => $column_name]);
-        if (!$stmt->fetchColumn()) {
-            return [false, "Column '{$column_name}' is not a custom column for this table."];
+        $col = strtolower(trim($column_name));
+        if ($col === '') {
+            return [false, 'Field name cannot be empty.'];
         }
+
+        $table = strtolower(trim(str_replace(['-', ' '], '_', $table_name)));
+        $slug = strtolower(trim(str_replace('_', '-', $table_name)));
+
         try {
-            // Some asset tables have DATE columns defaulting to '0000-00-00', which
-            // strict SQL mode rejects during ALTER TABLE DROP COLUMN. Relax the mode
-            // for this session so the column can be dropped without error.
-            $prev_mode = null;
-            try { $prev_mode = $pdo->query('SELECT @@SESSION.sql_mode')->fetchColumn(); } catch (Exception $e2) {}
-            try { $pdo->exec("SET SESSION sql_mode = ''"); } catch (Exception $e2) {}
-            $pdo->exec("ALTER TABLE `$table_name` DROP COLUMN `$column_name`");
-            if ($prev_mode !== null) {
-                try { $pdo->exec("SET SESSION sql_mode = " . $pdo->quote($prev_mode)); } catch (Exception $e2) {}
+            $stmt_cat = $pdo->prepare("SELECT id FROM categories WHERE slug = ? OR slug = ? LIMIT 1");
+            $stmt_cat->execute([$table, $slug]);
+            $cat_id = $stmt_cat->fetchColumn();
+
+            if ($cat_id) {
+                // Remove JSON key from assets in this category
+                $stmt = $pdo->prepare("
+                    UPDATE assets 
+                    SET custom_fields = JSON_REMOVE(custom_fields, ?) 
+                    WHERE category_id = ? 
+                      AND JSON_CONTAINS_PATH(custom_fields, 'one', ?)
+                ");
+                $stmt->execute(['$.' . $col, $cat_id, '$.' . $col]);
             }
+            return [true, "Custom field '{$column_name}' deleted successfully."];
         } catch (Exception $e) {
-            return [false, 'DB error dropping column: ' . $e->getMessage()];
+            return [false, 'Error removing dynamic field: ' . $e->getMessage()];
         }
-        try {
-            $stmt = $pdo->prepare("DELETE FROM custom_columns WHERE table_name = :t AND column_name = :c");
-            $stmt->execute([':t' => $table_name, ':c' => $column_name]);
-        } catch (Exception $e) {
-            return [false, 'Meta delete failed: ' . $e->getMessage()];
-        }
-        return [true, "Column '{$column_name}' deleted successfully."];
     }
 
     /**

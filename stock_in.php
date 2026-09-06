@@ -1,5 +1,5 @@
 <?php
-require 'config.php';
+require_once 'config.php';
 session_start();
 
 if (isset($_GET['action']) && $_GET['action'] == 'get_employee') {
@@ -36,11 +36,25 @@ if (isset($_GET['action']) && $_GET['action'] == 'get_tracking_info') {
         $short_name = get_shortname_for_category($pdo, $category);
         
         $next_serial = 1;
-        if ($table) {
-            $stmt_s = $pdo->prepare("SELECT MAX(serial_no) AS max_s FROM `$table` WHERE company_code = ?");
-            $stmt_s->execute([$company_code]);
-            $res = $stmt_s->fetch(PDO::FETCH_ASSOC);
-            $next_serial = ($res['max_s'] ?? 0) + 1;
+        try {
+            // Find dynamic category ID
+            $cat_stmt = $pdo->prepare("SELECT id FROM categories WHERE slug = ? OR slug = ? OR name = ?");
+            $cat_stmt->execute([$category, str_replace('_', '-', $category), $category]);
+            $cat_id = $cat_stmt->fetchColumn();
+
+            if ($cat_id) {
+                $stmt_s = $pdo->prepare("SELECT MAX(serial_no) AS max_s FROM assets WHERE category_id = ? AND company_code = ?");
+                $stmt_s->execute([$cat_id, $company_code]);
+                $res = $stmt_s->fetch(PDO::FETCH_ASSOC);
+                $next_serial = ($res['max_s'] ?? 0) + 1;
+            } elseif ($table) {
+                $stmt_s = $pdo->prepare("SELECT MAX(serial_no) AS max_s FROM `$table` WHERE company_code = ?");
+                $stmt_s->execute([$company_code]);
+                $res = $stmt_s->fetch(PDO::FETCH_ASSOC);
+                $next_serial = ($res['max_s'] ?? 0) + 1;
+            }
+        } catch (Exception $e) {
+            $next_serial = 1;
         }
         
         echo json_encode([
@@ -63,7 +77,8 @@ $user_branch = isset($_SESSION['factory_name']) ? $_SESSION['factory_name'] : 'H
 // 1. DATABASE MIGRATION (Silent Execution)
 $new_columns = [
     "company_code VARCHAR(100)", "unique_id VARCHAR(100)", "sl_no VARCHAR(100)",
-    "product_prd_serial_number VARCHAR(150)", "brand_model VARCHAR(150)", "specification TEXT",
+    "purbani_serial_number VARCHAR(150)", "product_prd_serial_number VARCHAR(150)",
+    "brand_model VARCHAR(150)", "specification TEXT",
     "prd_serial_number VARCHAR(150)", "sr_date DATE", "consignee_company VARCHAR(150)",
     "challan_no VARCHAR(100)", "purchase_from VARCHAR(150)", "replacement_warranty VARCHAR(100)",
     "service_warranty VARCHAR(100)", "purchase_for_user VARCHAR(150)", "purchased_for_user_id VARCHAR(100)",
@@ -142,161 +157,222 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['submit_stock_in'])) {
             if (!$table_name) {
                 throw new Exception("No asset table mapped for category: " . htmlspecialchars($category));
             }
+            ensure_category_table_exists($pdo, $table_name);
             
             // Validate that we have N serial arrays matching quantity
             if (!isset($_POST['prd_serial_number']) || count($_POST['prd_serial_number']) !== $quantity) {
                 throw new Exception("Mismatch between quantity and entered serial numbers.");
             }
             
-            // Get the first item details for stock_in row
-            $unique_id = !empty($_POST['unique_id']) ? trim($_POST['unique_id']) : ($_POST['serial_unique_id'][0] ?? '');
-            $sl_no = $_POST['serial_sl_no'][0] ?? '';
-            $product_prd_serial_number = $_POST['serial_product_prd_serial_number'][0] ?? '';
-            $prd_serial_number = $_POST['prd_serial_number'][0] ?? '';
-            
-            if ($quantity > 1) {
-                $comments_with_audit = "[Multi-Asset Stock In of $quantity items. First item shown here. All assets created in $table_name] " . $comments;
-            } else {
-                $comments_with_audit = $comments;
-            }
-        } else {
-            // Quantity Only
-            $unique_id = isset($_POST['unique_id']) ? trim($_POST['unique_id']) : '';
-            $sl_no = isset($_POST['sl_no']) ? trim($_POST['sl_no']) : '';
-            $product_prd_serial_number = isset($_POST['product_prd_serial_number']) ? trim($_POST['product_prd_serial_number']) : '';
-            $prd_serial_number = isset($_POST['prd_serial_number']) ? trim($_POST['prd_serial_number']) : '';
-            $comments_with_audit = $comments;
-        }
+            $first_prd_serial_tag = '';
 
-        $sql_insert = "INSERT INTO stock_in (
-            company_code, unique_id, sl_no, product_prd_serial_number, product_id, 
-            brand_model, specification, prd_serial_number, quantity, sr_date, 
-            consignee_company, challan_no, purchase_from, replacement_warranty, 
-            service_warranty, purchase_for_user, purchased_for_user_id, 
-            purchased_user_designation, purchased_user_dept, purchased_user_section, existing_user_company, 
-            present_status, comments
-        ) VALUES (
-            ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
-        )";
-        
-        $stmt = $pdo->prepare($sql_insert);
-        $stmt->execute([
-            $company_code, $unique_id, $sl_no, $product_prd_serial_number, $product_id, 
-            $brand_model, $specification, $prd_serial_number, $quantity, $sr_date, 
-            $consignee_company, $challan_no, $purchase_from, $replacement_warranty, 
-            $service_warranty, $purchase_for_user, $purchased_for_user_id, 
-            $purchased_user_designation, $purchased_user_dept, $purchased_user_section, $existing_user_company, 
-            $present_status, $comments_with_audit
-        ]);
-        $stock_in_id = $pdo->lastInsertId();
-
-        $stmt_master = $pdo->prepare("UPDATE products SET current_stock = current_stock + ? WHERE id = ?");
-        $stmt_master->execute([$quantity, $product_id]);
-
-        $stmt_branch = $pdo->prepare("INSERT INTO branch_stocks (product_id, company_name, current_stock) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE current_stock = current_stock + ?");
-        $stmt_branch->execute([$product_id, $company_code, $quantity, $quantity]);
-
-        if ($tracking_type === 'Serialized Asset') {
             for ($i = 0; $i < $quantity; $i++) {
+                $unique_id = trim($_POST['serial_unique_id'][$i] ?? $_POST['unique_id'] ?? '');
+                $sl_no = (int)($_POST['serial_sl_no'][$i] ?? 0);
+                $product_prd_serial_number = trim($_POST['serial_purbani_serial_number'][$i] ?? $_POST['serial_product_prd_serial_number'][$i] ?? '');
+                $mfg_serial = trim($_POST['prd_serial_number'][$i] ?? '');
+                
+                if (empty($mfg_serial)) {
+                    throw new Exception("Manufacturer Serial Number is required for item #" . ($i + 1));
+                }
+
+                if ($i === 0) {
+                    $first_prd_serial_tag = $product_prd_serial_number;
+                }
+
+                // Insert into category asset table (CentralizedPDOWrapper handles routing to assets table)
                 $asset_data = [
                     'company_code' => $company_code,
-                    'unique_id' => $_POST['serial_unique_id'][$i] ?? '',
-                    'sl_no' => $_POST['serial_sl_no'][$i] ?? '',
-                    'product_prd_serial_number' => $_POST['serial_product_prd_serial_number'][$i] ?? '',
-                    'prd_serial_number' => $_POST['prd_serial_number'][$i] ?? '',
+                    'unique_id' => $unique_id,
+                    'unique_code' => $unique_id,
+                    'sl_no' => $sl_no,
+                    'serial_no' => $sl_no,
+                    'product_prd_serial_number' => $product_prd_serial_number,
+                    'purbani_serial_number' => $product_prd_serial_number,
+                    'prd_serial_number' => $mfg_serial,
+                    'product_id' => $product_id,
+                    'item_name' => $product_name,
                     'brand_model' => $brand_model,
                     'specification' => $specification,
-                    'sr_date' => $sr_date,
                     'purchase_from' => $purchase_from,
+                    'purchase_from_vendor' => $purchase_from,
+                    'purchase_date' => $sr_date,
+                    'sr_date' => $sr_date,
+                    'warranty_period' => $service_warranty ?: $replacement_warranty,
                     'replacement_warranty' => $replacement_warranty,
                     'service_warranty' => $service_warranty,
                     'purchase_for_user' => $purchase_for_user,
+                    'purchased_for_user' => $purchase_for_user,
                     'purchased_for_user_id' => $purchased_for_user_id,
                     'purchased_user_designation' => $purchased_user_designation,
+                    'purchased_for_user_designation' => $purchased_user_designation,
                     'purchased_user_dept' => $purchased_user_dept,
+                    'purchased_for_dept' => $purchased_user_dept,
+                    'purchased_user_section' => $purchased_user_section,
+                    'purchased_for_user_section' => $purchased_user_section,
+                    'consignee_company' => $consignee_company,
+                    'purchased_for_user_company' => $consignee_company,
+                    'existing_user' => $purchase_for_user,
+                    'existing_user_name' => $purchase_for_user,
+                    'existing_user_id' => $purchased_for_user_id,
+                    'existing_user_designation' => $purchased_user_designation,
+                    'existing_dept' => $purchased_user_dept,
+                    'existing_section' => $purchased_user_section,
+                    'existing_company' => $consignee_company,
                     'present_status' => $present_status,
+                    'present_condition' => $present_status,
+                    'item_condition' => $present_status,
                     'comments' => $comments,
-                    'item_name' => $product_name,
-                    'product_id' => $product_id
+                    'emp_id' => !empty($purchased_for_user_id) ? (int)$purchased_for_user_id : null
                 ];
-                insert_asset_record($pdo, $table_name, $asset_data, $_SESSION['emp_id'] ?? 0);
-            }
-        }
 
-        // 5. Secure File Uploads for Procurement Documents
-        $uploaded_paths = [];
-        if (isset($_FILES['document_file']) && is_array($_FILES['document_file']['name']) && !empty($stock_in_id)) {
-            $file_count = count($_FILES['document_file']['name']);
-            define('MAX_DOC_FILE_SIZE', 20 * 1024 * 1024); // 20 MB configurable limit
-            
-            for ($k = 0; $k < $file_count; $k++) {
-                $error = $_FILES['document_file']['error'][$k];
-                if ($error === UPLOAD_ERR_NO_FILE) {
-                    continue;
-                }
-                if ($error !== UPLOAD_ERR_OK) {
-                    throw new Exception("Error uploading file: code " . $error);
-                }
-                
-                $original_name = $_FILES['document_file']['name'][$k];
-                $tmp_name = $_FILES['document_file']['tmp_name'][$k];
-                $mime_type = $_FILES['document_file']['type'][$k];
-                $file_size = $_FILES['document_file']['size'][$k];
-                $doc_type = $_POST['document_type'][$k] ?? 'Other';
-                $remarks = $_POST['document_remarks'][$k] ?? '';
-                
-                // Validate size
-                if ($file_size > MAX_DOC_FILE_SIZE) {
-                    throw new Exception("File size for '$original_name' exceeds the maximum limit of 20MB.");
-                }
-                
-                // Validate extension
-                $file_ext = strtolower(pathinfo($original_name, PATHINFO_EXTENSION));
-                $allowed_exts = ['pdf', 'jpg', 'jpeg', 'png'];
-                if (!in_array($file_ext, $allowed_exts)) {
-                    throw new Exception("File type '$file_ext' is not allowed. Only PDF, JPG, JPEG, PNG are permitted.");
-                }
-                
-                // Validate MIME type securely
-                $allowed_mimes = ['application/pdf', 'image/jpeg', 'image/png'];
-                $real_mime = $mime_type;
-                if (function_exists('finfo_open')) {
-                    $finfo = finfo_open(FILEINFO_MIME_TYPE);
-                    if ($finfo !== false) {
-                        $real_mime = finfo_file($finfo, $tmp_name);
+                $extra_spec_keys = ['processor', 'ram', 'ssd', 'hdd', 'nv', 'display_size', 'motherboard', 'casing', 'psu', 'graphics_card', 'color_bw', 'toner_cartiage', 'mode', 'channel', 'port_count', 'camera_type'];
+                foreach ($extra_spec_keys as $k) {
+                    if (isset($_POST[$k])) {
+                        $asset_data[$k] = trim($_POST[$k]);
                     }
                 }
+
+                insert_asset_record($pdo, $table_name, $asset_data, $asset_data['emp_id']);
+            }
+
+            // Insert master transaction into stock_in
+            $sql_in = "INSERT INTO stock_in (
+                product_id, quantity, company_code, unique_id, sl_no, purbani_serial_number, product_prd_serial_number,
+                brand_model, specification, prd_serial_number, sr_date, consignee_company,
+                challan_no, purchase_from, replacement_warranty, service_warranty,
+                purchase_for_user, purchased_for_user_id, purchased_user_designation,
+                purchased_user_dept, purchased_user_section, existing_user_company,
+                present_status, comments
+            ) VALUES (
+                ?, ?, ?, ?, ?, ?, ?,
+                ?, ?, ?, ?, ?,
+                ?, ?, ?, ?,
+                ?, ?, ?,
+                ?, ?, ?,
+                ?, ?
+            )";
+
+            $stmt_in = $pdo->prepare($sql_in);
+            $stock_in_comments = ($quantity > 1) 
+                ? "[Multi-Asset Stock In of $quantity items. First item shown here. All assets created in $table_name] " . $comments 
+                : $comments;
+
+            $stmt_in->execute([
+                $product_id, $quantity, $company_code, $_POST['unique_id'] ?? '', $_POST['serial_sl_no'][0] ?? null,
+                $first_prd_serial_tag, $first_prd_serial_tag, $brand_model, $specification, $_POST['prd_serial_number'][0] ?? '',
+                $sr_date, $consignee_company, $challan_no, $purchase_from, $replacement_warranty,
+                $service_warranty, $purchase_for_user, $purchased_for_user_id, $purchased_user_designation,
+                $purchased_user_dept, $purchased_user_section, $existing_user_company,
+                $present_status, $stock_in_comments
+            ]);
+            $stock_in_id = $pdo->lastInsertId();
+
+        } else {
+            // Quantity Only Asset
+            $unique_id = trim($_POST['unique_id'] ?? '');
+
+            $sql_in = "INSERT INTO stock_in (
+                product_id, quantity, company_code, unique_id, sl_no, purbani_serial_number, product_prd_serial_number,
+                brand_model, specification, prd_serial_number, sr_date, consignee_company,
+                challan_no, purchase_from, replacement_warranty, service_warranty,
+                purchase_for_user, purchased_for_user_id, purchased_user_designation,
+                purchased_user_dept, purchased_user_section, existing_user_company,
+                present_status, comments
+            ) VALUES (
+                ?, ?, ?, ?, NULL, '', '',
+                ?, ?, '', ?, ?,
+                ?, ?, ?, ?,
+                ?, ?, ?,
+                ?, ?, ?,
+                ?, ?
+            )";
+
+            $stmt_in = $pdo->prepare($sql_in);
+            $stmt_in->execute([
+                $product_id, $quantity, $company_code, $unique_id,
+                $brand_model, $specification,
+                $sr_date, $consignee_company, $challan_no, $purchase_from, $replacement_warranty,
+                $service_warranty, $purchase_for_user, $purchased_for_user_id, $purchased_user_designation,
+                $purchased_user_dept, $purchased_user_section, $existing_user_company,
+                $present_status, $comments
+            ]);
+            $stock_in_id = $pdo->lastInsertId();
+        }
+
+        // Update Products Stock
+        $stmt_u = $pdo->prepare("UPDATE products SET current_stock = current_stock + ? WHERE id = ?");
+        $stmt_u->execute([$quantity, $product_id]);
+
+        // Update Branch Stocks
+        $stmt_branch = $pdo->prepare("INSERT INTO branch_stocks (product_id, company_name, current_stock) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE current_stock = current_stock + ?");
+        $stmt_branch->execute([$product_id, $company_code, $quantity, $quantity]);
+
+        // Process Documents Upload
+        $uploaded_paths = [];
+        if (isset($_FILES['document_file']) && is_array($_FILES['document_file']['name'])) {
+            $allowed_exts = ['pdf', 'jpg', 'jpeg', 'png'];
+            $allowed_mimes = [
+                'application/pdf', 'image/jpeg', 'image/png', 'image/pjpeg', 'image/x-png'
+            ];
+            $max_file_size = 20 * 1024 * 1024; // 20 MB
+
+            $upload_dir = __DIR__ . '/uploads/stock_in_docs/';
+            if (!is_dir($upload_dir)) {
+                mkdir($upload_dir, 0755, true);
+            }
+
+            // Create index.html and .htaccess to protect uploads directory
+            if (!file_exists($upload_dir . 'index.html')) {
+                file_put_contents($upload_dir . 'index.html', '');
+            }
+            if (!file_exists($upload_dir . '.htaccess')) {
+                file_put_contents($upload_dir . '.htaccess', "Options -Indexes\n<FilesMatch \"\.(php|phtml|php3|php4|php5|phps|exe|sh|pl|cgi)$\">\nOrder Allow,Deny\nDeny from all\n</FilesMatch>");
+            }
+
+            $count_docs = count($_FILES['document_file']['name']);
+            for ($d = 0; $d < $count_docs; $d++) {
+                if ($_FILES['document_file']['error'][$d] !== UPLOAD_ERR_OK) {
+                    continue;
+                }
+
+                $doc_type = trim($_POST['document_type'][$d] ?? 'Other');
+                $remarks = trim($_POST['document_remarks'][$d] ?? '');
+                $file_name = $_FILES['document_file']['name'][$d];
+                $file_tmp = $_FILES['document_file']['tmp_name'][$d];
+                $file_size = $_FILES['document_file']['size'][$d];
+
+                if ($file_size > $max_file_size) {
+                    throw new Exception("File '" . htmlspecialchars($file_name) . "' exceeds the maximum allowed size of 20 MB.");
+                }
+
+                $file_ext = strtolower(pathinfo($file_name, PATHINFO_EXTENSION));
+                if (!in_array($file_ext, $allowed_exts)) {
+                    throw new Exception("File type '." . htmlspecialchars($file_ext) . "' is not allowed. Only PDF, JPG, JPEG, and PNG files are accepted.");
+                }
+
+                $finfo = finfo_open(FILEINFO_MIME_TYPE);
+                $real_mime = finfo_file($finfo, $file_tmp);
+                finfo_close($finfo);
+
                 if (!in_array($real_mime, $allowed_mimes)) {
-                    throw new Exception("MIME type '$real_mime' for '$original_name' is not allowed.");
+                    throw new Exception("MIME type validation failed for '" . htmlspecialchars($file_name) . "'.");
                 }
-                
-                // Prevent Directory Traversal in filename
-                $original_name_clean = basename($original_name);
-                
-                // Generate secure unique filename: COMPANY_STOCKIN_YYYYMMDD_HHMMSS_RANDHEX.ext
-                $random_hex = strtoupper(bin2hex(random_bytes(3)));
-                $stored_name = $company_code . '_STOCKIN_' . date('Ymd_His') . '_' . $random_hex . '.' . $file_ext;
-                
-                // Dynamic secure path directory
-                $year_folder = date('Y');
-                $month_folder = date('m');
-                $rel_path = "uploads/stock_documents/$year_folder/$month_folder/$company_code/";
-                $upload_dir = __DIR__ . '/' . $rel_path;
-                if (!is_dir($upload_dir)) {
-                    mkdir($upload_dir, 0777, true);
-                }
-                
+
+                $original_name_clean = preg_replace('/[^a-zA-Z0-9_\.-]/', '_', pathinfo($file_name, PATHINFO_FILENAME));
+                $stored_name = 'stockin_' . $stock_in_id . '_' . bin2hex(random_bytes(8)) . '.' . $file_ext;
                 $dest_path = $upload_dir . $stored_name;
-                
-                if (!move_uploaded_file($tmp_name, $dest_path)) {
-                    throw new Exception("Failed to save uploaded file '$original_name'.");
+                $rel_path = 'uploads/stock_in_docs/';
+
+                if (!move_uploaded_file($file_tmp, $dest_path)) {
+                    throw new Exception("Failed to move uploaded file '" . htmlspecialchars($file_name) . "'.");
                 }
                 $uploaded_paths[] = $dest_path;
-                
-                // Insert into stock_in_documents table
+
                 $sql_doc = "INSERT INTO stock_in_documents (
                     stock_in_id, document_type, original_file_name, stored_file_name,
-                    file_extension, mime_type, file_size, file_path, uploaded_by, status, remarks
+                    file_extension, mime_type, file_size, file_path,
+                    uploaded_by, status, remarks
                 ) VALUES (
                     ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?
                 )";
@@ -309,7 +385,9 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['submit_stock_in'])) {
             }
         }
 
-        $pdo->commit();
+        if ($pdo->inTransaction()) {
+            $pdo->commit();
+        }
 
         require_once 'notification_helper.php';
         create_notification(
@@ -324,10 +402,9 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['submit_stock_in'])) {
             'product_list.php'
         );
 
-        $message = "<div class='alert alert-success'><i class='fas fa-check-circle'></i> Massive Stock In entry recorded successfully for <b>$company_code</b>!</div>";
+        $message = "<div class='alert alert-success d-flex align-items-center shadow-sm border-0 mb-4' role='alert'><i class='fas fa-check-circle fs-4 me-3 text-success'></i><div><strong>Success!</strong> Stock In entry recorded successfully for company <b>$company_code</b>.</div><button type='button' class='btn-close ms-auto' data-bs-dismiss='alert'></button></div>";
     } catch (Exception $e) {
         if ($pdo->inTransaction()) { $pdo->rollBack(); }
-        // Clean up uploaded files to prevent orphans on transaction rollback
         if (isset($uploaded_paths) && is_array($uploaded_paths)) {
             foreach ($uploaded_paths as $path) {
                 if (file_exists($path)) {
@@ -335,7 +412,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['submit_stock_in'])) {
                 }
             }
         }
-        $message = "<div class='alert alert-danger alert-dismissible fade show'><i class='fas fa-exclamation-triangle'></i> Error: " . $e->getMessage() . "<button type='button' class='btn-close' data-bs-dismiss='alert'></button></div>";
+        $message = "<div class='alert alert-danger d-flex align-items-center shadow-sm border-0 mb-4' role='alert'><i class='fas fa-exclamation-triangle fs-4 me-3 text-danger'></i><div><strong>Error:</strong> " . htmlspecialchars($e->getMessage()) . "</div><button type='button' class='btn-close ms-auto' data-bs-dismiss='alert'></button></div>";
     }
 }
 
@@ -358,181 +435,373 @@ try {
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <title>Detailed Asset Stock In</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Detailed Asset Stock In - IT Asset Management</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
-    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
     <style>
+        :root {
+            --primary: #2563eb;
+            --primary-hover: #1d4ed8;
+            --primary-soft: #eff6ff;
+            --dark-slate: #0f172a;
+            --slate-800: #1e293b;
+            --slate-700: #334155;
+            --slate-600: #475569;
+            --slate-400: #94a3b8;
+            --slate-200: #e2e8f0;
+            --slate-100: #f1f5f9;
+            --slate-50: #f8fafc;
+            --emerald: #10b981;
+            --emerald-soft: #ecfdf5;
+            --rose: #e11d48;
+            --rose-soft: #fff1f2;
+            --amber: #f59e0b;
+            --amber-soft: #fef3c7;
+            --card-radius: 12px;
+            --card-shadow: 0 4px 12px -2px rgba(15, 23, 42, 0.04), 0 2px 6px -1px rgba(15, 23, 42, 0.02);
+            --card-hover-shadow: 0 12px 24px -4px rgba(15, 23, 42, 0.08), 0 4px 8px -2px rgba(15, 23, 42, 0.03);
+        }
+
         body { 
-            background-color: #f6f9fc;
-            font-family: 'Roboto', sans-serif; 
-            color: #425466;
+            background-color: #f8fafc;
+            font-family: 'Inter', system-ui, -apple-system, sans-serif; 
+            color: var(--slate-700);
             min-height: 100vh;
         }
-        h1, h2, h3, h4, h5, h6, .section-header {
-            font-family: 'Roboto', sans-serif;
-            color: #0a2540;
-        }
-        
-        /* Compact SAAS Cards */
-        .section-card {
+
+        /* Hero Banner & Breadcrumb */
+        .page-header-banner {
             background: #ffffff;
-            border-radius: 8px;
-            box-shadow: 0 5px 15px rgba(50, 50, 93, 0.05), 0 2px 5px rgba(0, 0, 0, 0.05);
-            margin-bottom: 12px;
-            border: 1px solid #e6ebf1;
-            overflow: hidden;
-            transition: all 0.2s ease;
+            border-bottom: 1px solid var(--slate-200);
+            padding: 20px 28px;
+            margin-bottom: 24px;
+            border-radius: 14px;
+            box-shadow: var(--card-shadow);
         }
-        
-        .section-header {
-            background-color: #f8fafc;
-            padding: 10px 15px 8px 15px;
-            color: #0a2540; 
-            font-weight: 700;
-            font-size: 0.95rem;
-            border-bottom: 1px solid #e6ebf1;
+        .breadcrumb-nav {
+            font-size: 0.8rem;
+            color: var(--slate-400);
+            margin-bottom: 6px;
+            font-weight: 500;
+        }
+        .breadcrumb-nav a {
+            color: var(--primary);
+            text-decoration: none;
+            transition: color 0.15s ease;
+        }
+        .breadcrumb-nav a:hover {
+            color: var(--primary-hover);
+        }
+        .page-title {
+            color: var(--dark-slate);
+            font-size: 1.4rem;
+            font-weight: 800;
+            letter-spacing: -0.02em;
+            margin: 0;
             display: flex;
             align-items: center;
         }
-        .section-header i {
-            color: #635bff;
-            margin-right: 10px !important;
-            font-size: 0.95rem;
+        .page-title-icon {
+            width: 40px;
+            height: 40px;
+            border-radius: 10px;
+            background: linear-gradient(135deg, #2563eb, #1d4ed8);
+            color: #ffffff;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.15rem;
+            margin-right: 12px;
+            box-shadow: 0 4px 10px rgba(37, 99, 235, 0.25);
         }
-        .section-body {
-            padding: 12px 15px;
+        .page-subtitle {
+            font-size: 0.86rem;
+            color: var(--slate-600);
+            margin-top: 4px;
+            margin-bottom: 0;
+        }
+
+        /* Modern Enterprise Section Cards */
+        .section-card {
+            background: #ffffff;
+            border-radius: var(--card-radius);
+            box-shadow: var(--card-shadow);
+            margin-bottom: 16px;
+            border: 1px solid var(--slate-200);
+            overflow: hidden;
+            transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+        }
+        .section-card:hover {
+            border-color: #cbd5e1;
+            box-shadow: var(--card-hover-shadow);
         }
         
-        /* Compact Form Elements */
+        .section-header {
+            background-color: #ffffff;
+            padding: 12px 20px;
+            color: var(--dark-slate); 
+            font-weight: 700;
+            font-size: 0.92rem;
+            border-bottom: 1px solid var(--slate-100);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        .section-header-left {
+            display: flex;
+            align-items: center;
+        }
+        .section-header-icon {
+            width: 28px;
+            height: 28px;
+            border-radius: 7px;
+            background: var(--primary-soft);
+            color: var(--primary);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.85rem;
+            margin-right: 10px;
+        }
+        .section-body {
+            padding: 18px 20px;
+        }
+
+        /* Modern Typography & Form Controls */
         .form-label { 
-            font-weight: 700; 
-            color: #425466; 
-            font-size: 0.7rem; 
+            font-weight: 600; 
+            color: var(--slate-700); 
+            font-size: 0.75rem; 
             text-transform: uppercase;
-            letter-spacing: 0.3px;
-            margin-bottom: 3px;
+            letter-spacing: 0.4px;
+            margin-bottom: 5px;
+            display: block;
+        }
+        .form-label.required::after {
+            content: " *";
+            color: var(--rose);
+            font-weight: 700;
         }
         .form-control, .form-select {
-            border-radius: 4px;
-            border: 1px solid #e6ebf1;
-            padding: 5px 10px;
-            font-size: 0.85rem;
-            color: #0a2540;
+            border-radius: 8px;
+            border: 1px solid var(--slate-200);
+            padding: 7px 12px;
+            font-size: 0.875rem;
+            color: var(--dark-slate);
             background-color: #ffffff;
-            transition: all 0.15s ease;
-            box-shadow: 0 1px 2px rgba(50,50,93,0.02);
-            height: 32px;
+            transition: all 0.2s ease;
+            box-shadow: 0 1px 2px rgba(15, 23, 42, 0.02);
+            height: 38px;
         }
         .form-control::placeholder {
-            color: #adbdcc;
+            color: var(--slate-400);
+            font-size: 0.83rem;
         }
         .form-control:focus, .form-select:focus {
             background-color: #ffffff;
-            border-color: #635bff;
-            color: #0a2540;
-            box-shadow: 0 0 0 1px #635bff, 0 1px 3px rgba(50,50,93,0.1);
+            border-color: var(--primary);
+            color: var(--dark-slate);
+            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
             outline: none;
         }
-        
-        /* Accents */
-        .border-danger { border-color: #ff2c55 !important; }
-        .text-danger { color: #ff2c55 !important; }
-        .border-success { border-color: #00d924 !important; }
-        .text-success { color: #00d924 !important; }
-        .border-primary { border-color: #635bff !important; }
-        .text-primary { color: #635bff !important; }
-        
-        /* Compact Corporate Button */
-        .btn-purple { 
-            background: #0f172a; 
-            color: white; 
-            border: none; 
-            border-radius: 8px;
-            font-weight: bold;
-            font-size: 14px;
-            text-transform: uppercase;
-            letter-spacing: 1px;
-            transition: all 0.15s ease; 
-            box-shadow: 0 2px 4px rgba(50, 50, 93, 0.1);
+
+        /* Highlighted Controls */
+        .form-control-primary, .form-select-primary {
+            border-color: #bfdbfe;
+            background-color: #fafcff;
         }
-        .btn-purple:hover { 
-            background: #360a38;
-            transform: translateY(-1px);
-            box-shadow: 0 4px 8px rgba(50, 50, 93, 0.1); 
-            color: white; 
-        }
-        .btn-outline-purple {
-            transition: all 0.2s ease;
-        }
-        .btn-outline-purple:hover {
-            background: #0f172a !important;
-            color: white !important;
+        .form-control-primary:focus, .form-select-primary:focus {
+            border-color: var(--primary);
+            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
         }
 
-        /* Compact Table */
-        .table-container { 
-            background: #ffffff; 
-            border-radius: 6px; 
-            box-shadow: 0 5px 15px rgba(50, 50, 93, 0.05);
-            padding: 0; 
-            margin-bottom: 20px; 
-            border: 1px solid #e6ebf1;
-            overflow: auto;
-        }
-        .table { margin-bottom: 0; color: #425466; }
-        .bg-light { background-color: #f6f9fc !important; }
-        .table th { 
-            background-color: #f6f9fc; 
-            color: #0a2540; 
-            font-size: 0.65rem; 
-            font-weight: 700; 
-            text-transform: uppercase; 
+        /* Buttons */
+        .btn-primary-action {
+            background: linear-gradient(135deg, #2563eb, #1d4ed8);
+            color: #ffffff;
+            border: none;
+            border-radius: 10px;
+            font-weight: 700;
+            font-size: 0.9rem;
             letter-spacing: 0.3px;
-            padding: 8px 12px; 
-            border-bottom: 1px solid #e6ebf1; 
+            padding: 10px 28px;
+            transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+            box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25);
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
         }
-        .table td { 
-            padding: 6px 12px; 
-            font-size: 0.8rem; 
-            color: #425466; 
-            vertical-align: middle; 
-            border-bottom: 1px solid #e6ebf1; 
+        .btn-primary-action:hover {
+            background: linear-gradient(135deg, #1d4ed8, #1e40af);
+            transform: translateY(-1px);
+            box-shadow: 0 6px 16px rgba(37, 99, 235, 0.35);
+            color: #ffffff;
         }
-        .table-hover tbody tr:hover { background-color: #f8fafc; }
-        
-        /* Subtle Compact Badges */
-        .badge {
-            font-weight: 700;
-            padding: 4px 6px;
-            border-radius: 3px;
-            font-size: 0.65rem;
-            text-transform: uppercase;
+        .btn-secondary-outline {
+            background: #ffffff;
+            color: var(--dark-slate);
+            border: 1px solid var(--slate-200);
+            border-radius: 10px;
+            font-weight: 600;
+            font-size: 0.9rem;
+            padding: 10px 22px;
+            transition: all 0.2s ease;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            text-decoration: none;
         }
-        .badge-qty { 
-            background: #e3fbed; 
-            color: #00a650;
-        }
-        .badge-company { 
-            background: #e0e6fd; 
-            color: #4c52f8;
+        .btn-secondary-outline:hover {
+            background: var(--slate-50);
+            border-color: #cbd5e1;
+            color: var(--dark-slate);
+            transform: translateY(-1px);
         }
 
-        /* Page Title */
-        .page-title {
-            color: #111827 !important;
-            font-size: 1.5rem;
+        .btn-add-doc {
+            background: var(--primary-soft);
+            color: var(--primary);
+            border: 1px solid #bfdbfe;
+            border-radius: 8px;
+            font-weight: 600;
+            font-size: 0.82rem;
+            padding: 6px 16px;
+            transition: all 0.15s ease;
+        }
+        .btn-add-doc:hover {
+            background: var(--primary);
+            color: #ffffff;
+            border-color: var(--primary);
+        }
+
+        /* Modern Tables */
+        .table-custom-wrapper {
+            background: #ffffff;
+            border-radius: 10px;
+            border: 1px solid var(--slate-200);
+            overflow: hidden;
+        }
+        .table-custom-wrapper .table {
+            margin-bottom: 0;
+        }
+        .table-custom-wrapper .table th {
+            background: var(--slate-50);
+            color: var(--slate-700);
+            font-size: 0.72rem;
             font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            padding: 10px 14px;
+            border-bottom: 1px solid var(--slate-200);
         }
-        .page-title i {
-            color: #2563eb;
+        .table-custom-wrapper .table td {
+            padding: 10px 14px;
+            font-size: 0.85rem;
+            color: var(--slate-700);
+            vertical-align: middle;
+            border-bottom: 1px solid var(--slate-100);
         }
-        
+
+        /* Dynamic Category Badge */
+        .spec-badge {
+            font-size: 0.72rem;
+            font-weight: 700;
+            padding: 3px 10px;
+            border-radius: 6px;
+            letter-spacing: 0.4px;
+            text-transform: uppercase;
+        }
+        .spec-badge.bg-general {
+            background: var(--slate-100);
+            color: var(--slate-600);
+            border: 1px solid var(--slate-200);
+        }
+        .spec-badge.bg-dynamic {
+            background: #dbeafe;
+            color: #1d4ed8;
+            border: 1px solid #bfdbfe;
+        }
+
+        /* Bottom Real-Time Stock KPI Cards */
+        .stock-overview-header {
+            color: var(--dark-slate);
+            font-size: 0.92rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-top: 32px;
+            margin-bottom: 14px;
+            display: flex;
+            align-items: center;
+        }
+        .stock-kpi-card {
+            background: #ffffff;
+            border: 1px solid var(--slate-200);
+            border-radius: 12px;
+            padding: 16px;
+            box-shadow: var(--card-shadow);
+            transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+        .stock-kpi-card:hover {
+            transform: translateY(-3px);
+            border-color: #cbd5e1;
+            box-shadow: var(--card-hover-shadow);
+        }
+        .kpi-top-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 10px;
+        }
+        .kpi-title {
+            font-size: 0.75rem;
+            font-weight: 700;
+            color: var(--slate-600);
+            text-transform: uppercase;
+            letter-spacing: 0.3px;
+        }
+        .kpi-icon-circle {
+            width: 32px;
+            height: 32px;
+            border-radius: 8px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.88rem;
+        }
+        .kpi-count {
+            font-size: 1.55rem;
+            font-weight: 800;
+            color: var(--dark-slate);
+            letter-spacing: -0.02em;
+            line-height: 1.1;
+        }
+
+        /* Palette styling for category tiles */
+        .kpi-server { background: #eff6ff; color: #2563eb; }
+        .kpi-laptop { background: #e0e7ff; color: #4338ca; }
+        .kpi-desktop { background: #f0f9ff; color: #0284c7; }
+        .kpi-printer { background: #ecfdf5; color: #059669; }
+        .kpi-scanner { background: #f0fdfa; color: #0d9488; }
+        .kpi-router { background: #fffbeb; color: #d97706; }
+        .kpi-switch { background: #ecfeff; color: #0891b2; }
+        .kpi-cctv { background: #faf5ff; color: #7c3aed; }
+        .kpi-dvr { background: #fdf4ff; color: #c026d3; }
+        .kpi-projector { background: #fff1f2; color: #e11d48; }
+        .kpi-pabx { background: #fff7ed; color: #ea580c; }
+        .kpi-attendance { background: #f5f3ff; color: #6d28d9; }
+
         /* Custom Scrollbar */
         ::-webkit-scrollbar { width: 6px; height: 6px; }
         ::-webkit-scrollbar-track { background: transparent; }
-        ::-webkit-scrollbar-thumb { background: #adbdcc; border-radius: 10px; }
-        ::-webkit-scrollbar-thumb:hover { background: #8898aa; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
     </style>
 </head>
 <body>
@@ -543,186 +812,237 @@ try {
 
 <div class="col-md-9 col-lg-10 p-4" style="height: 100vh; overflow-y: auto;">
     
-    <h4 class="mb-4 page-title fw-bold"><i class="fas fa-cubes me-2 text-primary"></i> Detailed Asset Stock In</h4>
+    <!-- Hero Header & Breadcrumb -->
+    <div class="page-header-banner d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <div>
+            <div class="breadcrumb-nav">
+                <a href="dashboard.php"><i class="fas fa-home me-1"></i> Dashboard</a>
+                <span class="mx-1">/</span>
+                <a href="product_list.php">Inventory</a>
+                <span class="mx-1">/</span>
+                <span class="text-slate-600">Stock In</span>
+            </div>
+            <h4 class="page-title">
+                <span class="page-title-icon"><i class="fas fa-dolly-flatbed"></i></span>
+                Detailed Asset Stock In
+            </h4>
+            <p class="page-subtitle">Receive inventory items, configure hardware specifications, allocate tags, and upload procurement files.</p>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+            <a href="view_stock_in.php" class="btn btn-secondary-outline">
+                <i class="fas fa-list-check text-primary"></i> View Stock In Records
+            </a>
+        </div>
+    </div>
+
     <?= $message ?>
     
-        <form method="POST" action="" enctype="multipart/form-data">
-            <!-- Section 1 -->
-            <div class="section-card">
-                <div class="section-header"><i class="fas fa-info-circle me-2"></i> 1. Basic & Identity Information</div>
-                <div class="section-body">
-                    <div class="row g-2">
-                        <div class="col-md-3">
-                            <?php if($is_admin): ?>
-                                <label class="form-label text-danger">Company Code *</label>
-                                <select name="company_code" class="form-select border-danger" required>
-                                    <option value="">-- Select Company --</option>
-                                    <?php
-                                    $companies = ['HO', 'STML', 'KSML', 'KTL', 'PFL', 'PYDL', 'PRSL', 'PSSL', 'PFS'];
-                                    foreach($companies as $cmp) echo "<option value='$cmp'>$cmp</option>";
-                                    ?>
-                                </select>
-                            <?php else: ?>
-                                <label class="form-label text-success">Company Code (Auto)</label>
-                                <input type="text" class="form-control border-success" value="<?= htmlspecialchars($user_branch) ?>" disabled>
-                                <input type="hidden" name="company_code" value="<?= htmlspecialchars($user_branch) ?>">
-                            <?php endif; ?>
-                        </div>
-                        <div class="col-md-3">
-                            <label class="form-label text-primary">Master Product *</label>
-                            <select name="product_id" id="product_id" class="form-select border-primary" required>
-                                <option value="">Select Product...</option>
+    <form method="POST" action="" enctype="multipart/form-data">
+        <!-- Section 1: Basic & Identity Information -->
+        <div class="section-card">
+            <div class="section-header">
+                <div class="section-header-left">
+                    <span class="section-header-icon"><i class="fas fa-layer-group"></i></span>
+                    <span>1. Basic & Identity Information</span>
+                </div>
+            </div>
+            <div class="section-body">
+                <div class="row g-3">
+                    <div class="col-md-3">
+                        <?php if($is_admin): ?>
+                            <label class="form-label required">Company Code</label>
+                            <select name="company_code" class="form-select form-select-primary" required>
+                                <option value="">-- Select Company --</option>
                                 <?php
-                                $products_stmt = $pdo->query("SELECT id, product_name, current_stock, tracking_type, category FROM products ORDER BY product_name ASC");
-                                while ($row = $products_stmt->fetch(PDO::FETCH_ASSOC)): 
+                                $companies = ['HO', 'STML', 'KSML', 'KTL', 'PFL', 'PYDL', 'PRSL', 'PSSL', 'PFS'];
+                                foreach($companies as $cmp) echo "<option value='$cmp'>$cmp</option>";
                                 ?>
-                                    <option value="<?= $row['id'] ?>"><?= htmlspecialchars($row['product_name']) ?> (Stock: <?= $row['current_stock'] ?>)</option>
-                                <?php endwhile; ?>
                             </select>
-                        </div>
-                        <div class="col-md-2">
-                            <label class="form-label text-primary">Unique Code *</label>
-                            <select name="unique_id" id="unique_id" class="form-select border-primary text-center fw-bold" required>
-                                <option value="">Select Code...</option>
-                                <?php
-                                $list_stmt = $pdo->query("SELECT item_name, short_name FROM list ORDER BY short_name ASC");
-                                while ($l_row = $list_stmt->fetch(PDO::FETCH_ASSOC)):
-                                ?>
-                                    <option value="<?= htmlspecialchars($l_row['short_name']) ?>"><?= htmlspecialchars($l_row['short_name']) ?> (<?= htmlspecialchars($l_row['item_name']) ?>)</option>
-                                <?php endwhile; ?>
-                            </select>
-                        </div>
-                        <div class="col-md-2">
-                            <label class="form-label text-primary">Quantity *</label>
-                            <input type="number" name="quantity" id="quantity" class="form-control border-primary" min="1" value="1" required>
-                        </div>
+                        <?php else: ?>
+                            <label class="form-label">Company Code (Auto)</label>
+                            <input type="text" class="form-control" style="background-color: var(--slate-100);" value="<?= htmlspecialchars($user_branch) ?>" disabled>
+                            <input type="hidden" name="company_code" value="<?= htmlspecialchars($user_branch) ?>">
+                        <?php endif; ?>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label required">Master Product</label>
+                        <select name="product_id" id="product_id" class="form-select form-select-primary" required>
+                            <option value="">Select Product...</option>
+                            <?php
+                            $products_stmt = $pdo->query("SELECT id, product_name, current_stock, tracking_type, category FROM products ORDER BY product_name ASC");
+                            while ($row = $products_stmt->fetch(PDO::FETCH_ASSOC)): 
+                            ?>
+                                <option value="<?= $row['id'] ?>"><?= htmlspecialchars($row['product_name']) ?> (Available Stock: <?= $row['current_stock'] ?>)</option>
+                            <?php endwhile; ?>
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label required">Unique Code (Prefix)</label>
+                        <select name="unique_id" id="unique_id" class="form-select form-select-primary fw-semibold" required>
+                            <option value="">Select Code...</option>
+                            <?php
+                            $list_stmt = $pdo->query("SELECT item_name, short_name FROM list ORDER BY short_name ASC");
+                            while ($l_row = $list_stmt->fetch(PDO::FETCH_ASSOC)):
+                            ?>
+                                <option value="<?= htmlspecialchars($l_row['short_name']) ?>"><?= htmlspecialchars($l_row['short_name']) ?> — <?= htmlspecialchars($l_row['item_name']) ?></option>
+                            <?php endwhile; ?>
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label required">Quantity</label>
+                        <input type="number" name="quantity" id="quantity" class="form-control form-control-primary text-center fw-bold" min="1" value="1" required>
                     </div>
                 </div>
             </div>
+        </div>
 
-            <!-- Dynamic Category Specification Section -->
-            <div class="section-card" id="spec-section-card">
-                <div class="section-header text-primary" style="background-color: #f8fafc;">
-                    <i class="fas fa-microchip me-2"></i> Asset Specifications
-                    <span id="spec-category-badge" class="badge bg-secondary ms-2" style="font-size: 0.75rem;">General Asset</span>
+        <!-- Dynamic Category Specification Section -->
+        <div class="section-card" id="spec-section-card">
+            <div class="section-header">
+                <div class="section-header-left">
+                    <span class="section-header-icon"><i class="fas fa-microchip"></i></span>
+                    <span>Asset Specifications</span>
+                    <span id="spec-category-badge" class="spec-badge bg-general ms-2">General Asset</span>
                 </div>
-                <div class="section-body">
-                    <div class="row g-2" id="dynamic-spec-container">
-                        <div class="col-md-4">
-                            <label class="form-label text-primary">Brand / Model *</label>
-                            <input type="text" name="brand_model" id="brand_model" class="form-control border-primary" placeholder="Enter Brand / Model" required>
-                        </div>
-                        <div class="col-md-8">
-                            <label class="form-label">Specification</label>
-                            <input type="text" name="specification" class="form-control" placeholder="General Specification">
-                        </div>
+            </div>
+            <div class="section-body">
+                <div class="row g-3" id="dynamic-spec-container">
+                    <div class="col-md-4">
+                        <label class="form-label required">Brand / Model</label>
+                        <input type="text" name="brand_model" id="brand_model" class="form-control" placeholder="e.g. HP EliteBook 840 G6" required>
+                    </div>
+                    <div class="col-md-8">
+                        <label class="form-label">Specification Details</label>
+                        <input type="text" name="specification" class="form-control" placeholder="Enter general specification details...">
                     </div>
                 </div>
             </div>
+        </div>
 
-            <!-- Section 2: Serial & Tracking Numbers -->
-            <div class="section-card" id="serial-section-card" style="display: none;">
-                <div class="section-header"><i class="fas fa-barcode me-2"></i> 2. Serial & Tracking Numbers</div>
-                <div class="section-body" id="serial-section-body">
-                    <!-- Dynamic Serial Rows will be rendered here for Serialized Assets -->
+        <!-- Section 2: Serial & Tracking Numbers -->
+        <div class="section-card" id="serial-section-card" style="display: none;">
+            <div class="section-header">
+                <div class="section-header-left">
+                    <span class="section-header-icon"><i class="fas fa-barcode"></i></span>
+                    <span>2. Serial & Tracking Numbers (Serialized Hardware)</span>
                 </div>
             </div>
+            <div class="section-body" id="serial-section-body">
+                <!-- Dynamic Serial Rows will be rendered here for Serialized Assets -->
+            </div>
+        </div>
 
-            <!-- Section 3 -->
-            <div class="section-card">
-                <div class="section-header"><i class="fas fa-file-invoice-dollar me-2"></i> 3. Purchase & Warranty Details</div>
-                <div class="section-body">
-                    <div class="row g-2">
-                        <div class="col-md-3">
-                            <label class="form-label text-primary">SR Date *</label>
-                            <input type="date" name="sr_date" class="form-control border-primary" value="<?= date('Y-m-d') ?>" required>
-                        </div>
-                        <div class="col-md-3">
-                            <label class="form-label">Consignee Company</label>
-                            <input type="text" name="consignee_company" class="form-control" placeholder="Delivered to">
-                        </div>
-                        <div class="col-md-3">
-                            <label class="form-label">Challan / Invoice No.</label>
-                            <input type="text" name="challan_no" class="form-control" placeholder="Optional">
-                        </div>
-                        <div class="col-md-3">
-                            <label class="form-label">Purchase From</label>
-                            <input type="text" name="purchase_from" class="form-control" placeholder="Vendor Name">
-                        </div>
-                        <div class="col-md-6">
-                            <label class="form-label">Replacement Warranty</label>
-                            <input type="text" name="replacement_warranty" class="form-control" placeholder="e.g. 1 Year">
-                        </div>
-                        <div class="col-md-6">
-                            <label class="form-label">Service Warranty</label>
-                            <input type="text" name="service_warranty" class="form-control" placeholder="e.g. 2 Years">
-                        </div>
+        <!-- Section 3: Purchase & Warranty Details -->
+        <div class="section-card">
+            <div class="section-header">
+                <div class="section-header-left">
+                    <span class="section-header-icon"><i class="fas fa-receipt"></i></span>
+                    <span>3. Purchase & Warranty Details</span>
+                </div>
+            </div>
+            <div class="section-body">
+                <div class="row g-3">
+                    <div class="col-md-3">
+                        <label class="form-label required">SR Date</label>
+                        <input type="date" name="sr_date" class="form-control" value="<?= date('Y-m-d') ?>" required>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">Consignee Company</label>
+                        <input type="text" name="consignee_company" class="form-control" placeholder="Delivered to branch/company">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">Challan / Invoice No.</label>
+                        <input type="text" name="challan_no" class="form-control" placeholder="e.g. CH-90210">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">Purchase From (Vendor)</label>
+                        <input type="text" name="purchase_from" class="form-control" placeholder="Vendor / Supplier name">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Replacement Warranty</label>
+                        <input type="text" name="replacement_warranty" class="form-control" placeholder="e.g. 1 Year Replacement">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Service Warranty</label>
+                        <input type="text" name="service_warranty" class="form-control" placeholder="e.g. 3 Years Service Warranty">
                     </div>
                 </div>
             </div>
+        </div>
 
-            <!-- Section 4 -->
-            <div class="section-card">
-                <div class="section-header"><i class="fas fa-user-check me-2"></i> 4. Assignment & Status</div>
-                <div class="section-body">
-                    <div class="row g-2">
-                        <div class="col-md-3">
-                            <label class="form-label">Purchase For User</label>
-                            <input type="text" name="purchase_for_user" class="form-control" placeholder="Employee Name">
-                        </div>
-                        <div class="col-md-3">
-                            <label class="form-label">Purchased For User ID</label>
-                            <input type="text" name="purchased_for_user_id" class="form-control" placeholder="Emp ID">
-                        </div>
-                        <div class="col-md-3">
-                            <label class="form-label">User Designation</label>
-                            <input type="text" name="purchased_user_designation" class="form-control" placeholder="e.g. Executive">
-                        </div>
-                        <div class="col-md-3">
-                            <label class="form-label">User Department</label>
-                            <input type="text" name="purchased_user_dept" class="form-control" placeholder="e.g. IT">
-                        </div>
-                        <div class="col-md-3">
-                            <label class="form-label">User Section</label>
-                            <input type="text" name="purchased_user_section" class="form-control" placeholder="e.g. Software / Network">
-                        </div>
-                        <div class="col-md-3">
-                            <label class="form-label">Existing User Company</label>
-                            <input type="text" name="existing_user_company" class="form-control" placeholder="e.g. HO">
-                        </div>
-                        <div class="col-md-3">
-                            <label class="form-label">Present Status</label>
-                            <select name="present_status" class="form-select">
-                                <option value="In Stock">In Stock</option>
-                                <option value="Assigned">Assigned</option>
-                                <option value="Damaged">Damaged</option>
-                            </select>
-                        </div>
-                        <div class="col-md-6">
-                            <label class="form-label">Comments</label>
-                            <input type="text" name="comments" class="form-control" placeholder="Any additional notes...">
-                        </div>
+        <!-- Section 4: Assignment & Status -->
+        <div class="section-card">
+            <div class="section-header">
+                <div class="section-header-left">
+                    <span class="section-header-icon"><i class="fas fa-user-check"></i></span>
+                    <span>4. Initial Assignment & Status</span>
+                </div>
+            </div>
+            <div class="section-body">
+                <div class="row g-3">
+                    <div class="col-md-3">
+                        <label class="form-label">Purchased For User ID</label>
+                        <input type="text" name="purchased_for_user_id" class="form-control" placeholder="Enter Emp ID (Auto-fills)">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">Purchased For User</label>
+                        <input type="text" name="purchase_for_user" class="form-control" placeholder="Employee Name">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">User Designation</label>
+                        <input type="text" name="purchased_user_designation" class="form-control" placeholder="e.g. Executive">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">User Department</label>
+                        <input type="text" name="purchased_user_dept" class="form-control" placeholder="e.g. IT / Marketing">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">User Section</label>
+                        <input type="text" name="purchased_user_section" class="form-control" placeholder="e.g. Software / Accounts">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">Existing User Company</label>
+                        <input type="text" name="existing_user_company" class="form-control" placeholder="e.g. HO">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">Present Status</label>
+                        <select name="present_status" class="form-select">
+                            <option value="In Stock">In Stock</option>
+                            <option value="Assigned">Assigned</option>
+                            <option value="Damaged">Damaged</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">Comments / Remarks</label>
+                        <input type="text" name="comments" class="form-control" placeholder="Additional notes...">
                     </div>
                 </div>
             </div>
+        </div>
 
-            <!-- Section 5: Procurement Documents -->
-            <div class="section-card">
-                <div class="section-header"><i class="fas fa-file-alt me-2"></i> 5. Procurement Documents</div>
-                <div class="section-body">
+        <!-- Section 5: Procurement Documents -->
+        <div class="section-card">
+            <div class="section-header">
+                <div class="section-header-left">
+                    <span class="section-header-icon"><i class="fas fa-file-invoice"></i></span>
+                    <span>5. Procurement Documents</span>
+                </div>
+            </div>
+            <div class="section-body">
+                <div class="table-custom-wrapper">
                     <div class="table-responsive">
-                        <table class="table table-bordered table-sm align-middle text-center" id="documents-table" style="font-size: 0.85rem; margin-bottom: 0;">
-                            <thead class="table-light">
+                        <table class="table align-middle text-center" id="documents-table">
+                            <thead>
                                 <tr>
-                                    <th width="25%">Document Type *</th>
-                                    <th width="35%">Document Upload *</th>
-                                    <th width="35%">Remarks</th>
-                                    <th width="5%">Action</th>
+                                    <th width="25%" class="text-start ps-3">Document Type *</th>
+                                    <th width="35%" class="text-start">Document File *</th>
+                                    <th width="32%" class="text-start">Remarks</th>
+                                    <th width="8%">Action</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 <tr class="document-row">
-                                    <td>
+                                    <td class="text-start ps-3">
                                         <select name="document_type[]" class="form-select form-select-sm" required>
                                             <option value="Challan">Supplier Challan</option>
                                             <option value="Invoice">Purchase Invoice</option>
@@ -732,72 +1052,84 @@ try {
                                             <option value="Other">Other</option>
                                         </select>
                                     </td>
-                                    <td>
+                                    <td class="text-start">
                                         <input type="file" name="document_file[]" class="form-control form-control-sm" accept=".pdf,.jpg,.jpeg,.png">
                                     </td>
-                                    <td>
-                                        <input type="text" name="document_remarks[]" class="form-control form-control-sm" placeholder="Optional notes">
+                                    <td class="text-start">
+                                        <input type="text" name="document_remarks[]" class="form-control form-control-sm" placeholder="Optional document remarks">
                                     </td>
                                     <td>
-                                        <button type="button" class="btn btn-sm btn-outline-danger remove-doc-row"><i class="fas fa-trash"></i></button>
+                                        <button type="button" class="btn btn-sm btn-outline-danger remove-doc-row" title="Remove Document"><i class="fas fa-trash-can"></i></button>
                                     </td>
                                 </tr>
                             </tbody>
                         </table>
                     </div>
-                    <div class="mt-2 text-start">
-                        <button type="button" class="btn btn-sm btn-submit px-3 py-1" id="add-doc-row" style="background:#635bff;"><i class="fas fa-plus me-1"></i> Add Another Document</button>
+                </div>
+                <div class="d-flex flex-wrap justify-content-between align-items-center mt-3 pt-1">
+                    <button type="button" class="btn btn-add-doc" id="add-doc-row">
+                        <i class="fas fa-plus me-1"></i> Add Another Document
+                    </button>
+                    <div class="text-muted" style="font-size: 0.78rem;">
+                        <i class="fas fa-circle-info text-primary me-1"></i> <strong>Accepted Formats:</strong> PDF, JPG, PNG (Max: 20 MB per file)
                     </div>
-                    <div class="mt-3 text-muted text-start" style="font-size: 0.75rem;">
-                        <i class="fas fa-info-circle me-1"></i> <strong>Supported File Types:</strong> PDF, JPG, JPEG, PNG | <strong>Maximum File Size:</strong> 20 MB per file.
-                    </div>
                 </div>
-            </div>
-            
-            <div class="row mt-4 mb-5">
-                <div class="col-12 text-end">
-                    <a href="view_stock_in.php" class="btn btn-outline-purple px-4 py-2 me-2 shadow-sm" style="border-radius: 8px; font-weight: bold; border: 2px solid #0f172a; color: #0f172a; background: transparent; font-size: 14px; text-transform: uppercase; letter-spacing: 1px;"><i class="fas fa-table me-2"></i> View Stock In</a>
-                    <button type="submit" name="submit_stock_in" class="btn btn-purple px-5 py-2"><i class="fas fa-save"></i> Save Complete Entry</button>
-                </div>
-            </div>
-        </form>
-
-        <style>
-        .dash-card { border: 1px solid #7a4b94; border-radius: 8px; padding: 15px; background: #fff; box-shadow: 0 2px 10px rgba(0,0,0,0.02); transition: 0.3s; height: 100%; }
-        .dash-card:hover { transform: translateY(-3px); box-shadow: 0 5px 15px rgba(15, 23, 42, 0.1); }
-        .dash-title { font-size: 11px; font-weight: 800; color: #0f172a; text-transform: uppercase; }
-        .dash-icon { color: #a58ebb; font-size: 16px; }
-        .dash-count { font-size: 26px; font-weight: bold; color: #0f172a; margin-top: 10px; }
-        </style>
-
-        <h6 class="fw-bold mt-5 mb-3" style="color: #0f172a; text-transform: uppercase; font-size: 13px; letter-spacing: 1px;"><i class="fas fa-chart-pie me-2"></i> Real-Time Live Stock Overview</h6>
-        <div class="row g-3 mb-5">
-        <?php
-        $categories = [
-            'SERVER' => 'fa-server', 'LAPTOP' => 'fa-laptop', 'DESKTOP' => 'fa-desktop',
-            'PRINTER' => 'fa-print', 'SCANNER' => 'fa-qrcode', 'ROUTER-AP' => 'fa-wifi',
-            'SWITCH' => 'fa-exchange-alt', 'CCTV' => 'fa-video', 'DVR-NVR' => 'fa-camera',
-            'PROJECTOR' => 'fa-film', 'PABX' => 'fa-phone', 'ATTENDANCE' => 'fa-fingerprint'
-        ];
-        foreach($categories as $cat_name => $icon):
-            $count = isset($dash_counts[$cat_name]) ? $dash_counts[$cat_name] : 0;
-        ?>
-        <div class="col-md-2 col-sm-4 col-6">
-            <div class="dash-card">
-                <div class="d-flex justify-content-between align-items-center">
-                    <span class="dash-title"><?= htmlspecialchars($cat_name) ?></span>
-                    <i class="fas <?= htmlspecialchars($icon) ?> dash-icon"></i>
-                </div>
-                <div class="dash-count"><?= number_format($count) ?></div>
             </div>
         </div>
-        <?php endforeach; ?>
+        
+        <!-- Submit Actions -->
+        <div class="d-flex flex-wrap justify-content-end align-items-center gap-3 mt-4 mb-5">
+            <a href="view_stock_in.php" class="btn btn-secondary-outline">
+                <i class="fas fa-table-list"></i> View Stock In
+            </a>
+            <button type="submit" name="submit_stock_in" class="btn btn-primary-action">
+                <i class="fas fa-floppy-disk"></i> Save Stock In Entry
+            </button>
         </div>
+    </form>
 
-
+    <!-- Bottom Real-Time Stock Overview -->
+    <div class="stock-overview-header">
+        <i class="fas fa-chart-pie text-primary me-2"></i> Real-Time Live Stock Overview
     </div>
+    
+    <div class="row g-3 mb-5">
+    <?php
+    $categories_meta = [
+        'SERVER' => ['icon' => 'fa-server', 'class' => 'kpi-server'],
+        'LAPTOP' => ['icon' => 'fa-laptop', 'class' => 'kpi-laptop'],
+        'DESKTOP' => ['icon' => 'fa-desktop', 'class' => 'kpi-desktop'],
+        'PRINTER' => ['icon' => 'fa-print', 'class' => 'kpi-printer'],
+        'SCANNER' => ['icon' => 'fa-qrcode', 'class' => 'kpi-scanner'],
+        'ROUTER-AP' => ['icon' => 'fa-wifi', 'class' => 'kpi-router'],
+        'SWITCH' => ['icon' => 'fa-network-wired', 'class' => 'kpi-switch'],
+        'CCTV' => ['icon' => 'fa-video', 'class' => 'kpi-cctv'],
+        'DVR-NVR' => ['icon' => 'fa-hard-drive', 'class' => 'kpi-dvr'],
+        'PROJECTOR' => ['icon' => 'fa-film', 'class' => 'kpi-projector'],
+        'PABX' => ['icon' => 'fa-phone-volume', 'class' => 'kpi-pabx'],
+        'ATTENDANCE' => ['icon' => 'fa-fingerprint', 'class' => 'kpi-attendance']
+    ];
+    foreach($categories_meta as $cat_name => $meta):
+        $count = isset($dash_counts[$cat_name]) ? $dash_counts[$cat_name] : 0;
+    ?>
+    <div class="col-xl-2 col-lg-3 col-md-4 col-sm-6 col-6">
+        <div class="stock-kpi-card">
+            <div class="kpi-top-row">
+                <span class="kpi-title"><?= htmlspecialchars($cat_name) ?></span>
+                <span class="kpi-icon-circle <?= $meta['class'] ?>">
+                    <i class="fas <?= $meta['icon'] ?>"></i>
+                </span>
+            </div>
+            <div class="kpi-count"><?= number_format($count) ?></div>
+        </div>
+    </div>
+    <?php endforeach; ?>
+    </div>
+
 </div>
 </div>
+</div>
+
 <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 <script>
@@ -834,13 +1166,13 @@ $(document).ready(function() {
 
                     if (response.tracking_type === 'Serialized Asset') {
                         $('#serial-section-card').show();
-                        var html = '<div class="table-responsive"><table class="table table-bordered table-sm align-middle text-center" style="font-size: 0.85rem;">' +
-                            '<thead class="table-light"><tr>' +
-                            '<th width="5%">#</th>' +
-                            '<th width="20%">Unique ID (Short Code)</th>' +
+                        var html = '<div class="table-custom-wrapper"><div class="table-responsive"><table class="table align-middle text-center">' +
+                            '<thead><tr>' +
+                            '<th width="6%">#</th>' +
+                            '<th width="20%">Unique ID (Code)</th>' +
                             '<th width="15%">SL No</th>' +
-                            '<th width="30%">Product Serial (Company Tag)</th>' +
-                            '<th width="30%">Manufacturer Serial (Hardware S/N) *</th>' +
+                            '<th width="29%">Company Tag (Auto)</th>' +
+                            '<th width="30%">Hardware Serial Number (S/N) *</th>' +
                             '</tr></thead><tbody>';
                         
                         var nextSerial = parseInt(response.next_serial);
@@ -849,15 +1181,15 @@ $(document).ready(function() {
                             var slNo = nextSerial + i;
                             var prodSerial = companyCode + '-' + activeUniqueCode + '-' + slNo;
                             html += '<tr>' +
-                                '<td>' + (i + 1) + '</td>' +
-                                '<td><input type="text" name="serial_unique_id[]" class="form-control form-control-sm text-center unique-id-input" value="' + activeUniqueCode + '" required></td>' +
-                                '<td><input type="number" name="serial_sl_no[]" class="form-control form-control-sm text-center sl-no-input" value="' + slNo + '" required></td>' +
-                                '<td><input type="text" name="serial_product_prd_serial_number[]" class="form-control form-control-sm text-center prod-serial-input" value="' + prodSerial + '" readonly required></td>' +
+                                '<td class="fw-bold text-slate-400">' + (i + 1) + '</td>' +
+                                '<td><input type="text" name="serial_unique_id[]" class="form-control form-control-sm text-center unique-id-input fw-semibold" value="' + activeUniqueCode + '" required></td>' +
+                                '<td><input type="number" name="serial_sl_no[]" class="form-control form-control-sm text-center sl-no-input fw-semibold" value="' + slNo + '" required></td>' +
+                                '<td><input type="text" name="serial_purbani_serial_number[]" class="form-control form-control-sm text-center prod-serial-input fw-bold" style="background-color: var(--slate-100);" value="' + prodSerial + '" readonly required></td>' +
                                 '<td><input type="text" name="prd_serial_number[]" class="form-control form-control-sm mfg-serial-input" placeholder="Enter hardware S/N" required></td>' +
                                 '</tr>';
                         }
                         
-                        html += '</tbody></table></div>';
+                        html += '</tbody></table></div></div>';
                         $('#serial-section-body').html(html);
                     } else {
                         // Quantity Only
@@ -888,7 +1220,7 @@ $(document).ready(function() {
                 if (response.status === 'success' && response.html) {
                     $('#dynamic-spec-container').html(response.html);
                     if (response.category) {
-                        $('#spec-category-badge').text(response.category.toUpperCase()).removeClass('bg-secondary').addClass('bg-primary');
+                        $('#spec-category-badge').text(response.category.toUpperCase()).removeClass('bg-general').addClass('bg-dynamic');
                     }
                 }
             }
@@ -962,7 +1294,7 @@ $(document).ready(function() {
     // Add document row
     $('#add-doc-row').on('click', function() {
         var row = '<tr class="document-row">' +
-            '<td>' +
+            '<td class="text-start ps-3">' +
             '<select name="document_type[]" class="form-select form-select-sm" required>' +
             '<option value="Challan">Supplier Challan</option>' +
             '<option value="Invoice">Purchase Invoice</option>' +
@@ -972,14 +1304,14 @@ $(document).ready(function() {
             '<option value="Other">Other</option>' +
             '</select>' +
             '</td>' +
-            '<td>' +
+            '<td class="text-start">' +
             '<input type="file" name="document_file[]" class="form-control form-control-sm" accept=".pdf,.jpg,.jpeg,.png" required>' +
             '</td>' +
-            '<td>' +
-            '<input type="text" name="document_remarks[]" class="form-control form-control-sm" placeholder="Optional notes">' +
+            '<td class="text-start">' +
+            '<input type="text" name="document_remarks[]" class="form-control form-control-sm" placeholder="Optional document remarks">' +
             '</td>' +
             '<td>' +
-            '<button type="button" class="btn btn-sm btn-outline-danger remove-doc-row"><i class="fas fa-trash"></i></button>' +
+            '<button type="button" class="btn btn-sm btn-outline-danger remove-doc-row" title="Remove Document"><i class="fas fa-trash-can"></i></button>' +
             '</td>' +
             '</tr>';
         $('#documents-table tbody').append(row);

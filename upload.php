@@ -10,7 +10,8 @@ if (!isset($_SESSION['logged_in']) || !$_SESSION['logged_in']) {
   exit;
 }
 
-include('config.php');
+require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/custom_columns_helper.php';
 $is_admin = isset($_SESSION['is_admin']) && $_SESSION['is_admin'];
 
 // AJAX Endpoint: Fetch columns dynamically based on selected category schema
@@ -25,13 +26,11 @@ if (isset($_GET['action']) && $_GET['action'] === 'get_columns') {
         $stmt->execute();
         $columns = $stmt->fetchAll(PDO::FETCH_ASSOC);
         
-        // Fetch custom column labels from custom_columns table if present
+        // Fetch custom column labels dynamically from custom_fields JSON
         $custom_labels = [];
         try {
-            $cc_stmt = $pdo->prepare("SELECT column_name, label FROM custom_columns WHERE table_name = ? OR table_name = ?");
-            $cc_stmt->execute([$table_name, str_replace('_', '-', $table_name)]);
-            while ($cr = $cc_stmt->fetch(PDO::FETCH_ASSOC)) {
-                $custom_labels[$cr['column_name']] = $cr['label'];
+            foreach (get_custom_columns($pdo, $table_name) as $cc) {
+                $custom_labels[$cc['column_name']] = $cc['label'];
             }
         } catch (Exception $ce) {}
         

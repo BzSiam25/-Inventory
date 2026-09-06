@@ -38,7 +38,7 @@ if ($table_name) {
                 'stock_in_id' => $row['id'],
                 'product_id' => $row['product_id'],
                 'company_code' => $row['company_code'],
-                'purbani_serial_number' => $row['product_prd_serial_number'] ?: ($row['company_code'] . '-' . ($row['unique_id'] ?: 'ASSET') . '-' . $row['sl_no']),
+                'purbani_serial_number' => $row['purbani_serial_number'] ?: ($row['product_prd_serial_number'] ?: ($row['company_code'] . '-' . ($row['unique_id'] ?: 'ASSET') . '-' . $row['sl_no'])),
                 'unique_code' => $row['unique_id'],
                 'prd_serial_number' => $row['prd_serial_number'],
                 'brand_model' => $row['brand_model'] ?: $row['product_name'],

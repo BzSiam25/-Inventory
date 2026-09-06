@@ -453,20 +453,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_SERVER['HTTP_X_REQUESTED_WI
 
             <select name="category" id="category" class="form-select form-select-sm filter-select-compact" style="width: auto; min-width: 130px;" onchange="this.form.submit()">
               <option value="">All Categories</option>
-              <option value="laptop" <?= $filter_category === 'laptop' ? 'selected' : '' ?>>Laptop</option>
-              <option value="server" <?= $filter_category === 'server' ? 'selected' : '' ?>>Server</option>
-              <option value="desktop_pc" <?= $filter_category === 'desktop_pc' ? 'selected' : '' ?>>Desktop PC</option>
-              <option value="printer" <?= $filter_category === 'printer' ? 'selected' : '' ?>>Printer</option>
-              <option value="scanner" <?= $filter_category === 'scanner' ? 'selected' : '' ?>>Scanner</option>
-              <option value="router_and_ap" <?= $filter_category === 'router_and_ap' ? 'selected' : '' ?>>Router & AP</option>
-              <option value="switch" <?= $filter_category === 'switch' ? 'selected' : '' ?>>Switch</option>
-              <option value="photocopier" <?= $filter_category === 'photocopier' ? 'selected' : '' ?>>Photocopier</option>
-              <option value="dvr_nvr" <?= $filter_category === 'dvr_nvr' ? 'selected' : '' ?>>DVR-NVR</option>
-              <option value="cctv" <?= $filter_category === 'cctv' ? 'selected' : '' ?>>CCTV Camera</option>
-              <option value="projector" <?= $filter_category === 'projector' ? 'selected' : '' ?>>Projector</option>
-              <option value="pabx" <?= $filter_category === 'pabx' ? 'selected' : '' ?>>PABX</option>
-              <option value="attendance_device" <?= $filter_category === 'attendance_device' ? 'selected' : '' ?>>Attendance Device</option>
-              <option value="accessories_and_others" <?= $filter_category === 'accessories_and_others' ? 'selected' : '' ?>>Accessories</option>
+              <?php
+              try {
+                  $cat_hist_stmt = $pdo->query("SELECT name, slug FROM categories WHERE status = 'active' OR status IS NULL ORDER BY name ASC");
+                  $hist_cats = $cat_hist_stmt->fetchAll(PDO::FETCH_ASSOC);
+                  foreach ($hist_cats as $hcat) {
+                      $hslug = str_replace('-', '_', $hcat['slug']);
+                      $sel = ($filter_category === $hslug || $filter_category === $hcat['slug']) ? 'selected' : '';
+                      echo "<option value='" . htmlspecialchars($hslug) . "' $sel>" . htmlspecialchars($hcat['name']) . "</option>";
+                  }
+              } catch (Exception $e) {
+                  // Fallback
+              }
+              ?>
             </select>
 
             <select name="date_range" id="date_range" class="form-select form-select-sm filter-select-compact" style="width: auto; min-width: 110px;" onchange="toggleCustomDates(this.value); this.form.submit();">

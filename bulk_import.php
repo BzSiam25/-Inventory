@@ -528,27 +528,59 @@ body > div {
 .bulk-history-table-container tr:last-child td {
     border-bottom: none;
 }
+.entry-topbar-actions {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+}
+.entry-topbar-actions .btn {
+    font-size: 0.85rem;
+    font-weight: 600;
+    padding: 8px 16px;
+    border-radius: 8px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: all 0.15s ease;
+    border: 1px solid transparent;
+    text-decoration: none;
+    white-space: nowrap;
+    cursor: pointer;
+}
+.entry-topbar-actions .btn-column {
+    background: #ecfdf5;
+    color: #059669;
+    border-color: #a7f3d0;
+}
+.entry-topbar-actions .btn-column:hover {
+    background: #d1fae5;
+    color: #047857;
+    border-color: #6ee7b7;
+}
+.entry-topbar-actions .btn-download {
+    background: #f1f5f9;
+    color: #475569;
+    border-color: #e2e8f0;
+}
+.entry-topbar-actions .btn-download:hover {
+    background: #e2e8f0;
+    color: #334155;
+}
+.entry-topbar-actions .btn-add {
+    background: #2563eb;
+    color: #fff;
+}
+.entry-topbar-actions .btn-add:hover {
+    background: #1d4ed8;
+}
 </style>
 
 <!-- Redesigned UI DOM Skeleton -->
 <div class="erp-main-content" id="erpMainContent" style="display: none;">
-    <!-- 1. Breadcrumbs -->
-    <div class="erp-breadcrumbs">
-        <a href="dashboard.php" target="_parent">Home</a>
-        <i class="fas fa-chevron-right"></i>
-        <a href="item.php?company=<?= urlencode($js_company_code) ?>" target="_parent" class="text-capitalize"><?= htmlspecialchars($plural_category) ?></a>
-        <i class="fas fa-chevron-right"></i>
-        <a href="" onclick="window.location.reload(); return false;">Entry Report</a>
-    </div>
-
-    <!-- 2. Page Header & Actions -->
-    <div class="erp-header-row d-flex justify-content-between align-items-center mb-4">
-        <div class="erp-title-area">
-            <h1 id="erpPageTitle" class="text-uppercase font-weight-bold" style="font-size: 1.35rem; color: #0f172a; margin: 0; letter-spacing: -0.5px;">
-                <?= htmlspecialchars($js_company_name) ?> - <?= htmlspecialchars($js_category) ?> - <?= htmlspecialchars(ucfirst($js_action)) ?> REPORT
-            </h1>
-        </div>
+    <!-- Actions Bar -->
+    <div class="erp-header-row d-flex justify-content-end align-items-center mb-4">
         <div class="entry-topbar-actions d-flex gap-2">
+            <button type="button" class="btn btn-column" onclick="const m = document.getElementById('ccAddModal'); if(m) m.style.display='flex';"><i class="fas fa-columns"></i> Add Column</button>
             <a href="download_csv.php?category=<?= urlencode($js_category) ?>&short_code=<?= urlencode($js_company_code) ?>" class="btn btn-download" target="_blank"><i class="fa fa-download"></i> Download Template</a>
             <a href="<?= htmlspecialchars($js_category) ?>.php?action=entry&company=<?= urlencode($js_company_code) ?>&category=<?= urlencode($js_category) ?>" class="btn btn-add"><i class="fa fa-plus"></i> Add New Asset</a>
         </div>

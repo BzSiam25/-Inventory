@@ -372,23 +372,24 @@ $total_companies_count = count($factory_names);
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
   
   <style>
-    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap');
     
     html, body {
       height: 100vh;
       overflow: hidden;
       background: #F8FAFC;
       font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      font-size: 13px;
-      color: #334155;
+      font-size: 15px;
+      color: #1E293B;
       margin: 0;
       padding: 0;
+      -webkit-font-smoothing: antialiased;
     }
 
     .main-content-logs {
       height: 100vh;
       overflow-y: auto;
-      padding: 1.25rem 1.5rem;
+      padding: 1.5rem 2rem;
     }
 
     .main-content-logs::-webkit-scrollbar {
@@ -406,59 +407,62 @@ $total_companies_count = count($factory_names);
       display: flex;
       justify-content: space-between;
       align-items: center;
-      margin-bottom: 1rem;
-      padding-bottom: 0.75rem;
+      margin-bottom: 1.25rem;
+      padding-bottom: 1rem;
       border-bottom: 1px solid #E2E8F0;
+      flex-wrap: wrap;
+      gap: 12px;
     }
 
     .header-title-group {
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 14px;
     }
 
     .header-icon-badge {
-      width: 36px;
-      height: 36px;
-      border-radius: 9px;
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
       background: linear-gradient(135deg, #3B82F6, #2563EB);
       color: #ffffff;
       display: flex;
       align-items: center;
       justify-content: center;
-      font-size: 1rem;
-      box-shadow: 0 3px 8px rgba(37,99,235,0.22);
+      font-size: 1.25rem;
+      box-shadow: 0 4px 10px rgba(37,99,235,0.22);
     }
 
     .dashboard-title {
-      font-size: 1.15rem;
-      font-weight: 700;
+      font-size: 1.45rem;
+      font-weight: 800;
       color: #0F172A;
       margin: 0;
       letter-spacing: -0.01em;
     }
 
     .dashboard-subtitle {
-      font-size: 0.78rem;
+      font-size: 0.95rem;
       color: #64748B;
-      margin: 0;
+      margin: 4px 0 0 0;
     }
 
     .btn-header-action {
       font-weight: 600;
-      font-size: 0.8rem;
-      padding: 6px 14px;
-      border-radius: 6px;
+      font-size: 0.92rem;
+      padding: 9px 18px;
+      border-radius: 8px;
       display: inline-flex;
       align-items: center;
-      gap: 6px;
+      gap: 8px;
       transition: all 0.2s;
+      text-decoration: none;
     }
     .btn-assign-mod {
       background: linear-gradient(135deg, #3B82F6, #2563EB);
       color: #ffffff !important;
       border: none;
-      box-shadow: 0 2px 6px rgba(37, 99, 235, 0.25);
+      box-shadow: 0 3px 8px rgba(37, 99, 235, 0.25);
     }
     .btn-assign-mod:hover {
       background: linear-gradient(135deg, #2563EB, #1D4ED8);
@@ -478,8 +482,8 @@ $total_companies_count = count($factory_names);
     .stats-grid {
       display: grid;
       grid-template-columns: repeat(4, 1fr);
-      gap: 0.75rem;
-      margin-bottom: 1rem;
+      gap: 1rem;
+      margin-bottom: 1.5rem;
     }
 
     @media (max-width: 992px) {
@@ -490,55 +494,68 @@ $total_companies_count = count($factory_names);
 
     .stat-card {
       background: #FFFFFF;
-      border-radius: 10px;
-      padding: 0.75rem 1rem;
+      border-radius: 12px;
+      padding: 1.1rem 1.3rem;
       border: 1px solid #E2E8F0;
       box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
       display: flex;
       align-items: center;
-      gap: 12px;
+      gap: 14px;
       transition: all 0.2s ease;
     }
     .stat-card:hover {
       transform: translateY(-2px);
-      box-shadow: 0 4px 8px rgba(0, 0, 0, 0.05);
+      box-shadow: 0 6px 12px rgba(0, 0, 0, 0.06);
       border-color: #CBD5E1;
     }
     .stat-icon {
-      width: 36px;
-      height: 36px;
-      border-radius: 8px;
+      width: 48px;
+      height: 48px;
+      border-radius: 10px;
       display: flex;
       align-items: center;
       justify-content: center;
-      font-size: 0.95rem;
+      font-size: 1.25rem;
       flex-shrink: 0;
     }
     .icon-sa { background: #FAF5FF; color: #9333EA; }
     .icon-mod { background: #EFF6FF; color: #2563EB; }
     .icon-units { background: #F0FDF4; color: #16A34A; }
     .icon-logs { background: #FFF7ED; color: #EA580C; }
-    .stat-info h5 { margin: 0; font-size: 0.72rem; color: #64748B; font-weight: 600; text-transform: uppercase; letter-spacing: 0.4px; }
-    .stat-info .value { font-size: 1.25rem; font-weight: 700; color: #0F172A; margin: 0; line-height: 1.2; }
+    .stat-info h5 { 
+      margin: 0 0 2px 0; 
+      font-size: 0.85rem; 
+      color: #64748B; 
+      font-weight: 700; 
+      text-transform: uppercase; 
+      letter-spacing: 0.5px; 
+    }
+    .stat-info .value { 
+      font-size: 1.65rem; 
+      font-weight: 800; 
+      color: #0F172A; 
+      margin: 0; 
+      line-height: 1.1; 
+    }
 
     /* Tab Switcher */
     .tab-nav-container {
       display: flex;
-      gap: 6px;
-      border-bottom: 1px solid #E2E8F0;
-      margin-bottom: 1rem;
+      gap: 8px;
+      border-bottom: 2px solid #E2E8F0;
+      margin-bottom: 1.25rem;
     }
     .tab-nav-btn {
       background: transparent;
       border: none;
-      border-bottom: 2px solid transparent;
-      padding: 8px 16px;
-      font-size: 0.82rem;
+      border-bottom: 3px solid transparent;
+      padding: 10px 20px;
+      font-size: 0.98rem;
       font-weight: 600;
       color: #64748B;
       display: inline-flex;
       align-items: center;
-      gap: 6px;
+      gap: 8px;
       cursor: pointer;
       transition: all 0.2s;
     }
@@ -549,13 +566,14 @@ $total_companies_count = count($factory_names);
       color: #2563EB;
       border-bottom-color: #2563EB;
       background: transparent;
+      font-weight: 700;
     }
 
     /* Directory Cards */
     .company-box {
       background: #FFFFFF;
       border: 1px solid #E2E8F0;
-      border-radius: 10px;
+      border-radius: 12px;
       box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
       height: 100%;
       display: flex;
@@ -564,12 +582,12 @@ $total_companies_count = count($factory_names);
       transition: all 0.2s ease;
     }
     .company-box:hover {
-      border-color: #CBD5E1;
-      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.05);
+      border-color: #93C5FD;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.06);
       transform: translateY(-2px);
     }
     .company-box-header {
-      padding: 9px 12px;
+      padding: 12px 16px;
       background: #F8FAFC;
       border-bottom: 1px solid #F1F5F9;
       display: flex;
@@ -577,27 +595,27 @@ $total_companies_count = count($factory_names);
       justify-content: space-between;
     }
     .company-box-body {
-      padding: 10px 12px;
+      padding: 14px 16px;
       flex: 1;
       display: flex;
       flex-direction: column;
-      gap: 8px;
+      gap: 10px;
     }
     .mod-card-row {
       display: flex;
       align-items: center;
-      gap: 8px;
-      padding: 6px 8px;
+      gap: 10px;
+      padding: 8px 12px;
       background: #F8FAFC;
       border: 1px solid #F1F5F9;
-      border-radius: 6px;
+      border-radius: 8px;
     }
     .mod-circle-avatar {
-      width: 30px;
-      height: 30px;
+      width: 38px;
+      height: 38px;
       border-radius: 50%;
       font-weight: 700;
-      font-size: 0.76rem;
+      font-size: 0.92rem;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -605,44 +623,45 @@ $total_companies_count = count($factory_names);
     }
 
     .sn-chip {
-      font-family: 'Consolas', monospace;
-      font-size: 0.74rem;
-      font-weight: 600;
+      font-family: 'JetBrains Mono', 'Consolas', monospace;
+      font-size: 0.88rem;
+      font-weight: 700;
       color: #2563EB;
       background: #EFF6FF;
       border: 1px solid #DBEAFE;
-      padding: 1px 5px;
-      border-radius: 4px;
+      padding: 2px 8px;
+      border-radius: 6px;
       display: inline-block;
     }
 
     /* Logs Filter Toolbar */
     .filter-card {
       background: #FFFFFF;
-      border-radius: 10px;
-      padding: 0.75rem 1rem;
+      border-radius: 12px;
+      padding: 1.1rem 1.4rem;
       border: 1px solid #E2E8F0;
       box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
-      margin-bottom: 1rem;
+      margin-bottom: 1.25rem;
     }
     .filter-input {
-      height: 34px !important;
-      font-size: 0.82rem !important;
-      border-radius: 6px !important;
+      height: 40px !important;
+      font-size: 0.92rem !important;
+      border-radius: 8px !important;
       border: 1px solid #CBD5E1 !important;
+      padding: 6px 12px !important;
     }
 
     /* Table Container */
     .table-container {
       background: #FFFFFF;
-      border-radius: 10px;
+      border-radius: 12px;
       border: 1px solid #E2E8F0;
-      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.03);
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.03);
       overflow: hidden;
-      margin-bottom: 1rem;
+      margin-bottom: 1.5rem;
     }
     .table-responsive {
-      max-height: 60vh;
+      max-height: 62vh;
       overflow-y: auto;
     }
     .table {
@@ -650,40 +669,41 @@ $total_companies_count = count($factory_names);
       width: 100%;
       border-collapse: separate;
       border-spacing: 0;
-      font-size: 0.82rem;
+      font-size: 0.92rem;
     }
     .table thead th {
       position: sticky;
       top: 0;
       background: #0F172A;
       color: #FFFFFF;
-      font-weight: 600;
-      font-size: 0.72rem;
+      font-weight: 700;
+      font-size: 0.82rem;
       text-transform: uppercase;
       letter-spacing: 0.5px;
-      padding: 7px 10px;
+      padding: 12px 16px;
       border-bottom: none;
       white-space: nowrap;
       z-index: 10;
     }
     .table tbody td {
-      padding: 6px 10px;
+      padding: 11px 16px;
       vertical-align: middle;
       border-bottom: 1px solid #F1F5F9;
       color: #334155;
+      font-size: 0.92rem;
     }
     .table tbody tr:hover {
       background-color: #F8FAFC !important;
     }
 
     .badge-action {
-      font-size: 0.70rem;
-      font-weight: 600;
-      padding: 2px 7px;
-      border-radius: 4px;
+      font-size: 0.80rem;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 6px;
       display: inline-flex;
       align-items: center;
-      gap: 4px;
+      gap: 5px;
     }
     .badge-login { background: #EFF6FF; color: #1D4ED8; border: 1px solid #BFDBFE; }
     .badge-edit { background: #FFFBEB; color: #B45309; border: 1px solid #FDE68A; }
@@ -700,7 +720,7 @@ $total_companies_count = count($factory_names);
     
     <!-- Main Content -->
     <div class="col-md-9 col-lg-10 main-content-logs">
-      <div style="max-width: 1250px; margin: 0 auto;">
+      <div style="max-width: 1300px; margin: 0 auto;">
         
         <!-- HEADER -->
         <div class="dashboard-header">
@@ -773,16 +793,16 @@ $total_companies_count = count($factory_names);
           
           <!-- TAB 1: COMPANY DIRECTORY -->
           <div class="tab-pane fade <?= $current_tab === 'directory' ? 'show active' : '' ?>" id="directory-content" role="tabpanel">
-            <div class="row g-2 mb-2 align-items-center">
-              <div class="col-md-8">
-                <span class="text-muted" style="font-size: 0.78rem;">Company units and designated inventory managers across Purbani Group.</span>
+            <div class="row g-3 mb-3 align-items-center">
+              <div class="col-md-7">
+                <span class="text-muted" style="font-size: 0.95rem;">Company units and designated inventory managers across Purbani Group.</span>
               </div>
-              <div class="col-md-4">
-                <input type="text" id="directorySearchInput" class="form-control filter-input" placeholder="Search company or moderator...">
+              <div class="col-md-5">
+                <input type="text" id="directorySearchInput" class="form-control filter-input" placeholder="Search company or moderator name...">
               </div>
             </div>
 
-            <div class="row g-2" id="companyCardsGrid">
+            <div class="row g-3" id="companyCardsGrid">
               <?php foreach ($company_moderators as $code => $data): ?>
                 <?php 
                   $comp_name = $data['info']['name'];
@@ -792,9 +812,9 @@ $total_companies_count = count($factory_names);
                 <div class="col-md-6 col-xl-4 company-card-item" data-search="<?= strtolower($code . ' ' . $comp_name . ' ' . implode(' ', array_column($users, 'name'))) ?>">
                   <div class="company-box">
                     <div class="company-box-header">
-                      <div style="overflow: hidden; padding-right: 6px;">
-                        <span class="fw-bold text-dark text-truncate d-block" style="font-size: 0.84rem;" title="<?= htmlspecialchars($comp_name) ?>"><?= htmlspecialchars($comp_name) ?></span>
-                        <div style="font-size: 0.72rem; color: #64748B;">
+                      <div style="overflow: hidden; padding-right: 8px;">
+                        <span class="fw-bold text-dark text-truncate d-block" style="font-size: 1.05rem;" title="<?= htmlspecialchars($comp_name) ?>"><?= htmlspecialchars($comp_name) ?></span>
+                        <div style="font-size: 0.88rem; color: #64748B; margin-top: 2px;">
                           <span class="text-primary fw-semibold"><i class="fas fa-boxes me-1"></i><?= number_format($assets) ?> Assets</span> • 
                           <span><i class="fas fa-users me-1"></i><?= count($users) ?> Assigned</span>
                         </div>
@@ -814,24 +834,24 @@ $total_companies_count = count($factory_names);
                               <?= htmlspecialchars($initials) ?>
                             </div>
                             <div style="overflow: hidden; flex: 1;">
-                              <div class="fw-semibold text-dark text-truncate" style="font-size: 0.80rem;" title="<?= htmlspecialchars($u['name']) ?>"><?= htmlspecialchars($u['name']) ?></div>
-                              <div class="text-muted text-truncate" style="font-size: 0.70rem;">
+                              <div class="fw-semibold text-dark text-truncate" style="font-size: 0.95rem;" title="<?= htmlspecialchars($u['name']) ?>"><?= htmlspecialchars($u['name']) ?></div>
+                              <div class="text-muted text-truncate" style="font-size: 0.84rem;">
                                 ID: <?= htmlspecialchars($u['emp_id']) ?> • <?= htmlspecialchars($u['designation'] ?: 'Moderator') ?>
                               </div>
                             </div>
-                            <span class="badge bg-light text-primary border" style="font-size: 0.65rem; padding: 2px 5px;">Mod</span>
+                            <span class="badge bg-light text-primary border" style="font-size: 0.76rem; padding: 4px 8px;">Mod</span>
                           </div>
                         <?php endforeach; ?>
-                        <div class="text-end mt-auto pt-1">
-                          <button type="button" class="btn btn-outline-primary btn-sm py-0.5 px-2 open-assign-modal-btn" data-company="<?= htmlspecialchars($code) ?>" style="font-size: 0.72rem; border-radius: 4px;">
+                        <div class="text-end mt-auto pt-2">
+                          <button type="button" class="btn btn-outline-primary btn-sm px-3 py-1 open-assign-modal-btn" data-company="<?= htmlspecialchars($code) ?>" style="font-size: 0.85rem; border-radius: 6px;">
                             <i class="fas fa-plus me-1"></i> Add Another
                           </button>
                         </div>
                       <?php else: ?>
-                        <div class="text-center py-3 bg-light rounded-2 border border-dashed text-muted my-auto" style="font-size: 0.76rem;">
-                          <i class="fas fa-user-shield mb-1 text-secondary opacity-50"></i>
-                          <div class="fw-semibold text-dark">No dedicated moderator</div>
-                          <button type="button" class="btn btn-outline-primary btn-sm py-0.5 px-2 open-assign-modal-btn mt-1.5" data-company="<?= htmlspecialchars($code) ?>" style="font-size: 0.72rem;">
+                        <div class="text-center py-4 bg-light rounded-3 border border-dashed text-muted my-auto" style="font-size: 0.90rem;">
+                          <i class="fas fa-user-shield mb-2 text-secondary opacity-50" style="font-size: 1.5rem;"></i>
+                          <div class="fw-semibold text-dark mb-1">No dedicated moderator</div>
+                          <button type="button" class="btn btn-outline-primary btn-sm px-3 py-1 open-assign-modal-btn" data-company="<?= htmlspecialchars($code) ?>" style="font-size: 0.85rem; border-radius: 6px;">
                             <i class="fas fa-user-plus me-1"></i> + Assign Moderator
                           </button>
                         </div>
@@ -846,16 +866,16 @@ $total_companies_count = count($factory_names);
           <!-- TAB 2: AUDIT LOGS -->
           <div class="tab-pane fade <?= $current_tab === 'logs' ? 'show active' : '' ?>" id="logs-content" role="tabpanel">
             <div class="filter-card">
-              <form method="GET" action="company_admins_logs.php" class="row g-2 align-items-end">
+              <form method="GET" action="company_admins_logs.php" class="row g-3 align-items-end">
                 <input type="hidden" name="tab" value="logs">
                 
                 <div class="col-12 col-md-4">
-                  <label class="form-label" style="font-size: 0.72rem; text-transform: uppercase; font-weight: 600;">Search Keyword</label>
-                  <input type="text" name="search" class="form-control filter-input" placeholder="Search user, ID, serial..." value="<?= htmlspecialchars($filter_search) ?>">
+                  <label class="form-label" style="font-size: 0.82rem; text-transform: uppercase; font-weight: 700; color: #475569; margin-bottom: 4px;">Search Keyword</label>
+                  <input type="text" name="search" class="form-control filter-input" placeholder="Search user, ID, serial, action..." value="<?= htmlspecialchars($filter_search) ?>">
                 </div>
 
                 <div class="col-6 col-md-3">
-                  <label class="form-label" style="font-size: 0.72rem; text-transform: uppercase; font-weight: 600;">Company / Branch</label>
+                  <label class="form-label" style="font-size: 0.82rem; text-transform: uppercase; font-weight: 700; color: #475569; margin-bottom: 4px;">Company / Branch</label>
                   <select name="company" class="form-select filter-input">
                     <option value="">All Companies</option>
                     <?php foreach ($factory_names as $c_code => $c_name): ?>
@@ -865,7 +885,7 @@ $total_companies_count = count($factory_names);
                 </div>
 
                 <div class="col-6 col-md-3">
-                  <label class="form-label" style="font-size: 0.72rem; text-transform: uppercase; font-weight: 600;">Action Type</label>
+                  <label class="form-label" style="font-size: 0.82rem; text-transform: uppercase; font-weight: 700; color: #475569; margin-bottom: 4px;">Action Type</label>
                   <select name="action_type" class="form-select filter-input">
                     <option value="">All Action Types</option>
                     <option value="Login" <?= $filter_action === 'Login' ? 'selected' : '' ?>>Logins</option>
@@ -876,12 +896,12 @@ $total_companies_count = count($factory_names);
                   </select>
                 </div>
 
-                <div class="col-12 col-md-2 d-flex gap-1.5">
-                  <button type="submit" class="btn btn-primary btn-sm flex-fill" style="height: 34px; font-weight: 600; font-size: 0.78rem;">
+                <div class="col-12 col-md-2 d-flex gap-2">
+                  <button type="submit" class="btn btn-primary flex-fill" style="height: 40px; font-weight: 600; font-size: 0.90rem; border-radius: 8px;">
                     <i class="fas fa-filter me-1"></i> Filter
                   </button>
                   <?php if (!empty($filter_search) || !empty($filter_company) || !empty($filter_action)): ?>
-                    <a href="company_admins_logs.php?tab=logs" class="btn btn-outline-secondary btn-sm d-flex align-items-center justify-content-center" style="height: 34px; width: 34px;" title="Reset Filters"><i class="fas fa-rotate-left"></i></a>
+                    <a href="company_admins_logs.php?tab=logs" class="btn btn-outline-secondary d-flex align-items-center justify-content-center" style="height: 40px; width: 40px; border-radius: 8px;" title="Reset Filters"><i class="fas fa-rotate-left"></i></a>
                   <?php endif; ?>
                 </div>
               </form>
@@ -893,21 +913,21 @@ $total_companies_count = count($factory_names);
                 <table class="table" id="auditLogsTable">
                   <thead>
                     <tr>
-                      <th style="width: 130px;">Timestamp</th>
-                      <th style="width: 130px;">Action</th>
-                      <th style="width: 170px;">Actor / User</th>
-                      <th style="width: 110px;">Company</th>
+                      <th style="width: 140px;">Timestamp</th>
+                      <th style="width: 140px;">Action</th>
+                      <th style="width: 180px;">Actor / User</th>
+                      <th style="width: 120px;">Company</th>
                       <th>Activity Details</th>
-                      <th style="width: 95px;">IP</th>
+                      <th style="width: 110px;">IP Address</th>
                     </tr>
                   </thead>
                   <tbody>
                     <?php if (!empty($paginated_logs)): ?>
                       <?php foreach ($paginated_logs as $log): ?>
                         <tr>
-                          <td style="white-space: nowrap; font-size: 0.76rem;">
+                          <td style="white-space: nowrap; font-size: 0.90rem;">
                             <div class="fw-semibold text-dark"><?= date('Y-m-d', strtotime($log['timestamp'])) ?></div>
-                            <div class="text-muted" style="font-size: 0.70rem;"><?= date('h:i:s A', strtotime($log['timestamp'])) ?></div>
+                            <div class="text-muted" style="font-size: 0.82rem;"><?= date('h:i:s A', strtotime($log['timestamp'])) ?></div>
                           </td>
                           <td>
                             <span class="badge-action <?= $log['badge_color'] ?>">
@@ -915,26 +935,26 @@ $total_companies_count = count($factory_names);
                             </span>
                           </td>
                           <td>
-                            <div class="fw-semibold text-dark"><?= htmlspecialchars($log['actor_name']) ?></div>
-                            <div class="text-muted" style="font-size: 0.70rem;">ID: <?= htmlspecialchars($log['actor_id']) ?> • <?= htmlspecialchars($log['role']) ?></div>
+                            <div class="fw-semibold text-dark" style="font-size: 0.94rem;"><?= htmlspecialchars($log['actor_name']) ?></div>
+                            <div class="text-muted" style="font-size: 0.82rem;">ID: <?= htmlspecialchars($log['actor_id']) ?> • <?= htmlspecialchars($log['role']) ?></div>
                           </td>
                           <td>
                             <span class="sn-chip"><?= htmlspecialchars($log['company']) ?></span>
                           </td>
                           <td>
-                            <div style="max-width: 480px; line-height: 1.35; font-size: 0.78rem;" class="text-break">
+                            <div style="max-width: 520px; line-height: 1.45; font-size: 0.92rem;" class="text-break">
                               <?= htmlspecialchars($log['details']) ?>
                             </div>
                           </td>
                           <td>
-                            <span class="text-muted font-monospace" style="font-size: 0.72rem;"><?= htmlspecialchars($log['ip']) ?></span>
+                            <span class="text-muted font-monospace" style="font-size: 0.85rem;"><?= htmlspecialchars($log['ip']) ?></span>
                           </td>
                         </tr>
                       <?php endforeach; ?>
                     <?php else: ?>
                       <tr>
-                        <td colspan="6" class="text-center py-4 text-muted">
-                          <i class="fas fa-inbox mb-1" style="font-size: 1.5rem; opacity: 0.4;"></i><br>
+                        <td colspan="6" class="text-center py-5 text-muted" style="font-size: 1rem;">
+                          <i class="fas fa-inbox mb-2" style="font-size: 2rem; opacity: 0.4;"></i><br>
                           No activity records found matching your filters.
                         </td>
                       </tr>
@@ -945,22 +965,22 @@ $total_companies_count = count($factory_names);
 
               <!-- Pagination -->
               <?php if ($total_pages > 1): ?>
-                <div class="d-flex justify-content-between align-items-center p-2 px-3 border-top bg-light">
-                  <div class="text-muted" style="font-size: 0.74rem;">
+                <div class="d-flex justify-content-between align-items-center p-3 border-top bg-light">
+                  <div class="text-muted" style="font-size: 0.88rem;">
                     Showing <?= $offset + 1 ?> to <?= min($offset + $limit, $total_logs_count) ?> of <?= number_format($total_logs_count) ?> entries
                   </div>
                   <nav>
                     <ul class="pagination pagination-sm mb-0">
                       <li class="page-item <?= $page <= 1 ? 'disabled' : '' ?>">
-                        <a class="page-link" href="?<?= http_build_query(array_merge($_GET, ['page' => $page - 1, 'tab' => 'logs'])) ?>">Prev</a>
+                        <a class="page-link" style="font-size: 0.88rem; padding: 6px 12px;" href="?<?= http_build_query(array_merge($_GET, ['page' => $page - 1, 'tab' => 'logs'])) ?>">Prev</a>
                       </li>
                       <?php for ($p = max(1, $page - 2); $p <= min($total_pages, $page + 2); $p++): ?>
                         <li class="page-item <?= $p == $page ? 'active' : '' ?>">
-                          <a class="page-link" href="?<?= http_build_query(array_merge($_GET, ['page' => $p, 'tab' => 'logs'])) ?>"><?= $p ?></a>
+                          <a class="page-link" style="font-size: 0.88rem; padding: 6px 12px;" href="?<?= http_build_query(array_merge($_GET, ['page' => $p, 'tab' => 'logs'])) ?>"><?= $p ?></a>
                         </li>
                       <?php endfor; ?>
                       <li class="page-item <?= $page >= $total_pages ? 'disabled' : '' ?>">
-                        <a class="page-link" href="?<?= http_build_query(array_merge($_GET, ['page' => $page + 1, 'tab' => 'logs'])) ?>">Next</a>
+                        <a class="page-link" style="font-size: 0.88rem; padding: 6px 12px;" href="?<?= http_build_query(array_merge($_GET, ['page' => $page + 1, 'tab' => 'logs'])) ?>">Next</a>
                       </li>
                     </ul>
                   </nav>
@@ -971,25 +991,25 @@ $total_companies_count = count($factory_names);
 
           <!-- TAB 3: SUPER ADMINS -->
           <div class="tab-pane fade <?= $current_tab === 'superadmins' ? 'show active' : '' ?>" id="superadmins-content" role="tabpanel">
-            <div class="row g-2">
+            <div class="row g-3">
               <?php foreach ($super_admins as $sa): ?>
                 <?php 
                   $sa_style = get_avatar_color_style($sa['name'] . $sa['emp_id']);
                   $sa_initials = get_user_initials($sa['name']);
                 ?>
                 <div class="col-md-6 col-lg-4">
-                  <div class="stat-card" style="padding: 10px 12px;">
-                    <div class="mod-circle-avatar" style="width: 38px; height: 38px; font-size: 0.85rem; background: <?= $sa_style['bg'] ?>; color: <?= $sa_style['text'] ?>; border: 1.5px solid <?= $sa_style['border'] ?>;">
+                  <div class="stat-card" style="padding: 14px 16px;">
+                    <div class="mod-circle-avatar" style="width: 44px; height: 44px; font-size: 0.98rem; background: <?= $sa_style['bg'] ?>; color: <?= $sa_style['text'] ?>; border: 1.5px solid <?= $sa_style['border'] ?>;">
                       <?= htmlspecialchars($sa_initials) ?>
                     </div>
                     <div style="overflow: hidden; flex: 1;">
-                      <div class="fw-bold text-dark text-truncate" style="font-size: 0.86rem;" title="<?= htmlspecialchars($sa['name']) ?>">
+                      <div class="fw-bold text-dark text-truncate" style="font-size: 1.05rem;" title="<?= htmlspecialchars($sa['name']) ?>">
                         <?= htmlspecialchars($sa['name']) ?>
                       </div>
-                      <div class="text-muted" style="font-size: 0.72rem;">
+                      <div class="text-muted" style="font-size: 0.85rem; margin-top: 2px;">
                         ID: <?= htmlspecialchars($sa['emp_id']) ?>
                       </div>
-                      <span class="badge bg-danger bg-opacity-10 text-danger border border-danger-subtle mt-1" style="font-size: 0.68rem; padding: 2px 6px;">
+                      <span class="badge bg-danger bg-opacity-10 text-danger border border-danger-subtle mt-2" style="font-size: 0.80rem; padding: 4px 8px;">
                         <i class="fas fa-shield-halved me-1"></i> Master Super Admin
                       </span>
                     </div>
@@ -1009,21 +1029,21 @@ $total_companies_count = count($factory_names);
 <!-- MODAL: ASSIGN COMPANY MODERATOR -->
 <div class="modal fade" id="assignModeratorModal" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered">
-    <div class="modal-content" style="border-radius: 12px; border: 1px solid #E2E8F0; box-shadow: 0 10px 25px rgba(0,0,0,0.1);">
-      <div class="modal-header py-2.5 px-3 bg-light border-bottom">
-        <h6 class="modal-title fw-bold text-dark mb-0" style="font-size: 0.9rem;"><i class="fas fa-user-plus text-primary me-1.5"></i> Assign Company Moderator</h6>
+    <div class="modal-content" style="border-radius: 14px; border: 1px solid #E2E8F0; box-shadow: 0 10px 30px rgba(0,0,0,0.12);">
+      <div class="modal-header py-3 px-4 bg-light border-bottom">
+        <h5 class="modal-title fw-bold text-dark mb-0" style="font-size: 1.15rem;"><i class="fas fa-user-plus text-primary me-2"></i> Assign Company Moderator</h5>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
       </div>
 
       <form method="POST" action="company_admins_logs.php" id="assignModeratorForm">
         <input type="hidden" name="action" value="assign_moderator">
         
-        <div class="modal-body p-3" style="font-size: 0.82rem;">
-          <div class="row g-2">
+        <div class="modal-body p-4" style="font-size: 0.95rem;">
+          <div class="row g-3">
             <!-- Company Selection -->
             <div class="col-12">
-              <label class="form-label fw-semibold" style="font-size: 0.72rem; text-transform: uppercase;">Target Company / Factory *</label>
-              <select name="factory_name" id="modal_factory_name" class="form-select" style="height: 34px; font-size: 0.82rem;" required>
+              <label class="form-label fw-bold" style="font-size: 0.85rem; text-transform: uppercase; color: #475569;">Target Company / Factory *</label>
+              <select name="factory_name" id="modal_factory_name" class="form-select" style="height: 42px; font-size: 0.95rem; border-radius: 8px;" required>
                 <option value="">-- Select Company --</option>
                 <?php foreach ($factory_names as $c_code => $c_name): ?>
                   <option value="<?= htmlspecialchars($c_code) ?>"><?= htmlspecialchars($c_code) ?> - <?= htmlspecialchars($c_name) ?></option>
@@ -1033,39 +1053,39 @@ $total_companies_count = count($factory_names);
 
             <!-- Employee ID with Dynamic Lookup -->
             <div class="col-12">
-              <label class="form-label fw-semibold" style="font-size: 0.72rem; text-transform: uppercase;">Employee ID *</label>
+              <label class="form-label fw-bold" style="font-size: 0.85rem; text-transform: uppercase; color: #475569;">Employee ID *</label>
               <div class="input-group">
-                <span class="input-group-text py-0" style="font-size: 0.8rem;"><i class="fas fa-id-badge"></i></span>
-                <input type="text" name="emp_id" id="modal_emp_id" class="form-control" style="height: 34px; font-size: 0.82rem;" placeholder="e.g. 18003835" required>
-                <button class="btn btn-outline-secondary btn-sm" type="button" id="btnLookupEmp">
+                <span class="input-group-text py-0" style="font-size: 0.95rem;"><i class="fas fa-id-badge"></i></span>
+                <input type="text" name="emp_id" id="modal_emp_id" class="form-control" style="height: 42px; font-size: 0.95rem;" placeholder="e.g. 18003835" required>
+                <button class="btn btn-outline-secondary" type="button" id="btnLookupEmp" style="font-size: 0.90rem; font-weight: 600;">
                   <i class="fas fa-search me-1"></i> Lookup
                 </button>
               </div>
-              <div id="lookupStatus" class="form-text" style="font-size: 0.70rem;">Type Employee ID to auto-fill.</div>
+              <div id="lookupStatus" class="form-text" style="font-size: 0.82rem;">Type Employee ID to auto-fill.</div>
             </div>
 
             <!-- Full Name -->
             <div class="col-12">
-              <label class="form-label fw-semibold" style="font-size: 0.72rem; text-transform: uppercase;">Full Name *</label>
-              <input type="text" name="name" id="modal_name" class="form-control" style="height: 34px; font-size: 0.82rem;" placeholder="e.g. Md. Bayezid Hasan" required>
+              <label class="form-label fw-bold" style="font-size: 0.85rem; text-transform: uppercase; color: #475569;">Full Name *</label>
+              <input type="text" name="name" id="modal_name" class="form-control" style="height: 42px; font-size: 0.95rem; border-radius: 8px;" placeholder="e.g. Md. Bayezid Hasan" required>
             </div>
 
             <!-- Designation & Department -->
             <div class="col-6">
-              <label class="form-label fw-semibold" style="font-size: 0.72rem; text-transform: uppercase;">Designation</label>
-              <input type="text" name="designation" id="modal_designation" class="form-control" style="height: 34px; font-size: 0.82rem;" placeholder="e.g. Officer">
+              <label class="form-label fw-bold" style="font-size: 0.85rem; text-transform: uppercase; color: #475569;">Designation</label>
+              <input type="text" name="designation" id="modal_designation" class="form-control" style="height: 42px; font-size: 0.95rem; border-radius: 8px;" placeholder="e.g. Officer">
             </div>
             <div class="col-6">
-              <label class="form-label fw-semibold" style="font-size: 0.72rem; text-transform: uppercase;">Department</label>
-              <input type="text" name="department" id="modal_department" class="form-control" style="height: 34px; font-size: 0.82rem;" placeholder="e.g. IT">
+              <label class="form-label fw-bold" style="font-size: 0.85rem; text-transform: uppercase; color: #475569;">Department</label>
+              <input type="text" name="department" id="modal_department" class="form-control" style="height: 42px; font-size: 0.95rem; border-radius: 8px;" placeholder="e.g. IT">
             </div>
 
             <!-- Login Password -->
             <div class="col-12">
-              <label class="form-label fw-semibold" style="font-size: 0.72rem; text-transform: uppercase;">Login Password <span class="text-muted fw-normal">(Default: 123456)</span></label>
+              <label class="form-label fw-bold" style="font-size: 0.85rem; text-transform: uppercase; color: #475569;">Login Password <span class="text-muted fw-normal">(Default: 123456)</span></label>
               <div class="input-group">
-                <input type="password" name="password" id="modal_password" class="form-control" style="height: 34px; font-size: 0.82rem;" placeholder="Enter password">
-                <button class="btn btn-outline-secondary btn-sm" type="button" id="togglePasswordBtn">
+                <input type="password" name="password" id="modal_password" class="form-control" style="height: 42px; font-size: 0.95rem;" placeholder="Enter password">
+                <button class="btn btn-outline-secondary" type="button" id="togglePasswordBtn">
                   <i class="fas fa-eye" id="togglePasswordIcon"></i>
                 </button>
               </div>
@@ -1073,9 +1093,9 @@ $total_companies_count = count($factory_names);
           </div>
         </div>
 
-        <div class="modal-footer py-2 px-3 bg-light border-top">
-          <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancel</button>
-          <button type="submit" class="btn btn-sm btn-primary" style="font-weight: 600;"><i class="fas fa-check me-1"></i> Save Assignment</button>
+        <div class="modal-footer py-3 px-4 bg-light border-top">
+          <button type="button" class="btn btn-secondary px-3 py-2" style="font-size: 0.92rem; border-radius: 8px;" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-primary px-4 py-2" style="font-weight: 600; font-size: 0.92rem; border-radius: 8px;"><i class="fas fa-check me-1"></i> Save Assignment</button>
         </div>
       </form>
 

@@ -22,6 +22,80 @@ $factory_names = get_factory_names();
 $short_code   = isset($_GET['company']) ? htmlspecialchars($_GET['company']) : null;
 $company_name = $factory_names[$short_code] ?? 'Unknown Company';
 
+/* ── Live AJAX Category Details Endpoint ─────────────────────── */
+if (isset($_GET['ajax_category_info'])) {
+    header('Content-Type: application/json');
+    $cat_id = (int)($_GET['cat_id'] ?? 0);
+    $req_company = $_GET['company'] ?? $short_code;
+    
+    $cat_stmt = $pdo->prepare("SELECT * FROM categories WHERE id = ?");
+    $cat_stmt->execute([$cat_id]);
+    $cat = $cat_stmt->fetch(PDO::FETCH_ASSOC);
+    
+    if (!$cat) {
+        echo json_encode(['success' => false, 'message' => 'Category not found']);
+        exit();
+    }
+    
+    // 1. Current company counts
+    $stmt_comp = $pdo->prepare("
+        SELECT 
+            COUNT(*) as total,
+            SUM(CASE WHEN (LOWER(present_condition) LIKE '%running%' OR LOWER(present_condition) LIKE '%active%' OR LOWER(present_condition) LIKE '%ok%') THEN 1 ELSE 0 END) as active_cnt,
+            SUM(CASE WHEN (LOWER(present_condition) LIKE '%repair%' OR LOWER(present_condition) LIKE '%maintenance%' OR LOWER(present_condition) LIKE '%out of order%') THEN 1 ELSE 0 END) as maint_cnt,
+            SUM(CASE WHEN (LOWER(present_condition) LIKE '%stock%' OR LOWER(present_condition) LIKE '%idle%' OR LOWER(present_condition) LIKE '%inactive%' OR LOWER(present_condition) LIKE '%transferred%') THEN 1 ELSE 0 END) as inact_cnt
+        FROM assets
+        WHERE category_id = :cat_id
+          AND ((company_code = :cc AND delete_flag = 0 AND scrap_flag = 0 AND transfer_flag = 0)
+            OR (location = :cc AND delete_flag = 0 AND scrap_flag = 0))
+    ");
+    $stmt_comp->execute([':cat_id' => $cat_id, ':cc' => $req_company]);
+    $comp_stats = $stmt_comp->fetch(PDO::FETCH_ASSOC);
+    
+    // 2. Company breakdown across all companies
+    $stmt_dist = $pdo->prepare("
+        SELECT 
+            COALESCE(c.company_name, a.company_code, 'Other') as comp_name,
+            a.company_code,
+            COUNT(*) as cnt
+        FROM assets a
+        LEFT JOIN companies c ON a.company_code = c.company_code
+        WHERE a.category_id = :cat_id 
+          AND a.delete_flag = 0 
+          AND a.scrap_flag = 0
+        GROUP BY a.company_code, c.company_name
+        ORDER BY cnt DESC
+    ");
+    $stmt_dist->execute([':cat_id' => $cat_id]);
+    $distribution = $stmt_dist->fetchAll(PDO::FETCH_ASSOC);
+    
+    $total_system = 0;
+    foreach ($distribution as $d) {
+        $total_system += (int)$d['cnt'];
+    }
+    
+    echo json_encode([
+        'success' => true,
+        'category' => [
+            'id' => $cat['id'],
+            'name' => $cat['name'],
+            'slug' => $cat['slug'],
+            'icon' => $cat['icon_class']
+        ],
+        'current_company' => [
+            'code' => $req_company,
+            'name' => $factory_names[$req_company] ?? $req_company,
+            'total' => (int)($comp_stats['total'] ?? 0),
+            'active' => (int)($comp_stats['active_cnt'] ?? 0),
+            'maintenance' => (int)($comp_stats['maint_cnt'] ?? 0),
+            'inactive' => (int)($comp_stats['inact_cnt'] ?? 0)
+        ],
+        'system_total' => $total_system,
+        'distribution' => $distribution
+    ]);
+    exit();
+}
+
 $msg = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action_add_cat'])) {
     $cat_name = trim($_POST['name'] ?? '');
@@ -67,6 +141,60 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action_add_cat'])) {
             }
             $msg = "<div class='alert alert-danger alert-dismissible fade show'><i class='fas fa-exclamation-circle me-1'></i> Error: " . htmlspecialchars($e->getMessage()) . "<button type='button' class='btn-close' data-bs-dismiss='alert'></button></div>";
         }
+    }
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action_delete_cat'])) {
+    $cat_id = (int)($_POST['category_id'] ?? 0);
+    if ($cat_id > 0) {
+        try {
+            $cat_stmt = $pdo->prepare("SELECT * FROM categories WHERE id = ?");
+            $cat_stmt->execute([$cat_id]);
+            $category_to_delete = $cat_stmt->fetch(PDO::FETCH_ASSOC);
+
+            if ($category_to_delete) {
+                $cat_name = $category_to_delete['name'];
+                $cat_slug = $category_to_delete['slug'];
+
+                $pdo->beginTransaction();
+
+                // Delete from categories
+                $stmt = $pdo->prepare("DELETE FROM categories WHERE id = ?");
+                $stmt->execute([$cat_id]);
+
+                // Also delete from list table if matching item_name exists
+                $stmt_l = $pdo->prepare("DELETE FROM list WHERE item_name = ?");
+                $stmt_l->execute([$cat_name]);
+
+                if ($pdo->inTransaction()) {
+                    $pdo->commit();
+                }
+
+                require_once 'notification_helper.php';
+                create_notification(
+                    $pdo,
+                    'System',
+                    'Master Category Deleted',
+                    "Deleted master category '{$cat_name}'",
+                    $_SESSION['emp_id'],
+                    'Category',
+                    null,
+                    $cat_name,
+                    'view_details.php' . ($short_code ? "?company={$short_code}" : '')
+                );
+
+                $msg = "<div class='alert alert-success alert-dismissible fade show' style='border-radius: 8px; box-shadow: 0 2px 6px rgba(0,0,0,0.05);'><i class='fas fa-check-circle me-1.5'></i> Category '<strong>" . htmlspecialchars($cat_name) . "</strong>' was deleted successfully!<button type='button' class='btn-close' data-bs-dismiss='alert'></button></div>";
+            } else {
+                $msg = "<div class='alert alert-warning alert-dismissible fade show' style='border-radius: 8px;'><i class='fas fa-exclamation-triangle me-1.5'></i> Category not found.<button type='button' class='btn-close' data-bs-dismiss='alert'></button></div>";
+            }
+        } catch (Exception $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            $msg = "<div class='alert alert-danger alert-dismissible fade show' style='border-radius: 8px;'><i class='fas fa-exclamation-circle me-1.5'></i> Error deleting category: " . htmlspecialchars($e->getMessage()) . "<button type='button' class='btn-close' data-bs-dismiss='alert'></button></div>";
+        }
+    } else {
+        $msg = "<div class='alert alert-warning alert-dismissible fade show' style='border-radius: 8px;'><i class='fas fa-exclamation-triangle me-1.5'></i> Please select a valid category to delete.<button type='button' class='btn-close' data-bs-dismiss='alert'></button></div>";
     }
 }
 
@@ -116,8 +244,8 @@ if (!empty($search_value)) {
                 SELECT purbani_serial_number, prd_serial_number, item_name, brand_model, present_condition, comments, date_and_time
                 FROM assets
                 WHERE category_id = :cat_id
-                  AND (((company_code = :cc AND transfer_flag = 0 AND delete_flag = 0 AND scrap_flag = 0)
-                    OR (transfer_flag = 1 AND location = :cc AND delete_flag = 0 AND scrap_flag = 0)))
+                  AND (((company_code = :cc AND delete_flag = 0 AND scrap_flag = 0 AND transfer_flag = 0)
+                    OR (location = :cc AND delete_flag = 0 AND scrap_flag = 0)))
             ");
             $stmt->execute([':cat_id' => $cat_id, ':cc' => $short_code]);
             $table_data = $stmt->fetchAll(PDO::FETCH_ASSOC);
@@ -139,14 +267,24 @@ try {
     $counts_stmt = $pdo->prepare("
         SELECT category_id, COUNT(*) as cnt 
         FROM assets
-        WHERE ((company_code = :cc AND transfer_flag = 0 AND delete_flag = 0 AND scrap_flag = 0)
-           OR (transfer_flag = 1 AND location = :cc AND delete_flag = 0 AND scrap_flag = 0))
+        WHERE ((company_code = :cc AND delete_flag = 0 AND scrap_flag = 0 AND transfer_flag = 0)
+           OR (location = :cc AND delete_flag = 0 AND scrap_flag = 0))
         GROUP BY category_id
     ");
     $counts_stmt->execute([':cc' => $short_code]);
     $category_counts = $counts_stmt->fetchAll(PDO::FETCH_KEY_PAIR);
+
+    // Fetch counts across all companies for global deletion safety check
+    $all_counts_stmt = $pdo->query("
+        SELECT category_id, COUNT(*) as cnt 
+        FROM assets 
+        WHERE delete_flag = 0 AND scrap_flag = 0 
+        GROUP BY category_id
+    ");
+    $all_category_counts = $all_counts_stmt ? $all_counts_stmt->fetchAll(PDO::FETCH_KEY_PAIR) : [];
 } catch (PDOException $e) {
     $category_counts = [];
+    $all_category_counts = [];
 }
 
 foreach ($db_categories as $cat) {
@@ -155,26 +293,27 @@ foreach ($db_categories as $cat) {
     $meta = $category_meta[$slug] ?? ['icon' => 'package', 'color' => '#64748b'];
     
     $stats[$cat['name']] = [
-        'id'     => $cat_id,
-        'table'  => $slug,
-        'icon'   => $meta['icon'],
-        'color'  => $meta['color'],
-        'count'  => (int)($category_counts[$cat_id] ?? 0)
+        'id'          => $cat_id,
+        'table'       => $slug,
+        'icon'        => $meta['icon'],
+        'color'       => $meta['color'],
+        'count'       => (int)($category_counts[$cat_id] ?? 0),
+        'total_count' => (int)($all_category_counts[$cat_id] ?? 0)
     ];
 }
 
 /* ── Asset Summary: condition counts from unified assets table ── */
 $cond_active = 0; $cond_inactive = 0; $cond_maintenance = 0;
 $active_keywords      = ['running','active','ok'];
-$inactive_keywords    = ['stock in hand','idle','inactive','transferred'];
+$inactive_keywords    = ['stock in hand','idle','inactive','transferred','assigned to user'];
 $maintenance_keywords = ['out of order','under maintenance','repair','recycled'];
 
 try {
     $stmt = $pdo->prepare("
         SELECT present_condition, COUNT(*) as cnt 
         FROM assets
-        WHERE ((company_code = :cc AND transfer_flag = 0 AND delete_flag = 0 AND scrap_flag = 0)
-           OR (transfer_flag = 1 AND location = :cc AND delete_flag = 0 AND scrap_flag = 0))
+        WHERE ((company_code = :cc AND delete_flag = 0 AND scrap_flag = 0 AND transfer_flag = 0)
+           OR (location = :cc AND delete_flag = 0 AND scrap_flag = 0))
         GROUP BY present_condition
     ");
     $stmt->execute([':cc' => $short_code]);
@@ -208,7 +347,8 @@ try {
         SELECT a.purbani_serial_number, a.item_name, a.date_and_time, c.name as cat_name, c.slug as cat_slug
         FROM assets a
         JOIN categories c ON a.category_id = c.id
-        WHERE a.company_code = :cc AND a.delete_flag = 0 AND a.scrap_flag = 0
+        WHERE ((a.company_code = :cc AND a.delete_flag = 0 AND a.scrap_flag = 0 AND a.transfer_flag = 0)
+           OR (a.location = :cc AND a.delete_flag = 0 AND a.scrap_flag = 0))
         ORDER BY a.date_and_time DESC
         LIMIT 6
     ");
@@ -300,6 +440,10 @@ $user_initials     = strtoupper(substr($current_user_name, 0, 1) . (strpos($curr
             <i data-lucide="plus-circle" class="lucide-icon"></i>
             <span>+ Add New Category</span>
           </button>
+          <button type="button" class="vd-header-action" style="background: #fef2f2; color: #dc2626; border: 1px solid #fecaca; cursor: pointer;" data-bs-toggle="modal" data-bs-target="#deleteCategoryModal">
+            <i data-lucide="trash-2" class="lucide-icon" style="color: #dc2626;"></i>
+            <span>Delete Category</span>
+          </button>
           <a href="manage_categories.php" class="vd-header-action" style="background: #f8fafc;">
             <i data-lucide="settings" class="lucide-icon"></i>
             <span>Manage All Categories</span>
@@ -345,6 +489,17 @@ $user_initials     = strtoupper(substr($current_user_name, 0, 1) . (strpos($curr
                 <a class="vd-dd-item" href="transfer_history.php?company=<?= $short_code ?>">
                   <i data-lucide="history" class="lucide-icon"></i> Transfer History
                 </a>
+                <div style="border-top: 1px solid #f1f5f9; margin: 4px 0;"></div>
+                <button type="button" class="vd-dd-item btn-delete-cat-trigger" 
+                        style="color: #dc2626; width: 100%; border: none; background: none; text-align: left; cursor: pointer; padding: 7px 12px;"
+                        data-cat-id="<?= $s['id'] ?>" 
+                        data-cat-name="<?= htmlspecialchars($label) ?>" 
+                        data-cat-count="<?= (int)$count ?>"
+                        data-cat-total-count="<?= (int)$s['total_count'] ?>"
+                        data-bs-toggle="modal" 
+                        data-bs-target="#deleteCategoryModal">
+                  <i data-lucide="trash-2" class="lucide-icon" style="color: #dc2626;"></i> Delete Category
+                </button>
               </div>
             </div>
           </div>
@@ -596,10 +751,261 @@ if (donutCtx) {
   </div>
 </div>
 
+<!-- Delete Category Modal -->
+<div class="modal fade" id="deleteCategoryModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-lg">
+    <div class="modal-content" style="border-radius: 12px; border: 1px solid #fee2e2; box-shadow: 0 10px 30px rgba(220,38,38,0.15);">
+      <div class="modal-header py-2.5 px-3 bg-danger-subtle border-bottom border-danger-subtle">
+        <h6 class="modal-title fw-bold text-danger mb-0" style="font-size: 0.95rem;">
+          <i class="fas fa-trash-alt me-1.5"></i> Delete Category / Master Item
+        </h6>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <form method="POST" action="view_details.php?company=<?= htmlspecialchars($short_code) ?>" id="deleteCatForm">
+        <input type="hidden" name="action_delete_cat" value="1">
+        <div class="modal-body p-3" style="font-size: 0.84rem;">
+          
+          <div class="mb-3">
+            <label class="form-label fw-semibold text-dark mb-1" style="font-size: 0.76rem; text-transform: uppercase; letter-spacing: 0.04em;">
+              Select Category to Inspect &amp; Delete *
+            </label>
+            <select name="category_id" id="delete_cat_select" class="form-select" style="font-size: 0.88rem; height: 40px; font-weight: 500;" required>
+              <option value="">-- Choose a category to inspect live database records --</option>
+              <?php foreach ($stats as $cat_label => $st): ?>
+                <option value="<?= $st['id'] ?>" data-name="<?= htmlspecialchars($cat_label) ?>" data-count="<?= (int)$st['count'] ?>" data-total-count="<?= (int)$st['total_count'] ?>">
+                  <?= htmlspecialchars($cat_label) ?> (<?= (int)$st['count'] ?> in <?= htmlspecialchars($company_name) ?> | <?= (int)$st['total_count'] ?> total in system)
+                </option>
+              <?php endforeach; ?>
+            </select>
+          </div>
+
+          <!-- Dynamic Live Inspector Container -->
+          <div id="delete_cat_live_container" class="d-none">
+            
+            <!-- Real-time Loading Spinner -->
+            <div id="delete_cat_loading" class="text-center py-3 d-none">
+              <div class="spinner-border spinner-border-sm text-danger me-2" role="status"></div>
+              <span class="text-muted fw-semibold">Querying live database records...</span>
+            </div>
+
+            <!-- Dynamic Live Stats Cards -->
+            <div id="delete_cat_details_card"></div>
+
+            <!-- Dynamic Alert / Notice Box -->
+            <div id="delete_cat_alert_box" class="p-3 rounded-3 mb-3 border"></div>
+
+            <div class="form-check p-2.5 rounded-2 bg-light border mb-2">
+              <input class="form-check-input ms-0 me-2" type="checkbox" id="confirm_delete_cat" required style="cursor: pointer;">
+              <label class="form-check-label text-dark fw-semibold" for="confirm_delete_cat" style="font-size: 0.8rem; cursor: pointer;">
+                I understand the impact and confirm that I want to permanently delete this category.
+              </label>
+            </div>
+
+          </div>
+
+        </div>
+        <div class="modal-footer py-2.5 px-3 bg-light border-top d-flex justify-content-between">
+          <button type="button" class="btn btn-sm btn-outline-secondary px-3" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-sm btn-danger fw-semibold px-3" id="delete_cat_submit_btn">
+            <i class="fas fa-trash-alt me-1.5"></i> Permanently Delete Category
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
 <script>
 document.getElementById('quick_cat_name')?.addEventListener('input', function() {
   var s = this.value.toLowerCase().replace(/\s+/g, '_').replace(/[^\w\-]+/g, '').replace(/\-\-+/g, '_');
   document.getElementById('quick_cat_slug').value = s;
+});
+
+// 100% Real-time Dynamic Category Inspector Logic
+const deleteCatSelect = document.getElementById('delete_cat_select');
+const deleteLiveContainer = document.getElementById('delete_cat_live_container');
+const deleteCatLoading = document.getElementById('delete_cat_loading');
+const deleteCatDetailsCard = document.getElementById('delete_cat_details_card');
+const deleteCatAlertBox = document.getElementById('delete_cat_alert_box');
+const currentCompanyCode = <?= json_encode($short_code) ?>;
+const currentCompanyName = <?= json_encode($company_name) ?>;
+
+function fetchLiveCategoryData(catId) {
+  if (!catId) {
+    if (deleteLiveContainer) deleteLiveContainer.classList.add('d-none');
+    return;
+  }
+
+  if (deleteLiveContainer) deleteLiveContainer.classList.remove('d-none');
+  if (deleteCatLoading) deleteCatLoading.classList.remove('d-none');
+  if (deleteCatDetailsCard) deleteCatDetailsCard.innerHTML = '';
+  if (deleteCatAlertBox) deleteCatAlertBox.innerHTML = '';
+
+  fetch(`view_details.php?ajax_category_info=1&cat_id=${encodeURIComponent(catId)}&company=${encodeURIComponent(currentCompanyCode || '')}`)
+    .then(res => res.json())
+    .then(data => {
+      if (deleteCatLoading) deleteCatLoading.classList.add('d-none');
+      if (!data || !data.success) {
+        if (deleteCatAlertBox) {
+          deleteCatAlertBox.className = 'p-3 rounded-3 mb-3 border bg-warning-subtle text-warning border-warning-subtle';
+          deleteCatAlertBox.innerHTML = `<i class="fas fa-exclamation-triangle me-1"></i> ${data.message || 'Could not fetch category details.'}`;
+        }
+        return;
+      }
+      renderLiveCategoryDetails(data);
+    })
+    .catch(err => {
+      if (deleteCatLoading) deleteCatLoading.classList.add('d-none');
+      if (deleteCatAlertBox) {
+        deleteCatAlertBox.className = 'p-3 rounded-3 mb-3 border bg-danger-subtle text-danger border-danger-subtle';
+        deleteCatAlertBox.innerHTML = `<i class="fas fa-times-circle me-1"></i> Error loading live data: ${err.message}`;
+      }
+    });
+}
+
+function renderLiveCategoryDetails(data) {
+  const cat = data.category;
+  const curr = data.current_company;
+  const sysTotal = data.system_total;
+  const dist = data.distribution || [];
+
+  // Distribution badges
+  let distBadgesHtml = '';
+  if (dist.length > 0) {
+    distBadgesHtml = dist.map(d => {
+      const isCurrent = d.company_code === curr.code;
+      return `<span class="badge ${isCurrent ? 'bg-primary' : 'bg-light text-dark'} border me-1 mb-1" style="font-weight:500;">
+        ${escapeCatHtml(d.comp_name)} (${d.company_code}): <strong>${d.cnt}</strong>
+      </span>`;
+    }).join(' ');
+  } else {
+    distBadgesHtml = `<span class="text-muted small fst-italic">No devices in any company</span>`;
+  }
+
+  // Live Stats Grid Card
+  if (deleteCatDetailsCard) {
+    deleteCatDetailsCard.innerHTML = `
+      <div class="card border mb-3" style="background: #ffffff; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.04);">
+        <div class="card-header py-2 px-3 bg-light border-bottom d-flex justify-content-between align-items-center">
+          <span class="fw-bold text-dark" style="font-size: 0.88rem;">
+            <i class="fas fa-tag text-primary me-1.5"></i> Category: ${escapeCatHtml(cat.name)} <code class="text-muted small ms-1">(${escapeCatHtml(cat.slug)})</code>
+          </span>
+          <span class="badge bg-secondary-subtle text-dark border">ID: ${cat.id}</span>
+        </div>
+        <div class="card-body p-3">
+          <div class="row g-2">
+            
+            <!-- Current Company Live Box -->
+            <div class="col-md-6">
+              <div class="p-2.5 rounded-3 border h-100" style="background: #f8fafc;">
+                <div class="text-muted small fw-semibold text-uppercase" style="font-size: 0.72rem;">
+                  <i class="fas fa-building me-1 text-primary"></i> ${escapeCatHtml(curr.name)} (${escapeCatHtml(curr.code)})
+                </div>
+                <div class="d-flex align-items-baseline gap-2 my-1">
+                  <span class="fs-4 fw-bold ${curr.total > 0 ? 'text-danger' : 'text-success'}">${curr.total}</span>
+                  <span class="text-muted small">Live Devices in this Company</span>
+                </div>
+                <div class="d-flex gap-1.5 flex-wrap mt-2" style="font-size: 0.72rem;">
+                  <span class="badge bg-success-subtle text-success border border-success-subtle">Active: ${curr.active}</span>
+                  <span class="badge bg-warning-subtle text-warning border border-warning-subtle">Inactive: ${curr.inactive}</span>
+                  <span class="badge bg-danger-subtle text-danger border border-danger-subtle">Maintenance: ${curr.maintenance}</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Entire System Live Box -->
+            <div class="col-md-6">
+              <div class="p-2.5 rounded-3 border h-100" style="background: #f8fafc;">
+                <div class="text-muted small fw-semibold text-uppercase" style="font-size: 0.72rem;">
+                  <i class="fas fa-globe me-1 text-secondary"></i> All Companies Total
+                </div>
+                <div class="d-flex align-items-baseline gap-2 my-1">
+                  <span class="fs-4 fw-bold ${sysTotal > 0 ? 'text-danger' : 'text-success'}">${sysTotal}</span>
+                  <span class="text-muted small">Total in Entire Database</span>
+                </div>
+                <div class="mt-2" style="font-size: 0.72rem;">
+                  <div class="text-muted small mb-1 fw-semibold">Company Distribution:</div>
+                  <div class="d-flex flex-wrap gap-1">${distBadgesHtml}</div>
+                </div>
+              </div>
+            </div>
+
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  // Dynamic Safety Alert Box
+  if (deleteCatAlertBox) {
+    if (sysTotal === 0) {
+      deleteCatAlertBox.className = 'p-3 rounded-3 mb-3 border bg-success-subtle text-success border-success-subtle';
+      deleteCatAlertBox.innerHTML = `
+        <div class="d-flex align-items-start gap-2">
+          <i class="fas fa-check-circle fs-5 mt-0.5 text-success"></i>
+          <div>
+            <div class="fw-bold">100% Safe to Delete</div>
+            <div style="font-size: 0.8rem; margin-top: 2px;">
+              There are <strong>0 devices</strong> recorded under <strong>${escapeCatHtml(cat.name)}</strong> in <strong>${escapeCatHtml(curr.name)}</strong> and across all companies. Deleting will cleanly remove this category from the database.
+            </div>
+          </div>
+        </div>
+      `;
+    } else if (curr.total === 0 && sysTotal > 0) {
+      deleteCatAlertBox.className = 'p-3 rounded-3 mb-3 border bg-warning-subtle text-dark border-warning-subtle';
+      deleteCatAlertBox.innerHTML = `
+        <div class="d-flex align-items-start gap-2">
+          <i class="fas fa-exclamation-triangle fs-5 mt-0.5 text-warning"></i>
+          <div>
+            <div class="fw-bold text-dark">Notice: Category has 0 devices in ${escapeCatHtml(curr.name)}, but ${sysTotal} devices in other companies</div>
+            <div style="font-size: 0.8rem; margin-top: 2px;" class="text-dark">
+              <strong>${escapeCatHtml(curr.name)}</strong> currently has <strong>0 devices</strong> for this category. However, this is a master category shared across all companies, and there are <strong>${sysTotal} devices</strong> registered in other locations (e.g., Head Office). Deleting it will delete this category master record for the entire system.
+            </div>
+          </div>
+        </div>
+      `;
+    } else {
+      deleteCatAlertBox.className = 'p-3 rounded-3 mb-3 border bg-danger-subtle text-danger border-danger-subtle';
+      deleteCatAlertBox.innerHTML = `
+        <div class="d-flex align-items-start gap-2">
+          <i class="fas fa-exclamation-circle fs-5 mt-0.5 text-danger"></i>
+          <div>
+            <div class="fw-bold text-danger">Critical Warning: ${curr.total} active devices exist in ${escapeCatHtml(curr.name)}</div>
+            <div style="font-size: 0.8rem; margin-top: 2px;">
+              There are <strong>${curr.total} devices</strong> in <strong>${escapeCatHtml(curr.name)}</strong> and <strong>${sysTotal} total across the system</strong> under <strong>${escapeCatHtml(cat.name)}</strong>. Deleting this category will permanently remove the category and all associated device records!
+            </div>
+          </div>
+        </div>
+      `;
+    }
+  }
+}
+
+function escapeCatHtml(text) {
+  const div = document.createElement('div');
+  div.textContent = text || '';
+  return div.innerHTML;
+}
+
+if (deleteCatSelect) {
+  deleteCatSelect.addEventListener('change', function() {
+    const chk = document.getElementById('confirm_delete_cat');
+    if (chk) chk.checked = false;
+    fetchLiveCategoryData(this.value);
+  });
+}
+
+// When clicked from a category card's 3-dot dropdown menu
+document.querySelectorAll('.btn-delete-cat-trigger').forEach(btn => {
+  btn.addEventListener('click', function(e) {
+    const catId = this.getAttribute('data-cat-id');
+    const chk = document.getElementById('confirm_delete_cat');
+    if (chk) chk.checked = false;
+    if (deleteCatSelect && catId) {
+      deleteCatSelect.value = catId;
+      fetchLiveCategoryData(catId);
+    }
+  });
 });
 </script>
 </body>
