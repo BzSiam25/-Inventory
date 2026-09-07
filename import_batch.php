@@ -216,7 +216,7 @@ foreach ($rows as $index => $row) {
     // Treat placeholder values as empty (e.g. '-', 'N/A', 'NA', '--', zero-dates like '000-000-00', '00-00-0000')
     $is_placeholder = function($v) {
         $trimmed = strtoupper(trim((string)$v));
-        if (in_array($trimmed, ['', '-', '--', '---', 'N/A', 'NA', 'NULL', 'NONE', '0', '00', '000', '0000', '0000-00-00', '000-000-00', '00-00-0000', '0/0/0', '00/00/0000'])) {
+        if (in_array($trimmed, ['', '-', '--', '---', 'N/A', 'NA', 'NULL', 'NONE', '0', '00', '000', '0000', '0000-00-00', '000-00-00', '00-00-0000', '0/0/0', '00/00/0000'])) {
             return true;
         }
         if (preg_match('/^[0\-\/\.\s]+$/', $trimmed)) {
@@ -224,6 +224,22 @@ foreach ($rows as $index => $row) {
         }
         return false;
     };
+
+    // Detect and skip entirely blank/empty rows (e.g. trailing formatted Excel rows)
+    $has_meaningful_data = false;
+    foreach ($row as $header => $val) {
+        $db_col = $mapped_columns[$header] ?? '';
+        if (in_array($db_col, ['company_code', 'unique_code'])) continue;
+        $v_clean = trim((string)$val);
+        if ($v_clean !== '' && !$is_placeholder($v_clean)) {
+            $has_meaningful_data = true;
+            break;
+        }
+    }
+    if (!$has_meaningful_data) {
+        $skipped_count++;
+        continue;
+    }
     
     if (empty($row_company) || $is_placeholder($row_company)) $row_company = $company;
     

@@ -23,6 +23,7 @@
     </div>
   </div>
 </div>
+<input type="hidden" name="stock_in_id" id="stock_in_id" value="">
 <input type="hidden" name="stock_in_product_id" id="stock_in_product_id" value="">
 <input type="hidden" name="stock_in_ref_serial" id="stock_in_ref_serial" value="">
 
@@ -149,6 +150,7 @@ document.addEventListener('DOMContentLoaded', function() {
         if (item.purchased_user_section || item.purchased_for_user_section) setVal('purchased_for_user_section', item.purchased_user_section || item.purchased_for_user_section);
         if (item.existing_user_company || item.purchased_for_user_company) setVal('purchased_for_user_company', item.existing_user_company || item.purchased_for_user_company);
 
+        if (item.stock_in_id) setVal('stock_in_id', item.stock_in_id);
         if (item.product_id) setVal('stock_in_product_id', item.product_id);
         if (item.purbani_serial_number) setVal('stock_in_ref_serial', item.purbani_serial_number);
     }

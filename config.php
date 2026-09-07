@@ -524,11 +524,11 @@ class SQLRewriter {
         $clean_sql = preg_replace('/\s+/', ' ', trim($sql));
         
         // 1. Rewrite INSERT
-        if (preg_match('/^INSERT\s+INTO\s+[`"\'\s]*([a-zA-Z0-9_-]+)[`"\'\s]*\s*\(([^)]+)\)\s*VALUES\s*\(([^)]+)\)/i', $clean_sql, $matches)) {
+        if (preg_match('/^INSERT\s+INTO\s+[`"\'\s]*([a-zA-Z0-9_-]+)[`"\'\s]*\s*\((.+?)\)\s*VALUES\s*\((.+)\)\s*$/is', $clean_sql, $matches)) {
             $table = strtolower($matches[1]);
             if (in_array($table, $this->category_tables)) {
                 $columns = array_map(function($c) { return trim($c, " \t\n\r\0\x0B`'\""); }, explode(',', $matches[2]));
-                $raw_placeholders = array_map('trim', explode(',', $matches[3]));
+                $raw_placeholders = array_map('trim', preg_split('/,(?![^\(\)]*\))/', $matches[3]));
                 
                 $cat_id = $this->getCategoryId($table);
                 
@@ -1060,79 +1060,9 @@ if (!function_exists('get_table_for_category')) {
 
 if (!function_exists('ensure_category_table_exists')) {
     function ensure_category_table_exists($pdo, $category_slug) {
-        $table_name = strtolower(trim(str_replace('-', '_', $category_slug)));
-        if (empty($table_name) || !preg_match('/^[a-z0-9_]+$/', $table_name)) {
-            return false;
-        }
-
-        static $ensured_tables = [];
-        if (isset($ensured_tables[$table_name])) {
-            return true;
-        }
-
-        // If in transaction, don't execute DDL (which causes implicit commit in MySQL)
-        if ($pdo->inTransaction()) {
-            $ensured_tables[$table_name] = true;
-            return true;
-        }
-
-        try {
-            $check = $pdo->query("SHOW TABLES LIKE '$table_name'");
-            if ($check && $check->rowCount() > 0) {
-                $ensured_tables[$table_name] = true;
-                return true;
-            }
-        } catch (Exception $e) {}
-
-        $sql = "CREATE TABLE IF NOT EXISTS `$table_name` (
-          `serial_no` int(11) NOT NULL AUTO_INCREMENT,
-          `company_code` varchar(50) DEFAULT NULL,
-          `unique_code` varchar(50) DEFAULT NULL,
-          `item_name` varchar(255) DEFAULT NULL,
-          `brand_model` varchar(255) DEFAULT NULL,
-          `specification` text DEFAULT NULL,
-          `purbani_serial_number` varchar(100) DEFAULT NULL,
-          `prd_serial_number` varchar(100) DEFAULT NULL,
-          `purchase_from` varchar(255) DEFAULT NULL,
-          `purchase_date` date DEFAULT NULL,
-          `warranty_period` varchar(100) DEFAULT NULL,
-          `purchase_for` varchar(255) DEFAULT NULL,
-          `present_condition` varchar(100) DEFAULT NULL,
-          `installed_location` varchar(255) DEFAULT NULL,
-          `comments` text DEFAULT NULL,
-          `emp_id` int(11) DEFAULT NULL,
-          `user_name` varchar(255) DEFAULT NULL,
-          `designation` varchar(255) DEFAULT NULL,
-          `department` varchar(255) DEFAULT NULL,
-          `section` varchar(255) DEFAULT NULL,
-          `date_of_joining` date DEFAULT NULL,
-          `user_status` varchar(50) DEFAULT NULL,
-          `user_location` varchar(255) DEFAULT NULL,
-          `date_and_time` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
-          `transfer_flag` tinyint(1) DEFAULT 0,
-          `delete_flag` tinyint(1) DEFAULT 0,
-          `scrap_flag` tinyint(1) DEFAULT 0,
-          `location` varchar(100) DEFAULT NULL,
-          PRIMARY KEY (`serial_no`),
-          KEY `emp_id` (`emp_id`),
-          KEY `purbani_serial_number` (`purbani_serial_number`),
-          CONSTRAINT `fk_{$table_name}_emp_id` FOREIGN KEY (`emp_id`) REFERENCES `employee_info` (`emp_id`) ON DELETE SET NULL ON UPDATE CASCADE
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci";
-        
-        try {
-            $pdo->exec($sql);
-            $ensured_tables[$table_name] = true;
-            return true;
-        } catch (Exception $e) {
-            try {
-                $sql_nofk = preg_replace('/,\s*CONSTRAINT `fk_[^`]+` FOREIGN KEY \(`emp_id`\) REFERENCES `employee_info` \(`emp_id`\) ON DELETE SET NULL ON UPDATE CASCADE/', '', $sql);
-                $pdo->exec($sql_nofk);
-                $ensured_tables[$table_name] = true;
-                return true;
-            } catch (Exception $e2) {
-                return false;
-            }
-        }
+        // All categories are centralized in the single unified `assets` table.
+        // Physical individual category tables are no longer provisioned in MySQL.
+        return true;
     }
 }
 
@@ -1440,6 +1370,9 @@ if (!function_exists('record_stock_out_assignment')) {
 
             // 2. Deduct from stock_in table
             $st_id_to_deduct = !empty($_POST['stock_in_id']) ? (int)$_POST['stock_in_id'] : $stock_in_id;
+            $purbani_sn = trim($_POST['purbani_serial_number'] ?? $_POST['prd_serial_number'] ?? '');
+            $mfg_sn = trim($_POST['prd_serial_number'] ?? '');
+
             if ($st_id_to_deduct) {
                 $stmt_st = $pdo->prepare("SELECT id, quantity FROM stock_in WHERE id = ?");
                 $stmt_st->execute([$st_id_to_deduct]);
@@ -1451,6 +1384,19 @@ if (!function_exists('record_stock_out_assignment')) {
                     } else {
                         $del_st = $pdo->prepare("DELETE FROM stock_in WHERE id = ?");
                         $del_st->execute([$st_id_to_deduct]);
+                    }
+                }
+            } elseif (!empty($purbani_sn) || !empty($mfg_sn)) {
+                $stmt_st = $pdo->prepare("SELECT id, quantity FROM stock_in WHERE (purbani_serial_number = ? OR prd_serial_number = ?) AND company_code = ? ORDER BY id DESC LIMIT 1");
+                $stmt_st->execute([$purbani_sn, $mfg_sn, $company_code]);
+                $st_row = $stmt_st->fetch(PDO::FETCH_ASSOC);
+                if ($st_row) {
+                    if ((int)$st_row['quantity'] > 1) {
+                        $upd_st = $pdo->prepare("UPDATE stock_in SET quantity = quantity - 1 WHERE id = ?");
+                        $upd_st->execute([$st_row['id']]);
+                    } else {
+                        $del_st = $pdo->prepare("DELETE FROM stock_in WHERE id = ?");
+                        $del_st->execute([$st_row['id']]);
                     }
                 }
             } else {

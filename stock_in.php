@@ -164,7 +164,23 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['submit_stock_in'])) {
                 throw new Exception("Mismatch between quantity and entered serial numbers.");
             }
             
-            $first_prd_serial_tag = '';
+            $inserted_stock_in_ids = [];
+            $sql_in = "INSERT INTO stock_in (
+                product_id, quantity, company_code, unique_id, sl_no, purbani_serial_number, product_prd_serial_number,
+                brand_model, specification, prd_serial_number, sr_date, consignee_company,
+                challan_no, purchase_from, replacement_warranty, service_warranty,
+                purchase_for_user, purchased_for_user_id, purchased_user_designation,
+                purchased_user_dept, purchased_user_section, existing_user_company,
+                present_status, comments
+            ) VALUES (
+                ?, 1, ?, ?, ?, ?, ?,
+                ?, ?, ?, ?, ?,
+                ?, ?, ?, ?,
+                ?, ?, ?,
+                ?, ?, ?,
+                'In Stock', ?
+            )";
+            $stmt_in = $pdo->prepare($sql_in);
 
             for ($i = 0; $i < $quantity; $i++) {
                 $unique_id = trim($_POST['serial_unique_id'][$i] ?? $_POST['unique_id'] ?? '');
@@ -176,97 +192,23 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['submit_stock_in'])) {
                     throw new Exception("Manufacturer Serial Number is required for item #" . ($i + 1));
                 }
 
-                if ($i === 0) {
-                    $first_prd_serial_tag = $product_prd_serial_number;
-                }
+                // If specific per-item specs exist, assemble them
+                $item_spec = $specification;
 
-                // Insert into category asset table (CentralizedPDOWrapper handles routing to assets table)
-                $asset_data = [
-                    'company_code' => $company_code,
-                    'unique_id' => $unique_id,
-                    'unique_code' => $unique_id,
-                    'sl_no' => $sl_no,
-                    'serial_no' => $sl_no,
-                    'product_prd_serial_number' => $product_prd_serial_number,
-                    'purbani_serial_number' => $product_prd_serial_number,
-                    'prd_serial_number' => $mfg_serial,
-                    'product_id' => $product_id,
-                    'item_name' => $product_name,
-                    'brand_model' => $brand_model,
-                    'specification' => $specification,
-                    'purchase_from' => $purchase_from,
-                    'purchase_from_vendor' => $purchase_from,
-                    'purchase_date' => $sr_date,
-                    'sr_date' => $sr_date,
-                    'warranty_period' => $service_warranty ?: $replacement_warranty,
-                    'replacement_warranty' => $replacement_warranty,
-                    'service_warranty' => $service_warranty,
-                    'purchase_for_user' => $purchase_for_user,
-                    'purchased_for_user' => $purchase_for_user,
-                    'purchased_for_user_id' => $purchased_for_user_id,
-                    'purchased_user_designation' => $purchased_user_designation,
-                    'purchased_for_user_designation' => $purchased_user_designation,
-                    'purchased_user_dept' => $purchased_user_dept,
-                    'purchased_for_dept' => $purchased_user_dept,
-                    'purchased_user_section' => $purchased_user_section,
-                    'purchased_for_user_section' => $purchased_user_section,
-                    'consignee_company' => $consignee_company,
-                    'purchased_for_user_company' => $consignee_company,
-                    'existing_user' => $purchase_for_user,
-                    'existing_user_name' => $purchase_for_user,
-                    'existing_user_id' => $purchased_for_user_id,
-                    'existing_user_designation' => $purchased_user_designation,
-                    'existing_dept' => $purchased_user_dept,
-                    'existing_section' => $purchased_user_section,
-                    'existing_company' => $consignee_company,
-                    'present_status' => $present_status,
-                    'present_condition' => $present_status,
-                    'item_condition' => $present_status,
-                    'comments' => $comments,
-                    'emp_id' => !empty($purchased_for_user_id) ? (int)$purchased_for_user_id : null
-                ];
-
-                $extra_spec_keys = ['processor', 'ram', 'ssd', 'hdd', 'nv', 'display_size', 'motherboard', 'casing', 'psu', 'graphics_card', 'color_bw', 'toner_cartiage', 'mode', 'channel', 'port_count', 'camera_type'];
-                foreach ($extra_spec_keys as $k) {
-                    if (isset($_POST[$k])) {
-                        $asset_data[$k] = trim($_POST[$k]);
-                    }
-                }
-
-                insert_asset_record($pdo, $table_name, $asset_data, $asset_data['emp_id']);
+                $stmt_in->execute([
+                    $product_id, $company_code, $unique_id, $sl_no,
+                    $product_prd_serial_number, $product_prd_serial_number,
+                    $brand_model, $item_spec, $mfg_serial,
+                    $sr_date, $consignee_company, $challan_no, $purchase_from,
+                    $replacement_warranty, $service_warranty,
+                    $purchase_for_user, $purchased_for_user_id, $purchased_user_designation,
+                    $purchased_user_dept, $purchased_user_section, $existing_user_company,
+                    $comments
+                ]);
+                $cur_id = (int)$pdo->lastInsertId();
+                $inserted_stock_in_ids[] = $cur_id;
             }
-
-            // Insert master transaction into stock_in
-            $sql_in = "INSERT INTO stock_in (
-                product_id, quantity, company_code, unique_id, sl_no, purbani_serial_number, product_prd_serial_number,
-                brand_model, specification, prd_serial_number, sr_date, consignee_company,
-                challan_no, purchase_from, replacement_warranty, service_warranty,
-                purchase_for_user, purchased_for_user_id, purchased_user_designation,
-                purchased_user_dept, purchased_user_section, existing_user_company,
-                present_status, comments
-            ) VALUES (
-                ?, ?, ?, ?, ?, ?, ?,
-                ?, ?, ?, ?, ?,
-                ?, ?, ?, ?,
-                ?, ?, ?,
-                ?, ?, ?,
-                ?, ?
-            )";
-
-            $stmt_in = $pdo->prepare($sql_in);
-            $stock_in_comments = ($quantity > 1) 
-                ? "[Multi-Asset Stock In of $quantity items. First item shown here. All assets created in $table_name] " . $comments 
-                : $comments;
-
-            $stmt_in->execute([
-                $product_id, $quantity, $company_code, $_POST['unique_id'] ?? '', $_POST['serial_sl_no'][0] ?? null,
-                $first_prd_serial_tag, $first_prd_serial_tag, $brand_model, $specification, $_POST['prd_serial_number'][0] ?? '',
-                $sr_date, $consignee_company, $challan_no, $purchase_from, $replacement_warranty,
-                $service_warranty, $purchase_for_user, $purchased_for_user_id, $purchased_user_designation,
-                $purchased_user_dept, $purchased_user_section, $existing_user_company,
-                $present_status, $stock_in_comments
-            ]);
-            $stock_in_id = $pdo->lastInsertId();
+            $stock_in_id = !empty($inserted_stock_in_ids) ? $inserted_stock_in_ids[0] : 0;
 
         } else {
             // Quantity Only Asset
@@ -369,6 +311,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['submit_stock_in'])) {
                 }
                 $uploaded_paths[] = $dest_path;
 
+                $target_ids = !empty($inserted_stock_in_ids) ? $inserted_stock_in_ids : [$stock_in_id];
                 $sql_doc = "INSERT INTO stock_in_documents (
                     stock_in_id, document_type, original_file_name, stored_file_name,
                     file_extension, mime_type, file_size, file_path,
@@ -377,11 +320,13 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['submit_stock_in'])) {
                     ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?
                 )";
                 $stmt_doc = $pdo->prepare($sql_doc);
-                $stmt_doc->execute([
-                    $stock_in_id, $doc_type, $original_name_clean, $stored_name,
-                    $file_ext, $real_mime, $file_size, $rel_path . $stored_name,
-                    $_SESSION['emp_id'] ?? 'unknown', $remarks
-                ]);
+                foreach ($target_ids as $tid) {
+                    $stmt_doc->execute([
+                        $tid, $doc_type, $original_name_clean, $stored_name,
+                        $file_ext, $real_mime, $file_size, $rel_path . $stored_name,
+                        $_SESSION['emp_id'] ?? 'unknown', $remarks
+                    ]);
+                }
             }
         }
 

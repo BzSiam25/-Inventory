@@ -60,20 +60,7 @@ if ($table_name) {
     } catch (Exception $e) {}
 }
 
-if (empty($items) && $table_name) {
-    try {
-        $sql = "SELECT * FROM `$table_name` 
-                WHERE (present_condition = 'In Stock' OR present_condition IS NULL OR present_condition = '') 
-                  AND delete_flag = 0 
-                  AND scrap_flag = 0 
-                ORDER BY CASE WHEN company_code = :company OR location = :company THEN 0 ELSE 1 END";
-        $stmt = $pdo->prepare($sql);
-        $stmt->execute([':company' => $company]);
-        $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
-    } catch (Exception $e) {
-        $items = [];
-    }
-}
+
 
 echo json_encode([
     'status' => 'success',
