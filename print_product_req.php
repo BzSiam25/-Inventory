@@ -172,19 +172,40 @@ $first_b = $beneficiaries[0];
                 -webkit-print-color-adjust: exact !important;
                 print-color-adjust: exact !important;
             }
-            @page { margin: 10mm; size: A4 portrait; }
-            body { margin: 0 !important; padding: 0 !important; background: #fff !important; }
+            @page { 
+                size: A4 portrait; 
+                margin: 0 !important; /* Suppresses browser default header (title) and footer (URL) */
+            }
+            html, body {
+                height: 100% !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                background: #fff !important;
+            }
+            body {
+                padding: 12mm 15mm 12mm 15mm !important;
+                box-sizing: border-box !important;
+            }
             .print-container {
                 box-shadow: none !important;
                 margin: 0 !important;
                 width: 100% !important;
                 max-width: 100% !important;
                 padding: 0 !important;
+                min-height: calc(297mm - 24mm) !important;
+                display: flex !important;
+                flex-direction: column !important;
+                justify-content: flex-start !important;
             }
             .no-print { display: none !important; }
             .hide-on-print { display: none !important; }
             thead { display: table-header-group; }
             tr { page-break-inside: avoid; }
+            .signatures-wrapper {
+                margin-top: auto !important; /* Dynamically anchors signatures at the bottom of the printed page */
+                padding-top: 25px !important;
+                page-break-inside: avoid !important;
+            }
         }
     </style>
 </head>
