@@ -97,6 +97,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
             // Dynamic loop over all properties in item object
             Object.keys(item).forEach(function(key) {
+                if (key === 'purbani_serial_number' || key === 'company_code' || key === 'stock_in_ref_serial' || key === 'prd_serial_number') return;
                 if (item[key] !== null && item[key] !== undefined && item[key] !== '') {
                     setVal(key, item[key]);
                     var normKey = key.toLowerCase().replace(/[^a-z0-9]/g, '_');
@@ -106,7 +107,13 @@ document.addEventListener('DOMContentLoaded', function() {
 
             var brand = item.brand_model || item.product_name || '';
             if (brand) setVal('brand_model', brand);
-            if (item.prd_serial_number) setVal('prd_serial_number', item.prd_serial_number);
+            var prdSn = item.prd_serial_number || item.product_serial_number || '';
+            if (prdSn) {
+                setVal('prd_serial_number', prdSn);
+            } else {
+                var prdEl = document.getElementById('prd_serial_number') || document.querySelector('[name="prd_serial_number"]');
+                if (prdEl) prdEl.value = '';
+            }
             if (item.unique_code || item.unique_id) {
                 var uCode = item.unique_code || item.unique_id;
                 setVal('unique_code', uCode);

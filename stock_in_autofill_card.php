@@ -139,6 +139,7 @@ $card_company = $company_code ?? ($short_code ?? ($_GET['company'] ?? ''));
 
                 // 1. Direct and normalized property assignment
                 Object.keys(item).forEach(function(key) {
+                    if (key === 'purbani_serial_number' || key === 'company_code' || key === 'stock_in_ref_serial' || key === 'prd_serial_number') return;
                     if (item[key] !== null && item[key] !== undefined && item[key] !== '') {
                         setVal(key, item[key]);
                         var normKey = key.toLowerCase().replace(/[^a-z0-9]/g, '_');
@@ -172,12 +173,18 @@ $card_company = $company_code ?? ($short_code ?? ($_GET['company'] ?? ''));
                 }
 
                 // 3. Serial Numbers & Unique Code
-                var sn = item.prd_serial_number || item.product_serial_number || item.serial_number || item.sl_no || item.purbani_serial_number || '';
-                if (sn) {
-                    setVal('prd_serial_number', sn);
-                    setVal('serial_number', sn);
-                    setVal('serial_no', sn);
+                var prdSn = item.prd_serial_number || item.product_serial_number || '';
+                if (prdSn) {
+                    setVal('prd_serial_number', prdSn);
+                } else {
+                    var prdEl = document.getElementById('prd_serial_number') || document.querySelector('[name="prd_serial_number"]');
+                    if (prdEl) prdEl.value = '';
                 }
+
+                if (item.sl_no || item.serial_no) {
+                    setVal('serial_no', item.sl_no || item.serial_no);
+                }
+
                 if (item.purbani_serial_number) {
                     setVal('purbani_serial_number', item.purbani_serial_number);
                     setVal('stock_in_ref_serial', item.purbani_serial_number);
