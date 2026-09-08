@@ -1450,8 +1450,8 @@ if (!function_exists('handle_asset_assignment_stock_out')) {
         if (!$stock_product_id) {
             $norm_cat = strtolower(preg_replace('/[^a-z0-9]/i', '', $category));
             $stmt_pid = $pdo->prepare("SELECT id FROM products 
-                WHERE LOWER(REPLACE(REPLACE(category, '-', ''), '_', '')) = :norm_cat 
-                   OR LOWER(REPLACE(REPLACE(product_name, '-', ''), '_', '')) = :norm_cat 
+                WHERE LOWER(REPLACE(REPLACE(REPLACE(category, ' ', ''), '-', ''), '_', '')) = :norm_cat 
+                   OR LOWER(REPLACE(REPLACE(REPLACE(product_name, ' ', ''), '-', ''), '_', '')) = :norm_cat 
                 LIMIT 1");
             $stmt_pid->execute([':norm_cat' => $norm_cat]);
             $stock_product_id = (int)$stmt_pid->fetchColumn();
