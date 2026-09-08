@@ -1,5 +1,91 @@
-// Capture-phase keydown event listener to block form submission on Enter key
+
+// Employee Autofill Handler with Keydown & Event Scoping
 (function() {
+    // Shared autofill execution function
+    window.performEmployeeAutofill = function($input) {
+        if (!$input || !$input.length) return;
+        var emp_id = $input.val() ? $input.val().trim() : '';
+        if (emp_id === '') return;
+
+        var nameAttr = ($input.attr('name') || '').toLowerCase();
+        var idAttr = ($input.attr('id') || '').toLowerCase();
+        var isBeneficiary = $input.hasClass('b-emp-id') || nameAttr.indexOf('beneficiary') !== -1;
+        var isExisting = nameAttr.indexOf('existing') !== -1 || idAttr.indexOf('existing') !== -1;
+        var isPurchasedFor = nameAttr.indexOf('purchased') !== -1 || idAttr.indexOf('purchased') !== -1;
+
+        // Determine container scope
+        var $scope = $input.closest('.beneficiary-block, .modal, form, .card, tr');
+        if (!$scope.length) {
+            $scope = $(document);
+        }
+
+        var findField = function(selectors) {
+            var $el = $scope.find(selectors);
+            if (!$el.length) {
+                $el = $(document).find(selectors);
+            }
+            return $el;
+        };
+
+        var setVal = function($field, val) {
+            if (!$field || !$field.length) return;
+            $field.each(function() {
+                var $el = $(this);
+                if ($el.is('select')) {
+                    $el.val(val);
+                    if (!$el.val() && val) {
+                        $el.find('option').filter(function() {
+                            return $(this).text().trim().toLowerCase() === String(val).trim().toLowerCase();
+                        }).prop('selected', true);
+                    }
+                } else {
+                    $el.val(val !== undefined && val !== null ? val : '');
+                }
+                $el.addClass('is-valid').removeClass('is-invalid');
+                $el.trigger('input').trigger('change');
+            });
+        };
+
+        $.post('fetch_employee.php', { emp_id: emp_id }, function(response) {
+            try {
+                var res = typeof response === 'object' ? response : JSON.parse(response);
+                if (res.status === 'success' && res.data) {
+                    var data = res.data;
+
+                    if (isBeneficiary) {
+                        setVal(findField('.b-name, input[name="beneficiary_name[]"]'), data.name);
+                        setVal(findField('.b-desig, input[name="beneficiary_designation[]"]'), data.designation);
+                        setVal(findField('.b-sec, input[name="beneficiary_section[]"]'), data.section);
+                        setVal(findField('.b-dept, input[name="beneficiary_dept[]"]'), data.department);
+                        setVal(findField('.b-join-date, input[name="emp_join_date[]"]'), data.date_of_joining);
+                    } else if (isExisting) {
+                        setVal(findField('input[name="existing_user"], input[name="existing_user_name"], #existing_user, #existing_user_name, #edit_existing_user, #edit_existing_user_name'), data.name);
+                        setVal(findField('input[name="existing_user_designation"], input[name="user_designation"], #existing_user_designation, #user_designation, #edit_existing_user_designation'), data.designation);
+                        setVal(findField('input[name="existing_section"], input[name="existing_user_section"], #existing_section, #existing_user_section, #edit_existing_section, #edit_existing_user_section'), data.section);
+                        setVal(findField('input[name="existing_dept"], input[name="existing_user_dept"], #existing_dept, #existing_user_dept, #edit_existing_dept, #edit_existing_user_dept'), data.department);
+                        setVal(findField('input[name="existing_company"], input[name="existing_user_company"], select[name="existing_company"], #existing_company, #existing_user_company, #edit_existing_company'), data.company);
+                    } else if (isPurchasedFor) {
+                        setVal(findField('input[name="purchased_for_user"], input[name="purchase_for_user"], #purchased_for_user, #purchase_for_user, #edit_purchased_for_user'), data.name);
+                        setVal(findField('input[name="purchased_for_user_designation"], input[name="purchased_user_designation"], #purchased_for_user_designation, #purchased_user_designation, #edit_purchased_for_user_designation'), data.designation);
+                        setVal(findField('input[name="purchased_for_user_section"], input[name="purchased_user_section"], #purchased_for_user_section, #purchased_user_section, #edit_purchased_for_user_section'), data.section);
+                        setVal(findField('input[name="purchased_for_dept"], input[name="purchased_user_dept"], #purchased_for_dept, #purchased_user_dept, #edit_purchased_for_dept'), data.department);
+                        setVal(findField('input[name="purchased_for_user_company"], input[name="existing_user_company"], input[name="consignee_company"], select[name="purchased_for_user_company"], #purchased_for_user_company'), data.company);
+                    } else {
+                        // Generic employee lookup (Requisition, Email info, User ID, Modal, etc.)
+                        setVal(findField('input[name="requested_by"], #requested_by, input[name="name"], #name, input[name="modal_name"], #modal_name, input[name="user_name"], #user_name, input[name="purchased_for_user"]'), data.name);
+                        setVal(findField('input[name="designation"], #designation, input[name="modal_designation"], #modal_designation, input[name="user_designation"], #user_designation'), data.designation);
+                        setVal(findField('input[name="section"], #section, input[name="modal_section"], #modal_section, input[name="user_section"], #user_section, select[name="section"]'), data.section);
+                        setVal(findField('input[name="dept"], #dept, input[name="department"], #department, input[name="modal_department"], #modal_department, input[name="user_dept"], #user_dept, select[name="department"], select[name="dept"]'), data.department);
+                        setVal(findField('input[name="company"], #company, select[name="company"], select[name="company_name"]'), data.company);
+                    }
+                }
+            } catch (e) {
+                console.error("Error parsing employee data: ", e);
+            }
+        });
+    };
+
+    // Capture-phase keydown event listener to block form submission on Enter key and immediately trigger autofill
     document.addEventListener('keydown', function(e) {
         if (e.key === 'Enter' || e.keyCode === 13) {
             var target = e.target;
@@ -7,9 +93,8 @@
                 e.preventDefault();
                 e.stopPropagation();
 
-                // Dispatch change and blur events to execute autofill lookup
-                target.dispatchEvent(new Event('change', { bubbles: true }));
-                target.dispatchEvent(new Event('blur', { bubbles: true }));
+                var $target = $(target);
+                window.performEmployeeAutofill($target);
 
                 // Focus next visible form input field
                 var form = target.closest('form');
@@ -28,95 +113,35 @@
 })();
 
 $(document).ready(function() {
+    var ID_SELECTORS = [
+        'input[name="existing_user_id"]',
+        'input[name="purchased_for_user_id"]',
+        'input[name="purchased_user_id"]',
+        'input[name="user_id"]',
+        'input[name="emp_id"]',
+        'input[name="beneficiary_emp_id[]"]',
+        'input.b-emp-id',
+        'input[name="emp_ids[]"]',
+        'input#existing_user_id',
+        'input#purchased_for_user_id',
+        'input[id*="existing_user_id"]',
+        'input[id*="purchased_for_user_id"]'
+    ].join(', ');
 
-    // A global delegated event listener for any input that represents a User ID.
-    // It targets fields ending in "_id" or specific known fields like 'user_id', 'existing_user_id', 'purchased_for_user_id', 'emp_id'
-    $(document).on('change blur', 'input[name="existing_user_id"], input[name="purchased_for_user_id"], input[name="user_id"], input[name="emp_id"]', function() {
-        var $input = $(this);
-        var emp_id = $input.val().trim();
-        var prefix = '';
+    $(document).on('change blur', ID_SELECTORS, function() {
+        window.performEmployeeAutofill($(this));
+    });
 
-        // Determine the prefix to locate the corresponding name/designation/dept/section/company fields
-        var nameAttr = $input.attr('name');
-        if (nameAttr === 'existing_user_id') {
-            prefix = 'existing_'; // Targets existing_user, existing_user_designation, existing_section, existing_dept, existing_company
-        } else if (nameAttr === 'purchased_for_user_id') {
-            prefix = 'purchased_for_'; // Targets purchased_for_user, purchased_for_user_designation, purchased_for_user_section, purchased_for_dept, purchased_for_user_company
-        } else if (nameAttr === 'user_id') {
-            prefix = ''; // user_id fields are usually named user_designation, user_dept, section, company etc.
-        }
-
-        var $form = $input.closest('form');
-        var findField = function(selector) {
-            var $el = $form.length ? $form.find(selector) : $(selector);
-            return $el.length ? $el : $(selector);
-        };
-
-        if (emp_id !== '') {
-            $.post('fetch_employee.php', { emp_id: emp_id }, function(response) {
-                try {
-                    var res = typeof response === 'object' ? response : JSON.parse(response);
-                    if (res.status === 'success') {
-                        var data = res.data;
-                        
-                        // Autofill Name
-                        var $nameField = findField('input[name="' + prefix + 'user_name"], input[name="' + prefix + 'user"]');
-                        if ($nameField.length === 0 && prefix === '') $nameField = findField('input[name="purchased_for_user"]');
-                        if ($nameField.length > 0) {
-                            $nameField.val(data.name || '').addClass('is-valid');
-                        }
-
-                        // Autofill Designation
-                        var $desigField = findField('input[name="' + prefix + 'user_designation"], input[name="' + prefix + 'designation"], input[name="user_designation"]');
-                        if ($desigField.length > 0) {
-                            $desigField.val(data.designation || '').addClass('is-valid');
-                        }
-
-                        // Autofill Section
-                        var $sectionField = findField('input[name="' + prefix + 'user_section"], input[name="' + prefix + 'section"], input[name="section"]');
-                        if ($sectionField.length > 0) {
-                            $sectionField.val(data.section || '').addClass('is-valid');
-                        }
-
-                        // Autofill Department
-                        var $deptField = findField('input[name="' + prefix + 'user_dept"], input[name="' + prefix + 'dept"]');
-                        if ($deptField.length > 0) {
-                            $deptField.val(data.department || '').addClass('is-valid');
-                        }
-
-                        // Autofill Company
-                        var $companyField = findField('input[name="' + prefix + 'company"], input[name="' + prefix + 'user_company"]');
-                        if ($companyField.length > 0) {
-                            $companyField.val(data.company || '').addClass('is-valid');
-                        }
-
-                        // Floating labels workaround: force focus/input event to move the label up after autofill
-                        setTimeout(function() {
-                            if ($nameField.length > 0) $nameField.trigger('change').trigger('input');
-                            if ($desigField.length > 0) $desigField.trigger('change').trigger('input');
-                            if ($sectionField.length > 0) $sectionField.trigger('change').trigger('input');
-                            if ($deptField.length > 0) $deptField.trigger('change').trigger('input');
-                            if ($companyField.length > 0) $companyField.trigger('change').trigger('input');
-                        }, 100);
-
-                    } else {
-                        // User not found
-                        var nameSelector = 'input[name="' + prefix + 'user_name"], input[name="' + prefix + 'user"]';
-                        var desigSelector = 'input[name="' + prefix + 'user_designation"], input[name="' + prefix + 'designation"]';
-                        var sectionSelector = 'input[name="' + prefix + 'user_section"], input[name="' + prefix + 'section"], input[name="section"]';
-                        var deptSelector = 'input[name="' + prefix + 'user_dept"], input[name="' + prefix + 'dept"]';
-                        var companySelector = 'input[name="' + prefix + 'company"], input[name="' + prefix + 'user_company"]';
-                        
-                        if (prefix === '') {
-                            nameSelector += ', input[name="purchased_for_user"]';
-                        }
-                        
-                        findField(nameSelector + ', ' + desigSelector + ', ' + sectionSelector + ', ' + deptSelector + ', ' + companySelector).removeClass('is-valid').val('');
-                    }
-                } catch (e) {
-                    console.error("Error parsing employee data: ", e);
-                }
-            });
+    // Debounced input lookup: if user enters 4+ digits, auto-fetch after 400ms
+    var typingTimer;
+    $(document).on('input', ID_SELECTORS, function() {
+        var $this = $(this);
+        clearTimeout(typingTimer);
+        var val = $this.val() ? $this.val().trim() : '';
+        if (val.length >= 4) {
+            typingTimer = setTimeout(function() {
+                window.performEmployeeAutofill($this);
+            }, 400);
         }
     });
 });

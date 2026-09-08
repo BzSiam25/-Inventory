@@ -149,6 +149,12 @@ pointer-events: auto !important;
                 if (isset($_GET['tab'])) {
                     $target_page .= "&tab=" . urlencode($_GET['tab']);
                 }
+                if (isset($_GET['selected_cat'])) {
+                    $target_page .= "&selected_cat=" . urlencode($_GET['selected_cat']);
+                }
+                if (isset($_GET['search'])) {
+                    $target_page .= "&search=" . urlencode($_GET['search']);
+                }
 
                 $is_active = ($cat_slug === $active_file);
                 if ($is_active) $first_page = $target_page;
@@ -327,7 +333,7 @@ pointer-events: auto !important;
   
   <!-- Global Employee Autofill -->
   <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
-  <script src="js/employee_autofill.js"></script>
+  <script src="js/employee_autofill.js?v=20260908_1"></script>
   <script src="js/stock_in_autofill.js"></script>
 </body>
 

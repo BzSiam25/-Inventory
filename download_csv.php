@@ -17,7 +17,18 @@ if (isset($_GET['category']) && isset($_GET['short_code'])) {
         // Check if there's a search term
         $search = isset($_GET['search']) ? htmlspecialchars($_GET['search']) : '';
 
-        if ($search) {
+        if ($table_name === 'scrap') {
+            if ($search) {
+                $clean_search = urldecode(trim($search));
+                $stmt = $pdo->prepare("SELECT * FROM scrap WHERE (company_code = :company_code OR location = :company_code) AND (purbani_serial_number LIKE :search OR serial_no LIKE :search OR prd_serial_number LIKE :search OR brand_model LIKE :search_like OR existing_user LIKE :search_like) ORDER BY serial_no");
+                $stmt->bindValue(':search', "%$clean_search%", PDO::PARAM_STR);
+                $stmt->bindValue(':search_like', "%$clean_search%", PDO::PARAM_STR);
+                $stmt->bindValue(':company_code', $company_code, PDO::PARAM_STR);
+            } else {
+                $stmt = $pdo->prepare("SELECT * FROM scrap WHERE (company_code = :company_code OR location = :company_code) ORDER BY serial_no");
+                $stmt->bindValue(':company_code', $company_code, PDO::PARAM_STR);
+            }
+        } elseif ($search) {
             $clean_search = urldecode(trim($search));
             if ($table_name === 'printer') {
                 $where_clause = " WHERE ((purbani_serial_number = :search 

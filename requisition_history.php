@@ -1,196 +1,502 @@
 <?php
+// requisition_history.php
+// Clean, Compact, Human-Centric Enterprise Requisition Ledger with Tab Filtering & Server-Side Pagination
 session_start();
 if (!isset($_SESSION['logged_in']) || !$_SESSION['logged_in']) {
-  header("Location: login.php");
-  exit;
+    header("Location: login.php");
+    exit;
 }
-require 'config.php';
+require_once __DIR__ . '/config.php';
 
-$search_id = isset($_GET['search_id']) ? trim($_GET['search_id']) : '';
+// --------------------------------------------------------------------
+// 1. INPUT PARAMETERS & SANITIZATION
+// --------------------------------------------------------------------
+$search_id   = isset($_GET['search_id']) ? trim($_GET['search_id']) : '';
+$selected_cat = isset($_GET['category']) ? trim($_GET['category']) : 'all';
+$page         = isset($_GET['page']) ? max(1, (int)$_GET['page']) : 1;
+$per_page     = isset($_GET['per_page']) ? max(5, min(100, (int)$_GET['per_page'])) : 10;
+$filter_q     = isset($_GET['q']) ? trim($_GET['q']) : '';
 
-$beneficiary_info = null;
-$all_requisitions = [];
-$total_count = 0;
-$product_count = 0;
-$email_count = 0;
+// --------------------------------------------------------------------
+// 2. CATEGORY CLASSIFICATION HELPER
+// --------------------------------------------------------------------
+function classify_requisition_category($items, $req_type = '', $is_email = false) {
+    if ($is_email) {
+        return [
+            'key' => 'email',
+            'name' => 'Email Requisition',
+            'short_name' => 'Email',
+            'icon' => 'fas fa-envelope',
+            'color' => '#7c3aed',
+            'badge_class' => 'badge-cat-email'
+        ];
+    }
+    
+    $item_names = [];
+    $specs = [];
+    if (is_array($items)) {
+        foreach ($items as $it) {
+            if (!empty($it['item_name'])) $item_names[] = $it['item_name'];
+            if (!empty($it['specification'])) $specs[] = $it['specification'];
+        }
+    }
+    $text = strtolower(trim((string)$req_type) . ' ' . implode(' ', $item_names) . ' ' . implode(' ', $specs));
 
-if (!empty($search_id)) {
-    // 1. Attempt to fetch Beneficiary Info from employee_info
+    if (preg_match('/\b(laptop|notebook|macbook|thinkpad|elitebook|probook)\b/i', $text)) {
+        return [
+            'key' => 'laptop',
+            'name' => 'Laptop / Notebook',
+            'short_name' => 'Laptop',
+            'icon' => 'fas fa-laptop',
+            'color' => '#2563eb',
+            'badge_class' => 'badge-cat-laptop'
+        ];
+    }
+    if (preg_match('/\b(desktop|desktop-pc|desktop_pc|workstation|all-in-one|optiplex|tower|cpu)\b/i', $text)) {
+        return [
+            'key' => 'desktop',
+            'name' => 'Desktop PC',
+            'short_name' => 'Desktop',
+            'icon' => 'fas fa-desktop',
+            'color' => '#16a34a',
+            'badge_class' => 'badge-cat-desktop'
+        ];
+    }
+    if (preg_match('/\b(printer|scanner|photocopier|copier|toner|cartridge|plotter)\b/i', $text)) {
+        return [
+            'key' => 'printer_scanner',
+            'name' => 'Printer & Scanner',
+            'short_name' => 'Printer/Scanner',
+            'icon' => 'fas fa-print',
+            'color' => '#d97706',
+            'badge_class' => 'badge-cat-printer'
+        ];
+    }
+    if (preg_match('/\b(server|storage|nas|san|rack)\b/i', $text)) {
+        return [
+            'key' => 'server',
+            'name' => 'Server & Storage',
+            'short_name' => 'Server',
+            'icon' => 'fas fa-server',
+            'color' => '#9333ea',
+            'badge_class' => 'badge-cat-server'
+        ];
+    }
+    if (preg_match('/\b(switch|router|access point|ap|firewall|wifi|pabx|ip phone|telephone|phone|cctv|camera|dvr|nvr)\b/i', $text)) {
+        return [
+            'key' => 'network',
+            'name' => 'Network & Security',
+            'short_name' => 'Network',
+            'icon' => 'fas fa-network-wired',
+            'color' => '#0284c7',
+            'badge_class' => 'badge-cat-network'
+        ];
+    }
+    if (preg_match('/\b(ram|ssd|hdd|hard disk|m\.2|nvme|memory|mouse|keyboard|monitor|display|ups|cable|adapter|headphone|accessories)\b/i', $text)) {
+        return [
+            'key' => 'accessories',
+            'name' => 'Peripherals & Accessories',
+            'short_name' => 'Accessories',
+            'icon' => 'fas fa-tools',
+            'color' => '#475569',
+            'badge_class' => 'badge-cat-accessories'
+        ];
+    }
+    
+    return [
+        'key' => 'others',
+        'name' => 'General Hardware',
+        'short_name' => 'General HW',
+        'icon' => 'fas fa-box',
+        'color' => '#64748b',
+        'badge_class' => 'badge-cat-others'
+    ];
+}
+
+// --------------------------------------------------------------------
+// 3. MASTER DATA EXTRACTION & RELATIONAL EAGER-LOADING
+// --------------------------------------------------------------------
+$is_search_mode = !empty($search_id);
+$beneficiary_profile = null;
+
+// Beneficiary Profile Lookup when in Search Mode
+if ($is_search_mode) {
     try {
         $stmt_emp = $pdo->prepare("SELECT * FROM employee_info WHERE emp_id = ? LIMIT 1");
         $stmt_emp->execute([$search_id]);
-        $beneficiary_info = $stmt_emp->fetch(PDO::FETCH_ASSOC);
+        $beneficiary_profile = $stmt_emp->fetch(PDO::FETCH_ASSOC);
     } catch (Exception $e) {}
+}
 
-    // 2. Fetch Product Requisitions matching search_id in child table OR legacy table
-    try {
-        $sql_prod = "SELECT pr.*, 
-                     (SELECT GROUP_CONCAT(CONCAT(ri.item_name, ' (Qty: ', ri.quantity, IF(ri.specification != '' AND ri.specification IS NOT NULL, CONCAT(', ', ri.specification), ''), ')') SEPARATOR '\n') 
-                      FROM requisition_items ri WHERE ri.requisition_id = pr.requisition_id) as items_summary
-                     FROM product_requisition pr 
-                     WHERE EXISTS (
-                        SELECT 1 FROM requisition_beneficiaries rb 
-                        WHERE rb.requisition_id = pr.requisition_id AND rb.beneficiary_emp_id = :id
-                     ) 
-                     OR pr.beneficiary_emp_id = :id 
-                     OR (COALESCE(pr.beneficiary_emp_id, '') = '' AND pr.emp_id = :id)
-                     ORDER BY pr.id DESC";
-        $stmt_prod = $pdo->prepare($sql_prod);
-        $stmt_prod->execute([':id' => $search_id]);
-        $product_requisitions = $stmt_prod->fetchAll(PDO::FETCH_ASSOC);
+// Preload child table items for optimal performance
+$all_items_by_req = [];
+try {
+    $stmt_items = $pdo->query("SELECT * FROM requisition_items ORDER BY id ASC");
+    while ($it = $stmt_items->fetch(PDO::FETCH_ASSOC)) {
+        $all_items_by_req[$it['requisition_id']][] = $it;
+    }
+} catch (Exception $e) {}
 
-        // Fetch beneficiaries for each product requisition
-        $stmt_b_list = $pdo->prepare("SELECT * FROM requisition_beneficiaries WHERE requisition_id = ? ORDER BY id ASC");
+$all_beneficiaries_by_req = [];
+try {
+    $stmt_rb = $pdo->query("SELECT * FROM requisition_beneficiaries ORDER BY id ASC");
+    while ($rb = $stmt_rb->fetch(PDO::FETCH_ASSOC)) {
+        $all_beneficiaries_by_req[$rb['requisition_id']][] = $rb;
+    }
+} catch (Exception $e) {}
 
-        foreach ($product_requisitions as $p) {
-            $req_id = $p['requisition_id'];
-            $stmt_b_list->execute([$req_id]);
-            $b_rows = $stmt_b_list->fetchAll(PDO::FETCH_ASSOC);
+$all_email_beneficiaries_by_req = [];
+try {
+    $stmt_erb = $pdo->query("SELECT * FROM email_requisition_beneficiaries ORDER BY id ASC");
+    while ($erb = $stmt_erb->fetch(PDO::FETCH_ASSOC)) {
+        $all_email_beneficiaries_by_req[$erb['requisition_id']][] = $erb;
+    }
+} catch (Exception $e) {}
 
-            $b_summary_items = [];
-            if (!empty($b_rows)) {
-                foreach ($b_rows as $b_item) {
-                    $b_summary_items[] = [
-                        'name' => $b_item['beneficiary_name'],
-                        'emp_id' => $b_item['beneficiary_emp_id'],
-                        'designation' => $b_item['beneficiary_designation'] ?? 'N/A'
-                    ];
-                }
-            } else {
-                // Fallback to legacy fields
-                $b_name = !empty($p['beneficiary_name']) ? $p['beneficiary_name'] : ($p['requested_by'] ?? '');
-                $b_emp = !empty($p['beneficiary_emp_id']) ? $p['beneficiary_emp_id'] : ($p['emp_id'] ?? '');
-                $b_desig = !empty($p['beneficiary_designation']) ? $p['beneficiary_designation'] : ($p['designation'] ?? '');
-                $b_summary_items[] = [
-                    'name' => $b_name,
-                    'emp_id' => $b_emp,
-                    'designation' => $b_desig
-                ];
-            }
+// Fetch Product Requisitions
+$product_raw_records = [];
+try {
+    if ($is_search_mode) {
+        $sql_p = "SELECT pr.*, 
+                  (SELECT GROUP_CONCAT(CONCAT(ri.item_name, ' (Qty: ', ri.quantity, IF(ri.specification != '' AND ri.specification IS NOT NULL, CONCAT(', ', ri.specification), ''), ')') SEPARATOR '\n') 
+                   FROM requisition_items ri WHERE ri.requisition_id = pr.requisition_id) as items_summary
+                  FROM product_requisition pr 
+                  WHERE EXISTS (
+                     SELECT 1 FROM requisition_beneficiaries rb 
+                     WHERE rb.requisition_id = pr.requisition_id AND rb.beneficiary_emp_id = :id
+                  ) 
+                  OR pr.beneficiary_emp_id = :id 
+                  OR (COALESCE(pr.beneficiary_emp_id, '') = '' AND pr.emp_id = :id)
+                  ORDER BY pr.id DESC";
+        $stmt_p = $pdo->prepare($sql_p);
+        $stmt_p->execute([':id' => $search_id]);
+        $product_raw_records = $stmt_p->fetchAll(PDO::FETCH_ASSOC);
+    } else {
+        $sql_p = "SELECT pr.*, 
+                  (SELECT GROUP_CONCAT(CONCAT(ri.item_name, ' (Qty: ', ri.quantity, IF(ri.specification != '' AND ri.specification IS NOT NULL, CONCAT(', ', ri.specification), ''), ')') SEPARATOR '\n') 
+                   FROM requisition_items ri WHERE ri.requisition_id = pr.requisition_id) as items_summary
+                  FROM product_requisition pr 
+                  ORDER BY pr.id DESC";
+        $product_raw_records = $pdo->query($sql_p)->fetchAll(PDO::FETCH_ASSOC);
+    }
+} catch (Exception $e) {}
 
-            $primary_b_name = !empty($b_rows[0]['beneficiary_name']) ? $b_rows[0]['beneficiary_name'] : (!empty($p['beneficiary_name']) ? $p['beneficiary_name'] : ($p['requested_by'] ?? ''));
-            $primary_b_emp = !empty($b_rows[0]['beneficiary_emp_id']) ? $b_rows[0]['beneficiary_emp_id'] : (!empty($p['beneficiary_emp_id']) ? $p['beneficiary_emp_id'] : ($p['emp_id'] ?? ''));
-            $primary_b_desig = !empty($b_rows[0]['beneficiary_designation']) ? $b_rows[0]['beneficiary_designation'] : (!empty($p['beneficiary_designation']) ? $p['beneficiary_designation'] : ($p['designation'] ?? ''));
-            $primary_b_dept = !empty($b_rows[0]['beneficiary_dept']) ? $b_rows[0]['beneficiary_dept'] : (!empty($p['beneficiary_dept']) ? $p['beneficiary_dept'] : ($p['dept'] ?? ''));
-            $primary_b_sec = !empty($b_rows[0]['beneficiary_section']) ? $b_rows[0]['beneficiary_section'] : (!empty($p['beneficiary_section']) ? $p['beneficiary_section'] : ($p['section'] ?? ''));
+// Fetch Email Requisitions
+$email_raw_records = [];
+try {
+    if ($is_search_mode) {
+        $sql_e = "SELECT er.* FROM email_requisition er 
+                  WHERE EXISTS (
+                     SELECT 1 FROM email_requisition_beneficiaries erb 
+                     WHERE erb.requisition_id = er.requisition_id AND erb.beneficiary_emp_id = :id
+                  ) 
+                  OR er.beneficiary_emp_id = :id 
+                  OR (COALESCE(er.beneficiary_emp_id, '') = '' AND er.emp_id = :id)
+                  ORDER BY er.id DESC";
+        $stmt_e = $pdo->prepare($sql_e);
+        $stmt_e->execute([':id' => $search_id]);
+        $email_raw_records = $stmt_e->fetchAll(PDO::FETCH_ASSOC);
+    } else {
+        $sql_e = "SELECT er.* FROM email_requisition er ORDER BY er.id DESC";
+        $email_raw_records = $pdo->query($sql_e)->fetchAll(PDO::FETCH_ASSOC);
+    }
+} catch (Exception $e) {}
 
-            $all_requisitions[] = [
-                'type' => 'Product Requisition',
-                'requisition_id' => $p['requisition_id'],
-                'req_date' => $p['req_date'],
-                'beneficiary_name' => $primary_b_name,
-                'beneficiary_emp_id' => $primary_b_emp,
-                'beneficiary_designation' => $primary_b_desig,
-                'beneficiary_dept' => $primary_b_dept,
-                'beneficiary_section' => $primary_b_sec,
-                'beneficiaries_list' => $b_summary_items,
-                'details' => !empty($p['items_summary']) ? $p['items_summary'] : ($p['required_type'] ?? 'N/A'),
-                'print_url' => 'print_product_req.php?req_id=' . urlencode($p['requisition_id']),
-                'edit_url' => 'edit_product_req.php?req_id=' . urlencode($p['requisition_id']),
-                'created_at' => $p['created_at'] ?? $p['req_date']
+// --------------------------------------------------------------------
+// 4. UNIFY & NORMALIZE ALL REQUISITION RECORDS
+// --------------------------------------------------------------------
+$all_requisitions = [];
+$distinct_beneficiary_ids = [];
+
+// Process Product Requisitions
+foreach ($product_raw_records as $p) {
+    $req_id = $p['requisition_id'];
+    $items = $all_items_by_req[$req_id] ?? [];
+    $b_rows = $all_beneficiaries_by_req[$req_id] ?? [];
+
+    $b_summary = [];
+    if (!empty($b_rows)) {
+        foreach ($b_rows as $b_item) {
+            $b_summary[] = [
+                'name' => $b_item['beneficiary_name'],
+                'emp_id' => $b_item['beneficiary_emp_id'],
+                'designation' => $b_item['beneficiary_designation'] ?? 'N/A'
             ];
-            $product_count++;
+            if (!empty($b_item['beneficiary_emp_id'])) {
+                $distinct_beneficiary_ids[$b_item['beneficiary_emp_id']] = true;
+            }
         }
-    } catch (Exception $e) {}
-
-    // 3. Fetch Email Requisitions matching search_id in child table OR legacy table
-    try {
-        $sql_email = "SELECT er.* FROM email_requisition er 
-                      WHERE EXISTS (
-                        SELECT 1 FROM email_requisition_beneficiaries erb 
-                        WHERE erb.requisition_id = er.requisition_id AND erb.beneficiary_emp_id = :id
-                      ) 
-                      OR er.beneficiary_emp_id = :id 
-                      OR (COALESCE(er.beneficiary_emp_id, '') = '' AND er.emp_id = :id)
-                      ORDER BY er.id DESC";
-        $stmt_email = $pdo->prepare($sql_email);
-        $stmt_email->execute([':id' => $search_id]);
-        $email_requisitions = $stmt_email->fetchAll(PDO::FETCH_ASSOC);
-
-        // Fetch beneficiaries for each email requisition
-        $stmt_eb_list = $pdo->prepare("SELECT * FROM email_requisition_beneficiaries WHERE requisition_id = ? ORDER BY id ASC");
-
-        foreach ($email_requisitions as $e) {
-            $req_id = $e['requisition_id'];
-            $stmt_eb_list->execute([$req_id]);
-            $eb_rows = $stmt_eb_list->fetchAll(PDO::FETCH_ASSOC);
-
-            $eb_summary_items = [];
-            if (!empty($eb_rows)) {
-                foreach ($eb_rows as $eb_item) {
-                    $eb_summary_items[] = [
-                        'name' => $eb_item['beneficiary_name'],
-                        'emp_id' => $eb_item['beneficiary_emp_id'],
-                        'designation' => $eb_item['beneficiary_designation'] ?? 'N/A'
-                    ];
-                }
-            } else {
-                // Fallback to legacy fields
-                $b_name = !empty($e['beneficiary_name']) ? $e['beneficiary_name'] : ($e['requested_by'] ?? '');
-                $b_emp = !empty($e['beneficiary_emp_id']) ? $e['beneficiary_emp_id'] : ($e['emp_id'] ?? '');
-                $b_desig = !empty($e['beneficiary_designation']) ? $e['beneficiary_designation'] : ($e['designation'] ?? '');
-                $eb_summary_items[] = [
-                    'name' => $b_name,
-                    'emp_id' => $b_emp,
-                    'designation' => $b_desig
-                ];
-            }
-
-            $primary_b_name = !empty($eb_rows[0]['beneficiary_name']) ? $eb_rows[0]['beneficiary_name'] : (!empty($e['beneficiary_name']) ? $e['beneficiary_name'] : ($e['requested_by'] ?? ''));
-            $primary_b_emp = !empty($eb_rows[0]['beneficiary_emp_id']) ? $eb_rows[0]['beneficiary_emp_id'] : (!empty($e['beneficiary_emp_id']) ? $e['beneficiary_emp_id'] : ($e['emp_id'] ?? ''));
-            $primary_b_desig = !empty($eb_rows[0]['beneficiary_designation']) ? $eb_rows[0]['beneficiary_designation'] : (!empty($e['beneficiary_designation']) ? $e['beneficiary_designation'] : ($e['designation'] ?? ''));
-            $primary_b_dept = !empty($eb_rows[0]['beneficiary_dept']) ? $eb_rows[0]['beneficiary_dept'] : (!empty($e['beneficiary_dept']) ? $e['beneficiary_dept'] : ($e['dept'] ?? ''));
-            $primary_b_sec = !empty($eb_rows[0]['beneficiary_section']) ? $eb_rows[0]['beneficiary_section'] : (!empty($e['beneficiary_section']) ? $e['beneficiary_section'] : ($e['section'] ?? ''));
-
-            $details_parts = [];
-            if (!empty($e['suggested_email'])) {
-                $email_addr = (strpos($e['suggested_email'], '@') === false) ? $e['suggested_email'] . '@purbanigroup.com' : $e['suggested_email'];
-                $details_parts[] = "Suggested Email: " . $email_addr;
-            }
-            if (!empty($e['group_access'])) {
-                $details_parts[] = "Group Access: " . $e['group_access'];
-            }
-            if (!empty($e['justification'])) {
-                $details_parts[] = "Justification: " . $e['justification'];
-            }
-
-            $all_requisitions[] = [
-                'type' => 'Email Requisition',
-                'requisition_id' => $e['requisition_id'],
-                'req_date' => $e['req_date'],
-                'beneficiary_name' => $primary_b_name,
-                'beneficiary_emp_id' => $primary_b_emp,
-                'beneficiary_designation' => $primary_b_desig,
-                'beneficiary_dept' => $primary_b_dept,
-                'beneficiary_section' => $primary_b_sec,
-                'beneficiaries_list' => $eb_summary_items,
-                'details' => !empty($details_parts) ? implode("\n", $details_parts) : 'N/A',
-                'print_url' => 'print_email_req.php?req_id=' . urlencode($e['requisition_id']),
-                'edit_url' => 'edit_email_req.php?req_id=' . urlencode($e['requisition_id']),
-                'created_at' => $e['created_at'] ?? $e['req_date']
-            ];
-            $email_count++;
-        }
-    } catch (Exception $e) {}
-
-    // Fallback if beneficiary_info is empty but we have requisition records
-    if (!$beneficiary_info && !empty($all_requisitions)) {
-        $first = $all_requisitions[0];
-        $beneficiary_info = [
-            'name' => $first['beneficiary_name'],
-            'emp_id' => $first['beneficiary_emp_id'],
-            'designation' => $first['beneficiary_designation'],
-            'department' => $first['beneficiary_dept'],
-            'section' => $first['beneficiary_section']
+    } else {
+        $b_name = !empty($p['beneficiary_name']) ? $p['beneficiary_name'] : ($p['requested_by'] ?? '');
+        $b_emp = !empty($p['beneficiary_emp_id']) ? $p['beneficiary_emp_id'] : ($p['emp_id'] ?? '');
+        $b_desig = !empty($p['beneficiary_designation']) ? $p['beneficiary_designation'] : ($p['designation'] ?? '');
+        $b_summary[] = [
+            'name' => $b_name,
+            'emp_id' => $b_emp,
+            'designation' => $b_desig
         ];
+        if (!empty($b_emp)) {
+            $distinct_beneficiary_ids[$b_emp] = true;
+        }
     }
 
-    // Sort by created_at descending
-    usort($all_requisitions, function($a, $b) {
-        return strtotime($b['created_at']) - strtotime($a['created_at']);
-    });
+    $primary_b_name = !empty($b_rows[0]['beneficiary_name']) ? $b_rows[0]['beneficiary_name'] : (!empty($p['beneficiary_name']) ? $p['beneficiary_name'] : ($p['requested_by'] ?? ''));
+    $primary_b_emp = !empty($b_rows[0]['beneficiary_emp_id']) ? $b_rows[0]['beneficiary_emp_id'] : (!empty($p['beneficiary_emp_id']) ? $p['beneficiary_emp_id'] : ($p['emp_id'] ?? ''));
+    $primary_b_desig = !empty($b_rows[0]['beneficiary_designation']) ? $b_rows[0]['beneficiary_designation'] : (!empty($p['beneficiary_designation']) ? $p['beneficiary_designation'] : ($p['designation'] ?? ''));
+    $primary_b_dept = !empty($b_rows[0]['beneficiary_dept']) ? $b_rows[0]['beneficiary_dept'] : (!empty($p['beneficiary_dept']) ? $p['beneficiary_dept'] : ($p['dept'] ?? ''));
+    $primary_b_sec = !empty($b_rows[0]['beneficiary_section']) ? $b_rows[0]['beneficiary_section'] : (!empty($p['beneficiary_section']) ? $p['beneficiary_section'] : ($p['section'] ?? ''));
 
-    $total_count = count($all_requisitions);
+    $cat_meta = classify_requisition_category($items, $p['required_type'] ?? '', false);
+
+    $all_requisitions[] = [
+        'type' => 'Product Requisition',
+        'is_email' => false,
+        'category_meta' => $cat_meta,
+        'requisition_id' => $p['requisition_id'],
+        'req_date' => $p['req_date'],
+        'beneficiary_name' => $primary_b_name,
+        'beneficiary_emp_id' => $primary_b_emp,
+        'beneficiary_designation' => $primary_b_desig,
+        'beneficiary_dept' => $primary_b_dept,
+        'beneficiary_section' => $primary_b_sec,
+        'beneficiaries_list' => $b_summary,
+        'items_list' => $items,
+        'details' => !empty($p['items_summary']) ? $p['items_summary'] : ($p['required_type'] ?? 'N/A'),
+        'print_url' => 'print_product_req.php?req_id=' . urlencode($p['requisition_id']),
+        'edit_url' => 'edit_product_req.php?req_id=' . urlencode($p['requisition_id']),
+        'created_at' => $p['created_at'] ?? $p['req_date']
+    ];
+}
+
+// Process Email Requisitions
+foreach ($email_raw_records as $e) {
+    $req_id = $e['requisition_id'];
+    $eb_rows = $all_email_beneficiaries_by_req[$req_id] ?? [];
+
+    $eb_summary = [];
+    if (!empty($eb_rows)) {
+        foreach ($eb_rows as $eb_item) {
+            $eb_summary[] = [
+                'name' => $eb_item['beneficiary_name'],
+                'emp_id' => $eb_item['beneficiary_emp_id'],
+                'designation' => $eb_item['beneficiary_designation'] ?? 'N/A'
+            ];
+            if (!empty($eb_item['beneficiary_emp_id'])) {
+                $distinct_beneficiary_ids[$eb_item['beneficiary_emp_id']] = true;
+            }
+        }
+    } else {
+        $b_name = !empty($e['beneficiary_name']) ? $e['beneficiary_name'] : ($e['requested_by'] ?? '');
+        $b_emp = !empty($e['beneficiary_emp_id']) ? $e['beneficiary_emp_id'] : ($e['emp_id'] ?? '');
+        $b_desig = !empty($e['beneficiary_designation']) ? $e['beneficiary_designation'] : ($e['designation'] ?? '');
+        $eb_summary[] = [
+            'name' => $b_name,
+            'emp_id' => $b_emp,
+            'designation' => $b_desig
+        ];
+        if (!empty($b_emp)) {
+            $distinct_beneficiary_ids[$b_emp] = true;
+        }
+    }
+
+    $primary_b_name = !empty($eb_rows[0]['beneficiary_name']) ? $eb_rows[0]['beneficiary_name'] : (!empty($e['beneficiary_name']) ? $e['beneficiary_name'] : ($e['requested_by'] ?? ''));
+    $primary_b_emp = !empty($eb_rows[0]['beneficiary_emp_id']) ? $eb_rows[0]['beneficiary_emp_id'] : (!empty($e['beneficiary_emp_id']) ? $e['beneficiary_emp_id'] : ($e['emp_id'] ?? ''));
+    $primary_b_desig = !empty($eb_rows[0]['beneficiary_designation']) ? $eb_rows[0]['beneficiary_designation'] : (!empty($e['beneficiary_designation']) ? $e['beneficiary_designation'] : ($e['designation'] ?? ''));
+    $primary_b_dept = !empty($eb_rows[0]['beneficiary_dept']) ? $eb_rows[0]['beneficiary_dept'] : (!empty($e['beneficiary_dept']) ? $e['beneficiary_dept'] : ($e['dept'] ?? ''));
+    $primary_b_sec = !empty($eb_rows[0]['beneficiary_section']) ? $eb_rows[0]['beneficiary_section'] : (!empty($e['beneficiary_section']) ? $e['beneficiary_section'] : ($e['section'] ?? ''));
+
+    $details_parts = [];
+    if (!empty($e['suggested_email'])) {
+        $email_addr = (strpos($e['suggested_email'], '@') === false) ? $e['suggested_email'] . '@purbanigroup.com' : $e['suggested_email'];
+        $details_parts[] = "Suggested Email: " . $email_addr;
+    }
+    if (!empty($e['group_access'])) {
+        $details_parts[] = "Group Access: " . $e['group_access'];
+    }
+    if (!empty($e['justification'])) {
+        $details_parts[] = "Justification: " . $e['justification'];
+    }
+
+    $cat_meta = classify_requisition_category([], '', true);
+
+    $all_requisitions[] = [
+        'type' => 'Email Requisition',
+        'is_email' => true,
+        'category_meta' => $cat_meta,
+        'requisition_id' => $e['requisition_id'],
+        'req_date' => $e['req_date'],
+        'beneficiary_name' => $primary_b_name,
+        'beneficiary_emp_id' => $primary_b_emp,
+        'beneficiary_designation' => $primary_b_desig,
+        'beneficiary_dept' => $primary_b_dept,
+        'beneficiary_section' => $primary_b_sec,
+        'beneficiaries_list' => $eb_summary,
+        'items_list' => [],
+        'details' => !empty($details_parts) ? implode("\n", $details_parts) : 'N/A',
+        'print_url' => 'print_email_req.php?req_id=' . urlencode($e['requisition_id']),
+        'edit_url' => 'edit_email_req.php?req_id=' . urlencode($e['requisition_id']),
+        'created_at' => $e['created_at'] ?? $e['req_date']
+    ];
+}
+
+// Fallback for Beneficiary Profile if not found in employee_info
+if ($is_search_mode && !$beneficiary_profile && !empty($all_requisitions)) {
+    $first = $all_requisitions[0];
+    $beneficiary_profile = [
+        'name' => $first['beneficiary_name'],
+        'emp_id' => $first['beneficiary_emp_id'],
+        'designation' => $first['beneficiary_designation'],
+        'department' => $first['beneficiary_dept'],
+        'section' => $first['beneficiary_section']
+    ];
+}
+
+// Sort all records chronologically (Newest first)
+usort($all_requisitions, function($a, $b) {
+    return strtotime($b['created_at']) - strtotime($a['created_at']);
+});
+
+// --------------------------------------------------------------------
+// 5. CATEGORY COUNTS & TAB DEFINITION
+// --------------------------------------------------------------------
+$tab_counts = [
+    'all' => count($all_requisitions),
+    'laptop' => 0,
+    'desktop' => 0,
+    'printer_scanner' => 0,
+    'server' => 0,
+    'network' => 0,
+    'accessories' => 0,
+    'email' => 0,
+    'others' => 0
+];
+
+$product_count_total = 0;
+$email_count_total = 0;
+
+foreach ($all_requisitions as $req) {
+    if ($req['is_email']) {
+        $email_count_total++;
+    } else {
+        $product_count_total++;
+    }
+    $k = $req['category_meta']['key'];
+    if (isset($tab_counts[$k])) {
+        $tab_counts[$k]++;
+    } else {
+        $tab_counts['others']++;
+    }
+}
+
+// Master Tab Definitions
+$category_tabs = [
+    'all' => [
+        'label' => 'All Categories',
+        'icon' => 'fas fa-layer-group',
+        'count' => $tab_counts['all']
+    ],
+    'laptop' => [
+        'label' => 'Laptops',
+        'icon' => 'fas fa-laptop',
+        'count' => $tab_counts['laptop']
+    ],
+    'desktop' => [
+        'label' => 'Desktops',
+        'icon' => 'fas fa-desktop',
+        'count' => $tab_counts['desktop']
+    ],
+    'printer_scanner' => [
+        'label' => 'Printers & Scanners',
+        'icon' => 'fas fa-print',
+        'count' => $tab_counts['printer_scanner']
+    ],
+    'server' => [
+        'label' => 'Servers & Storage',
+        'icon' => 'fas fa-server',
+        'count' => $tab_counts['server']
+    ],
+    'network' => [
+        'label' => 'Network & Security',
+        'icon' => 'fas fa-network-wired',
+        'count' => $tab_counts['network']
+    ],
+    'accessories' => [
+        'label' => 'Peripherals / Parts',
+        'icon' => 'fas fa-tools',
+        'count' => $tab_counts['accessories']
+    ],
+    'email' => [
+        'label' => 'Email Requisitions',
+        'icon' => 'fas fa-envelope',
+        'count' => $tab_counts['email']
+    ],
+    'others' => [
+        'label' => 'General Hardware',
+        'icon' => 'fas fa-box',
+        'count' => $tab_counts['others']
+    ]
+];
+
+// Validate selected category
+if (!isset($category_tabs[$selected_cat])) {
+    $selected_cat = 'all';
+}
+
+// --------------------------------------------------------------------
+// 6. FILTERING & SERVER-SIDE PAGINATION
+// --------------------------------------------------------------------
+$filtered_requisitions = [];
+foreach ($all_requisitions as $req) {
+    // 1. Category Tab Filter
+    if ($selected_cat !== 'all' && $req['category_meta']['key'] !== $selected_cat) {
+        continue;
+    }
+
+    // 2. Keyword Filter (if any)
+    if ($filter_q !== '') {
+        $haystack = strtolower(
+            $req['requisition_id'] . ' ' .
+            $req['beneficiary_name'] . ' ' .
+            $req['beneficiary_emp_id'] . ' ' .
+            $req['beneficiary_designation'] . ' ' .
+            $req['details'] . ' ' .
+            $req['category_meta']['name']
+        );
+        if (strpos($haystack, strtolower($filter_q)) === false) {
+            continue;
+        }
+    }
+
+    $filtered_requisitions[] = $req;
+}
+
+$total_records = count($filtered_requisitions);
+$total_pages   = max(1, (int)ceil($total_records / $per_page));
+if ($page > $total_pages) {
+    $page = $total_pages;
+}
+$offset        = ($page - 1) * $per_page;
+$paged_records = array_slice($filtered_requisitions, $offset, $per_page);
+
+// URL Generator Helper for Tabs & Pagination
+function build_req_url($new_params = []) {
+    global $search_id, $selected_cat, $per_page, $filter_q;
+    $params = [
+        'search_id' => $search_id,
+        'category'  => $selected_cat,
+        'per_page'  => $per_page,
+        'q'         => $filter_q,
+    ];
+    $merged = array_merge($params, $new_params);
+    
+    // Clean up defaults
+    if (empty($merged['search_id'])) unset($merged['search_id']);
+    if (empty($merged['category']) || $merged['category'] === 'all') unset($merged['category']);
+    if (empty($merged['q'])) unset($merged['q']);
+    if (isset($merged['page']) && $merged['page'] <= 1) unset($merged['page']);
+    if (isset($merged['per_page']) && (int)$merged['per_page'] === 10) unset($merged['per_page']);
+
+    return 'requisition_history.php' . (!empty($merged) ? '?' . http_build_query($merged) : '');
 }
 ?>
 <!DOCTYPE html>
@@ -198,649 +504,936 @@ if (!empty($search_id)) {
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Requisition History | Enterprise Asset Management</title>
+  <title>Requisition History &amp; Master Ledger | IT Asset Management</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/css/bootstrap.min.css" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
   <link rel="stylesheet" href="css/dashboard.css">
   <style>
-    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap');
-    body { font-family: 'Inter', system-ui, sans-serif; background-color: #f8fafc; color: #0f172a; }
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
     
-    .page-title-box {
-        margin-bottom: 24px;
-    }
-    .page-title {
-        font-size: 1.5rem;
-        font-weight: 800;
-        color: #0f172a;
-        letter-spacing: -0.025em;
-        display: flex;
-        align-items: center;
-        gap: 12px;
-    }
-    .page-title i {
-        color: #2563eb;
-        background: #eff6ff;
-        padding: 10px;
-        border-radius: 10px;
-        font-size: 1.25rem;
-        border: 1px solid #dbeafe;
-    }
-    .page-subtitle {
-        color: #64748b;
-        font-size: 0.88rem;
-        margin-top: 4px;
-        margin-left: 48px;
+    :root {
+      --primary: #2563eb;
+      --primary-dark: #1d4ed8;
+      --primary-light: #eff6ff;
+      --navy: #0f172a;
+      --slate: #475569;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --card-bg: #ffffff;
+      --page-bg: #f8fafc;
     }
 
-    /* Enterprise Card Component */
-    .enterprise-card {
-        background: #ffffff;
-        border: 1px solid #e2e8f0;
-        border-radius: 12px;
-        box-shadow: 0 1px 3px rgba(0,0,0,0.02), 0 4px 12px rgba(0,0,0,0.03);
-        margin-bottom: 24px;
-        overflow: hidden;
-    }
-    .enterprise-card-header {
-        padding: 16px 24px;
-        background: #f8fafc;
-        border-bottom: 1px solid #e2e8f0;
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-    }
-    .enterprise-card-title {
-        font-size: 0.95rem;
-        font-weight: 700;
-        color: #1e293b;
-        margin: 0;
-        display: flex;
-        align-items: center;
-        gap: 8px;
-    }
-    .enterprise-card-subtitle {
-        font-size: 0.8rem;
-        color: #64748b;
-        margin-top: 2px;
-    }
-    .enterprise-card-body {
-        padding: 24px;
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background-color: var(--page-bg);
+      color: #1e293b;
+      font-size: 0.84rem;
+      line-height: 1.45;
     }
 
-    /* Search Component */
-    .search-input-group {
-        position: relative;
-        display: flex;
-        align-items: center;
-        max-width: 600px;
+    /* Container Spacing */
+    .app-container {
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 16px 20px 40px;
     }
-    .search-input-group i.search-icon {
-        position: absolute;
-        left: 14px;
-        color: #94a3b8;
-        font-size: 0.95rem;
-        z-index: 4;
-        pointer-events: none;
+
+    /* Header Bar */
+    .compact-header {
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 18px;
+      margin-bottom: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.02);
     }
-    .search-control {
-        padding-left: 40px !important;
-        height: 46px;
-        border-radius: 10px 0 0 10px !important;
-        border: 1.5px solid #cbd5e1;
-        font-size: 0.9rem;
-        background: #ffffff;
+    .compact-header-title {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 0;
     }
-    .search-control:focus {
-        border-color: #2563eb;
-        box-shadow: 0 0 0 3px rgba(37,99,235,0.12);
+    .compact-header-title .icon-box {
+      width: 34px;
+      height: 34px;
+      background: var(--primary-light);
+      color: var(--primary);
+      border: 1px solid #dbeafe;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.95rem;
+    }
+    .compact-header-title h1 {
+      font-size: 1.12rem;
+      font-weight: 700;
+      color: var(--navy);
+      margin: 0;
+      letter-spacing: -0.01em;
+    }
+    .compact-header-title span {
+      font-size: 0.75rem;
+      color: var(--muted);
+      font-weight: 400;
+      display: block;
+    }
+
+    /* Search Bar Inline */
+    .search-form-inline {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .search-input-wrap {
+      position: relative;
+      width: 260px;
+    }
+    .search-input-wrap i {
+      position: absolute;
+      left: 10px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: #94a3b8;
+      font-size: 0.8rem;
+      pointer-events: none;
+    }
+    .search-input-wrap input {
+      height: 33px;
+      padding-left: 30px;
+      padding-right: 10px;
+      font-size: 0.8rem;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      width: 100%;
+      background: #ffffff;
+      transition: all 0.15s;
+    }
+    .search-input-wrap input:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 2px rgba(37,99,235,0.12);
+      outline: none;
     }
     .btn-search {
-        height: 46px;
-        padding: 0 24px;
-        border-radius: 0 10px 10px 0;
-        background: linear-gradient(135deg, #2563eb, #1d4ed8);
-        border: none;
-        color: #ffffff;
-        font-weight: 600;
-        font-size: 0.88rem;
-        transition: all 0.2s;
-    }
-    .btn-search:hover {
-        background: linear-gradient(135deg, #1d4ed8, #1e40af);
-        color: #ffffff;
+      height: 33px;
+      padding: 0 12px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      border-radius: 6px;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
     }
 
-    /* Profile Component */
-    .profile-container {
-        display: flex;
-        align-items: center;
-        gap: 20px;
+    /* Beneficiary Profile Strip (Search Mode) */
+    .beneficiary-strip {
+      background: #ffffff;
+      border: 1px solid #bfdbfe;
+      border-left: 4px solid var(--primary);
+      border-radius: 8px;
+      padding: 10px 16px;
+      margin-bottom: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      box-shadow: 0 1px 3px rgba(37,99,235,0.04);
     }
-    .profile-avatar {
-        width: 64px;
-        height: 64px;
-        border-radius: 16px;
-        background: linear-gradient(135deg, #eff6ff, #dbeafe);
-        color: #2563eb;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-size: 1.6rem;
-        font-weight: 800;
-        border: 1px solid #bfdbfe;
-        flex-shrink: 0;
+    .beneficiary-info-box {
+      display: flex;
+      align-items: center;
+      gap: 12px;
     }
-    .profile-meta h4 {
-        font-size: 1.15rem;
-        font-weight: 800;
-        color: #0f172a;
-        margin: 0 0 6px 0;
+    .b-avatar {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #2563eb, #4f46e5);
+      color: #ffffff;
+      font-weight: 700;
+      font-size: 0.95rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
     }
-    .profile-grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
-        gap: 16px;
-        width: 100%;
+    .b-name {
+      font-size: 0.92rem;
+      font-weight: 700;
+      color: var(--navy);
+      margin-bottom: 1px;
     }
-    .profile-meta-item {
-        background: #f8fafc;
-        padding: 10px 14px;
-        border-radius: 8px;
-        border: 1px solid #e2e8f0;
+    .b-meta-row {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 0.76rem;
+      color: var(--slate);
     }
-    .profile-meta-label {
-        font-size: 0.72rem;
-        font-weight: 700;
-        text-transform: uppercase;
-        color: #64748b;
-        letter-spacing: 0.5px;
+    .b-meta-tag {
+      background: #f1f5f9;
+      padding: 1px 7px;
+      border-radius: 4px;
+      border: 1px solid #e2e8f0;
+      font-weight: 500;
     }
-    .profile-meta-value {
-        font-size: 0.88rem;
-        font-weight: 600;
-        color: #1e293b;
-        margin-top: 2px;
-        word-break: break-word;
-    }
-
-    /* KPI Summary Cards Row */
-    .kpi-card {
-        background: #ffffff;
-        border: 1px solid #e2e8f0;
-        border-radius: 10px;
-        padding: 16px 20px;
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        box-shadow: 0 1px 3px rgba(0,0,0,0.02);
-    }
-    .kpi-title {
-        font-size: 0.75rem;
-        font-weight: 700;
-        text-transform: uppercase;
-        color: #64748b;
-        letter-spacing: 0.5px;
-    }
-    .kpi-value {
-        font-size: 1.5rem;
-        font-weight: 800;
-        color: #0f172a;
-        line-height: 1.2;
-        margin-top: 2px;
-    }
-    .kpi-icon {
-        width: 42px;
-        height: 42px;
-        border-radius: 10px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-size: 1.1rem;
-    }
-    .kpi-blue { background: #eff6ff; color: #2563eb; border: 1px solid #dbeafe; }
-    .kpi-purple { background: #faf5ff; color: #9333ea; border: 1px solid #f3e8ff; }
-    .kpi-emerald { background: #ecfdf5; color: #059669; border: 1px solid #a7f3d0; }
-
-    /* Modern Table Component */
-    .table-responsive {
-        border-radius: 0 0 12px 12px;
-    }
-    .enterprise-table {
-        width: 100%;
-        margin-bottom: 0;
-        border-collapse: separate;
-        border-spacing: 0;
-    }
-    .enterprise-table th {
-        background: #f8fafc;
-        color: #475569;
-        font-size: 0.75rem;
-        font-weight: 700;
-        text-transform: uppercase;
-        letter-spacing: 0.5px;
-        padding: 14px 18px;
-        border-bottom: 1.5px solid #e2e8f0;
-        white-space: nowrap;
-    }
-    .enterprise-table td {
-        padding: 16px 18px;
-        vertical-align: top;
-        border-bottom: 1px solid #f1f5f9;
-        font-size: 0.88rem;
-        color: #334155;
-        background: #ffffff;
-    }
-    .enterprise-table tbody tr:hover td {
-        background-color: #f8fafc;
+    .b-meta-tag strong {
+      color: var(--navy);
     }
 
-    /* Badges & Chips */
-    .req-id-badge {
-        font-family: monospace;
-        font-size: 0.85rem;
-        font-weight: 700;
-        color: #0f172a;
-        background: #f1f5f9;
-        padding: 4px 10px;
-        border-radius: 6px;
-        border: 1px solid #cbd5e1;
-        display: inline-block;
+    /* Summary KPI Strip */
+    .summary-strip {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 12px;
     }
-    .badge-product-req {
-        background: #eff6ff;
-        color: #1d4ed8;
-        border: 1px solid #bfdbfe;
-        font-size: 0.75rem;
-        font-weight: 700;
-        padding: 4px 10px;
-        border-radius: 20px;
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
+    .kpi-pill {
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 5px 11px;
+      font-size: 0.77rem;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      color: var(--slate);
+      box-shadow: 0 1px 2px rgba(0,0,0,0.015);
     }
-    .badge-email-req {
-        background: #faf5ff;
-        color: #7e22ce;
-        border: 1px solid #e9d5ff;
-        font-size: 0.75rem;
-        font-weight: 700;
-        padding: 4px 10px;
-        border-radius: 20px;
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
+    .kpi-pill i { font-size: 0.8rem; }
+    .kpi-pill .val {
+      font-weight: 700;
+      color: var(--navy);
+      font-size: 0.82rem;
+    }
+    .kpi-pill.blue i { color: #2563eb; }
+    .kpi-pill.emerald i { color: #16a34a; }
+    .kpi-pill.purple i { color: #9333ea; }
+    .kpi-pill.amber i { color: #d97706; }
+
+    /* Tab Filter Bar */
+    .tab-filter-container {
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 8px;
+      margin-bottom: 12px;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      overflow-x: auto;
+      white-space: nowrap;
+      scrollbar-width: thin;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.015);
+    }
+    .cat-tab-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 11px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: #475569;
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: 6px;
+      text-decoration: none;
+      transition: all 0.15s ease;
+      cursor: pointer;
+    }
+    .cat-tab-btn:hover {
+      background: #f1f5f9;
+      color: #0f172a;
+    }
+    .cat-tab-btn.active {
+      background: #0f172a;
+      color: #ffffff;
+      border-color: #0f172a;
+    }
+    .cat-tab-btn .tab-badge {
+      font-size: 0.7rem;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 10px;
+      background: #e2e8f0;
+      color: #334155;
+    }
+    .cat-tab-btn.active .tab-badge {
+      background: rgba(255, 255, 255, 0.25);
+      color: #ffffff;
+    }
+    .cat-tab-btn.is-empty {
+      opacity: 0.6;
     }
 
-    /* Beneficiaries Stacked Display */
-    .b-stack-container {
-        display: flex;
-        flex-direction: column;
-        gap: 6px;
-    }
-    .b-card-chip {
-        background: #f8fafc;
-        border: 1px solid #e2e8f0;
-        border-radius: 6px;
-        padding: 6px 10px;
-        font-size: 0.82rem;
-    }
-    .b-card-name {
-        font-weight: 700;
-        color: #1e293b;
-    }
-    .b-card-sub {
-        font-size: 0.75rem;
-        color: #64748b;
-    }
-    .b-more-toggle {
-        font-size: 0.75rem;
-        font-weight: 700;
-        color: #2563eb;
-        background: #eff6ff;
-        border: 1px solid #bfdbfe;
-        border-radius: 6px;
-        padding: 4px 8px;
-        cursor: pointer;
-        display: inline-block;
-        margin-top: 2px;
-        text-align: center;
-    }
-    .b-more-toggle:hover {
-        background: #dbeafe;
+    /* Main Table Card */
+    .table-card {
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.02);
+      overflow: hidden;
     }
 
-    /* Details Chip Layout */
-    .details-compact-box {
-        background: #fafafa;
-        border: 1px solid #e2e8f0;
-        border-radius: 8px;
-        padding: 10px 12px;
-        font-size: 0.82rem;
-        line-height: 1.45;
-        white-space: pre-line;
-        color: #334155;
+    /* Table Toolbar */
+    .table-toolbar {
+      padding: 8px 14px;
+      background: #f8fafc;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .table-toolbar-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 0.78rem;
+      color: var(--muted);
+      font-weight: 500;
+    }
+    .table-toolbar-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .table-quick-filter {
+      position: relative;
+      width: 220px;
+    }
+    .table-quick-filter input {
+      height: 29px;
+      padding-left: 26px;
+      padding-right: 8px;
+      font-size: 0.76rem;
+      border-radius: 5px;
+      border: 1px solid #cbd5e1;
+      width: 100%;
+    }
+    .table-quick-filter i {
+      position: absolute;
+      left: 8px;
+      top: 50%;
+      transform: translateY(-50%);
+      font-size: 0.72rem;
+      color: #94a3b8;
     }
 
-    /* Actions */
-    .btn-view-action {
-        background: #ffffff;
-        border: 1px solid #cbd5e1;
-        color: #1e293b;
-        font-weight: 600;
-        font-size: 0.8rem;
-        padding: 6px 12px;
-        border-radius: 6px;
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        text-decoration: none;
-        transition: all 0.2s;
+    /* Compact Table */
+    .compact-table {
+      width: 100%;
+      margin-bottom: 0;
+      border-collapse: collapse;
+      font-size: 0.81rem;
     }
-    .btn-view-action:hover {
-        background: #f1f5f9;
-        border-color: #94a3b8;
-        color: #0f172a;
+    .compact-table th {
+      background: #f8fafc;
+      color: #475569;
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      padding: 8px 12px;
+      border-bottom: 1.5px solid var(--border);
+      white-space: nowrap;
     }
-    .btn-edit-action {
-        background: #eff6ff;
-        border: 1px solid #bfdbfe;
-        color: #1d4ed8;
-        font-weight: 600;
-        font-size: 0.8rem;
-        padding: 6px 12px;
-        border-radius: 6px;
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        text-decoration: none;
-        transition: all 0.2s;
+    .compact-table td {
+      padding: 9px 12px;
+      vertical-align: middle;
+      border-bottom: 1px solid #f1f5f9;
+      color: #334155;
     }
-    .btn-edit-action:hover {
-        background: #dbeafe;
-        color: #1e40af;
+    .compact-table tbody tr:hover td {
+      background-color: #fbfcfe;
+    }
+
+    /* Category Badges */
+    .badge-cat {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 8px;
+      border-radius: 5px;
+      font-size: 0.72rem;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .badge-cat-laptop { background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; }
+    .badge-cat-desktop { background: #f0fdf4; color: #15803d; border: 1px solid #bbf7d0; }
+    .badge-cat-printer { background: #fffbeb; color: #b45309; border: 1px solid #fde68a; }
+    .badge-cat-server { background: #faf5ff; color: #7e22ce; border: 1px solid #e9d5ff; }
+    .badge-cat-network { background: #f0f9ff; color: #0369a1; border: 1px solid #bae6fd; }
+    .badge-cat-accessories { background: #f1f5f9; color: #334155; border: 1px solid #cbd5e1; }
+    .badge-cat-email { background: #faf5ff; color: #6b21a8; border: 1px solid #e9d5ff; }
+    .badge-cat-others { background: #f8fafc; color: #475569; border: 1px solid #e2e8f0; }
+
+    /* Requisition ID Badge */
+    .req-code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: #0f172a;
+      background: #f1f5f9;
+      border: 1px solid #cbd5e1;
+      padding: 2px 6px;
+      border-radius: 4px;
+      text-decoration: none;
+      display: inline-block;
+    }
+    .req-code:hover {
+      background: #e2e8f0;
+      color: var(--primary);
+    }
+
+    /* Beneficiary Chips */
+    .b-cell-item {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .b-cell-name {
+      font-weight: 600;
+      color: #0f172a;
+      font-size: 0.81rem;
+    }
+    .b-cell-name a {
+      color: inherit;
+      text-decoration: none;
+    }
+    .b-cell-name a:hover {
+      color: var(--primary);
+      text-decoration: underline;
+    }
+    .b-cell-meta {
+      font-size: 0.71rem;
+      color: #64748b;
+    }
+    .b-more-pill {
+      font-size: 0.68rem;
+      font-weight: 700;
+      color: #2563eb;
+      background: #eff6ff;
+      border: 1px solid #bfdbfe;
+      border-radius: 4px;
+      padding: 1px 5px;
+      cursor: pointer;
+      display: inline-block;
+      margin-top: 2px;
+      width: fit-content;
+    }
+    .b-more-pill:hover {
+      background: #dbeafe;
+    }
+
+    /* Details Snippet */
+    .details-snippet {
+      font-size: 0.77rem;
+      color: #334155;
+      line-height: 1.35;
+      max-width: 380px;
+      white-space: pre-line;
+      background: #fafafa;
+      padding: 4px 8px;
+      border-radius: 4px;
+      border: 1px solid #f1f5f9;
+    }
+
+    /* Action Buttons */
+    .btn-act {
+      height: 26px;
+      padding: 0 8px;
+      font-size: 0.72rem;
+      font-weight: 600;
+      border-radius: 4px;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      text-decoration: none;
+      transition: all 0.15s;
+    }
+    .btn-act-print {
+      background: #eff6ff;
+      color: #1d4ed8;
+      border: 1px solid #bfdbfe;
+    }
+    .btn-act-print:hover {
+      background: #dbeafe;
+      color: #1e40af;
+    }
+    .btn-act-edit {
+      background: #f8fafc;
+      color: #475569;
+      border: 1px solid #cbd5e1;
+    }
+    .btn-act-edit:hover {
+      background: #e2e8f0;
+      color: #0f172a;
+    }
+
+    /* Pagination Bar */
+    .pagination-bar {
+      padding: 10px 16px;
+      background: #ffffff;
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .pagination-info {
+      font-size: 0.77rem;
+      color: var(--muted);
+      font-weight: 500;
+    }
+    .pagination-nav {
+      display: flex;
+      align-items: center;
+      gap: 3px;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+    .page-link-btn {
+      min-width: 28px;
+      height: 28px;
+      padding: 0 6px;
+      font-size: 0.76rem;
+      font-weight: 600;
+      color: var(--slate);
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 5px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      text-decoration: none;
+      transition: all 0.15s;
+    }
+    .page-link-btn:hover:not(.disabled) {
+      background: #f1f5f9;
+      color: var(--navy);
+      border-color: #94a3b8;
+    }
+    .page-link-btn.active {
+      background: var(--primary);
+      color: #ffffff;
+      border-color: var(--primary);
+      box-shadow: 0 1px 3px rgba(37,99,235,0.25);
+    }
+    .page-link-btn.disabled {
+      color: #cbd5e1;
+      pointer-events: none;
+      background: #f8fafc;
+      border-color: #e2e8f0;
     }
 
     /* Empty State */
-    .empty-state-box {
-        text-align: center;
-        padding: 50px 20px;
+    .empty-state {
+      padding: 40px 20px;
+      text-align: center;
+      color: var(--muted);
     }
-    .empty-state-icon {
-        width: 64px;
-        height: 64px;
-        border-radius: 50%;
-        background: #f1f5f9;
-        color: #94a3b8;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-size: 1.8rem;
-        margin: 0 auto 16px;
+    .empty-state i {
+      font-size: 2.2rem;
+      color: #cbd5e1;
+      margin-bottom: 8px;
+      display: block;
     }
     .empty-state-title {
-        font-size: 1.1rem;
-        font-weight: 700;
-        color: #1e293b;
-        margin-bottom: 6px;
+      font-size: 0.95rem;
+      font-weight: 700;
+      color: var(--navy);
+      margin-bottom: 4px;
     }
-    .empty-state-text {
-        font-size: 0.85rem;
-        color: #64748b;
-        max-width: 400px;
-        margin: 0 auto;
+    .empty-state-desc {
+      font-size: 0.78rem;
+      max-width: 400px;
+      margin: 0 auto;
     }
   </style>
 </head>
 <body>
 <div class="container-fluid p-0">
 <div class="row g-0">
+<!-- SIDEBAR -->
 <?php include 'sidebar.php'; ?>
-<div class="col-md-9 col-lg-10 p-4" style="height: 100vh; overflow-y: auto;">
-<div class="container-fluid max-w-6xl" style="max-width: 1200px;">
 
-    <!-- Page Header -->
-    <div class="page-title-box">
-        <div class="page-title">
-            <i class="fas fa-clipboard-list"></i>
-            <span>Requisition History</span>
-        </div>
-        <div class="page-subtitle">
-            Search and review all requisitions associated with a beneficiary employee.
-        </div>
+<!-- MAIN CONTENT -->
+<div class="col-md-9 col-lg-10 p-0" style="height: 100vh; overflow-y: auto; background-color: #f8fafc;">
+<?php $page_icon = 'fas fa-history'; include 'header.php'; ?>
+
+<div class="app-container">
+  
+  <!-- 1. COMPACT TOP HEADER BAR -->
+  <div class="compact-header">
+    <div class="compact-header-title">
+      <div class="icon-box">
+        <i class="fas fa-history"></i>
+      </div>
+      <div>
+        <h1>Requisition History &amp; Master Ledger</h1>
+        <span>Centralized product &amp; email requisitions audit ledger</span>
+      </div>
     </div>
 
-    <!-- Search Card Component -->
-    <div class="enterprise-card">
-        <div class="enterprise-card-header">
-            <div>
-                <h3 class="enterprise-card-title"><i class="fas fa-search me-1 text-primary"></i> Search Beneficiary Requisitions</h3>
-                <div class="enterprise-card-subtitle">Enter a beneficiary employee ID to view their complete requisition history.</div>
-            </div>
+    <!-- Search Form (Search by Employee ID) -->
+    <form action="requisition_history.php" method="GET" class="search-form-inline">
+      <?php if (!empty($selected_cat) && $selected_cat !== 'all'): ?>
+        <input type="hidden" name="category" value="<?= htmlspecialchars($selected_cat) ?>">
+      <?php endif; ?>
+      <div class="search-input-wrap">
+        <i class="fas fa-id-card"></i>
+        <input type="text" name="search_id" value="<?= htmlspecialchars($search_id) ?>" placeholder="Search Beneficiary ID (e.g. 18003835)">
+      </div>
+      <button type="submit" class="btn btn-primary btn-search">
+        <i class="fas fa-search"></i> Search
+      </button>
+      <?php if ($is_search_mode): ?>
+        <a href="requisition_history.php<?= !empty($selected_cat) && $selected_cat !== 'all' ? '?category=' . urlencode($selected_cat) : '' ?>" class="btn btn-outline-secondary btn-search" title="Clear Employee Search">
+          <i class="fas fa-times"></i> Clear
+        </a>
+      <?php endif; ?>
+    </form>
+  </div>
+
+  <!-- 2. BENEFICIARY PROFILE STRIP (If Search Mode Active) -->
+  <?php if ($is_search_mode): ?>
+    <div class="beneficiary-strip">
+      <div class="beneficiary-info-box">
+        <div class="b-avatar">
+          <?= strtoupper(substr($beneficiary_profile['name'] ?? ($search_id ? 'E' : 'U'), 0, 1)) ?>
         </div>
-        <div class="enterprise-card-body">
-            <form method="GET" action="">
-                <label class="form-label fw-bold mb-2 text-secondary" style="font-size:0.8rem; text-transform:uppercase; letter-spacing:0.5px;">Beneficiary Employee ID</label>
-                <div class="search-input-group">
-                    <i class="fas fa-search search-icon"></i>
-                    <input type="text" name="search_id" id="search_id" class="form-control search-control" placeholder="Enter employee ID (e.g. 18003835)" value="<?= htmlspecialchars($search_id) ?>" required>
-                    <button type="submit" class="btn btn-search"><i class="fas fa-arrow-right me-1"></i> Search History</button>
-                </div>
-            </form>
+        <div>
+          <div class="b-name">
+            <?= htmlspecialchars($beneficiary_profile['name'] ?? 'Beneficiary Record') ?>
+          </div>
+          <div class="b-meta-row">
+            <span class="b-meta-tag">ID: <strong><?= htmlspecialchars($search_id) ?></strong></span>
+            <?php if (!empty($beneficiary_profile['designation']) && $beneficiary_profile['designation'] !== 'N/A'): ?>
+              <span class="b-meta-tag">Desig: <strong><?= htmlspecialchars($beneficiary_profile['designation']) ?></strong></span>
+            <?php endif; ?>
+            <?php if (!empty($beneficiary_profile['department']) && $beneficiary_profile['department'] !== 'N/A'): ?>
+              <span class="b-meta-tag">Dept: <strong><?= htmlspecialchars($beneficiary_profile['department']) ?></strong></span>
+            <?php endif; ?>
+            <?php if (!empty($beneficiary_profile['section']) && $beneficiary_profile['section'] !== 'N/A'): ?>
+              <span class="b-meta-tag">Section: <strong><?= htmlspecialchars($beneficiary_profile['section']) ?></strong></span>
+            <?php endif; ?>
+          </div>
         </div>
+      </div>
+      <div class="d-flex align-items-center gap-2">
+        <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2.5 py-1.5" style="font-size:0.75rem;">
+          <i class="fas fa-filter me-1"></i> Beneficiary Filter Active
+        </span>
+        <a href="requisition_history.php" class="btn btn-sm btn-outline-primary" style="font-size:0.75rem; padding: 3px 9px;">
+          <i class="fas fa-globe me-1"></i> View All Requisitions
+        </a>
+      </div>
     </div>
+  <?php endif; ?>
 
-<?php if (!empty($search_id)): ?>
-    <?php if ($total_count > 0 || $beneficiary_info): ?>
-        
-        <!-- Beneficiary Profile Card & KPI Row -->
-        <div class="row g-3 mb-4">
-            <!-- Profile Card -->
-            <div class="col-lg-7">
-                <div class="enterprise-card mb-0 h-100">
-                    <div class="enterprise-card-body">
-                        <div class="profile-container">
-                            <div class="profile-avatar">
-                                <?= strtoupper(substr($beneficiary_info['name'] ?? ($search_id ? 'E' : 'U'), 0, 1)) ?>
-                            </div>
-                            <div class="profile-meta w-100">
-                                <h4><?= htmlspecialchars($beneficiary_info['name'] ?? 'N/A') ?></h4>
-                                <div class="profile-grid">
-                                    <div class="profile-meta-item">
-                                        <div class="profile-meta-label">Beneficiary ID</div>
-                                        <div class="profile-meta-value"><?= htmlspecialchars($search_id) ?></div>
-                                    </div>
-                                    <div class="profile-meta-item">
-                                        <div class="profile-meta-label">Designation</div>
-                                        <div class="profile-meta-value"><?= htmlspecialchars($beneficiary_info['designation'] ?? 'N/A') ?></div>
-                                    </div>
-                                    <div class="profile-meta-item">
-                                        <div class="profile-meta-label">Department</div>
-                                        <div class="profile-meta-value"><?= htmlspecialchars($beneficiary_info['department'] ?? 'N/A') ?></div>
-                                    </div>
-                                    <div class="profile-meta-item">
-                                        <div class="profile-meta-label">Section</div>
-                                        <div class="profile-meta-value"><?= htmlspecialchars($beneficiary_info['section'] ?? 'N/A') ?></div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- KPI Cards -->
-            <div class="col-lg-5">
-                <div class="row g-3">
-                    <div class="col-12">
-                        <div class="kpi-card">
-                            <div>
-                                <div class="kpi-title">Total Requisitions</div>
-                                <div class="kpi-value"><?= $total_count ?></div>
-                            </div>
-                            <div class="kpi-icon kpi-blue">
-                                <i class="fas fa-boxes"></i>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="col-6">
-                        <div class="kpi-card">
-                            <div>
-                                <div class="kpi-title">Product</div>
-                                <div class="kpi-value"><?= $product_count ?></div>
-                            </div>
-                            <div class="kpi-icon kpi-emerald">
-                                <i class="fas fa-laptop"></i>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="col-6">
-                        <div class="kpi-card">
-                            <div>
-                                <div class="kpi-title">Email</div>
-                                <div class="kpi-value"><?= $email_count ?></div>
-                            </div>
-                            <div class="kpi-icon kpi-purple">
-                                <i class="fas fa-envelope"></i>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <!-- Requisition History Data Table -->
-        <div class="enterprise-card">
-            <div class="enterprise-card-header">
-                <div>
-                    <h3 class="enterprise-card-title"><i class="fas fa-list me-1 text-primary"></i> Requisition History</h3>
-                    <div class="enterprise-card-subtitle">Complete chronological record of product and email requisitions.</div>
-                </div>
-                <span class="badge bg-primary px-3 py-2 rounded-pill fw-bold" style="font-size:0.78rem;">
-                    <?= $total_count ?> <?= $total_count === 1 ? 'Requisition' : 'Requisitions' ?>
-                </span>
-            </div>
-            <div class="table-responsive">
-                <table class="table enterprise-table">
-                    <thead>
-                        <tr>
-                            <th width="4%">#</th>
-                            <th width="16%">Requisition ID</th>
-                            <th width="13%">Type</th>
-                            <th width="12%">Date</th>
-                            <th width="26%">Beneficiaries</th>
-                            <th width="20%">Requisition Details</th>
-                            <th width="9%" class="text-end">Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <?php foreach ($all_requisitions as $index => $req): ?>
-                        <tr>
-                            <td class="fw-bold text-muted"><?= $index + 1 ?></td>
-                            <td>
-                                <span class="req-id-badge"><?= htmlspecialchars($req['requisition_id']) ?></span>
-                            </td>
-                            <td>
-                                <?php if ($req['type'] == 'Product Requisition'): ?>
-                                    <span class="badge-product-req"><i class="fas fa-laptop"></i> Product</span>
-                                <?php else: ?>
-                                    <span class="badge-email-req"><i class="fas fa-envelope"></i> Email</span>
-                                <?php endif; ?>
-                            </td>
-                            <td>
-                                <div class="d-flex align-items-center gap-1 text-secondary" style="font-size:0.85rem;">
-                                    <i class="far fa-calendar-alt me-1 text-muted"></i>
-                                    <span><?= !empty($req['req_date']) ? date('M d, Y', strtotime($req['req_date'])) : 'N/A' ?></span>
-                                </div>
-                            </td>
-                            <td>
-                                <div class="b-stack-container" id="b_stack_<?= $index ?>">
-                                    <?php 
-                                    $b_list = $req['beneficiaries_list'];
-                                    $visible_count = 2;
-                                    $total_b = count($b_list);
-                                    foreach ($b_list as $b_idx => $b_item): 
-                                        $hide_class = ($b_idx >= $visible_count) ? 'd-none b-hidden-item' : '';
-                                    ?>
-                                        <div class="b-card-chip <?= $hide_class ?>">
-                                            <div class="b-card-name"><?= htmlspecialchars($b_item['name']) ?></div>
-                                            <div class="b-card-sub">ID: <?= htmlspecialchars($b_item['emp_id']) ?> &bull; <?= htmlspecialchars($b_item['designation']) ?></div>
-                                        </div>
-                                    <?php endforeach; ?>
-
-                                    <?php if ($total_b > $visible_count): ?>
-                                        <div class="b-more-toggle" onclick="toggleMoreBeneficiaries(this, 'b_stack_<?= $index ?>')">
-                                            +<?= $total_b - $visible_count ?> more beneficiaries
-                                        </div>
-                                    <?php endif; ?>
-                                </div>
-                            </td>
-                            <td>
-                                <div class="details-compact-box">
-                                    <?= nl2br(htmlspecialchars($req['details'])) ?>
-                                </div>
-                            </td>
-                            <td class="text-end">
-                                <div class="d-flex flex-column gap-1 align-items-end">
-                                    <a href="<?= $req['print_url'] ?>" target="_blank" class="btn-view-action" title="View / Print"><i class="fas fa-print"></i> Print</a>
-                                    <a href="<?= $req['edit_url'] ?>" class="btn-edit-action" title="Edit Requisition"><i class="fas fa-edit"></i> Edit</a>
-                                </div>
-                            </td>
-                        </tr>
-                        <?php endforeach; ?>
-                    </tbody>
-                </table>
-            </div>
-        </div>
-
-    <?php else: ?>
-        <!-- Searched but no results -->
-        <div class="enterprise-card">
-            <div class="enterprise-card-body">
-                <div class="empty-state-box">
-                    <div class="empty-state-icon">
-                        <i class="fas fa-folder-open"></i>
-                    </div>
-                    <div class="empty-state-title">No Requisition History Found</div>
-                    <div class="empty-state-text">No product or email requisitions were found for Beneficiary ID: <strong><?= htmlspecialchars($search_id) ?></strong>.</div>
-                </div>
-            </div>
-        </div>
+  <!-- 3. COMPACT SUMMARY METRICS STRIP -->
+  <div class="summary-strip">
+    <div class="kpi-pill blue">
+      <i class="fas fa-clipboard-list"></i>
+      <span>Total:</span>
+      <span class="val"><?= count($all_requisitions) ?></span>
+    </div>
+    <div class="kpi-pill emerald">
+      <i class="fas fa-laptop"></i>
+      <span>Product:</span>
+      <span class="val"><?= $product_count_total ?></span>
+    </div>
+    <div class="kpi-pill purple">
+      <i class="fas fa-envelope"></i>
+      <span>Email:</span>
+      <span class="val"><?= $email_count_total ?></span>
+    </div>
+    <div class="kpi-pill amber">
+      <i class="fas fa-users"></i>
+      <span>Beneficiaries:</span>
+      <span class="val"><?= count($distinct_beneficiary_ids) ?></span>
+    </div>
+    <?php if ($selected_cat !== 'all'): ?>
+      <div class="kpi-pill" style="border-color: #cbd5e1; background: #f1f5f9;">
+        <i class="fas fa-filter text-primary"></i>
+        <span>Filtered [<?= htmlspecialchars($category_tabs[$selected_cat]['label']) ?>]:</span>
+        <span class="val text-primary"><?= $total_records ?></span>
+      </div>
     <?php endif; ?>
-<?php else: ?>
-    <!-- Initial Empty State -->
-    <div class="enterprise-card">
-        <div class="enterprise-card-body">
-            <div class="empty-state-box">
-                <div class="empty-state-icon">
-                    <i class="fas fa-search-location"></i>
-                </div>
-                <div class="empty-state-title">Search Beneficiary Requisition History</div>
-                <div class="empty-state-text">Enter a beneficiary employee ID above to view their complete requisition history and profile metadata.</div>
-            </div>
+  </div>
+
+  <!-- 4. TAB-BASED CATEGORY & EMAIL FILTERING -->
+  <div class="tab-filter-container">
+    <?php foreach ($category_tabs as $cat_k => $tab): 
+        $is_active = ($selected_cat === $cat_k);
+        $tab_url = build_req_url(['category' => $cat_k, 'page' => 1]);
+        $empty_cls = ($tab['count'] === 0) ? 'is-empty' : '';
+    ?>
+      <a href="<?= htmlspecialchars($tab_url) ?>" class="cat-tab-btn <?= $is_active ? 'active' : '' ?> <?= $empty_cls ?>" title="Filter by <?= htmlspecialchars($tab['label']) ?>">
+        <i class="<?= $tab['icon'] ?>"></i>
+        <span><?= htmlspecialchars($tab['label']) ?></span>
+        <span class="tab-badge"><?= $tab['count'] ?></span>
+      </a>
+    <?php endforeach; ?>
+  </div>
+
+  <!-- 5. MAIN REQUISITION LEDGER TABLE CARD -->
+  <div class="table-card">
+    
+    <!-- Table Toolbar (Quick Filter + Records Count) -->
+    <div class="table-toolbar">
+      <div class="table-toolbar-left">
+        <span>
+          Showing <strong><?= $total_records > 0 ? ($offset + 1) : 0 ?></strong> - <strong><?= min($offset + $per_page, $total_records) ?></strong> of <strong><?= $total_records ?></strong> records
+          <?php if ($selected_cat !== 'all'): ?>
+            in <span class="badge bg-secondary-subtle text-secondary border"><?= htmlspecialchars($category_tabs[$selected_cat]['label']) ?></span>
+          <?php endif; ?>
+        </span>
+      </div>
+
+      <div class="table-toolbar-right">
+        <!-- Client-Side Quick Live Filter -->
+        <div class="table-quick-filter">
+          <i class="fas fa-search"></i>
+          <input type="text" id="liveTableSearch" placeholder="Filter this page...">
         </div>
+
+        <!-- Per-Page Selector -->
+        <select class="form-select form-select-sm" style="width: auto; font-size: 0.76rem; height: 29px;" onchange="location = this.value;">
+          <option value="<?= htmlspecialchars(build_req_url(['per_page' => 10, 'page' => 1])) ?>" <?= $per_page == 10 ? 'selected' : '' ?>>10 / page</option>
+          <option value="<?= htmlspecialchars(build_req_url(['per_page' => 15, 'page' => 1])) ?>" <?= $per_page == 15 ? 'selected' : '' ?>>15 / page</option>
+          <option value="<?= htmlspecialchars(build_req_url(['per_page' => 25, 'page' => 1])) ?>" <?= $per_page == 25 ? 'selected' : '' ?>>25 / page</option>
+          <option value="<?= htmlspecialchars(build_req_url(['per_page' => 50, 'page' => 1])) ?>" <?= $per_page == 50 ? 'selected' : '' ?>>50 / page</option>
+        </select>
+      </div>
     </div>
-<?php endif; ?>
+
+    <!-- Responsive Table -->
+    <div class="table-responsive">
+      <table class="table compact-table" id="requisitionTable">
+        <thead>
+          <tr>
+            <th width="3%" class="text-center">#</th>
+            <th width="15%">Req ID &amp; Date</th>
+            <th width="14%">Category</th>
+            <th width="24%">Beneficiary / User</th>
+            <th width="32%">Requisition Details</th>
+            <th width="12%" class="text-end">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          <?php if (empty($paged_records)): ?>
+            <tr>
+              <td colspan="6">
+                <div class="empty-state">
+                  <i class="fas fa-inbox"></i>
+                  <div class="empty-state-title">No Requisitions Found</div>
+                  <div class="empty-state-desc">
+                    <?php if ($is_search_mode): ?>
+                      No requisitions match Beneficiary ID <strong><?= htmlspecialchars($search_id) ?></strong> in category <strong><?= htmlspecialchars($category_tabs[$selected_cat]['label']) ?></strong>.
+                    <?php else: ?>
+                      No requisitions found in <strong><?= htmlspecialchars($category_tabs[$selected_cat]['label']) ?></strong>.
+                    <?php endif; ?>
+                  </div>
+                  <div class="mt-2">
+                    <a href="<?= htmlspecialchars(build_req_url(['category' => 'all', 'search_id' => ''])) ?>" class="btn btn-sm btn-outline-primary" style="font-size:0.75rem;">
+                      <i class="fas fa-redo me-1"></i> Reset All Filters
+                    </a>
+                  </div>
+                </div>
+              </td>
+            </tr>
+          <?php else: ?>
+            <?php foreach ($paged_records as $idx => $req): 
+                $row_num = $offset + $idx + 1;
+                $cat = $req['category_meta'];
+                $b_list = $req['beneficiaries_list'];
+                $total_b = count($b_list);
+            ?>
+              <tr class="req-row">
+                <td class="text-center text-muted fw-bold" style="font-size:0.75rem;"><?= $row_num ?></td>
+                <td>
+                  <a href="<?= $req['print_url'] ?>" target="_blank" class="req-code" title="View Document">
+                    <?= htmlspecialchars($req['requisition_id']) ?>
+                  </a>
+                  <div class="text-muted mt-1" style="font-size: 0.72rem;">
+                    <i class="far fa-calendar-alt me-1"></i><?= !empty($req['req_date']) ? date('M d, Y', strtotime($req['req_date'])) : 'N/A' ?>
+                  </div>
+                </td>
+                <td>
+                  <span class="badge-cat <?= $cat['badge_class'] ?>">
+                    <i class="<?= $cat['icon'] ?>"></i> <?= htmlspecialchars($cat['name']) ?>
+                  </span>
+                </td>
+                <td>
+                  <div class="b-cell-item" id="b_stack_<?= $idx ?>">
+                    <?php 
+                    $visible_limit = 1;
+                    foreach ($b_list as $b_i => $b_item): 
+                      $is_hidden = ($b_i >= $visible_limit);
+                    ?>
+                      <div class="b-item-entry <?= $is_hidden ? 'd-none b-hidden-item' : '' ?>">
+                        <div class="b-cell-name">
+                          <a href="requisition_history.php?search_id=<?= urlencode($b_item['emp_id']) ?>" title="Filter by this employee">
+                            <?= htmlspecialchars($b_item['name']) ?>
+                          </a>
+                        </div>
+                        <div class="b-cell-meta">
+                          ID: <strong><?= htmlspecialchars($b_item['emp_id']) ?></strong>
+                          <?php if (!empty($b_item['designation']) && $b_item['designation'] !== 'N/A'): ?>
+                            &bull; <?= htmlspecialchars($b_item['designation']) ?>
+                          <?php endif; ?>
+                        </div>
+                      </div>
+                    <?php endforeach; ?>
+
+                    <?php if ($total_b > $visible_limit): ?>
+                      <div class="b-more-pill" onclick="toggleBeneficiaryList(this, 'b_stack_<?= $idx ?>')">
+                        +<?= $total_b - $visible_limit ?> more beneficiaries
+                      </div>
+                    <?php endif; ?>
+                  </div>
+                </td>
+                <td>
+                  <div class="details-snippet">
+                    <?= nl2br(htmlspecialchars($req['details'])) ?>
+                  </div>
+                </td>
+                <td class="text-end">
+                  <div class="d-inline-flex gap-1">
+                    <a href="<?= $req['print_url'] ?>" target="_blank" class="btn-act btn-act-print" title="Print Requisition">
+                      <i class="fas fa-print"></i> Print
+                    </a>
+                    <a href="<?= $req['edit_url'] ?>" class="btn-act btn-act-edit" title="Edit Requisition">
+                      <i class="fas fa-edit"></i> Edit
+                    </a>
+                  </div>
+                </td>
+              </tr>
+            <?php endforeach; ?>
+          <?php endif; ?>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- 6. CLEAN RESPONSIVE PAGINATION BAR -->
+    <?php if ($total_pages > 1): ?>
+      <div class="pagination-bar">
+        <div class="pagination-info">
+          Page <strong><?= $page ?></strong> of <strong><?= $total_pages ?></strong> (<?= $total_records ?> total items)
+        </div>
+
+        <ul class="pagination-nav">
+          <!-- First Page -->
+          <li>
+            <a href="<?= htmlspecialchars(build_req_url(['page' => 1])) ?>" class="page-link-btn <?= $page <= 1 ? 'disabled' : '' ?>" title="First Page">
+              <i class="fas fa-angle-double-left"></i>
+            </a>
+          </li>
+
+          <!-- Previous Page -->
+          <li>
+            <a href="<?= htmlspecialchars(build_req_url(['page' => $page - 1])) ?>" class="page-link-btn <?= $page <= 1 ? 'disabled' : '' ?>" title="Previous Page">
+              <i class="fas fa-angle-left"></i>
+            </a>
+          </li>
+
+          <!-- Numeric Pages (Window of 5 around current page) -->
+          <?php
+            $start_p = max(1, $page - 2);
+            $end_p   = min($total_pages, $start_p + 4);
+            if ($end_p - $start_p < 4) {
+                $start_p = max(1, $end_p - 4);
+            }
+
+            if ($start_p > 1): ?>
+              <li><a href="<?= htmlspecialchars(build_req_url(['page' => 1])) ?>" class="page-link-btn">1</a></li>
+              <?php if ($start_p > 2): ?>
+                <li><span class="page-link-btn disabled" style="border:none; background:none;">&hellip;</span></li>
+              <?php endif; ?>
+          <?php endif; ?>
+
+          <?php for ($p_i = $start_p; $p_i <= $end_p; $p_i++): ?>
+            <li>
+              <a href="<?= htmlspecialchars(build_req_url(['page' => $p_i])) ?>" class="page-link-btn <?= $p_i == $page ? 'active' : '' ?>">
+                <?= $p_i ?>
+              </a>
+            </li>
+          <?php endfor; ?>
+
+          <?php if ($end_p < $total_pages): ?>
+            <?php if ($end_p < $total_pages - 1): ?>
+              <li><span class="page-link-btn disabled" style="border:none; background:none;">&hellip;</span></li>
+            <?php endif; ?>
+            <li><a href="<?= htmlspecialchars(build_req_url(['page' => $total_pages])) ?>" class="page-link-btn"><?= $total_pages ?></a></li>
+          <?php endif; ?>
+
+          <!-- Next Page -->
+          <li>
+            <a href="<?= htmlspecialchars(build_req_url(['page' => $page + 1])) ?>" class="page-link-btn <?= $page >= $total_pages ? 'disabled' : '' ?>" title="Next Page">
+              <i class="fas fa-angle-right"></i>
+            </a>
+          </li>
+
+          <!-- Last Page -->
+          <li>
+            <a href="<?= htmlspecialchars(build_req_url(['page' => $total_pages])) ?>" class="page-link-btn <?= $page >= $total_pages ? 'disabled' : '' ?>" title="Last Page">
+              <i class="fas fa-angle-double-right"></i>
+            </a>
+          </li>
+        </ul>
+      </div>
+    <?php endif; ?>
+  </div>
 
 </div>
 </div>
 </div>
 </div>
+
 <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/js/bootstrap.bundle.min.js"></script>
 <script>
-function toggleMoreBeneficiaries(btn, stackId) {
-    let $stack = $('#' + stackId);
-    let $hidden = $stack.find('.b-hidden-item');
+// Expand / Collapse Multiple Beneficiaries inside table cells
+function toggleBeneficiaryList(btn, containerId) {
+    const $container = $('#' + containerId);
+    const $hidden = $container.find('.b-hidden-item');
     if ($hidden.hasClass('d-none')) {
         $hidden.removeClass('d-none');
         $(btn).text('Show less');
     } else {
         $hidden.addClass('d-none');
-        let count = $hidden.length;
+        const count = $hidden.length;
         $(btn).text('+' + count + ' more beneficiaries');
     }
 }
+
+// Client-side quick filter on current page rows
+document.addEventListener('DOMContentLoaded', () => {
+    const liveSearch = document.getElementById('liveTableSearch');
+    if (liveSearch) {
+        liveSearch.addEventListener('input', () => {
+            const term = liveSearch.value.toLowerCase().trim();
+            const rows = document.querySelectorAll('#requisitionTable tbody tr.req-row');
+            rows.forEach(row => {
+                const text = row.innerText.toLowerCase();
+                row.style.display = text.includes(term) ? '' : 'none';
+            });
+        });
+    }
+});
 </script>
 </body>
 </html>

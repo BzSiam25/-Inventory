@@ -34,9 +34,23 @@ if (empty($beneficiaries)) {
     ];
 }
 
-$items_sql = "SELECT * FROM requisition_items WHERE requisition_id = " . $pdo->quote($req_id);
+$items_sql = "SELECT * FROM requisition_items WHERE requisition_id = " . $pdo->quote($req_id) . " ORDER BY id ASC";
 $items_result = $pdo->query($items_sql);
-$items = $items_result->fetchAll(PDO::FETCH_ASSOC);
+$items = $items_result ? $items_result->fetchAll(PDO::FETCH_ASSOC) : [];
+
+if (empty($items) && !empty($row['item_name'])) {
+    $items = [
+        [
+            'item_name' => $row['item_name'],
+            'specification' => $row['specification'] ?? '',
+            'quantity' => $row['quantity'] ?? '1',
+            'required_for' => $row['required_for'] ?? '',
+            'purpose_reason' => $row['purpose_reason'] ?? '',
+            'product_status' => $row['product_status'] ?? 'New',
+            'company_name' => $row['company_name'] ?? 'HO'
+        ]
+    ];
+}
 
 // First beneficiary for section 1 metadata
 $first_b = $beneficiaries[0];
@@ -168,6 +182,7 @@ $first_b = $beneficiaries[0];
                 padding: 0 !important;
             }
             .no-print { display: none !important; }
+            .hide-on-print { display: none !important; }
             thead { display: table-header-group; }
             tr { page-break-inside: avoid; }
         }
@@ -202,26 +217,26 @@ $first_b = $beneficiaries[0];
     <div class="section-header">SECTION 1 – Requester Details</div>
     <table class="form-table">
         <tr>
-            <td class="lbl-col" style="width: 18%;">1.01 Date</td>
+            <td class="lbl-col" style="width: 18%;">Requisition Date</td>
             <td class="val-col" style="width: 32%;"><?= htmlspecialchars($row['req_date'] ?? '') ?></td>
-            <td class="lbl-col" style="width: 18%;">1.02 Requested By</td>
+            <td class="lbl-col" style="width: 18%;">Requested By</td>
             <td class="val-col" style="width: 34%; font-weight: 700;"><?= htmlspecialchars($row['requested_by'] ?? '') ?></td>
         </tr>
         <tr>
-            <td class="lbl-col">1.03 Designation</td>
+            <td class="lbl-col">Designation</td>
             <td class="val-col"><?= htmlspecialchars($row['designation'] ?? '') ?></td>
-            <td class="lbl-col">1.04 Dept. / Section</td>
+            <td class="lbl-col">Department / Section</td>
             <td class="val-col"><?= htmlspecialchars($row['dept'] ?? '') ?><?= !empty($row['section']) ? ' / ' . htmlspecialchars($row['section']) : '' ?></td>
         </tr>
         <tr>
-            <td class="lbl-col">1.05 Employee ID</td>
+            <td class="lbl-col">Employee ID</td>
             <td class="val-col" colspan="3" style="font-weight: 700;"><?= htmlspecialchars($row['emp_id'] ?? '') ?></td>
         </tr>
     </table>
 
-    <!-- SECTION 2 – Beneficiary Details -->
-    <div class="section-header" style="margin-top: 15px;">SECTION 2 – Beneficiary Details</div>
-    <table class="items-table text-center">
+    <!-- SECTION 2 – Beneficiary Details (Visible on Webpage, Hidden on Print) -->
+    <div class="section-header hide-on-print" style="margin-top: 15px;">SECTION 2 – Beneficiary Details</div>
+    <table class="items-table text-center hide-on-print">
         <thead>
             <tr>
                 <th style="width: 6%;">Sl. No.</th>
@@ -255,17 +270,17 @@ $first_b = $beneficiaries[0];
     </table>
 
     <!-- Requisition Details -->
-    <div class="section-header" style="margin-top: 15px;">Requisition Details</div>
+    <div class="section-header" style="margin-top: 15px;"><span class="d-none d-print-inline">SECTION 2 – </span><span class="d-print-none">SECTION 3 – </span>Requisition Details</div>
     <table class="items-table text-center">
         <thead>
             <tr>
                 <th style="width: 5%;">Sl. No.</th>
-                <th style="width: 26%;">Item Name</th>
-                <th style="width: 8%;">Quantity</th>
-                <th style="width: 24%;">User/Required for</th>
-                <th style="width: 17%;">Purpose/Reason</th>
-                <th style="width: 10%;">New or Replacement</th>
-                <th style="width: 10%;">Company</th>
+                <th style="width: 22%;">Item Name</th>
+                <th style="width: 7%;">Quantity</th>
+                <th style="width: 30%;">User/Required for</th>
+                <th style="width: 18%;">Purpose/Reason</th>
+                <th style="width: 9%;">New or Replacement</th>
+                <th style="width: 9%;">Company</th>
             </tr>
         </thead>
         <tbody>
@@ -274,9 +289,6 @@ $first_b = $beneficiaries[0];
                 $sl = 1; 
                 foreach ($items as $item): 
                     $user_req_for = !empty($item['required_for']) ? $item['required_for'] : '';
-                    if (empty($user_req_for)) {
-                        $user_req_for = htmlspecialchars($first_b['beneficiary_name'] ?? '');
-                    }
             ?>
             <tr>
                 <td style="font-weight: 700;"><?= $sl++ ?></td>
@@ -287,7 +299,34 @@ $first_b = $beneficiaries[0];
                     <?php endif; ?>
                 </td>
                 <td style="font-weight: 700;"><?= htmlspecialchars($item['quantity'] ?? '1') ?></td>
-                <td style="text-align: left;"><?= htmlspecialchars($user_req_for) ?></td>
+                <td style="text-align: left; vertical-align: top;">
+                    <?php if (!empty($beneficiaries)): ?>
+                        <?php foreach ($beneficiaries as $b_idx => $b): ?>
+                            <div class="beneficiary-card-item <?= $b_idx > 0 ? 'mt-1 pt-1 border-top' : '' ?>" style="font-size: 11.5px; line-height: 1.35;">
+                                <div style="font-weight: 700; color: #000; font-size: 12px;"><?= htmlspecialchars($b['beneficiary_name'] ?? '') ?></div>
+                                <div style="color: #222; font-size: 11px;">
+                                    <?php if (!empty($b['beneficiary_emp_id'])): ?>
+                                        <span><strong>ID:</strong> <?= htmlspecialchars($b['beneficiary_emp_id']) ?></span>
+                                    <?php endif; ?>
+                                    <?php if (!empty($b['beneficiary_designation'])): ?>
+                                        | <span><strong>Desig:</strong> <?= htmlspecialchars($b['beneficiary_designation']) ?></span>
+                                    <?php endif; ?>
+                                    <?php if (!empty($b['beneficiary_dept'])): ?>
+                                        <br><span><strong>Dept:</strong> <?= htmlspecialchars($b['beneficiary_dept']) ?><?= !empty($b['beneficiary_section']) ? ' / ' . htmlspecialchars($b['beneficiary_section']) : '' ?></span>
+                                    <?php endif; ?>
+                                    <br><span><strong>Status:</strong> <?= htmlspecialchars($b['employee_status'] ?? 'New') ?></span>
+                                    <?php if (!empty($b['employee_join_date'])): ?>
+                                        | <span><strong>DOJ:</strong> <?= htmlspecialchars($b['employee_join_date']) ?></span>
+                                    <?php endif; ?>
+                                </div>
+                            </div>
+                        <?php endforeach; ?>
+                    <?php elseif (!empty($user_req_for)): ?>
+                        <span style="font-weight: 600;"><?= htmlspecialchars($user_req_for) ?></span>
+                    <?php else: ?>
+                        <span style="color: #666;">—</span>
+                    <?php endif; ?>
+                </td>
                 <td style="text-align: left;"><?= nl2br(htmlspecialchars($item['purpose_reason'] ?? '')) ?></td>
                 <td><?= htmlspecialchars($item['product_status'] ?? 'New') ?></td>
                 <td><?= htmlspecialchars($item['company_name'] ?? '') ?></td>

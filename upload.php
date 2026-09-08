@@ -545,11 +545,38 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     // ── Normalization Utilities ──
+    function isPlaceholder(v) {
+        const t = String(v || '').trim().toUpperCase();
+        if (['', '-', '--', '---', 'N/A', 'NA', 'NULL', 'NONE', '0', '00', '000', '0000', '0000-00-00', '000-00-00', '00-00-0000', '0/0/0', '00/00/0000'].includes(t)) {
+            return true;
+        }
+        if (/^[0\-\/\.\s]+$/.test(t)) {
+            return true;
+        }
+        return false;
+    }
+
+    function isMeaningfulDataRow(rd, headers) {
+        if (!rd || rd.length === 0) return false;
+        for (let cIdx = 0; cIdx < rd.length; cIdx++) {
+            const hName = String(headers[cIdx] || '').toLowerCase().trim();
+            if (['company code', 'company', 'sl', 'sl no', 'sl no.', 'serial no', 'serial no.', 'unique code', 'purbani serial number', 'purbani serial no.'].includes(hName)) {
+                continue;
+            }
+            const cellVal = String(rd[cIdx] || '').trim();
+            if (cellVal !== '' && !isPlaceholder(cellVal) && !cellVal.startsWith('=COUNTIF')) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     function normalize(s) {
         s = String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
         const aliases = {
             'serialnumber': 'prdserialnumber',
             'prdserial': 'prdserialnumber',
+            'prdserialnumber': 'prdserialnumber',
             'productserialnumber': 'prdserialnumber',
             'productserialno': 'prdserialnumber',
             'productserial': 'prdserialnumber',
@@ -557,27 +584,210 @@ document.addEventListener('DOMContentLoaded', () => {
             'hardwareserialnumber': 'prdserialnumber',
             'mfgserialnumber': 'prdserialnumber',
             'manufacturerserialnumber': 'prdserialnumber',
+            'pridserialnumber': 'prdserialnumber',
+            'purbaniserialno': 'purbaniserialnumber',
+            'purbaniserialnumber': 'purbaniserialnumber',
+            'purbanitag': 'purbaniserialnumber',
+            'printertag': 'purbaniserialnumber',
+            'laptoptag': 'purbaniserialnumber',
+            'servertag': 'purbaniserialnumber',
+            'company': 'companycode',
+            'companycode': 'companycode',
+            'uniquecode': 'uniquecode',
+            'serialno': 'serialno',
+            'sl': 'serialno',
+            'slno': 'serialno',
+            'itemname': 'itemname',
+            'brandmodel': 'brandmodel',
+            'brand': 'brandmodel',
+            'model': 'brandmodel',
+            'printermodel': 'brandmodel',
+            'devicemodel': 'brandmodel',
+            'specification': 'specification',
+            'specs': 'specification',
+            'usedfor': 'usedfor',
+            'processor': 'processor',
+            'processorr': 'processor',
+            'cpu': 'processor',
+            'motherboard': 'motherboard',
             'ramgb': 'ram',
             'ram': 'ram',
+            'memory': 'ram',
             'm2nvme': 'nv',
             'nvme': 'nv',
+            'm2': 'nv',
+            'm2ssd': 'nv',
+            'nv': 'nv',
+            'ssd': 'ssd',
+            'hdd': 'hdd',
+            'harddisk': 'hdd',
             'displaysizeinch': 'displaysize',
-            'installedlocation': 'location',
+            'displaysize': 'displaysize',
+            'screensize': 'displaysize',
+            'installedlocation': 'installedlocation',
+            'installationlocation': 'installedlocation',
+            'location': 'installedlocation',
             'purchasedate': 'purchasedate',
             'purchaseddate': 'purchasedate',
+            'dateofpurchase': 'purchasedate',
+            'purchasefromvendor': 'purchasefromvendor',
             'purchasedfromvendor': 'purchasefromvendor',
+            'purchasefrom': 'purchasefromvendor',
+            'purchasedfrom': 'purchasefromvendor',
+            'vendor': 'purchasefromvendor',
+            'supplier': 'purchasefromvendor',
+            'replacementwarranty': 'warrantyperiod',
+            'servicewarranty': 'warrantyperiod',
+            'warrantyperiod': 'warrantyperiod',
+            'warranty': 'warrantyperiod',
+            'presentcondition': 'presentcondition',
+            'presentconditon': 'presentcondition',
+            'condition': 'presentcondition',
+            'itemcondition': 'presentcondition',
+            'status': 'presentcondition',
+            'comments': 'comments',
+            'comment': 'comments',
+            'remarks': 'comments',
+            'remark': 'comments',
+            'recycleddamaged': 'comments',
+            'existinguser': 'existinguser',
+            'existingusername': 'existinguser',
+            'existingusersname': 'existinguser',
+            'user': 'existinguser',
+            'username': 'existinguser',
+            'currentuser': 'existinguser',
+            'existinguserid': 'existinguserid',
+            'existingusersid': 'existinguserid',
+            'existinguserids': 'existinguserid',
+            'existingempolyeeid': 'existinguserid',
+            'empid': 'existinguserid',
+            'employeeid': 'existinguserid',
+            'userempid': 'existinguserid',
+            'existinguserdesignation': 'existinguserdesignation',
+            'existingusersdesignation': 'existinguserdesignation',
+            'userdesignation': 'existinguserdesignation',
+            'designation': 'existinguserdesignation',
             'existinguserdept': 'existingdept',
             'existingusersdept': 'existingdept',
             'existinguserdepartment': 'existingdept',
+            'existingdept': 'existingdept',
+            'department': 'existingdept',
+            'dept': 'existingdept',
+            'assigneddepartment': 'existingdept',
             'existingusercompany': 'existingcompany',
             'existinguserscompany': 'existingcompany',
+            'existingcompany': 'existingcompany',
+            'usercompany': 'existingcompany',
+            'existingsection': 'existingsection',
+            'existingusersection': 'existingsection',
+            'existinguserssection': 'existingsection',
+            'section': 'existingsection',
+            'usersection': 'existingsection',
+            'purchaseforuser': 'purchasedforuser',
+            'purchasedforuser': 'purchasedforuser',
+            'purchasefor': 'purchasedforuser',
+            'assignedto': 'purchasedforuser',
+            'purchaseforuserid': 'purchasedforuserid',
+            'purchasedforuserid': 'purchasedforuserid',
+            'purchaseforuserdesignation': 'purchasedforuserdesignation',
+            'purchasedforuserdesignation': 'purchasedforuserdesignation',
+            'purchasedforusersdesignation': 'purchasedforuserdesignation',
+            'purchaseforuserdepartment': 'purchasedfordept',
             'purchasedforuserdept': 'purchasedfordept',
             'purchasedfordept': 'purchasedfordept',
+            'purchasedforusersection': 'purchasedforusersection',
+            'purchasedusersection': 'purchasedforusersection',
             'purchasedusercompany': 'purchasedforusercompany',
             'purchaseduserscompany': 'purchasedforusercompany',
-            'purchasedforusercompany': 'purchasedforusercompany'
+            'purchasedforusercompany': 'purchasedforusercompany',
+            'printertype': 'type',
+            'type': 'type',
+            'colorbw': 'colorbw',
+            'colororblackandwhite': 'colorbw',
+            'tonercartiage': 'tonercartiage',
+            'tonercartridge': 'tonercartiage',
+            'toner': 'tonercartiage',
+            'cartridge': 'tonercartiage',
+            'mode': 'mode',
+            'quantity': 'quantity',
+            'qty': 'quantity',
+            'assigndate': 'assigndate',
+            'assigneddate': 'assigndate'
         };
         return aliases[s] || s;
+    }
+
+    function matchSheetToCategory(sheetName) {
+        if (!sheetName) return null;
+        const cleanName = String(sheetName).toLowerCase().trim();
+        if (cleanName.includes('do_not_touch') || cleanName.includes('dont touch') || cleanName.includes('backup') || cleanName === 'sheet1' || cleanName.includes('summary')) {
+            return null;
+        }
+
+        const map = {
+            'server': 'server',
+            'ip server': 'server',
+            'ip_server': 'server',
+            'laptop': 'laptop',
+            'desktop-pc': 'desktop_pc',
+            'desktop pc': 'desktop_pc',
+            'desktop': 'desktop_pc',
+            'switch': 'switch',
+            'network switch': 'switch',
+            'printer': 'printer',
+            'scanner': 'scanner',
+            'router & ap': 'router_and_ap',
+            'router and ap': 'router_and_ap',
+            'router': 'router_and_ap',
+            'photocopier': 'photocopier',
+            'photo copier': 'photocopier',
+            'dvr-nvr': 'dvr_nvr',
+            'dvr nvr': 'dvr_nvr',
+            'dvr': 'dvr_nvr',
+            'nvr': 'dvr_nvr',
+            'cctv': 'cctv',
+            'cctv camera': 'cctv',
+            'projector': 'projector',
+            'pabx': 'pabx',
+            'ip telephone': 'pabx',
+            'ip_telephone': 'pabx',
+            'telephone': 'pabx',
+            'phone': 'pabx',
+            'attendance device': 'attendance_device',
+            'attendance': 'attendance_device',
+            'product & accessories': 'accessories_and_others',
+            'product & accessories assign': 'accessories_and_others',
+            'accessories & others': 'accessories_and_others',
+            'accessories and others': 'accessories_and_others',
+            'accessories': 'accessories_and_others',
+            'smart tv': 'smart_tv',
+            'smart-tv': 'smart_tv',
+            'scrap': 'scrap',
+            'scrab': 'scrap'
+        };
+
+        if (map[cleanName]) return map[cleanName];
+
+        const normalized = cleanName.replace(/\s+/g, ' ');
+        if (map[normalized]) return map[normalized];
+
+        const alphanumeric = cleanName.replace(/[^a-z0-9]/g, '');
+        for (let key in map) {
+            if (key.replace(/[^a-z0-9]/g, '') === alphanumeric) {
+                return map[key];
+            }
+        }
+
+        if (dbCategories && dbCategories.length) {
+            const found = dbCategories.find(c => {
+                const cn = (c.name || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+                const cs = (c.slug || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+                return cn === alphanumeric || cs === alphanumeric;
+            });
+            if (found) return (found.slug || '').replace(/-/g, '_');
+        }
+
+        return null;
     }
 
     // Category Icon Helper
@@ -686,19 +896,14 @@ document.addEventListener('DOMContentLoaded', () => {
                 const json = XLSX.utils.sheet_to_json(ws, {header: 1, raw: false});
                 if (!json || json.length < 2) { alert('File has no data rows.'); return; }
 
-                let hi = 0;
-                for (let i = 0; i < json.length; i++) {
-                    if (json[i] && json[i].some(c => c !== null && c !== undefined && String(c).trim() !== '')) { hi = i; break; }
+                const parsed = detectHeaderRowAndRows(json);
+                if (parsed.rows.length === 0) {
+                    alert('No meaningful asset data rows found in this file.');
+                    return;
                 }
-                const headers = (json[hi] || []).map(h => h ? String(h).trim() : '');
-                const rows = [];
-                for (let r = hi + 1; r < json.length; r++) {
-                    const rd = json[r];
-                    if (!rd || rd.length === 0 || rd.every(c => c === null || c === undefined || String(c).trim() === '')) continue;
-                    const obj = {};
-                    headers.forEach((h, i) => { obj[h] = rd[i] !== undefined && rd[i] !== null ? String(rd[i]).trim() : ''; });
-                    rows.push(obj);
-                }
+
+                const headers = parsed.headers;
+                const rows = parsed.rows;
 
                 workbook = wb; file = f; parsedHeaders = headers; parsedRows = rows;
                 mappedCols = headers.map(h => {
@@ -882,37 +1087,6 @@ document.addEventListener('DOMContentLoaded', () => {
     const ledgerDropzone = $('ledgerDropzone');
     const ledgerFileInput = $('ledgerFileInput');
 
-    const sheetCategoryMap = {
-        'server': 'server',
-        'laptop': 'laptop',
-        'desktop-pc': 'desktop_pc',
-        'desktop pc': 'desktop_pc',
-        'desktop': 'desktop_pc',
-        'switch': 'switch',
-        'network switch': 'switch',
-        'printer': 'printer',
-        'scanner': 'scanner',
-        'router & ap': 'router_and_ap',
-        'router and ap': 'router_and_ap',
-        'router': 'router_and_ap',
-        'photocopier': 'photocopier',
-        'dvr-nvr': 'dvr_nvr',
-        'dvr nvr': 'dvr_nvr',
-        'dvr': 'dvr_nvr',
-        'cctv': 'cctv',
-        'cctv camera': 'cctv',
-        'projector': 'projector',
-        'pabx': 'pabx',
-        'attendance device': 'attendance_device',
-        'attendance': 'attendance_device',
-        'product & accessories': 'accessories_and_others',
-        'product & accessories  ': 'accessories_and_others',
-        'accessories and others': 'accessories_and_others',
-        'accessories': 'accessories_and_others',
-        'scrap': 'scrap',
-        'scrab': 'scrap'
-    };
-
     const knownHeaderKeywords = ['company', 'unique', 'serial', 'item', 'brand', 'model', 'specification', 'processor', 'ram', 'purchase', 'warranty', 'condition', 'location', 'user', 'dept'];
 
     function detectHeaderRowAndRows(sheetData) {
@@ -925,12 +1099,12 @@ document.addEventListener('DOMContentLoaded', () => {
         for (let r = 0; r < Math.min(12, sheetData.length); r++) {
             const row = sheetData[r] || [];
             let score = 0;
-            const headers = [];
+            let count = 0;
             
             row.forEach(cell => {
                 const val = String(cell || '').trim();
                 if (val) {
-                    headers.push(val);
+                    count++;
                     const valLower = val.toLowerCase();
                     for (let kw of knownHeaderKeywords) {
                         if (valLower.includes(kw)) { score++; break; }
@@ -938,10 +1112,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
             });
 
-            if (score > bestScore && headers.length >= 3) {
+            if (score > bestScore && count >= 3) {
                 bestScore = score;
                 bestRow = r;
-                bestHeaders = headers;
+                bestHeaders = (row || []).map(h => String(h || '').trim());
             }
         }
 
@@ -951,8 +1125,7 @@ document.addEventListener('DOMContentLoaded', () => {
         for (let r = bestRow + 1; r < sheetData.length; r++) {
             const rd = sheetData[r];
             if (!rd || rd.length === 0) continue;
-            const hasData = rd.some(c => c !== null && c !== undefined && String(c).trim() !== '' && !String(c).trim().startsWith('=COUNTIF'));
-            if (!hasData) continue;
+            if (!isMeaningfulDataRow(rd, rawHeaders)) continue;
 
             const obj = {};
             rawHeaders.forEach((h, idx) => {
@@ -999,17 +1172,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 let totalMatchedAssets = 0;
 
                 wb.SheetNames.forEach(sheetName => {
-                    const cleanName = sheetName.toLowerCase().trim();
-                    if (cleanName.includes('do_not_touch') || cleanName.includes('dont touch') || cleanName === 'sheet1' || cleanName.includes('backup')) {
-                        return;
-                    }
-
-                    let catSlug = sheetCategoryMap[cleanName] || null;
-                    if (!catSlug) {
-                        const matchedCatObj = dbCategories.find(c => c.name.toLowerCase() === cleanName || c.slug.toLowerCase() === cleanName);
-                        if (matchedCatObj) catSlug = matchedCatObj.slug;
-                    }
-
+                    const catSlug = matchSheetToCategory(sheetName);
                     if (!catSlug) return;
 
                     const ws = wb.Sheets[sheetName];
@@ -1017,7 +1180,10 @@ document.addEventListener('DOMContentLoaded', () => {
                     const parsed = detectHeaderRowAndRows(sheetData);
 
                     if (parsed.rows.length > 0) {
-                        const matchedCat = dbCategories.find(c => c.slug === catSlug || (c.slug && c.slug.replace(/_/g, '-') === catSlug));
+                        const matchedCat = dbCategories.find(c => {
+                            const s = (c.slug || '').replace(/-/g, '_');
+                            return s === catSlug || (c.name || '').toLowerCase() === catSlug.replace(/_/g, ' ');
+                        });
                         const catLabel = matchedCat ? matchedCat.name : catSlug.replace(/_/g, ' ').toUpperCase();
 
                         parsedLedgerSheets.push({
@@ -1035,7 +1201,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 });
 
                 if (parsedLedgerSheets.length === 0) {
-                    alert('No matching product category sheets found in this workbook. Please check sheet names.');
+                    alert('No matching product category sheets with data found in this workbook. Please check sheet names.');
                     return;
                 }
 
@@ -1071,7 +1237,7 @@ document.addEventListener('DOMContentLoaded', () => {
                                 <span style="font-size: 1rem;"><i class="${s.icon}"></i></span>
                                 <div class="text-truncate">
                                     <div class="fw-bold text-dark text-truncate" style="font-size: .8rem;">${s.categoryLabel}</div>
-                                    <span class="text-secondary" style="font-size: .68rem;">Sheet: ${s.sheetName}</span>
+                                    <span class="sheet-name-label text-secondary" style="font-size: .68rem;">Sheet: ${s.sheetName}</span>
                                 </div>
                             </div>
                             <div class="form-check form-switch mb-0">
