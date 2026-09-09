@@ -40,18 +40,19 @@ if (!$is_admin && !empty($emp_id) && isset($pdo)) {
 }
 
 $factory_names = get_factory_names();
+$is_ho_user = $is_admin || (strtoupper(trim((string)$user_factory)) === 'HO');
 
 // Handle Delete request
 $message = '';
 if (isset($_GET['delete_id'])) {
   $delete_id = intval($_GET['delete_id']);
   try {
-    if ($is_admin) {
-      // Admin can delete any record
+    if ($is_ho_user) {
+      // HO user / Admin can delete any record
       $del_stmt = $pdo->prepare("DELETE FROM system_info WHERE id = ?");
       $del_stmt->execute([$delete_id]);
     } elseif ($user_factory) {
-      // Non-admin can only delete records from their factory
+      // Non-HO user can only delete records from their factory
       $del_stmt = $pdo->prepare("DELETE FROM system_info WHERE id = ? AND company = ?");
       $del_stmt->execute([$delete_id, $user_factory]);
     }
@@ -69,7 +70,7 @@ if (isset($_GET['delete_id'])) {
 //export
 if (isset($_GET['export']) && $_GET['export'] === 'csv') {
   try {
-    if ($is_admin) {
+    if ($is_ho_user) {
       $export_stmt = $pdo->query("SELECT * FROM system_info ORDER BY id ASC");
     } elseif ($user_factory) {
       $export_stmt = $pdo->prepare("SELECT * FROM system_info WHERE company = ? ORDER BY id ASC");
@@ -189,69 +190,78 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   $remarks = $_POST['remarks'] ?? null;
 
   try {
-    // For non-admin users, ensure they can only add/update records for their factory
-    if (!$is_admin && $user_factory && $company !== $user_factory) {
-      $message = "Unauthorized: You can only add/update records for your factory.";
-    } else {
-      if ($id) {
-        $stmt = $pdo->prepare("UPDATE system_info SET company=?, device_type=?, installed_services=?, Host_name=?, ip_address=?, gateway=?, login_url=?, login_port=?, ssh_port=?, other_device_port=?, login_user=?, login_password=?, db_user=?, db_password=?, db_version=?, wifi_ssid=?, ssid_password=?, wifi_mode=?, installed_location=?, p2p=?, sn=?, others_info=?, remarks=? WHERE id=?");
-        $stmt->execute([
-          $company,
-          $device_type,
-          $installed_services,
-          $Host_name,
-          $ip_address,
-          $gateway,
-          $login_url,
-          $login_port,
-          $ssh_port,
-          $other_device_port,
-          $login_user,
-          $login_password,
-          $db_user,
-          $db_password,
-          $db_version,
-          $wifi_ssid,
-          $ssid_password,
-          $wifi_mode,
-          $installed_location,
-          $p2p,
-          $sn,
-          $others_info,
-          $remarks,
-          $id
-        ]);
-        $message = "Updated successfully.";
-      } else {
-        $stmt = $pdo->prepare("INSERT INTO system_info (company, device_type, installed_services, Host_name, ip_address, gateway, login_url, login_port, ssh_port, other_device_port, login_user, login_password, db_user, db_password, db_version, wifi_ssid, ssid_password, wifi_mode, installed_location, p2p, sn, others_info, remarks) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-        $stmt->execute([
-          $company,
-          $device_type,
-          $installed_services,
-          $Host_name,
-          $ip_address,
-          $gateway,
-          $login_url,
-          $login_port,
-          $ssh_port,
-          $other_device_port,
-          $login_user,
-          $login_password,
-          $db_user,
-          $db_password,
-          $db_version,
-          $wifi_ssid,
-          $ssid_password,
-          $wifi_mode,
-          $installed_location,
-          $p2p,
-          $sn,
-          $others_info,
-          $remarks
-        ]);
-        $message = "Saved successfully.";
+    // For non-HO users, ensure they can only add/update records for their factory
+    if (!$is_ho_user) {
+      $company = $user_factory;
+    }
+    if (!$is_ho_user && $id) {
+      $chk_own = $pdo->prepare("SELECT id FROM system_info WHERE id = ? AND company = ?");
+      $chk_own->execute([$id, $user_factory]);
+      if (!$chk_own->fetch()) {
+        $message = "Unauthorized: You can only edit records for your factory.";
+        goto skip_sys_save;
       }
     }
+
+    if ($id) {
+      $stmt = $pdo->prepare("UPDATE system_info SET company=?, device_type=?, installed_services=?, Host_name=?, ip_address=?, gateway=?, login_url=?, login_port=?, ssh_port=?, other_device_port=?, login_user=?, login_password=?, db_user=?, db_password=?, db_version=?, wifi_ssid=?, ssid_password=?, wifi_mode=?, installed_location=?, p2p=?, sn=?, others_info=?, remarks=? WHERE id=?");
+      $stmt->execute([
+        $company,
+        $device_type,
+        $installed_services,
+        $Host_name,
+        $ip_address,
+        $gateway,
+        $login_url,
+        $login_port,
+        $ssh_port,
+        $other_device_port,
+        $login_user,
+        $login_password,
+        $db_user,
+        $db_password,
+        $db_version,
+        $wifi_ssid,
+        $ssid_password,
+        $wifi_mode,
+        $installed_location,
+        $p2p,
+        $sn,
+        $others_info,
+        $remarks,
+        $id
+      ]);
+      $message = "Updated successfully.";
+    } else {
+      $stmt = $pdo->prepare("INSERT INTO system_info (company, device_type, installed_services, Host_name, ip_address, gateway, login_url, login_port, ssh_port, other_device_port, login_user, login_password, db_user, db_password, db_version, wifi_ssid, ssid_password, wifi_mode, installed_location, p2p, sn, others_info, remarks) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+      $stmt->execute([
+        $company,
+        $device_type,
+        $installed_services,
+        $Host_name,
+        $ip_address,
+        $gateway,
+        $login_url,
+        $login_port,
+        $ssh_port,
+        $other_device_port,
+        $login_user,
+        $login_password,
+        $db_user,
+        $db_password,
+        $db_version,
+        $wifi_ssid,
+        $ssid_password,
+        $wifi_mode,
+        $installed_location,
+        $p2p,
+        $sn,
+        $others_info,
+        $remarks
+      ]);
+      $message = "Saved successfully.";
+    }
+    skip_sys_save:;
   } catch (PDOException $e) {
     $message = "Database error: " . $e->getMessage();
   }
@@ -264,7 +274,7 @@ $offset = ($page - 1) * $records_per_page;
 
 // Get total count based on user type
 try {
-  if ($is_admin) {
+  if ($is_ho_user) {
     $total_stmt = $pdo->query("SELECT COUNT(*) FROM system_info");
   } elseif ($user_factory) {
     $total_stmt = $pdo->prepare("SELECT COUNT(*) FROM system_info WHERE company = ?");
@@ -282,7 +292,7 @@ try {
   $total_pages = ceil($total_records / $records_per_page);
 
   // Fetch paginated records
-  if ($is_admin) {
+  if ($is_ho_user) {
     $stmt = $pdo->prepare("SELECT * FROM system_info ORDER BY id ASC LIMIT :limit OFFSET :offset");
     $stmt->bindValue(':limit', $records_per_page, PDO::PARAM_INT);
     $stmt->bindValue(':offset', $offset, PDO::PARAM_INT);
@@ -579,8 +589,8 @@ try {
                     <div class="col-sm-6">
                         <label class="form-label">Company <span class="text-danger">*</span></label>
                         <select name="company" id="company" class="form-select" required>
-                            <option value="" disabled selected>Select Company</option>
-                            <?php if ($is_admin): ?>
+                            <option value="" disabled <?= empty($user_factory) ? 'selected' : '' ?>>Select Company</option>
+                            <?php if ($is_ho_user): ?>
                               <?php foreach ($factory_names as $code => $name): ?>
                                 <option value="<?= htmlspecialchars($code) ?>"><?= htmlspecialchars($code) ?></option>
                               <?php endforeach; ?>
@@ -766,6 +776,7 @@ try {
               </div>
               <div class="col-12 col-md-2">
                   <select class="form-select" id="filterCompany" onchange="filterTable()">
+                      <?php if ($is_ho_user): ?>
                       <option value="">All Companies</option>
                       <?php 
                       $companies = array_unique(array_column($records, 'company'));
@@ -773,6 +784,9 @@ try {
                       foreach($companies as $c): ?>
                       <option value="<?= htmlspecialchars($c) ?>"><?= htmlspecialchars($c) ?></option>
                       <?php endforeach; ?>
+                      <?php else: ?>
+                      <option value="<?= htmlspecialchars($user_factory) ?>"><?= htmlspecialchars($user_factory) ?></option>
+                      <?php endif; ?>
                   </select>
               </div>
               <div class="col-12 col-md-2">
@@ -913,7 +927,7 @@ try {
               <label class="form-label">Company <span class="text-danger">*</span></label>
               <select name="company" id="modal_company" class="form-select" required>
                 <option value="" disabled selected>Select Company</option>
-                <?php if ($is_admin): ?>
+                <?php if ($is_ho_user): ?>
                   <?php foreach ($factory_names as $code => $name): ?>
                     <option value="<?= htmlspecialchars($code) ?>"><?= htmlspecialchars($code) ?></option>
                   <?php endforeach; ?>

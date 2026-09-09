@@ -548,7 +548,7 @@ CREATE TABLE `products` (
   `category` varchar(100) DEFAULT NULL,
   `current_stock` int(11) DEFAULT 0,
   `created_at` timestamp NULL DEFAULT current_timestamp(),
-  `tracking_type` varchar(50) DEFAULT 'Quantity Only',
+  `tracking_type` varchar(50) NOT NULL DEFAULT 'Serialized Asset',
   PRIMARY KEY (`id`)
 ) ENGINE=MyISAM AUTO_INCREMENT=21 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
@@ -559,7 +559,7 @@ CREATE TABLE `products` (
 
 LOCK TABLES `products` WRITE;
 /*!40000 ALTER TABLE `products` DISABLE KEYS */;
-INSERT INTO `products` VALUES (7,'Tecno Megabook T14 Air','DESKTOP',0,'2026-08-04 06:51:58','Serialized Asset'),(6,'HP Elitebook 840-g6','LAPTOP',17,'2026-08-04 05:35:02','Quantity Only'),(8,'Printer Siam','PRINTER',5,'2026-08-06 06:39:02','Quantity Only'),(9,'Motherboard','ACCESSORIES',7,'2026-08-11 08:42:03','Serialized Asset'),(10,'RAM','ACCESSORIES',0,'2026-09-03 06:10:28','Quantity Only'),(11,'RAM','ACCESSORIES',0,'2026-09-03 06:10:28','Quantity Only'),(12,'RAM','ACCESSORIES',0,'2026-09-03 06:11:45','Serialized Asset'),(13,'Thinkpad','LAPTOP',15,'2026-09-06 07:53:17','Serialized Asset'),(14,'Canon 1010','PRINTER',2,'2026-09-06 09:52:15','Quantity Only'),(16,'Robot CAT','Robotic Cat',0,'2026-09-07 06:58:09','Quantity Only'),(17,'HP 15-fd0807TU','Laptop',6,'2026-09-07 06:58:18','Serialized Asset'),(18,'RAM','Firewall',0,'2026-09-07 07:00:06','Quantity Only'),(19,'Hikvision','Attendance Device',6,'2026-09-08 10:32:50','Quantity Only'),(20,'HP 15-fd0807TU','Attendance Device',4,'2026-09-08 10:40:25','Quantity Only');
+INSERT INTO `products` VALUES (7,'Tecno Megabook T14 Air','DESKTOP',0,'2026-08-04 06:51:58','Serialized Asset'),(6,'HP Elitebook 840-g6','LAPTOP',17,'2026-08-04 05:35:02','Serialized Asset'),(8,'Printer Siam','PRINTER',5,'2026-08-06 06:39:02','Serialized Asset'),(9,'Motherboard','ACCESSORIES',7,'2026-08-11 08:42:03','Serialized Asset'),(10,'RAM','ACCESSORIES',0,'2026-09-03 06:10:28','Serialized Asset'),(11,'RAM','ACCESSORIES',0,'2026-09-03 06:10:28','Serialized Asset'),(12,'RAM','ACCESSORIES',0,'2026-09-03 06:11:45','Serialized Asset'),(13,'Thinkpad','LAPTOP',15,'2026-09-06 07:53:17','Serialized Asset'),(14,'Canon 1010','PRINTER',2,'2026-09-06 09:52:15','Serialized Asset'),(16,'Robot CAT','Robotic Cat',0,'2026-09-07 06:58:09','Serialized Asset'),(17,'HP 15-fd0807TU','Laptop',6,'2026-09-07 06:58:18','Serialized Asset'),(18,'RAM','Firewall',0,'2026-09-07 07:00:06','Serialized Asset'),(19,'Hikvision','Attendance Device',6,'2026-09-08 10:32:50','Serialized Asset'),(20,'HP 15-fd0807TU','Attendance Device',4,'2026-09-08 10:40:25','Serialized Asset');
 /*!40000 ALTER TABLE `products` ENABLE KEYS */;
 UNLOCK TABLES;
 

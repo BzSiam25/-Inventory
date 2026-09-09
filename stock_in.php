@@ -141,6 +141,20 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['submit_stock_in'])) {
     try {
         $pdo->beginTransaction();
 
+        // 0. Validate mandatory procurement document upload
+        $valid_docs_count = 0;
+        if (isset($_FILES['document_file']) && is_array($_FILES['document_file']['name'])) {
+            $count_docs_check = count($_FILES['document_file']['name']);
+            for ($d = 0; $d < $count_docs_check; $d++) {
+                if (isset($_FILES['document_file']['error'][$d]) && $_FILES['document_file']['error'][$d] === UPLOAD_ERR_OK && ($_FILES['document_file']['size'][$d] ?? 0) > 0) {
+                    $valid_docs_count++;
+                }
+            }
+        }
+        if ($valid_docs_count === 0) {
+            throw new Exception("Procurement Document is required. Please upload at least one valid procurement document (e.g. Supplier Challan, Purchase Invoice, or Warranty Card) in Section 5.");
+        }
+
         // Fetch product information
         $stmt_p = $pdo->prepare("SELECT tracking_type, category, product_name FROM products WHERE id = ?");
         $stmt_p->execute([$product_id]);
@@ -420,15 +434,15 @@ try {
         .page-header-banner {
             background: #ffffff;
             border-bottom: 1px solid var(--slate-200);
-            padding: 20px 28px;
-            margin-bottom: 24px;
-            border-radius: 14px;
+            padding: 10px 18px;
+            margin-bottom: 12px;
+            border-radius: 10px;
             box-shadow: var(--card-shadow);
         }
         .breadcrumb-nav {
-            font-size: 0.8rem;
+            font-size: 0.75rem;
             color: var(--slate-400);
-            margin-bottom: 6px;
+            margin-bottom: 2px;
             font-weight: 500;
         }
         .breadcrumb-nav a {
@@ -441,7 +455,7 @@ try {
         }
         .page-title {
             color: var(--dark-slate);
-            font-size: 1.4rem;
+            font-size: 1.15rem;
             font-weight: 800;
             letter-spacing: -0.02em;
             margin: 0;
@@ -449,31 +463,31 @@ try {
             align-items: center;
         }
         .page-title-icon {
-            width: 40px;
-            height: 40px;
-            border-radius: 10px;
+            width: 30px;
+            height: 30px;
+            border-radius: 8px;
             background: linear-gradient(135deg, #2563eb, #1d4ed8);
             color: #ffffff;
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            font-size: 1.15rem;
-            margin-right: 12px;
-            box-shadow: 0 4px 10px rgba(37, 99, 235, 0.25);
+            font-size: 0.95rem;
+            margin-right: 10px;
+            box-shadow: 0 2px 6px rgba(37, 99, 235, 0.2);
         }
         .page-subtitle {
-            font-size: 0.86rem;
+            font-size: 0.78rem;
             color: var(--slate-600);
-            margin-top: 4px;
+            margin-top: 2px;
             margin-bottom: 0;
         }
 
         /* Modern Enterprise Section Cards */
         .section-card {
             background: #ffffff;
-            border-radius: var(--card-radius);
+            border-radius: 10px;
             box-shadow: var(--card-shadow);
-            margin-bottom: 16px;
+            margin-bottom: 10px;
             border: 1px solid var(--slate-200);
             overflow: hidden;
             transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
@@ -485,10 +499,10 @@ try {
         
         .section-header {
             background-color: #ffffff;
-            padding: 12px 20px;
+            padding: 7px 14px;
             color: var(--dark-slate); 
             font-weight: 700;
-            font-size: 0.92rem;
+            font-size: 0.82rem;
             border-bottom: 1px solid var(--slate-100);
             display: flex;
             align-items: center;
@@ -499,29 +513,29 @@ try {
             align-items: center;
         }
         .section-header-icon {
-            width: 28px;
-            height: 28px;
-            border-radius: 7px;
+            width: 22px;
+            height: 22px;
+            border-radius: 6px;
             background: var(--primary-soft);
             color: var(--primary);
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            font-size: 0.85rem;
-            margin-right: 10px;
+            font-size: 0.75rem;
+            margin-right: 8px;
         }
         .section-body {
-            padding: 18px 20px;
+            padding: 10px 14px;
         }
 
         /* Modern Typography & Form Controls */
         .form-label { 
             font-weight: 600; 
             color: var(--slate-700); 
-            font-size: 0.75rem; 
+            font-size: 0.68rem; 
             text-transform: uppercase;
-            letter-spacing: 0.4px;
-            margin-bottom: 5px;
+            letter-spacing: 0.25px;
+            margin-bottom: 2px;
             display: block;
         }
         .form-label.required::after {
@@ -530,25 +544,25 @@ try {
             font-weight: 700;
         }
         .form-control, .form-select {
-            border-radius: 8px;
+            border-radius: 6px;
             border: 1px solid var(--slate-200);
-            padding: 7px 12px;
-            font-size: 0.875rem;
+            padding: 4px 9px;
+            font-size: 0.8rem;
             color: var(--dark-slate);
             background-color: #ffffff;
             transition: all 0.2s ease;
             box-shadow: 0 1px 2px rgba(15, 23, 42, 0.02);
-            height: 38px;
+            height: 31px;
         }
         .form-control::placeholder {
             color: var(--slate-400);
-            font-size: 0.83rem;
+            font-size: 0.78rem;
         }
         .form-control:focus, .form-select:focus {
             background-color: #ffffff;
             border-color: var(--primary);
             color: var(--dark-slate);
-            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+            box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.12);
             outline: none;
         }
 
@@ -559,7 +573,7 @@ try {
         }
         .form-control-primary:focus, .form-select-primary:focus {
             border-color: var(--primary);
-            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+            box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.15);
         }
 
         /* Buttons */
@@ -567,35 +581,35 @@ try {
             background: linear-gradient(135deg, #2563eb, #1d4ed8);
             color: #ffffff;
             border: none;
-            border-radius: 10px;
+            border-radius: 8px;
             font-weight: 700;
-            font-size: 0.9rem;
-            letter-spacing: 0.3px;
-            padding: 10px 28px;
+            font-size: 0.82rem;
+            letter-spacing: 0.2px;
+            padding: 6px 18px;
             transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
-            box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25);
+            box-shadow: 0 3px 8px rgba(37, 99, 235, 0.2);
             display: inline-flex;
             align-items: center;
-            gap: 8px;
+            gap: 6px;
         }
         .btn-primary-action:hover {
             background: linear-gradient(135deg, #1d4ed8, #1e40af);
             transform: translateY(-1px);
-            box-shadow: 0 6px 16px rgba(37, 99, 235, 0.35);
+            box-shadow: 0 4px 12px rgba(37, 99, 235, 0.3);
             color: #ffffff;
         }
         .btn-secondary-outline {
             background: #ffffff;
             color: var(--dark-slate);
             border: 1px solid var(--slate-200);
-            border-radius: 10px;
+            border-radius: 8px;
             font-weight: 600;
-            font-size: 0.9rem;
-            padding: 10px 22px;
+            font-size: 0.82rem;
+            padding: 6px 14px;
             transition: all 0.2s ease;
             display: inline-flex;
             align-items: center;
-            gap: 8px;
+            gap: 6px;
             text-decoration: none;
         }
         .btn-secondary-outline:hover {
@@ -609,10 +623,10 @@ try {
             background: var(--primary-soft);
             color: var(--primary);
             border: 1px solid #bfdbfe;
-            border-radius: 8px;
+            border-radius: 6px;
             font-weight: 600;
-            font-size: 0.82rem;
-            padding: 6px 16px;
+            font-size: 0.76rem;
+            padding: 4px 12px;
             transition: all 0.15s ease;
         }
         .btn-add-doc:hover {
@@ -621,10 +635,25 @@ try {
             border-color: var(--primary);
         }
 
+        .highlight-pulse {
+            animation: highlightPulse 1.8s ease-in-out infinite;
+            border-color: #ef4444 !important;
+        }
+        @keyframes highlightPulse {
+            0%, 100% {
+                box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.25);
+                border-color: #ef4444;
+            }
+            50% {
+                box-shadow: 0 0 0 8px rgba(239, 68, 68, 0.45);
+                border-color: #dc2626;
+            }
+        }
+
         /* Modern Tables */
         .table-custom-wrapper {
             background: #ffffff;
-            border-radius: 10px;
+            border-radius: 8px;
             border: 1px solid var(--slate-200);
             overflow: hidden;
         }
@@ -634,16 +663,16 @@ try {
         .table-custom-wrapper .table th {
             background: var(--slate-50);
             color: var(--slate-700);
-            font-size: 0.72rem;
+            font-size: 0.68rem;
             font-weight: 700;
             text-transform: uppercase;
-            letter-spacing: 0.5px;
-            padding: 10px 14px;
+            letter-spacing: 0.4px;
+            padding: 6px 10px;
             border-bottom: 1px solid var(--slate-200);
         }
         .table-custom-wrapper .table td {
-            padding: 10px 14px;
-            font-size: 0.85rem;
+            padding: 5px 10px;
+            font-size: 0.8rem;
             color: var(--slate-700);
             vertical-align: middle;
             border-bottom: 1px solid var(--slate-100);
@@ -651,11 +680,11 @@ try {
 
         /* Dynamic Category Badge */
         .spec-badge {
-            font-size: 0.72rem;
+            font-size: 0.68rem;
             font-weight: 700;
-            padding: 3px 10px;
-            border-radius: 6px;
-            letter-spacing: 0.4px;
+            padding: 2px 8px;
+            border-radius: 5px;
+            letter-spacing: 0.3px;
             text-transform: uppercase;
         }
         .spec-badge.bg-general {
@@ -672,20 +701,20 @@ try {
         /* Bottom Real-Time Stock KPI Cards */
         .stock-overview-header {
             color: var(--dark-slate);
-            font-size: 0.92rem;
+            font-size: 0.8rem;
             font-weight: 800;
             text-transform: uppercase;
-            letter-spacing: 0.5px;
-            margin-top: 32px;
-            margin-bottom: 14px;
+            letter-spacing: 0.4px;
+            margin-top: 16px;
+            margin-bottom: 8px;
             display: flex;
             align-items: center;
         }
         .stock-kpi-card {
             background: #ffffff;
             border: 1px solid var(--slate-200);
-            border-radius: 12px;
-            padding: 16px;
+            border-radius: 8px;
+            padding: 8px 10px;
             box-shadow: var(--card-shadow);
             transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
             height: 100%;
@@ -694,7 +723,7 @@ try {
             justify-content: space-between;
         }
         .stock-kpi-card:hover {
-            transform: translateY(-3px);
+            transform: translateY(-2px);
             border-color: #cbd5e1;
             box-shadow: var(--card-hover-shadow);
         }
@@ -702,26 +731,26 @@ try {
             display: flex;
             align-items: center;
             justify-content: space-between;
-            margin-bottom: 10px;
+            margin-bottom: 4px;
         }
         .kpi-title {
-            font-size: 0.75rem;
+            font-size: 0.66rem;
             font-weight: 700;
             color: var(--slate-600);
             text-transform: uppercase;
-            letter-spacing: 0.3px;
+            letter-spacing: 0.2px;
         }
         .kpi-icon-circle {
-            width: 32px;
-            height: 32px;
-            border-radius: 8px;
+            width: 24px;
+            height: 24px;
+            border-radius: 6px;
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            font-size: 0.88rem;
+            font-size: 0.75rem;
         }
         .kpi-count {
-            font-size: 1.55rem;
+            font-size: 1.15rem;
             font-weight: 800;
             color: var(--dark-slate);
             letter-spacing: -0.02em;
@@ -755,10 +784,10 @@ try {
 
 <?php include 'sidebar.php'; ?>
 
-<div class="col-md-9 col-lg-10 p-4" style="height: 100vh; overflow-y: auto;">
+<div class="col-md-9 col-lg-10 p-3" style="height: 100vh; overflow-y: auto;">
     
     <!-- Hero Header & Breadcrumb -->
-    <div class="page-header-banner d-flex flex-wrap justify-content-between align-items-center gap-3">
+    <div class="page-header-banner d-flex flex-wrap justify-content-between align-items-center gap-2">
         <div>
             <div class="breadcrumb-nav">
                 <a href="dashboard.php"><i class="fas fa-home me-1"></i> Dashboard</a>
@@ -792,7 +821,7 @@ try {
                 </div>
             </div>
             <div class="section-body">
-                <div class="row g-3">
+                <div class="row g-2">
                     <div class="col-md-3">
                         <?php if($is_admin): ?>
                             <label class="form-label required">Company Code</label>
@@ -851,7 +880,7 @@ try {
                 </div>
             </div>
             <div class="section-body">
-                <div class="row g-3" id="dynamic-spec-container">
+                <div class="row g-2" id="dynamic-spec-container">
                     <div class="col-md-4">
                         <label class="form-label required">Brand / Model</label>
                         <input type="text" name="brand_model" id="brand_model" class="form-control" placeholder="e.g. HP EliteBook 840 G6" required>
@@ -886,7 +915,7 @@ try {
                 </div>
             </div>
             <div class="section-body">
-                <div class="row g-3">
+                <div class="row g-2">
                     <div class="col-md-3">
                         <label class="form-label required">SR Date</label>
                         <input type="date" name="sr_date" class="form-control" value="<?= date('Y-m-d') ?>" required>
@@ -924,7 +953,7 @@ try {
                 </div>
             </div>
             <div class="section-body">
-                <div class="row g-3">
+                <div class="row g-2">
                     <div class="col-md-3">
                         <label class="form-label">Purchased For User ID</label>
                         <input type="text" name="purchased_for_user_id" class="form-control" placeholder="Enter Emp ID (Auto-fills)">
@@ -966,11 +995,17 @@ try {
         </div>
 
         <!-- Section 5: Procurement Documents -->
-        <div class="section-card">
+        <div class="section-card" id="procurement-docs-section-card">
             <div class="section-header">
                 <div class="section-header-left">
                     <span class="section-header-icon"><i class="fas fa-file-invoice"></i></span>
                     <span>5. Procurement Documents</span>
+                    <span class="badge bg-danger-subtle text-danger border border-danger-subtle ms-2 px-2 py-1" style="font-size: 0.72rem; font-weight: 700; letter-spacing: 0.3px;">
+                        <i class="fas fa-asterisk me-1" style="font-size: 0.65rem;"></i> Mandatory Section
+                    </span>
+                </div>
+                <div class="text-muted" style="font-size: 0.78rem;">
+                    <span class="text-danger fw-bold">* At least 1 document file required</span>
                 </div>
             </div>
             <div class="section-body">
@@ -998,7 +1033,8 @@ try {
                                         </select>
                                     </td>
                                     <td class="text-start">
-                                        <input type="file" name="document_file[]" class="form-control form-control-sm" accept=".pdf,.jpg,.jpeg,.png">
+                                        <input type="file" name="document_file[]" class="form-control form-control-sm doc-file-input" accept=".pdf,.jpg,.jpeg,.png">
+                                        <div class="invalid-feedback" style="font-size: 0.76rem;">Please select a valid document file (.pdf, .jpg, .png).</div>
                                     </td>
                                     <td class="text-start">
                                         <input type="text" name="document_remarks[]" class="form-control form-control-sm" placeholder="Optional document remarks">
@@ -1023,22 +1059,56 @@ try {
         </div>
         
         <!-- Submit Actions -->
-        <div class="d-flex flex-wrap justify-content-end align-items-center gap-3 mt-4 mb-5">
+        <div class="d-flex flex-wrap justify-content-end align-items-center gap-2 mt-2 mb-3">
             <a href="view_stock_in.php" class="btn btn-secondary-outline">
                 <i class="fas fa-table-list"></i> View Stock In
             </a>
-            <button type="submit" name="submit_stock_in" class="btn btn-primary-action">
+            <button type="submit" name="submit_stock_in" id="btn_submit_stock_in" class="btn btn-primary-action">
                 <i class="fas fa-floppy-disk"></i> Save Stock In Entry
             </button>
         </div>
     </form>
+
+    <!-- Mandatory Procurement Document Popup Modal -->
+    <div class="modal fade" id="procurementDocRequiredModal" tabindex="-1" aria-labelledby="procurementDocRequiredModalLabel" aria-hidden="true" data-bs-backdrop="static">
+      <div class="modal-dialog modal-dialog-centered" style="max-width: 480px;">
+        <div class="modal-content" style="border-radius: 16px; border: none; box-shadow: 0 20px 40px -10px rgba(15, 23, 42, 0.25); overflow: hidden;">
+          <div class="modal-header border-0 pb-0 pt-4 px-4 d-flex align-items-center justify-content-between">
+            <div class="d-flex align-items-center gap-3">
+              <div style="width: 46px; height: 46px; border-radius: 12px; background: #fee2e2; color: #dc2626; display: flex; align-items: center; justify-content: center; font-size: 1.35rem;">
+                <i class="fas fa-file-circle-exclamation"></i>
+              </div>
+              <div>
+                <h5 class="modal-title fw-bold text-dark mb-0" id="procurementDocRequiredModalLabel" style="font-size: 1.15rem; letter-spacing: -0.01em;">Procurement Document Required</h5>
+                <span class="text-muted" style="font-size: 0.8rem;">Section 5 cannot be left empty</span>
+              </div>
+            </div>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+          <div class="modal-body px-4 py-3" style="font-size: 0.92rem; color: #475569; line-height: 1.55;">
+            <p class="mb-2">
+              You must upload at least <strong>one valid procurement document</strong> (such as a <strong>Supplier Challan</strong>, <strong>Purchase Invoice</strong>, or <strong>Warranty Card</strong>) before saving this Stock In record.
+            </p>
+            <div class="p-2.5 px-3 rounded-3" style="background: #f8fafc; border: 1px solid #e2e8f0; font-size: 0.82rem;">
+              <i class="fas fa-shield-halved text-primary me-1.5"></i> All previous form entries and serial numbers are <strong>fully preserved</strong>.
+            </div>
+          </div>
+          <div class="modal-footer border-0 pt-0 pb-4 px-4 d-flex justify-content-end gap-2">
+            <button type="button" class="btn btn-secondary-outline px-3 py-2" data-bs-dismiss="modal" style="font-size: 0.875rem;">Cancel</button>
+            <button type="button" class="btn btn-primary-action px-4 py-2" id="btn-focus-doc-section" style="font-size: 0.875rem;">
+              <i class="fas fa-arrow-up-from-bracket me-1"></i> Attach Document Now
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
 
     <!-- Bottom Real-Time Stock Overview -->
     <div class="stock-overview-header">
         <i class="fas fa-chart-pie text-primary me-2"></i> Real-Time Live Stock Overview
     </div>
     
-    <div class="row g-3 mb-5">
+    <div class="row g-2 mb-3">
     <?php
     $categories_meta = [
         'SERVER' => ['icon' => 'fa-server', 'class' => 'kpi-server'],
@@ -1250,7 +1320,8 @@ $(document).ready(function() {
             '</select>' +
             '</td>' +
             '<td class="text-start">' +
-            '<input type="file" name="document_file[]" class="form-control form-control-sm" accept=".pdf,.jpg,.jpeg,.png" required>' +
+            '<input type="file" name="document_file[]" class="form-control form-control-sm doc-file-input" accept=".pdf,.jpg,.jpeg,.png">' +
+            '<div class="invalid-feedback" style="font-size: 0.76rem;">Please select a valid document file (.pdf, .jpg, .png).</div>' +
             '</td>' +
             '<td class="text-start">' +
             '<input type="text" name="document_remarks[]" class="form-control form-control-sm" placeholder="Optional document remarks">' +
@@ -1269,8 +1340,128 @@ $(document).ready(function() {
         } else {
             var row = $(this).closest('tr');
             row.find('select').val('Challan');
-            row.find('input[type="file"]').val('');
+            row.find('input[type="file"]').val('').removeClass('is-valid').addClass('is-invalid');
             row.find('input[type="text"]').val('');
+        }
+    });
+
+    // Real-time dynamic file validation on file selection
+    $(document).on('change', '.doc-file-input', function() {
+        var allowedExts = ['pdf', 'jpg', 'jpeg', 'png'];
+        var maxFileSize = 20 * 1024 * 1024; // 20 MB
+
+        if (this.files && this.files.length > 0) {
+            var file = this.files[0];
+            var ext = file.name.split('.').pop().toLowerCase();
+            
+            if (!allowedExts.includes(ext)) {
+                alert('Invalid file format (' + file.name + '). Only PDF, JPG, JPEG, and PNG files are allowed.');
+                $(this).val('').removeClass('is-valid').addClass('is-invalid');
+                return;
+            }
+            if (file.size > maxFileSize) {
+                alert('File size exceeds the maximum limit of 20 MB.');
+                $(this).val('').removeClass('is-valid').addClass('is-invalid');
+                return;
+            }
+            if (file.size === 0) {
+                alert('The selected file appears to be empty.');
+                $(this).val('').removeClass('is-valid').addClass('is-invalid');
+                return;
+            }
+            $(this).removeClass('is-invalid').addClass('is-valid');
+            $('#procurement-docs-section-card').removeClass('highlight-pulse');
+        } else {
+            $(this).removeClass('is-valid').addClass('is-invalid');
+        }
+    });
+
+    // Focus on document section from modal popup
+    $('#btn-focus-doc-section').on('click', function() {
+        var docModalEl = document.getElementById('procurementDocRequiredModal');
+        if (docModalEl) {
+            var docModal = bootstrap.Modal.getInstance(docModalEl);
+            if (docModal) docModal.hide();
+        }
+        setTimeout(function() {
+            var sec = $('#procurement-docs-section-card');
+            if (sec.length) {
+                $('html, body').animate({
+                    scrollTop: sec.offset().top - 80
+                }, 400);
+                sec.addClass('highlight-pulse');
+                setTimeout(function() {
+                    sec.removeClass('highlight-pulse');
+                }, 4000);
+                var firstInput = sec.find('.doc-file-input:first');
+                if (firstInput.length) {
+                    firstInput.focus();
+                }
+            }
+        }, 300);
+    });
+
+    // Function to check Section 5 procurement documents
+    function validateProcurementDocs(showModal) {
+        var validFilesCount = 0;
+        var invalidFilesCount = 0;
+        var allowedExts = ['pdf', 'jpg', 'jpeg', 'png'];
+        var maxFileSize = 20 * 1024 * 1024;
+
+        $('.doc-file-input').each(function() {
+            if (this.files && this.files.length > 0) {
+                var file = this.files[0];
+                var ext = file.name.split('.').pop().toLowerCase();
+                if (allowedExts.includes(ext) && file.size > 0 && file.size <= maxFileSize) {
+                    $(this).removeClass('is-invalid').addClass('is-valid');
+                    validFilesCount++;
+                } else {
+                    $(this).removeClass('is-valid').addClass('is-invalid');
+                    invalidFilesCount++;
+                }
+            } else {
+                $(this).removeClass('is-valid').addClass('is-invalid');
+            }
+        });
+
+        if (validFilesCount === 0 || invalidFilesCount > 0) {
+            if (showModal) {
+                // Highlight section
+                var sec = $('#procurement-docs-section-card');
+                if (sec.length) {
+                    sec.addClass('highlight-pulse');
+                    setTimeout(function() {
+                        sec.removeClass('highlight-pulse');
+                    }, 4000);
+                }
+
+                // Trigger the modal popup
+                var docModalEl = document.getElementById('procurementDocRequiredModal');
+                if (docModalEl) {
+                    var docModal = bootstrap.Modal.getOrCreateInstance(docModalEl);
+                    docModal.show();
+                }
+            }
+            return false;
+        }
+        return true;
+    }
+
+    // Intercept click on save button
+    $(document).on('click', '#btn_submit_stock_in, button[name="submit_stock_in"]', function(e) {
+        if (!validateProcurementDocs(true)) {
+            e.preventDefault();
+            e.stopPropagation();
+            return false;
+        }
+    });
+
+    // Intercept form submission
+    $('form').on('submit', function(e) {
+        if (!validateProcurementDocs(true)) {
+            e.preventDefault();
+            e.stopPropagation();
+            return false;
         }
     });
 });

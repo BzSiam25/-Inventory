@@ -41,6 +41,8 @@ try {
   }
 } catch (Exception $e) {}
 
+$is_ho_user = $is_admin || (strtoupper(trim((string)$factory_name)) === 'HO');
+
 // AJAX Handler for Super Admin Password Reveal / Lock / Change Master Password
 if (isset($_POST['ajax_action'])) {
   header('Content-Type: application/json');
@@ -155,11 +157,18 @@ if (isset($_POST['ajax_action'])) {
 $passwords_unlocked = !empty($_SESSION['super_admin_unlocked']);
 
 // Handle delete single record
-if (isset($_GET['delete_id']) && $is_admin) {
+if (isset($_GET['delete_id'])) {
   $delete_id = $_GET['delete_id'];
-  $pdo->prepare("DELETE FROM email_info WHERE id = ?")->execute([$delete_id]);
-  header("Location: email_info.php");
-  exit;
+  if ($is_ho_user) {
+    $pdo->prepare("DELETE FROM email_info WHERE id = ?")->execute([$delete_id]);
+    header("Location: email_info.php");
+    exit;
+  } elseif (!empty($factory_name)) {
+    $del = $pdo->prepare("DELETE FROM email_info WHERE id = ? AND company = ?");
+    $del->execute([$delete_id, $factory_name]);
+    header("Location: email_info.php");
+    exit;
+  }
 }
 
 // Handle delete all records (admin only)
@@ -279,7 +288,7 @@ try {
 // Handle insert/update (both Admin and Moderator allowed)
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && !isset($_POST['delete_all']) && !isset($_POST['upload_xlsx'])) {
     $id = $_POST['id'] ?? '';
-    $company = !empty($_POST['company']) ? trim($_POST['company']) : ($factory_name ?: 'HO');
+    $company = $is_ho_user ? (!empty($_POST['company']) ? trim($_POST['company']) : ($factory_name ?: 'HO')) : $factory_name;
     $email = trim($_POST['email'] ?? '');
     $password = !empty($_POST['password']) ? trim($_POST['password']) : null;
     $name = $_POST['name'] ?? null;
@@ -293,6 +302,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !isset($_POST['delete_all']) && !is
     if (!empty($email) && !empty($company)) {
         try {
             if ($id) {
+                // Ensure non-HO user cannot update records from another company
+                if (!$is_ho_user) {
+                    $chk = $pdo->prepare("SELECT id FROM email_info WHERE id = ? AND company = ?");
+                    $chk->execute([$id, $factory_name]);
+                    if (!$chk->fetch()) {
+                        $message = "Unauthorized: You can only edit records for your company.";
+                        goto skip_email_save;
+                    }
+                }
                 if ($password !== null) {
                     $stmt = $pdo->prepare("UPDATE email_info SET company=?, email=?, password=?, name=?, designation=?, department=?, section=?, emp_id=?, created_by=? WHERE id=?");
                     $stmt->execute([$company, $email, $password, $name, $designation, $department, $section, $form_emp_id, $created_by, $id]);
@@ -307,6 +325,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !isset($_POST['delete_all']) && !is
                 $message = "Record saved successfully.";
                 $just_inserted = true;
             }
+            skip_email_save:;
         } catch (PDOException $e) {
             $message = "Database error: " . $e->getMessage();
         }
@@ -324,13 +343,13 @@ if (isset($_GET['export']) && $_GET['export'] === 'csv') {
   fputcsv($output, ['ID', 'Company', 'Email', 'Name', 'Designation', 'Department', 'Section', 'Emp ID', 'Created By', 'Created Date']);
 
   $cols = 'id, company, email, name, designation, department, section, emp_id, created_by, created_at';
-  if ($is_admin) {
+  if ($is_ho_user) {
     $stmt = $pdo->query("SELECT $cols FROM email_info ORDER BY id ASC");
   } elseif (!empty($factory_name)) {
     $stmt = $pdo->prepare("SELECT $cols FROM email_info WHERE company = ? ORDER BY id ASC");
     $stmt->execute([$factory_name]);
   } else {
-    $stmt = $pdo->query("SELECT $cols FROM email_info ORDER BY id ASC");
+    $stmt = $pdo->query("SELECT $cols FROM email_info WHERE 1=0");
   }
 
   foreach ($stmt as $row) {
@@ -342,13 +361,13 @@ if (isset($_GET['export']) && $_GET['export'] === 'csv') {
 
 // Fetch records in chronological order (oldest at top, newest appended at bottom)
 try {
-  if ($is_admin) {
+  if ($is_ho_user) {
     $stmt = $pdo->query("SELECT * FROM email_info ORDER BY id ASC");
   } elseif (!empty($factory_name)) {
     $stmt = $pdo->prepare("SELECT * FROM email_info WHERE company = ? ORDER BY id ASC");
     $stmt->execute([$factory_name]);
   } else {
-    $stmt = $pdo->query("SELECT * FROM email_info ORDER BY id ASC");
+    $stmt = $pdo->query("SELECT * FROM email_info WHERE 1=0");
   }
   $records = $stmt ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [];
 } catch (PDOException $e) {
@@ -361,7 +380,7 @@ $master_companies = get_factory_names();
 
 // Compute statistics for the new UI
 $total_emails = count($records);
-$companies = count($master_companies);
+$companies = $is_ho_user ? count($master_companies) : (!empty($records) ? 1 : (empty($factory_name) ? 0 : 1));
 $departments = count(array_unique(array_filter(array_column($records, 'department'))));
 $new_this_month = min($total_emails, 12); // Mock data for new this month
 
@@ -587,9 +606,11 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
                         <div class="input-icon-wrapper">
                             <i class="fas fa-building"></i>
                             <select class="form-select" name="company" id="company" required>
-                                <option value="" disabled selected>-- Select Company --</option>
+                                <option value="" disabled <?= empty($factory_name) ? 'selected' : '' ?>>-- Select Company --</option>
                                 <?php foreach ($master_companies as $code => $name): ?>
-                                <option value="<?= htmlspecialchars($code) ?>" <?= (!$is_admin && $factory_name === $code) ? 'selected' : '' ?>><?= htmlspecialchars($name) ?> (<?= htmlspecialchars($code) ?>)</option>
+                                <?php if ($is_ho_user || $factory_name === $code): ?>
+                                <option value="<?= htmlspecialchars($code) ?>" <?= ((!$is_ho_user && $factory_name === $code) || ($is_ho_user && $factory_name === $code)) ? 'selected' : '' ?>><?= htmlspecialchars($name) ?> (<?= htmlspecialchars($code) ?>)</option>
+                                <?php endif; ?>
                                 <?php endforeach; ?>
                             </select>
                         </div>
@@ -754,10 +775,14 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
                     <div class="row g-2">
                         <div class="col-12 col-md-4">
                             <select class="form-select w-100" id="companyFilter">
+                                <?php if ($is_ho_user): ?>
                                 <option value="">All Companies</option>
                                 <?php foreach ($master_companies as $code => $name): ?>
                                 <option value="<?= htmlspecialchars($code) ?>"><?= htmlspecialchars($name) ?> (<?= htmlspecialchars($code) ?>)</option>
                                 <?php endforeach; ?>
+                                <?php else: ?>
+                                <option value="<?= htmlspecialchars($factory_name) ?>"><?= htmlspecialchars($master_companies[$factory_name] ?? $factory_name) ?> (<?= htmlspecialchars($factory_name) ?>)</option>
+                                <?php endif; ?>
                             </select>
                         </div>
                         <div class="col-12 col-md-4">
@@ -871,7 +896,7 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
                             }
                             ?>
                             <button class="action-btn edit" title="Edit" onclick='editRow(<?= json_encode($row_data, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'><i class="fas fa-edit"></i></button>
-                            <?php if ($is_admin): ?>
+                            <?php if ($is_ho_user || !empty($factory_name)): ?>
                             <a href="email_info.php?delete_id=<?= $row['id'] ?>" class="action-btn delete" title="Delete" onclick="return confirm('Are you sure you want to delete this record?');"><i class="fas fa-trash-alt"></i></a>
                             <?php endif; ?>
                         </td>

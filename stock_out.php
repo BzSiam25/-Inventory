@@ -18,14 +18,10 @@ if (isset($_GET['action']) && $_GET['action'] == 'get_available_assets') {
                     FROM `$table` 
                     WHERE company_code = :company_code 
                       AND (present_condition = 'In Stock' OR present_condition IS NULL OR present_condition = '') 
-                      AND delete_flag = 0 
-                      AND (product_id = :product_id OR product_id IS NULL)";
+                      AND delete_flag = 0";
             
             $stmt_assets = $pdo->prepare($sql);
-            $stmt_assets->execute([
-                ':company_code' => $company_code,
-                ':product_id' => $product_id
-            ]);
+            $stmt_assets->execute([':company_code' => $company_code]);
             $assets = $stmt_assets->fetchAll(PDO::FETCH_ASSOC);
             
             echo json_encode([
@@ -269,195 +265,327 @@ $stockHistory = $historyStmt->fetchAll(PDO::FETCH_ASSOC);
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Stock Out / Issue Product</title>
-    <!-- Bootstrap 5 CDN -->
+    <title>Stock Out / Issue Product - IT Asset Management</title>
+    <!-- Bootstrap 5 & FontAwesome & Inter Font -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
-    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
     <style>
+        :root {
+            --primary: #2563eb;
+            --primary-hover: #1d4ed8;
+            --primary-soft: #eff6ff;
+            --dark-slate: #0f172a;
+            --slate-800: #1e293b;
+            --slate-700: #334155;
+            --slate-600: #475569;
+            --slate-400: #94a3b8;
+            --slate-200: #e2e8f0;
+            --slate-100: #f1f5f9;
+            --slate-50: #f8fafc;
+            --emerald: #10b981;
+            --emerald-soft: #ecfdf5;
+            --rose: #e11d48;
+            --rose-soft: #fff1f2;
+            --amber: #f59e0b;
+            --amber-soft: #fef3c7;
+            --card-radius: 10px;
+            --card-shadow: 0 4px 12px -2px rgba(15, 23, 42, 0.04), 0 2px 6px -1px rgba(15, 23, 42, 0.02);
+            --card-hover-shadow: 0 12px 24px -4px rgba(15, 23, 42, 0.08), 0 4px 8px -2px rgba(15, 23, 42, 0.03);
+        }
+
         body { 
-            background-color: #f6f9fc;
-            font-family: 'Roboto', sans-serif; 
-            color: #425466;
+            background-color: #f8fafc;
+            font-family: 'Inter', system-ui, -apple-system, sans-serif; 
+            color: var(--slate-700);
             min-height: 100vh;
         }
-        h1, h2, h3, h4, h5, h6, .section-header {
-            font-family: 'Roboto', sans-serif;
-            color: #0a2540;
-        }
-        
-        /* Compact SAAS Cards */
-        .section-card {
+
+        /* Hero Banner & Breadcrumb */
+        .page-header-banner {
             background: #ffffff;
-            border-radius: 8px;
-            box-shadow: 0 5px 15px rgba(50, 50, 93, 0.05), 0 2px 5px rgba(0, 0, 0, 0.05);
+            border-bottom: 1px solid var(--slate-200);
+            padding: 10px 18px;
             margin-bottom: 12px;
-            border: 1px solid #e6ebf1;
-            overflow: hidden;
-            transition: all 0.2s ease;
+            border-radius: 10px;
+            box-shadow: var(--card-shadow);
         }
-        
-        .section-header {
-            background-color: #f8fafc;
-            padding: 10px 15px 8px 15px;
-            color: #0a2540; 
-            font-weight: 700;
-            font-size: 0.95rem;
-            border-bottom: 1px solid #e6ebf1;
+        .breadcrumb-nav {
+            font-size: 0.75rem;
+            color: var(--slate-400);
+            margin-bottom: 2px;
+            font-weight: 500;
+        }
+        .breadcrumb-nav a {
+            color: var(--primary);
+            text-decoration: none;
+            transition: color 0.15s ease;
+        }
+        .breadcrumb-nav a:hover {
+            color: var(--primary-hover);
+        }
+        .page-title {
+            color: var(--dark-slate);
+            font-size: 1.15rem;
+            font-weight: 800;
+            letter-spacing: -0.02em;
+            margin: 0;
             display: flex;
             align-items: center;
         }
-        .section-header i {
-            color: #635bff;
-            margin-right: 10px !important;
+        .page-title-icon {
+            width: 30px;
+            height: 30px;
+            border-radius: 8px;
+            background: linear-gradient(135deg, #2563eb, #1d4ed8);
+            color: #ffffff;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
             font-size: 0.95rem;
+            margin-right: 10px;
+            box-shadow: 0 2px 6px rgba(37, 99, 235, 0.2);
         }
-        .section-body {
-            padding: 12px 15px;
+        .page-subtitle {
+            font-size: 0.78rem;
+            color: var(--slate-600);
+            margin-top: 2px;
+            margin-bottom: 0;
+        }
+
+        /* Modern Enterprise Section Cards */
+        .section-card {
+            background: #ffffff;
+            border-radius: 10px;
+            box-shadow: var(--card-shadow);
+            margin-bottom: 10px;
+            border: 1px solid var(--slate-200);
+            overflow: hidden;
+            transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+        }
+        .section-card:hover {
+            border-color: #cbd5e1;
+            box-shadow: var(--card-hover-shadow);
         }
         
-        /* Compact Form Elements */
+        .section-header {
+            background-color: #ffffff;
+            padding: 7px 14px;
+            color: var(--dark-slate); 
+            font-weight: 700;
+            font-size: 0.82rem;
+            border-bottom: 1px solid var(--slate-100);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        .section-header-left {
+            display: flex;
+            align-items: center;
+        }
+        .section-header-icon {
+            width: 22px;
+            height: 22px;
+            border-radius: 6px;
+            background: var(--primary-soft);
+            color: var(--primary);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.75rem;
+            margin-right: 8px;
+        }
+        .section-body {
+            padding: 10px 14px;
+        }
+
+        /* Modern Typography & Form Controls */
         .form-label { 
-            font-weight: 700; 
-            color: #425466; 
-            font-size: 0.7rem; 
+            font-weight: 600; 
+            color: var(--slate-700); 
+            font-size: 0.68rem; 
             text-transform: uppercase;
-            letter-spacing: 0.3px;
-            margin-bottom: 3px;
+            letter-spacing: 0.25px;
+            margin-bottom: 2px;
+            display: block;
+        }
+        .form-label.required::after {
+            content: " *";
+            color: var(--rose);
+            font-weight: 700;
         }
         .form-control, .form-select {
-            border-radius: 4px;
-            border: 1px solid #e6ebf1;
-            padding: 5px 10px;
-            font-size: 0.85rem;
-            color: #0a2540;
+            border-radius: 6px;
+            border: 1px solid var(--slate-200);
+            padding: 4px 9px;
+            font-size: 0.8rem;
+            color: var(--dark-slate);
             background-color: #ffffff;
-            transition: all 0.15s ease;
-            box-shadow: 0 1px 2px rgba(50,50,93,0.02);
-            height: 32px;
+            transition: all 0.2s ease;
+            box-shadow: 0 1px 2px rgba(15, 23, 42, 0.02);
+            height: 31px;
         }
         .form-control::placeholder {
-            color: #adbdcc;
+            color: var(--slate-400);
+            font-size: 0.78rem;
         }
         .form-control:focus, .form-select:focus {
             background-color: #ffffff;
-            border-color: #635bff;
-            color: #0a2540;
-            box-shadow: 0 0 0 1px #635bff, 0 1px 3px rgba(50,50,93,0.1);
+            border-color: var(--primary);
+            color: var(--dark-slate);
+            box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.12);
             outline: none;
         }
-        
-        /* Accents */
-        .border-danger { border-color: #ff2c55 !important; }
-        .text-danger { color: #ff2c55 !important; }
-        .border-success { border-color: #00d924 !important; }
-        .text-success { color: #00d924 !important; }
-        .border-primary { border-color: #635bff !important; }
-        .text-primary { color: #635bff !important; }
-        
-        /* Compact Corporate Button */
-        .btn-submit { 
-            background: #635bff; 
-            color: white; 
-            border: none; 
-            border-radius: 4px;
-            font-weight: 700;
-            font-size: 0.85rem;
-            padding: 8px 20px;
-            transition: all 0.15s ease; 
-            box-shadow: 0 2px 4px rgba(50, 50, 93, 0.1);
+
+        /* Highlighted Controls */
+        .form-control-primary, .form-select-primary {
+            border-color: #bfdbfe;
+            background-color: #fafcff;
         }
-        .btn-submit:hover { 
-            background: #5469d4;
-            transform: translateY(-1px);
-            box-shadow: 0 4px 8px rgba(50, 50, 93, 0.1); 
-            color: white; 
+        .form-control-primary:focus, .form-select-primary:focus {
+            border-color: var(--primary);
+            box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.15);
         }
 
-        /* Compact Table */
-        .table-container { 
-            background: #ffffff; 
-            border-radius: 6px; 
-            box-shadow: 0 5px 15px rgba(50, 50, 93, 0.05);
-            padding: 0; 
-            margin-bottom: 20px; 
-            border: 1px solid #e6ebf1;
-            overflow: auto;
-        }
-        .table { margin-bottom: 0; color: #425466; }
-        .bg-light { background-color: #f6f9fc !important; }
-        .table th { 
-            background-color: #f6f9fc; 
-            color: #0a2540; 
-            font-size: 0.65rem; 
-            font-weight: 700; 
-            text-transform: uppercase; 
-            letter-spacing: 0.3px;
-            padding: 8px 12px; 
-            border-bottom: 1px solid #e6ebf1; 
-        }
-        .table td { 
-            padding: 6px 12px; 
-            font-size: 0.8rem; 
-            color: #425466; 
-            vertical-align: middle; 
-            border-bottom: 1px solid #e6ebf1; 
-        }
-        .table-hover tbody tr:hover { background-color: #f8fafc; }
-        
-        /* Subtle Compact Badges */
-        .badge {
+        /* Buttons */
+        .btn-primary-action {
+            background: linear-gradient(135deg, #2563eb, #1d4ed8);
+            color: #ffffff;
+            border: none;
+            border-radius: 8px;
             font-weight: 700;
-            padding: 4px 6px;
-            border-radius: 3px;
-            font-size: 0.65rem;
+            font-size: 0.82rem;
+            letter-spacing: 0.2px;
+            padding: 6px 18px;
+            transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+            box-shadow: 0 3px 8px rgba(37, 99, 235, 0.2);
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .btn-primary-action:hover {
+            background: linear-gradient(135deg, #1d4ed8, #1e40af);
+            transform: translateY(-1px);
+            box-shadow: 0 4px 12px rgba(37, 99, 235, 0.3);
+            color: #ffffff;
+        }
+        .btn-secondary-outline {
+            background: #ffffff;
+            color: var(--dark-slate);
+            border: 1px solid var(--slate-200);
+            border-radius: 8px;
+            font-weight: 600;
+            font-size: 0.82rem;
+            padding: 6px 14px;
+            transition: all 0.2s ease;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            text-decoration: none;
+        }
+        .btn-secondary-outline:hover {
+            background: var(--slate-50);
+            border-color: #cbd5e1;
+            color: var(--dark-slate);
+            transform: translateY(-1px);
+        }
+
+        /* Modern Tables */
+        .table-custom-wrapper {
+            background: #ffffff;
+            border-radius: 8px;
+            border: 1px solid var(--slate-200);
+            overflow: hidden;
+        }
+        .table-custom-wrapper .table {
+            margin-bottom: 0;
+        }
+        .table-custom-wrapper .table th {
+            background: var(--slate-50);
+            color: var(--slate-700);
+            font-size: 0.68rem;
+            font-weight: 700;
             text-transform: uppercase;
+            letter-spacing: 0.4px;
+            padding: 6px 10px;
+            border-bottom: 1px solid var(--slate-200);
+        }
+        .table-custom-wrapper .table td {
+            padding: 5px 10px;
+            font-size: 0.8rem;
+            color: var(--slate-700);
+            vertical-align: middle;
+            border-bottom: 1px solid var(--slate-100);
+        }
+
+        /* Badges */
+        .badge {
+            font-weight: 600;
+            padding: 3px 7px;
+            border-radius: 4px;
+            font-size: 0.7rem;
+            letter-spacing: 0.2px;
         }
         .badge-qty { 
-            background: #ffebe6; 
-            color: #de350b;
+            background: #fee2e2; 
+            color: #b91c1c;
+            border: 1px solid #fecaca;
         }
         .badge-company { 
-            background: #e0e6fd; 
-            color: #4c52f8;
+            background: #e0e7ff; 
+            color: #4338ca;
+            border: 1px solid #c7d2fe;
         }
 
-        /* Page Title */
-        .page-title {
-            color: #111827 !important;
-            font-size: 1.5rem;
-            font-weight: 700;
-        }
-        .page-title i {
-            color: #2563eb;
-        }
-        
         /* Custom Scrollbar */
-        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar { width: 5px; height: 5px; }
         ::-webkit-scrollbar-track { background: transparent; }
-        ::-webkit-scrollbar-thumb { background: #adbdcc; border-radius: 10px; }
-        ::-webkit-scrollbar-thumb:hover { background: #8898aa; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
     </style>
 </head>
 <body>
 <div class="container-fluid p-0">
     <div class="row g-0">
         <?php include 'sidebar.php'; ?>
-        <div class="col-md-9 col-lg-10 p-4" style="height: 100vh; overflow-y: auto;">
+        <div class="col-md-9 col-lg-10 p-3" style="height: 100vh; overflow-y: auto;">
             
-            <h4 class="mb-4 page-title fw-bold"><i class="fas fa-truck-loading me-2 text-primary"></i> Stock Out (Issue Product)</h4>
+            <!-- Hero Header Banner -->
+            <div class="page-header-banner d-flex justify-content-between align-items-center">
+                <div>
+                    <div class="breadcrumb-nav">
+                        <a href="product_list.php"><i class="fas fa-boxes-stacked me-1"></i> Inventory</a> / <span>Stock Out</span>
+                    </div>
+                    <h4 class="page-title">
+                        <span class="page-title-icon"><i class="fas fa-truck-loading"></i></span>
+                        Stock Out (Issue Product)
+                    </h4>
+                    <p class="page-subtitle">Allocate and dispatch serialized IT equipment & assets to employees</p>
+                </div>
+                <div>
+                    <a href="product_list.php" class="btn-secondary-outline me-2">
+                        <i class="fas fa-list"></i> Product List
+                    </a>
+                </div>
+            </div>
+
             <?= $message ?>
             
             <form method="POST" action="">
                 <!-- Section 1 -->
                 <div class="section-card">
-                    <div class="section-header"><i class="fas fa-box-open me-2"></i> 1. Product Selection & Quantities</div>
+                    <div class="section-header">
+                        <div class="section-header-left">
+                            <span class="section-header-icon"><i class="fas fa-box-open"></i></span>
+                            <span>1. Product Selection & Quantities</span>
+                        </div>
+                    </div>
                     <div class="section-body">
                         <div class="row g-2">
                             <div class="col-md-3">
                                 <?php if($is_admin): ?>
-                                    <label class="form-label text-danger">Company Code *</label>
-                                    <select name="company_code" class="form-select border-danger" required>
+                                    <label class="form-label required">Company Code</label>
+                                    <select name="company_code" class="form-select form-select-primary" required>
                                         <option value="">-- Select Company --</option>
                                         <?php
                                         $companies = ['HO', 'STML', 'KSML', 'KTL', 'PFL', 'PYDL', 'PRSL', 'PSSL', 'PFS'];
@@ -465,14 +593,14 @@ $stockHistory = $historyStmt->fetchAll(PDO::FETCH_ASSOC);
                                         ?>
                                     </select>
                                 <?php else: ?>
-                                    <label class="form-label text-success">Company Code (Auto)</label>
-                                    <input type="text" class="form-control border-success" value="<?= htmlspecialchars($user_branch) ?>" disabled>
+                                    <label class="form-label">Company Code (Auto)</label>
+                                    <input type="text" class="form-control" value="<?= htmlspecialchars($user_branch) ?>" disabled>
                                     <input type="hidden" name="company_code" value="<?= htmlspecialchars($user_branch) ?>">
                                 <?php endif; ?>
                             </div>
                             <div class="col-md-3">
-                                <label class="form-label text-primary">Select Product to Issue *</label>
-                                <select name="product_id" id="product_id" class="form-select border-primary" required>
+                                <label class="form-label required">Select Product to Issue</label>
+                                <select name="product_id" id="product_id" class="form-select form-select-primary" required>
                                     <option value="">-- Choose an Available Product --</option>
                                     <?php if (count($products) > 0): ?>
                                         <?php foreach ($products as $p): ?>
@@ -486,12 +614,12 @@ $stockHistory = $historyStmt->fetchAll(PDO::FETCH_ASSOC);
                                 </select>
                             </div>
                             <div class="col-md-3">
-                                <label class="form-label text-danger">Issue Quantity *</label>
-                                <input type="number" name="quantity" id="quantity" class="form-control border-danger" min="1" required>
+                                <label class="form-label required">Issue Quantity</label>
+                                <input type="number" name="quantity" id="quantity" class="form-control" min="1" required>
                             </div>
                             <div class="col-md-3">
-                                <label class="form-label text-primary">Issue Date *</label>
-                                <input type="date" name="out_date" class="form-control border-primary" value="<?= date('Y-m-d') ?>" required>
+                                <label class="form-label required">Issue Date</label>
+                                <input type="date" name="out_date" class="form-control" value="<?= date('Y-m-d') ?>" required>
                             </div>
                         </div>
                     </div>
@@ -499,7 +627,12 @@ $stockHistory = $historyStmt->fetchAll(PDO::FETCH_ASSOC);
 
                 <!-- Serialized Assets Selection Card -->
                 <div class="section-card" id="assets-selection-card" style="display: none;">
-                    <div class="section-header"><i class="fas fa-microchip me-2"></i> 2. Select Individual Devices to Issue</div>
+                    <div class="section-header">
+                        <div class="section-header-left">
+                            <span class="section-header-icon"><i class="fas fa-microchip"></i></span>
+                            <span>2. Select Individual Devices to Issue</span>
+                        </div>
+                    </div>
                     <div class="section-body" id="assets-selection-body">
                         <!-- Dynamic Checklist of available assets will be rendered here -->
                     </div>
@@ -507,12 +640,17 @@ $stockHistory = $historyStmt->fetchAll(PDO::FETCH_ASSOC);
 
                 <!-- Section 2 -->
                 <div class="section-card">
-                    <div class="section-header"><i class="fas fa-id-badge me-2"></i> 2. Receiver & Authorization Details</div>
+                    <div class="section-header">
+                        <div class="section-header-left">
+                            <span class="section-header-icon"><i class="fas fa-id-badge"></i></span>
+                            <span>3. Receiver & Authorization Details</span>
+                        </div>
+                    </div>
                     <div class="section-body">
                         <div class="row g-2">
                             <div class="col-md-6">
-                                <label class="form-label text-primary">Employee ID (Receiver) *</label>
-                                <input type="text" name="emp_id" class="form-control border-primary" placeholder="e.g. 1045" required>
+                                <label class="form-label required">Employee ID (Receiver)</label>
+                                <input type="text" name="emp_id" class="form-control form-control-primary" placeholder="e.g. 1045" required>
                             </div>
                             <div class="col-md-6">
                                 <label class="form-label">Remarks / Purpose</label>
@@ -522,45 +660,54 @@ $stockHistory = $historyStmt->fetchAll(PDO::FETCH_ASSOC);
                     </div>
                 </div>
 
-                <div class="row mt-3 mb-4">
-                    <div class="col-12 text-end">
-                        <input type="hidden" name="submit_stock_out" value="1">
-                        <button type="submit" class="btn btn-submit px-4 py-2"><i class="fas fa-minus-circle"></i> Issue Product</button>
-                    </div>
+                <div class="d-flex justify-content-end align-items-center mt-2 mb-3">
+                    <input type="hidden" name="submit_stock_out" value="1">
+                    <button type="submit" class="btn-primary-action">
+                        <i class="fas fa-minus-circle"></i> Issue Product
+                    </button>
                 </div>
             </form>
 
             <!-- History Table -->
-            <h6 class="fw-bold mt-4 mb-2 text-secondary">Recent Stock Out History</h6>
-            <div class="table-container">
-                <table class="table table-borderless table-hover mb-0 text-center">
-                    <thead class="bg-light">
-                        <tr>
-                            <th>Date</th>
-                            <th>Company</th>
-                            <th>Product Name</th>
-                            <th>Issued Qty</th>
-                            <th>Employee ID</th>
-                            <th>Remarks / Asset & User Details</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                    <?php if (count($stockHistory) > 0): ?>
-                        <?php foreach ($stockHistory as $row): ?>
-                        <tr>
-                            <td><?= htmlspecialchars(date('Y-M-d', strtotime($row['out_date']))) ?></td>
-                            <td><span class="badge badge-company"><?= htmlspecialchars($row['company_code'] ?? '') ?></span></td>
-                            <td class="text-start fw-bold text-primary"><?= htmlspecialchars($row['product_name']) ?></td>
-                            <td><span class="badge badge-qty">-<?= htmlspecialchars($row['quantity']) ?></span></td>
-                            <td><span class="badge badge-company"><?= htmlspecialchars($row['emp_id']) ?></span></td>
-                            <td class="text-start small text-muted"><?= htmlspecialchars($row['remarks'] ?? $row['requisition_id'] ?? '-') ?></td>
-                        </tr>
-                        <?php endforeach; ?>
-                    <?php else: ?>
-                        <tr><td colspan='6' class='text-muted py-4'>No recent stock out records found.</td></tr>
-                    <?php endif; ?>
-                    </tbody>
-                </table>
+            <div class="section-card mt-3">
+                <div class="section-header">
+                    <div class="section-header-left">
+                        <span class="section-header-icon"><i class="fas fa-history"></i></span>
+                        <span>Recent Stock Out History</span>
+                    </div>
+                </div>
+                <div class="section-body p-0">
+                    <div class="table-custom-wrapper border-0 rounded-0">
+                        <table class="table table-hover mb-0 text-center">
+                            <thead>
+                                <tr>
+                                    <th>Date</th>
+                                    <th>Company</th>
+                                    <th class="text-start">Product Name</th>
+                                    <th>Issued Qty</th>
+                                    <th>Employee ID</th>
+                                    <th class="text-start">Remarks / Asset Details</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                            <?php if (count($stockHistory) > 0): ?>
+                                <?php foreach ($stockHistory as $row): ?>
+                                <tr>
+                                    <td class="text-nowrap"><?= htmlspecialchars(date('Y-M-d', strtotime($row['out_date']))) ?></td>
+                                    <td><span class="badge badge-company"><?= htmlspecialchars($row['company_code'] ?? '') ?></span></td>
+                                    <td class="text-start fw-bold text-dark"><?= htmlspecialchars($row['product_name']) ?></td>
+                                    <td><span class="badge badge-qty">-<?= htmlspecialchars($row['quantity']) ?></span></td>
+                                    <td><span class="badge badge-company"><?= htmlspecialchars($row['emp_id']) ?></span></td>
+                                    <td class="text-start text-secondary"><?= htmlspecialchars($row['remarks'] ?? $row['requisition_id'] ?? '-') ?></td>
+                                </tr>
+                                <?php endforeach; ?>
+                            <?php else: ?>
+                                <tr><td colspan='6' class='text-muted py-4'>No recent stock out records found.</td></tr>
+                            <?php endif; ?>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
             </div>
 
         </div>
@@ -598,22 +745,22 @@ $(document).ready(function() {
                         
                         var html = '';
                         if (response.assets.length === 0) {
-                            html = '<div class="text-danger p-2"><i class="fas fa-exclamation-circle"></i> No available assets in stock for this product in ' + companyCode + '.</div>';
+                            html = '<div class="alert alert-warning py-2 px-3 mb-0 d-flex align-items-center font-monospace small"><i class="fas fa-exclamation-circle me-2 text-warning"></i> No available assets in stock for this product in ' + companyCode + '.</div>';
                         } else {
-                            html = '<div class="table-responsive"><table class="table table-bordered table-sm align-middle text-center" style="font-size: 0.85rem;">' +
-                                '<thead class="table-light"><tr>' +
+                            html = '<div class="table-custom-wrapper"><table class="table table-hover align-middle text-center mb-0">' +
+                                '<thead><tr>' +
                                 '<th width="10%">Select</th>' +
-                                '<th width="30%">Product Serial (Company Tag)</th>' +
-                                '<th width="30%">Manufacturer Serial (Hardware S/N)</th>' +
-                                '<th width="30%">Brand/Model</th>' +
+                                '<th width="30%" class="text-start">Product Serial (Company Tag)</th>' +
+                                '<th width="30%" class="text-start">Manufacturer Serial (Hardware S/N)</th>' +
+                                '<th width="30%" class="text-start">Brand/Model</th>' +
                                 '</tr></thead><tbody>';
                             
                             $.each(response.assets, function(index, asset) {
                                 html += '<tr>' +
-                                    '<td><input type="checkbox" name="selected_assets[]" class="asset-checkbox" value="' + asset.purbani_serial_number + '"></td>' +
-                                    '<td class="fw-bold">' + asset.purbani_serial_number + '</td>' +
-                                    '<td>' + (asset.prd_serial_number || 'N/A') + '</td>' +
-                                    '<td>' + (asset.brand_model || 'N/A') + '</td>' +
+                                    '<td><input type="checkbox" name="selected_assets[]" class="asset-checkbox form-check-input mt-0" value="' + asset.purbani_serial_number + '"></td>' +
+                                    '<td class="text-start fw-bold text-dark">' + asset.purbani_serial_number + '</td>' +
+                                    '<td class="text-start text-secondary">' + (asset.prd_serial_number || 'N/A') + '</td>' +
+                                    '<td class="text-start text-secondary">' + (asset.brand_model || 'N/A') + '</td>' +
                                     '</tr>';
                             });
                             

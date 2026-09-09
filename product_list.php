@@ -12,7 +12,7 @@ $message = '';
 if (($_SERVER['REQUEST_METHOD'] ?? '') == 'POST' && isset($_POST['add_product'])) {
     $product_name = trim($_POST['product_name']);
     $category = $_POST['category'];
-    $tracking_type = trim($_POST['tracking_type'] ?? 'Quantity Only');
+    $tracking_type = 'Serialized Asset';
 
     try {
         $stmt = $pdo->prepare("INSERT INTO products (product_name, category, current_stock, tracking_type) VALUES (?, ?, 0, ?)");
@@ -292,7 +292,7 @@ if ($is_admin) {
                             <td class="text-muted fw-bold"><?= $sl++ ?></td>
                             <td class="text-start"><span class="badge badge-company"><?= htmlspecialchars($row['category'] ?? 'Uncategorized') ?></span></td>
                             <td class="text-start fw-bold text-primary"><?= htmlspecialchars($row['product_name']) ?></td>
-                            <td><span class="badge bg-secondary"><?= htmlspecialchars($row['tracking_type'] ?? 'Quantity Only') ?></span></td>
+                            <td><span class="badge bg-primary"><?= htmlspecialchars($row['tracking_type'] ?? 'Serialized Asset') ?></span></td>
                             <td><?= $stock_badge ?></td>
                         </tr>
                         <?php endforeach; ?>
@@ -332,10 +332,9 @@ if ($is_admin) {
                         <input type="text" name="product_name" class="form-control border-primary" style="height:40px; font-size:1rem;" placeholder="e.g. HP Probook 440 G8 Core i5" required>
                     </div>
                     <div class="mb-3">
-                        <label class="form-label text-primary">Tracking Type *</label>
+                        <label class="form-label text-primary">Tracking Type</label>
                         <select name="tracking_type" class="form-select border-primary" required>
-                            <option value="Quantity Only">Quantity Only (Consumables)</option>
-                            <option value="Serialized Asset">Serialized Asset (IT Assets)</option>
+                            <option value="Serialized Asset" selected>Serialized Asset (IT Assets)</option>
                         </select>
                         <small class="text-muted mt-2 d-block">Initial stock will automatically be set to 0. Use Stock In to add items.</small>
                     </div>
