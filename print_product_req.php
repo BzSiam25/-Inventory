@@ -345,10 +345,6 @@ $first_b = $beneficiaries[0];
                                     <?php if (!empty($b['beneficiary_dept'])): ?>
                                         <br><span><strong>Dept:</strong> <?= htmlspecialchars($b['beneficiary_dept']) ?><?= !empty($b['beneficiary_section']) ? ' / ' . htmlspecialchars($b['beneficiary_section']) : '' ?></span>
                                     <?php endif; ?>
-                                    <br><span><strong>Status:</strong> <?= htmlspecialchars($b['employee_status'] ?? 'New') ?></span>
-                                    <?php if (!empty($b['employee_join_date'])): ?>
-                                        | <span><strong>DOJ:</strong> <?= htmlspecialchars($b['employee_join_date']) ?></span>
-                                    <?php endif; ?>
                                 </div>
                             </div>
                         <?php endforeach; ?>
