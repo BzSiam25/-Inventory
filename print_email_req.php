@@ -93,7 +93,7 @@ if (empty($email_items) && !empty($row['suggested_email'])) {
     <h3 style="font-size: 17px; font-weight: bold; text-decoration: underline; margin-top: 0px; color: #000; margin-bottom: 0;"><?= htmlspecialchars($row['requisition_id']) ?></h3>
     </td>
     <td style="width: 25%; text-align: right; border: none; vertical-align: middle;">
-    <img src="img/logo.png" alt="Purbani Logo" style="max-width: 160px;">
+    <img src="img/logo_purbani.png" alt="Purbani Logo" style="max-width: 170px; height: auto;">
     </td>
     </tr>
     </table>

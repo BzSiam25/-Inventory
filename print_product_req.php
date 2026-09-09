@@ -308,8 +308,18 @@ $first_b = $beneficiaries[0];
             <?php 
             if (!empty($items)): 
                 $sl = 1; 
-                foreach ($items as $item): 
+                foreach ($items as $idx => $item): 
                     $user_req_for = !empty($item['required_for']) ? $item['required_for'] : '';
+                    $target_beneficiaries = [];
+                    if (!empty($beneficiaries)) {
+                        if (count($beneficiaries) == 1) {
+                            $target_beneficiaries = [$beneficiaries[0]];
+                        } else if (isset($beneficiaries[$idx])) {
+                            $target_beneficiaries = [$beneficiaries[$idx]];
+                        } else {
+                            $target_beneficiaries = $beneficiaries;
+                        }
+                    }
             ?>
             <tr>
                 <td style="font-weight: 700;"><?= $sl++ ?></td>
@@ -321,9 +331,9 @@ $first_b = $beneficiaries[0];
                 </td>
                 <td style="font-weight: 700;"><?= htmlspecialchars($item['quantity'] ?? '1') ?></td>
                 <td style="text-align: left; vertical-align: top;">
-                    <?php if (!empty($beneficiaries)): ?>
-                        <?php foreach ($beneficiaries as $b_idx => $b): ?>
-                            <div class="beneficiary-card-item <?= $b_idx > 0 ? 'mt-1 pt-1 border-top' : '' ?>" style="font-size: 11.5px; line-height: 1.35;">
+                    <?php if (!empty($target_beneficiaries)): ?>
+                        <?php foreach ($target_beneficiaries as $b_sub_idx => $b): ?>
+                            <div class="beneficiary-card-item <?= $b_sub_idx > 0 ? 'mt-1 pt-1 border-top' : '' ?>" style="font-size: 11.5px; line-height: 1.35;">
                                 <div style="font-weight: 700; color: #000; font-size: 12px;"><?= htmlspecialchars($b['beneficiary_name'] ?? '') ?></div>
                                 <div style="color: #222; font-size: 11px;">
                                     <?php if (!empty($b['beneficiary_emp_id'])): ?>

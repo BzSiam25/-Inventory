@@ -239,6 +239,36 @@ if (empty($items)) {
         align-items: center;
         gap: 8px;
     }
+    
+    .item-row {
+        background: #fafafa;
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+        padding: 20px;
+        margin-bottom: 20px;
+        position: relative;
+        transition: all 0.2s ease-in-out;
+    }
+    .item-row:hover {
+        border-color: #cbd5e1;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.03);
+    }
+    .item-card-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 15px;
+        padding-bottom: 10px;
+        border-bottom: 1px solid #edf2f7;
+    }
+    .item-tagline {
+        font-weight: 700;
+        color: #059669;
+        font-size: 15px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
   </style>
 </head>
 <body>
@@ -355,23 +385,26 @@ if (empty($items)) {
 
 <div id="dynamic_items">
     <?php foreach($items as $index => $item): ?>
-    <div class="row g-3 item-row mb-3 border-bottom pb-3">
-        <div class="col-md-4"><label class="form-label">Item Name</label><input type="text" name="item_name[]" class="form-control" value="<?= htmlspecialchars($item['item_name'] ?? '') ?>" required></div>
-        <div class="col-md-2"><label class="form-label">Quantity</label><input type="number" name="quantity[]" class="form-control" value="<?= htmlspecialchars($item['quantity'] ?? '1') ?>" min="1" required></div>
-        <div class="col-md-3"><label class="form-label">Company</label><input type="text" name="company_name[]" class="form-control" value="<?= htmlspecialchars($item['company_name'] ?? '') ?>" required></div>
-        <div class="col-md-3"><label class="form-label">User / Required for</label><input type="text" name="required_for[]" class="form-control" value="<?= htmlspecialchars($item['required_for'] ?? '') ?>"></div>
-        <div class="col-md-6"><label class="form-label">Specification</label><input type="text" name="specification[]" class="form-control" value="<?= htmlspecialchars($item['specification'] ?? '') ?>" placeholder="e.g. 16GB RAM, Intel i7..."></div>
-        <div class="col-md-6"><label class="form-label">Purpose / Reason</label><input type="text" name="purpose_reason[]" class="form-control" value="<?= htmlspecialchars($item['purpose_reason'] ?? '') ?>"></div>
-        <div class="col-md-3"><label class="form-label">New/Replacement</label>
-            <select name="product_status[]" class="form-select">
-                <option value="New" <?= ($item['product_status'] ?? '') == 'New' ? 'selected' : '' ?>>New</option>
-                <option value="Replacement" <?= ($item['product_status'] ?? '') == 'Replacement' ? 'selected' : '' ?>>Replacement</option>
-            </select>
+    <div class="item-row mb-3" data-item-index="<?= $index + 1 ?>">
+        <div class="item-card-header">
+            <span class="item-tagline"><i class="fas fa-boxes-stacked text-success"></i> Item for Beneficiary <?= $index + 1 ?></span>
+            <div class="remove-item-wrapper" style="<?= count($items) > 1 ? '' : 'display: none;' ?>">
+                <button type="button" class="btn btn-sm btn-outline-danger fw-bold" onclick="removeItemRow(this)"><i class="fas fa-trash me-1"></i> Remove Item</button>
+            </div>
         </div>
-        <div class="col-md-3 text-end align-self-end">
-            <?php if ($index > 0): ?>
-            <button type="button" class="btn btn-danger btn-sm fw-bold" onclick="this.closest('.item-row').remove()"><i class="fas fa-trash me-1"></i> Remove</button>
-            <?php endif; ?>
+        <div class="row g-3">
+            <div class="col-md-4"><label class="form-label">Item Name</label><input type="text" name="item_name[]" class="form-control" value="<?= htmlspecialchars($item['item_name'] ?? '') ?>" placeholder="e.g. Laptop, Monitor" required></div>
+            <div class="col-md-2"><label class="form-label">Quantity</label><input type="number" name="quantity[]" class="form-control" value="<?= htmlspecialchars($item['quantity'] ?? '1') ?>" min="1" required></div>
+            <div class="col-md-3"><label class="form-label">Company</label><input type="text" name="company_name[]" class="form-control" value="<?= htmlspecialchars($item['company_name'] ?? '') ?>" placeholder="e.g. HO, KTL" required></div>
+            <div class="col-md-3"><label class="form-label">User / Required for</label><input type="text" name="required_for[]" class="form-control" value="<?= htmlspecialchars($item['required_for'] ?? '') ?>" placeholder="Target user"></div>
+            <div class="col-md-5"><label class="form-label">Specification</label><input type="text" name="specification[]" class="form-control" value="<?= htmlspecialchars($item['specification'] ?? '') ?>" placeholder="e.g. 16GB RAM, Intel i7..."></div>
+            <div class="col-md-5"><label class="form-label">Purpose / Reason</label><input type="text" name="purpose_reason[]" class="form-control" value="<?= htmlspecialchars($item['purpose_reason'] ?? '') ?>" placeholder="Reason for requisition"></div>
+            <div class="col-md-2"><label class="form-label">Status</label>
+                <select name="product_status[]" class="form-select">
+                    <option value="New" <?= ($item['product_status'] ?? '') == 'New' ? 'selected' : '' ?>>New</option>
+                    <option value="Replacement" <?= ($item['product_status'] ?? '') == 'Replacement' ? 'selected' : '' ?>>Replacement</option>
+                </select>
+            </div>
         </div>
     </div>
     <?php endforeach; ?>
@@ -421,6 +454,7 @@ if (empty($items)) {
                     if(res.data.section) $card.find('.b-sec').val(res.data.section);
                     if(res.data.department) $card.find('.b-dept').val(res.data.department);
                     if(res.data.date_of_joining) $card.find('.b-join-date').val(res.data.date_of_joining);
+                    updateItemNumbers();
                 }
             } catch(e) {}
         });
@@ -447,6 +481,10 @@ if (empty($items)) {
         fetchScopedBeneficiaryDetails($card);
     });
 
+    $(document).on('input change', '.b-name, .b-emp-id', function() {
+        updateItemNumbers();
+    });
+
     // Dynamic Beneficiary Cards Management
     function updateBeneficiaryNumbers() {
         let $cards = $('#beneficiaries_container .beneficiary-card');
@@ -461,6 +499,7 @@ if (empty($items)) {
                 $(this).find('.remove-b-wrapper').hide();
             }
         });
+        updateItemNumbers();
     }
 
     function addBeneficiaryBlock() {
@@ -520,24 +559,82 @@ if (empty($items)) {
         updateBeneficiaryNumbers();
     }
 
+    // Dynamic Items Management & Beneficiary Linking
+    function updateItemNumbers() {
+        let $items = $('#dynamic_items .item-row');
+        let $beneficiaries = $('#beneficiaries_container .beneficiary-card');
+
+        $items.each(function(index) {
+            let num = index + 1;
+            $(this).attr('data-item-index', num);
+
+            let bInfo = '';
+            if (index < $beneficiaries.length) {
+                let $bCard = $($beneficiaries[index]);
+                let nameVal = ($bCard.find('.b-name').val() || '').trim();
+                let empIdVal = ($bCard.find('.b-emp-id').val() || '').trim();
+                if (nameVal) {
+                    bInfo = ` (${nameVal})`;
+                } else if (empIdVal) {
+                    bInfo = ` (ID: ${empIdVal})`;
+                }
+
+                let $userField = $(this).find('input[name="required_for[]"]');
+                let currentVal = $userField.val().trim();
+                let autoVal = nameVal ? (empIdVal ? `${nameVal} (${empIdVal})` : nameVal) : (empIdVal ? `ID: ${empIdVal}` : '');
+                let prevAuto = $userField.data('auto-val') || '';
+                if (autoVal && (!currentVal || currentVal === prevAuto)) {
+                    $userField.val(autoVal);
+                    $userField.data('auto-val', autoVal);
+                }
+            }
+
+            $(this).find('.item-tagline').html(`<i class="fas fa-boxes-stacked text-success"></i> Item for Beneficiary ${num}${bInfo}`);
+
+            if ($items.length > 1) {
+                $(this).find('.remove-item-wrapper').show();
+            } else {
+                $(this).find('.remove-item-wrapper').hide();
+            }
+        });
+    }
+
     function addItemRow() {
+        let count = $('#dynamic_items .item-row').length + 1;
         let rowHtml = `
-        <div class="row g-3 item-row mb-3 border-bottom pb-3">
-            <div class="col-md-4"><label class="form-label">Item Name</label><input type="text" name="item_name[]" class="form-control" required></div>
-            <div class="col-md-2"><label class="form-label">Quantity</label><input type="number" name="quantity[]" class="form-control" value="1" min="1" required></div>
-            <div class="col-md-3"><label class="form-label">Company</label><input type="text" name="company_name[]" class="form-control" required></div>
-            <div class="col-md-3"><label class="form-label">User / Required for</label><input type="text" name="required_for[]" class="form-control"></div>
-            <div class="col-md-6"><label class="form-label">Specification</label><input type="text" name="specification[]" class="form-control" placeholder="e.g. 16GB RAM, Intel i7..."></div>
-            <div class="col-md-6"><label class="form-label">Purpose / Reason</label><input type="text" name="purpose_reason[]" class="form-control"></div>
-            <div class="col-md-3"><label class="form-label">New/Replacement</label>
-                <select name="product_status[]" class="form-select"><option value="New">New</option><option value="Replacement">Replacement</option></select>
+        <div class="item-row mb-3" data-item-index="${count}">
+            <div class="item-card-header">
+                <span class="item-tagline"><i class="fas fa-boxes-stacked text-success"></i> Item for Beneficiary ${count}</span>
+                <div class="remove-item-wrapper">
+                    <button type="button" class="btn btn-sm btn-outline-danger fw-bold" onclick="removeItemRow(this)"><i class="fas fa-trash me-1"></i> Remove Item</button>
+                </div>
             </div>
-            <div class="col-md-3 text-end align-self-end">
-                <button type="button" class="btn btn-danger btn-sm fw-bold" onclick="this.closest('.item-row').remove()"><i class="fas fa-trash me-1"></i> Remove</button>
+            <div class="row g-3">
+                <div class="col-md-4"><label class="form-label">Item Name</label><input type="text" name="item_name[]" class="form-control" placeholder="e.g. Laptop, Monitor" required></div>
+                <div class="col-md-2"><label class="form-label">Quantity</label><input type="number" name="quantity[]" class="form-control" value="1" min="1" required></div>
+                <div class="col-md-3"><label class="form-label">Company</label><input type="text" name="company_name[]" class="form-control" placeholder="e.g. HO, KTL" required></div>
+                <div class="col-md-3"><label class="form-label">User / Required for</label><input type="text" name="required_for[]" class="form-control" placeholder="Target user"></div>
+                <div class="col-md-5"><label class="form-label">Specification</label><input type="text" name="specification[]" class="form-control" placeholder="e.g. 16GB RAM, Intel i7..."></div>
+                <div class="col-md-5"><label class="form-label">Purpose / Reason</label><input type="text" name="purpose_reason[]" class="form-control" placeholder="Reason for requisition"></div>
+                <div class="col-md-2"><label class="form-label">Status</label>
+                    <select name="product_status[]" class="form-select"><option value="New">New</option><option value="Replacement">Replacement</option></select>
+                </div>
             </div>
         </div>`;
         $('#dynamic_items').append(rowHtml);
+        updateItemNumbers();
     }
+
+    function removeItemRow(btn) {
+        if ($('#dynamic_items .item-row').length <= 1) return;
+        $(btn).closest('.item-row').remove();
+        updateItemNumbers();
+    }
+
+    $(document).ready(function() {
+        updateBeneficiaryNumbers();
+        updateItemNumbers();
+    });
 </script>
 <script src="js/employee_autofill.js?v=20260908_1"></script>
 </body>

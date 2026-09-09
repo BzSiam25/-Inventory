@@ -422,8 +422,32 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
         background: #FAFBFD;
         border: 1px solid #E2E8F0;
         border-radius: 8px;
-        padding: 10px;
+        padding: 12px;
         margin-bottom: 10px;
+        transition: all 0.2s ease-in-out;
+    }
+    
+    .item-row:hover {
+        border-color: #CBD5E1;
+        box-shadow: 0 2px 8px rgba(0,0,0,0.03);
+    }
+    
+    .item-card-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 10px;
+        padding-bottom: 6px;
+        border-bottom: 1px solid #EDF2F7;
+    }
+    
+    .item-tagline {
+        font-weight: 700;
+        color: #059669;
+        font-size: 0.8rem;
+        display: flex;
+        align-items: center;
+        gap: 6px;
     }
     
     .btn-submit-req {
@@ -575,7 +599,13 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
 </div>
 
 <div id="dynamic_items">
-    <div class="item-row mb-2">
+    <div class="item-row mb-2" data-item-index="1">
+        <div class="item-card-header">
+            <span class="item-tagline"><i class="fas fa-boxes-stacked text-success"></i> Item for Beneficiary 1</span>
+            <div class="remove-item-wrapper" style="display: none;">
+                <button type="button" class="btn btn-sm btn-outline-danger py-0.5 px-2 rounded-2" style="font-size: 0.72rem;" onclick="removeItemRow(this)"><i class="fas fa-trash me-1"></i> Remove</button>
+            </div>
+        </div>
         <div class="row g-2">
             <div class="col-md-4"><label class="form-label">Item Name</label><input type="text" name="item_name[]" class="form-control" placeholder="e.g. Laptop, Monitor" required></div>
             <div class="col-md-2"><label class="form-label">Quantity</label><input type="number" name="quantity[]" class="form-control" value="1" min="1" required></div>
@@ -635,6 +665,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                     if(res.data.section) $card.find('.b-sec').val(res.data.section);
                     if(res.data.department) $card.find('.b-dept').val(res.data.department);
                     if(res.data.date_of_joining) $card.find('.b-join-date').val(res.data.date_of_joining);
+                    updateItemNumbers();
                 }
             } catch(e) {}
         });
@@ -661,6 +692,10 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
         fetchScopedBeneficiaryDetails($card);
     });
 
+    $(document).on('input change', '.b-name, .b-emp-id', function() {
+        updateItemNumbers();
+    });
+
     // Dynamic Beneficiary Cards Management
     function updateBeneficiaryNumbers() {
         let $cards = $('#beneficiaries_container .beneficiary-card');
@@ -676,6 +711,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                 $(this).find('.remove-b-wrapper').hide();
             }
         });
+        updateItemNumbers();
     }
 
     function addBeneficiaryBlock() {
@@ -735,9 +771,56 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
         updateBeneficiaryNumbers();
     }
 
+    // Dynamic Items Management & Beneficiary Linking
+    function updateItemNumbers() {
+        let $items = $('#dynamic_items .item-row');
+        let $beneficiaries = $('#beneficiaries_container .beneficiary-card');
+
+        $items.each(function(index) {
+            let num = index + 1;
+            $(this).attr('data-item-index', num);
+
+            let bInfo = '';
+            if (index < $beneficiaries.length) {
+                let $bCard = $($beneficiaries[index]);
+                let nameVal = ($bCard.find('.b-name').val() || '').trim();
+                let empIdVal = ($bCard.find('.b-emp-id').val() || '').trim();
+                if (nameVal) {
+                    bInfo = ` (${nameVal})`;
+                } else if (empIdVal) {
+                    bInfo = ` (ID: ${empIdVal})`;
+                }
+
+                let $userField = $(this).find('input[name="required_for[]"]');
+                let currentVal = $userField.val().trim();
+                let autoVal = nameVal ? (empIdVal ? `${nameVal} (${empIdVal})` : nameVal) : (empIdVal ? `ID: ${empIdVal}` : '');
+                let prevAuto = $userField.data('auto-val') || '';
+                if (autoVal && (!currentVal || currentVal === prevAuto)) {
+                    $userField.val(autoVal);
+                    $userField.data('auto-val', autoVal);
+                }
+            }
+
+            $(this).find('.item-tagline').html(`<i class="fas fa-boxes-stacked text-success"></i> Item for Beneficiary ${num}${bInfo}`);
+
+            if ($items.length > 1) {
+                $(this).find('.remove-item-wrapper').show();
+            } else {
+                $(this).find('.remove-item-wrapper').hide();
+            }
+        });
+    }
+
     function addItemRow() {
+        let count = $('#dynamic_items .item-row').length + 1;
         let rowHtml = `
-        <div class="item-row mb-2">
+        <div class="item-row mb-2" data-item-index="${count}">
+            <div class="item-card-header">
+                <span class="item-tagline"><i class="fas fa-boxes-stacked text-success"></i> Item for Beneficiary ${count}</span>
+                <div class="remove-item-wrapper">
+                    <button type="button" class="btn btn-sm btn-outline-danger py-0.5 px-2 rounded-2" style="font-size: 0.72rem;" onclick="removeItemRow(this)"><i class="fas fa-trash me-1"></i> Remove</button>
+                </div>
+            </div>
             <div class="row g-2">
                 <div class="col-md-4"><label class="form-label">Item Name</label><input type="text" name="item_name[]" class="form-control" placeholder="e.g. Laptop, Monitor" required></div>
                 <div class="col-md-2"><label class="form-label">Quantity</label><input type="number" name="quantity[]" class="form-control" value="1" min="1" required></div>
@@ -745,17 +828,25 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                 <div class="col-md-3"><label class="form-label">User / Required for</label><input type="text" name="required_for[]" class="form-control" placeholder="Target user"></div>
                 <div class="col-md-5"><label class="form-label">Specification</label><input type="text" name="specification[]" class="form-control" placeholder="e.g. 16GB RAM, Intel i7..."></div>
                 <div class="col-md-5"><label class="form-label">Purpose / Reason</label><input type="text" name="purpose_reason[]" class="form-control" placeholder="Reason for requisition"></div>
-                <div class="col-md-2 d-flex align-items-end gap-1">
-                    <div class="flex-grow-1">
-                        <label class="form-label">Status</label>
-                        <select name="product_status[]" class="form-select"><option value="New">New</option><option value="Replacement">Replacement</option></select>
-                    </div>
-                    <button type="button" class="btn btn-outline-danger btn-sm py-1 px-2 rounded-2 mb-0" style="height: 35px;" onclick="this.closest('.item-row').remove()" title="Remove Item"><i class="fas fa-trash"></i></button>
+                <div class="col-md-2"><label class="form-label">Status</label>
+                    <select name="product_status[]" class="form-select"><option value="New">New</option><option value="Replacement">Replacement</option></select>
                 </div>
             </div>
         </div>`;
         $('#dynamic_items').append(rowHtml);
+        updateItemNumbers();
     }
+
+    function removeItemRow(btn) {
+        if ($('#dynamic_items .item-row').length <= 1) return;
+        $(btn).closest('.item-row').remove();
+        updateItemNumbers();
+    }
+
+    $(document).ready(function() {
+        updateBeneficiaryNumbers();
+        updateItemNumbers();
+    });
 </script>
 <script src="js/employee_autofill.js?v=20260908_1"></script>
 </body>

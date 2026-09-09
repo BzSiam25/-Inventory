@@ -14,12 +14,20 @@
         var isPurchasedFor = nameAttr.indexOf('purchased') !== -1 || idAttr.indexOf('purchased') !== -1;
 
         // Determine container scope
-        var $scope = $input.closest('.beneficiary-block, .modal, form, .card, tr');
-        if (!$scope.length) {
-            $scope = $(document);
+        var $scope;
+        if (isBeneficiary) {
+            $scope = $input.closest('.beneficiary-card, .beneficiary-block');
+        } else {
+            $scope = $input.closest('.modal, form, .card, tr');
+        }
+        if (!$scope || !$scope.length) {
+            $scope = isBeneficiary ? $input.parent() : $(document);
         }
 
         var findField = function(selectors) {
+            if (isBeneficiary && $scope && $scope.length) {
+                return $scope.find(selectors);
+            }
             var $el = $scope.find(selectors);
             if (!$el.length) {
                 $el = $(document).find(selectors);
@@ -53,11 +61,16 @@
                     var data = res.data;
 
                     if (isBeneficiary) {
-                        setVal(findField('.b-name, input[name="beneficiary_name[]"]'), data.name);
-                        setVal(findField('.b-desig, input[name="beneficiary_designation[]"]'), data.designation);
-                        setVal(findField('.b-sec, input[name="beneficiary_section[]"]'), data.section);
-                        setVal(findField('.b-dept, input[name="beneficiary_dept[]"]'), data.department);
-                        setVal(findField('.b-join-date, input[name="emp_join_date[]"]'), data.date_of_joining);
+                        if ($scope && $scope.length) {
+                            setVal($scope.find('.b-name, input[name="beneficiary_name[]"]'), data.name);
+                            setVal($scope.find('.b-desig, input[name="beneficiary_designation[]"]'), data.designation);
+                            setVal($scope.find('.b-sec, input[name="beneficiary_section[]"]'), data.section);
+                            setVal($scope.find('.b-dept, input[name="beneficiary_dept[]"]'), data.department);
+                            setVal($scope.find('.b-join-date, input[name="emp_join_date[]"]'), data.date_of_joining);
+                            if (typeof updateItemNumbers === 'function') {
+                                updateItemNumbers();
+                            }
+                        }
                     } else if (isExisting) {
                         setVal(findField('input[name="existing_user"], input[name="existing_user_name"], #existing_user, #existing_user_name, #edit_existing_user, #edit_existing_user_name'), data.name);
                         setVal(findField('input[name="existing_user_designation"], input[name="user_designation"], #existing_user_designation, #user_designation, #edit_existing_user_designation'), data.designation);

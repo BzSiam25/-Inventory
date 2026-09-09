@@ -89,7 +89,7 @@ if (!$data) die("<div style='padding:50px; text-align:center; font-family:sans-s
 <div class="print-container">
     <div style="text-align: center; margin-bottom: 30px;">
         <!-- Logo -->
-        <img src="img/logo.png" alt="Purbani Logo" style="max-height: 65px;">
+        <img src="img/logo_purbani.png" alt="Purbani Logo" style="max-height: 65px; height: auto;">
     </div>
     
     <div class="form-title"><?= $title ?></div>
