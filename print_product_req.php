@@ -96,19 +96,24 @@ $first_b = $beneficiaries[0];
             font-weight: 800;
             font-size: 14px;
             padding: 8px 12px;
-            border: 1px solid #000;
+            border: 1px solid #000 !important;
+            border-bottom: none !important;
             text-transform: uppercase;
             letter-spacing: 0.5px;
             margin-top: 15px;
+            margin-bottom: 0 !important;
         }
 
-        .form-table {
-            width: 100%;
-            border-collapse: collapse;
-            margin-bottom: 0;
+        .form-table, .items-table {
+            width: 100% !important;
+            border-collapse: collapse !important;
+            border: 1px solid #000 !important;
+            margin-bottom: 0 !important;
+            margin-top: 0 !important;
         }
-        .form-table td, .form-table th {
-            border: 1px solid #000;
+        .form-table td, .form-table th,
+        .items-table td, .items-table th {
+            border: 1px solid #000 !important;
             padding: 7px 10px;
             font-size: 12.5px;
             vertical-align: middle;
@@ -125,13 +130,7 @@ $first_b = $beneficiaries[0];
         }
 
         /* Section 2 Items Table */
-        .items-table {
-            width: 100%;
-            border-collapse: collapse;
-            margin-top: 0;
-        }
         .items-table th {
-            border: 1px solid #000;
             background-color: #f8fafc;
             padding: 8px;
             font-size: 12.5px;
@@ -139,13 +138,18 @@ $first_b = $beneficiaries[0];
             text-align: center;
         }
         .items-table td {
-            border: 1px solid #000;
             padding: 8px 10px;
             font-size: 12.5px;
             vertical-align: middle;
             word-wrap: break-word;
             overflow-wrap: break-word;
             white-space: normal;
+        }
+
+        .form-table tr:last-child td,
+        .items-table tr:last-child td,
+        .items-table tbody tr:last-child td {
+            border-bottom: 1px solid #000 !important;
         }
 
         /* Signatures Section */
@@ -199,6 +203,33 @@ $first_b = $beneficiaries[0];
             }
             .no-print { display: none !important; }
             .hide-on-print { display: none !important; }
+
+            .section-header {
+                border: 1px solid #000 !important;
+                border-bottom: none !important;
+                margin-bottom: 0 !important;
+                margin-top: 15px !important;
+            }
+            
+            table.form-table, table.items-table {
+                border-collapse: collapse !important;
+                border: 1px solid #000 !important;
+                border-top: 1px solid #000 !important;
+                border-bottom: 1px solid #000 !important;
+                margin-bottom: 0 !important;
+            }
+            
+            .form-table th, .form-table td,
+            .items-table th, .items-table td {
+                border: 1px solid #000 !important;
+            }
+            
+            .form-table tr:last-child td,
+            .items-table tr:last-child td,
+            .items-table tbody tr:last-child td {
+                border-bottom: 1px solid #000 !important;
+            }
+
             thead { display: table-header-group; }
             tr { page-break-inside: avoid; }
             .signatures-wrapper {
