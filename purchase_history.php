@@ -66,8 +66,8 @@ $filter_category = isset($_GET['filter_category']) ? trim($_GET['filter_category
 $filter_vendor = isset($_GET['filter_vendor']) ? trim($_GET['filter_vendor']) : '';
 $filter_company = $is_admin ? (isset($_GET['filter_company']) ? trim($_GET['filter_company']) : '') : $user_branch;
 $search_query = isset($_GET['search']) ? trim($_GET['search']) : '';
-$per_page_param = isset($_GET['per_page']) ? trim($_GET['per_page']) : '50';
-$per_page = ($per_page_param === 'all') ? 999999 : max(10, min(200, (int)$per_page_param));
+$per_page_param = isset($_GET['per_page']) ? trim($_GET['per_page']) : '10';
+$per_page = ($per_page_param === 'all') ? 999999 : max(5, min(500, (int)$per_page_param));
 $page = max(1, (int)(isset($_GET['page']) ? $_GET['page'] : 1));
 
 // 3. Build Unified Dynamic Subquery & Filter Conditions
@@ -591,14 +591,17 @@ if (!empty($search_query)) $active_filters_count++;
             gap: 5px;
         }
 
-        /* ── Stripe Pill-Shaped Control Panel ── */
+        /* ── Sticky Filter & Query Parameters Control Panel ── */
         .stripe-filter-card {
             background: var(--stripe-card);
             border: 1px solid var(--stripe-border);
             border-radius: var(--stripe-radius-md);
-            padding: 18px 22px;
-            box-shadow: var(--stripe-shadow-sm);
+            padding: 16px 22px;
+            box-shadow: 0 4px 14px -2px rgba(15, 23, 42, 0.08), 0 1px 3px rgba(0, 0, 0, 0.04);
             margin-bottom: 24px;
+            position: sticky;
+            top: 0;
+            z-index: 100;
         }
 
         .stripe-filter-header {
@@ -1368,8 +1371,9 @@ if (!empty($search_query)) $active_filters_count++;
                     <!-- Per Page Switcher -->
                     <div class="d-flex align-items-center gap-1 ms-md-2" style="font-size: 12px;">
                         <span class="text-muted fw-semibold">Show:</span>
+                        <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['per_page' => '10', 'page' => 1])) ?>" class="stripe-perpage-pill <?= $per_page === 10 && $per_page_param !== 'all' ? 'active' : '' ?>">10</a>
                         <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['per_page' => '25', 'page' => 1])) ?>" class="stripe-perpage-pill <?= $per_page === 25 ? 'active' : '' ?>">25</a>
-                        <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['per_page' => '50', 'page' => 1])) ?>" class="stripe-perpage-pill <?= $per_page === 50 && $per_page_param !== 'all' ? 'active' : '' ?>">50</a>
+                        <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['per_page' => '50', 'page' => 1])) ?>" class="stripe-perpage-pill <?= $per_page === 50 ? 'active' : '' ?>">50</a>
                         <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['per_page' => '100', 'page' => 1])) ?>" class="stripe-perpage-pill <?= $per_page === 100 ? 'active' : '' ?>">100</a>
                         <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['per_page' => '250', 'page' => 1])) ?>" class="stripe-perpage-pill <?= $per_page === 250 ? 'active' : '' ?>">250</a>
                         <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['per_page' => 'all', 'page' => 1])) ?>" class="stripe-perpage-pill <?= $per_page_param === 'all' ? 'active' : '' ?>">All (<?= number_format($total_records) ?>)</a>
