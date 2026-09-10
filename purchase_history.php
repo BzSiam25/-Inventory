@@ -321,20 +321,38 @@ if (!empty($search_query)) $active_filters_count++;
             --stripe-shadow-hover: 0 8px 20px rgba(15, 23, 42, 0.08), 0 2px 6px rgba(15, 23, 42, 0.04);
         }
 
-        * {
-            box-sizing: border-box;
-        }
-
-        body {
+        html, body {
+            height: 100%;
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
             background-color: var(--stripe-canvas);
             font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
             color: var(--stripe-text-secondary);
             font-size: 13.5px;
             line-height: 1.5;
-            margin: 0;
-            padding: 0;
-            min-height: 100vh;
             -webkit-font-smoothing: antialiased;
+        }
+
+        /* ── Universal Visible Scrollbar Styles ── */
+        ::-webkit-scrollbar {
+            width: 10px;
+            height: 10px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 6px;
+            border: 2px solid #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+        * {
+            scrollbar-width: thin;
+            scrollbar-color: #cbd5e1 #f1f5f9;
         }
 
         .font-mono {
@@ -345,11 +363,13 @@ if (!empty($search_query)) $active_filters_count++;
         /* ── Main Viewport Wrapper ── */
         .stripe-viewport {
             height: 100vh;
-            display: flex;
-            flex-direction: column;
-            overflow-y: auto;
+            max-height: 100vh;
+            overflow-y: scroll !important;
+            overflow-x: hidden;
             background-color: var(--stripe-canvas);
-            padding: 56px 40px 52px 48px;
+            padding: 42px 36px 60px 48px;
+            display: block;
+            position: relative;
         }
 
         /* ── Top Header Section ── */
@@ -709,8 +729,8 @@ if (!empty($search_query)) $active_filters_count++;
             border: 1px solid var(--stripe-border);
             border-radius: var(--stripe-radius-md);
             box-shadow: var(--stripe-shadow-sm);
-            overflow: hidden;
-            margin-bottom: 24px;
+            margin-bottom: 30px;
+            width: 100%;
         }
 
         .stripe-table-header {
@@ -722,6 +742,8 @@ if (!empty($search_query)) $active_filters_count++;
             flex-wrap: wrap;
             gap: 12px;
             background: #ffffff;
+            border-top-left-radius: var(--stripe-radius-md);
+            border-top-right-radius: var(--stripe-radius-md);
         }
 
         .stripe-table-title {
@@ -740,6 +762,12 @@ if (!empty($search_query)) $active_filters_count++;
             font-weight: 700;
             padding: 2px 9px;
             border-radius: 12px;
+        }
+
+        .table-responsive {
+            width: 100%;
+            overflow-x: auto !important;
+            -webkit-overflow-scrolling: touch;
         }
 
         .stripe-table {
@@ -761,6 +789,10 @@ if (!empty($search_query)) $active_filters_count++;
             border-bottom: 1px solid var(--stripe-border);
             white-space: nowrap;
             vertical-align: middle;
+            position: sticky;
+            top: 0;
+            z-index: 5;
+            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
         }
 
         .stripe-table tbody td {
