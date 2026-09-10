@@ -226,7 +226,7 @@ $purchases = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
 // 6. CSV Export Handler
 if (isset($_GET['export']) && $_GET['export'] === 'csv') {
-    $filename = "Purchase_History_" . date('Ymd_His') . ".csv";
+    $filename = "Stripe_Procurement_Report_" . date('Ymd_His') . ".csv";
     header('Content-Type: text/csv; charset=UTF-8');
     header('Content-Disposition: attachment; filename="' . $filename . '"');
     header('Pragma: no-cache');
@@ -272,9 +272,9 @@ if (isset($_GET['export']) && $_GET['export'] === 'csv') {
 }
 
 $month_names = [
-    1 => 'January', 2 => 'February', 3 => 'March', 4 => 'April',
-    5 => 'May', 6 => 'June', 7 => 'July', 8 => 'August',
-    9 => 'September', 10 => 'October', 11 => 'November', 12 => 'December'
+    1 => 'Jan', 2 => 'Feb', 3 => 'Mar', 4 => 'Apr',
+    5 => 'May', 6 => 'Jun', 7 => 'Jul', 8 => 'Aug',
+    9 => 'Sep', 10 => 'Oct', 11 => 'Nov', 12 => 'Dec'
 ];
 
 $active_filters_count = 0;
@@ -290,339 +290,366 @@ if (!empty($search_query)) $active_filters_count++;
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Purchase History & Procurement Analytics</title>
+    <title>Procurement & Purchases — Financial Dashboard</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
     <style>
+        /* ── Stripe Dashboard Design System Palette ── */
         :root {
-            --primary: #2563EB;
-            --primary-hover: #1d4ed8;
-            --primary-soft: #eff6ff;
-            --success: #059669;
-            --success-soft: #ecfdf5;
-            --amber: #d97706;
-            --amber-soft: #fffbeb;
-            --indigo: #4f46e5;
-            --indigo-soft: #eef2ff;
-            --rose: #e11d48;
-            --rose-soft: #fff1f2;
-            --slate-900: #0f172a;
-            --slate-800: #1e293b;
-            --slate-700: #334155;
-            --slate-600: #475569;
-            --slate-400: #94a3b8;
-            --slate-200: #e2e8f0;
-            --slate-100: #f1f5f9;
-            --slate-50: #f8fafc;
-            --bg-body: #F5F7FA;
+            --stripe-canvas: #f8f9fa;
+            --stripe-card: #ffffff;
+            --stripe-border: #e3e8ee;
+            --stripe-border-focus: #635bff;
+            --stripe-text-primary: #0a2540;
+            --stripe-text-secondary: #4f566b;
+            --stripe-text-muted: #8898aa;
+            --stripe-brand: #635bff;
+            --stripe-brand-hover: #5851ea;
+            --stripe-brand-soft: #f4f5fd;
+            --stripe-green: #00875a;
+            --stripe-green-soft: #e8f5e9;
+            --stripe-amber: #f5a623;
+            --stripe-amber-soft: #fff8e6;
+            --stripe-teal: #00d4aa;
+            --stripe-radius-sm: 6px;
+            --stripe-radius-md: 10px;
+            --stripe-radius-lg: 14px;
+            --stripe-radius-pill: 30px;
+            --stripe-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.04);
+            --stripe-shadow-md: 0 4px 12px rgba(0, 0, 0, 0.05), 0 1px 3px rgba(0, 0, 0, 0.03);
+            --stripe-shadow-hover: 0 6px 16px rgba(0, 0, 0, 0.08), 0 2px 4px rgba(0, 0, 0, 0.04);
+        }
+
+        * {
+            box-sizing: border-box;
         }
 
         body {
-            font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-            background-color: var(--bg-body);
-            color: var(--slate-700);
-            font-size: 0.84rem;
+            background-color: var(--stripe-canvas);
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            color: var(--stripe-text-secondary);
+            font-size: 13.5px;
             line-height: 1.5;
             margin: 0;
             padding: 0;
             min-height: 100vh;
+            -webkit-font-smoothing: antialiased;
         }
 
         .font-mono {
             font-family: 'JetBrains Mono', monospace !important;
+            font-variant-numeric: tabular-nums;
         }
 
-        .main-wrapper {
-            padding: 24px 30px 48px 30px;
+        /* ── Main Viewport Wrapper ── */
+        .stripe-viewport {
             height: 100vh;
+            display: flex;
+            flex-direction: column;
             overflow-y: auto;
+            background-color: var(--stripe-canvas);
+            padding: 28px 36px 48px 36px;
         }
 
-        /* ── Header Section ── */
-        .page-header-box {
-            background: #ffffff;
-            border-radius: 14px;
-            border: 1px solid #e5e7eb;
-            padding: 20px 24px;
-            margin-bottom: 24px;
-            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+        /* ── Top Header Section ── */
+        .stripe-header-bar {
             display: flex;
             justify-content: space-between;
             align-items: center;
-            flex-wrap: wrap;
+            margin-bottom: 24px;
             gap: 16px;
+            flex-wrap: wrap;
         }
 
-        .breadcrumb-trail {
-            font-size: 0.75rem;
+        .stripe-breadcrumb {
+            font-size: 12px;
             font-weight: 500;
-            color: var(--slate-400);
+            color: var(--stripe-text-muted);
             margin-bottom: 4px;
             display: flex;
             align-items: center;
             gap: 6px;
         }
-        .breadcrumb-trail a {
-            color: var(--slate-600);
+        .stripe-breadcrumb a {
+            color: var(--stripe-text-secondary);
             text-decoration: none;
             transition: color 0.15s ease;
         }
-        .breadcrumb-trail a:hover {
-            color: var(--primary);
+        .stripe-breadcrumb a:hover {
+            color: var(--stripe-brand);
         }
 
-        .header-title {
-            font-size: 1.35rem;
-            font-weight: 800;
-            color: #111827;
+        .stripe-heading {
+            font-size: 24px;
+            font-weight: 700;
+            color: var(--stripe-text-primary);
+            letter-spacing: -0.02em;
             margin: 0;
             display: flex;
             align-items: center;
             gap: 10px;
-            letter-spacing: -0.02em;
         }
 
-        .header-title-badge {
-            width: 36px;
-            height: 36px;
-            border-radius: 9px;
-            background: linear-gradient(135deg, #2563eb, #1d4ed8);
+        .stripe-subheading {
+            font-size: 13px;
+            color: var(--stripe-text-secondary);
+            margin: 2px 0 0 0;
+        }
+
+        /* ── Action Buttons ── */
+        .btn-stripe-primary {
+            background-color: var(--stripe-brand);
             color: #ffffff;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 1rem;
-            box-shadow: 0 3px 8px rgba(37, 99, 235, 0.25);
-        }
-
-        .header-subtitle {
-            font-size: 0.82rem;
-            color: #6b7280;
-            margin: 3px 0 0 0;
-        }
-
-        /* ── Modern Buttons ── */
-        .btn-modern-primary {
-            background: linear-gradient(135deg, #2563eb, #1d4ed8);
-            color: #ffffff;
-            border: none;
-            border-radius: 8px;
-            padding: 8px 16px;
+            border: 1px solid var(--stripe-brand);
+            border-radius: var(--stripe-radius-pill);
+            padding: 7px 18px;
+            font-size: 13px;
             font-weight: 600;
-            font-size: 0.82rem;
-            transition: all 0.2s;
-            box-shadow: 0 2px 4px rgba(37, 99, 235, 0.15);
             display: inline-flex;
             align-items: center;
             gap: 6px;
             text-decoration: none;
             cursor: pointer;
+            box-shadow: 0 1px 3px rgba(99, 91, 255, 0.25);
+            transition: all 0.15s ease;
         }
-        .btn-modern-primary:hover {
-            background: linear-gradient(135deg, #1d4ed8, #1e40af);
+        .btn-stripe-primary:hover {
+            background-color: var(--stripe-brand-hover);
+            border-color: var(--stripe-brand-hover);
             color: #ffffff;
             transform: translateY(-1px);
-            box-shadow: 0 4px 8px rgba(37, 99, 235, 0.25);
         }
 
-        .btn-modern-secondary {
-            background: #ffffff;
-            color: #374151;
-            border: 1px solid #d1d5db;
-            border-radius: 8px;
-            padding: 8px 14px;
-            font-weight: 600;
-            font-size: 0.82rem;
-            transition: all 0.2s;
+        .btn-stripe-secondary {
+            background-color: #ffffff;
+            color: var(--stripe-text-primary);
+            border: 1px solid var(--stripe-border);
+            border-radius: var(--stripe-radius-pill);
+            padding: 7px 15px;
+            font-size: 13px;
+            font-weight: 500;
             display: inline-flex;
             align-items: center;
             gap: 6px;
-            box-shadow: 0 1px 2px rgba(0,0,0,0.04);
             text-decoration: none;
             cursor: pointer;
+            box-shadow: var(--stripe-shadow-sm);
+            transition: all 0.15s ease;
         }
-        .btn-modern-secondary:hover {
-            background: #f9fafb;
-            border-color: #9ca3af;
-            color: #111827;
+        .btn-stripe-secondary:hover {
+            background-color: #fafbfc;
+            border-color: #c7d2de;
+            color: var(--stripe-text-primary);
         }
 
-        /* ── Summary Stat Cards ── */
-        .stat-grid {
+        /* ── Stripe Financial Metric KPI Cards ── */
+        .stripe-kpi-grid {
             display: grid;
             grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
             gap: 16px;
             margin-bottom: 24px;
         }
 
-        .stat-card-box {
-            background: #ffffff;
-            border-radius: 12px;
-            padding: 18px 20px;
-            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
-            border: 1px solid #e5e7eb;
+        .stripe-kpi-card {
+            background: var(--stripe-card);
+            border: 1px solid var(--stripe-border);
+            border-radius: var(--stripe-radius-md);
+            padding: 18px 22px;
+            box-shadow: var(--stripe-shadow-sm);
             display: flex;
-            align-items: center;
+            flex-direction: column;
             justify-content: space-between;
-            transition: transform 0.2s ease, box-shadow 0.2s ease;
+            transition: transform 0.15s ease, box-shadow 0.15s ease;
+            position: relative;
         }
-        .stat-card-box:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 6px 16px rgba(0, 0, 0, 0.06);
+        .stripe-kpi-card:hover {
+            transform: translateY(-1px);
+            box-shadow: var(--stripe-shadow-md);
         }
 
-        .stat-card-label {
-            font-size: 0.72rem;
-            color: #6b7280;
+        .stripe-kpi-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 6px;
+        }
+
+        .stripe-kpi-title {
+            font-size: 11px;
             font-weight: 700;
             text-transform: uppercase;
-            letter-spacing: 0.5px;
-            margin-bottom: 4px;
+            letter-spacing: 0.05em;
+            color: var(--stripe-text-muted);
         }
 
-        .stat-card-val {
-            font-size: 1.45rem;
-            color: #111827;
-            font-weight: 800;
+        .stripe-kpi-icon {
+            font-size: 13px;
+            color: var(--stripe-text-muted);
+        }
+
+        .stripe-kpi-amount {
+            font-size: 26px;
+            font-weight: 700;
+            letter-spacing: -0.025em;
+            color: var(--stripe-text-primary);
             line-height: 1.15;
-            letter-spacing: -0.02em;
+            margin: 2px 0 4px 0;
         }
 
-        .stat-card-sub {
-            font-size: 0.72rem;
-            color: #9ca3af;
-            margin-top: 4px;
-        }
-
-        .stat-card-icon {
-            width: 44px;
-            height: 44px;
-            border-radius: 10px;
+        .stripe-kpi-subtext {
+            font-size: 12px;
+            color: var(--stripe-text-secondary);
             display: flex;
             align-items: center;
-            justify-content: center;
-            font-size: 1.15rem;
-            flex-shrink: 0;
+            gap: 5px;
         }
 
-        /* ── Filter Card Section ── */
-        .filter-panel-card {
-            background: #ffffff;
-            border-radius: 12px;
-            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
-            border: 1px solid #e5e7eb;
+        /* ── Stripe Pill-Shaped Control Panel ── */
+        .stripe-filter-card {
+            background: var(--stripe-card);
+            border: 1px solid var(--stripe-border);
+            border-radius: var(--stripe-radius-md);
             padding: 18px 22px;
+            box-shadow: var(--stripe-shadow-sm);
             margin-bottom: 24px;
         }
 
-        .filter-header-row {
+        .stripe-filter-header {
             display: flex;
             justify-content: space-between;
             align-items: center;
             margin-bottom: 14px;
             padding-bottom: 10px;
-            border-bottom: 1px solid #f1f5f9;
+            border-bottom: 1px solid #edf2f7;
         }
 
-        .filter-header-title {
-            font-size: 0.78rem;
+        .stripe-filter-heading {
+            font-size: 12px;
             font-weight: 700;
-            color: var(--slate-700);
             text-transform: uppercase;
-            letter-spacing: 0.5px;
+            letter-spacing: 0.04em;
+            color: var(--stripe-text-secondary);
             display: flex;
             align-items: center;
             gap: 6px;
         }
 
-        .form-ctrl-label {
+        .stripe-ctrl-label {
+            font-size: 11.5px;
             font-weight: 600;
-            color: #374151;
-            font-size: 0.72rem;
-            margin-bottom: 4px;
+            color: var(--stripe-text-secondary);
+            margin-bottom: 5px;
             display: block;
         }
 
-        .form-ctrl-modern {
-            border-radius: 8px;
-            border: 1px solid #d1d5db;
-            padding: 7px 11px;
-            font-size: 0.83rem;
-            color: #111827;
-            transition: all 0.2s;
-            background-color: #f9fafb;
+        /* Pill Select Inputs */
+        .stripe-pill-select {
             width: 100%;
             height: 36px;
-        }
-        .form-ctrl-modern:focus {
             background-color: #ffffff;
-            border-color: #2563eb;
-            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+            border: 1px solid var(--stripe-border);
+            border-radius: var(--stripe-radius-pill);
+            padding: 0 32px 0 14px;
+            font-size: 12.5px;
+            font-weight: 500;
+            color: var(--stripe-text-primary);
+            font-family: inherit;
+            transition: all 0.15s ease;
+            box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.02);
+            -webkit-appearance: none;
+            appearance: none;
             outline: none;
+            background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%234f566b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3e%3cpolyline points='6 9 12 15 18 9'%3e%3c/polyline%3e%3c/svg%3e");
+            background-repeat: no-repeat;
+            background-position: right 12px center;
+            background-size: 12px;
+            cursor: pointer;
         }
 
-        .search-box-wrap {
+        .stripe-pill-select:focus {
+            border-color: var(--stripe-brand);
+            box-shadow: 0 0 0 3px rgba(99, 91, 255, 0.15);
+        }
+
+        .stripe-search-wrap {
             position: relative;
         }
-        .search-box-wrap i {
+        .stripe-search-icon {
             position: absolute;
-            left: 11px;
+            left: 14px;
             top: 50%;
             transform: translateY(-50%);
-            color: #9ca3af;
-            font-size: 0.8rem;
+            color: var(--stripe-text-muted);
+            font-size: 12px;
+            pointer-events: none;
         }
-        .form-ctrl-modern.has-icon {
-            padding-left: 30px;
+        .stripe-search-input {
+            width: 100%;
+            height: 36px;
+            background-color: #ffffff;
+            border: 1px solid var(--stripe-border);
+            border-radius: var(--stripe-radius-pill);
+            padding: 0 14px 0 34px;
+            font-size: 12.5px;
+            font-weight: 500;
+            color: var(--stripe-text-primary);
+            outline: none;
+            transition: all 0.15s ease;
+            box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.02);
+        }
+        .stripe-search-input:focus {
+            border-color: var(--stripe-brand);
+            box-shadow: 0 0 0 3px rgba(99, 91, 255, 0.15);
         }
 
-        /* Filter Pills */
-        .pills-tray {
+        /* Pill Active Filter Badges */
+        .stripe-pill-tray {
             display: flex;
             flex-wrap: wrap;
             gap: 6px;
             align-items: center;
-            margin-top: 12px;
-            padding-top: 10px;
-            border-top: 1px dashed #e5e7eb;
+            margin-top: 14px;
+            padding-top: 12px;
+            border-top: 1px dashed #e3e8ee;
         }
 
-        .filter-chip {
+        .stripe-filter-tag {
             display: inline-flex;
             align-items: center;
             gap: 5px;
-            background: #eff6ff;
-            color: #1e40af;
-            border: 1px solid #bfdbfe;
-            padding: 3px 9px;
-            border-radius: 20px;
-            font-size: 0.72rem;
+            background: var(--stripe-brand-soft);
+            color: var(--stripe-brand);
+            border: 1px solid #d8d6ff;
+            padding: 3px 10px;
+            border-radius: 16px;
+            font-size: 12px;
             font-weight: 600;
         }
-        .filter-chip-remove {
-            color: #3b82f6;
+        .stripe-tag-close {
+            color: #8c85ff;
             text-decoration: none;
-            font-weight: bold;
+            font-size: 13px;
+            line-height: 1;
             margin-left: 2px;
         }
-        .filter-chip-remove:hover {
-            color: #1d4ed8;
+        .stripe-tag-close:hover {
+            color: var(--stripe-brand);
         }
 
-        /* ── Enterprise Ledger Table ── */
-        .table-panel-wrapper {
-            background: #ffffff;
-            border-radius: 14px;
-            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
-            border: 1px solid #e5e7eb;
+        /* ── Stripe Data Table Card ── */
+        .stripe-table-card {
+            background: var(--stripe-card);
+            border: 1px solid var(--stripe-border);
+            border-radius: var(--stripe-radius-md);
+            box-shadow: var(--stripe-shadow-sm);
             overflow: hidden;
             margin-bottom: 24px;
         }
 
-        .table-panel-header {
+        .stripe-table-header {
             padding: 16px 22px;
-            border-bottom: 1px solid #e5e7eb;
+            border-bottom: 1px solid var(--stripe-border);
             display: flex;
             justify-content: space-between;
             align-items: center;
@@ -631,250 +658,263 @@ if (!empty($search_query)) $active_filters_count++;
             background: #ffffff;
         }
 
-        .table-panel-title {
-            font-size: 0.9rem;
+        .stripe-table-title {
+            font-size: 14px;
             font-weight: 700;
-            color: #111827;
+            color: var(--stripe-text-primary);
             display: flex;
             align-items: center;
             gap: 8px;
         }
 
-        .records-counter-badge {
-            background: #eff6ff;
-            color: #2563eb;
-            border: 1px solid #bfdbfe;
-            font-size: 0.72rem;
+        .stripe-counter-pill {
+            background: var(--stripe-brand-soft);
+            color: var(--stripe-brand);
+            font-size: 11.5px;
             font-weight: 700;
-            padding: 2px 8px;
-            border-radius: 20px;
+            padding: 2px 9px;
+            border-radius: 12px;
         }
 
-        .modern-ledger-table {
+        .stripe-table {
             width: 100%;
+            margin-bottom: 0;
             border-collapse: separate;
             border-spacing: 0;
-            margin: 0;
-            font-size: 0.81rem;
+            font-size: 13px;
         }
 
-        .modern-ledger-table thead th {
-            background-color: #f8fafc;
-            color: #475569;
-            font-size: 0.72rem;
+        .stripe-table thead th {
+            background-color: #fafbfc;
+            color: var(--stripe-text-muted);
+            font-weight: 600;
+            font-size: 11px;
             text-transform: uppercase;
             letter-spacing: 0.05em;
-            font-weight: 700;
-            padding: 12px 16px;
-            border-bottom: 1px solid #e5e7eb;
+            padding: 12px 18px;
+            border-bottom: 1px solid var(--stripe-border);
             white-space: nowrap;
             vertical-align: middle;
         }
 
-        .modern-ledger-table tbody td {
-            padding: 12px 16px;
-            border-bottom: 1px solid #f1f5f9;
-            color: #334155;
+        .stripe-table tbody td {
+            padding: 13px 18px;
+            border-bottom: 1px solid #edf2f7;
+            color: var(--stripe-text-primary);
             vertical-align: middle;
-        }
-
-        .modern-ledger-table tbody tr {
             transition: background-color 0.15s ease;
         }
-        .modern-ledger-table tbody tr:hover td {
-            background-color: #f8fbff;
+
+        .stripe-table tbody tr {
+            transition: background-color 0.15s ease;
+        }
+        .stripe-table tbody tr:hover td {
+            background-color: #f7f9fc;
         }
 
-        .modern-ledger-table tfoot td {
-            padding: 14px 16px;
-            background: #f8fafc;
-            border-top: 2px solid #e5e7eb;
+        .stripe-table tfoot td {
+            padding: 14px 18px;
+            background: #fafbfc;
+            border-top: 1px solid var(--stripe-border);
             font-weight: 700;
         }
 
-        /* Colored Badges */
-        .badge-cat-box {
-            background-color: #f1f5f9;
-            color: #334155;
+        /* Stripe Category & Supplier Badges */
+        .stripe-cat-badge {
+            background-color: #f4f5fd;
+            color: #4a40d4;
             font-weight: 600;
-            font-size: 0.72rem;
+            font-size: 11.5px;
             padding: 3px 8px;
             border-radius: 6px;
-            border: 1px solid #e2e8f0;
             display: inline-flex;
             align-items: center;
             gap: 5px;
             white-space: nowrap;
         }
 
-        .badge-branch-box {
-            background-color: #eff6ff;
-            color: #1e40af;
-            font-weight: 700;
-            font-size: 0.72rem;
+        .stripe-branch-badge {
+            background-color: #ffffff;
+            color: var(--stripe-text-secondary);
+            font-weight: 600;
+            font-size: 11px;
             padding: 2px 7px;
             border-radius: 5px;
-            border: 1px solid #bfdbfe;
+            border: 1px solid var(--stripe-border);
             white-space: nowrap;
         }
 
-        .badge-tag-box {
-            color: #0f172a;
-            font-weight: 700;
-            font-size: 0.76rem;
-            background: #f8fafc;
-            border: 1px solid #e2e8f0;
+        .stripe-vendor-badge {
+            background-color: #f8fafc;
+            color: var(--stripe-text-primary);
+            font-weight: 500;
+            font-size: 12px;
             padding: 2px 7px;
             border-radius: 5px;
+            border: 1px solid var(--stripe-border);
+            display: inline-block;
+            max-width: 180px;
+            overflow: hidden;
+            text-overflow: ellipsis;
             white-space: nowrap;
         }
 
-        .btn-inspect-action {
-            width: 30px;
-            height: 30px;
-            border-radius: 6px;
+        .stripe-tag-badge {
+            font-size: 12px;
+            font-weight: 600;
+            color: var(--stripe-text-primary);
+            white-space: nowrap;
+        }
+
+        .stripe-qty-badge {
+            background: #f1f3f6;
+            color: var(--stripe-text-primary);
+            font-weight: 600;
+            font-size: 12px;
+            padding: 2px 8px;
+            border-radius: 12px;
+        }
+
+        .stripe-btn-view {
+            padding: 4px 10px;
+            border-radius: var(--stripe-radius-pill);
+            border: 1px solid var(--stripe-border);
+            background: #ffffff;
+            color: var(--stripe-text-secondary);
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.15s ease;
+            text-decoration: none;
             display: inline-flex;
             align-items: center;
-            justify-content: center;
-            background-color: #f1f5f9;
-            color: #475569;
-            border: 1px solid #e2e8f0;
-            transition: all 0.2s;
-            cursor: pointer;
-            font-size: 0.8rem;
-            text-decoration: none;
+            gap: 4px;
         }
-        .btn-inspect-action:hover {
-            background-color: #dbeafe;
-            color: #2563EB;
-            border-color: #bfdbfe;
+        .stripe-btn-view:hover {
+            background-color: var(--stripe-brand-soft);
+            border-color: #d8d6ff;
+            color: var(--stripe-brand);
         }
 
-        /* ── Pagination ── */
-        .pagination-bar {
+        /* ── Stripe Pagination ── */
+        .stripe-pagination-bar {
             display: flex;
             justify-content: space-between;
             align-items: center;
             padding: 14px 22px;
             background: #ffffff;
-            border-top: 1px solid #f1f5f9;
+            border-top: 1px solid var(--stripe-border);
             flex-wrap: wrap;
             gap: 12px;
-            font-size: 0.78rem;
-            color: #6b7280;
+            font-size: 12.5px;
+            color: var(--stripe-text-secondary);
         }
 
-        .pagination-buttons {
-            display: flex;
-            align-items: center;
-            gap: 4px;
-        }
-
-        .pag-btn {
-            padding: 5px 10px;
-            border-radius: 6px;
-            border: 1px solid #e5e7eb;
-            color: #374151;
+        .stripe-page-btn {
+            padding: 4px 10px;
+            border-radius: var(--stripe-radius-pill);
+            border: 1px solid var(--stripe-border);
+            color: var(--stripe-text-primary);
             text-decoration: none;
             font-weight: 500;
-            font-size: 0.78rem;
+            font-size: 12px;
             background: #ffffff;
             transition: all 0.15s;
         }
-        .pag-btn:hover {
-            background-color: #f3f4f6;
-            color: #111827;
+        .stripe-page-btn:hover {
+            background-color: #f4f6f8;
+            border-color: #c7d2de;
         }
-        .pag-btn.active {
-            background-color: #2563eb;
-            border-color: #2563eb;
+        .stripe-page-btn.active {
+            background-color: var(--stripe-brand);
+            border-color: var(--stripe-brand);
             color: #ffffff;
             font-weight: 700;
         }
-        .pag-btn.disabled {
-            color: #9ca3af;
-            background: #f9fafb;
-            border-color: #e5e7eb;
+        .stripe-page-btn.disabled {
+            color: var(--stripe-text-muted);
+            background: #f8f9fa;
+            border-color: var(--stripe-border);
             pointer-events: none;
         }
 
-        /* ── Detail Inspection Modal ── */
-        .modal-sheet-custom .modal-content {
-            border-radius: 16px;
-            border: none;
-            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+        /* ── Stripe Modal Sheet ── */
+        .modal-stripe .modal-content {
+            border-radius: 12px;
+            border: 1px solid var(--stripe-border);
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.12);
+            background: #ffffff;
             overflow: hidden;
         }
 
-        .modal-sheet-custom .modal-header {
+        .modal-stripe .modal-header {
             padding: 18px 24px;
-            background: linear-gradient(135deg, #1e40af 0%, #2563eb 100%);
-            color: #ffffff;
+            border-bottom: 1px solid var(--stripe-border);
+            background: #ffffff;
             align-items: center;
         }
 
-        .modal-sheet-custom .modal-title {
-            font-size: 1rem;
+        .modal-stripe .modal-title {
+            font-size: 15px;
             font-weight: 700;
-            color: #ffffff;
+            color: var(--stripe-text-primary);
             display: flex;
             align-items: center;
             gap: 8px;
         }
 
-        .modal-sheet-custom .modal-body {
-            padding: 22px;
-            background: #F8FAFC;
+        .modal-stripe .modal-body {
+            padding: 24px;
+            background: var(--stripe-canvas);
         }
 
-        .info-card-box {
+        .stripe-detail-box {
             background: #ffffff;
-            border: 1px solid #e2e8f0;
-            border-radius: 10px;
-            padding: 16px;
+            border: 1px solid var(--stripe-border);
+            border-radius: 8px;
+            padding: 16px 18px;
             height: 100%;
         }
 
-        .info-card-heading {
-            font-size: 0.75rem;
+        .stripe-detail-heading {
+            font-size: 11px;
             font-weight: 700;
             text-transform: uppercase;
-            letter-spacing: 0.5px;
-            color: #64748b;
+            letter-spacing: 0.05em;
+            color: var(--stripe-text-muted);
             margin-bottom: 12px;
             display: flex;
             align-items: center;
             gap: 6px;
-            border-bottom: 1px solid #f1f5f9;
-            padding-bottom: 8px;
+            border-bottom: 1px solid #f0f3f7;
+            padding-bottom: 6px;
         }
 
-        .detail-row {
+        .stripe-detail-row {
             display: flex;
             justify-content: space-between;
-            padding: 5px 0;
-            font-size: 0.78rem;
-            border-bottom: 1px solid #f8fafc;
+            padding: 6px 0;
+            font-size: 12.5px;
+            border-bottom: 1px solid #f8f9fa;
         }
-        .detail-row:last-child {
+        .stripe-detail-row:last-child {
             border-bottom: none;
         }
-        .detail-lbl {
-            color: #64748b;
-            font-weight: 500;
+        .stripe-detail-label {
+            color: var(--stripe-text-secondary);
         }
-        .detail-val {
-            color: #0f172a;
+        .stripe-detail-value {
+            color: var(--stripe-text-primary);
             font-weight: 600;
             text-align: right;
         }
 
         /* Print Media Styles */
         @media print {
-            .sidebar-column, #mainSidebar, .no-print, .btn-modern-primary, .btn-modern-secondary, .filter-panel-card, .pagination-bar {
+            .sidebar-column, #mainSidebar, .no-print, .btn-stripe-primary, .btn-stripe-secondary, .stripe-filter-card, .stripe-pagination-bar {
                 display: none !important;
             }
-            .main-wrapper {
+            .stripe-viewport {
                 padding: 0 !important;
                 height: auto !important;
                 overflow: visible !important;
@@ -884,12 +924,12 @@ if (!empty($search_query)) $active_filters_count++;
                 color: #000000 !important;
                 font-size: 9pt;
             }
-            .table-panel-wrapper {
+            .stripe-table-card {
                 border: 1px solid #ddd !important;
                 box-shadow: none !important;
             }
-            .modern-ledger-table thead th {
-                background: #f1f5f9 !important;
+            .stripe-table thead th {
+                background: #f8f9fa !important;
                 color: #000000 !important;
             }
         }
@@ -903,127 +943,123 @@ if (!empty($search_query)) $active_filters_count++;
     <?php include 'sidebar.php'; ?>
 
     <!-- Main Workspace -->
-    <div class="col-md-9 col-lg-10 p-0 main-wrapper">
+    <div class="col-md-9 col-lg-10 p-0 stripe-viewport">
         
-        <!-- 1. Modern Page Header -->
-        <div class="page-header-box">
+        <!-- 1. Stripe Dashboard Header -->
+        <div class="stripe-header-bar">
             <div>
-                <div class="breadcrumb-trail">
-                    <a href="dashboard.php"><i class="fas fa-home"></i> Dashboard</a>
-                    <i class="fas fa-chevron-right" style="font-size: 0.6rem;"></i>
+                <div class="stripe-breadcrumb">
+                    <a href="dashboard.php">Dashboard</a>
+                    <i class="fas fa-chevron-right" style="font-size: 9px;"></i>
                     <a href="product_list.php">Inventory</a>
-                    <i class="fas fa-chevron-right" style="font-size: 0.6rem;"></i>
-                    <span class="text-primary fw-semibold">Purchase History & Analytics</span>
+                    <i class="fas fa-chevron-right" style="font-size: 9px;"></i>
+                    <span style="color: var(--stripe-brand); font-weight: 600;">Purchases & Spend</span>
                 </div>
-                <h1 class="header-title">
-                    <span class="header-title-badge"><i class="fas fa-file-invoice-dollar"></i></span>
-                    Purchase History & Procurement Analytics
+                <h1 class="stripe-heading">
+                    Purchase History & Procurement
                 </h1>
-                <p class="header-subtitle">Comprehensive dynamic audit trail of all asset procurements, supplier spend analytics, and equipment purchase logs.</p>
+                <p class="stripe-subheading">Financial ledger of all acquired capital assets, supplier spend metrics, and inventory allocations.</p>
             </div>
             
             <div class="d-flex align-items-center gap-2 no-print flex-wrap">
-                <a href="stock_in.php" class="btn-modern-primary">
+                <a href="stock_in.php" class="btn-stripe-primary">
                     <i class="fas fa-plus"></i> New Stock In
                 </a>
-                <a href="view_stock_in.php" class="btn-modern-secondary">
-                    <i class="fas fa-boxes-stacked text-primary"></i> Stock In Records
+                <a href="view_stock_in.php" class="btn-stripe-secondary">
+                    <i class="fas fa-boxes-stacked" style="color: var(--stripe-brand);"></i> Stock In Logs
                 </a>
-                <a href="purchase_history.php?export=csv<?= !empty($_SERVER['QUERY_STRING']) ? '&' . htmlspecialchars($_SERVER['QUERY_STRING']) : '' ?>" class="btn-modern-secondary" title="Export Filtered Records to CSV">
-                    <i class="fas fa-file-excel text-success"></i> Export CSV
+                <a href="purchase_history.php?export=csv<?= !empty($_SERVER['QUERY_STRING']) ? '&' . htmlspecialchars($_SERVER['QUERY_STRING']) : '' ?>" class="btn-stripe-secondary" title="Export to CSV">
+                    <i class="fas fa-file-excel" style="color: #00875a;"></i> Export CSV
                 </a>
-                <button type="button" onclick="window.print()" class="btn-modern-secondary" title="Print Purchase Report">
-                    <i class="fas fa-print text-primary"></i> Print
+                <button type="button" onclick="window.print()" class="btn-stripe-secondary" title="Print Sheet">
+                    <i class="fas fa-print"></i> Print
                 </button>
             </div>
         </div>
 
-        <!-- 2. Vibrant KPI Stat Cards -->
-        <div class="stat-grid">
-            <!-- Stat 1: Total Spend -->
-            <div class="stat-card-box">
+        <!-- 2. Stripe Financial KPI Cards -->
+        <div class="stripe-kpi-grid">
+            <!-- Metric 1: Total Spend -->
+            <div class="stripe-kpi-card">
                 <div>
-                    <div class="stat-card-label">Total Procurement Spend</div>
-                    <div class="stat-card-val font-mono text-primary">
+                    <div class="stripe-kpi-header">
+                        <span class="stripe-kpi-title">Gross Procurement Spend</span>
+                        <i class="fas fa-wallet stripe-kpi-icon" style="color: var(--stripe-brand);"></i>
+                    </div>
+                    <div class="stripe-kpi-amount font-mono" style="color: var(--stripe-brand);">
                         ৳ <?= number_format($total_spend, 2) ?>
                     </div>
-                    <div class="stat-card-sub">
-                        <i class="fas fa-wallet text-primary me-1"></i>
-                        <span><?= $priced_records_count > 0 ? "Priced records: $priced_records_count" : "Dynamic procurement log" ?></span>
-                    </div>
                 </div>
-                <div class="stat-card-icon" style="background: var(--primary-soft); color: var(--primary);">
-                    <i class="fas fa-coins"></i>
+                <div class="stripe-kpi-subtext">
+                    <i class="fas fa-circle-check" style="color: #00875a; font-size: 11px;"></i>
+                    <span><?= $priced_records_count > 0 ? "Priced purchases: $priced_records_count" : "Dynamic procurement log" ?></span>
                 </div>
             </div>
 
-            <!-- Stat 2: Procured Units -->
-            <div class="stat-card-box">
+            <!-- Metric 2: Procured Units -->
+            <div class="stripe-kpi-card">
                 <div>
-                    <div class="stat-card-label">Items Procured</div>
-                    <div class="stat-card-val font-mono text-success">
-                        <?= number_format($total_quantity) ?> <span style="font-size: 0.85rem; font-weight: 600;">Units</span>
+                    <div class="stripe-kpi-header">
+                        <span class="stripe-kpi-title">Units Procured</span>
+                        <i class="fas fa-boxes-stacked stripe-kpi-icon" style="color: #00875a;"></i>
                     </div>
-                    <div class="stat-card-sub">
-                        <i class="fas fa-boxes-stacked text-success me-1"></i>
-                        <span>Total physical assets received</span>
+                    <div class="stripe-kpi-amount font-mono" style="color: var(--stripe-text-primary);">
+                        <?= number_format($total_quantity) ?> <span style="font-size: 14px; font-weight: 500; color: var(--stripe-text-secondary);">Units</span>
                     </div>
                 </div>
-                <div class="stat-card-icon" style="background: var(--success-soft); color: var(--success);">
-                    <i class="fas fa-cubes"></i>
+                <div class="stripe-kpi-subtext">
+                    <span>Total physical inventory received</span>
                 </div>
             </div>
 
-            <!-- Stat 3: Purchase Records -->
-            <div class="stat-card-box">
+            <!-- Metric 3: Purchase Entries -->
+            <div class="stripe-kpi-card">
                 <div>
-                    <div class="stat-card-label">Procurement Entries</div>
-                    <div class="stat-card-val font-mono" style="color: var(--indigo);">
-                        <?= number_format($total_records) ?> <span style="font-size: 0.85rem; font-weight: 600;">Records</span>
+                    <div class="stripe-kpi-header">
+                        <span class="stripe-kpi-title">Procurement Entries</span>
+                        <i class="fas fa-receipt stripe-kpi-icon"></i>
                     </div>
-                    <div class="stat-card-sub">
-                        <i class="fas fa-receipt text-muted me-1"></i>
-                        <span>Historical asset records</span>
+                    <div class="stripe-kpi-amount font-mono" style="color: var(--stripe-text-primary);">
+                        <?= number_format($total_records) ?> <span style="font-size: 14px; font-weight: 500; color: var(--stripe-text-secondary);">Records</span>
                     </div>
                 </div>
-                <div class="stat-card-icon" style="background: var(--indigo-soft); color: var(--indigo);">
-                    <i class="fas fa-receipt"></i>
+                <div class="stripe-kpi-subtext">
+                    <span>Audit ledger entries</span>
                 </div>
             </div>
 
-            <!-- Stat 4: Active Suppliers -->
-            <div class="stat-card-box">
+            <!-- Metric 4: Active Suppliers -->
+            <div class="stripe-kpi-card">
                 <div>
-                    <div class="stat-card-label">Active Suppliers</div>
-                    <div class="stat-card-val font-mono" style="color: var(--amber);">
-                        <?= number_format($total_vendors) ?> <span style="font-size: 0.85rem; font-weight: 600;">Vendors</span>
+                    <div class="stripe-kpi-header">
+                        <span class="stripe-kpi-title">Active Suppliers</span>
+                        <i class="fas fa-handshake stripe-kpi-icon" style="color: var(--stripe-amber);"></i>
                     </div>
-                    <div class="stat-card-sub">
-                        <i class="fas fa-handshake text-muted me-1"></i>
-                        <span><?= $avg_unit_price > 0 ? "Avg: ৳ " . number_format($avg_unit_price, 2) : "Registered partners & dealers" ?></span>
+                    <div class="stripe-kpi-amount font-mono" style="color: var(--stripe-text-primary);">
+                        <?= number_format($total_vendors) ?> <span style="font-size: 14px; font-weight: 500; color: var(--stripe-text-secondary);">Vendors</span>
                     </div>
                 </div>
-                <div class="stat-card-icon" style="background: var(--amber-soft); color: var(--amber);">
-                    <i class="fas fa-handshake"></i>
+                <div class="stripe-kpi-subtext">
+                    <span><?= $avg_unit_price > 0 ? "Avg: ৳ " . number_format($avg_unit_price, 2) : "Verified supplier network" ?></span>
                 </div>
             </div>
         </div>
 
-        <!-- 3. Dynamic Filter Command Card -->
-        <div class="filter-panel-card no-print">
-            <div class="filter-header-row">
-                <div class="filter-header-title">
-                    <i class="fas fa-sliders text-primary"></i>
-                    <span>Dynamic Procurement Filters</span>
+        <!-- 3. Stripe Pill-Shaped Filter Control Panel -->
+        <div class="stripe-filter-card no-print">
+            <div class="stripe-filter-header">
+                <div class="stripe-filter-heading">
+                    <i class="fas fa-sliders" style="color: var(--stripe-brand);"></i>
+                    <span>Filter & Query Parameters</span>
                     <?php if ($active_filters_count > 0): ?>
-                        <span class="records-counter-badge ms-1">
+                        <span class="stripe-counter-pill ms-1">
                             <?= $active_filters_count ?> Active
                         </span>
                     <?php endif; ?>
                 </div>
                 <?php if ($active_filters_count > 0): ?>
-                    <a href="purchase_history.php" class="text-danger text-decoration-none fw-semibold" style="font-size: 0.74rem;">
-                        <i class="fas fa-rotate-left me-1"></i> Reset All Filters
+                    <a href="purchase_history.php" class="text-danger text-decoration-none fw-semibold" style="font-size: 12px;">
+                        <i class="fas fa-rotate-left me-1"></i> Reset Filters
                     </a>
                 <?php endif; ?>
             </div>
@@ -1032,8 +1068,8 @@ if (!empty($search_query)) $active_filters_count++;
                 <div class="row g-2 align-items-end">
                     <!-- Year Filter -->
                     <div class="col-6 col-md-2">
-                        <label class="form-ctrl-label">Purchase Year</label>
-                        <select name="filter_year" class="form-ctrl-modern">
+                        <label class="stripe-ctrl-label">Year</label>
+                        <select name="filter_year" class="stripe-pill-select">
                             <option value="">All Years (<?= count($available_years) ?>)</option>
                             <?php foreach ($available_years as $yr): ?>
                                 <option value="<?= htmlspecialchars($yr) ?>" <?= (string)$filter_year === (string)$yr ? 'selected' : '' ?>>
@@ -1045,8 +1081,8 @@ if (!empty($search_query)) $active_filters_count++;
 
                     <!-- Month Filter -->
                     <div class="col-6 col-md-2">
-                        <label class="form-ctrl-label">Purchase Month</label>
-                        <select name="filter_month" class="form-ctrl-modern">
+                        <label class="stripe-ctrl-label">Month</label>
+                        <select name="filter_month" class="stripe-pill-select">
                             <option value="">All Months</option>
                             <?php foreach ($month_names as $m_num => $m_name): ?>
                                 <option value="<?= $m_num ?>" <?= (string)$filter_month === (string)$m_num ? 'selected' : '' ?>>
@@ -1058,8 +1094,8 @@ if (!empty($search_query)) $active_filters_count++;
 
                     <!-- Category Filter -->
                     <div class="col-6 col-md-2">
-                        <label class="form-ctrl-label">Category</label>
-                        <select name="filter_category" class="form-ctrl-modern">
+                        <label class="stripe-ctrl-label">Category</label>
+                        <select name="filter_category" class="stripe-pill-select">
                             <option value="">All Categories</option>
                             <?php foreach ($available_categories as $cat): ?>
                                 <option value="<?= htmlspecialchars($cat) ?>" <?= strtolower($filter_category) === strtolower($cat) ? 'selected' : '' ?>>
@@ -1071,8 +1107,8 @@ if (!empty($search_query)) $active_filters_count++;
 
                     <!-- Vendor Filter -->
                     <div class="col-6 col-md-2">
-                        <label class="form-ctrl-label">Supplier / Vendor</label>
-                        <select name="filter_vendor" class="form-ctrl-modern">
+                        <label class="stripe-ctrl-label">Supplier / Vendor</label>
+                        <select name="filter_vendor" class="stripe-pill-select">
                             <option value="">All Suppliers (<?= count($available_vendors) ?>)</option>
                             <?php foreach ($available_vendors as $v): ?>
                                 <option value="<?= htmlspecialchars($v) ?>" <?= $filter_vendor === $v ? 'selected' : '' ?>>
@@ -1085,8 +1121,8 @@ if (!empty($search_query)) $active_filters_count++;
                     <!-- Branch Filter (Admin Only) -->
                     <?php if ($is_admin): ?>
                     <div class="col-6 col-md-2">
-                        <label class="form-ctrl-label">Company / Branch</label>
-                        <select name="filter_company" class="form-ctrl-modern">
+                        <label class="stripe-ctrl-label">Branch</label>
+                        <select name="filter_company" class="stripe-pill-select">
                             <option value="">All Branches</option>
                             <?php foreach ($all_companies as $cmp): ?>
                                 <option value="<?= $cmp ?>" <?= $filter_company === $cmp ? 'selected' : '' ?>>
@@ -1097,81 +1133,81 @@ if (!empty($search_query)) $active_filters_count++;
                     </div>
                     <?php else: ?>
                     <div class="col-6 col-md-2">
-                        <label class="form-ctrl-label">Branch Scoped</label>
-                        <input type="text" class="form-ctrl-modern bg-light text-muted" value="<?= htmlspecialchars($user_branch) ?>" readonly>
+                        <label class="stripe-ctrl-label">Branch Scoped</label>
+                        <input type="text" class="stripe-pill-select" value="<?= htmlspecialchars($user_branch) ?>" readonly style="background:#f8fafc; color:#8898aa;">
                     </div>
                     <?php endif; ?>
 
                     <!-- Keyword Search -->
                     <div class="col-12 col-md-2 d-flex gap-2">
                         <div class="flex-grow-1">
-                            <label class="form-ctrl-label">Search</label>
-                            <div class="search-box-wrap">
-                                <i class="fas fa-search"></i>
-                                <input type="text" name="search" class="form-ctrl-modern has-icon" placeholder="Tag, S/N, Model..." value="<?= htmlspecialchars($search_query) ?>">
+                            <label class="stripe-ctrl-label">Search</label>
+                            <div class="stripe-search-wrap">
+                                <i class="fas fa-search stripe-search-icon"></i>
+                                <input type="text" name="search" class="stripe-search-input" placeholder="Tag, S/N, Vendor..." value="<?= htmlspecialchars($search_query) ?>">
                             </div>
                         </div>
-                        <button type="submit" class="btn-modern-primary px-3 align-self-end" style="height: 36px;" title="Apply Filters">
-                            <i class="fas fa-filter"></i>
+                        <button type="submit" class="btn-stripe-primary px-3 align-self-end" style="height: 36px;" title="Apply Filter">
+                            <i class="fas fa-arrow-right"></i>
                         </button>
                     </div>
                 </div>
             </form>
 
-            <!-- Active Filters Breadcrumb Tray -->
+            <!-- Active Filters Chip Tray -->
             <?php if ($active_filters_count > 0): ?>
-                <div class="pills-tray">
-                    <span class="text-muted" style="font-size: 0.72rem; font-weight: 600;">Active Filters:</span>
+                <div class="stripe-pill-tray">
+                    <span style="font-size: 12px; color: var(--stripe-text-secondary); font-weight: 500;">Filtered by:</span>
                     <?php if (!empty($filter_year)): ?>
-                        <span class="filter-chip">
+                        <span class="stripe-filter-tag">
                             Year: <?= htmlspecialchars($filter_year) ?>
-                            <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['filter_year' => '', 'page' => 1])) ?>" class="filter-chip-remove">×</a>
+                            <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['filter_year' => '', 'page' => 1])) ?>" class="stripe-tag-close">×</a>
                         </span>
                     <?php endif; ?>
                     <?php if (!empty($filter_month)): ?>
-                        <span class="filter-chip">
+                        <span class="stripe-filter-tag">
                             Month: <?= $month_names[(int)$filter_month] ?? $filter_month ?>
-                            <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['filter_month' => '', 'page' => 1])) ?>" class="filter-chip-remove">×</a>
+                            <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['filter_month' => '', 'page' => 1])) ?>" class="stripe-tag-close">×</a>
                         </span>
                     <?php endif; ?>
                     <?php if (!empty($filter_category)): ?>
-                        <span class="filter-chip">
+                        <span class="stripe-filter-tag">
                             Category: <?= htmlspecialchars($filter_category) ?>
-                            <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['filter_category' => '', 'page' => 1])) ?>" class="filter-chip-remove">×</a>
+                            <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['filter_category' => '', 'page' => 1])) ?>" class="stripe-tag-close">×</a>
                         </span>
                     <?php endif; ?>
                     <?php if (!empty($filter_vendor)): ?>
-                        <span class="filter-chip">
+                        <span class="stripe-filter-tag">
                             Supplier: <?= htmlspecialchars($filter_vendor) ?>
-                            <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['filter_vendor' => '', 'page' => 1])) ?>" class="filter-chip-remove">×</a>
+                            <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['filter_vendor' => '', 'page' => 1])) ?>" class="stripe-tag-close">×</a>
                         </span>
                     <?php endif; ?>
                     <?php if (!empty($filter_company) && $is_admin): ?>
-                        <span class="filter-chip">
+                        <span class="stripe-filter-tag">
                             Branch: <?= htmlspecialchars($filter_company) ?>
-                            <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['filter_company' => '', 'page' => 1])) ?>" class="filter-chip-remove">×</a>
+                            <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['filter_company' => '', 'page' => 1])) ?>" class="stripe-tag-close">×</a>
                         </span>
                     <?php endif; ?>
                     <?php if (!empty($search_query)): ?>
-                        <span class="filter-chip">
+                        <span class="stripe-filter-tag">
                             "<?= htmlspecialchars($search_query) ?>"
-                            <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['search' => '', 'page' => 1])) ?>" class="filter-chip-remove">×</a>
+                            <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['search' => '', 'page' => 1])) ?>" class="stripe-tag-close">×</a>
                         </span>
                     <?php endif; ?>
-                    <a href="purchase_history.php" class="text-primary text-decoration-none fw-semibold ms-2" style="font-size: 0.74rem;">Clear All</a>
+                    <a href="purchase_history.php" class="text-decoration-none fw-semibold ms-2" style="color: var(--stripe-brand); font-size: 12px;">Clear All</a>
                 </div>
             <?php endif; ?>
         </div>
 
-        <!-- 4. High-Density Enterprise Table Card -->
-        <div class="table-panel-wrapper">
-            <div class="table-panel-header">
-                <div class="table-panel-title">
-                    <i class="fas fa-list-check text-primary"></i>
-                    <span>Procurement Audit Ledger</span>
-                    <span class="records-counter-badge font-mono"><?= number_format($total_records) ?> dynamic entries</span>
+        <!-- 4. Stripe Financial Data Table Card -->
+        <div class="stripe-table-card">
+            <div class="stripe-table-header">
+                <div class="stripe-table-title">
+                    <i class="fas fa-list-ul" style="color: var(--stripe-brand);"></i>
+                    <span>Financial Procurement Ledger</span>
+                    <span class="stripe-counter-pill font-mono"><?= number_format($total_records) ?> entries</span>
                 </div>
-                <div class="d-flex align-items-center gap-3" style="font-size: 0.78rem; color: #6b7280;">
+                <div class="d-flex align-items-center gap-3" style="font-size: 12.5px; color: var(--stripe-text-secondary);">
                     <div>
                         Show:
                         <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['per_page' => '25', 'page' => 1])) ?>" class="text-decoration-none <?= $per_page === 25 ? 'fw-bold text-dark' : 'text-muted' ?>">25</a> |
@@ -1183,7 +1219,7 @@ if (!empty($search_query)) $active_filters_count++;
             </div>
 
             <div class="table-responsive">
-                <table class="table modern-ledger-table">
+                <table class="stripe-table">
                     <thead>
                         <tr>
                             <th width="3%">#</th>
@@ -1194,9 +1230,9 @@ if (!empty($search_query)) $active_filters_count++;
                             <th width="13%">Asset Tag</th>
                             <th width="13%">Supplier / Vendor</th>
                             <th width="5%" class="text-center">Qty</th>
-                            <th width="8%" class="text-end">Unit Price</th>
-                            <th width="10%" class="text-end">Total Cost</th>
-                            <th width="4%" class="text-center no-print">Action</th>
+                            <th width="9%" class="text-end">Unit Price</th>
+                            <th width="11%" class="text-end">Total Amount</th>
+                            <th width="4%" class="text-center no-print"></th>
                         </tr>
                     </thead>
                     <tbody>
@@ -1243,71 +1279,70 @@ if (!empty($search_query)) $active_filters_count++;
                                 }
                             ?>
                             <tr>
-                                <td class="font-mono text-muted"><?= $sl++ ?></td>
-                                <td class="font-mono fw-semibold text-dark whitespace-nowrap">
-                                    <i class="far fa-calendar-alt text-muted me-1"></i>
-                                    <?= !empty($p['purchase_date']) && $p['purchase_date'] !== '0000-00-00' ? date('Y-M-d', strtotime($p['purchase_date'])) : '<span class="text-muted">—</span>' ?>
+                                <td class="font-mono text-muted" style="font-size: 12px;"><?= $sl++ ?></td>
+                                <td class="font-mono whitespace-nowrap" style="color: var(--stripe-text-primary); font-weight: 500;">
+                                    <?= !empty($p['purchase_date']) && $p['purchase_date'] !== '0000-00-00' ? date('d M Y', strtotime($p['purchase_date'])) : '<span class="text-muted">—</span>' ?>
                                 </td>
                                 <td>
-                                    <div class="fw-bold text-dark"><?= htmlspecialchars($p['product_name'] ?? 'Asset #' . $p['raw_id']) ?></div>
+                                    <div style="font-weight: 600; color: var(--stripe-text-primary);"><?= htmlspecialchars($p['product_name'] ?? 'Asset #' . $p['raw_id']) ?></div>
                                     <?php if (!empty($p['brand_model'])): ?>
-                                        <div class="text-muted" style="font-size: 0.74rem;">
-                                            <i class="fas fa-tag me-1" style="font-size: 0.65rem;"></i><?= htmlspecialchars($p['brand_model']) ?>
+                                        <div style="font-size: 12px; color: var(--stripe-text-secondary); margin-top: 1px;">
+                                            <?= htmlspecialchars($p['brand_model']) ?>
                                         </div>
                                     <?php endif; ?>
                                 </td>
                                 <td>
-                                    <span class="badge-cat-box">
-                                        <i class="fas <?= $cat_icon ?> text-primary"></i>
+                                    <span class="stripe-cat-badge">
+                                        <i class="fas <?= $cat_icon ?>"></i>
                                         <?= htmlspecialchars($cat_label) ?>
                                     </span>
                                 </td>
                                 <td>
-                                    <span class="badge-branch-box font-mono">
+                                    <span class="stripe-branch-badge font-mono">
                                         <?= htmlspecialchars($p['company_code'] ?: 'HO') ?>
                                     </span>
                                 </td>
                                 <td>
                                     <?php if (!empty($p['asset_tag'])): ?>
-                                        <span class="badge-tag-box font-mono">
+                                        <span class="stripe-tag-badge font-mono">
                                             <?= htmlspecialchars($p['asset_tag']) ?>
                                         </span>
                                     <?php elseif (!empty($p['serial_no'])): ?>
-                                        <span class="font-mono text-muted" style="font-size: 0.74rem;">
+                                        <span class="font-mono text-muted" style="font-size: 12px;">
                                             S/N: <?= htmlspecialchars($p['serial_no']) ?>
                                         </span>
                                     <?php else: ?>
-                                        <span class="text-muted" style="font-size: 0.72rem;">—</span>
+                                        <span class="text-muted">—</span>
                                     <?php endif; ?>
                                 </td>
                                 <td>
                                     <?php if (!empty($p['purchase_from'])): ?>
-                                        <span class="fw-semibold text-dark">
+                                        <span class="stripe-vendor-badge" title="<?= htmlspecialchars($p['purchase_from']) ?>">
                                             <?= htmlspecialchars($p['purchase_from']) ?>
                                         </span>
                                     <?php else: ?>
-                                        <span class="text-muted fst-italic" style="font-size: 0.72rem;">Unspecified</span>
+                                        <span class="text-muted fst-italic" style="font-size: 12px;">Unspecified</span>
                                     <?php endif; ?>
                                 </td>
                                 <td class="text-center font-mono">
-                                    <span class="badge bg-light text-dark border"><?= (int)($p['quantity'] ?? 1) ?></span>
+                                    <span class="stripe-qty-badge"><?= (int)($p['quantity'] ?? 1) ?></span>
                                 </td>
-                                <td class="text-end font-mono">
+                                <td class="text-end font-mono" style="color: var(--stripe-text-secondary);">
                                     <?php if ($unit_pr > 0): ?>
                                         ৳ <?= number_format($unit_pr, 2) ?>
                                     <?php else: ?>
                                         <span class="text-muted fst-italic">—</span>
                                     <?php endif; ?>
                                 </td>
-                                <td class="text-end font-mono">
+                                <td class="text-end font-mono" style="font-weight: 700; color: var(--stripe-text-primary);">
                                     <?php if ($tot_co > 0): ?>
-                                        <span class="fw-bold text-primary">৳ <?= number_format($tot_co, 2) ?></span>
+                                        ৳ <?= number_format($tot_co, 2) ?>
                                     <?php else: ?>
-                                        <span class="text-muted fst-italic">—</span>
+                                        <span class="text-muted fst-italic" style="font-weight: normal;">—</span>
                                     <?php endif; ?>
                                 </td>
                                 <td class="text-center no-print">
-                                    <button type="button" class="btn-inspect-action btn-view-purchase-details" 
+                                    <button type="button" class="stripe-btn-view btn-view-purchase-details" 
                                             data-bs-toggle="modal" 
                                             data-bs-target="#purchaseDetailsModal"
                                             data-id="<?= $p['raw_id'] ?>"
@@ -1329,8 +1364,8 @@ if (!empty($search_query)) $active_filters_count++;
                                             data-mfg="<?= htmlspecialchars($p['serial_no'] ?? '') ?>"
                                             data-comments="<?= htmlspecialchars($p['comments'] ?? '') ?>"
                                             data-docs="<?= htmlspecialchars($p['doc_list'] ?? '') ?>"
-                                            title="View Full Procurement Inspection">
-                                        <i class="fas fa-eye"></i>
+                                            title="View Details">
+                                        View
                                     </button>
                                 </td>
                             </tr>
@@ -1341,8 +1376,8 @@ if (!empty($search_query)) $active_filters_count++;
                                     <div class="text-muted mb-2" style="font-size: 2.2rem; opacity: 0.5;">
                                         <i class="fas fa-inbox"></i>
                                     </div>
-                                    <div class="fw-bold text-dark fs-6">No Dynamic Records Found</div>
-                                    <div class="text-muted" style="font-size: 0.78rem;">Try clearing or adjusting your filter criteria.</div>
+                                    <div class="fw-bold fs-6" style="color: var(--stripe-text-primary);">No Procurement Entries Found</div>
+                                    <div class="text-muted" style="font-size: 12.5px;">Try broadening your search or resetting active filters.</div>
                                 </td>
                             </tr>
                         <?php endif; ?>
@@ -1350,12 +1385,12 @@ if (!empty($search_query)) $active_filters_count++;
                     <?php if (!empty($purchases)): ?>
                     <tfoot>
                         <tr>
-                            <td colspan="7" class="text-end text-dark uppercase" style="font-size: 0.75rem; letter-spacing: 0.4px;">Total Filtered Procurement:</td>
-                            <td class="text-center font-mono"><span class="badge bg-dark text-white"><?= number_format($total_quantity) ?></span></td>
-                            <td class="text-end text-muted font-mono" style="font-size: 0.75rem;">
+                            <td colspan="7" class="text-end text-uppercase" style="font-size: 11px; letter-spacing: 0.05em; color: var(--stripe-text-muted);">Total Filtered Procurement:</td>
+                            <td class="text-center font-mono"><span class="stripe-qty-badge"><?= number_format($total_quantity) ?></span></td>
+                            <td class="text-end text-muted font-mono" style="font-size: 12px;">
                                 <?= $avg_unit_price > 0 ? 'Avg: ৳' . number_format($avg_unit_price, 2) : '—' ?>
                             </td>
-                            <td class="text-end text-primary font-mono fs-6">
+                            <td class="text-end font-mono" style="font-weight: 800; color: var(--stripe-brand); font-size: 14px;">
                                 ৳ <?= number_format($total_spend, 2) ?>
                             </td>
                             <td class="no-print"></td>
@@ -1365,44 +1400,44 @@ if (!empty($search_query)) $active_filters_count++;
                 </table>
             </div>
 
-            <!-- Pagination Bar -->
+            <!-- Stripe Pagination Bar -->
             <?php if ($total_pages > 1 && $per_page_param !== 'all'): ?>
-                <div class="pagination-bar no-print">
+                <div class="stripe-pagination-bar no-print">
                     <div>
-                        Showing <span class="fw-bold text-dark"><?= $offset + 1 ?></span> to <span class="fw-bold text-dark"><?= min($total_records, $offset + count($purchases)) ?></span> of <span class="fw-bold text-dark"><?= number_format($total_records) ?></span> entries
+                        Showing <span class="fw-bold" style="color: var(--stripe-text-primary);"><?= $offset + 1 ?></span> to <span class="fw-bold" style="color: var(--stripe-text-primary);"><?= min($total_records, $offset + count($purchases)) ?></span> of <span class="fw-bold" style="color: var(--stripe-text-primary);"><?= number_format($total_records) ?></span> records
                     </div>
-                    <div class="pagination-buttons">
+                    <div class="d-flex align-items-center gap-1">
                         <?php if ($page > 1): ?>
-                            <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['page' => $page - 1])) ?>" class="pag-btn">
+                            <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['page' => $page - 1])) ?>" class="stripe-page-btn">
                                 <i class="fas fa-chevron-left me-1"></i> Prev
                             </a>
                         <?php else: ?>
-                            <span class="pag-btn disabled"><i class="fas fa-chevron-left me-1"></i> Prev</span>
+                            <span class="stripe-page-btn disabled"><i class="fas fa-chevron-left me-1"></i> Prev</span>
                         <?php endif; ?>
 
                         <?php 
                         $start_p = max(1, $page - 2);
                         $end_p = min($total_pages, $page + 2);
                         if ($start_p > 1) {
-                            echo '<a href="purchase_history.php?' . http_build_query(array_merge($_GET, ['page' => 1])) . '" class="pag-btn">1</a>';
+                            echo '<a href="purchase_history.php?' . http_build_query(array_merge($_GET, ['page' => 1])) . '" class="stripe-page-btn">1</a>';
                             if ($start_p > 2) echo '<span class="px-1 text-muted">…</span>';
                         }
                         for ($i = $start_p; $i <= $end_p; $i++) {
                             $active = ($i === $page) ? 'active' : '';
-                            echo '<a href="purchase_history.php?' . http_build_query(array_merge($_GET, ['page' => $i])) . '" class="pag-btn ' . $active . '">' . $i . '</a>';
+                            echo '<a href="purchase_history.php?' . http_build_query(array_merge($_GET, ['page' => $i])) . '" class="stripe-page-btn ' . $active . '">' . $i . '</a>';
                         }
                         if ($end_p < $total_pages) {
                             if ($end_p < $total_pages - 1) echo '<span class="px-1 text-muted">…</span>';
-                            echo '<a href="purchase_history.php?' . http_build_query(array_merge($_GET, ['page' => $total_pages])) . '" class="pag-btn">' . $total_pages . '</a>';
+                            echo '<a href="purchase_history.php?' . http_build_query(array_merge($_GET, ['page' => $total_pages])) . '" class="stripe-page-btn">' . $total_pages . '</a>';
                         }
                         ?>
 
                         <?php if ($page < $total_pages): ?>
-                            <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['page' => $page + 1])) ?>" class="pag-btn">
+                            <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['page' => $page + 1])) ?>" class="stripe-page-btn">
                                 Next <i class="fas fa-chevron-right ms-1"></i>
                             </a>
                         <?php else: ?>
-                            <span class="pag-btn disabled">Next <i class="fas fa-chevron-right ms-1"></i></span>
+                            <span class="stripe-page-btn disabled">Next <i class="fas fa-chevron-right ms-1"></i></span>
                         <?php endif; ?>
                     </div>
                 </div>
@@ -1413,106 +1448,107 @@ if (!empty($search_query)) $active_filters_count++;
 </div>
 </div>
 
-<!-- Detailed Line-Item Inspection Modal -->
-<div class="modal fade modal-sheet-custom" id="purchaseDetailsModal" tabindex="-1" aria-labelledby="purchaseDetailsModalLabel" aria-hidden="true">
+<!-- Stripe Modal Sheet Inspection -->
+<div class="modal fade modal-stripe" id="purchaseDetailsModal" tabindex="-1" aria-labelledby="purchaseDetailsModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-lg">
         <div class="modal-content">
             <div class="modal-header">
                 <h5 class="modal-title" id="purchaseDetailsModalLabel">
-                    <i class="fas fa-file-invoice"></i> Procurement Line-Item Inspection
+                    <i class="fas fa-receipt" style="color: var(--stripe-brand);"></i>
+                    <span>Procurement Item Details</span>
                 </h5>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body">
                 <div class="row g-3">
                     <!-- Product Info Box -->
                     <div class="col-md-6">
-                        <div class="info-card-box">
-                            <div class="info-card-heading">
-                                <i class="fas fa-cube text-primary"></i> Product Details
+                        <div class="stripe-detail-box">
+                            <div class="stripe-detail-heading">
+                                <i class="fas fa-cube" style="color: var(--stripe-brand);"></i> Product Specification
                             </div>
-                            <div class="detail-row">
-                                <span class="detail-lbl">Product:</span>
-                                <span class="detail-val" id="modal-product"></span>
+                            <div class="stripe-detail-row">
+                                <span class="stripe-detail-label">Product Name</span>
+                                <span class="stripe-detail-value" id="modal-product"></span>
                             </div>
-                            <div class="detail-row">
-                                <span class="detail-lbl">Category:</span>
-                                <span class="detail-val" id="modal-category"></span>
+                            <div class="stripe-detail-row">
+                                <span class="stripe-detail-label">Category</span>
+                                <span class="stripe-detail-value" id="modal-category"></span>
                             </div>
-                            <div class="detail-row">
-                                <span class="detail-lbl">Brand / Model:</span>
-                                <span class="detail-val" id="modal-brand"></span>
+                            <div class="stripe-detail-row">
+                                <span class="stripe-detail-label">Brand / Model</span>
+                                <span class="stripe-detail-value" id="modal-brand"></span>
                             </div>
-                            <div class="detail-row">
-                                <span class="detail-lbl">Asset Tag:</span>
-                                <span class="detail-val font-mono text-primary" id="modal-psn"></span>
+                            <div class="stripe-detail-row">
+                                <span class="stripe-detail-label">Asset Tag</span>
+                                <span class="stripe-detail-value font-mono" style="color: var(--stripe-brand);" id="modal-psn"></span>
                             </div>
-                            <div class="detail-row">
-                                <span class="detail-lbl">Serial Number:</span>
-                                <span class="detail-val font-mono" id="modal-mfg"></span>
+                            <div class="stripe-detail-row">
+                                <span class="stripe-detail-label">Serial Number</span>
+                                <span class="stripe-detail-value font-mono" id="modal-mfg"></span>
                             </div>
-                            <div class="detail-row">
-                                <span class="detail-lbl">Specifications:</span>
-                                <span class="detail-val" id="modal-spec" style="max-width: 60%; font-size: 0.74rem;"></span>
+                            <div class="stripe-detail-row">
+                                <span class="stripe-detail-label">Specs</span>
+                                <span class="stripe-detail-value" id="modal-spec" style="max-width: 60%; font-size: 11.5px;"></span>
                             </div>
                         </div>
                     </div>
 
                     <!-- Financial Box -->
                     <div class="col-md-6">
-                        <div class="info-card-box">
-                            <div class="info-card-heading">
-                                <i class="fas fa-receipt text-success"></i> Financial & Supplier
+                        <div class="stripe-detail-box">
+                            <div class="stripe-detail-heading">
+                                <i class="fas fa-coins" style="color: #00875a;"></i> Financial & Supplier
                             </div>
-                            <div class="detail-row">
-                                <span class="detail-lbl">Purchase Date:</span>
-                                <span class="detail-val font-mono" id="modal-date"></span>
+                            <div class="stripe-detail-row">
+                                <span class="stripe-detail-label">Purchase Date</span>
+                                <span class="stripe-detail-value font-mono" id="modal-date"></span>
                             </div>
-                            <div class="detail-row">
-                                <span class="detail-lbl">Challan / Invoice:</span>
-                                <span class="detail-val font-mono" id="modal-challan"></span>
+                            <div class="stripe-detail-row">
+                                <span class="stripe-detail-label">Challan / Invoice</span>
+                                <span class="stripe-detail-value font-mono" id="modal-challan"></span>
                             </div>
-                            <div class="detail-row">
-                                <span class="detail-lbl">Supplier / Vendor:</span>
-                                <span class="detail-val text-dark" id="modal-vendor"></span>
+                            <div class="stripe-detail-row">
+                                <span class="stripe-detail-label">Supplier / Vendor</span>
+                                <span class="stripe-detail-value" id="modal-vendor"></span>
                             </div>
-                            <div class="detail-row">
-                                <span class="detail-lbl">Procured Qty:</span>
-                                <span class="detail-val font-mono" id="modal-qty"></span>
+                            <div class="stripe-detail-row">
+                                <span class="stripe-detail-label">Procured Quantity</span>
+                                <span class="stripe-detail-value font-mono" id="modal-qty"></span>
                             </div>
-                            <div class="detail-row">
-                                <span class="detail-lbl">Unit Price:</span>
-                                <span class="detail-val font-mono">৳ <span id="modal-unitprice"></span></span>
+                            <div class="stripe-detail-row">
+                                <span class="stripe-detail-label">Unit Price</span>
+                                <span class="stripe-detail-value font-mono">৳ <span id="modal-unitprice"></span></span>
                             </div>
-                            <div class="detail-row">
-                                <span class="detail-lbl">Total Cost:</span>
-                                <span class="detail-val font-mono text-primary fs-6">৳ <span id="modal-totalcost"></span></span>
+                            <div class="stripe-detail-row">
+                                <span class="stripe-detail-label">Total Amount</span>
+                                <span class="stripe-detail-value font-mono" style="color: var(--stripe-brand); font-size: 14px;">৳ <span id="modal-totalcost"></span></span>
                             </div>
                         </div>
                     </div>
 
                     <!-- Warranty & Allocation Box -->
                     <div class="col-md-12">
-                        <div class="info-card-box">
-                            <div class="info-card-heading">
-                                <i class="fas fa-shield-halved text-amber" style="color: var(--amber);"></i> Allocation & Warranty
+                        <div class="stripe-detail-box">
+                            <div class="stripe-detail-heading">
+                                <i class="fas fa-shield-halved" style="color: var(--stripe-amber);"></i> Allocation & Warranty
                             </div>
-                            <div class="row g-2" style="font-size: 0.78rem;">
+                            <div class="row g-2" style="font-size: 12.5px;">
                                 <div class="col-md-4">
-                                    <span class="detail-lbl d-block">Branch:</span>
-                                    <span class="badge-branch-box font-mono mt-1" id="modal-company"></span>
+                                    <span class="stripe-detail-label d-block">Company / Branch:</span>
+                                    <span class="stripe-branch-badge font-mono mt-1" id="modal-company"></span>
                                 </div>
                                 <div class="col-md-4">
-                                    <span class="detail-lbl d-block">Warranty:</span>
-                                    <span class="fw-semibold text-dark" id="modal-warranty"></span>
+                                    <span class="stripe-detail-label d-block">Warranty:</span>
+                                    <span class="fw-semibold" style="color: var(--stripe-text-primary);" id="modal-warranty"></span>
                                 </div>
                                 <div class="col-md-4">
-                                    <span class="detail-lbl d-block">Initial Assigned User:</span>
-                                    <span class="fw-semibold text-dark" id="modal-user"></span>
+                                    <span class="stripe-detail-label d-block">Assigned User:</span>
+                                    <span class="fw-semibold" style="color: var(--stripe-text-primary);" id="modal-user"></span>
                                 </div>
                                 <div class="col-md-12 mt-2">
-                                    <span class="detail-lbl d-block">Comments / Remarks:</span>
-                                    <span class="text-secondary" id="modal-comments"></span>
+                                    <span class="stripe-detail-label d-block">Comments / Remarks:</span>
+                                    <span style="color: var(--stripe-text-secondary);" id="modal-comments"></span>
                                 </div>
                             </div>
                         </div>
@@ -1520,11 +1556,11 @@ if (!empty($search_query)) $active_filters_count++;
 
                     <!-- Documents Box -->
                     <div class="col-md-12">
-                        <div class="info-card-box">
-                            <div class="info-card-heading">
-                                <i class="fas fa-paperclip text-primary"></i> Attached Procurement Documents
+                        <div class="stripe-detail-box">
+                            <div class="stripe-detail-heading">
+                                <i class="fas fa-paperclip" style="color: var(--stripe-brand);"></i> Attached Documents
                             </div>
-                            <div id="modal-docs-container" style="font-size: 0.78rem;">
+                            <div id="modal-docs-container" style="font-size: 12.5px;">
                                 <span class="text-muted">No documents attached to this record.</span>
                             </div>
                         </div>
@@ -1532,7 +1568,7 @@ if (!empty($search_query)) $active_filters_count++;
                 </div>
             </div>
             <div class="modal-footer bg-white py-2 px-4 border-top">
-                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+                <button type="button" class="btn btn-sm btn-stripe-secondary" data-bs-dismiss="modal">Close</button>
             </div>
         </div>
     </div>
@@ -1578,8 +1614,8 @@ $(document).ready(function() {
                     var docId = parts[0];
                     var docType = parts[1];
                     var docName = parts.slice(2).join(':');
-                    html += '<a href="download_doc.php?id=' + docId + '" target="_blank" class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1 text-decoration-none" style="font-size: 0.74rem;">' +
-                            '<i class="fas fa-file-pdf text-danger"></i> ' +
+                    html += '<a href="download_doc.php?id=' + docId + '" target="_blank" class="btn-stripe-secondary" style="font-size: 11.5px; padding: 4px 10px;">' +
+                            '<i class="fas fa-file-pdf" style="color: #e11d48;"></i> ' +
                             '<span>' + docType + ': ' + docName + '</span>' +
                             '</a>';
                 }
