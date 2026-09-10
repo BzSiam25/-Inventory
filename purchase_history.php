@@ -863,7 +863,7 @@ if (!empty($search_query)) $active_filters_count++;
             color: var(--stripe-brand);
         }
 
-        /* ── Stripe Pagination ── */
+        /* ── Book-Style Pagination & Navigation ── */
         .stripe-pagination-bar {
             display: flex;
             justify-content: space-between;
@@ -872,37 +872,91 @@ if (!empty($search_query)) $active_filters_count++;
             background: #ffffff;
             border-top: 1px solid var(--stripe-border);
             flex-wrap: wrap;
-            gap: 12px;
-            font-size: 12.5px;
+            gap: 14px;
+            font-size: 13px;
             color: var(--stripe-text-secondary);
         }
 
         .stripe-page-btn {
-            padding: 4px 10px;
-            border-radius: var(--stripe-radius-pill);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 32px;
+            height: 32px;
+            padding: 0 10px;
+            border-radius: 8px;
             border: 1px solid var(--stripe-border);
             color: var(--stripe-text-primary);
             text-decoration: none;
-            font-weight: 500;
-            font-size: 12px;
+            font-weight: 600;
+            font-size: 12.5px;
             background: #ffffff;
-            transition: all 0.15s;
+            transition: all 0.15s ease;
         }
         .stripe-page-btn:hover {
-            background-color: #f4f6f8;
-            border-color: #c7d2de;
+            background-color: var(--stripe-brand-soft);
+            border-color: #bfdbfe;
+            color: var(--stripe-brand);
         }
         .stripe-page-btn.active {
             background-color: var(--stripe-brand);
             border-color: var(--stripe-brand);
             color: #ffffff;
             font-weight: 700;
+            box-shadow: 0 2px 4px rgba(37, 99, 235, 0.25);
         }
         .stripe-page-btn.disabled {
             color: var(--stripe-text-muted);
-            background: #f8f9fa;
-            border-color: var(--stripe-border);
+            background: #f8fafc;
+            border-color: #e2e8f0;
+            cursor: not-allowed;
             pointer-events: none;
+            opacity: 0.6;
+        }
+
+        .stripe-perpage-pill {
+            display: inline-flex;
+            align-items: center;
+            padding: 4px 10px;
+            border-radius: 20px;
+            border: 1px solid var(--stripe-border);
+            background: #ffffff;
+            color: var(--stripe-text-secondary);
+            font-size: 12px;
+            font-weight: 600;
+            text-decoration: none;
+            transition: all 0.15s ease;
+            line-height: 1.2;
+        }
+        .stripe-perpage-pill:hover {
+            background: #f1f5f9;
+            color: var(--stripe-text-primary);
+            border-color: #cbd5e1;
+        }
+        .stripe-perpage-pill.active {
+            background: var(--stripe-brand-soft);
+            color: var(--stripe-brand);
+            border-color: #bfdbfe;
+            font-weight: 700;
+        }
+
+        .stripe-page-jump-input {
+            width: 48px;
+            height: 30px;
+            padding: 0 4px;
+            text-align: center;
+            font-size: 12.5px;
+            font-weight: 600;
+            border: 1px solid var(--stripe-border);
+            border-radius: 6px;
+            outline: none;
+            background: #ffffff;
+            color: var(--stripe-text-primary);
+            transition: border-color 0.15s;
+        }
+        .stripe-page-jump-input:focus {
+            border-color: var(--stripe-brand);
+            box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.15);
         }
 
         /* ── Stripe Modal Sheet ── */
@@ -1272,20 +1326,57 @@ if (!empty($search_query)) $active_filters_count++;
         <!-- 4. Stripe Financial Data Table Card -->
         <div class="stripe-table-card">
             <div class="stripe-table-header">
-                <div class="stripe-table-title">
-                    <i class="fas fa-list-ul" style="color: var(--stripe-brand);"></i>
-                    <span>Financial Procurement Ledger</span>
-                    <span class="stripe-counter-pill font-mono"><?= number_format($total_records) ?> entries</span>
-                </div>
-                <div class="d-flex align-items-center gap-3" style="font-size: 12.5px; color: var(--stripe-text-secondary);">
-                    <div>
-                        Show:
-                        <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['per_page' => '25', 'page' => 1])) ?>" class="text-decoration-none <?= $per_page === 25 ? 'fw-bold text-dark' : 'text-muted' ?>">25</a> |
-                        <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['per_page' => '50', 'page' => 1])) ?>" class="text-decoration-none <?= $per_page === 50 ? 'fw-bold text-dark' : 'text-muted' ?>">50</a> |
-                        <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['per_page' => '100', 'page' => 1])) ?>" class="text-decoration-none <?= $per_page === 100 ? 'fw-bold text-dark' : 'text-muted' ?>">100</a> |
-                        <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['per_page' => 'all', 'page' => 1])) ?>" class="text-decoration-none <?= $per_page_param === 'all' ? 'fw-bold text-dark' : 'text-muted' ?>">All</a>
+                <div class="d-flex align-items-center gap-3 flex-wrap">
+                    <div class="stripe-table-title">
+                        <i class="fas fa-list-ul" style="color: var(--stripe-brand);"></i>
+                        <span>Financial Procurement Ledger</span>
+                        <span class="stripe-counter-pill font-mono"><?= number_format($total_records) ?> entries</span>
+                    </div>
+
+                    <!-- Per Page Switcher -->
+                    <div class="d-flex align-items-center gap-1 ms-md-2" style="font-size: 12px;">
+                        <span class="text-muted fw-semibold">Show:</span>
+                        <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['per_page' => '25', 'page' => 1])) ?>" class="stripe-perpage-pill <?= $per_page === 25 ? 'active' : '' ?>">25</a>
+                        <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['per_page' => '50', 'page' => 1])) ?>" class="stripe-perpage-pill <?= $per_page === 50 && $per_page_param !== 'all' ? 'active' : '' ?>">50</a>
+                        <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['per_page' => '100', 'page' => 1])) ?>" class="stripe-perpage-pill <?= $per_page === 100 ? 'active' : '' ?>">100</a>
+                        <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['per_page' => '250', 'page' => 1])) ?>" class="stripe-perpage-pill <?= $per_page === 250 ? 'active' : '' ?>">250</a>
+                        <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['per_page' => 'all', 'page' => 1])) ?>" class="stripe-perpage-pill <?= $per_page_param === 'all' ? 'active' : '' ?>">All (<?= number_format($total_records) ?>)</a>
                     </div>
                 </div>
+
+                <!-- Top Book-Style Mini Pager (Quick Flip) -->
+                <?php if ($total_pages > 1 && $per_page_param !== 'all'): ?>
+                    <div class="d-flex align-items-center gap-2 no-print flex-wrap">
+                        <span class="text-muted fw-medium font-mono" style="font-size: 12px;">
+                            Page <strong class="text-dark"><?= $page ?></strong> of <strong class="text-dark"><?= $total_pages ?></strong>
+                        </span>
+                        <div class="d-flex align-items-center gap-1">
+                            <?php if ($page > 1): ?>
+                                <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['page' => 1])) ?>" class="stripe-page-btn py-0 px-2" style="height: 28px; font-size: 11px;" title="First Page">
+                                    <i class="fas fa-angles-left"></i>
+                                </a>
+                                <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['page' => $page - 1])) ?>" class="stripe-page-btn py-0 px-2" style="height: 28px; font-size: 11px;" title="Previous Page">
+                                    <i class="fas fa-chevron-left"></i> Prev
+                                </a>
+                            <?php else: ?>
+                                <span class="stripe-page-btn disabled py-0 px-2" style="height: 28px; font-size: 11px;"><i class="fas fa-angles-left"></i></span>
+                                <span class="stripe-page-btn disabled py-0 px-2" style="height: 28px; font-size: 11px;"><i class="fas fa-chevron-left"></i> Prev</span>
+                            <?php endif; ?>
+
+                            <?php if ($page < $total_pages): ?>
+                                <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['page' => $page + 1])) ?>" class="stripe-page-btn py-0 px-2" style="height: 28px; font-size: 11px;" title="Next Page">
+                                    Next <i class="fas fa-chevron-right"></i>
+                                </a>
+                                <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['page' => $total_pages])) ?>" class="stripe-page-btn py-0 px-2" style="height: 28px; font-size: 11px;" title="Last Page">
+                                    <i class="fas fa-angles-right"></i>
+                                </a>
+                            <?php else: ?>
+                                <span class="stripe-page-btn disabled py-0 px-2" style="height: 28px; font-size: 11px;">Next <i class="fas fa-chevron-right"></i></span>
+                                <span class="stripe-page-btn disabled py-0 px-2" style="height: 28px; font-size: 11px;"><i class="fas fa-angles-right"></i></span>
+                            <?php endif; ?>
+                        </div>
+                    </div>
+                <?php endif; ?>
             </div>
 
             <div class="table-responsive">
@@ -1470,46 +1561,87 @@ if (!empty($search_query)) $active_filters_count++;
                 </table>
             </div>
 
-            <!-- Stripe Pagination Bar -->
+            <!-- Complete Book-Style Pagination & Page Number Module -->
             <?php if ($total_pages > 1 && $per_page_param !== 'all'): ?>
                 <div class="stripe-pagination-bar no-print">
-                    <div>
-                        Showing <span class="fw-bold" style="color: var(--stripe-text-primary);"><?= $offset + 1 ?></span> to <span class="fw-bold" style="color: var(--stripe-text-primary);"><?= min($total_records, $offset + count($purchases)) ?></span> of <span class="fw-bold" style="color: var(--stripe-text-primary);"><?= number_format($total_records) ?></span> records
+                    <!-- Left: Showing records summary -->
+                    <div class="d-flex align-items-center gap-2">
+                        <i class="fas fa-book-open text-primary"></i>
+                        <span>
+                            Showing entries <strong class="font-mono text-dark"><?= $offset + 1 ?></strong> to <strong class="font-mono text-dark"><?= min($total_records, $offset + count($purchases)) ?></strong> of <strong class="font-mono text-dark"><?= number_format($total_records) ?></strong>
+                        </span>
                     </div>
-                    <div class="d-flex align-items-center gap-1">
+
+                    <!-- Center: Full Book Page Numbers (1, 2, 3, 4, 5... X) -->
+                    <div class="d-flex align-items-center gap-1 flex-wrap">
+                        <!-- First Page -->
                         <?php if ($page > 1): ?>
-                            <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['page' => $page - 1])) ?>" class="stripe-page-btn">
+                            <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['page' => 1])) ?>" class="stripe-page-btn" title="First Page (Page 1)">
+                                <i class="fas fa-angles-left"></i>
+                            </a>
+                            <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['page' => $page - 1])) ?>" class="stripe-page-btn" title="Previous Page">
                                 <i class="fas fa-chevron-left me-1"></i> Prev
                             </a>
                         <?php else: ?>
+                            <span class="stripe-page-btn disabled" title="First Page"><i class="fas fa-angles-left"></i></span>
                             <span class="stripe-page-btn disabled"><i class="fas fa-chevron-left me-1"></i> Prev</span>
                         <?php endif; ?>
 
+                        <!-- Numbered Pages with Smart Book Sliding Window -->
                         <?php 
-                        $start_p = max(1, $page - 2);
-                        $end_p = min($total_pages, $page + 2);
+                        $window_size = 3;
+                        $start_p = max(1, $page - $window_size);
+                        $end_p = min($total_pages, $page + $window_size);
+
                         if ($start_p > 1) {
-                            echo '<a href="purchase_history.php?' . http_build_query(array_merge($_GET, ['page' => 1])) . '" class="stripe-page-btn">1</a>';
-                            if ($start_p > 2) echo '<span class="px-1 text-muted">…</span>';
+                            echo '<a href="purchase_history.php?' . http_build_query(array_merge($_GET, ['page' => 1])) . '" class="stripe-page-btn font-mono" title="Page 1">1</a>';
+                            if ($start_p > 2) {
+                                echo '<span class="px-1 text-muted fw-bold">…</span>';
+                            }
                         }
+
                         for ($i = $start_p; $i <= $end_p; $i++) {
                             $active = ($i === $page) ? 'active' : '';
-                            echo '<a href="purchase_history.php?' . http_build_query(array_merge($_GET, ['page' => $i])) . '" class="stripe-page-btn ' . $active . '">' . $i . '</a>';
+                            echo '<a href="purchase_history.php?' . http_build_query(array_merge($_GET, ['page' => $i])) . '" class="stripe-page-btn font-mono ' . $active . '" title="Page ' . $i . '">' . $i . '</a>';
                         }
+
                         if ($end_p < $total_pages) {
-                            if ($end_p < $total_pages - 1) echo '<span class="px-1 text-muted">…</span>';
-                            echo '<a href="purchase_history.php?' . http_build_query(array_merge($_GET, ['page' => $total_pages])) . '" class="stripe-page-btn">' . $total_pages . '</a>';
+                            if ($end_p < $total_pages - 1) {
+                                echo '<span class="px-1 text-muted fw-bold">…</span>';
+                            }
+                            echo '<a href="purchase_history.php?' . http_build_query(array_merge($_GET, ['page' => $total_pages])) . '" class="stripe-page-btn font-mono" title="Page ' . $total_pages . '">' . $total_pages . '</a>';
                         }
                         ?>
 
+                        <!-- Next Page -->
                         <?php if ($page < $total_pages): ?>
-                            <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['page' => $page + 1])) ?>" class="stripe-page-btn">
+                            <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['page' => $page + 1])) ?>" class="stripe-page-btn" title="Next Page">
                                 Next <i class="fas fa-chevron-right ms-1"></i>
+                            </a>
+                            <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['page' => $total_pages])) ?>" class="stripe-page-btn" title="Last Page (Page <?= $total_pages ?>)">
+                                <i class="fas fa-angles-right"></i>
                             </a>
                         <?php else: ?>
                             <span class="stripe-page-btn disabled">Next <i class="fas fa-chevron-right ms-1"></i></span>
+                            <span class="stripe-page-btn disabled" title="Last Page"><i class="fas fa-angles-right"></i></span>
                         <?php endif; ?>
                     </div>
+
+                    <!-- Right: Quick Jump to Page Box -->
+                    <form method="GET" action="purchase_history.php" class="d-flex align-items-center gap-2 m-0">
+                        <?php foreach ($_GET as $k => $v): if ($k !== 'page'): ?>
+                            <input type="hidden" name="<?= htmlspecialchars($k) ?>" value="<?= htmlspecialchars($v) ?>">
+                        <?php endif; endforeach; ?>
+                        <span class="text-muted small fw-semibold">Go to page:</span>
+                        <input type="number" name="page" min="1" max="<?= $total_pages ?>" value="<?= $page ?>" class="stripe-page-jump-input font-mono" title="Type page number and press enter">
+                        <button type="submit" class="btn btn-sm btn-primary py-1 px-2 fw-semibold" style="height: 30px; font-size: 11.5px; border-radius: 6px;">Go</button>
+                    </form>
+                </div>
+            <?php elseif ($per_page_param === 'all' && $total_records > 0): ?>
+                <div class="stripe-pagination-bar no-print text-center justify-content-center">
+                    <span class="text-muted">
+                        <i class="fas fa-check-circle text-success me-1"></i> Showing all <strong class="text-dark font-mono"><?= number_format($total_records) ?></strong> procurement ledger entries simultaneously.
+                    </span>
                 </div>
             <?php endif; ?>
         </div>
