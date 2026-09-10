@@ -111,9 +111,9 @@ if ($action == 'entry') {
     $comments = $_POST['comments'];
     $emp_id = $_SESSION['emp_id'];
 
-    // Query the database to get the last serial number
-    $stmt = $pdo->prepare("SELECT MAX(serial_no) AS last_serial_no FROM laptop");
-    $stmt->execute();
+    // Query the database to get the last serial number across all laptop categories
+    $stmt = $pdo->prepare("SELECT MAX(serial_no) AS last_serial_no FROM assets WHERE (unique_code = 'LP' OR category_id IN (SELECT id FROM categories WHERE slug IN ('laptop', 'rf_laptop', 'rf-laptop') OR name IN ('Laptop', 'RF Laptop'))) AND company_code = ?");
+    $stmt->execute([$company_code]);
     $result = $stmt->fetch();
 
     // If there is no existing record, start from 1001

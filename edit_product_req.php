@@ -190,6 +190,7 @@ if (empty($items)) {
         ['item_name'=>'', 'specification'=>'', 'quantity'=>1, 'company_name'=>'', 'required_for'=>'', 'purpose_reason'=>'', 'product_status'=>'New']
     ];
 }
+$factory_names = get_factory_names();
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -395,7 +396,27 @@ if (empty($items)) {
         <div class="row g-3">
             <div class="col-md-4"><label class="form-label">Item Name</label><input type="text" name="item_name[]" class="form-control" value="<?= htmlspecialchars($item['item_name'] ?? '') ?>" placeholder="e.g. Laptop, Monitor" required></div>
             <div class="col-md-2"><label class="form-label">Quantity</label><input type="number" name="quantity[]" class="form-control" value="<?= htmlspecialchars($item['quantity'] ?? '1') ?>" min="1" required></div>
-            <div class="col-md-3"><label class="form-label">Company</label><input type="text" name="company_name[]" class="form-control" value="<?= htmlspecialchars($item['company_name'] ?? '') ?>" placeholder="e.g. HO, KTL" required></div>
+            <div class="col-md-3">
+                <label class="form-label">Company</label>
+                <select name="company_name[]" class="form-select" required>
+                    <option value="">-- Select Company --</option>
+                    <?php 
+                    $found_saved_company = false;
+                    foreach ($factory_names as $code => $name): 
+                        $is_sel = (trim($item['company_name'] ?? '') === $code);
+                        if ($is_sel) $found_saved_company = true;
+                    ?>
+                        <option value="<?= htmlspecialchars($code) ?>" <?= $is_sel ? 'selected' : '' ?>>
+                            <?= htmlspecialchars($code) ?> (<?= htmlspecialchars($name) ?>)
+                        </option>
+                    <?php endforeach; ?>
+                    <?php if (!$found_saved_company && !empty($item['company_name'])): ?>
+                        <option value="<?= htmlspecialchars($item['company_name']) ?>" selected>
+                            <?= htmlspecialchars($item['company_name']) ?> (Legacy)
+                        </option>
+                    <?php endif; ?>
+                </select>
+            </div>
             <div class="col-md-3"><label class="form-label">User / Required for</label><input type="text" name="required_for[]" class="form-control" value="<?= htmlspecialchars($item['required_for'] ?? '') ?>" placeholder="Target user"></div>
             <div class="col-md-5"><label class="form-label">Specification</label><input type="text" name="specification[]" class="form-control" value="<?= htmlspecialchars($item['specification'] ?? '') ?>" placeholder="e.g. 16GB RAM, Intel i7..."></div>
             <div class="col-md-5"><label class="form-label">Purpose / Reason</label><input type="text" name="purpose_reason[]" class="form-control" value="<?= htmlspecialchars($item['purpose_reason'] ?? '') ?>" placeholder="Reason for requisition"></div>
@@ -599,6 +620,13 @@ if (empty($items)) {
         });
     }
 
+    const companySelectOptionsHtml = `
+        <option value="">-- Select Company --</option>
+        <?php foreach ($factory_names as $code => $name): ?>
+            <option value="<?= htmlspecialchars($code) ?>"><?= htmlspecialchars($code) ?> (<?= htmlspecialchars($name) ?>)</option>
+        <?php endforeach; ?>
+    `;
+
     function addItemRow() {
         let count = $('#dynamic_items .item-row').length + 1;
         let rowHtml = `
@@ -612,7 +640,12 @@ if (empty($items)) {
             <div class="row g-3">
                 <div class="col-md-4"><label class="form-label">Item Name</label><input type="text" name="item_name[]" class="form-control" placeholder="e.g. Laptop, Monitor" required></div>
                 <div class="col-md-2"><label class="form-label">Quantity</label><input type="number" name="quantity[]" class="form-control" value="1" min="1" required></div>
-                <div class="col-md-3"><label class="form-label">Company</label><input type="text" name="company_name[]" class="form-control" placeholder="e.g. HO, KTL" required></div>
+                <div class="col-md-3">
+                    <label class="form-label">Company</label>
+                    <select name="company_name[]" class="form-select" required>
+                        ${companySelectOptionsHtml}
+                    </select>
+                </div>
                 <div class="col-md-3"><label class="form-label">User / Required for</label><input type="text" name="required_for[]" class="form-control" placeholder="Target user"></div>
                 <div class="col-md-5"><label class="form-label">Specification</label><input type="text" name="specification[]" class="form-control" placeholder="e.g. 16GB RAM, Intel i7..."></div>
                 <div class="col-md-5"><label class="form-label">Purpose / Reason</label><input type="text" name="purpose_reason[]" class="form-control" placeholder="Reason for requisition"></div>

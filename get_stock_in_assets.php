@@ -39,6 +39,7 @@ try {
                  OR (:norm_cat LIKE '%nvr%' AND (LOWER(p.category) LIKE '%dvr%' OR LOWER(p.category) LIKE '%nvr%'))
                  OR (:norm_cat LIKE '%router%' AND (LOWER(p.category) LIKE '%router%' OR LOWER(p.category) LIKE '%ap%'))
                  OR (:norm_cat LIKE '%access%' AND (LOWER(p.category) LIKE '%access%' OR LOWER(p.category) LIKE '%other%'))
+                 OR (:norm_cat LIKE '%laptop%' AND LOWER(p.category) LIKE '%laptop%')
                )
                AND (
                  s.company_code = :company 

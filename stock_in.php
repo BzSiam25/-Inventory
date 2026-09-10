@@ -37,21 +37,29 @@ if (isset($_GET['action']) && $_GET['action'] == 'get_tracking_info') {
         
         $next_serial = 1;
         try {
-            // Find dynamic category ID
-            $cat_stmt = $pdo->prepare("SELECT id FROM categories WHERE slug = ? OR slug = ? OR name = ?");
-            $cat_stmt->execute([$category, str_replace('_', '-', $category), $category]);
-            $cat_id = $cat_stmt->fetchColumn();
-
-            if ($cat_id) {
-                $stmt_s = $pdo->prepare("SELECT MAX(serial_no) AS max_s FROM assets WHERE category_id = ? AND company_code = ?");
-                $stmt_s->execute([$cat_id, $company_code]);
-                $res = $stmt_s->fetch(PDO::FETCH_ASSOC);
-                $next_serial = ($res['max_s'] ?? 0) + 1;
-            } elseif ($table) {
-                $stmt_s = $pdo->prepare("SELECT MAX(serial_no) AS max_s FROM `$table` WHERE company_code = ?");
+            $is_laptop = (strtoupper($short_name) === 'LP' || in_array(strtolower(str_replace(['-', '_', ' '], '', $category)), ['laptop', 'rflaptop']));
+            if ($is_laptop) {
+                $stmt_s = $pdo->prepare("SELECT MAX(serial_no) AS max_s FROM assets WHERE (unique_code = 'LP' OR category_id IN (SELECT id FROM categories WHERE slug IN ('laptop', 'rf_laptop', 'rf-laptop') OR name IN ('Laptop', 'RF Laptop'))) AND company_code = ?");
                 $stmt_s->execute([$company_code]);
                 $res = $stmt_s->fetch(PDO::FETCH_ASSOC);
                 $next_serial = ($res['max_s'] ?? 0) + 1;
+            } else {
+                // Find dynamic category ID
+                $cat_stmt = $pdo->prepare("SELECT id FROM categories WHERE slug = ? OR slug = ? OR name = ?");
+                $cat_stmt->execute([$category, str_replace('_', '-', $category), $category]);
+                $cat_id = $cat_stmt->fetchColumn();
+
+                if ($cat_id) {
+                    $stmt_s = $pdo->prepare("SELECT MAX(serial_no) AS max_s FROM assets WHERE category_id = ? AND company_code = ?");
+                    $stmt_s->execute([$cat_id, $company_code]);
+                    $res = $stmt_s->fetch(PDO::FETCH_ASSOC);
+                    $next_serial = ($res['max_s'] ?? 0) + 1;
+                } elseif ($table) {
+                    $stmt_s = $pdo->prepare("SELECT MAX(serial_no) AS max_s FROM `$table` WHERE company_code = ?");
+                    $stmt_s->execute([$company_code]);
+                    $res = $stmt_s->fetch(PDO::FETCH_ASSOC);
+                    $next_serial = ($res['max_s'] ?? 0) + 1;
+                }
             }
         } catch (Exception $e) {
             $next_serial = 1;
@@ -83,7 +91,8 @@ $new_columns = [
     "challan_no VARCHAR(100)", "purchase_from VARCHAR(150)", "replacement_warranty VARCHAR(100)",
     "service_warranty VARCHAR(100)", "purchase_for_user VARCHAR(150)", "purchased_for_user_id VARCHAR(100)",
     "purchased_user_designation VARCHAR(150)", "purchased_user_dept VARCHAR(150)",
-    "existing_user_company VARCHAR(150)", "present_status VARCHAR(100)", "comments TEXT"
+    "existing_user_company VARCHAR(150)", "present_status VARCHAR(100)", "comments TEXT",
+    "unit_price DECIMAL(12,2) DEFAULT 0.00", "total_cost DECIMAL(12,2) DEFAULT 0.00"
 ];
 
 foreach ($new_columns as $col) {
@@ -127,6 +136,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['submit_stock_in'])) {
     $consignee_company = trim($_POST['consignee_company'] ?? '');
     $challan_no = trim($_POST['challan_no'] ?? '');
     $purchase_from = trim($_POST['purchase_from'] ?? '');
+    $unit_price = floatval($_POST['unit_price'] ?? 0);
     $replacement_warranty = trim($_POST['replacement_warranty'] ?? '');
     $service_warranty = trim($_POST['service_warranty'] ?? '');
     $purchase_for_user = trim($_POST['purchase_for_user'] ?? '');
@@ -185,14 +195,14 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['submit_stock_in'])) {
                 challan_no, purchase_from, replacement_warranty, service_warranty,
                 purchase_for_user, purchased_for_user_id, purchased_user_designation,
                 purchased_user_dept, purchased_user_section, existing_user_company,
-                present_status, comments
+                present_status, comments, unit_price, total_cost
             ) VALUES (
                 ?, 1, ?, ?, ?, ?, ?,
                 ?, ?, ?, ?, ?,
                 ?, ?, ?, ?,
                 ?, ?, ?,
                 ?, ?, ?,
-                'In Stock', ?
+                'In Stock', ?, ?, ?
             )";
             $stmt_in = $pdo->prepare($sql_in);
 
@@ -217,16 +227,54 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['submit_stock_in'])) {
                     $replacement_warranty, $service_warranty,
                     $purchase_for_user, $purchased_for_user_id, $purchased_user_designation,
                     $purchased_user_dept, $purchased_user_section, $existing_user_company,
-                    $comments
+                    $comments, $unit_price, $unit_price
                 ]);
                 $cur_id = (int)$pdo->lastInsertId();
                 $inserted_stock_in_ids[] = $cur_id;
+
+                if (function_exists('insert_asset_record')) {
+                    $asset_data = [
+                        'company_code' => $company_code,
+                        'unique_code' => $unique_id,
+                        'sl_no' => $sl_no,
+                        'serial_no' => $sl_no,
+                        'purbani_serial_number' => $product_prd_serial_number,
+                        'product_id' => $product_id,
+                        'item_name' => $product_name,
+                        'prd_serial_number' => $mfg_serial,
+                        'brand_model' => $brand_model,
+                        'specification' => $item_spec,
+                        'purchase_date' => $sr_date,
+                        'purchase_from' => $purchase_from,
+                        'purchase_from_vendor' => $purchase_from,
+                        'replacement_warranty' => $replacement_warranty,
+                        'service_warranty' => $service_warranty,
+                        'warranty_period' => (!empty($replacement_warranty) ? $replacement_warranty : $service_warranty),
+                        'purchased_for_user' => $purchase_for_user,
+                        'purchased_for_user_id' => $purchased_for_user_id,
+                        'purchased_user_designation' => $purchased_user_designation,
+                        'purchased_user_dept' => $purchased_user_dept,
+                        'purchased_user_section' => $purchased_user_section,
+                        'existing_user_company' => $existing_user_company,
+                        'present_condition' => 'In Stock',
+                        'comments' => $comments,
+                        'unit_price' => $unit_price
+                    ];
+                    $spec_keys = ['processor', 'ram', 'ssd', 'hdd', 'nv', 'display_size', 'motherboard', 'casing', 'psu', 'graphics_card', 'color_bw', 'toner_cartiage', 'mode', 'channel', 'port_count', 'camera_type'];
+                    foreach ($spec_keys as $k) {
+                        if (isset($_POST[$k]) && $_POST[$k] !== '') {
+                            $asset_data[$k] = trim($_POST[$k]);
+                        }
+                    }
+                    insert_asset_record($pdo, $table_name, $asset_data, $_SESSION['emp_id'] ?? null);
+                }
             }
             $stock_in_id = !empty($inserted_stock_in_ids) ? $inserted_stock_in_ids[0] : 0;
 
         } else {
             // Quantity Only Asset
             $unique_id = trim($_POST['unique_id'] ?? '');
+            $total_calc_cost = $unit_price * $quantity;
 
             $sql_in = "INSERT INTO stock_in (
                 product_id, quantity, company_code, unique_id, sl_no, purbani_serial_number, product_prd_serial_number,
@@ -234,14 +282,14 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['submit_stock_in'])) {
                 challan_no, purchase_from, replacement_warranty, service_warranty,
                 purchase_for_user, purchased_for_user_id, purchased_user_designation,
                 purchased_user_dept, purchased_user_section, existing_user_company,
-                present_status, comments
+                present_status, comments, unit_price, total_cost
             ) VALUES (
                 ?, ?, ?, ?, NULL, '', '',
                 ?, ?, '', ?, ?,
                 ?, ?, ?, ?,
                 ?, ?, ?,
                 ?, ?, ?,
-                ?, ?
+                ?, ?, ?, ?
             )";
 
             $stmt_in = $pdo->prepare($sql_in);
@@ -251,7 +299,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['submit_stock_in'])) {
                 $sr_date, $consignee_company, $challan_no, $purchase_from, $replacement_warranty,
                 $service_warranty, $purchase_for_user, $purchased_for_user_id, $purchased_user_designation,
                 $purchased_user_dept, $purchased_user_section, $existing_user_company,
-                $present_status, $comments
+                $present_status, $comments, $unit_price, $total_calc_cost
             ]);
             $stock_in_id = $pdo->lastInsertId();
         }
@@ -803,6 +851,9 @@ try {
             <p class="page-subtitle">Receive inventory items, configure hardware specifications, allocate tags, and upload procurement files.</p>
         </div>
         <div class="d-flex align-items-center gap-2">
+            <a href="purchase_history.php" class="btn btn-secondary-outline">
+                <i class="fas fa-chart-line text-primary"></i> Purchase Analytics
+            </a>
             <a href="view_stock_in.php" class="btn btn-secondary-outline">
                 <i class="fas fa-list-check text-primary"></i> View Stock In Records
             </a>
@@ -932,11 +983,18 @@ try {
                         <label class="form-label">Purchase From (Vendor)</label>
                         <input type="text" name="purchase_from" class="form-control" placeholder="Vendor / Supplier name">
                     </div>
-                    <div class="col-md-6">
+                    <div class="col-md-4">
+                        <label class="form-label">Unit Price (BDT / ৳)</label>
+                        <div class="input-group input-group-sm">
+                            <span class="input-group-text bg-light text-slate-600 fw-bold">৳</span>
+                            <input type="number" name="unit_price" id="unit_price" class="form-control text-end fw-semibold" placeholder="0.00" step="0.01" min="0">
+                        </div>
+                    </div>
+                    <div class="col-md-4">
                         <label class="form-label">Replacement Warranty</label>
                         <input type="text" name="replacement_warranty" class="form-control" placeholder="e.g. 1 Year Replacement">
                     </div>
-                    <div class="col-md-6">
+                    <div class="col-md-4">
                         <label class="form-label">Service Warranty</label>
                         <input type="text" name="service_warranty" class="form-control" placeholder="e.g. 3 Years Service Warranty">
                     </div>

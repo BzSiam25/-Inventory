@@ -46,6 +46,7 @@ try {
             OR (:norm_cat LIKE '%nvr%' AND (LOWER(p.category) LIKE '%dvr%' OR LOWER(p.category) LIKE '%nvr%'))
             OR (:norm_cat LIKE '%router%' AND (LOWER(p.category) LIKE '%router%' OR LOWER(p.category) LIKE '%ap%'))
             OR (:norm_cat LIKE '%access%' AND (LOWER(p.category) LIKE '%access%' OR LOWER(p.category) LIKE '%other%'))
+            OR (:norm_cat LIKE '%laptop%' AND LOWER(p.category) LIKE '%laptop%')
           )
           AND (s.present_status = 'In Stock' OR s.present_status IS NULL OR s.present_status = '' OR s.present_status = 'Available')
         ORDER BY CASE WHEN s.company_code = :company THEN 0 ELSE 1 END, s.id DESC

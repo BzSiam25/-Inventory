@@ -98,8 +98,14 @@ if (empty($item_name)) {
     $emp_id = $_SESSION['emp_id'];
 
     // Step 1: Query the database to get the last serial number
-    $stmt = $pdo->prepare("SELECT MAX(serial_no) AS last_serial_no FROM `$table_name`");
-    $stmt->execute();
+    $is_laptop = (strtoupper($unique_code) === 'LP' || in_array(strtolower(str_replace(['-', '_', ' '], '', $category)), ['laptop', 'rflaptop']));
+    if ($is_laptop) {
+        $stmt = $pdo->prepare("SELECT MAX(serial_no) AS last_serial_no FROM assets WHERE (unique_code = 'LP' OR category_id IN (SELECT id FROM categories WHERE slug IN ('laptop', 'rf_laptop', 'rf-laptop') OR name IN ('Laptop', 'RF Laptop'))) AND company_code = ?");
+        $stmt->execute([$company_code]);
+    } else {
+        $stmt = $pdo->prepare("SELECT MAX(serial_no) AS last_serial_no FROM `$table_name` WHERE company_code = ?");
+        $stmt->execute([$company_code]);
+    }
     $result = $stmt->fetch();
 
     // If there is no existing record, start from 1001

@@ -1071,8 +1071,6 @@ function build_req_url($new_params = []) {
 
 <!-- MAIN CONTENT -->
 <div class="col-md-9 col-lg-10 p-0" style="height: 100vh; overflow-y: auto; background-color: #f8fafc;">
-<?php $page_icon = 'fas fa-history'; include 'header.php'; ?>
-
 <div class="app-container">
   
   <!-- 1. COMPACT TOP HEADER BAR -->

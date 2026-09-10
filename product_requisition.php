@@ -225,6 +225,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
         }
     }
 }
+$factory_names = get_factory_names();
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -609,7 +610,15 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
         <div class="row g-2">
             <div class="col-md-4"><label class="form-label">Item Name</label><input type="text" name="item_name[]" class="form-control" placeholder="e.g. Laptop, Monitor" required></div>
             <div class="col-md-2"><label class="form-label">Quantity</label><input type="number" name="quantity[]" class="form-control" value="1" min="1" required></div>
-            <div class="col-md-3"><label class="form-label">Company</label><input type="text" name="company_name[]" class="form-control" placeholder="e.g. HO, KTL" required></div>
+            <div class="col-md-3">
+                <label class="form-label">Company</label>
+                <select name="company_name[]" class="form-select" required>
+                    <option value="">-- Select Company --</option>
+                    <?php foreach ($factory_names as $code => $name): ?>
+                        <option value="<?= htmlspecialchars($code) ?>"><?= htmlspecialchars($code) ?> (<?= htmlspecialchars($name) ?>)</option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
             <div class="col-md-3"><label class="form-label">User / Required for</label><input type="text" name="required_for[]" class="form-control" placeholder="Target user"></div>
             <div class="col-md-5"><label class="form-label">Specification</label><input type="text" name="specification[]" class="form-control" placeholder="e.g. 16GB RAM, Intel i7..."></div>
             <div class="col-md-5"><label class="form-label">Purpose / Reason</label><input type="text" name="purpose_reason[]" class="form-control" placeholder="Reason for requisition"></div>
@@ -811,6 +820,13 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
         });
     }
 
+    const companySelectOptionsHtml = `
+        <option value="">-- Select Company --</option>
+        <?php foreach ($factory_names as $code => $name): ?>
+            <option value="<?= htmlspecialchars($code) ?>"><?= htmlspecialchars($code) ?> (<?= htmlspecialchars($name) ?>)</option>
+        <?php endforeach; ?>
+    `;
+
     function addItemRow() {
         let count = $('#dynamic_items .item-row').length + 1;
         let rowHtml = `
@@ -824,7 +840,12 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
             <div class="row g-2">
                 <div class="col-md-4"><label class="form-label">Item Name</label><input type="text" name="item_name[]" class="form-control" placeholder="e.g. Laptop, Monitor" required></div>
                 <div class="col-md-2"><label class="form-label">Quantity</label><input type="number" name="quantity[]" class="form-control" value="1" min="1" required></div>
-                <div class="col-md-3"><label class="form-label">Company</label><input type="text" name="company_name[]" class="form-control" placeholder="e.g. HO, KTL" required></div>
+                <div class="col-md-3">
+                    <label class="form-label">Company</label>
+                    <select name="company_name[]" class="form-select" required>
+                        ${companySelectOptionsHtml}
+                    </select>
+                </div>
                 <div class="col-md-3"><label class="form-label">User / Required for</label><input type="text" name="required_for[]" class="form-control" placeholder="Target user"></div>
                 <div class="col-md-5"><label class="form-label">Specification</label><input type="text" name="specification[]" class="form-control" placeholder="e.g. 16GB RAM, Intel i7..."></div>
                 <div class="col-md-5"><label class="form-label">Purpose / Reason</label><input type="text" name="purpose_reason[]" class="form-control" placeholder="Reason for requisition"></div>

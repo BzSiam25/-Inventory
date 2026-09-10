@@ -138,7 +138,7 @@ body {
 
 <li class="nav-item">
 <?php
-$trackingPages = ['stock_in.php', 'stock_out.php', 'product_list.php'];
+$trackingPages = ['stock_in.php', 'stock_out.php', 'product_list.php', 'purchase_history.php', 'view_stock_in.php'];
 $isTrackingActive = in_array($currentPage, $trackingPages);
 ?>
 <a class="nav-link sidebar-collapse-toggle <?= $isTrackingActive ? 'active' : '' ?>" href="#trackingMenu" role="button" aria-expanded="<?= $isTrackingActive ? 'true' : 'false' ?>">
@@ -150,6 +150,7 @@ $isTrackingActive = in_array($currentPage, $trackingPages);
 <li class="nav-item"><a href="stock_in.php" class="nav-link <?= $currentPage == 'stock_in.php' ? 'active' : '' ?>" style="padding-left: 35px !important; font-size: 13.5px !important;"><i class="fas fa-box-open"></i> <span>Stock In</span></a></li>
 <li class="nav-item"><a href="stock_out.php" class="nav-link <?= $currentPage == 'stock_out.php' ? 'active' : '' ?>" style="padding-left: 35px !important; font-size: 13.5px !important;"><i class="fas fa-box"></i> <span>Stock Out</span></a></li>
 <li class="nav-item"><a href="product_list.php" class="nav-link <?= $currentPage == 'product_list.php' ? 'active' : '' ?>" style="padding-left: 35px !important; font-size: 13.5px !important;"><i class="fas fa-list-ul"></i> <span>Product List</span></a></li>
+<li class="nav-item"><a href="purchase_history.php" class="nav-link <?= $currentPage == 'purchase_history.php' ? 'active' : '' ?>" style="padding-left: 35px !important; font-size: 13.5px !important;"><i class="fas fa-chart-pie"></i> <span>Purchase History</span></a></li>
 </ul>
 </div>
 </li>

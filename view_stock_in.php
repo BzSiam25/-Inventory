@@ -745,6 +745,10 @@ $distinct_branches = count(array_unique(array_filter(array_column($stock_data, '
                             </button>
                         </div>
                         
+                        <a href="purchase_history.php" class="btn-action-outline" title="View Financial Spending & Purchase Analytics">
+                            <i class="fas fa-chart-line text-primary"></i> Purchase Analytics
+                        </a>
+
                         <a href="?<?= http_build_query(array_merge($_GET, ['export' => 'csv'])) ?>" class="btn-action-outline">
                             <i class="fas fa-file-excel text-success"></i> Export CSV
                         </a>

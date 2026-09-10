@@ -24,6 +24,10 @@ if ($unique_id != '' && empty($category)) {
 }
 
 $file_map = [
+    'rf laptop' => 'laptop.php',
+    'rf_laptop' => 'laptop.php',
+    'rf-laptop' => 'laptop.php',
+    'rflaptop' => 'laptop.php',
     'laptop' => 'laptop.php',
     'desktop' => 'desktop_pc.php',
     'desktop pc' => 'desktop_pc.php',

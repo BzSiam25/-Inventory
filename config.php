@@ -118,7 +118,7 @@ class CentralizedPDOWrapper extends PDO {
                 $tables = [];
             }
             $defaults = [
-                'server', 'laptop', 'desktop_pc', 'desktop-pc', 'printer', 'scanner', 
+                'server', 'laptop', 'rf_laptop', 'rf-laptop', 'desktop_pc', 'desktop-pc', 'printer', 'scanner', 
                 'router_and_ap', 'router-and-ap', 'switch', 'photocopier', 'dvr_nvr', 
                 'dvr-nvr', 'cctv', 'projector', 'pabx', 'attendance_device', 
                 'attendance-device', 'accessories_and_others', 'accessories-and-others',
@@ -328,6 +328,28 @@ class SQLRewriter {
                 'purchased_for_user_company', 'return_status', 'item_condition'
             ],
             'laptop' => [
+                'company_code', 'unique_code', 'serial_no', 'purbani_serial_number', 'prd_serial_number',
+                'item_name', 'brand_model', 'processor', 'ram', 'nv', 'ssd', 'hdd', 'display_size',
+                'existing_user', 'existing_user_id', 'existing_user_designation', 'existing_dept',
+                'existing_company', 'purchased_for_user', 'purchased_for_user_id', 'purchased_for_dept',
+                'purchase_date', 'replacement_warranty', 'service_warranty', 'purchase_from_vendor',
+                'present_condition', 'servicing_date', 'comments', 'emp_id', 'h_w_replace_history',
+                'delete_flag', 'transfer_flag', 'scrap_flag', 'location', 'date_and_time',
+                'existing_section', 'purchased_for_user_section', 'purchased_for_user_company',
+                'return_status', 'item_condition', 'old_user'
+            ],
+            'rf_laptop' => [
+                'company_code', 'unique_code', 'serial_no', 'purbani_serial_number', 'prd_serial_number',
+                'item_name', 'brand_model', 'processor', 'ram', 'nv', 'ssd', 'hdd', 'display_size',
+                'existing_user', 'existing_user_id', 'existing_user_designation', 'existing_dept',
+                'existing_company', 'purchased_for_user', 'purchased_for_user_id', 'purchased_for_dept',
+                'purchase_date', 'replacement_warranty', 'service_warranty', 'purchase_from_vendor',
+                'present_condition', 'servicing_date', 'comments', 'emp_id', 'h_w_replace_history',
+                'delete_flag', 'transfer_flag', 'scrap_flag', 'location', 'date_and_time',
+                'existing_section', 'purchased_for_user_section', 'purchased_for_user_company',
+                'return_status', 'item_condition', 'old_user'
+            ],
+            'rf-laptop' => [
                 'company_code', 'unique_code', 'serial_no', 'purbani_serial_number', 'prd_serial_number',
                 'item_name', 'brand_model', 'processor', 'ram', 'nv', 'ssd', 'hdd', 'display_size',
                 'existing_user', 'existing_user_id', 'existing_user_designation', 'existing_dept',
@@ -1024,6 +1046,10 @@ if (!function_exists('get_table_for_category')) {
             'desktop' => 'desktop_pc',
             'desktop-pc' => 'desktop_pc',
             'desktop_pc' => 'desktop_pc',
+            'rf laptop' => 'rf_laptop',
+            'rf-laptop' => 'rf_laptop',
+            'rf_laptop' => 'rf_laptop',
+            'rflaptop' => 'rf_laptop',
             'accessories' => 'accessories_and_others',
             'accessories_and_others' => 'accessories_and_others',
             'router-ap' => 'router_and_ap',
@@ -1074,6 +1100,10 @@ if (!function_exists('get_shortname_for_category')) {
             'desktop-pc' => 'Desktop_PC',
             'desktop_pc' => 'Desktop_PC',
             'laptop' => 'Laptop',
+            'rf laptop' => 'RF Laptop',
+            'rf-laptop' => 'RF Laptop',
+            'rf_laptop' => 'RF Laptop',
+            'rflaptop' => 'RF Laptop',
             'server' => 'Server',
             'printer' => 'Printer',
             'scanner' => 'Scanner',
@@ -1096,6 +1126,9 @@ if (!function_exists('get_shortname_for_category')) {
                 return $res['short_name'];
             }
         } catch (Exception $e) {}
+        if (strpos($cat, 'laptop') !== false || strpos($cat, 'rf') !== false) {
+            return 'LP';
+        }
         return strtoupper(substr(str_replace('-', '', $cat), 0, 3));
     }
 }
@@ -1137,8 +1170,14 @@ if (!function_exists('insert_asset_record')) {
         $sl_no = $data['sl_no'] ?? $data['serial_no'] ?? null;
         if ($has('serial_no')) {
             if (empty($sl_no) || !is_numeric($sl_no)) {
-                $stmt_max = $pdo->prepare("SELECT MAX(serial_no) AS max_s FROM `$table` WHERE company_code = ?");
-                $stmt_max->execute([$company_code]);
+                $is_laptop = (strtoupper($unique_code) === 'LP' || in_array(strtolower(str_replace(['-', '_', ' '], '', $table)), ['laptop', 'rflaptop']));
+                if ($is_laptop) {
+                    $stmt_max = $pdo->prepare("SELECT MAX(serial_no) AS max_s FROM assets WHERE (unique_code = 'LP' OR category_id IN (SELECT id FROM categories WHERE slug IN ('laptop', 'rf_laptop', 'rf-laptop') OR name IN ('Laptop', 'RF Laptop'))) AND company_code = ?");
+                    $stmt_max->execute([$company_code]);
+                } else {
+                    $stmt_max = $pdo->prepare("SELECT MAX(serial_no) AS max_s FROM `$table` WHERE company_code = ?");
+                    $stmt_max->execute([$company_code]);
+                }
                 $res = $stmt_max->fetch(PDO::FETCH_ASSOC);
                 $serial_no = ($res['max_s'] ?? 0) + 1;
             } else {

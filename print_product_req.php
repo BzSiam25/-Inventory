@@ -106,14 +106,22 @@ $first_b = $beneficiaries[0];
 
         .form-table, .items-table {
             width: 100% !important;
-            border-collapse: collapse !important;
-            border: 1px solid #000 !important;
-            margin-bottom: 0 !important;
+            border-collapse: separate !important;
+            border-spacing: 0 !important;
+            border-top: 1px solid #000 !important;
+            border-left: 1px solid #000 !important;
+            border-right: none !important;
+            border-bottom: none !important;
+            margin-bottom: 5px !important;
             margin-top: 0 !important;
+            table-layout: fixed !important;
         }
         .form-table td, .form-table th,
         .items-table td, .items-table th {
-            border: 1px solid #000 !important;
+            border: none !important;
+            border-right: 1px solid #000 !important;
+            border-bottom: 1px solid #000 !important;
+            background-clip: padding-box !important;
             padding: 7px 10px;
             font-size: 12.5px;
             vertical-align: middle;
@@ -129,27 +137,23 @@ $first_b = $beneficiaries[0];
             color: #000;
         }
 
-        /* Section 2 Items Table */
+        /* Section 2 & 3 Items Table */
         .items-table th {
             background-color: #f8fafc;
-            padding: 8px;
-            font-size: 12.5px;
+            padding: 6px 4px;
+            font-size: 11.5px;
             font-weight: 800;
             text-align: center;
+            line-height: 1.25;
         }
         .items-table td {
-            padding: 8px 10px;
-            font-size: 12.5px;
+            padding: 6px 6px;
+            font-size: 11.5px;
             vertical-align: middle;
             word-wrap: break-word;
             overflow-wrap: break-word;
             white-space: normal;
-        }
-
-        .form-table tr:last-child td,
-        .items-table tr:last-child td,
-        .items-table tbody tr:last-child td {
-            border-bottom: 1px solid #000 !important;
+            line-height: 1.3;
         }
 
         /* Signatures Section */
@@ -212,22 +216,23 @@ $first_b = $beneficiaries[0];
             }
             
             table.form-table, table.items-table {
-                border-collapse: collapse !important;
-                border: 1px solid #000 !important;
+                border-collapse: separate !important;
+                border-spacing: 0 !important;
                 border-top: 1px solid #000 !important;
-                border-bottom: 1px solid #000 !important;
-                margin-bottom: 0 !important;
+                border-left: 1px solid #000 !important;
+                border-right: none !important;
+                border-bottom: none !important;
+                margin-bottom: 5px !important;
+                width: 100% !important;
+                table-layout: fixed !important;
             }
             
             .form-table th, .form-table td,
             .items-table th, .items-table td {
-                border: 1px solid #000 !important;
-            }
-            
-            .form-table tr:last-child td,
-            .items-table tr:last-child td,
-            .items-table tbody tr:last-child td {
+                border: none !important;
+                border-right: 1px solid #000 !important;
                 border-bottom: 1px solid #000 !important;
+                background-clip: padding-box !important;
             }
 
             thead { display: table-header-group; }
@@ -272,7 +277,7 @@ $first_b = $beneficiaries[0];
             <td class="lbl-col" style="width: 18%;">Requisition Date</td>
             <td class="val-col" style="width: 32%;"><?= htmlspecialchars($row['req_date'] ?? '') ?></td>
             <td class="lbl-col" style="width: 18%;">Requested By</td>
-            <td class="val-col" style="width: 34%; font-weight: 700;"><?= htmlspecialchars($row['requested_by'] ?? '') ?></td>
+            <td class="val-col" style="width: 32%; font-weight: 700;"><?= htmlspecialchars($row['requested_by'] ?? '') ?></td>
         </tr>
         <tr>
             <td class="lbl-col">Designation</td>
@@ -291,14 +296,14 @@ $first_b = $beneficiaries[0];
     <table class="items-table text-center hide-on-print">
         <thead>
             <tr>
-                <th style="width: 6%;">Sl. No.</th>
-                <th style="width: 14%;">Employee ID</th>
-                <th style="width: 20%;">Name</th>
+                <th style="width: 5%;">Sl. No.</th>
+                <th style="width: 13%;">Employee ID</th>
+                <th style="width: 19%;">Name</th>
                 <th style="width: 16%;">Designation</th>
-                <th style="width: 18%;">Department</th>
-                <th style="width: 12%;">Section</th>
-                <th style="width: 8%;">Status</th>
-                <th style="width: 6%;">Join Date</th>
+                <th style="width: 15%;">Department</th>
+                <th style="width: 11%;">Section</th>
+                <th style="width: 9%;">Status</th>
+                <th style="width: 12%;">Join Date</th>
             </tr>
         </thead>
         <tbody>
@@ -327,11 +332,11 @@ $first_b = $beneficiaries[0];
         <thead>
             <tr>
                 <th style="width: 5%;">Sl. No.</th>
-                <th style="width: 22%;">Item Name</th>
-                <th style="width: 7%;">Quantity</th>
-                <th style="width: 30%;">User/Required for</th>
-                <th style="width: 18%;">Purpose/Reason</th>
-                <th style="width: 9%;">New or Replacement</th>
+                <th style="width: 21%;">Item Name</th>
+                <th style="width: 8%;">Quantity</th>
+                <th style="width: 28%;">User/Required for</th>
+                <th style="width: 17%;">Purpose/Reason</th>
+                <th style="width: 12%;">New or Replacement</th>
                 <th style="width: 9%;">Company</th>
             </tr>
         </thead>

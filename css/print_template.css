@@ -7,17 +7,26 @@ body { font-family: 'Arial', sans-serif; background-color: #f8f9fa; margin: 0; p
     display: flex; flex-direction: column; 
 }
 .header-title { font-size: 24px; font-weight: bold; text-align: center; text-decoration: underline; margin-bottom: 30px; text-transform: uppercase; color: #333; }
-table { width: 100%; border-collapse: collapse; margin-bottom: 20px; }
-td { border: 1px solid #444; padding: 10px; vertical-align: middle; }
-.td-label { background-color: #f1f5f9; font-weight: bold; font-size: 14.5px; width: 20%; color: #333; }
-.td-value { font-size: 14.5px; color: #000; }
-.section-title { background: #e2e8f0; font-weight: bold; padding: 10px; border: 1px solid #444; margin-bottom: -1px; text-align: center; font-size: 16px; color: #333; text-transform: uppercase; }
-.checkbox-group span { margin-right: 15px; margin-left: 5px; font-size: 14.5px; font-weight: 500; }
+table { width: 100%; border-collapse: collapse; margin-bottom: 20px; border: 1px solid #000 !important; }
+th, td { 
+    border: 1px solid #000 !important; 
+    border-left: 1px solid #000 !important;
+    border-right: 1px solid #000 !important;
+    border-top: 1px solid #000 !important;
+    border-bottom: 1px solid #000 !important;
+    background-clip: padding-box !important;
+    padding: 8px 10px; 
+    vertical-align: middle; 
+}
+.td-label { background-color: #f1f5f9; font-weight: bold; font-size: 14px; width: 20%; color: #000; }
+.td-value { font-size: 14px; color: #000; }
+.section-title { background: #e2e8f0; font-weight: bold; padding: 10px; border: 1px solid #000; margin-bottom: -1px; text-align: center; font-size: 15px; color: #000; text-transform: uppercase; }
+.checkbox-group span { margin-right: 15px; margin-left: 5px; font-size: 14px; font-weight: 500; }
 
 /* Push signatures to bottom */
-.signatures { margin-top: auto; display: flex; justify-content: space-between; padding-top: 50px; }
+.signatures { margin-top: auto; display: flex; justify-content: space-between; padding-top: 40px; }
 .sig-box { text-align: center; width: 22%; }
-.sig-line { border-top: 1px solid #000; padding-top: 8px; font-weight: bold; font-size: 14.5px; color: #333; }
+.sig-line { border-top: 1px solid #000; padding-top: 8px; font-weight: bold; font-size: 13px; color: #000; }
 
 @media print {
     * {
