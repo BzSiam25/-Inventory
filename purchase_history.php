@@ -45,7 +45,7 @@ $filter_vendor = isset($_GET['filter_vendor']) ? trim($_GET['filter_vendor']) : 
 $filter_company = $is_admin ? (isset($_GET['filter_company']) ? trim($_GET['filter_company']) : '') : $user_branch;
 $search_query = isset($_GET['search']) ? trim($_GET['search']) : '';
 
-// 3. Build Safe SQL Query
+// 3. Build Safe Prepared Query
 $where_clauses = ["1=1"];
 $params = [];
 
@@ -93,7 +93,7 @@ if (!empty($search_query)) {
 
 $where_sql = implode(' AND ', $where_clauses);
 
-// 4. Fetch Summary Analytics & Metrics
+// 4. Summary Key Performance Metrics
 $total_spend = 0.0;
 $total_quantity = 0;
 $total_transactions = 0;
@@ -127,45 +127,6 @@ try {
     }
 } catch (Exception $e) {}
 
-// Fetch Category Spend Breakdown
-$category_breakdown = [];
-try {
-    $cat_breakdown_sql = "SELECT 
-        COALESCE(NULLIF(TRIM(p.category), ''), 'General') AS cat_name,
-        COUNT(s.id) as item_count,
-        SUM(s.quantity) as cat_qty,
-        SUM(COALESCE(s.total_cost, s.unit_price * s.quantity, 0)) as cat_spend
-    FROM stock_in s
-    LEFT JOIN products p ON s.product_id = p.id
-    WHERE $where_sql
-    GROUP BY cat_name
-    ORDER BY cat_qty DESC, cat_spend DESC";
-
-    $cb_stmt = $pdo->prepare($cat_breakdown_sql);
-    $cb_stmt->execute($params);
-    $category_breakdown = $cb_stmt->fetchAll(PDO::FETCH_ASSOC);
-} catch (Exception $e) {}
-
-// Fetch Top Vendors Breakdown
-$top_vendors = [];
-try {
-    $vendor_breakdown_sql = "SELECT 
-        COALESCE(NULLIF(TRIM(s.purchase_from), ''), 'Unspecified') AS vendor_name,
-        COUNT(s.id) as order_count,
-        SUM(s.quantity) as vendor_qty,
-        SUM(COALESCE(s.total_cost, s.unit_price * s.quantity, 0)) as vendor_spend
-    FROM stock_in s
-    LEFT JOIN products p ON s.product_id = p.id
-    WHERE $where_sql
-    GROUP BY vendor_name
-    ORDER BY vendor_qty DESC, vendor_spend DESC
-    LIMIT 5";
-
-    $vb_stmt = $pdo->prepare($vendor_breakdown_sql);
-    $vb_stmt->execute($params);
-    $top_vendors = $vb_stmt->fetchAll(PDO::FETCH_ASSOC);
-} catch (Exception $e) {}
-
 // 5. Fetch Detailed Purchase Records
 $data_sql = "SELECT 
     s.*,
@@ -183,7 +144,7 @@ $stmt = $pdo->prepare($data_sql);
 $stmt->execute($params);
 $purchases = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-// 6. Handle CSV Export
+// 6. CSV Export Handler
 if (isset($_GET['export']) && $_GET['export'] === 'csv') {
     $filename = "Purchase_History_" . date('Ymd_His') . ".csv";
     header('Content-Type: text/csv; charset=UTF-8');
@@ -192,14 +153,13 @@ if (isset($_GET['export']) && $_GET['export'] === 'csv') {
     header('Expires: 0');
     
     $out = fopen('php://output', 'w');
-    // UTF-8 BOM for Excel compatibility
     fprintf($out, chr(0xEF).chr(0xBB).chr(0xBF));
     
     fputcsv($out, [
-        'Purchase ID', 'Purchase Date (SR Date)', 'Product Name', 'Category', 'Brand / Model', 
-        'Company / Branch', 'Challan / Invoice No.', 'Supplier / Vendor', 'Quantity', 
+        'Purchase ID', 'Purchase Date', 'Product Name', 'Category', 'Brand / Model', 
+        'Company / Branch', 'Challan No.', 'Supplier / Vendor', 'Quantity', 
         'Unit Price (BDT)', 'Total Cost (BDT)', 'Replacement Warranty', 'Service Warranty', 
-        'Purchased For User', 'Hardware Serial (S/N)', 'Company Asset Tag'
+        'Purchased For User', 'Serial (S/N)', 'Asset Tag'
     ]);
     
     foreach ($purchases as $row) {
@@ -249,500 +209,573 @@ if (!empty($search_query)) $active_filters_count++;
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Purchase History & Financial Analytics - Purbani IT Inventory</title>
+    <title>Purchases — Purbani IT Inventory</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
     <style>
         :root {
-            --bg-page: #f8fafc;
-            --card-bg: #ffffff;
-            --border-color: #e2e8f0;
-            --border-hover: #cbd5e1;
-            --text-primary: #0f172a;
-            --text-secondary: #475569;
-            --text-muted: #94a3b8;
-            --primary: #2563eb;
-            --primary-hover: #1d4ed8;
-            --primary-soft: #eff6ff;
-            --success: #059669;
-            --success-soft: #ecfdf5;
-            --amber: #d97706;
-            --amber-soft: #fffbeb;
-            --indigo: #4f46e5;
-            --indigo-soft: #eef2ff;
-            --rose: #e11d48;
-            --rose-soft: #fff1f2;
-            --cyan: #0891b2;
-            --cyan-soft: #ecfeff;
-            --radius-sm: 8px;
-            --radius-md: 12px;
-            --radius-lg: 16px;
-            --shadow-sm: 0 1px 3px 0 rgba(0, 0, 0, 0.05);
-            --shadow-md: 0 4px 12px -2px rgba(15, 23, 42, 0.06), 0 2px 6px -1px rgba(15, 23, 42, 0.03);
-            --shadow-hover: 0 10px 24px -3px rgba(15, 23, 42, 0.08), 0 4px 8px -2px rgba(15, 23, 42, 0.04);
+            --apple-bg: #f5f5f7;
+            --apple-card: #ffffff;
+            --apple-border: rgba(0, 0, 0, 0.08);
+            --apple-border-subtle: rgba(0, 0, 0, 0.04);
+            --apple-text-primary: #1d1d1f;
+            --apple-text-secondary: #86868b;
+            --apple-text-tertiary: #aeaeb2;
+            --apple-blue: #0071e3;
+            --apple-blue-hover: #0077ed;
+            --apple-blue-soft: #e8f2fc;
+            --apple-gray-subtle: #fbfbfd;
+            --apple-gray-pill: #f2f2f7;
+            --apple-gray-pill-hover: #e5e5ea;
+            --apple-radius-card: 14px;
+            --apple-radius-control: 8px;
+            --apple-shadow: 0 2px 8px rgba(0, 0, 0, 0.04), 0 1px 2px rgba(0, 0, 0, 0.02);
+            --apple-shadow-sheet: 0 20px 40px rgba(0, 0, 0, 0.12), 0 1px 3px rgba(0, 0, 0, 0.05);
+        }
+
+        * {
+            box-sizing: border-box;
         }
 
         body {
-            background-color: var(--bg-page);
-            font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-            color: var(--text-primary);
-            font-size: 0.84rem;
-            line-height: 1.5;
+            background-color: var(--apple-bg);
+            font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Helvetica Neue", Helvetica, Arial, sans-serif;
+            color: var(--apple-text-primary);
+            font-size: 13px;
+            line-height: 1.47059;
             margin: 0;
             padding: 0;
             overflow-x: hidden;
             -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+            letter-spacing: -0.011em;
         }
 
-        .font-mono {
-            font-family: 'JetBrains Mono', monospace !important;
+        .font-numeric {
+            font-variant-numeric: tabular-nums;
+            letter-spacing: -0.015em;
         }
 
-        /* ── Main Layout Wrapper ── */
-        .main-content-area {
+        /* ── Main Layout Viewport ── */
+        .apple-main-viewport {
             height: 100vh;
             display: flex;
             flex-direction: column;
             overflow-y: auto;
-            background-color: var(--bg-page);
-            padding: 24px 32px 48px 32px;
+            background-color: var(--apple-bg);
+            padding: 32px 36px 48px 36px;
         }
 
-        /* ── Top Page Header Card ── */
-        .page-header-card {
-            background: var(--card-bg);
-            border: 1px solid var(--border-color);
-            border-radius: var(--radius-lg);
-            padding: 20px 26px;
-            margin-bottom: 24px;
-            box-shadow: var(--shadow-sm);
+        /* ── Apple Header Bar ── */
+        .apple-header-bar {
             display: flex;
             justify-content: space-between;
-            align-items: center;
-            flex-wrap: wrap;
+            align-items: flex-end;
+            margin-bottom: 28px;
             gap: 16px;
+            flex-wrap: wrap;
         }
 
-        .breadcrumb-nav {
-            font-size: 0.76rem;
-            color: var(--text-muted);
-            margin-bottom: 6px;
-            font-weight: 500;
+        .apple-title-group {
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+        }
+
+        .apple-eyebrow {
+            font-size: 11px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: var(--apple-text-secondary);
             display: flex;
             align-items: center;
             gap: 6px;
         }
-        .breadcrumb-nav a {
-            color: var(--text-secondary);
+
+        .apple-eyebrow a {
+            color: var(--apple-text-secondary);
             text-decoration: none;
-            transition: color 0.15s;
+            transition: color 0.15s ease;
         }
-        .breadcrumb-nav a:hover {
-            color: var(--primary);
+        .apple-eyebrow a:hover {
+            color: var(--apple-blue);
         }
 
-        .page-title {
-            font-size: 1.3rem;
-            font-weight: 800;
-            color: var(--text-primary);
+        .apple-page-title {
+            font-size: 26px;
+            font-weight: 700;
+            color: var(--apple-text-primary);
+            letter-spacing: -0.025em;
             margin: 0;
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            letter-spacing: -0.3px;
+            line-height: 1.2;
         }
 
-        .page-title-icon {
-            width: 38px;
-            height: 38px;
-            border-radius: 10px;
-            background: linear-gradient(135deg, #2563eb, #1d4ed8);
-            color: #ffffff;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 1.05rem;
-            box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25);
-            flex-shrink: 0;
+        .apple-page-caption {
+            font-size: 13px;
+            color: var(--apple-text-secondary);
+            margin: 2px 0 0 0;
+            font-weight: 400;
         }
 
-        .page-subtitle {
-            font-size: 0.82rem;
-            color: var(--text-secondary);
-            margin: 4px 0 0 0;
-        }
-
-        /* ── Action Buttons ── */
-        .header-actions {
+        /* ── Mac-Style Action Buttons ── */
+        .apple-actions-group {
             display: flex;
             align-items: center;
             gap: 8px;
             flex-wrap: wrap;
         }
 
-        .btn-action-primary {
-            background: linear-gradient(135deg, #2563eb, #1d4ed8);
-            border: 1px solid #1d4ed8;
+        .btn-apple-primary {
+            background-color: var(--apple-blue);
             color: #ffffff;
-            font-weight: 600;
-            font-size: 0.82rem;
-            padding: 8px 16px;
-            border-radius: var(--radius-sm);
-            box-shadow: 0 2px 6px rgba(37, 99, 235, 0.2);
-            transition: all 0.2s ease;
+            border: 1px solid var(--apple-blue);
+            font-size: 12.5px;
+            font-weight: 500;
+            padding: 7px 15px;
+            border-radius: var(--apple-radius-control);
             text-decoration: none;
             display: inline-flex;
             align-items: center;
-            gap: 7px;
+            gap: 6px;
+            cursor: pointer;
+            transition: all 0.15s ease;
+            box-shadow: 0 1px 2px rgba(0, 113, 227, 0.2);
         }
-        .btn-action-primary:hover {
-            background: linear-gradient(135deg, #1d4ed8, #1e40af);
+        .btn-apple-primary:hover {
+            background-color: var(--apple-blue-hover);
+            border-color: var(--apple-blue-hover);
             color: #ffffff;
+        }
+
+        .btn-apple-secondary {
+            background-color: var(--apple-card);
+            color: var(--apple-text-primary);
+            border: 1px solid var(--apple-border);
+            font-size: 12.5px;
+            font-weight: 500;
+            padding: 7px 13px;
+            border-radius: var(--apple-radius-control);
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            cursor: pointer;
+            transition: all 0.15s ease;
+            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.02);
+        }
+        .btn-apple-secondary:hover {
+            background-color: #fbfbfd;
+            border-color: rgba(0, 0, 0, 0.15);
+            color: var(--apple-text-primary);
+        }
+
+        /* ── Minimalist KPI Cards ── */
+        .apple-metrics-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 16px;
+            margin-bottom: 24px;
+        }
+
+        .apple-metric-card {
+            background: var(--apple-card);
+            border: 1px solid var(--apple-border);
+            border-radius: var(--apple-radius-card);
+            padding: 20px 22px;
+            box-shadow: var(--apple-shadow);
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            transition: transform 0.15s ease, box-shadow 0.15s ease;
+        }
+        .apple-metric-card:hover {
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.06);
             transform: translateY(-1px);
-            box-shadow: 0 4px 10px rgba(37, 99, 235, 0.3);
         }
 
-        .btn-action-outline {
-            background: #ffffff;
-            border: 1px solid var(--border-color);
-            color: var(--text-secondary);
-            font-weight: 600;
-            font-size: 0.82rem;
-            padding: 8px 14px;
-            border-radius: var(--radius-sm);
-            transition: all 0.2s ease;
-            text-decoration: none;
-            display: inline-flex;
-            align-items: center;
-            gap: 6px;
-        }
-        .btn-action-outline:hover {
-            background: #f8fafc;
-            border-color: var(--border-hover);
-            color: var(--text-primary);
-        }
-
-        /* ── Modern KPI Cards ── */
-        .kpi-row {
-            margin-bottom: 24px;
-        }
-
-        .kpi-card-simple {
-            background: var(--card-bg);
-            border: 1px solid var(--border-color);
-            border-radius: var(--radius-md);
-            padding: 18px 20px;
-            box-shadow: var(--shadow-sm);
+        .apple-metric-label {
+            font-size: 12px;
+            font-weight: 500;
+            color: var(--apple-text-secondary);
             display: flex;
             justify-content: space-between;
             align-items: center;
-            transition: transform 0.2s ease, box-shadow 0.2s ease;
-            height: 100%;
-        }
-        .kpi-card-simple:hover {
-            transform: translateY(-2px);
-            box-shadow: var(--shadow-hover);
+            margin-bottom: 8px;
         }
 
-        .kpi-card-label {
-            font-size: 0.72rem;
+        .apple-metric-icon {
+            color: var(--apple-text-secondary);
+            font-size: 13px;
+            opacity: 0.7;
+        }
+
+        .apple-metric-value {
+            font-size: 24px;
             font-weight: 700;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-            color: var(--text-muted);
-            margin-bottom: 4px;
-        }
-
-        .kpi-card-num {
-            font-size: 1.45rem;
-            font-weight: 800;
-            color: var(--text-primary);
+            letter-spacing: -0.03em;
+            color: var(--apple-text-primary);
             line-height: 1.15;
-            letter-spacing: -0.5px;
         }
 
-        .kpi-card-sub {
-            font-size: 0.72rem;
-            color: var(--text-secondary);
-            margin-top: 4px;
-            display: flex;
-            align-items: center;
-            gap: 4px;
+        .apple-metric-footnote {
+            font-size: 11.5px;
+            color: var(--apple-text-secondary);
+            margin-top: 6px;
+            font-weight: 400;
         }
 
-        .kpi-icon-pill {
-            width: 44px;
-            height: 44px;
-            border-radius: 12px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 1.15rem;
-            flex-shrink: 0;
-        }
-
-        /* ── Modern Filter Card ── */
-        .filter-card {
-            background: var(--card-bg);
-            border: 1px solid var(--border-color);
-            border-radius: var(--radius-md);
-            padding: 18px 22px;
+        /* ── Mac-Style Filters & Controls Card ── */
+        .apple-filter-card {
+            background: var(--apple-card);
+            border: 1px solid var(--apple-border);
+            border-radius: var(--apple-radius-card);
+            padding: 16px 20px;
             margin-bottom: 24px;
-            box-shadow: var(--shadow-sm);
+            box-shadow: var(--apple-shadow);
         }
 
-        .filter-header-bar {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-bottom: 14px;
-            padding-bottom: 10px;
-            border-bottom: 1px solid #f1f5f9;
-        }
-
-        .filter-header-title {
-            font-size: 0.78rem;
-            font-weight: 700;
-            color: var(--text-secondary);
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-            display: flex;
-            align-items: center;
-            gap: 6px;
-        }
-
-        .filter-input-label {
-            font-size: 0.72rem;
-            font-weight: 600;
-            color: var(--text-secondary);
-            margin-bottom: 4px;
+        .mac-control-label {
+            font-size: 11px;
+            font-weight: 500;
+            color: var(--apple-text-secondary);
+            margin-bottom: 5px;
             display: block;
         }
 
-        .form-control-simple {
-            height: 38px;
-            font-size: 0.82rem;
-            border-radius: var(--radius-sm);
-            border: 1px solid #cbd5e1;
-            padding: 6px 12px;
-            color: var(--text-primary);
-            background-color: #ffffff;
-            transition: all 0.15s ease;
+        .mac-select, .mac-input {
             width: 100%;
-        }
-        .form-control-simple:focus {
-            border-color: var(--primary);
-            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+            height: 34px;
+            background-color: #fbfbfd;
+            border: 1px solid var(--apple-border);
+            border-radius: var(--apple-radius-control);
+            padding: 0 11px;
+            font-size: 12.5px;
+            color: var(--apple-text-primary);
+            font-family: inherit;
+            transition: all 0.15s ease;
+            box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.02);
+            -webkit-appearance: none;
+            appearance: none;
             outline: none;
         }
 
-        /* Active Filter Badges */
-        .filter-pill-tray {
+        .mac-select {
+            background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2386868b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3e%3cpolyline points='6 9 12 15 18 9'%3e%3c/polyline%3e%3c/svg%3e");
+            background-repeat: no-repeat;
+            background-position: right 10px center;
+            background-size: 12px;
+            padding-right: 28px;
+            cursor: pointer;
+        }
+
+        .mac-select:focus, .mac-input:focus {
+            background-color: #ffffff;
+            border-color: var(--apple-blue);
+            box-shadow: 0 0 0 3px rgba(0, 113, 227, 0.15);
+        }
+
+        .mac-search-wrapper {
+            position: relative;
+        }
+        .mac-search-icon {
+            position: absolute;
+            left: 11px;
+            top: 50%;
+            transform: translateY(-50%);
+            color: var(--apple-text-secondary);
+            font-size: 12px;
+            pointer-events: none;
+        }
+        .mac-input.search-input {
+            padding-left: 30px;
+        }
+
+        /* Active Filter Chips */
+        .mac-pills-bar {
             display: flex;
             flex-wrap: wrap;
             gap: 6px;
             align-items: center;
-            margin-top: 12px;
-            padding-top: 10px;
-            border-top: 1px dashed var(--border-color);
+            margin-top: 14px;
+            padding-top: 12px;
+            border-top: 1px solid var(--apple-border-subtle);
         }
 
-        .filter-pill {
+        .mac-filter-pill {
             display: inline-flex;
             align-items: center;
-            gap: 5px;
-            background: #eff6ff;
-            color: #1e40af;
-            border: 1px solid #bfdbfe;
-            padding: 3px 9px;
+            gap: 6px;
+            background: var(--apple-gray-pill);
+            color: var(--apple-text-primary);
+            padding: 4px 10px;
             border-radius: 20px;
-            font-size: 0.72rem;
-            font-weight: 600;
+            font-size: 11.5px;
+            font-weight: 500;
+            border: 1px solid transparent;
+            transition: background-color 0.15s;
         }
-        .filter-pill-remove {
-            color: #60a5fa;
+        .mac-filter-pill:hover {
+            background: var(--apple-gray-pill-hover);
+        }
+        .mac-pill-close {
+            color: var(--apple-text-secondary);
             text-decoration: none;
-            font-weight: bold;
+            font-size: 13px;
+            line-height: 1;
             margin-left: 2px;
         }
-        .filter-pill-remove:hover {
-            color: #1e3a8a;
+        .mac-pill-close:hover {
+            color: var(--apple-text-primary);
         }
 
-        /* ── Spending Insights Panels ── */
-        .insights-card {
-            background: var(--card-bg);
-            border: 1px solid var(--border-color);
-            border-radius: var(--radius-md);
-            padding: 18px 22px;
-            box-shadow: var(--shadow-sm);
-            margin-bottom: 24px;
-            height: 100%;
+        .mac-clear-all {
+            font-size: 11.5px;
+            color: var(--apple-blue);
+            text-decoration: none;
+            font-weight: 500;
+            margin-left: 6px;
+        }
+        .mac-clear-all:hover {
+            text-decoration: underline;
         }
 
-        .insights-title {
-            font-size: 0.82rem;
-            font-weight: 700;
-            color: var(--text-primary);
-            margin-bottom: 14px;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-        }
-
-        .progress-item {
-            margin-bottom: 12px;
-        }
-        .progress-header {
-            display: flex;
-            justify-content: space-between;
-            font-size: 0.76rem;
-            font-weight: 600;
-            margin-bottom: 4px;
-        }
-        .progress-slim {
-            height: 6px;
-            border-radius: 4px;
-            background-color: #f1f5f9;
+        /* ── Apple-Grade Table Card ── */
+        .apple-table-card {
+            background: var(--apple-card);
+            border: 1px solid var(--apple-border);
+            border-radius: var(--apple-radius-card);
+            box-shadow: var(--apple-shadow);
             overflow: hidden;
-        }
-
-        /* ── Polished Data Table Card ── */
-        .table-view-card {
-            background: var(--card-bg);
-            border: 1px solid var(--border-color);
-            border-radius: var(--radius-lg);
-            overflow: hidden;
-            box-shadow: var(--shadow-sm);
             margin-bottom: 40px;
         }
 
-        .table-view-header {
+        .apple-table-header {
             padding: 16px 22px;
-            border-bottom: 1px solid var(--border-color);
+            border-bottom: 1px solid var(--apple-border);
             display: flex;
             justify-content: space-between;
             align-items: center;
-            flex-wrap: wrap;
-            gap: 10px;
             background: #ffffff;
         }
 
-        .erp-data-table {
+        .apple-table-title {
+            font-size: 13.5px;
+            font-weight: 600;
+            color: var(--apple-text-primary);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .apple-count-badge {
+            background: var(--apple-gray-pill);
+            color: var(--apple-text-secondary);
+            font-size: 11px;
+            font-weight: 600;
+            padding: 2px 8px;
+            border-radius: 12px;
+        }
+
+        .apple-table {
             width: 100%;
             margin-bottom: 0;
             border-collapse: collapse;
-            font-size: 0.82rem;
+            font-size: 12.5px;
         }
-        .erp-data-table thead th {
-            background: #0f172a;
-            color: #f8fafc;
-            font-weight: 700;
-            font-size: 0.72rem;
+
+        .apple-table thead th {
+            background: var(--apple-gray-subtle);
+            color: var(--apple-text-secondary);
+            font-weight: 600;
+            font-size: 11px;
             text-transform: uppercase;
-            letter-spacing: 0.5px;
-            padding: 12px 14px;
-            border-bottom: 2px solid #1e293b;
+            letter-spacing: 0.04em;
+            padding: 12px 18px;
+            border-bottom: 1px solid var(--apple-border);
             white-space: nowrap;
             vertical-align: middle;
         }
-        .erp-data-table tbody td {
-            padding: 11px 14px;
-            border-bottom: 1px solid #f1f5f9;
-            color: var(--text-secondary);
+
+        .apple-table tbody td {
+            padding: 13px 18px;
+            border-bottom: 1px solid var(--apple-border-subtle);
+            color: var(--apple-text-primary);
             vertical-align: middle;
-        }
-        .erp-data-table tbody tr {
             transition: background-color 0.15s ease;
         }
-        .erp-data-table tbody tr:hover td {
-            background-color: #f8fbff;
-            color: var(--text-primary);
+
+        .apple-table tbody tr {
+            transition: background-color 0.15s ease;
+        }
+        .apple-table tbody tr:hover td {
+            background-color: #f9f9fb;
         }
 
-        /* Badges & Chips */
-        .badge-cat-pill {
-            background-color: #f1f5f9;
-            color: #334155;
+        .apple-table tfoot td {
+            padding: 14px 18px;
+            background: var(--apple-gray-subtle);
+            border-top: 1px solid var(--apple-border);
             font-weight: 600;
-            font-size: 0.72rem;
+        }
+
+        /* Apple UI Badges */
+        .apple-badge-category {
+            background: var(--apple-gray-pill);
+            color: var(--apple-text-primary);
+            font-weight: 500;
+            font-size: 11.5px;
             padding: 3px 8px;
             border-radius: 6px;
-            border: 1px solid #e2e8f0;
             display: inline-flex;
             align-items: center;
             gap: 5px;
             white-space: nowrap;
         }
-        .badge-company-pill {
-            background-color: #eff6ff;
-            color: #1e40af;
-            font-weight: 700;
-            font-size: 0.72rem;
-            padding: 2px 7px;
+
+        .apple-badge-branch {
+            background: #ffffff;
+            color: var(--apple-text-secondary);
+            font-weight: 600;
+            font-size: 11px;
+            padding: 2px 6px;
             border-radius: 5px;
-            border: 1px solid #bfdbfe;
+            border: 1px solid var(--apple-border);
             white-space: nowrap;
         }
-        .badge-vendor-pill {
-            background-color: #f8fafc;
-            color: var(--text-primary);
+
+        .apple-badge-qty {
+            background: var(--apple-gray-pill);
+            color: var(--apple-text-primary);
             font-weight: 600;
-            font-size: 0.73rem;
+            font-size: 12px;
             padding: 3px 8px;
             border-radius: 6px;
-            border: 1px solid #e2e8f0;
-            white-space: nowrap;
         }
-        .badge-qty-pill {
-            background-color: #f1f5f9;
-            color: var(--text-primary);
-            font-weight: 700;
-            font-size: 0.76rem;
-            padding: 3px 8px;
-            border-radius: 6px;
-            border: 1px solid #e2e8f0;
-        }
-        .badge-challan-pill {
-            background-color: #f8fafc;
-            color: var(--text-secondary);
-            font-weight: 600;
-            font-size: 0.73rem;
-            padding: 2px 7px;
-            border-radius: 5px;
-            border: 1px solid #e2e8f0;
+
+        .apple-badge-challan {
+            color: var(--apple-text-secondary);
+            font-size: 12px;
+            font-weight: 500;
             display: inline-flex;
             align-items: center;
             gap: 4px;
         }
 
-        /* Buttons & Actions */
-        .btn-view-action {
-            width: 30px;
-            height: 30px;
-            border-radius: 6px;
-            border: 1px solid var(--border-color);
+        .apple-action-circle {
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            border: 1px solid var(--apple-border);
             background: #ffffff;
-            color: var(--text-secondary);
+            color: var(--apple-text-secondary);
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            font-size: 0.8rem;
+            font-size: 11px;
+            cursor: pointer;
             transition: all 0.15s ease;
+            text-decoration: none;
         }
-        .btn-view-action:hover {
-            background: var(--primary-soft);
-            border-color: #bfdbfe;
-            color: var(--primary);
+        .apple-action-circle:hover {
+            background: var(--apple-gray-pill);
+            color: var(--apple-text-primary);
+            border-color: rgba(0, 0, 0, 0.15);
         }
 
-        /* Print Optimization */
+        /* ── Apple-Style Modal Sheet ── */
+        .modal-sheet .modal-content {
+            border-radius: 16px;
+            border: 1px solid var(--apple-border);
+            box-shadow: var(--apple-shadow-sheet);
+            background: #ffffff;
+            overflow: hidden;
+        }
+
+        .modal-sheet .modal-header {
+            padding: 18px 24px;
+            border-bottom: 1px solid var(--apple-border);
+            background: #ffffff;
+            align-items: center;
+        }
+
+        .modal-sheet .modal-title {
+            font-size: 16px;
+            font-weight: 600;
+            letter-spacing: -0.015em;
+            color: var(--apple-text-primary);
+        }
+
+        .modal-sheet .btn-close-apple {
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            background: var(--apple-gray-pill);
+            border: none;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: var(--apple-text-secondary);
+            font-size: 12px;
+            cursor: pointer;
+            transition: background-color 0.15s;
+        }
+        .modal-sheet .btn-close-apple:hover {
+            background: var(--apple-gray-pill-hover);
+            color: var(--apple-text-primary);
+        }
+
+        .modal-sheet .modal-body {
+            padding: 24px;
+            background: var(--apple-bg);
+        }
+
+        .apple-spec-box {
+            background: #ffffff;
+            border: 1px solid var(--apple-border);
+            border-radius: 12px;
+            padding: 16px 18px;
+            height: 100%;
+        }
+
+        .apple-spec-title {
+            font-size: 11px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: var(--apple-text-secondary);
+            margin-bottom: 12px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .apple-spec-row {
+            display: flex;
+            justify-content: space-between;
+            padding: 6px 0;
+            font-size: 12.5px;
+            border-bottom: 1px solid var(--apple-border-subtle);
+        }
+        .apple-spec-row:last-child {
+            border-bottom: none;
+        }
+        .apple-spec-label {
+            color: var(--apple-text-secondary);
+            font-weight: 400;
+        }
+        .apple-spec-val {
+            color: var(--apple-text-primary);
+            font-weight: 500;
+            text-align: right;
+        }
+
+        /* Print Media Styles */
         @media print {
-            .sidebar-column, #mainSidebar, .no-print, .header-actions, .filter-card, .insights-card {
+            .sidebar-column, #mainSidebar, .no-print, .apple-actions-group, .apple-filter-card {
                 display: none !important;
             }
-            .main-content-area {
+            .apple-main-viewport {
                 padding: 0 !important;
                 height: auto !important;
                 overflow: visible !important;
@@ -752,17 +785,12 @@ if (!empty($search_query)) $active_filters_count++;
                 color: #000000 !important;
                 font-size: 9pt;
             }
-            .page-header-card {
-                border: none !important;
-                box-shadow: none !important;
-                padding: 0 0 15px 0 !important;
-            }
-            .table-view-card {
+            .apple-table-card {
                 border: 1px solid #ddd !important;
                 box-shadow: none !important;
             }
-            .erp-data-table thead th {
-                background: #f1f5f9 !important;
+            .apple-table thead th {
+                background: #f5f5f7 !important;
                 color: #000000 !important;
             }
         }
@@ -772,148 +800,109 @@ if (!empty($search_query)) $active_filters_count++;
 <div class="container-fluid p-0">
 <div class="row g-0">
 
-    <!-- Global System Sidebar -->
+    <!-- Global App Sidebar -->
     <?php include 'sidebar.php'; ?>
 
-    <!-- Main Workspace Container -->
-    <div class="col-md-9 col-lg-10 p-0 main-content-area">
+    <!-- Apple Main Workspace -->
+    <div class="col-md-9 col-lg-10 p-0 apple-main-viewport">
         
-        <!-- 1. Executive Page Header -->
-        <div class="page-header-card">
-            <div>
-                <div class="breadcrumb-nav">
-                    <a href="dashboard.php"><i class="fas fa-home"></i> Dashboard</a>
-                    <i class="fas fa-chevron-right" style="font-size: 0.6rem;"></i>
+        <!-- 1. Apple-Inspired Header -->
+        <div class="apple-header-bar">
+            <div class="apple-title-group">
+                <div class="apple-eyebrow">
+                    <a href="dashboard.php">Dashboard</a>
+                    <span>/</span>
                     <a href="product_list.php">Inventory</a>
-                    <i class="fas fa-chevron-right" style="font-size: 0.6rem;"></i>
-                    <span class="text-primary fw-semibold">Purchase History & Analytics</span>
+                    <span>/</span>
+                    <span>Procurement</span>
                 </div>
-                <h1 class="page-title">
-                    <span class="page-title-icon"><i class="fas fa-file-invoice-dollar"></i></span>
-                    Purchase History & Procurement Analytics
-                </h1>
-                <p class="page-subtitle">Historical procurement logs, financial spending analytics, supplier breakdowns, and monthly purchase audit trail.</p>
+                <h1 class="apple-page-title">Purchase History</h1>
+                <p class="apple-page-caption">Audit log of procured equipment, supplier expenditures, and monthly purchase trends.</p>
             </div>
-            <div class="header-actions no-print">
-                <a href="stock_in.php" class="btn-action-primary">
+            
+            <div class="apple-actions-group no-print">
+                <a href="stock_in.php" class="btn-apple-primary">
                     <i class="fas fa-plus"></i> New Stock In
                 </a>
-                <a href="view_stock_in.php" class="btn-action-outline">
+                <a href="view_stock_in.php" class="btn-apple-secondary">
                     <i class="fas fa-boxes-stacked"></i> Stock In Records
                 </a>
-                <a href="purchase_history.php?export=csv<?= !empty($_SERVER['QUERY_STRING']) ? '&' . htmlspecialchars($_SERVER['QUERY_STRING']) : '' ?>" class="btn-action-outline" title="Export to CSV">
-                    <i class="fas fa-file-excel text-success"></i> Export CSV
+                <a href="purchase_history.php?export=csv<?= !empty($_SERVER['QUERY_STRING']) ? '&' . htmlspecialchars($_SERVER['QUERY_STRING']) : '' ?>" class="btn-apple-secondary" title="Download CSV">
+                    <i class="fas fa-arrow-down-to-bracket"></i> Export
                 </a>
-                <button type="button" onclick="window.print()" class="btn-action-outline" title="Print Procurement Report">
-                    <i class="fas fa-print text-primary"></i> Print Report
+                <button type="button" onclick="window.print()" class="btn-apple-secondary" title="Print Sheet">
+                    <i class="fas fa-print"></i> Print
                 </button>
             </div>
         </div>
 
-        <!-- 2. Clean KPI Stat Tiles -->
-        <div class="row g-3 kpi-row">
-            <!-- Total Recorded Spend -->
-            <div class="col-xl-3 col-sm-6">
-                <div class="kpi-card-simple">
-                    <div>
-                        <div class="kpi-card-label">Total Procurement Spend</div>
-                        <div class="kpi-card-num font-mono text-primary">
-                            ৳ <?= number_format($total_spend, 2) ?>
-                        </div>
-                        <div class="kpi-card-sub">
-                            <i class="fas fa-info-circle text-primary"></i>
-                            <span><?= $priced_records_count > 0 ? "Priced entries: $priced_records_count" : "Awaiting price entries" ?></span>
-                        </div>
-                    </div>
-                    <div class="kpi-icon-pill" style="background: var(--primary-soft); color: var(--primary);">
-                        <i class="fas fa-wallet"></i>
-                    </div>
+        <!-- 2. Clean KPI Stat Cards -->
+        <div class="apple-metrics-grid">
+            <!-- Metric 1: Total Spend -->
+            <div class="apple-metric-card">
+                <div class="apple-metric-label">
+                    <span>Total Procurement Spend</span>
+                    <i class="fas fa-wallet apple-metric-icon"></i>
+                </div>
+                <div class="apple-metric-value font-numeric" style="color: var(--apple-blue);">
+                    ৳ <?= number_format($total_spend, 2) ?>
+                </div>
+                <div class="apple-metric-footnote">
+                    <?= $priced_records_count > 0 ? "Priced purchases: $priced_records_count" : "Awaiting priced items" ?>
                 </div>
             </div>
 
-            <!-- Total Units Procured -->
-            <div class="col-xl-3 col-sm-6">
-                <div class="kpi-card-simple">
-                    <div>
-                        <div class="kpi-card-label">Items Procured</div>
-                        <div class="kpi-card-num font-mono text-success">
-                            <?= number_format($total_quantity) ?> <span style="font-size: 0.85rem; font-weight: 600;">Units</span>
-                        </div>
-                        <div class="kpi-card-sub">
-                            <i class="fas fa-check-circle text-success"></i>
-                            <span>Physical inventory received</span>
-                        </div>
-                    </div>
-                    <div class="kpi-icon-pill" style="background: var(--success-soft); color: var(--success);">
-                        <i class="fas fa-boxes-stacked"></i>
-                    </div>
+            <!-- Metric 2: Procured Units -->
+            <div class="apple-metric-card">
+                <div class="apple-metric-label">
+                    <span>Items Procured</span>
+                    <i class="fas fa-boxes-stacked apple-metric-icon"></i>
+                </div>
+                <div class="apple-metric-value font-numeric">
+                    <?= number_format($total_quantity) ?> <span style="font-size: 15px; font-weight: 500; color: var(--apple-text-secondary);">Units</span>
+                </div>
+                <div class="apple-metric-footnote">
+                    Physical units received
                 </div>
             </div>
 
-            <!-- Procurement Orders / Batches -->
-            <div class="col-xl-3 col-sm-6">
-                <div class="kpi-card-simple">
-                    <div>
-                        <div class="kpi-card-label">Purchase Transactions</div>
-                        <div class="kpi-card-num font-mono" style="color: var(--indigo);">
-                            <?= number_format($total_transactions) ?> <span style="font-size: 0.85rem; font-weight: 600;">Batches</span>
-                        </div>
-                        <div class="kpi-card-sub">
-                            <i class="fas fa-receipt text-muted"></i>
-                            <span>Distinct stock-in challans</span>
-                        </div>
-                    </div>
-                    <div class="kpi-icon-pill" style="background: var(--indigo-soft); color: var(--indigo);">
-                        <i class="fas fa-receipt"></i>
-                    </div>
+            <!-- Metric 3: Purchase Batches -->
+            <div class="apple-metric-card">
+                <div class="apple-metric-label">
+                    <span>Purchase Orders</span>
+                    <i class="fas fa-receipt apple-metric-icon"></i>
+                </div>
+                <div class="apple-metric-value font-numeric">
+                    <?= number_format($total_transactions) ?> <span style="font-size: 15px; font-weight: 500; color: var(--apple-text-secondary);">Batches</span>
+                </div>
+                <div class="apple-metric-footnote">
+                    Distinct stock-in challans
                 </div>
             </div>
 
-            <!-- Active Suppliers -->
-            <div class="col-xl-3 col-sm-6">
-                <div class="kpi-card-simple">
-                    <div>
-                        <div class="kpi-card-label">Active Suppliers</div>
-                        <div class="kpi-card-num font-mono" style="color: var(--amber);">
-                            <?= number_format($total_vendors) ?> <span style="font-size: 0.85rem; font-weight: 600;">Vendors</span>
-                        </div>
-                        <div class="kpi-card-sub">
-                            <i class="fas fa-tag text-muted"></i>
-                            <span>Avg Price: ৳ <?= number_format($avg_unit_price, 2) ?></span>
-                        </div>
-                    </div>
-                    <div class="kpi-icon-pill" style="background: var(--amber-soft); color: var(--amber);">
-                        <i class="fas fa-handshake"></i>
-                    </div>
+            <!-- Metric 4: Active Suppliers -->
+            <div class="apple-metric-card">
+                <div class="apple-metric-label">
+                    <span>Active Suppliers</span>
+                    <i class="fas fa-handshake apple-metric-icon"></i>
+                </div>
+                <div class="apple-metric-value font-numeric">
+                    <?= number_format($total_vendors) ?> <span style="font-size: 15px; font-weight: 500; color: var(--apple-text-secondary);">Vendors</span>
+                </div>
+                <div class="apple-metric-footnote">
+                    <?= $avg_unit_price > 0 ? "Avg: ৳ " . number_format($avg_unit_price, 2) : "Supplier partners" ?>
                 </div>
             </div>
         </div>
 
-        <!-- 3. Dynamic Filter Command Bar -->
-        <div class="filter-card no-print">
-            <div class="filter-header-bar">
-                <div class="filter-header-title">
-                    <i class="fas fa-sliders text-primary"></i>
-                    <span>Procurement Filters & Search</span>
-                    <?php if ($active_filters_count > 0): ?>
-                        <span class="badge bg-primary text-white rounded-pill ms-1" style="font-size: 0.68rem;">
-                            <?= $active_filters_count ?> Active
-                        </span>
-                    <?php endif; ?>
-                </div>
-                <?php if ($active_filters_count > 0): ?>
-                    <a href="purchase_history.php" class="text-danger text-decoration-none fw-semibold" style="font-size: 0.74rem;">
-                        <i class="fas fa-rotate-left me-1"></i> Reset All Filters
-                    </a>
-                <?php endif; ?>
-            </div>
-
+        <!-- 3. Mac-Style Minimalist Filters & Controls Card -->
+        <div class="apple-filter-card no-print">
             <form method="GET" action="purchase_history.php">
                 <div class="row g-2 align-items-end">
                     <!-- Year Filter -->
                     <div class="col-6 col-md-2">
-                        <label class="filter-input-label">Year</label>
-                        <select name="filter_year" class="form-control-simple">
+                        <label class="mac-control-label">Year</label>
+                        <select name="filter_year" class="mac-select">
                             <option value="">All Years</option>
                             <?php foreach ($available_years as $yr): ?>
                                 <option value="<?= htmlspecialchars($yr) ?>" <?= (string)$filter_year === (string)$yr ? 'selected' : '' ?>>
@@ -925,8 +914,8 @@ if (!empty($search_query)) $active_filters_count++;
 
                     <!-- Month Filter -->
                     <div class="col-6 col-md-2">
-                        <label class="filter-input-label">Month</label>
-                        <select name="filter_month" class="form-control-simple">
+                        <label class="mac-control-label">Month</label>
+                        <select name="filter_month" class="mac-select">
                             <option value="">All Months</option>
                             <?php foreach ($month_names as $m_num => $m_name): ?>
                                 <option value="<?= $m_num ?>" <?= (string)$filter_month === (string)$m_num ? 'selected' : '' ?>>
@@ -938,8 +927,8 @@ if (!empty($search_query)) $active_filters_count++;
 
                     <!-- Category Filter -->
                     <div class="col-6 col-md-2">
-                        <label class="filter-input-label">Category</label>
-                        <select name="filter_category" class="form-control-simple">
+                        <label class="mac-control-label">Category</label>
+                        <select name="filter_category" class="mac-select">
                             <option value="">All Categories</option>
                             <?php foreach ($available_categories as $cat): ?>
                                 <option value="<?= htmlspecialchars($cat) ?>" <?= strtolower($filter_category) === strtolower($cat) ? 'selected' : '' ?>>
@@ -951,8 +940,8 @@ if (!empty($search_query)) $active_filters_count++;
 
                     <!-- Vendor Filter -->
                     <div class="col-6 col-md-2">
-                        <label class="filter-input-label">Supplier / Vendor</label>
-                        <select name="filter_vendor" class="form-control-simple">
+                        <label class="mac-control-label">Supplier</label>
+                        <select name="filter_vendor" class="mac-select">
                             <option value="">All Suppliers</option>
                             <?php foreach ($available_vendors as $v): ?>
                                 <option value="<?= htmlspecialchars($v) ?>" <?= $filter_vendor === $v ? 'selected' : '' ?>>
@@ -965,8 +954,8 @@ if (!empty($search_query)) $active_filters_count++;
                     <!-- Branch Filter (Admin Only) -->
                     <?php if ($is_admin): ?>
                     <div class="col-6 col-md-2">
-                        <label class="filter-input-label">Company / Branch</label>
-                        <select name="filter_company" class="form-control-simple">
+                        <label class="mac-control-label">Branch</label>
+                        <select name="filter_company" class="mac-select">
                             <option value="">All Branches</option>
                             <?php foreach ($all_companies as $cmp): ?>
                                 <option value="<?= $cmp ?>" <?= $filter_company === $cmp ? 'selected' : '' ?>>
@@ -977,197 +966,99 @@ if (!empty($search_query)) $active_filters_count++;
                     </div>
                     <?php else: ?>
                     <div class="col-6 col-md-2">
-                        <label class="filter-input-label">Branch Scoped</label>
-                        <input type="text" class="form-control-simple bg-light text-muted" value="<?= htmlspecialchars($user_branch) ?>" readonly>
+                        <label class="mac-control-label">Branch</label>
+                        <input type="text" class="mac-input" value="<?= htmlspecialchars($user_branch) ?>" readonly style="background:#f2f2f7; color:#86868b;">
                     </div>
                     <?php endif; ?>
 
                     <!-- Keyword Search -->
                     <div class="col-12 col-md-2 d-flex gap-2">
                         <div class="flex-grow-1">
-                            <label class="filter-input-label">Search</label>
-                            <input type="text" name="search" class="form-control-simple" placeholder="Product, S/N, Challan..." value="<?= htmlspecialchars($search_query) ?>">
+                            <label class="mac-control-label">Search</label>
+                            <div class="mac-search-wrapper">
+                                <i class="fas fa-search mac-search-icon"></i>
+                                <input type="text" name="search" class="mac-input search-input" placeholder="Search..." value="<?= htmlspecialchars($search_query) ?>">
+                            </div>
                         </div>
-                        <button type="submit" class="btn-action-primary px-3 align-self-end" style="height: 38px;" title="Apply Filters">
-                            <i class="fas fa-filter"></i>
+                        <button type="submit" class="btn-apple-primary px-3 align-self-end" style="height: 34px;" title="Filter">
+                            <i class="fas fa-sliders"></i>
                         </button>
                     </div>
                 </div>
             </form>
 
-            <!-- Active Filters Breadcrumb Pills -->
+            <!-- Active Filters Chip Tray -->
             <?php if ($active_filters_count > 0): ?>
-                <div class="filter-pill-tray">
-                    <span class="text-muted" style="font-size: 0.72rem; font-weight: 600;">Active Filters:</span>
+                <div class="mac-pills-bar">
+                    <span style="font-size: 11.5px; color: var(--apple-text-secondary);">Filtered by:</span>
                     <?php if (!empty($filter_year)): ?>
-                        <span class="filter-pill">
+                        <span class="mac-filter-pill">
                             Year: <?= htmlspecialchars($filter_year) ?>
-                            <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['filter_year' => ''])) ?>" class="filter-pill-remove">×</a>
+                            <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['filter_year' => ''])) ?>" class="mac-pill-close">×</a>
                         </span>
                     <?php endif; ?>
                     <?php if (!empty($filter_month)): ?>
-                        <span class="filter-pill">
+                        <span class="mac-filter-pill">
                             Month: <?= $month_names[(int)$filter_month] ?? $filter_month ?>
-                            <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['filter_month' => ''])) ?>" class="filter-pill-remove">×</a>
+                            <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['filter_month' => ''])) ?>" class="mac-pill-close">×</a>
                         </span>
                     <?php endif; ?>
                     <?php if (!empty($filter_category)): ?>
-                        <span class="filter-pill">
+                        <span class="mac-filter-pill">
                             Category: <?= htmlspecialchars($filter_category) ?>
-                            <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['filter_category' => ''])) ?>" class="filter-pill-remove">×</a>
+                            <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['filter_category' => ''])) ?>" class="mac-pill-close">×</a>
                         </span>
                     <?php endif; ?>
                     <?php if (!empty($filter_vendor)): ?>
-                        <span class="filter-pill">
-                            Vendor: <?= htmlspecialchars($filter_vendor) ?>
-                            <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['filter_vendor' => ''])) ?>" class="filter-pill-remove">×</a>
+                        <span class="mac-filter-pill">
+                            Supplier: <?= htmlspecialchars($filter_vendor) ?>
+                            <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['filter_vendor' => ''])) ?>" class="mac-pill-close">×</a>
                         </span>
                     <?php endif; ?>
                     <?php if (!empty($filter_company) && $is_admin): ?>
-                        <span class="filter-pill">
+                        <span class="mac-filter-pill">
                             Branch: <?= htmlspecialchars($filter_company) ?>
-                            <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['filter_company' => ''])) ?>" class="filter-pill-remove">×</a>
+                            <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['filter_company' => ''])) ?>" class="mac-pill-close">×</a>
                         </span>
                     <?php endif; ?>
                     <?php if (!empty($search_query)): ?>
-                        <span class="filter-pill">
-                            Search: "<?= htmlspecialchars($search_query) ?>"
-                            <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['search' => ''])) ?>" class="filter-pill-remove">×</a>
+                        <span class="mac-filter-pill">
+                            "<?= htmlspecialchars($search_query) ?>"
+                            <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['search' => ''])) ?>" class="mac-pill-close">×</a>
                         </span>
                     <?php endif; ?>
+                    <a href="purchase_history.php" class="mac-clear-all">Reset All</a>
                 </div>
             <?php endif; ?>
         </div>
 
-        <!-- 4. Visual Procurement Insights (Category Distribution & Top Vendors) -->
-        <div class="row g-3 mb-4 no-print">
-            <!-- Category Procurement Distribution -->
-            <div class="col-lg-6">
-                <div class="insights-card">
-                    <div class="insights-title">
-                        <span class="d-flex align-items-center gap-2">
-                            <i class="fas fa-chart-pie text-primary"></i>
-                            Category Procurement Distribution
-                        </span>
-                        <span class="text-muted" style="font-size: 0.72rem; font-weight: 500;">By Volume & Spend</span>
-                    </div>
-                    <?php if (!empty($category_breakdown)): ?>
-                        <?php 
-                        $colors = ['#2563eb', '#059669', '#4f46e5', '#d97706', '#e11d48', '#0891b2', '#7c3aed'];
-                        $idx = 0;
-                        foreach (array_slice($category_breakdown, 0, 5) as $cb): 
-                            $pct_qty = ($total_quantity > 0) ? round(($cb['cat_qty'] / $total_quantity) * 100, 1) : 0;
-                            $bar_color = $colors[$idx % count($colors)];
-                            $idx++;
-                        ?>
-                            <div class="progress-item">
-                                <div class="progress-header">
-                                    <span class="text-dark">
-                                        <i class="fas fa-circle me-1" style="font-size: 0.5rem; color: <?= $bar_color ?>;"></i>
-                                        <?= htmlspecialchars($cb['cat_name']) ?>
-                                    </span>
-                                    <span>
-                                        <span class="fw-bold text-dark"><?= $cb['cat_qty'] ?> Units</span>
-                                        <?php if ($cb['cat_spend'] > 0): ?>
-                                            <span class="text-primary ms-1 font-mono">(৳ <?= number_format($cb['cat_spend'], 2) ?>)</span>
-                                        <?php endif; ?>
-                                        <span class="text-muted ms-1"><?= $pct_qty ?>%</span>
-                                    </span>
-                                </div>
-                                <div class="progress progress-slim">
-                                    <div class="progress-bar" role="progressbar" style="width: <?= $pct_qty ?>%; background-color: <?= $bar_color ?>;"></div>
-                                </div>
-                            </div>
-                        <?php endforeach; ?>
-                    <?php else: ?>
-                        <div class="text-center py-4 text-muted">
-                            <i class="fas fa-chart-pie mb-2" style="font-size: 1.5rem; opacity: 0.4;"></i>
-                            <div>No category data found for the selected filter.</div>
-                        </div>
-                    <?php endif; ?>
+        <!-- 4. High-End Clean Table Card -->
+        <div class="apple-table-card">
+            <div class="apple-table-header">
+                <div class="apple-table-title">
+                    <span>Procurement History</span>
+                    <span class="apple-count-badge font-numeric"><?= count($purchases) ?> entries</span>
                 </div>
-            </div>
-
-            <!-- Top Suppliers by Volume -->
-            <div class="col-lg-6">
-                <div class="insights-card">
-                    <div class="insights-title">
-                        <span class="d-flex align-items-center gap-2">
-                            <i class="fas fa-building-columns text-indigo" style="color: var(--indigo);"></i>
-                            Top Suppliers & Vendors
-                        </span>
-                        <span class="text-muted" style="font-size: 0.72rem; font-weight: 500;">Procurement Volume</span>
-                    </div>
-                    <?php if (!empty($top_vendors)): ?>
-                        <div class="table-responsive">
-                            <table class="table table-sm align-middle mb-0" style="font-size: 0.78rem;">
-                                <thead>
-                                    <tr class="text-muted" style="font-size: 0.7rem; border-bottom: 1px solid #f1f5f9;">
-                                        <th>VENDOR / SUPPLIER</th>
-                                        <th class="text-center">ORDERS</th>
-                                        <th class="text-center">UNITS</th>
-                                        <th class="text-end">TOTAL RECORDED</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    <?php foreach ($top_vendors as $tv): ?>
-                                    <tr>
-                                        <td class="fw-semibold text-dark">
-                                            <i class="fas fa-truck-ramp-box text-muted me-1"></i>
-                                            <?= htmlspecialchars($tv['vendor_name']) ?>
-                                        </td>
-                                        <td class="text-center">
-                                            <span class="badge bg-light text-dark border"><?= $tv['order_count'] ?></span>
-                                        </td>
-                                        <td class="text-center fw-bold font-mono"><?= $tv['vendor_qty'] ?></td>
-                                        <td class="text-end fw-bold font-mono text-primary">
-                                            <?= $tv['vendor_spend'] > 0 ? '৳ ' . number_format($tv['vendor_spend'], 2) : '<span class="text-muted fst-italic">—</span>' ?>
-                                        </td>
-                                    </tr>
-                                    <?php endforeach; ?>
-                                </tbody>
-                            </table>
-                        </div>
-                    <?php else: ?>
-                        <div class="text-center py-4 text-muted">
-                            <i class="fas fa-handshake mb-2" style="font-size: 1.5rem; opacity: 0.4;"></i>
-                            <div>No supplier data recorded yet.</div>
-                        </div>
-                    <?php endif; ?>
-                </div>
-            </div>
-        </div>
-
-        <!-- 5. Detailed Procurement Ledger Table -->
-        <div class="table-view-card">
-            <div class="table-view-header">
-                <div class="d-flex align-items-center gap-2">
-                    <i class="fas fa-list-check text-primary"></i>
-                    <span class="fw-bold" style="font-size: 0.9rem; color: var(--text-primary);">Procurement Audit Ledger</span>
-                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle ms-1" style="font-size: 0.73rem;">
-                        <?= count($purchases) ?> Records Found
-                    </span>
-                </div>
-                <div class="text-muted" style="font-size: 0.75rem;">
-                    Sorted chronologically by purchase date (newest first)
+                <div style="font-size: 12px; color: var(--apple-text-secondary);">
+                    Sorted by purchase date
                 </div>
             </div>
 
             <div class="table-responsive">
-                <table class="table erp-data-table">
+                <table class="apple-table">
                     <thead>
                         <tr>
                             <th width="3%">#</th>
-                            <th width="10%">Purchase Date</th>
-                            <th width="22%">Product & Model</th>
+                            <th width="11%">Date</th>
+                            <th width="23%">Product & Model</th>
                             <th width="12%">Category</th>
                             <th width="7%">Branch</th>
-                            <th width="11%">Challan / Invoice</th>
-                            <th width="12%">Supplier / Vendor</th>
+                            <th width="11%">Challan No.</th>
+                            <th width="13%">Supplier / Vendor</th>
                             <th width="6%" class="text-center">Qty</th>
                             <th width="8%" class="text-end">Unit Price</th>
                             <th width="11%" class="text-end">Total Cost</th>
-                            <th width="5%" class="text-center no-print">Action</th>
+                            <th width="5%" class="text-center no-print"></th>
                         </tr>
                     </thead>
                     <tbody>
@@ -1178,83 +1069,68 @@ if (!empty($search_query)) $active_filters_count++;
                                 $unit_pr = (float)($p['unit_price'] ?? 0);
                                 $tot_co = (float)($p['total_cost'] ?? ($unit_pr * ($p['quantity'] ?? 1)));
                                 $cat_label = !empty($p['product_category']) ? $p['product_category'] : 'General';
-                                
-                                // Category Icon mapping
-                                $cat_icon = 'fa-box';
-                                $low_cat = strtolower($cat_label);
-                                if (strpos($low_cat, 'laptop') !== false) $cat_icon = 'fa-laptop';
-                                elseif (strpos($low_cat, 'desktop') !== false) $cat_icon = 'fa-desktop';
-                                elseif (strpos($low_cat, 'printer') !== false) $cat_icon = 'fa-print';
-                                elseif (strpos($low_cat, 'server') !== false) $cat_icon = 'fa-server';
-                                elseif (strpos($low_cat, 'scanner') !== false) $cat_icon = 'fa-qrcode';
-                                elseif (strpos($low_cat, 'router') !== false || strpos($low_cat, 'switch') !== false) $cat_icon = 'fa-network-wired';
-                                elseif (strpos($low_cat, 'cctv') !== false || strpos($low_cat, 'dvr') !== false) $cat_icon = 'fa-video';
-                                elseif (strpos($low_cat, 'attendance') !== false) $cat_icon = 'fa-fingerprint';
-                                elseif (strpos($low_cat, 'firewall') !== false) $cat_icon = 'fa-shield-halved';
                             ?>
                             <tr>
-                                <td class="text-muted fw-semibold font-mono"><?= $sl++ ?></td>
-                                <td class="fw-semibold text-dark whitespace-nowrap">
-                                    <i class="far fa-calendar-alt text-muted me-1"></i>
-                                    <?= !empty($p['sr_date']) && $p['sr_date'] !== '0000-00-00' ? date('Y-M-d', strtotime($p['sr_date'])) : '<span class="text-muted">—</span>' ?>
+                                <td class="font-numeric" style="color: var(--apple-text-tertiary);"><?= $sl++ ?></td>
+                                <td class="font-numeric whitespace-nowrap" style="color: var(--apple-text-primary); font-weight: 500;">
+                                    <?= !empty($p['sr_date']) && $p['sr_date'] !== '0000-00-00' ? date('M d, Y', strtotime($p['sr_date'])) : '<span style="color: var(--apple-text-tertiary);">—</span>' ?>
                                 </td>
                                 <td>
-                                    <div class="fw-bold text-dark"><?= htmlspecialchars($p['product_name'] ?? 'Product #' . $p['product_id']) ?></div>
+                                    <div style="font-weight: 600; color: var(--apple-text-primary);"><?= htmlspecialchars($p['product_name'] ?? 'Product #' . $p['product_id']) ?></div>
                                     <?php if (!empty($p['brand_model'])): ?>
-                                        <div class="text-muted" style="font-size: 0.74rem;">
-                                            <i class="fas fa-tag me-1" style="font-size: 0.65rem;"></i><?= htmlspecialchars($p['brand_model']) ?>
+                                        <div style="font-size: 11.5px; color: var(--apple-text-secondary); margin-top: 1px;">
+                                            <?= htmlspecialchars($p['brand_model']) ?>
                                         </div>
                                     <?php endif; ?>
                                 </td>
                                 <td>
-                                    <span class="badge-cat-pill">
-                                        <i class="fas <?= $cat_icon ?> text-primary"></i>
+                                    <span class="apple-badge-category">
                                         <?= htmlspecialchars($cat_label) ?>
                                     </span>
                                 </td>
                                 <td>
-                                    <span class="badge-company-pill font-mono">
+                                    <span class="apple-badge-branch font-numeric">
                                         <?= htmlspecialchars($p['company_code'] ?: ($p['consignee_company'] ?: 'HO')) ?>
                                     </span>
                                 </td>
                                 <td>
                                     <?php if (!empty($p['challan_no'])): ?>
-                                        <span class="badge-challan-pill font-mono">
-                                            <i class="fas fa-file-invoice text-muted"></i>
+                                        <span class="apple-badge-challan font-numeric">
+                                            <i class="fas fa-file-lines" style="font-size: 10px; opacity: 0.6;"></i>
                                             <?= htmlspecialchars($p['challan_no']) ?>
                                         </span>
                                     <?php else: ?>
-                                        <span class="text-muted" style="font-size: 0.72rem;">—</span>
+                                        <span style="color: var(--apple-text-tertiary);">—</span>
                                     <?php endif; ?>
                                 </td>
                                 <td>
                                     <?php if (!empty($p['purchase_from'])): ?>
-                                        <span class="badge-vendor-pill">
+                                        <span style="color: var(--apple-text-primary); font-weight: 500;">
                                             <?= htmlspecialchars($p['purchase_from']) ?>
                                         </span>
                                     <?php else: ?>
-                                        <span class="text-muted fst-italic" style="font-size: 0.72rem;">Unspecified</span>
+                                        <span style="color: var(--apple-text-tertiary); font-style: italic;">Unspecified</span>
                                     <?php endif; ?>
                                 </td>
-                                <td class="text-center">
-                                    <span class="badge-qty-pill font-mono"><?= (int)($p['quantity'] ?? 1) ?></span>
+                                <td class="text-center font-numeric">
+                                    <span class="apple-badge-qty"><?= (int)($p['quantity'] ?? 1) ?></span>
                                 </td>
-                                <td class="text-end font-mono">
+                                <td class="text-end font-numeric" style="color: var(--apple-text-secondary);">
                                     <?php if ($unit_pr > 0): ?>
                                         ৳ <?= number_format($unit_pr, 2) ?>
                                     <?php else: ?>
-                                        <span class="text-muted fst-italic">—</span>
+                                        <span style="color: var(--apple-text-tertiary);">—</span>
                                     <?php endif; ?>
                                 </td>
-                                <td class="text-end font-mono">
+                                <td class="text-end font-numeric" style="font-weight: 600; color: var(--apple-text-primary);">
                                     <?php if ($tot_co > 0): ?>
-                                        <span class="fw-bold text-primary">৳ <?= number_format($tot_co, 2) ?></span>
+                                        ৳ <?= number_format($tot_co, 2) ?>
                                     <?php else: ?>
-                                        <span class="text-muted fst-italic">—</span>
+                                        <span style="color: var(--apple-text-tertiary); font-weight: normal;">—</span>
                                     <?php endif; ?>
                                 </td>
                                 <td class="text-center no-print">
-                                    <button type="button" class="btn-view-action btn-view-purchase-details" 
+                                    <button type="button" class="apple-action-circle btn-view-purchase-details" 
                                             data-bs-toggle="modal" 
                                             data-bs-target="#purchaseDetailsModal"
                                             data-id="<?= $p['id'] ?>"
@@ -1280,8 +1156,8 @@ if (!empty($search_query)) $active_filters_count++;
                                             data-mfg="<?= htmlspecialchars($p['prd_serial_number'] ?? '') ?>"
                                             data-comments="<?= htmlspecialchars($p['comments'] ?? '') ?>"
                                             data-docs="<?= htmlspecialchars($p['doc_list'] ?? '') ?>"
-                                            title="View Full Procurement Details">
-                                        <i class="fas fa-eye"></i>
+                                            title="View Details">
+                                        <i class="fas fa-chevron-right"></i>
                                     </button>
                                 </td>
                             </tr>
@@ -1289,24 +1165,24 @@ if (!empty($search_query)) $active_filters_count++;
                         <?php else: ?>
                             <tr>
                                 <td colspan="11" class="text-center py-5">
-                                    <div class="text-muted mb-2" style="font-size: 2.2rem; opacity: 0.5;">
+                                    <div style="color: var(--apple-text-tertiary); font-size: 2rem; margin-bottom: 8px;">
                                         <i class="fas fa-inbox"></i>
                                     </div>
-                                    <div class="fw-bold text-dark fs-6">No Purchase Records Found</div>
-                                    <div class="text-muted" style="font-size: 0.78rem;">Try clearing or broadening your filter criteria.</div>
+                                    <div style="font-weight: 600; color: var(--apple-text-primary); font-size: 14px;">No Purchases Found</div>
+                                    <div style="color: var(--apple-text-secondary); font-size: 12px; margin-top: 2px;">Try adjusting your year, month, or search filters.</div>
                                 </td>
                             </tr>
                         <?php endif; ?>
                     </tbody>
                     <?php if (!empty($purchases)): ?>
-                    <tfoot class="bg-light fw-bold" style="border-top: 2px solid var(--border-color);">
+                    <tfoot>
                         <tr>
-                            <td colspan="7" class="text-end text-dark uppercase" style="font-size: 0.75rem; letter-spacing: 0.4px;">Filtered Ledger Totals:</td>
-                            <td class="text-center"><span class="badge bg-dark text-white font-mono"><?= number_format($total_quantity) ?></span></td>
-                            <td class="text-end text-muted font-mono" style="font-size: 0.75rem;">
+                            <td colspan="7" class="text-end" style="color: var(--apple-text-secondary); font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.04em;">Total Procurement</td>
+                            <td class="text-center font-numeric"><span class="apple-badge-qty"><?= number_format($total_quantity) ?></span></td>
+                            <td class="text-end font-numeric" style="color: var(--apple-text-secondary); font-size: 11.5px;">
                                 <?= $avg_unit_price > 0 ? 'Avg: ৳' . number_format($avg_unit_price, 2) : '—' ?>
                             </td>
-                            <td class="text-end text-primary font-mono fs-6">
+                            <td class="text-end font-numeric" style="font-weight: 700; color: var(--apple-blue); font-size: 13.5px;">
                                 ৳ <?= number_format($total_spend, 2) ?>
                             </td>
                             <td class="no-print"></td>
@@ -1321,99 +1197,127 @@ if (!empty($search_query)) $active_filters_count++;
 </div>
 </div>
 
-<!-- Detailed Purchase Inspection Modal -->
-<div class="modal fade" id="purchaseDetailsModal" tabindex="-1" aria-labelledby="purchaseDetailsModalLabel" aria-hidden="true">
+<!-- Apple-Style Inspection Sheet Modal -->
+<div class="modal fade modal-sheet" id="purchaseDetailsModal" tabindex="-1" aria-labelledby="purchaseDetailsModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-lg">
-        <div class="modal-content border-0 shadow-lg" style="border-radius: var(--radius-lg); overflow: hidden;">
-            <div class="modal-header bg-primary text-white py-3 px-4">
-                <div class="d-flex align-items-center gap-2">
-                    <i class="fas fa-file-invoice fs-5"></i>
-                    <h5 class="modal-title fw-bold fs-6 mb-0" id="purchaseDetailsModalLabel">Procurement Line-Item Details</h5>
-                </div>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="purchaseDetailsModalLabel">Line-Item Inspection</h5>
+                <button type="button" class="btn-close-apple" data-bs-dismiss="modal" aria-label="Close">
+                    <i class="fas fa-times"></i>
+                </button>
             </div>
-            <div class="modal-body p-4 bg-slate-50">
+            <div class="modal-body">
                 <div class="row g-3">
-                    <!-- Basic Product Info Card -->
+                    <!-- Product Details Box -->
                     <div class="col-md-6">
-                        <div class="bg-white p-3 rounded-3 border h-100 shadow-sm">
-                            <h6 class="fw-bold text-dark border-bottom pb-2 mb-2" style="font-size: 0.82rem;">
-                                <i class="fas fa-cube text-primary me-1"></i> Product Identification
-                            </h6>
-                            <table class="table table-sm table-borderless mb-0" style="font-size: 0.78rem;">
-                                <tr><td class="text-muted" width="40%">Product:</td><td class="fw-bold text-dark" id="modal-product"></td></tr>
-                                <tr><td class="text-muted">Category:</td><td><span class="badge-cat-pill" id="modal-category"></span></td></tr>
-                                <tr><td class="text-muted">Brand / Model:</td><td class="fw-semibold" id="modal-brand"></td></tr>
-                                <tr><td class="text-muted">Purbani Asset Tag:</td><td><span class="badge bg-dark text-white font-mono" id="modal-psn"></span></td></tr>
-                                <tr><td class="text-muted">Hardware S/N:</td><td class="fw-semibold font-mono" id="modal-mfg"></td></tr>
-                                <tr><td class="text-muted">Hardware Specs:</td><td class="text-secondary" id="modal-spec"></td></tr>
-                            </table>
+                        <div class="apple-spec-box">
+                            <div class="apple-spec-title">
+                                <i class="fas fa-cube"></i> Product Information
+                            </div>
+                            <div class="apple-spec-row">
+                                <span class="apple-spec-label">Product Name</span>
+                                <span class="apple-spec-val" id="modal-product"></span>
+                            </div>
+                            <div class="apple-spec-row">
+                                <span class="apple-spec-label">Category</span>
+                                <span class="apple-spec-val" id="modal-category"></span>
+                            </div>
+                            <div class="apple-spec-row">
+                                <span class="apple-spec-label">Brand / Model</span>
+                                <span class="apple-spec-val" id="modal-brand"></span>
+                            </div>
+                            <div class="apple-spec-row">
+                                <span class="apple-spec-label">Asset Tag</span>
+                                <span class="apple-spec-val font-numeric" id="modal-psn"></span>
+                            </div>
+                            <div class="apple-spec-row">
+                                <span class="apple-spec-label">Serial Number</span>
+                                <span class="apple-spec-val font-numeric" id="modal-mfg"></span>
+                            </div>
+                            <div class="apple-spec-row">
+                                <span class="apple-spec-label">Specs</span>
+                                <span class="apple-spec-val" id="modal-spec" style="max-width: 60%; font-size: 11.5px;"></span>
+                            </div>
                         </div>
                     </div>
 
-                    <!-- Financial & Vendor Info Card -->
+                    <!-- Financial & Supplier Box -->
                     <div class="col-md-6">
-                        <div class="bg-white p-3 rounded-3 border h-100 shadow-sm">
-                            <h6 class="fw-bold text-dark border-bottom pb-2 mb-2" style="font-size: 0.82rem;">
-                                <i class="fas fa-receipt text-success me-1"></i> Financial & Supplier Info
-                            </h6>
-                            <table class="table table-sm table-borderless mb-0" style="font-size: 0.78rem;">
-                                <tr><td class="text-muted" width="40%">Purchase Date:</td><td class="fw-bold font-mono" id="modal-date"></td></tr>
-                                <tr><td class="text-muted">Challan / Invoice:</td><td class="fw-semibold font-mono" id="modal-challan"></td></tr>
-                                <tr><td class="text-muted">Supplier / Vendor:</td><td class="fw-bold text-dark" id="modal-vendor"></td></tr>
-                                <tr><td class="text-muted">Procured Quantity:</td><td><span class="badge bg-light text-dark border font-mono" id="modal-qty"></span></td></tr>
-                                <tr><td class="text-muted">Unit Price:</td><td class="fw-semibold font-mono text-dark">৳ <span id="modal-unitprice"></span></td></tr>
-                                <tr><td class="text-muted">Total Cost:</td><td class="fw-bold font-mono text-primary fs-6">৳ <span id="modal-totalcost"></span></td></tr>
-                            </table>
+                        <div class="apple-spec-box">
+                            <div class="apple-spec-title">
+                                <i class="fas fa-receipt"></i> Financial & Supplier
+                            </div>
+                            <div class="apple-spec-row">
+                                <span class="apple-spec-label">Purchase Date</span>
+                                <span class="apple-spec-val font-numeric" id="modal-date"></span>
+                            </div>
+                            <div class="apple-spec-row">
+                                <span class="apple-spec-label">Challan / Invoice</span>
+                                <span class="apple-spec-val font-numeric" id="modal-challan"></span>
+                            </div>
+                            <div class="apple-spec-row">
+                                <span class="apple-spec-label">Supplier / Vendor</span>
+                                <span class="apple-spec-val" id="modal-vendor"></span>
+                            </div>
+                            <div class="apple-spec-row">
+                                <span class="apple-spec-label">Quantity</span>
+                                <span class="apple-spec-val font-numeric" id="modal-qty"></span>
+                            </div>
+                            <div class="apple-spec-row">
+                                <span class="apple-spec-label">Unit Price</span>
+                                <span class="apple-spec-val font-numeric">৳ <span id="modal-unitprice"></span></span>
+                            </div>
+                            <div class="apple-spec-row">
+                                <span class="apple-spec-label">Total Cost</span>
+                                <span class="apple-spec-val font-numeric" style="color: var(--apple-blue); font-weight: 700;">৳ <span id="modal-totalcost"></span></span>
+                            </div>
                         </div>
                     </div>
 
-                    <!-- Warranty & Assignment Info -->
+                    <!-- Warranty & Assignment Box -->
                     <div class="col-md-12">
-                        <div class="bg-white p-3 rounded-3 border shadow-sm">
-                            <h6 class="fw-bold text-dark border-bottom pb-2 mb-2" style="font-size: 0.82rem;">
-                                <i class="fas fa-shield-halved text-amber me-1" style="color: var(--amber);"></i> Warranty, Assignment & Remarks
-                            </h6>
-                            <div class="row g-2" style="font-size: 0.78rem;">
+                        <div class="apple-spec-box">
+                            <div class="apple-spec-title">
+                                <i class="fas fa-shield-halved"></i> Warranty & Allocation
+                            </div>
+                            <div class="row g-2" style="font-size: 12px;">
                                 <div class="col-md-4">
-                                    <span class="text-muted d-block">Company / Branch:</span>
-                                    <span class="badge-company-pill mt-1" id="modal-company"></span>
+                                    <span class="apple-spec-label d-block">Branch:</span>
+                                    <span class="apple-badge-branch font-numeric mt-1" id="modal-company"></span>
                                 </div>
                                 <div class="col-md-4">
-                                    <span class="text-muted d-block">Replacement Warranty:</span>
-                                    <span class="fw-semibold" id="modal-repwarranty"></span>
+                                    <span class="apple-spec-label d-block">Replacement Warranty:</span>
+                                    <span class="fw-medium text-dark" id="modal-repwarranty"></span>
                                 </div>
                                 <div class="col-md-4">
-                                    <span class="text-muted d-block">Service Warranty:</span>
-                                    <span class="fw-semibold" id="modal-serwarranty"></span>
+                                    <span class="apple-spec-label d-block">Service Warranty:</span>
+                                    <span class="fw-medium text-dark" id="modal-serwarranty"></span>
                                 </div>
                                 <div class="col-md-6 mt-2">
-                                    <span class="text-muted d-block">Initial Assigned User:</span>
-                                    <span class="fw-semibold text-dark" id="modal-user"></span>
+                                    <span class="apple-spec-label d-block">Assigned User:</span>
+                                    <span class="fw-medium text-dark" id="modal-user"></span>
                                 </div>
                                 <div class="col-md-6 mt-2">
-                                    <span class="text-muted d-block">Remarks / Comments:</span>
+                                    <span class="apple-spec-label d-block">Remarks:</span>
                                     <span class="text-secondary" id="modal-comments"></span>
                                 </div>
                             </div>
                         </div>
                     </div>
 
-                    <!-- Attached Documents -->
+                    <!-- Documents Box -->
                     <div class="col-md-12">
-                        <div class="bg-white p-3 rounded-3 border shadow-sm">
-                            <h6 class="fw-bold text-dark border-bottom pb-2 mb-2" style="font-size: 0.82rem;">
-                                <i class="fas fa-paperclip text-primary me-1"></i> Attached Procurement Documents
-                            </h6>
-                            <div id="modal-docs-container" style="font-size: 0.78rem;">
-                                <span class="text-muted">No documents attached to this transaction.</span>
+                        <div class="apple-spec-box">
+                            <div class="apple-spec-title">
+                                <i class="fas fa-paperclip"></i> Attached Documents
+                            </div>
+                            <div id="modal-docs-container" style="font-size: 12px;">
+                                <span style="color: var(--apple-text-secondary);">No documents attached.</span>
                             </div>
                         </div>
                     </div>
                 </div>
-            </div>
-            <div class="modal-footer bg-white py-2 px-4 border-top">
-                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
             </div>
         </div>
     </div>
@@ -1425,7 +1329,7 @@ if (!empty($search_query)) $active_filters_count++;
 $(document).ready(function() {
     $('.btn-view-purchase-details').on('click', function() {
         var btn = $(this);
-        $('#modal-product').text(btn.data('product') || 'N/A');
+        $('#modal-product').text(btn.data('product') || '—');
         $('#modal-category').text(btn.data('category') || 'General');
         $('#modal-brand').text(btn.data('brand') || '—');
         $('#modal-psn').text(btn.data('psn') || '—');
@@ -1444,11 +1348,11 @@ $(document).ready(function() {
         $('#modal-repwarranty').text(btn.data('repwarranty') || 'None');
         $('#modal-serwarranty').text(btn.data('serwarranty') || 'None');
 
-        var userText = btn.data('user') ? (btn.data('user') + (btn.data('desig') ? ' (' + btn.data('desig') + ')' : '')) : 'In Stock / Unassigned';
+        var userText = btn.data('user') ? (btn.data('user') + (btn.data('desig') ? ' (' + btn.data('desig') + ')' : '')) : 'Unassigned';
         $('#modal-user').text(userText);
         $('#modal-comments').text(btn.data('comments') || 'None');
 
-        // Render document attachments
+        // Documents handling
         var docsRaw = btn.data('docs');
         var docsContainer = $('#modal-docs-container');
         docsContainer.empty();
@@ -1462,8 +1366,8 @@ $(document).ready(function() {
                     var docId = parts[0];
                     var docType = parts[1];
                     var docName = parts.slice(2).join(':');
-                    html += '<a href="download_doc.php?id=' + docId + '" target="_blank" class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1 text-decoration-none" style="font-size: 0.74rem;">' +
-                            '<i class="fas fa-file-pdf text-danger"></i> ' +
+                    html += '<a href="download_doc.php?id=' + docId + '" target="_blank" class="btn-apple-secondary" style="font-size: 11.5px; padding: 4px 10px;">' +
+                            '<i class="fas fa-file-pdf" style="color: #ff3b30;"></i> ' +
                             '<span>' + docType + ': ' + docName + '</span>' +
                             '</a>';
                 }
@@ -1471,7 +1375,7 @@ $(document).ready(function() {
             html += '</div>';
             docsContainer.html(html);
         } else {
-            docsContainer.html('<span class="text-muted"><i class="fas fa-info-circle me-1"></i> No procurement documents attached to this record.</span>');
+            docsContainer.html('<span style="color: var(--apple-text-secondary);"><i class="fas fa-info-circle me-1"></i> No documents attached to this record.</span>');
         }
     });
 });
