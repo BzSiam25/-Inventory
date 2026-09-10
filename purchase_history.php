@@ -295,30 +295,30 @@ if (!empty($search_query)) $active_filters_count++;
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
     <style>
-        /* ── Stripe Dashboard Design System Palette ── */
+        /* ── Project Design System Palette (Corporate Blue & Slate) ── */
         :root {
-            --stripe-canvas: #f8f9fa;
+            --stripe-canvas: #f8fafc;
             --stripe-card: #ffffff;
-            --stripe-border: #e3e8ee;
-            --stripe-border-focus: #635bff;
-            --stripe-text-primary: #0a2540;
-            --stripe-text-secondary: #4f566b;
-            --stripe-text-muted: #8898aa;
-            --stripe-brand: #635bff;
-            --stripe-brand-hover: #5851ea;
-            --stripe-brand-soft: #f4f5fd;
-            --stripe-green: #00875a;
-            --stripe-green-soft: #e8f5e9;
-            --stripe-amber: #f5a623;
-            --stripe-amber-soft: #fff8e6;
-            --stripe-teal: #00d4aa;
+            --stripe-border: #e2e8f0;
+            --stripe-border-focus: #2563eb;
+            --stripe-text-primary: #0f172a;
+            --stripe-text-secondary: #475569;
+            --stripe-text-muted: #94a3b8;
+            --stripe-brand: #2563eb;
+            --stripe-brand-hover: #1d4ed8;
+            --stripe-brand-soft: #eff6ff;
+            --stripe-green: #059669;
+            --stripe-green-soft: #ecfdf5;
+            --stripe-amber: #d97706;
+            --stripe-amber-soft: #fffbeb;
+            --stripe-teal: #0d9488;
             --stripe-radius-sm: 6px;
             --stripe-radius-md: 10px;
             --stripe-radius-lg: 14px;
             --stripe-radius-pill: 30px;
-            --stripe-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.04);
-            --stripe-shadow-md: 0 4px 12px rgba(0, 0, 0, 0.05), 0 1px 3px rgba(0, 0, 0, 0.03);
-            --stripe-shadow-hover: 0 6px 16px rgba(0, 0, 0, 0.08), 0 2px 4px rgba(0, 0, 0, 0.04);
+            --stripe-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.05), 0 1px 2px rgba(0, 0, 0, 0.03);
+            --stripe-shadow-md: 0 4px 12px rgba(15, 23, 42, 0.06), 0 1px 3px rgba(15, 23, 42, 0.03);
+            --stripe-shadow-hover: 0 8px 20px rgba(15, 23, 42, 0.08), 0 2px 6px rgba(15, 23, 42, 0.04);
         }
 
         * {
@@ -349,7 +349,7 @@ if (!empty($search_query)) $active_filters_count++;
             flex-direction: column;
             overflow-y: auto;
             background-color: var(--stripe-canvas);
-            padding: 42px 36px 52px 36px;
+            padding: 36px 36px 52px 48px;
         }
 
         /* ── Top Header Section ── */
@@ -357,7 +357,7 @@ if (!empty($search_query)) $active_filters_count++;
             display: flex;
             justify-content: space-between;
             align-items: flex-end;
-            margin-top: 6px;
+            margin-top: 4px;
             margin-bottom: 24px;
             padding-bottom: 20px;
             border-bottom: 1px solid var(--stripe-border);
@@ -368,7 +368,9 @@ if (!empty($search_query)) $active_filters_count++;
         .stripe-header-left {
             display: flex;
             flex-direction: column;
-            gap: 3px;
+            gap: 4px;
+            padding-left: 14px;
+            border-left: 3.5px solid var(--stripe-brand);
         }
 
         .stripe-breadcrumb {
@@ -424,7 +426,7 @@ if (!empty($search_query)) $active_filters_count++;
             border-radius: 8px;
             background-color: var(--stripe-brand-soft);
             color: var(--stripe-brand);
-            border: 1px solid #d8d6ff;
+            border: 1px solid #bfdbfe;
             font-size: 15px;
             flex-shrink: 0;
             line-height: 1;
@@ -470,7 +472,7 @@ if (!empty($search_query)) $active_filters_count++;
             gap: 6px;
             text-decoration: none;
             cursor: pointer;
-            box-shadow: 0 1px 3px rgba(99, 91, 255, 0.25);
+            box-shadow: 0 1px 3px rgba(37, 99, 235, 0.25);
             transition: all 0.15s ease;
             white-space: nowrap;
         }
@@ -479,7 +481,7 @@ if (!empty($search_query)) $active_filters_count++;
             border-color: var(--stripe-brand-hover);
             color: #ffffff;
             transform: translateY(-1px);
-            box-shadow: 0 3px 6px rgba(99, 91, 255, 0.35);
+            box-shadow: 0 3px 6px rgba(37, 99, 235, 0.35);
         }
 
         .btn-stripe-secondary {
@@ -502,7 +504,7 @@ if (!empty($search_query)) $active_filters_count++;
         }
         .btn-stripe-secondary:hover {
             background-color: #fafbfc;
-            border-color: #c7d2de;
+            border-color: #cbd5e1;
             color: var(--stripe-text-primary);
             transform: translateY(-1px);
         }
@@ -633,7 +635,7 @@ if (!empty($search_query)) $active_filters_count++;
 
         .stripe-pill-select:focus {
             border-color: var(--stripe-brand);
-            box-shadow: 0 0 0 3px rgba(99, 91, 255, 0.15);
+            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
         }
 
         .stripe-search-wrap {
@@ -664,7 +666,7 @@ if (!empty($search_query)) $active_filters_count++;
         }
         .stripe-search-input:focus {
             border-color: var(--stripe-brand);
-            box-shadow: 0 0 0 3px rgba(99, 91, 255, 0.15);
+            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
         }
 
         /* Pill Active Filter Badges */
@@ -675,7 +677,7 @@ if (!empty($search_query)) $active_filters_count++;
             align-items: center;
             margin-top: 14px;
             padding-top: 12px;
-            border-top: 1px dashed #e3e8ee;
+            border-top: 1px dashed #e2e8f0;
         }
 
         .stripe-filter-tag {
@@ -684,21 +686,21 @@ if (!empty($search_query)) $active_filters_count++;
             gap: 5px;
             background: var(--stripe-brand-soft);
             color: var(--stripe-brand);
-            border: 1px solid #d8d6ff;
+            border: 1px solid #bfdbfe;
             padding: 3px 10px;
             border-radius: 16px;
             font-size: 12px;
             font-weight: 600;
         }
         .stripe-tag-close {
-            color: #8c85ff;
+            color: #3b82f6;
             text-decoration: none;
             font-size: 13px;
             line-height: 1;
             margin-left: 2px;
         }
         .stripe-tag-close:hover {
-            color: var(--stripe-brand);
+            color: var(--stripe-brand-hover);
         }
 
         /* ── Stripe Data Table Card ── */
@@ -785,8 +787,9 @@ if (!empty($search_query)) $active_filters_count++;
 
         /* Stripe Category & Supplier Badges */
         .stripe-cat-badge {
-            background-color: #f4f5fd;
-            color: #4a40d4;
+            background-color: #eff6ff;
+            color: #1d4ed8;
+            border: 1px solid #dbeafe;
             font-weight: 600;
             font-size: 11.5px;
             padding: 3px 8px;
@@ -856,7 +859,7 @@ if (!empty($search_query)) $active_filters_count++;
         }
         .stripe-btn-view:hover {
             background-color: var(--stripe-brand-soft);
-            border-color: #d8d6ff;
+            border-color: #bfdbfe;
             color: var(--stripe-brand);
         }
 
