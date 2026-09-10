@@ -396,6 +396,7 @@ if (!empty($search_query)) $active_filters_count++;
         .stripe-bc-sep {
             font-size: 8px;
             color: #a3acb9;
+            flex-shrink: 0;
         }
         .stripe-bc-current {
             color: var(--stripe-brand);
@@ -408,10 +409,35 @@ if (!empty($search_query)) $active_filters_count++;
             color: var(--stripe-text-primary);
             letter-spacing: -0.025em;
             margin: 0;
-            line-height: 1.25;
-            display: flex;
+            line-height: 1.3;
+            display: inline-flex;
             align-items: center;
-            gap: 8px;
+            gap: 12px;
+        }
+
+        .stripe-heading-icon {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 34px;
+            height: 34px;
+            border-radius: 8px;
+            background-color: var(--stripe-brand-soft);
+            color: var(--stripe-brand);
+            border: 1px solid #d8d6ff;
+            font-size: 15px;
+            flex-shrink: 0;
+            line-height: 1;
+        }
+
+        .stripe-heading-icon i {
+            display: inline-block;
+            line-height: 1;
+        }
+
+        .stripe-heading-text {
+            display: inline-block;
+            line-height: 1.25;
         }
 
         .stripe-subheading {
@@ -994,8 +1020,10 @@ if (!empty($search_query)) $active_filters_count++;
                     <span class="stripe-bc-current">Purchases &amp; Spend</span>
                 </div>
                 <h1 class="stripe-heading">
-                    <i class="fas fa-file-invoice-dollar" style="color: var(--stripe-brand); font-size: 20px;"></i>
-                    Purchase History &amp; Procurement
+                    <span class="stripe-heading-icon">
+                        <i class="fas fa-file-invoice-dollar"></i>
+                    </span>
+                    <span class="stripe-heading-text">Purchase History &amp; Procurement</span>
                 </h1>
                 <p class="stripe-subheading">Financial ledger of all acquired capital assets, supplier spend metrics, and inventory allocations.</p>
             </div>
