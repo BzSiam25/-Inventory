@@ -349,52 +349,83 @@ if (!empty($search_query)) $active_filters_count++;
             flex-direction: column;
             overflow-y: auto;
             background-color: var(--stripe-canvas);
-            padding: 28px 36px 48px 36px;
+            padding: 24px 32px 48px 32px;
         }
 
         /* ── Top Header Section ── */
         .stripe-header-bar {
             display: flex;
             justify-content: space-between;
-            align-items: center;
-            margin-bottom: 24px;
+            align-items: flex-end;
+            margin-bottom: 22px;
+            padding-bottom: 18px;
+            border-bottom: 1px solid var(--stripe-border);
             gap: 16px;
             flex-wrap: wrap;
         }
 
+        .stripe-header-left {
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+        }
+
         .stripe-breadcrumb {
-            font-size: 12px;
+            font-size: 11.5px;
             font-weight: 500;
             color: var(--stripe-text-muted);
-            margin-bottom: 4px;
-            display: flex;
+            margin-bottom: 2px;
+            display: inline-flex;
             align-items: center;
             gap: 6px;
+            line-height: 1;
+            letter-spacing: 0.01em;
         }
         .stripe-breadcrumb a {
             color: var(--stripe-text-secondary);
             text-decoration: none;
             transition: color 0.15s ease;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
         }
         .stripe-breadcrumb a:hover {
             color: var(--stripe-brand);
         }
+        .stripe-bc-sep {
+            font-size: 8px;
+            color: #a3acb9;
+        }
+        .stripe-bc-current {
+            color: var(--stripe-brand);
+            font-weight: 600;
+        }
 
         .stripe-heading {
-            font-size: 24px;
+            font-size: 22px;
             font-weight: 700;
             color: var(--stripe-text-primary);
-            letter-spacing: -0.02em;
+            letter-spacing: -0.025em;
             margin: 0;
+            line-height: 1.25;
             display: flex;
             align-items: center;
-            gap: 10px;
+            gap: 8px;
         }
 
         .stripe-subheading {
             font-size: 13px;
             color: var(--stripe-text-secondary);
-            margin: 2px 0 0 0;
+            margin: 0;
+            line-height: 1.45;
+            font-weight: 400;
+        }
+
+        .stripe-header-actions {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
         }
 
         /* ── Action Buttons ── */
@@ -403,8 +434,9 @@ if (!empty($search_query)) $active_filters_count++;
             color: #ffffff;
             border: 1px solid var(--stripe-brand);
             border-radius: var(--stripe-radius-pill);
-            padding: 7px 18px;
-            font-size: 13px;
+            padding: 0 16px;
+            height: 36px;
+            font-size: 12.5px;
             font-weight: 600;
             display: inline-flex;
             align-items: center;
@@ -413,12 +445,14 @@ if (!empty($search_query)) $active_filters_count++;
             cursor: pointer;
             box-shadow: 0 1px 3px rgba(99, 91, 255, 0.25);
             transition: all 0.15s ease;
+            white-space: nowrap;
         }
         .btn-stripe-primary:hover {
             background-color: var(--stripe-brand-hover);
             border-color: var(--stripe-brand-hover);
             color: #ffffff;
             transform: translateY(-1px);
+            box-shadow: 0 3px 6px rgba(99, 91, 255, 0.35);
         }
 
         .btn-stripe-secondary {
@@ -426,8 +460,9 @@ if (!empty($search_query)) $active_filters_count++;
             color: var(--stripe-text-primary);
             border: 1px solid var(--stripe-border);
             border-radius: var(--stripe-radius-pill);
-            padding: 7px 15px;
-            font-size: 13px;
+            padding: 0 14px;
+            height: 36px;
+            font-size: 12.5px;
             font-weight: 500;
             display: inline-flex;
             align-items: center;
@@ -436,11 +471,13 @@ if (!empty($search_query)) $active_filters_count++;
             cursor: pointer;
             box-shadow: var(--stripe-shadow-sm);
             transition: all 0.15s ease;
+            white-space: nowrap;
         }
         .btn-stripe-secondary:hover {
             background-color: #fafbfc;
             border-color: #c7d2de;
             color: var(--stripe-text-primary);
+            transform: translateY(-1px);
         }
 
         /* ── Stripe Financial Metric KPI Cards ── */
@@ -947,21 +984,22 @@ if (!empty($search_query)) $active_filters_count++;
         
         <!-- 1. Stripe Dashboard Header -->
         <div class="stripe-header-bar">
-            <div>
+            <div class="stripe-header-left">
                 <div class="stripe-breadcrumb">
-                    <a href="dashboard.php">Dashboard</a>
-                    <i class="fas fa-chevron-right" style="font-size: 9px;"></i>
+                    <a href="dashboard.php"><i class="fas fa-house me-1"></i> Dashboard</a>
+                    <i class="fas fa-chevron-right stripe-bc-sep"></i>
                     <a href="product_list.php">Inventory</a>
-                    <i class="fas fa-chevron-right" style="font-size: 9px;"></i>
-                    <span style="color: var(--stripe-brand); font-weight: 600;">Purchases & Spend</span>
+                    <i class="fas fa-chevron-right stripe-bc-sep"></i>
+                    <span class="stripe-bc-current">Purchases &amp; Spend</span>
                 </div>
                 <h1 class="stripe-heading">
-                    Purchase History & Procurement
+                    <i class="fas fa-file-invoice-dollar" style="color: var(--stripe-brand); font-size: 20px;"></i>
+                    Purchase History &amp; Procurement
                 </h1>
                 <p class="stripe-subheading">Financial ledger of all acquired capital assets, supplier spend metrics, and inventory allocations.</p>
             </div>
             
-            <div class="d-flex align-items-center gap-2 no-print flex-wrap">
+            <div class="stripe-header-actions no-print">
                 <a href="stock_in.php" class="btn-stripe-primary">
                     <i class="fas fa-plus"></i> New Stock In
                 </a>
