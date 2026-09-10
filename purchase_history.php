@@ -349,7 +349,7 @@ if (!empty($search_query)) $active_filters_count++;
             flex-direction: column;
             overflow-y: auto;
             background-color: var(--stripe-canvas);
-            padding: 24px 32px 48px 32px;
+            padding: 42px 36px 52px 36px;
         }
 
         /* ── Top Header Section ── */
@@ -357,8 +357,9 @@ if (!empty($search_query)) $active_filters_count++;
             display: flex;
             justify-content: space-between;
             align-items: flex-end;
-            margin-bottom: 22px;
-            padding-bottom: 18px;
+            margin-top: 6px;
+            margin-bottom: 24px;
+            padding-bottom: 20px;
             border-bottom: 1px solid var(--stripe-border);
             gap: 16px;
             flex-wrap: wrap;
