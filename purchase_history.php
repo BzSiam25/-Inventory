@@ -13,10 +13,18 @@ if (!isset($_SESSION['emp_id']) && (!isset($_SESSION['logged_in']) || !$_SESSION
 $is_admin = (!empty($_SESSION['is_admin']) && $_SESSION['is_admin']) || (isset($_SESSION['role']) && $_SESSION['role'] === 'admin');
 $user_branch = isset($_SESSION['factory_name']) ? $_SESSION['factory_name'] : 'HO';
 
-// 1. Fetch Dynamic Dropdown Options (Years, Categories, Vendors, Companies)
+// 1. Fetch Dynamic Dropdown Options from Real Database Records
 $available_years = [];
 try {
-    $y_stmt = $pdo->query("SELECT DISTINCT YEAR(sr_date) AS yr FROM stock_in WHERE sr_date IS NOT NULL AND sr_date != '0000-00-00' ORDER BY yr DESC");
+    $y_stmt = $pdo->query("
+        SELECT DISTINCT yr FROM (
+            SELECT YEAR(purchase_date) AS yr FROM assets WHERE purchase_date IS NOT NULL AND purchase_date != '0000-00-00'
+            UNION
+            SELECT YEAR(sr_date) AS yr FROM stock_in WHERE sr_date IS NOT NULL AND sr_date != '0000-00-00'
+        ) t 
+        WHERE yr IS NOT NULL 
+        ORDER BY yr DESC
+    ");
     $available_years = $y_stmt->fetchAll(PDO::FETCH_COLUMN);
 } catch (Exception $e) {}
 if (empty($available_years)) {
@@ -25,17 +33,31 @@ if (empty($available_years)) {
 
 $available_categories = [];
 try {
-    $c_stmt = $pdo->query("SELECT DISTINCT category FROM products WHERE category IS NOT NULL AND category != '' ORDER BY category ASC");
+    $c_stmt = $pdo->query("
+        SELECT DISTINCT cat_name FROM (
+            SELECT c.name AS cat_name FROM categories c WHERE c.name IS NOT NULL AND c.name != ''
+            UNION
+            SELECT DISTINCT category AS cat_name FROM products WHERE category IS NOT NULL AND category != ''
+        ) t 
+        ORDER BY cat_name ASC
+    ");
     $available_categories = $c_stmt->fetchAll(PDO::FETCH_COLUMN);
 } catch (Exception $e) {}
 
 $available_vendors = [];
 try {
-    $v_stmt = $pdo->query("SELECT DISTINCT purchase_from FROM stock_in WHERE purchase_from IS NOT NULL AND TRIM(purchase_from) != '' ORDER BY purchase_from ASC");
+    $v_stmt = $pdo->query("
+        SELECT DISTINCT vendor FROM (
+            SELECT purchase_from AS vendor FROM assets WHERE purchase_from IS NOT NULL AND TRIM(purchase_from) != ''
+            UNION
+            SELECT purchase_from AS vendor FROM stock_in WHERE purchase_from IS NOT NULL AND TRIM(purchase_from) != ''
+        ) t 
+        ORDER BY vendor ASC
+    ");
     $available_vendors = $v_stmt->fetchAll(PDO::FETCH_COLUMN);
 } catch (Exception $e) {}
 
-$all_companies = ['HO', 'STML', 'KSML', 'KTL', 'PFL', 'PYDL', 'PRSL', 'PSSL', 'PFS'];
+$all_companies = ['HO', 'STML', 'KSML', 'KTL', 'PFL', 'PYDL', 'PRSL', 'PSSL', 'PFS', 'BH'];
 
 // 2. Extract and Sanitize Filters
 $filter_year = isset($_GET['filter_year']) ? trim($_GET['filter_year']) : '';
@@ -44,73 +66,130 @@ $filter_category = isset($_GET['filter_category']) ? trim($_GET['filter_category
 $filter_vendor = isset($_GET['filter_vendor']) ? trim($_GET['filter_vendor']) : '';
 $filter_company = $is_admin ? (isset($_GET['filter_company']) ? trim($_GET['filter_company']) : '') : $user_branch;
 $search_query = isset($_GET['search']) ? trim($_GET['search']) : '';
+$per_page_param = isset($_GET['per_page']) ? trim($_GET['per_page']) : '50';
+$per_page = ($per_page_param === 'all') ? 999999 : max(10, min(200, (int)$per_page_param));
+$page = max(1, (int)(isset($_GET['page']) ? $_GET['page'] : 1));
 
-// 3. Build Safe Prepared Query
+// 3. Build Unified Dynamic Subquery & Filter Conditions
 $where_clauses = ["1=1"];
 $params = [];
 
 if (!$is_admin) {
-    $where_clauses[] = "(s.company_code = :user_branch OR s.consignee_company = :user_branch)";
+    $where_clauses[] = "company_code = :user_branch";
     $params[':user_branch'] = $user_branch;
 } elseif (!empty($filter_company)) {
-    $where_clauses[] = "(s.company_code = :filter_company OR s.consignee_company = :filter_company)";
+    $where_clauses[] = "company_code = :filter_company";
     $params[':filter_company'] = $filter_company;
 }
 
 if (!empty($filter_year) && is_numeric($filter_year)) {
-    $where_clauses[] = "YEAR(s.sr_date) = :filter_year";
+    $where_clauses[] = "YEAR(purchase_date) = :filter_year";
     $params[':filter_year'] = (int)$filter_year;
 }
 
 if (!empty($filter_month) && is_numeric($filter_month) && $filter_month >= 1 && $filter_month <= 12) {
-    $where_clauses[] = "MONTH(s.sr_date) = :filter_month";
+    $where_clauses[] = "MONTH(purchase_date) = :filter_month";
     $params[':filter_month'] = (int)$filter_month;
 }
 
 if (!empty($filter_category)) {
-    $where_clauses[] = "(p.category = :filter_category OR LOWER(p.category) = LOWER(:filter_category))";
+    $where_clauses[] = "LOWER(category_name) = LOWER(:filter_category)";
     $params[':filter_category'] = $filter_category;
 }
 
 if (!empty($filter_vendor)) {
-    $where_clauses[] = "s.purchase_from = :filter_vendor";
+    $where_clauses[] = "purchase_from = :filter_vendor";
     $params[':filter_vendor'] = $filter_vendor;
 }
 
 if (!empty($search_query)) {
     $where_clauses[] = "(
-        p.product_name LIKE :sq 
-        OR s.brand_model LIKE :sq 
-        OR s.challan_no LIKE :sq 
-        OR s.purchase_from LIKE :sq 
-        OR s.purbani_serial_number LIKE :sq 
-        OR s.prd_serial_number LIKE :sq
-        OR s.specification LIKE :sq
-        OR s.purchase_for_user LIKE :sq
+        product_name LIKE :sq 
+        OR brand_model LIKE :sq 
+        OR asset_tag LIKE :sq 
+        OR serial_no LIKE :sq 
+        OR purchase_from LIKE :sq 
+        OR challan_no LIKE :sq 
+        OR custom_data LIKE :sq 
+        OR comments LIKE :sq
     )";
     $params[':sq'] = '%' . $search_query . '%';
 }
 
 $where_sql = implode(' AND ', $where_clauses);
 
+// Unified Raw Query Block
+$base_union_sql = "
+    SELECT 
+        'asset' AS src_type,
+        a.id AS raw_id,
+        a.purchase_date AS purchase_date,
+        a.item_name AS product_name,
+        a.brand_model AS brand_model,
+        COALESCE(c.name, a.item_name, 'General') AS category_name,
+        a.company_code AS company_code,
+        '' AS challan_no,
+        a.purchase_from AS purchase_from,
+        1 AS quantity,
+        COALESCE(a.unit_price, 0.00) AS unit_price,
+        COALESCE(a.unit_price, 0.00) AS total_cost,
+        a.purbani_serial_number AS asset_tag,
+        a.prd_serial_number AS serial_no,
+        a.warranty_period AS warranty_period,
+        a.present_condition AS present_condition,
+        a.comments AS comments,
+        a.custom_fields AS custom_data,
+        NULL AS doc_count,
+        NULL AS doc_list
+    FROM assets a
+    LEFT JOIN categories c ON a.category_id = c.id
+    WHERE a.delete_flag = 0
+
+    UNION ALL
+
+    SELECT 
+        'stock_in' AS src_type,
+        s.id AS raw_id,
+        s.sr_date AS purchase_date,
+        COALESCE(p.product_name, s.brand_model, 'General Product') AS product_name,
+        s.brand_model AS brand_model,
+        COALESCE(p.category, 'General') AS category_name,
+        COALESCE(s.company_code, s.consignee_company, 'HO') AS company_code,
+        s.challan_no AS challan_no,
+        s.purchase_from AS purchase_from,
+        s.quantity AS quantity,
+        COALESCE(s.unit_price, 0.00) AS unit_price,
+        COALESCE(s.total_cost, s.unit_price * s.quantity, 0.00) AS total_cost,
+        COALESCE(s.purbani_serial_number, s.product_prd_serial_number, '') AS asset_tag,
+        s.prd_serial_number AS serial_no,
+        COALESCE(s.service_warranty, s.replacement_warranty, '') AS warranty_period,
+        s.present_status AS present_condition,
+        s.comments AS comments,
+        s.specification AS custom_data,
+        (SELECT COUNT(*) FROM stock_in_documents d WHERE d.stock_in_id = s.id AND d.status = 'active') AS doc_count,
+        (SELECT GROUP_CONCAT(CONCAT(d.id, ':', d.document_type, ':', d.original_file_name) SEPARATOR '||') FROM stock_in_documents d WHERE d.stock_in_id = s.id AND d.status = 'active') AS doc_list
+    FROM stock_in s
+    LEFT JOIN products p ON s.product_id = p.id
+    WHERE s.purbani_serial_number IS NULL OR s.purbani_serial_number = '' OR s.purbani_serial_number NOT IN (SELECT purbani_serial_number FROM assets WHERE purbani_serial_number IS NOT NULL AND purbani_serial_number != '')
+";
+
 // 4. Summary Key Performance Metrics
 $total_spend = 0.0;
 $total_quantity = 0;
-$total_transactions = 0;
+$total_records = 0;
 $total_vendors = 0;
 $avg_unit_price = 0.0;
 $priced_records_count = 0;
 
 try {
     $summary_sql = "SELECT 
-        COUNT(s.id) AS total_records,
-        SUM(s.quantity) AS total_qty,
-        SUM(COALESCE(s.total_cost, s.unit_price * s.quantity, 0)) AS total_cost_sum,
-        AVG(CASE WHEN s.unit_price > 0 THEN s.unit_price ELSE NULL END) AS avg_price,
-        COUNT(CASE WHEN s.unit_price > 0 THEN s.id ELSE NULL END) AS priced_count,
-        COUNT(DISTINCT NULLIF(TRIM(s.purchase_from), '')) AS distinct_vendors
-    FROM stock_in s
-    LEFT JOIN products p ON s.product_id = p.id
+        COUNT(*) AS total_records,
+        SUM(quantity) AS total_qty,
+        SUM(total_cost) AS total_cost_sum,
+        AVG(CASE WHEN unit_price > 0 THEN unit_price ELSE NULL END) AS avg_price,
+        COUNT(CASE WHEN unit_price > 0 THEN raw_id ELSE NULL END) AS priced_count,
+        COUNT(DISTINCT NULLIF(TRIM(purchase_from), '')) AS distinct_vendors
+    FROM ($base_union_sql) u
     WHERE $where_sql";
 
     $sum_stmt = $pdo->prepare($summary_sql);
@@ -118,7 +197,7 @@ try {
     $summary_row = $sum_stmt->fetch(PDO::FETCH_ASSOC);
 
     if ($summary_row) {
-        $total_transactions = (int)($summary_row['total_records'] ?? 0);
+        $total_records = (int)($summary_row['total_records'] ?? 0);
         $total_quantity = (int)($summary_row['total_qty'] ?? 0);
         $total_spend = (float)($summary_row['total_cost_sum'] ?? 0);
         $avg_unit_price = (float)($summary_row['avg_price'] ?? 0);
@@ -127,18 +206,19 @@ try {
     }
 } catch (Exception $e) {}
 
-// 5. Fetch Detailed Purchase Records
-$data_sql = "SELECT 
-    s.*,
-    p.product_name,
-    p.category AS product_category,
-    p.tracking_type,
-    (SELECT COUNT(*) FROM stock_in_documents d WHERE d.stock_in_id = s.id AND d.status = 'active') as doc_count,
-    (SELECT GROUP_CONCAT(CONCAT(d.id, ':', d.document_type, ':', d.original_file_name) SEPARATOR '||') FROM stock_in_documents d WHERE d.stock_in_id = s.id AND d.status = 'active') as doc_list
-FROM stock_in s
-LEFT JOIN products p ON s.product_id = p.id
+// Calculate Pagination
+$total_pages = ($per_page > 0 && $total_records > 0) ? (int)ceil($total_records / $per_page) : 1;
+$page = min($total_pages, max(1, $page));
+$offset = ($page - 1) * $per_page;
+
+// 5. Fetch Paginated Detailed Purchase Records
+$data_sql = "SELECT * FROM ($base_union_sql) u
 WHERE $where_sql
-ORDER BY s.sr_date DESC, s.id DESC";
+ORDER BY purchase_date DESC, raw_id DESC";
+
+if ($per_page_param !== 'all') {
+    $data_sql .= " LIMIT $per_page OFFSET $offset";
+}
 
 $stmt = $pdo->prepare($data_sql);
 $stmt->execute($params);
@@ -156,33 +236,35 @@ if (isset($_GET['export']) && $_GET['export'] === 'csv') {
     fprintf($out, chr(0xEF).chr(0xBB).chr(0xBF));
     
     fputcsv($out, [
-        'Purchase ID', 'Purchase Date', 'Product Name', 'Category', 'Brand / Model', 
-        'Company / Branch', 'Challan No.', 'Supplier / Vendor', 'Quantity', 
-        'Unit Price (BDT)', 'Total Cost (BDT)', 'Replacement Warranty', 'Service Warranty', 
-        'Purchased For User', 'Serial (S/N)', 'Asset Tag'
+        'ID', 'Source', 'Purchase Date', 'Product Name', 'Brand / Model', 'Category', 
+        'Company / Branch', 'Asset Tag', 'Serial (S/N)', 'Challan No.', 'Supplier / Vendor', 
+        'Quantity', 'Unit Price (BDT)', 'Total Cost (BDT)', 'Warranty Period', 'Condition / Status'
     ]);
     
-    foreach ($purchases as $row) {
+    // Export full dataset for export action
+    $export_stmt = $pdo->prepare("SELECT * FROM ($base_union_sql) u WHERE $where_sql ORDER BY purchase_date DESC, raw_id DESC");
+    $export_stmt->execute($params);
+    while ($row = $export_stmt->fetch(PDO::FETCH_ASSOC)) {
         $u_price = (float)($row['unit_price'] ?? 0);
-        $t_cost = (float)($row['total_cost'] ?? ($u_price * ($row['quantity'] ?? 1)));
+        $t_cost = (float)($row['total_cost'] ?? 0);
         
         fputcsv($out, [
-            $row['id'],
-            $row['sr_date'] ?? '',
+            $row['raw_id'],
+            $row['src_type'],
+            $row['purchase_date'] ?? '',
             $row['product_name'] ?? 'N/A',
-            $row['product_category'] ?? 'General',
             $row['brand_model'] ?? '',
-            $row['company_code'] ?? ($row['consignee_company'] ?? ''),
+            $row['category_name'] ?? 'General',
+            $row['company_code'] ?? '',
+            $row['asset_tag'] ?? '',
+            $row['serial_no'] ?? '',
             $row['challan_no'] ?? '',
             $row['purchase_from'] ?? 'Unspecified',
             $row['quantity'] ?? 1,
             $u_price > 0 ? number_format($u_price, 2, '.', '') : '0.00',
             $t_cost > 0 ? number_format($t_cost, 2, '.', '') : '0.00',
-            $row['replacement_warranty'] ?? '',
-            $row['service_warranty'] ?? '',
-            $row['purchase_for_user'] ?? '',
-            $row['prd_serial_number'] ?? '',
-            $row['purbani_serial_number'] ?? ($row['product_prd_serial_number'] ?? '')
+            $row['warranty_period'] ?? '',
+            $row['present_condition'] ?? ''
         ]);
     }
     
@@ -547,7 +629,7 @@ if (!empty($search_query)) $active_filters_count++;
             border-radius: var(--apple-radius-card);
             box-shadow: var(--apple-shadow);
             overflow: hidden;
-            margin-bottom: 40px;
+            margin-bottom: 24px;
         }
 
         .apple-table-header {
@@ -556,6 +638,8 @@ if (!empty($search_query)) $active_filters_count++;
             display: flex;
             justify-content: space-between;
             align-items: center;
+            flex-wrap: wrap;
+            gap: 12px;
             background: #ffffff;
         }
 
@@ -683,6 +767,49 @@ if (!empty($search_query)) $active_filters_count++;
             border-color: rgba(0, 0, 0, 0.15);
         }
 
+        /* ── Minimalist Pagination Bar ── */
+        .apple-pagination-wrapper {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 14px 22px;
+            background: #ffffff;
+            border-top: 1px solid var(--apple-border-subtle);
+            flex-wrap: wrap;
+            gap: 12px;
+            font-size: 12px;
+            color: var(--apple-text-secondary);
+        }
+
+        .apple-pagination-nav {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .apple-page-link {
+            padding: 5px 10px;
+            border-radius: 6px;
+            border: 1px solid transparent;
+            color: var(--apple-text-primary);
+            text-decoration: none;
+            font-weight: 500;
+            font-size: 12px;
+            transition: all 0.15s;
+        }
+        .apple-page-link:hover {
+            background-color: var(--apple-gray-pill);
+        }
+        .apple-page-link.active {
+            background-color: var(--apple-blue);
+            color: #ffffff;
+            font-weight: 600;
+        }
+        .apple-page-link.disabled {
+            color: var(--apple-text-tertiary);
+            pointer-events: none;
+        }
+
         /* ── Apple-Style Modal Sheet ── */
         .modal-sheet .modal-content {
             border-radius: 16px;
@@ -772,7 +899,7 @@ if (!empty($search_query)) $active_filters_count++;
 
         /* Print Media Styles */
         @media print {
-            .sidebar-column, #mainSidebar, .no-print, .apple-actions-group, .apple-filter-card {
+            .sidebar-column, #mainSidebar, .no-print, .apple-actions-group, .apple-filter-card, .apple-pagination-wrapper {
                 display: none !important;
             }
             .apple-main-viewport {
@@ -817,7 +944,7 @@ if (!empty($search_query)) $active_filters_count++;
                     <span>Procurement</span>
                 </div>
                 <h1 class="apple-page-title">Purchase History</h1>
-                <p class="apple-page-caption">Audit log of procured equipment, supplier expenditures, and monthly purchase trends.</p>
+                <p class="apple-page-caption">Complete dynamic audit trail of all asset procurements, equipment purchases, and supplier spending.</p>
             </div>
             
             <div class="apple-actions-group no-print">
@@ -848,7 +975,7 @@ if (!empty($search_query)) $active_filters_count++;
                     ৳ <?= number_format($total_spend, 2) ?>
                 </div>
                 <div class="apple-metric-footnote">
-                    <?= $priced_records_count > 0 ? "Priced purchases: $priced_records_count" : "Awaiting priced items" ?>
+                    <?= $priced_records_count > 0 ? "Priced purchases: $priced_records_count" : "Dynamic procurement log" ?>
                 </div>
             </div>
 
@@ -862,21 +989,21 @@ if (!empty($search_query)) $active_filters_count++;
                     <?= number_format($total_quantity) ?> <span style="font-size: 15px; font-weight: 500; color: var(--apple-text-secondary);">Units</span>
                 </div>
                 <div class="apple-metric-footnote">
-                    Physical units received
+                    Total physical assets acquired
                 </div>
             </div>
 
-            <!-- Metric 3: Purchase Batches -->
+            <!-- Metric 3: Purchase Batches / Assets -->
             <div class="apple-metric-card">
                 <div class="apple-metric-label">
-                    <span>Purchase Orders</span>
+                    <span>Purchase Entries</span>
                     <i class="fas fa-receipt apple-metric-icon"></i>
                 </div>
                 <div class="apple-metric-value font-numeric">
-                    <?= number_format($total_transactions) ?> <span style="font-size: 15px; font-weight: 500; color: var(--apple-text-secondary);">Batches</span>
+                    <?= number_format($total_records) ?> <span style="font-size: 15px; font-weight: 500; color: var(--apple-text-secondary);">Records</span>
                 </div>
                 <div class="apple-metric-footnote">
-                    Distinct stock-in challans
+                    Historical equipment logs
                 </div>
             </div>
 
@@ -890,7 +1017,7 @@ if (!empty($search_query)) $active_filters_count++;
                     <?= number_format($total_vendors) ?> <span style="font-size: 15px; font-weight: 500; color: var(--apple-text-secondary);">Vendors</span>
                 </div>
                 <div class="apple-metric-footnote">
-                    <?= $avg_unit_price > 0 ? "Avg: ৳ " . number_format($avg_unit_price, 2) : "Supplier partners" ?>
+                    <?= $avg_unit_price > 0 ? "Avg: ৳ " . number_format($avg_unit_price, 2) : "Verified suppliers & dealers" ?>
                 </div>
             </div>
         </div>
@@ -903,10 +1030,10 @@ if (!empty($search_query)) $active_filters_count++;
                     <div class="col-6 col-md-2">
                         <label class="mac-control-label">Year</label>
                         <select name="filter_year" class="mac-select">
-                            <option value="">All Years</option>
+                            <option value="">All Years (<?= count($available_years) ?>)</option>
                             <?php foreach ($available_years as $yr): ?>
                                 <option value="<?= htmlspecialchars($yr) ?>" <?= (string)$filter_year === (string)$yr ? 'selected' : '' ?>>
-                                    <?= htmlspecialchars($yr) ?>
+                                    Year <?= htmlspecialchars($yr) ?>
                                 </option>
                             <?php endforeach; ?>
                         </select>
@@ -940,9 +1067,9 @@ if (!empty($search_query)) $active_filters_count++;
 
                     <!-- Vendor Filter -->
                     <div class="col-6 col-md-2">
-                        <label class="mac-control-label">Supplier</label>
+                        <label class="mac-control-label">Supplier / Vendor</label>
                         <select name="filter_vendor" class="mac-select">
-                            <option value="">All Suppliers</option>
+                            <option value="">All Suppliers (<?= count($available_vendors) ?>)</option>
                             <?php foreach ($available_vendors as $v): ?>
                                 <option value="<?= htmlspecialchars($v) ?>" <?= $filter_vendor === $v ? 'selected' : '' ?>>
                                     <?= htmlspecialchars($v) ?>
@@ -977,7 +1104,7 @@ if (!empty($search_query)) $active_filters_count++;
                             <label class="mac-control-label">Search</label>
                             <div class="mac-search-wrapper">
                                 <i class="fas fa-search mac-search-icon"></i>
-                                <input type="text" name="search" class="mac-input search-input" placeholder="Search..." value="<?= htmlspecialchars($search_query) ?>">
+                                <input type="text" name="search" class="mac-input search-input" placeholder="Search tag, serial, vendor..." value="<?= htmlspecialchars($search_query) ?>">
                             </div>
                         </div>
                         <button type="submit" class="btn-apple-primary px-3 align-self-end" style="height: 34px;" title="Filter">
@@ -994,37 +1121,37 @@ if (!empty($search_query)) $active_filters_count++;
                     <?php if (!empty($filter_year)): ?>
                         <span class="mac-filter-pill">
                             Year: <?= htmlspecialchars($filter_year) ?>
-                            <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['filter_year' => ''])) ?>" class="mac-pill-close">×</a>
+                            <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['filter_year' => '', 'page' => 1])) ?>" class="mac-pill-close">×</a>
                         </span>
                     <?php endif; ?>
                     <?php if (!empty($filter_month)): ?>
                         <span class="mac-filter-pill">
                             Month: <?= $month_names[(int)$filter_month] ?? $filter_month ?>
-                            <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['filter_month' => ''])) ?>" class="mac-pill-close">×</a>
+                            <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['filter_month' => '', 'page' => 1])) ?>" class="mac-pill-close">×</a>
                         </span>
                     <?php endif; ?>
                     <?php if (!empty($filter_category)): ?>
                         <span class="mac-filter-pill">
                             Category: <?= htmlspecialchars($filter_category) ?>
-                            <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['filter_category' => ''])) ?>" class="mac-pill-close">×</a>
+                            <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['filter_category' => '', 'page' => 1])) ?>" class="mac-pill-close">×</a>
                         </span>
                     <?php endif; ?>
                     <?php if (!empty($filter_vendor)): ?>
                         <span class="mac-filter-pill">
                             Supplier: <?= htmlspecialchars($filter_vendor) ?>
-                            <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['filter_vendor' => ''])) ?>" class="mac-pill-close">×</a>
+                            <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['filter_vendor' => '', 'page' => 1])) ?>" class="mac-pill-close">×</a>
                         </span>
                     <?php endif; ?>
                     <?php if (!empty($filter_company) && $is_admin): ?>
                         <span class="mac-filter-pill">
                             Branch: <?= htmlspecialchars($filter_company) ?>
-                            <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['filter_company' => ''])) ?>" class="mac-pill-close">×</a>
+                            <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['filter_company' => '', 'page' => 1])) ?>" class="mac-pill-close">×</a>
                         </span>
                     <?php endif; ?>
                     <?php if (!empty($search_query)): ?>
                         <span class="mac-filter-pill">
                             "<?= htmlspecialchars($search_query) ?>"
-                            <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['search' => ''])) ?>" class="mac-pill-close">×</a>
+                            <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['search' => '', 'page' => 1])) ?>" class="mac-pill-close">×</a>
                         </span>
                     <?php endif; ?>
                     <a href="purchase_history.php" class="mac-clear-all">Reset All</a>
@@ -1036,11 +1163,17 @@ if (!empty($search_query)) $active_filters_count++;
         <div class="apple-table-card">
             <div class="apple-table-header">
                 <div class="apple-table-title">
-                    <span>Procurement History</span>
-                    <span class="apple-count-badge font-numeric"><?= count($purchases) ?> entries</span>
+                    <span>Procurement Audit Ledger</span>
+                    <span class="apple-count-badge font-numeric"><?= number_format($total_records) ?> dynamic entries</span>
                 </div>
-                <div style="font-size: 12px; color: var(--apple-text-secondary);">
-                    Sorted by purchase date
+                <div class="d-flex align-items-center gap-3" style="font-size: 12px; color: var(--apple-text-secondary);">
+                    <div>
+                        Show:
+                        <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['per_page' => '25', 'page' => 1])) ?>" class="text-decoration-none <?= $per_page === 25 ? 'fw-bold text-dark' : 'text-muted' ?>">25</a> |
+                        <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['per_page' => '50', 'page' => 1])) ?>" class="text-decoration-none <?= $per_page === 50 ? 'fw-bold text-dark' : 'text-muted' ?>">50</a> |
+                        <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['per_page' => '100', 'page' => 1])) ?>" class="text-decoration-none <?= $per_page === 100 ? 'fw-bold text-dark' : 'text-muted' ?>">100</a> |
+                        <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['per_page' => 'all', 'page' => 1])) ?>" class="text-decoration-none <?= $per_page_param === 'all' ? 'fw-bold text-dark' : 'text-muted' ?>">All</a>
+                    </div>
                 </div>
             </div>
 
@@ -1049,34 +1182,55 @@ if (!empty($search_query)) $active_filters_count++;
                     <thead>
                         <tr>
                             <th width="3%">#</th>
-                            <th width="11%">Date</th>
-                            <th width="23%">Product & Model</th>
+                            <th width="10%">Date</th>
+                            <th width="20%">Product & Model</th>
                             <th width="12%">Category</th>
                             <th width="7%">Branch</th>
-                            <th width="11%">Challan No.</th>
+                            <th width="12%">Asset Tag</th>
                             <th width="13%">Supplier / Vendor</th>
-                            <th width="6%" class="text-center">Qty</th>
+                            <th width="5%" class="text-center">Qty</th>
                             <th width="8%" class="text-end">Unit Price</th>
-                            <th width="11%" class="text-end">Total Cost</th>
-                            <th width="5%" class="text-center no-print"></th>
+                            <th width="10%" class="text-end">Total Cost</th>
+                            <th width="4%" class="text-center no-print"></th>
                         </tr>
                     </thead>
                     <tbody>
                         <?php if (!empty($purchases)): ?>
                             <?php 
-                            $sl = 1;
+                            $sl = $offset + 1;
                             foreach ($purchases as $p): 
                                 $unit_pr = (float)($p['unit_price'] ?? 0);
-                                $tot_co = (float)($p['total_cost'] ?? ($unit_pr * ($p['quantity'] ?? 1)));
-                                $cat_label = !empty($p['product_category']) ? $p['product_category'] : 'General';
+                                $tot_co = (float)($p['total_cost'] ?? 0);
+                                $cat_label = !empty($p['category_name']) ? $p['category_name'] : 'General';
+                                
+                                // Parse custom fields if JSON
+                                $parsed_user = '';
+                                $parsed_spec = '';
+                                if (!empty($p['custom_data'])) {
+                                    $json = json_decode($p['custom_data'], true);
+                                    if (is_array($json)) {
+                                        $parsed_user = $json['purchased_for_user'] ?? ($json['purchase_for'] ?? ($json['existing_user'] ?? ''));
+                                        $parsed_spec = $json['specification'] ?? '';
+                                        if (empty($parsed_spec)) {
+                                            $parts = [];
+                                            if (!empty($json['processor'])) $parts[] = $json['processor'];
+                                            if (!empty($json['ram'])) $parts[] = 'RAM: ' . $json['ram'];
+                                            if (!empty($json['ssd'])) $parts[] = 'SSD: ' . $json['ssd'];
+                                            if (!empty($json['hdd'])) $parts[] = 'HDD: ' . $json['hdd'];
+                                            $parsed_spec = implode(' | ', $parts);
+                                        }
+                                    } else {
+                                        $parsed_spec = $p['custom_data'];
+                                    }
+                                }
                             ?>
                             <tr>
                                 <td class="font-numeric" style="color: var(--apple-text-tertiary);"><?= $sl++ ?></td>
                                 <td class="font-numeric whitespace-nowrap" style="color: var(--apple-text-primary); font-weight: 500;">
-                                    <?= !empty($p['sr_date']) && $p['sr_date'] !== '0000-00-00' ? date('M d, Y', strtotime($p['sr_date'])) : '<span style="color: var(--apple-text-tertiary);">—</span>' ?>
+                                    <?= !empty($p['purchase_date']) && $p['purchase_date'] !== '0000-00-00' ? date('M d, Y', strtotime($p['purchase_date'])) : '<span style="color: var(--apple-text-tertiary);">—</span>' ?>
                                 </td>
                                 <td>
-                                    <div style="font-weight: 600; color: var(--apple-text-primary);"><?= htmlspecialchars($p['product_name'] ?? 'Product #' . $p['product_id']) ?></div>
+                                    <div style="font-weight: 600; color: var(--apple-text-primary);"><?= htmlspecialchars($p['product_name'] ?? 'Asset #' . $p['raw_id']) ?></div>
                                     <?php if (!empty($p['brand_model'])): ?>
                                         <div style="font-size: 11.5px; color: var(--apple-text-secondary); margin-top: 1px;">
                                             <?= htmlspecialchars($p['brand_model']) ?>
@@ -1090,14 +1244,17 @@ if (!empty($search_query)) $active_filters_count++;
                                 </td>
                                 <td>
                                     <span class="apple-badge-branch font-numeric">
-                                        <?= htmlspecialchars($p['company_code'] ?: ($p['consignee_company'] ?: 'HO')) ?>
+                                        <?= htmlspecialchars($p['company_code'] ?: 'HO') ?>
                                     </span>
                                 </td>
                                 <td>
-                                    <?php if (!empty($p['challan_no'])): ?>
+                                    <?php if (!empty($p['asset_tag'])): ?>
+                                        <span class="apple-badge-challan font-numeric" style="color: var(--apple-text-primary); font-weight: 600;">
+                                            <?= htmlspecialchars($p['asset_tag']) ?>
+                                        </span>
+                                    <?php elseif (!empty($p['serial_no'])): ?>
                                         <span class="apple-badge-challan font-numeric">
-                                            <i class="fas fa-file-lines" style="font-size: 10px; opacity: 0.6;"></i>
-                                            <?= htmlspecialchars($p['challan_no']) ?>
+                                            S/N: <?= htmlspecialchars($p['serial_no']) ?>
                                         </span>
                                     <?php else: ?>
                                         <span style="color: var(--apple-text-tertiary);">—</span>
@@ -1133,27 +1290,23 @@ if (!empty($search_query)) $active_filters_count++;
                                     <button type="button" class="apple-action-circle btn-view-purchase-details" 
                                             data-bs-toggle="modal" 
                                             data-bs-target="#purchaseDetailsModal"
-                                            data-id="<?= $p['id'] ?>"
-                                            data-date="<?= htmlspecialchars($p['sr_date'] ?? '') ?>"
+                                            data-id="<?= $p['raw_id'] ?>"
+                                            data-source="<?= $p['src_type'] ?>"
+                                            data-date="<?= htmlspecialchars($p['purchase_date'] ?? '') ?>"
                                             data-product="<?= htmlspecialchars($p['product_name'] ?? '') ?>"
                                             data-category="<?= htmlspecialchars($cat_label) ?>"
                                             data-brand="<?= htmlspecialchars($p['brand_model'] ?? '') ?>"
                                             data-company="<?= htmlspecialchars($p['company_code'] ?? '') ?>"
-                                            data-consignee="<?= htmlspecialchars($p['consignee_company'] ?? '') ?>"
                                             data-challan="<?= htmlspecialchars($p['challan_no'] ?? '') ?>"
                                             data-vendor="<?= htmlspecialchars($p['purchase_from'] ?? '') ?>"
                                             data-qty="<?= $p['quantity'] ?? 1 ?>"
                                             data-unitprice="<?= $unit_pr > 0 ? number_format($unit_pr, 2) : '0.00' ?>"
                                             data-totalcost="<?= $tot_co > 0 ? number_format($tot_co, 2) : '0.00' ?>"
-                                            data-repwarranty="<?= htmlspecialchars($p['replacement_warranty'] ?? '') ?>"
-                                            data-serwarranty="<?= htmlspecialchars($p['service_warranty'] ?? '') ?>"
-                                            data-user="<?= htmlspecialchars($p['purchase_for_user'] ?? '') ?>"
-                                            data-userid="<?= htmlspecialchars($p['purchased_for_user_id'] ?? '') ?>"
-                                            data-desig="<?= htmlspecialchars($p['purchased_user_designation'] ?? '') ?>"
-                                            data-dept="<?= htmlspecialchars($p['purchased_user_dept'] ?? '') ?>"
-                                            data-spec="<?= htmlspecialchars($p['specification'] ?? '') ?>"
-                                            data-psn="<?= htmlspecialchars($p['purbani_serial_number'] ?? ($p['product_prd_serial_number'] ?? '')) ?>"
-                                            data-mfg="<?= htmlspecialchars($p['prd_serial_number'] ?? '') ?>"
+                                            data-warranty="<?= htmlspecialchars($p['warranty_period'] ?? '') ?>"
+                                            data-user="<?= htmlspecialchars($parsed_user) ?>"
+                                            data-spec="<?= htmlspecialchars($parsed_spec) ?>"
+                                            data-psn="<?= htmlspecialchars($p['asset_tag'] ?? '') ?>"
+                                            data-mfg="<?= htmlspecialchars($p['serial_no'] ?? '') ?>"
                                             data-comments="<?= htmlspecialchars($p['comments'] ?? '') ?>"
                                             data-docs="<?= htmlspecialchars($p['doc_list'] ?? '') ?>"
                                             title="View Details">
@@ -1168,7 +1321,7 @@ if (!empty($search_query)) $active_filters_count++;
                                     <div style="color: var(--apple-text-tertiary); font-size: 2rem; margin-bottom: 8px;">
                                         <i class="fas fa-inbox"></i>
                                     </div>
-                                    <div style="font-weight: 600; color: var(--apple-text-primary); font-size: 14px;">No Purchases Found</div>
+                                    <div style="font-weight: 600; color: var(--apple-text-primary); font-size: 14px;">No Dynamic Records Found</div>
                                     <div style="color: var(--apple-text-secondary); font-size: 12px; margin-top: 2px;">Try adjusting your year, month, or search filters.</div>
                                 </td>
                             </tr>
@@ -1177,7 +1330,7 @@ if (!empty($search_query)) $active_filters_count++;
                     <?php if (!empty($purchases)): ?>
                     <tfoot>
                         <tr>
-                            <td colspan="7" class="text-end" style="color: var(--apple-text-secondary); font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.04em;">Total Procurement</td>
+                            <td colspan="7" class="text-end" style="color: var(--apple-text-secondary); font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.04em;">Total Dynamic Procurement</td>
                             <td class="text-center font-numeric"><span class="apple-badge-qty"><?= number_format($total_quantity) ?></span></td>
                             <td class="text-end font-numeric" style="color: var(--apple-text-secondary); font-size: 11.5px;">
                                 <?= $avg_unit_price > 0 ? 'Avg: ৳' . number_format($avg_unit_price, 2) : '—' ?>
@@ -1191,6 +1344,49 @@ if (!empty($search_query)) $active_filters_count++;
                     <?php endif; ?>
                 </table>
             </div>
+
+            <!-- Apple-Style Pagination Controls -->
+            <?php if ($total_pages > 1 && $per_page_param !== 'all'): ?>
+                <div class="apple-pagination-wrapper no-print">
+                    <div>
+                        Showing <span class="fw-semibold text-dark"><?= $offset + 1 ?></span> to <span class="fw-semibold text-dark"><?= min($total_records, $offset + count($purchases)) ?></span> of <span class="fw-semibold text-dark"><?= number_format($total_records) ?></span> entries
+                    </div>
+                    <div class="apple-pagination-nav">
+                        <?php if ($page > 1): ?>
+                            <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['page' => $page - 1])) ?>" class="apple-page-link">
+                                <i class="fas fa-chevron-left me-1"></i> Previous
+                            </a>
+                        <?php else: ?>
+                            <span class="apple-page-link disabled"><i class="fas fa-chevron-left me-1"></i> Previous</span>
+                        <?php endif; ?>
+
+                        <?php 
+                        $start_p = max(1, $page - 2);
+                        $end_p = min($total_pages, $page + 2);
+                        if ($start_p > 1) {
+                            echo '<a href="purchase_history.php?' . http_build_query(array_merge($_GET, ['page' => 1])) . '" class="apple-page-link">1</a>';
+                            if ($start_p > 2) echo '<span class="px-1 text-muted">…</span>';
+                        }
+                        for ($i = $start_p; $i <= $end_p; $i++) {
+                            $active = ($i === $page) ? 'active' : '';
+                            echo '<a href="purchase_history.php?' . http_build_query(array_merge($_GET, ['page' => $i])) . '" class="apple-page-link ' . $active . '">' . $i . '</a>';
+                        }
+                        if ($end_p < $total_pages) {
+                            if ($end_p < $total_pages - 1) echo '<span class="px-1 text-muted">…</span>';
+                            echo '<a href="purchase_history.php?' . http_build_query(array_merge($_GET, ['page' => $total_pages])) . '" class="apple-page-link">' . $total_pages . '</a>';
+                        }
+                        ?>
+
+                        <?php if ($page < $total_pages): ?>
+                            <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['page' => $page + 1])) ?>" class="apple-page-link">
+                                Next <i class="fas fa-chevron-right ms-1"></i>
+                            </a>
+                        <?php else: ?>
+                            <span class="apple-page-link disabled">Next <i class="fas fa-chevron-right ms-1"></i></span>
+                        <?php endif; ?>
+                    </div>
+                </div>
+            <?php endif; ?>
         </div>
 
     </div>
@@ -1287,19 +1483,15 @@ if (!empty($search_query)) $active_filters_count++;
                                     <span class="apple-badge-branch font-numeric mt-1" id="modal-company"></span>
                                 </div>
                                 <div class="col-md-4">
-                                    <span class="apple-spec-label d-block">Replacement Warranty:</span>
-                                    <span class="fw-medium text-dark" id="modal-repwarranty"></span>
+                                    <span class="apple-spec-label d-block">Warranty:</span>
+                                    <span class="fw-medium text-dark" id="modal-warranty"></span>
                                 </div>
                                 <div class="col-md-4">
-                                    <span class="apple-spec-label d-block">Service Warranty:</span>
-                                    <span class="fw-medium text-dark" id="modal-serwarranty"></span>
-                                </div>
-                                <div class="col-md-6 mt-2">
                                     <span class="apple-spec-label d-block">Assigned User:</span>
                                     <span class="fw-medium text-dark" id="modal-user"></span>
                                 </div>
-                                <div class="col-md-6 mt-2">
-                                    <span class="apple-spec-label d-block">Remarks:</span>
+                                <div class="col-md-12 mt-2">
+                                    <span class="apple-spec-label d-block">Remarks / Comments:</span>
                                     <span class="text-secondary" id="modal-comments"></span>
                                 </div>
                             </div>
@@ -1343,13 +1535,10 @@ $(document).ready(function() {
         $('#modal-unitprice').text(btn.data('unitprice') || '0.00');
         $('#modal-totalcost').text(btn.data('totalcost') || '0.00');
 
-        var cmp = btn.data('company') || btn.data('consignee') || 'HO';
+        var cmp = btn.data('company') || 'HO';
         $('#modal-company').text(cmp);
-        $('#modal-repwarranty').text(btn.data('repwarranty') || 'None');
-        $('#modal-serwarranty').text(btn.data('serwarranty') || 'None');
-
-        var userText = btn.data('user') ? (btn.data('user') + (btn.data('desig') ? ' (' + btn.data('desig') + ')' : '')) : 'Unassigned';
-        $('#modal-user').text(userText);
+        $('#modal-warranty').text(btn.data('warranty') || 'None');
+        $('#modal-user').text(btn.data('user') || 'Unassigned / In Stock');
         $('#modal-comments').text(btn.data('comments') || 'None');
 
         // Documents handling
