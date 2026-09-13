@@ -11,37 +11,67 @@ if (!isset($_SESSION['logged_in']) && !isset($_SESSION['emp_id'])) {
    exit;
 }
 
+$emp_id       = $_SESSION['emp_id'] ?? '';
+$factory_name = $_SESSION['factory_name'] ?? null;
+$admin_user   = null;
+
+$is_super_admin = !empty($_SESSION['is_super_admin']) || (isset($_SESSION['role']) && $_SESSION['role'] === 'super_admin');
+$is_admin       = !empty($_SESSION['is_admin']) || (isset($_SESSION['role']) && $_SESSION['role'] === 'admin') || $is_super_admin;
+
+if (!empty($emp_id) && isset($pdo)) {
+    if (!$is_super_admin) {
+        try {
+            $stmt_admin = $pdo->prepare("SELECT * FROM admin WHERE emp_id = ?");
+            $stmt_admin->execute([$emp_id]);
+            $admin_user = $stmt_admin->fetch(PDO::FETCH_ASSOC);
+            if ($admin_user) {
+                $is_super_admin            = true;
+                $is_admin                  = true;
+                $_SESSION['is_super_admin'] = 1;
+                $_SESSION['is_admin']      = 1;
+                $_SESSION['role']          = 'super_admin';
+                if (empty($factory_name)) {
+                    $factory_name             = 'HO';
+                    $_SESSION['factory_name'] = 'HO';
+                }
+            }
+        } catch (Exception $e) {}
+    }
+    if (!$is_super_admin && isset($pdo)) {
+        try {
+            $stmt_user = $pdo->prepare("SELECT role, factory_name FROM users WHERE emp_id = ?");
+            $stmt_user->execute([$emp_id]);
+            $user = $stmt_user->fetch(PDO::FETCH_ASSOC);
+            if ($user) {
+                if (!empty($user['factory_name'])) {
+                    $factory_name             = $user['factory_name'];
+                    $_SESSION['factory_name'] = $factory_name;
+                }
+                if (($user['role'] ?? '') === 'admin') {
+                    $is_admin             = true;
+                    $_SESSION['is_admin'] = 1;
+                    $_SESSION['role']     = 'admin';
+                } else {
+                    $is_admin             = false;
+                    $_SESSION['is_admin'] = 0;
+                    $_SESSION['role']     = 'moderator';
+                }
+            }
+        } catch (Exception $e) {}
+    }
+}
+
+// Strictly Super Admin and Admin only. Moderators are completely blocked from Email Info.
+if (!$is_super_admin && !$is_admin) {
+    $_SESSION['error'] = "Access Denied: Email Information module is restricted to Administrators only.";
+    header("Location: dashboard.php");
+    exit();
+}
+
 // Require password re-authentication for the currently logged-in account
 check_sensitive_page_auth($pdo, 'email_info', 'Email Information');
 
-$emp_id = $_SESSION['emp_id'] ?? '';
-$is_admin = !empty($_SESSION['is_admin']) || (isset($_SESSION['role']) && $_SESSION['role'] === 'admin');
-$factory_name = $_SESSION['factory_name'] ?? null;
-$admin_user = null;
-
-try {
-  $stmt_admin = $pdo->prepare("SELECT * FROM admin WHERE emp_id = ?");
-  $stmt_admin->execute([$emp_id]);
-  $admin_user = $stmt_admin->fetch(PDO::FETCH_ASSOC);
-
-  if ($admin_user) {
-    $is_admin = true;
-    $_SESSION['is_admin'] = 1;
-    $_SESSION['role'] = 'admin';
-  } else {
-    if (empty($factory_name)) {
-      $stmt_user = $pdo->prepare("SELECT factory_name FROM users WHERE emp_id = ?");
-      $stmt_user->execute([$emp_id]);
-      $user = $stmt_user->fetch();
-      if ($user) {
-        $factory_name = $user['factory_name'];
-        $_SESSION['factory_name'] = $factory_name;
-      }
-    }
-  }
-} catch (Exception $e) {}
-
-$is_ho_user = $is_admin || (strtoupper(trim((string)$factory_name)) === 'HO');
+$is_ho_user = $is_super_admin;
 
 // AJAX Handler for Super Admin Password Reveal / Lock / Change Master Password
 if (isset($_POST['ajax_action'])) {

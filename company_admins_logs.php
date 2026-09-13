@@ -53,6 +53,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     $factory_post = trim($_POST['factory_name'] ?? '');
     $designation_post = trim($_POST['designation'] ?? '');
     $department_post = trim($_POST['department'] ?? '');
+    $role_post = (isset($_POST['role']) && $_POST['role'] === 'admin') ? 'admin' : 'moderator';
 
     if (!empty($emp_id_post) && !empty($name_post) && !empty($factory_post)) {
         try {
@@ -74,27 +75,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 
             if ($existing_user) {
                 if (!empty($password_post)) {
-                    $upd_stmt = $pdo->prepare("UPDATE users SET name = ?, designation = ?, department = ?, factory_name = ?, password = ?, updated_at = NOW() WHERE emp_id = ?");
-                    $upd_stmt->execute([$name_post, $designation_post, $department_post, $factory_post, $password_post, $emp_id_post]);
+                    $upd_stmt = $pdo->prepare("UPDATE users SET name = ?, designation = ?, department = ?, factory_name = ?, role = ?, password = ?, updated_at = NOW() WHERE emp_id = ?");
+                    $upd_stmt->execute([$name_post, $designation_post, $department_post, $factory_post, $role_post, $password_post, $emp_id_post]);
                 } else {
-                    $upd_stmt = $pdo->prepare("UPDATE users SET name = ?, designation = ?, department = ?, factory_name = ?, updated_at = NOW() WHERE emp_id = ?");
-                    $upd_stmt->execute([$name_post, $designation_post, $department_post, $factory_post, $emp_id_post]);
+                    $upd_stmt = $pdo->prepare("UPDATE users SET name = ?, designation = ?, department = ?, factory_name = ?, role = ?, updated_at = NOW() WHERE emp_id = ?");
+                    $upd_stmt->execute([$name_post, $designation_post, $department_post, $factory_post, $role_post, $emp_id_post]);
                 }
             } else {
                 $pwd_to_use = !empty($password_post) ? $password_post : '123456';
-                $ins_stmt = $pdo->prepare("INSERT INTO users (emp_id, name, designation, department, password, factory_name) VALUES (?, ?, ?, ?, ?, ?)");
-                $ins_stmt->execute([$emp_id_post, $name_post, $designation_post, $department_post, $pwd_to_use, $factory_post]);
+                $ins_stmt = $pdo->prepare("INSERT INTO users (emp_id, name, designation, department, password, role, factory_name) VALUES (?, ?, ?, ?, ?, ?, ?)");
+                $ins_stmt->execute([$emp_id_post, $name_post, $designation_post, $department_post, $pwd_to_use, $role_post, $factory_post]);
             }
 
             // 3. Log event into user_logs
             try {
                 $ip = $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
-                $log_stmt = $pdo->prepare("INSERT INTO user_logs (emp_id, user_name, role, company_code, action_type, description, ip_address) VALUES (?, ?, 'Super Admin', ?, 'Assign Moderator', ?, ?)");
-                $desc = "Assigned {$name_post} (ID: {$emp_id_post}) as moderator for {$factory_post}";
+                $role_title = ($role_post === 'admin') ? 'Company Admin' : 'Company Moderator';
+                $log_stmt = $pdo->prepare("INSERT INTO user_logs (emp_id, user_name, role, company_code, action_type, description, ip_address) VALUES (?, ?, 'Super Admin', ?, 'Assign User', ?, ?)");
+                $desc = "Assigned {$name_post} (ID: {$emp_id_post}) as {$role_title} for {$factory_post}";
                 $log_stmt->execute([$emp_id, 'Admin User', $factory_post, $desc, $ip]);
             } catch (Exception $e) {}
 
-            $_SESSION['success'] = "Moderator '{$name_post}' assigned successfully to {$factory_post}!";
+            $role_title = ($role_post === 'admin') ? 'Company Admin' : 'Company Moderator';
+            $_SESSION['success'] = "{$role_title} '{$name_post}' assigned successfully to {$factory_post}!";
             header("Location: company_admins_logs.php?tab=directory");
             exit();
         } catch (Exception $e) {
@@ -134,7 +137,7 @@ foreach ($factory_names as $code => $name) {
 
 try {
     $stmt_users = $pdo->query("
-        SELECT u.id, u.emp_id, u.name, u.designation, u.department, u.factory_name, u.created_at,
+        SELECT u.id, u.emp_id, u.name, u.designation, u.department, u.factory_name, u.role, u.created_at,
                e.email, e.section
         FROM users u
         LEFT JOIN employee_info e ON u.emp_id = e.emp_id
@@ -872,7 +875,7 @@ $total_companies_count = count($factory_names);
                         <span class="fw-bold text-dark text-truncate d-block" style="font-size: 0.85rem;" title="<?= htmlspecialchars($comp_name) ?>"><?= htmlspecialchars($comp_name) ?></span>
                         <div style="font-size: 0.72rem; color: var(--slate-600); margin-top: 1px;">
                           <span class="text-primary fw-semibold"><i class="fas fa-boxes me-1"></i><?= number_format($assets) ?> Assets</span> • 
-                          <span><i class="fas fa-users me-1"></i><?= count($users) ?> Mod</span>
+                          <span><i class="fas fa-users me-1"></i><?= count($users) ?> Assigned</span>
                         </div>
                       </div>
                       <span class="sn-chip"><?= htmlspecialchars($code) ?></span>
@@ -884,6 +887,7 @@ $total_companies_count = count($factory_names);
                           <?php 
                             $c_style = get_avatar_color_style($u['name'] . $u['emp_id']);
                             $initials = get_user_initials($u['name']);
+                            $u_is_ca = (($u['role'] ?? '') === 'admin');
                           ?>
                           <div class="mod-card-row">
                             <div class="mod-circle-avatar" style="background: <?= $c_style['bg'] ?>; color: <?= $c_style['text'] ?>; border: 1px solid <?= $c_style['border'] ?>;">
@@ -892,10 +896,14 @@ $total_companies_count = count($factory_names);
                             <div style="overflow: hidden; flex: 1;">
                               <div class="fw-semibold text-dark text-truncate" style="font-size: 0.80rem;" title="<?= htmlspecialchars($u['name']) ?>"><?= htmlspecialchars($u['name']) ?></div>
                               <div class="text-muted text-truncate" style="font-size: 0.72rem;">
-                                ID: <?= htmlspecialchars($u['emp_id']) ?> • <?= htmlspecialchars($u['designation'] ?: 'Moderator') ?>
+                                ID: <?= htmlspecialchars($u['emp_id']) ?> • <?= htmlspecialchars($u['designation'] ?: ($u_is_ca ? 'Company Admin' : 'Moderator')) ?>
                               </div>
                             </div>
-                            <span class="badge bg-light text-primary border" style="font-size: 0.65rem; padding: 2px 5px;">Mod</span>
+                            <?php if ($u_is_ca): ?>
+                              <span class="badge bg-primary text-white border" style="font-size: 0.65rem; padding: 2px 5px;">Admin</span>
+                            <?php else: ?>
+                              <span class="badge bg-light text-secondary border" style="font-size: 0.65rem; padding: 2px 5px;">Mod</span>
+                            <?php endif; ?>
                           </div>
                         <?php endforeach; ?>
                         <div class="text-end mt-auto pt-1">
@@ -1081,12 +1089,12 @@ $total_companies_count = count($factory_names);
   </div>
 </div>
 
-<!-- MODAL: ASSIGN COMPANY MODERATOR -->
+<!-- MODAL: ASSIGN COMPANY USER (ADMIN / MODERATOR) -->
 <div class="modal fade" id="assignModeratorModal" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered">
     <div class="modal-content" style="border-radius: 10px; border: 1px solid var(--slate-200); box-shadow: 0 10px 25px rgba(0,0,0,0.1);">
       <div class="modal-header py-2 px-3 bg-light border-bottom">
-        <h6 class="modal-title fw-bold text-dark mb-0" style="font-size: 0.95rem;"><i class="fas fa-user-plus text-primary me-2"></i> Assign Company Moderator</h6>
+        <h6 class="modal-title fw-bold text-dark mb-0" style="font-size: 0.95rem;"><i class="fas fa-user-shield text-primary me-2"></i> Assign Company User (Admin / Moderator)</h6>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
       </div>
 
@@ -1103,6 +1111,15 @@ $total_companies_count = count($factory_names);
                 <?php foreach ($factory_names as $c_code => $c_name): ?>
                   <option value="<?= htmlspecialchars($c_code) ?>"><?= htmlspecialchars($c_code) ?> - <?= htmlspecialchars($c_name) ?></option>
                 <?php endforeach; ?>
+              </select>
+            </div>
+
+            <!-- Role Selection -->
+            <div class="col-12">
+              <label class="form-label fw-bold" style="font-size: 0.68rem; text-transform: uppercase; color: var(--slate-700); margin-bottom: 2px;">Assigned Role *</label>
+              <select name="role" id="modal_role" class="form-select" style="height: 32px; font-size: 0.82rem; border-radius: 6px;" required>
+                <option value="admin">Company Admin (Full Company Access, System & Email Info)</option>
+                <option value="moderator" selected>Company Moderator (Standard Inventory Access Only)</option>
               </select>
             </div>
 

@@ -8,11 +8,12 @@ if (!isset($pdo) && file_exists('config.php')) {
 require_once 'notification_helper.php';
 
 $emp_id = $_SESSION['emp_id'] ?? '';
-$is_admin = (isset($_SESSION['is_admin']) && $_SESSION['is_admin'] == 1) || (isset($_SESSION['role']) && $_SESSION['role'] === 'admin');
+$is_super_admin = !empty($_SESSION['is_super_admin']) || (isset($_SESSION['role']) && $_SESSION['role'] === 'super_admin');
+$is_admin = (isset($_SESSION['is_admin']) && $_SESSION['is_admin'] == 1) || (isset($_SESSION['role']) && $_SESSION['role'] === 'admin') || $is_super_admin;
 $session_factory = $_SESSION['factory_name'] ?? '';
 
 $current_user_name = $_SESSION['user_name'] ?? ($emp_id !== '' ? $emp_id : "User");
-$current_user_role = $_SESSION['role'] ?? ($is_admin ? "Admin" : "Employee");
+$current_user_role = $_SESSION['role'] ?? ($is_super_admin ? "Super Admin" : ($is_admin ? "Company Admin" : "Company Moderator"));
 $current_user_dept = '';
 $current_user_company_name = '';
 
@@ -25,7 +26,7 @@ if (!empty($session_factory) && isset($all_factories[$session_factory])) {
 // Dynamic lookup for full user profile from database
 if (isset($pdo) && !empty($emp_id)) {
     try {
-        if ($is_admin) {
+        if ($is_super_admin) {
             $stmt_u = $pdo->prepare("SELECT name FROM admin WHERE emp_id = ?");
             $stmt_u->execute([$emp_id]);
             if ($row_u = $stmt_u->fetch(PDO::FETCH_ASSOC)) {
@@ -36,11 +37,16 @@ if (isset($pdo) && !empty($emp_id)) {
             $current_user_role = "Super Admin";
         } else {
             // Check users table first
-            $stmt_u = $pdo->prepare("SELECT name, designation, department, factory_name FROM users WHERE emp_id = ?");
+            $stmt_u = $pdo->prepare("SELECT name, designation, department, factory_name, role FROM users WHERE emp_id = ?");
             $stmt_u->execute([$emp_id]);
             if ($row_u = $stmt_u->fetch(PDO::FETCH_ASSOC)) {
                 if (!empty($row_u['name'])) $current_user_name = $row_u['name'];
-                if (!empty($row_u['designation'])) $current_user_role = $row_u['designation'];
+                $u_role = $row_u['role'] ?? 'moderator';
+                if ($u_role === 'admin') {
+                    $current_user_role = !empty($row_u['designation']) ? $row_u['designation'] . " (Admin)" : "Company Admin";
+                } else {
+                    $current_user_role = !empty($row_u['designation']) ? $row_u['designation'] : "Company Moderator";
+                }
                 if (!empty($row_u['department'])) $current_user_dept = $row_u['department'];
                 if (empty($session_factory) && !empty($row_u['factory_name'])) {
                     $session_factory = $row_u['factory_name'];
