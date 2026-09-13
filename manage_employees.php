@@ -13,28 +13,42 @@ if (!isset($_SESSION['emp_id'])) {
 
 $emp_id_logged_in = $_SESSION['emp_id'];
 
-// Check if admin
-$is_admin = false;
-$factory_name_user = null;
+// Check user roles
+$is_super_admin = !empty($_SESSION['is_super_admin']) || (isset($_SESSION['role']) && $_SESSION['role'] === 'super_admin');
+$is_admin = (isset($_SESSION['is_admin']) && $_SESSION['is_admin'] == 1) || (isset($_SESSION['role']) && $_SESSION['role'] === 'admin') || $is_super_admin;
+$factory_name_user = $_SESSION['factory_name'] ?? null;
 
-$stmt_admin = $pdo->prepare("SELECT * FROM admin WHERE emp_id = ?");
-$stmt_admin->execute([$emp_id_logged_in]);
-$admin_user = $stmt_admin->fetch(PDO::FETCH_ASSOC);
-
-if ($admin_user) {
-    $is_admin = true;
-} else {
-    $stmt_user = $pdo->prepare("SELECT factory_name FROM users WHERE emp_id = ?");
-    $stmt_user->execute([$emp_id_logged_in]);
-    $user = $stmt_user->fetch();
-    if ($user) {
-        $factory_name_user = $user['factory_name'];
-    }
+if (!$is_super_admin && isset($pdo)) {
+    try {
+        $stmt_admin = $pdo->prepare("SELECT * FROM admin WHERE emp_id = ?");
+        $stmt_admin->execute([$emp_id_logged_in]);
+        if ($stmt_admin->fetch(PDO::FETCH_ASSOC)) {
+            $is_super_admin = true;
+            $is_admin = true;
+        }
+    } catch (Exception $e) {}
 }
+
+if (!$is_super_admin && isset($pdo)) {
+    try {
+        $stmt_user = $pdo->prepare("SELECT role, factory_name FROM users WHERE emp_id = ?");
+        $stmt_user->execute([$emp_id_logged_in]);
+        if ($user = $stmt_user->fetch(PDO::FETCH_ASSOC)) {
+            if (empty($factory_name_user) && !empty($user['factory_name'])) {
+                $factory_name_user = $user['factory_name'];
+            }
+            if (($user['role'] ?? '') === 'admin') {
+                $is_admin = true;
+            }
+        }
+    } catch (Exception $e) {}
+}
+
+$all_companies = function_exists('get_factory_names') ? get_factory_names() : [];
 
 $message = '';
 
-// Handle Delete Action
+// Handle Delete Action (Restricted to Admins)
 if (isset($_GET['delete_id']) && $is_admin) {
     $delete_id = $_GET['delete_id'];
     try {
@@ -51,212 +65,221 @@ if (isset($_GET['msg']) && $_GET['msg'] === 'deleted') {
     $message = "<div class='alert alert-info'>Employee deleted successfully.</div>";
 }
 
-// Handle Manual Entry & Edit
+// Handle Manual Entry & Edit (Allowed for all logged-in users across all companies)
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && in_array($_POST['action'], ['add_manual', 'edit_manual'])) {
-    if ($is_admin) {
-        $emp_id = trim($_POST['emp_id'] ?? '');
-        $name = trim($_POST['name'] ?? '');
-        $email = trim($_POST['email'] ?? '');
-        $designation = trim($_POST['designation'] ?? '');
-        $section = trim($_POST['section'] ?? '');
-        $department = trim($_POST['department'] ?? '');
-        $company = trim($_POST['company'] ?? '');
-        if (empty($company)) $company = 'HO';
-        $date_of_joining = !empty($_POST['date_of_joining']) ? $_POST['date_of_joining'] : null;
+    $emp_id = trim($_POST['emp_id'] ?? '');
+    $name = trim($_POST['name'] ?? '');
+    $email = trim($_POST['email'] ?? '');
+    $designation = trim($_POST['designation'] ?? '');
+    $section = trim($_POST['section'] ?? '');
+    $department = trim($_POST['department'] ?? '');
+    $company = trim($_POST['company'] ?? '');
+    if (empty($company)) $company = !empty($factory_name_user) ? $factory_name_user : 'HO';
+    $date_of_joining = !empty($_POST['date_of_joining']) ? $_POST['date_of_joining'] : null;
 
-        if (!empty($emp_id) && !empty($name)) {
+    if (!empty($emp_id) && !empty($name)) {
+        try {
+            $stmt = $pdo->prepare("
+                INSERT INTO employee_info (emp_id, name, email, designation, section, department, company, date_of_joining) 
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                ON DUPLICATE KEY UPDATE 
+                name = IF(VALUES(name) IS NOT NULL AND VALUES(name) != '', VALUES(name), name),
+                email = IF(VALUES(email) IS NOT NULL AND VALUES(email) != '', VALUES(email), email),
+                designation = IF(VALUES(designation) IS NOT NULL AND VALUES(designation) != '', VALUES(designation), designation),
+                section = IF(VALUES(section) IS NOT NULL AND VALUES(section) != '', VALUES(section), section),
+                department = IF(VALUES(department) IS NOT NULL AND VALUES(department) != '', VALUES(department), department),
+                company = IF(VALUES(company) IS NOT NULL AND VALUES(company) != '', VALUES(company), company),
+                date_of_joining = IF(VALUES(date_of_joining) IS NOT NULL, VALUES(date_of_joining), date_of_joining)
+            ");
+            $stmt->execute([$emp_id, $name, $email, $designation, $section, $department, $company, $date_of_joining]);
+            
+            // If this employee is also a user or admin, keep name/designation/department/company in sync
             try {
-                $stmt = $pdo->prepare("
-                    INSERT INTO employee_info (emp_id, name, email, designation, section, department, company, date_of_joining) 
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                    ON DUPLICATE KEY UPDATE 
-                    name = IF(VALUES(name) IS NOT NULL AND VALUES(name) != '', VALUES(name), name),
-                    email = IF(VALUES(email) IS NOT NULL AND VALUES(email) != '', VALUES(email), email),
-                    designation = IF(VALUES(designation) IS NOT NULL AND VALUES(designation) != '', VALUES(designation), designation),
-                    section = IF(VALUES(section) IS NOT NULL AND VALUES(section) != '', VALUES(section), section),
-                    department = IF(VALUES(department) IS NOT NULL AND VALUES(department) != '', VALUES(department), department),
-                    company = IF(VALUES(company) IS NOT NULL AND VALUES(company) != '', VALUES(company), company),
-                    date_of_joining = IF(VALUES(date_of_joining) IS NOT NULL, VALUES(date_of_joining), date_of_joining)
-                ");
-                $stmt->execute([$emp_id, $name, $email, $designation, $section, $department, $company, $date_of_joining]);
-                
-                // If this employee is also a user or admin, keep name/designation/department/company in sync
-                try {
-                    $pdo->prepare("UPDATE users SET name = IF(? != '', ?, name), designation = IF(? != '', ?, designation), department = IF(? != '', ?, department), factory_name = IF(? != '', ?, factory_name) WHERE emp_id = ?")->execute([$name, $name, $designation, $designation, $department, $department, $company, $company, $emp_id]);
-                    $pdo->prepare("UPDATE admin SET name = IF(? != '', ?, name) WHERE emp_id = ?")->execute([$name, $name, $emp_id]);
-                } catch (Exception $e) {}
+                $pdo->prepare("UPDATE users SET name = IF(? != '', ?, name), designation = IF(? != '', ?, designation), department = IF(? != '', ?, department), factory_name = IF(? != '', ?, factory_name) WHERE emp_id = ?")->execute([$name, $name, $designation, $designation, $department, $department, $company, $company, $emp_id]);
+                $pdo->prepare("UPDATE admin SET name = IF(? != '', ?, name) WHERE emp_id = ?")->execute([$name, $name, $emp_id]);
+            } catch (Exception $e) {}
 
-                require_once 'notification_helper.php';
-                create_notification(
-                    $pdo,
-                    'Employee',
-                    'Employee Saved',
-                    "Saved employee {$name} (ID: {$emp_id}) in {$department} department",
-                    $emp_id,
-                    'Employee',
-                    null,
-                    $name,
-                    'manage_employees.php'
-                );
+            require_once 'notification_helper.php';
+            create_notification(
+                $pdo,
+                'Employee',
+                'Employee Saved',
+                "Saved employee {$name} (ID: {$emp_id}) in {$company} - {$department}",
+                $emp_id,
+                'Employee',
+                null,
+                $name,
+                'manage_employees.php'
+            );
 
-                $message = "<div class='alert alert-success'><i class='fa-solid fa-circle-check me-2'></i>Employee record saved successfully.</div>";
-            } catch (PDOException $e) {
-                $message = "<div class='alert alert-danger'>Database Error: " . htmlspecialchars($e->getMessage()) . "</div>";
-            }
-        } else {
-            $message = "<div class='alert alert-warning'>Employee ID and Name are required.</div>";
+            $message = "<div class='alert alert-success'><i class='fa-solid fa-circle-check me-2'></i>Employee record saved successfully.</div>";
+        } catch (PDOException $e) {
+            $message = "<div class='alert alert-danger'>Database Error: " . htmlspecialchars($e->getMessage()) . "</div>";
         }
     } else {
-        $message = "<div class='alert alert-danger'>Permission denied.</div>";
+        $message = "<div class='alert alert-warning'>Employee ID and Name are required.</div>";
     }
 }
 
 // Handle Bulk Excel Upload (Non-destructive, dynamic header mapping)
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'upload_excel') {
-    if ($is_admin) {
-        if (!isset($_FILES['xlsx_file']) || $_FILES['xlsx_file']['error'] !== UPLOAD_ERR_OK) {
-            $message = "<div class='alert alert-warning'>XLSX file upload failed or no file selected.</div>";
-        } else {
-            $file = $_FILES['xlsx_file']['tmp_name'];
+    $default_company_input = trim($_POST['default_company'] ?? '');
+    if (empty($default_company_input)) {
+        $default_company_input = !empty($factory_name_user) ? $factory_name_user : 'HO';
+    }
 
-            try {
-                $spreadsheet = IOFactory::load($file);
-                $worksheet = $spreadsheet->getActiveSheet();
+    if (!isset($_FILES['xlsx_file']) || $_FILES['xlsx_file']['error'] !== UPLOAD_ERR_OK) {
+        $message = "<div class='alert alert-warning'>XLSX file upload failed or no file selected.</div>";
+    } else {
+        $file = $_FILES['xlsx_file']['tmp_name'];
 
-                $insert_stmt = $pdo->prepare("
-                    INSERT INTO employee_info (emp_id, name, email, designation, department, company, date_of_joining, section)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                    ON DUPLICATE KEY UPDATE 
-                    name = IF(VALUES(name) IS NOT NULL AND VALUES(name) != '', VALUES(name), name),
-                    email = IF(VALUES(email) IS NOT NULL AND VALUES(email) != '', VALUES(email), email),
-                    designation = IF(VALUES(designation) IS NOT NULL AND VALUES(designation) != '', VALUES(designation), designation),
-                    department = IF(VALUES(department) IS NOT NULL AND VALUES(department) != '', VALUES(department), department),
-                    company = IF(VALUES(company) IS NOT NULL AND VALUES(company) != '', VALUES(company), company),
-                    date_of_joining = IF(VALUES(date_of_joining) IS NOT NULL, VALUES(date_of_joining), date_of_joining),
-                    section = IF(VALUES(section) IS NOT NULL AND VALUES(section) != '', VALUES(section), section)
-                ");
+        try {
+            $spreadsheet = IOFactory::load($file);
+            $worksheet = $spreadsheet->getActiveSheet();
 
-                $inserted = 0;
-                $header_map = [];
-                $rowIndex = 1;
-                foreach ($worksheet->getRowIterator() as $row) {
-                    $cellIterator = $row->getCellIterator();
-                    $cellIterator->setIterateOnlyExistingCells(false);
+            $insert_stmt = $pdo->prepare("
+                INSERT INTO employee_info (emp_id, name, email, designation, department, company, date_of_joining, section)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                ON DUPLICATE KEY UPDATE 
+                name = IF(VALUES(name) IS NOT NULL AND VALUES(name) != '', VALUES(name), name),
+                email = IF(VALUES(email) IS NOT NULL AND VALUES(email) != '', VALUES(email), email),
+                designation = IF(VALUES(designation) IS NOT NULL AND VALUES(designation) != '', VALUES(designation), designation),
+                department = IF(VALUES(department) IS NOT NULL AND VALUES(department) != '', VALUES(department), department),
+                company = IF(VALUES(company) IS NOT NULL AND VALUES(company) != '', VALUES(company), company),
+                date_of_joining = IF(VALUES(date_of_joining) IS NOT NULL, VALUES(date_of_joining), date_of_joining),
+                section = IF(VALUES(section) IS NOT NULL AND VALUES(section) != '', VALUES(section), section)
+            ");
 
-                    $cells = [];
-                    foreach ($cellIterator as $cell) {
-                        $val = '';
-                        if (\PhpOffice\PhpSpreadsheet\Shared\Date::isDateTime($cell)) {
-                            try {
-                                $raw = $cell->isFormula() ? $cell->getCalculatedValue() : $cell->getValue();
-                                if (!empty($raw) && is_numeric($raw)) {
-                                    $val = \PhpOffice\PhpSpreadsheet\Shared\Date::excelToDateTimeObject((float)$raw)->format('Y-m-d');
-                                } else {
-                                    $val = (string) $raw;
-                                }
-                            } catch (\Exception $e) {
-                                $val = (string) ($cell->isFormula() ? $cell->getOldCalculatedValue() : $cell->getValue());
+            $inserted = 0;
+            $header_map = [];
+            $rowIndex = 1;
+            foreach ($worksheet->getRowIterator() as $row) {
+                $cellIterator = $row->getCellIterator();
+                $cellIterator->setIterateOnlyExistingCells(false);
+
+                $cells = [];
+                foreach ($cellIterator as $cell) {
+                    $val = '';
+                    if (\PhpOffice\PhpSpreadsheet\Shared\Date::isDateTime($cell)) {
+                        try {
+                            $raw = $cell->isFormula() ? $cell->getCalculatedValue() : $cell->getValue();
+                            if (!empty($raw) && is_numeric($raw)) {
+                                $val = \PhpOffice\PhpSpreadsheet\Shared\Date::excelToDateTimeObject((float)$raw)->format('Y-m-d');
+                            } else {
+                                $val = (string) $raw;
                             }
-                        } elseif ($cell->isFormula()) {
-                            try {
-                                $calc = $cell->getCalculatedValue();
-                                if ($calc !== null && !str_starts_with((string)$calc, '#') && !str_starts_with((string)$calc, '=')) {
-                                    $val = (string)$calc;
-                                } else {
-                                    $old = $cell->getOldCalculatedValue();
-                                    $val = ($old !== null && !str_starts_with((string)$old, '#')) ? (string)$old : '';
-                                }
-                            } catch (\Exception $e) {
+                        } catch (\Exception $e) {
+                            $val = (string) ($cell->isFormula() ? $cell->getOldCalculatedValue() : $cell->getValue());
+                        }
+                    } elseif ($cell->isFormula()) {
+                        try {
+                            $calc = $cell->getCalculatedValue();
+                            if ($calc !== null && !str_starts_with((string)$calc, '#') && !str_starts_with((string)$calc, '=')) {
+                                $val = (string)$calc;
+                            } else {
                                 $old = $cell->getOldCalculatedValue();
                                 $val = ($old !== null && !str_starts_with((string)$old, '#')) ? (string)$old : '';
                             }
-                        } else {
-                            $val = (string) $cell->getValue();
+                        } catch (\Exception $e) {
+                            $old = $cell->getOldCalculatedValue();
+                            $val = ($old !== null && !str_starts_with((string)$old, '#')) ? (string)$old : '';
                         }
-                        $cells[] = trim($val);
+                    } else {
+                        $val = (string) $cell->getValue();
                     }
+                    $cells[] = trim($val);
+                }
 
-                    // Read header row dynamically to build column map
-                    if ($rowIndex === 1) {
-                        foreach ($cells as $idx => $header) {
-                            $norm = strtolower(trim(preg_replace('/\s+/', ' ', $header)));
-                            // Skip serial numbers
-                            if (in_array($norm, ['sr. number', 'sr number', 'sr no', 'sr. no', 'sl', 'sl no', 'sl. no', 'serial no', 'serial number'])) {
-                                continue;
-                            }
-
-                            if (in_array($norm, ['sap emp no', 'sap emp id', 'emp id', 'employee id', 'emp_id', 'emp no', 'id', 'sap_emp_no', 'employee_id'])) {
-                                $header_map['emp_id'] = $idx;
-                            } elseif (in_array($norm, ['name', 'employee name', 'emp name', 'full name', 'employee_name'])) {
-                                $header_map['name'] = $idx;
-                            } elseif (in_array($norm, ['designation', 'desig', 'job title', 'title', 'position'])) {
-                                $header_map['designation'] = $idx;
-                            } elseif (in_array($norm, ['section', 'sec', 'sub department', 'sub-dept', 'sub_dept'])) {
-                                $header_map['section'] = $idx;
-                            } elseif (in_array($norm, ['department', 'dept', 'dept.', 'department_name'])) {
-                                $header_map['department'] = $idx;
-                            } elseif (in_array($norm, ['date of joining', 'joining date', 'doj', 'date_of_joining', 'date of join', 'joining_date'])) {
-                                $header_map['date_of_joining'] = $idx;
-                            } elseif (in_array($norm, ['email', 'e-mail', 'email address', 'email_address'])) {
-                                $header_map['email'] = $idx;
-                            } elseif (in_array($norm, ['company', 'factory', 'unit', 'location', 'factory_name', 'branch'])) {
-                                $header_map['company'] = $idx;
-                            }
+                // Read header row dynamically to build column map
+                if ($rowIndex === 1) {
+                    foreach ($cells as $idx => $header) {
+                        $norm = strtolower(trim(preg_replace('/\s+/', ' ', $header)));
+                        // Skip serial numbers
+                        if (in_array($norm, ['sr. number', 'sr number', 'sr no', 'sr. no', 'sl', 'sl no', 'sl. no', 'serial no', 'serial number'])) {
+                            continue;
                         }
-                        $rowIndex++;
-                        continue; // Skip processing header row
+
+                        if (in_array($norm, ['sap emp no', 'sap emp id', 'emp id', 'employee id', 'emp_id', 'emp no', 'id', 'sap_emp_no', 'employee_id'])) {
+                            $header_map['emp_id'] = $idx;
+                        } elseif (in_array($norm, ['name', 'employee name', 'emp name', 'full name', 'employee_name'])) {
+                            $header_map['name'] = $idx;
+                        } elseif (in_array($norm, ['designation', 'desig', 'job title', 'title', 'position'])) {
+                            $header_map['designation'] = $idx;
+                        } elseif (in_array($norm, ['section', 'sec', 'sub department', 'sub-dept', 'sub_dept'])) {
+                            $header_map['section'] = $idx;
+                        } elseif (in_array($norm, ['department', 'dept', 'dept.', 'department_name'])) {
+                            $header_map['department'] = $idx;
+                        } elseif (in_array($norm, ['date of joining', 'joining date', 'doj', 'date_of_joining', 'date of join', 'joining_date'])) {
+                            $header_map['date_of_joining'] = $idx;
+                        } elseif (in_array($norm, ['email', 'e-mail', 'email address', 'email_address'])) {
+                            $header_map['email'] = $idx;
+                        } elseif (in_array($norm, ['company', 'factory', 'unit', 'location', 'factory_name', 'branch'])) {
+                            $header_map['company'] = $idx;
+                        }
                     }
                     $rowIndex++;
+                    continue; // Skip processing header row
+                }
+                $rowIndex++;
 
-                    // Extract cell values dynamically using header map
-                    $emp_id_val = isset($header_map['emp_id']) ? ($cells[$header_map['emp_id']] ?? null) : null;
-                    if (empty($emp_id_val) || !is_numeric($emp_id_val)) continue; // Skip empty / invalid rows
+                // Extract cell values dynamically using header map
+                $emp_id_val = isset($header_map['emp_id']) ? ($cells[$header_map['emp_id']] ?? null) : null;
+                if (empty($emp_id_val) || !is_numeric($emp_id_val)) continue; // Skip empty / invalid rows
 
-                    $name_val        = isset($header_map['name'])            ? ($cells[$header_map['name']] ?? null)            : null;
-                    $email_val       = isset($header_map['email'])           ? ($cells[$header_map['email']] ?? null)           : null;
-                    if ($email_val === 'N/A' || $email_val === '#N/A' || $email_val === '#REF!' || str_starts_with((string)$email_val, '=')) {
-                        $email_val = null;
-                    }
+                $name_val        = isset($header_map['name'])            ? ($cells[$header_map['name']] ?? null)            : null;
+                $email_val       = isset($header_map['email'])           ? ($cells[$header_map['email']] ?? null)           : null;
+                if ($email_val === 'N/A' || $email_val === '#N/A' || $email_val === '#REF!' || str_starts_with((string)$email_val, '=')) {
+                    $email_val = null;
+                }
 
-                    $designation_val = isset($header_map['designation'])     ? ($cells[$header_map['designation']] ?? null)     : null;
-                    $dept_val        = isset($header_map['department'])      ? ($cells[$header_map['department']] ?? null)      : null;
-                    $section_val     = isset($header_map['section'])         ? ($cells[$header_map['section']] ?? null)         : null;
-                    $company_val     = isset($header_map['company']) && !empty($cells[$header_map['company']]) ? $cells[$header_map['company']] : 'HO';
+                $designation_val = isset($header_map['designation'])     ? ($cells[$header_map['designation']] ?? null)     : null;
+                $dept_val        = isset($header_map['department'])      ? ($cells[$header_map['department']] ?? null)      : null;
+                $section_val     = isset($header_map['section'])         ? ($cells[$header_map['section']] ?? null)         : null;
+                $company_val     = isset($header_map['company']) && !empty($cells[$header_map['company']]) ? $cells[$header_map['company']] : $default_company_input;
 
-                    $doj_raw         = isset($header_map['date_of_joining']) ? ($cells[$header_map['date_of_joining']] ?? null) : null;
-                    $doj_val         = null;
-                    if (!empty($doj_raw)) {
-                        if (is_numeric($doj_raw)) {
-                            try {
-                                $doj_val = \PhpOffice\PhpSpreadsheet\Shared\Date::excelToDateTimeObject((float)$doj_raw)->format('Y-m-d');
-                            } catch (\Exception $e) {
-                                $doj_val = null;
-                            }
+                $doj_raw         = isset($header_map['date_of_joining']) ? ($cells[$header_map['date_of_joining']] ?? null) : null;
+                $doj_val         = null;
+                if (!empty($doj_raw)) {
+                    if (is_numeric($doj_raw)) {
+                        try {
+                            $doj_val = \PhpOffice\PhpSpreadsheet\Shared\Date::excelToDateTimeObject((float)$doj_raw)->format('Y-m-d');
+                        } catch (\Exception $e) {
+                            $doj_val = null;
+                        }
+                    } else {
+                        $parsed_time = strtotime($doj_raw);
+                        if ($parsed_time !== false && date('Y-m-d', $parsed_time) !== '1970-01-01') {
+                            $doj_val = date('Y-m-d', $parsed_time);
                         } else {
-                            $parsed_time = strtotime($doj_raw);
-                            if ($parsed_time !== false && date('Y-m-d', $parsed_time) !== '1970-01-01') {
-                                $doj_val = date('Y-m-d', $parsed_time);
-                            } else {
-                                $doj_val = $doj_raw;
-                            }
+                            $doj_val = $doj_raw;
                         }
                     }
-
-                    try {
-                        $insert_stmt->execute([$emp_id_val, $name_val, $email_val, $designation_val, $dept_val, $company_val, $doj_val, $section_val]);
-                        $inserted++;
-                    } catch (PDOException $e) {
-                        // Skip row on error
-                        continue;
-                    }
                 }
-                $message = "<div class='alert alert-success'><i class='fa-solid fa-circle-check me-2'></i>Excel uploaded successfully. $inserted employee record(s) processed and updated.</div>";
-            } catch (Exception $e) {
-                $message = "<div class='alert alert-danger'>Error reading XLSX file: " . htmlspecialchars($e->getMessage()) . "</div>";
+
+                try {
+                    $insert_stmt->execute([$emp_id_val, $name_val, $email_val, $designation_val, $dept_val, $company_val, $doj_val, $section_val]);
+                    $inserted++;
+                } catch (PDOException $e) {
+                    // Skip row on error
+                    continue;
+                }
             }
+            require_once 'notification_helper.php';
+            create_notification(
+                $pdo,
+                'Employee',
+                'Bulk Employee Import',
+                "Processed and imported {$inserted} employee record(s) via Excel",
+                $emp_id_logged_in,
+                'Employee',
+                null,
+                'Bulk Import',
+                'manage_employees.php'
+            );
+            $message = "<div class='alert alert-success'><i class='fa-solid fa-circle-check me-2'></i>Excel uploaded successfully. $inserted employee record(s) processed and updated.</div>";
+        } catch (Exception $e) {
+            $message = "<div class='alert alert-danger'>Error reading XLSX file: " . htmlspecialchars($e->getMessage()) . "</div>";
         }
-    } else {
-        $message = "<div class='alert alert-danger'>Permission denied.</div>";
     }
 }
 
@@ -382,6 +405,13 @@ sort($distinct_departments);
 
 $distinct_companies = array_values(array_filter(array_unique(array_column($employees, 'company'))));
 sort($distinct_companies);
+
+// Ensure all distinct companies from database are available in $all_companies
+foreach ($distinct_companies as $dc) {
+    if (!empty($dc) && !isset($all_companies[$dc])) {
+        $all_companies[$dc] = $dc;
+    }
+}
 ?>
 
 <!DOCTYPE html>
@@ -648,7 +678,6 @@ sort($distinct_companies);
                     <p class="dashboard-subtitle">Add, filter, update or bulk import company employees and personnel</p>
                 </div>
             </div>
-            <?php if ($is_admin): ?>
             <div class="d-flex gap-2">
                 <button type="button" class="btn-header-action btn-upload-excel" data-bs-toggle="modal" data-bs-target="#uploadExcelModal">
                     <i class="fa-solid fa-file-excel"></i> Bulk Import (.xlsx)
@@ -657,7 +686,6 @@ sort($distinct_companies);
                     <i class="fa-solid fa-user-plus"></i> + Add Employee
                 </button>
             </div>
-            <?php endif; ?>
         </div>
 
         <?= $message ?>
@@ -708,8 +736,8 @@ sort($distinct_companies);
                     <label class="form-label">Company</label>
                     <select id="filter_company" class="form-select filter-input">
                         <option value="">All Companies</option>
-                        <?php foreach ($distinct_companies as $comp): ?>
-                            <option value="<?= htmlspecialchars($comp) ?>"><?= htmlspecialchars($comp) ?></option>
+                        <?php foreach ($all_companies as $code => $c_name): ?>
+                            <option value="<?= htmlspecialchars($code) ?>"><?= htmlspecialchars($code) ?> - <?= htmlspecialchars($c_name) ?></option>
                         <?php endforeach; ?>
                     </select>
                 </div>
@@ -773,9 +801,7 @@ sort($distinct_companies);
                                 <th>Department</th>
                                 <th>Company</th>
                                 <th style="width: 105px;">Date of Joining</th>
-                                <?php if ($is_admin): ?>
-                                <th style="width: 50px;" class="text-end">Action</th>
-                                <?php endif; ?>
+                                <th style="width: 60px;" class="text-end">Action</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -810,7 +836,6 @@ sort($distinct_companies);
                                         <td><?= htmlspecialchars($emp['department'] ?? '—') ?></td>
                                         <td><span class="badge-company"><?= htmlspecialchars($emp['company'] ?? '—') ?></span></td>
                                         <td style="font-size: 0.78rem;"><?= !empty($emp['date_of_joining']) ? htmlspecialchars($emp['date_of_joining']) : '—' ?></td>
-                                        <?php if ($is_admin): ?>
                                         <td class="text-end text-nowrap">
                                             <button type="button" class="btn btn-outline-primary btn-sm py-0 px-1.5 rounded-1 me-1" style="font-size: 0.72rem; height: 26px;"
                                                     data-emp-id="<?= htmlspecialchars($emp['emp_id'] ?? '') ?>"
@@ -824,22 +849,23 @@ sort($distinct_companies);
                                                     onclick="openEditEmpModal(this)" title="Edit Employee">
                                                 <i class="fa-solid fa-pen-to-square"></i>
                                             </button>
+                                            <?php if ($is_admin): ?>
                                             <a href="manage_employees.php?delete_id=<?= urlencode($emp['emp_id']) ?>" class="btn-delete-sm" onclick="return confirm('Are you sure you want to delete this employee?');" title="Delete">
                                                 <i class="fa-solid fa-trash"></i>
                                             </a>
+                                            <?php endif; ?>
                                         </td>
-                                        <?php endif; ?>
                                     </tr>
                                 <?php endforeach; ?>
                                 <tr id="no-records-row" style="display: none;">
-                                    <td colspan="<?= $is_admin ? '10' : '8' ?>" class="text-center py-4 text-muted">
+                                    <td colspan="<?= $is_admin ? '10' : '9' ?>" class="text-center py-4 text-muted">
                                         <i class="fa-solid fa-filter-circle-xmark mb-1" style="font-size:1.5rem; opacity:0.4;"></i><br>
                                         No matching employee records found for the applied filter.
                                     </td>
                                 </tr>
                             <?php else: ?>
                                 <tr>
-                                    <td colspan="<?= $is_admin ? '10' : '8' ?>" class="text-center py-4 text-muted">
+                                    <td colspan="<?= $is_admin ? '10' : '9' ?>" class="text-center py-4 text-muted">
                                         <i class="fa-solid fa-folder-open mb-1" style="font-size:1.5rem; opacity:0.4;"></i><br>
                                         No records found in the database.
                                     </td>
@@ -973,8 +999,19 @@ document.addEventListener('DOMContentLoaded', function () {
         document.getElementById('edit_email').value = btn.dataset.email || '';
         document.getElementById('edit_designation').value = btn.dataset.designation || '';
         document.getElementById('edit_section').value = btn.dataset.section || '';
-        document.getElementById('edit_department').value = btn.dataset.department || '';
-        document.getElementById('edit_company').value = btn.dataset.company || 'HO';
+        const compVal = btn.dataset.company || 'HO';
+        const compSelect = document.getElementById('edit_company');
+        if (compSelect) {
+            compSelect.value = compVal;
+            if (!compSelect.value) {
+                for (let opt of compSelect.options) {
+                    if (opt.value.toUpperCase() === compVal.toUpperCase()) {
+                        compSelect.value = opt.value;
+                        break;
+                    }
+                }
+            }
+        }
         document.getElementById('edit_date_of_joining').value = btn.dataset.doj || '';
         
         const modal = new bootstrap.Modal(document.getElementById('editEmployeeModal'));
@@ -1041,8 +1078,13 @@ document.addEventListener('DOMContentLoaded', function () {
                             <input type="text" name="department" id="edit_department" class="form-control" placeholder="e.g., Finance & Accounts" style="height: 34px; font-size: 0.82rem;">
                         </div>
                         <div class="col-6">
-                            <label class="form-label mb-1">Company / Unit</label>
-                            <input type="text" name="company" id="edit_company" class="form-control" placeholder="e.g., HO" value="HO" style="height: 34px; font-size: 0.82rem;">
+                            <label class="form-label mb-1">Company / Unit <span class="text-danger">*</span></label>
+                            <select name="company" id="edit_company" class="form-select" style="height: 34px; font-size: 0.82rem;" required>
+                                <option value="">-- Select Company / Unit --</option>
+                                <?php foreach ($all_companies as $c_code => $c_name): ?>
+                                    <option value="<?= htmlspecialchars($c_code) ?>"><?= htmlspecialchars($c_code) ?> - <?= htmlspecialchars($c_name) ?></option>
+                                <?php endforeach; ?>
+                            </select>
                         </div>
                         <div class="col-6">
                             <label class="form-label mb-1">Date of Joining</label>
@@ -1098,8 +1140,15 @@ document.addEventListener('DOMContentLoaded', function () {
                             <input type="text" name="department" class="form-control" placeholder="e.g., Finance & Accounts" style="height: 34px; font-size: 0.82rem;">
                         </div>
                         <div class="col-6">
-                            <label class="form-label mb-1">Company / Unit</label>
-                            <input type="text" name="company" class="form-control" placeholder="e.g., HO" value="HO" style="height: 34px; font-size: 0.82rem;">
+                            <label class="form-label mb-1">Company / Unit <span class="text-danger">*</span></label>
+                            <select name="company" id="add_company" class="form-select" style="height: 34px; font-size: 0.82rem;" required>
+                                <option value="">-- Select Company / Unit --</option>
+                                <?php foreach ($all_companies as $c_code => $c_name): ?>
+                                    <option value="<?= htmlspecialchars($c_code) ?>" <?= (!empty($factory_name_user) && $factory_name_user === $c_code) ? 'selected' : '' ?>>
+                                        <?= htmlspecialchars($c_code) ?> - <?= htmlspecialchars($c_name) ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
                         </div>
                         <div class="col-6">
                             <label class="form-label mb-1">Date of Joining</label>
@@ -1129,6 +1178,16 @@ document.addEventListener('DOMContentLoaded', function () {
             <form action="manage_employees.php" method="POST" enctype="multipart/form-data">
                 <input type="hidden" name="action" value="upload_excel">
                 <div class="modal-body p-3" style="font-size: 0.82rem;">
+                    <div class="mb-3">
+                        <label class="form-label mb-1 fw-semibold">Default Company / Unit <span class="text-muted fw-normal">(Used if column is missing in Excel)</span></label>
+                        <select name="default_company" id="upload_default_company" class="form-select" style="font-size: 0.82rem;">
+                            <?php foreach ($all_companies as $c_code => $c_name): ?>
+                                <option value="<?= htmlspecialchars($c_code) ?>" <?= (!empty($factory_name_user) && $factory_name_user === $c_code) ? 'selected' : '' ?>>
+                                    <?= htmlspecialchars($c_code) ?> - <?= htmlspecialchars($c_name) ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
                     <div class="mb-3">
                         <label class="form-label mb-1 fw-semibold">Select Excel Spreadsheet (.xlsx)</label>
                         <input type="file" name="xlsx_file" class="form-control" accept=".xlsx" required style="font-size: 0.82rem;">
