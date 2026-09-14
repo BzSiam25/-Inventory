@@ -66,38 +66,66 @@ if (empty($email_items) && !empty($row['suggested_email'])) {
         .print-container {
             background: #ffffff;
             max-width: 900px;
-            margin: 20px auto;
-            padding: 30px 35px;
-            box-shadow: 0 0 15px rgba(0,0,0,0.1);
+            margin: 15px auto;
+            padding: 18px 25px 22px;
+            box-shadow: 0 0 15px rgba(0,0,0,0.08);
             box-sizing: border-box;
             min-height: 290mm;
             display: flex;
             flex-direction: column;
+            justify-content: flex-start;
         }
 
-        .header-table { width: 100% !important; border-collapse: collapse !important; margin-bottom: 20px !important; border: none !important; }
+        .header-table { width: 100% !important; border-collapse: collapse !important; margin-bottom: 6px !important; border: none !important; }
         .header-table td { border: none !important; padding: 0 !important; vertical-align: middle !important; }
 
+        .company-header-title {
+            font-weight: 900;
+            font-size: 24px;
+            margin: 0;
+            padding: 0;
+            color: #000;
+            font-family: 'Arial Black', Arial, sans-serif;
+            letter-spacing: -0.5px;
+            line-height: 1.1;
+        }
+
+        .company-header-req-id {
+            font-size: 13px;
+            font-weight: 800;
+            text-decoration: underline;
+            margin-top: 2px;
+            color: #000;
+            letter-spacing: 0.2px;
+        }
+
+        .company-header-logo {
+            max-width: 140px;
+            height: auto;
+            display: inline-block;
+        }
+
         .form-main-title {
-            font-size: 20px;
+            font-size: 14.5px;
             font-weight: 800;
             text-align: center;
             text-transform: uppercase;
-            letter-spacing: 0.5px;
-            margin-bottom: 20px;
+            letter-spacing: 0.6px;
+            margin-top: 4px;
+            margin-bottom: 8px;
             color: #000;
         }
 
         .section-header {
             background-color: #f1f5f9;
             font-weight: 800;
-            font-size: 14px;
-            padding: 8px 12px;
+            font-size: 12.5px;
+            padding: 5px 10px;
             border: 1px solid #000 !important;
             border-bottom: none !important;
             text-transform: uppercase;
             letter-spacing: 0.5px;
-            margin-top: 15px;
+            margin-top: 10px;
             margin-bottom: 0 !important;
         }
 
@@ -109,7 +137,7 @@ if (empty($email_items) && !empty($row['suggested_email'])) {
             border-left: 1px solid #000 !important;
             border-right: none !important;
             border-bottom: none !important;
-            margin-bottom: 5px !important;
+            margin-bottom: 4px !important;
             margin-top: 0 !important;
             table-layout: fixed !important;
         }
@@ -119,8 +147,8 @@ if (empty($email_items) && !empty($row['suggested_email'])) {
             border-right: 1px solid #000 !important;
             border-bottom: 1px solid #000 !important;
             background-clip: padding-box !important;
-            padding: 7px 10px;
-            font-size: 12.5px;
+            padding: 6px 9px;
+            font-size: 12px;
             vertical-align: middle;
         }
         .lbl-col, .td-label {
@@ -138,14 +166,14 @@ if (empty($email_items) && !empty($row['suggested_email'])) {
         .b-table th {
             background-color: #f8fafc;
             padding: 6px 4px;
-            font-size: 11.5px;
+            font-size: 11px;
             font-weight: 800;
             text-align: center;
             line-height: 1.25;
         }
         .b-table td {
-            padding: 6px 6px;
-            font-size: 11.5px;
+            padding: 5px 6px;
+            font-size: 11px;
             vertical-align: middle;
             word-wrap: break-word;
             overflow-wrap: break-word;
@@ -153,12 +181,46 @@ if (empty($email_items) && !empty($row['suggested_email'])) {
             line-height: 1.3;
         }
 
+        /* Stacked Row-Wise User / Required For Layout */
+        .user-req-card {
+            text-align: left;
+            padding: 1px 0;
+        }
+        .user-req-divider {
+            border-top: 1px dashed #cbd5e1;
+            margin: 4px 0;
+        }
+        .user-req-name {
+            font-weight: 800;
+            font-size: 11.5px;
+            color: #000;
+            margin-bottom: 2px;
+            line-height: 1.25;
+        }
+        .user-req-row {
+            font-size: 10.5px;
+            line-height: 1.35;
+            margin-bottom: 1px;
+            display: block;
+            word-break: break-word;
+        }
+        .user-req-label {
+            color: #475569;
+            font-weight: 600;
+            font-size: 10px;
+            margin-right: 3px;
+        }
+        .user-req-val {
+            color: #0f172a;
+            font-weight: 600;
+            font-size: 10.5px;
+        }
+
         /* Signatures Section */
         .signatures-wrapper, .signatures {
-            margin-top: auto !important;
+            margin-top: 45px;
             display: flex;
             justify-content: space-between;
-            padding-top: 40px;
             page-break-inside: avoid;
         }
         .sig-box {
@@ -167,9 +229,9 @@ if (empty($email_items) && !empty($row['suggested_email'])) {
         }
         .sig-line {
             border-top: 1px solid #000;
-            padding-top: 6px;
+            padding-top: 5px;
             font-weight: 700;
-            font-size: 12px;
+            font-size: 11.5px;
             color: #000;
         }
 
@@ -189,7 +251,7 @@ if (empty($email_items) && !empty($row['suggested_email'])) {
                 background: #fff !important;
             }
             body {
-                padding: 12mm 15mm 12mm 15mm !important;
+                padding: 10mm 14mm 10mm 14mm !important;
                 box-sizing: border-box !important;
             }
             .print-container {
@@ -198,7 +260,7 @@ if (empty($email_items) && !empty($row['suggested_email'])) {
                 width: 100% !important;
                 max-width: 100% !important;
                 padding: 0 !important;
-                min-height: calc(297mm - 24mm) !important;
+                min-height: calc(297mm - 20mm) !important;
                 display: flex !important;
                 flex-direction: column !important;
                 justify-content: flex-start !important;
@@ -206,13 +268,27 @@ if (empty($email_items) && !empty($row['suggested_email'])) {
             .no-print { display: none !important; }
             .hide-on-print { display: none !important; }
 
+            .header-table { margin-bottom: 4px !important; }
+            .company-header-title { font-size: 22px !important; }
+            .company-header-req-id { font-size: 12px !important; }
+            .company-header-logo { max-width: 125px !important; }
+            .form-main-title { font-size: 13px !important; margin-top: 2px !important; margin-bottom: 6px !important; }
+
             .section-header {
                 border: 1px solid #000 !important;
                 border-bottom: none !important;
                 margin-bottom: 0 !important;
-                margin-top: 15px !important;
+                margin-top: 14px !important;
+                padding: 4px 8px !important;
+                font-size: 11.5px !important;
             }
             
+            table.form-table {
+                margin-bottom: 12px !important;
+            }
+            table.b-table {
+                margin-bottom: 4px !important;
+            }
             table.form-table, table.b-table {
                 border-collapse: separate !important;
                 border-spacing: 0 !important;
@@ -220,7 +296,6 @@ if (empty($email_items) && !empty($row['suggested_email'])) {
                 border-left: 1px solid #000 !important;
                 border-right: none !important;
                 border-bottom: none !important;
-                margin-bottom: 5px !important;
                 width: 100% !important;
                 table-layout: fixed !important;
             }
@@ -231,13 +306,14 @@ if (empty($email_items) && !empty($row['suggested_email'])) {
                 border-right: 1px solid #000 !important;
                 border-bottom: 1px solid #000 !important;
                 background-clip: padding-box !important;
+                padding: 4px 6px !important;
             }
 
             thead { display: table-header-group; }
             tr { page-break-inside: avoid; }
             .signatures-wrapper, .signatures {
                 margin-top: auto !important;
-                padding-top: 25px !important;
+                padding-top: 20px !important;
                 page-break-inside: avoid !important;
             }
         }
@@ -245,55 +321,53 @@ if (empty($email_items) && !empty($row['suggested_email'])) {
 </head>
 <body>
 
-<div class="container text-center mt-4 mb-3 no-print">
+<div class="container text-center mt-3 mb-2 no-print">
     <button onclick="window.print()" class="btn btn-dark px-4 py-2 fw-bold shadow-sm"><i class="fas fa-print me-2"></i> Print Requisition</button>
     <a href="edit_email_req.php?req_id=<?= urlencode($req_id) ?>" class="btn btn-primary px-4 py-2 ms-2 fw-bold shadow-sm"><i class="fas fa-edit me-2"></i> Edit</a>
     <a href="email_requisition.php" class="btn btn-secondary px-4 py-2 ms-2 fw-bold shadow-sm"><i class="fas fa-arrow-left me-2"></i> Back to Form</a>
 </div>
 
 <div class="print-container">
-    <!-- Company Header -->
+    <!-- Company Header (Compressed, Professional) -->
     <table class="header-table">
         <tr>
             <td style="width: 25%;"></td>
             <td style="width: 50%; text-align: center;">
-                <h1 style="font-weight: 900; font-size: 38px; margin: 0; padding: 0; color: #000; font-family: 'Arial Black', Arial, sans-serif; letter-spacing: -1px;">Purbani Group</h1>
-                <div style="font-size: 14px; font-weight: 800; text-decoration: underline; margin-top: 2px; color: #000;"><?= htmlspecialchars($row['requisition_id']) ?></div>
+                <h1 class="company-header-title">Purbani Group</h1>
+                <div class="company-header-req-id"><?= htmlspecialchars($row['requisition_id']) ?></div>
             </td>
             <td style="width: 25%; text-align: right;">
-                <img src="img/logo_purbani.png" alt="Purbani Logo" style="max-width: 170px; height: auto;">
+                <img src="img/logo_purbani.png" alt="Purbani Logo" class="company-header-logo">
             </td>
         </tr>
     </table>
 
     <div class="form-main-title">Email ID Requisition Form</div>
 
-    <!-- SECTION 1 – Requester Details -->
+    <!-- SECTION 1 – Requester Details (Standardized Layout) -->
     <div class="section-header">SECTION 1 – Requester Details</div>
     <table class="form-table">
         <tr>
             <td class="lbl-col" style="width: 18%;">Requisition Date</td>
             <td class="val-col" style="width: 32%;"><?= htmlspecialchars($row['req_date'] ?? '') ?></td>
-            <td class="lbl-col" style="width: 18%;">Requester ID</td>
-            <td class="val-col" style="width: 32%; font-weight: 700;"><?= htmlspecialchars($row['emp_id'] ?? '') ?></td>
+            <td class="lbl-col" style="width: 18%;">Department / Section</td>
+            <td class="val-col" style="width: 32%;"><?= htmlspecialchars($row['dept'] ?? '') ?><?= !empty($row['section']) ? ' / ' . htmlspecialchars($row['section']) : '' ?></td>
         </tr>
         <tr>
-            <td class="lbl-col">Requested User</td>
+            <td class="lbl-col">Requested By</td>
             <td class="val-col" style="font-weight: 700;"><?= htmlspecialchars($row['requested_by'] ?? '') ?></td>
             <td class="lbl-col">Designation</td>
             <td class="val-col"><?= htmlspecialchars($row['designation'] ?? '') ?></td>
         </tr>
         <tr>
-            <td class="lbl-col">Department</td>
-            <td class="val-col"><?= htmlspecialchars($row['dept'] ?? '') ?></td>
-            <td class="lbl-col">Section</td>
-            <td class="val-col"><?= htmlspecialchars($row['section'] ?? '') ?></td>
+            <td class="lbl-col">Employee ID</td>
+            <td class="val-col" colspan="3" style="font-weight: 700;"><?= htmlspecialchars($row['emp_id'] ?? '') ?></td>
         </tr>
     </table>
 
-    <!-- SECTION 2 – Beneficiary Details -->
-    <div class="section-header" style="margin-top: 15px;">SECTION 2 – Beneficiary Details (Total: <?= count($beneficiaries) ?>)</div>
-    <table class="b-table text-center">
+    <!-- SECTION 2 – Beneficiary Details (Visible on Webpage, Hidden on Print) -->
+    <div class="section-header hide-on-print" style="margin-top: 10px;">SECTION 2 – Beneficiary Details (Total: <?= count($beneficiaries) ?>)</div>
+    <table class="b-table text-center hide-on-print">
         <thead>
             <tr>
                 <th style="width: 5%;">SL</th>
@@ -322,51 +396,112 @@ if (empty($email_items) && !empty($row['suggested_email'])) {
         </tbody>
     </table>
 
-    <!-- SECTION 3 – Email Requisition Details -->
-    <div class="section-header" style="margin-top: 15px;">SECTION 3 – Email Requisition Details (Total: <?= count($email_items) ?>)</div>
-    <?php if (count($email_items) > 1): ?>
+    <!-- Requisition Details -->
+    <div class="section-header" style="margin-top: 10px;"><span class="d-none d-print-inline">SECTION 2 – </span><span class="d-print-none">SECTION 3 – </span>Requisition Details</div>
     <table class="b-table text-center">
         <thead>
             <tr>
-                <th style="width: 5%;">SL</th>
-                <th style="width: 30%;">Suggested Email Address</th>
-                <th style="width: 32%;">Access / Group Requirements</th>
-                <th style="width: 33%;">Justification / Reason</th>
+                <th style="width: 5%;">Sl. No.</th>
+                <th style="width: 21%;">Mail ID</th>
+                <th style="width: 8%;">Quantity</th>
+                <th style="width: 28%;">User/ Required for</th>
+                <th style="width: 17%;">Purpose/Reason</th>
+                <th style="width: 12%;">New or Replacement</th>
+                <th style="width: 9%;">Company</th>
             </tr>
         </thead>
         <tbody>
-            <?php foreach ($email_items as $e_idx => $e_item): ?>
+            <?php 
+            if (!empty($email_items)):
+                foreach ($email_items as $e_idx => $e_item): 
+                    $suggested_email = trim($e_item['suggested_email'] ?? '');
+                    if (!empty($suggested_email) && strpos($suggested_email, '@') === false) {
+                        $suggested_email .= '@purbanigroup.com';
+                    }
+                    
+                    $target_b = [];
+                    if (count($beneficiaries) == 1) {
+                        $target_b = [$beneficiaries[0]];
+                    } elseif (isset($beneficiaries[$e_idx])) {
+                        $target_b = [$beneficiaries[$e_idx]];
+                    } else {
+                        $target_b = $beneficiaries;
+                    }
+
+                    // Beneficiary status (New or Replacement)
+                    $b_status = !empty($target_b[0]['employee_status']) 
+                        ? $target_b[0]['employee_status'] 
+                        : ($row['emp_status'] ?? 'New');
+
+                    // Company
+                    $b_company = !empty($row['company_name']) ? $row['company_name'] : 'HO';
+            ?>
             <tr>
                 <td style="font-weight: 700;"><?= $e_idx + 1 ?></td>
-                <td style="font-weight: 700; text-align: left;"><?= htmlspecialchars($e_item['suggested_email'] ?? '') ?><?php if (!empty($e_item['suggested_email']) && strpos($e_item['suggested_email'], '@') === false) echo '@purbanigroup.com'; ?></td>
-                <td style="text-align: left;"><?= nl2br(htmlspecialchars($e_item['group_access'] ?? '—')) ?></td>
-                <td style="text-align: left;"><?= nl2br(htmlspecialchars($e_item['justification'] ?? '—')) ?></td>
+                <td style="font-weight: 700; text-align: left; word-break: break-all;">
+                    <?= htmlspecialchars($suggested_email) ?>
+                </td>
+                <td style="font-weight: 700;">1</td>
+                <td style="text-align: left; vertical-align: top;">
+                    <?php if (!empty($target_b)): ?>
+                        <?php foreach ($target_b as $b_sub_idx => $b): 
+                            $b_name = $b['beneficiary_name'] ?? '';
+                            $b_id = $b['beneficiary_emp_id'] ?? '';
+                            $b_desig = $b['beneficiary_designation'] ?? '';
+                            $b_dept = $b['beneficiary_dept'] ?? '';
+                            if (!empty($b['beneficiary_section'])) {
+                                $b_dept = !empty($b_dept) ? ($b_dept . ' / ' . $b['beneficiary_section']) : $b['beneficiary_section'];
+                            }
+                        ?>
+                            <div class="user-req-card">
+                                <?php if ($b_sub_idx > 0): ?>
+                                    <div class="user-req-divider"></div>
+                                <?php endif; ?>
+                                
+                                <div class="user-req-name"><?= htmlspecialchars($b_name) ?></div>
+                                
+                                <?php if (!empty($b_dept)): ?>
+                                    <div class="user-req-row">
+                                        <span class="user-req-label">Dept/Sec:</span>
+                                        <span class="user-req-val"><?= htmlspecialchars($b_dept) ?></span>
+                                    </div>
+                                <?php endif; ?>
+                                
+                                <?php if (!empty($b_desig)): ?>
+                                    <div class="user-req-row">
+                                        <span class="user-req-label">Designation:</span>
+                                        <span class="user-req-val"><?= htmlspecialchars($b_desig) ?></span>
+                                    </div>
+                                <?php endif; ?>
+                                
+                                <?php if (!empty($b_id)): ?>
+                                    <div class="user-req-row">
+                                        <span class="user-req-label">Employee ID:</span>
+                                        <span class="user-req-val"><?= htmlspecialchars($b_id) ?></span>
+                                    </div>
+                                <?php endif; ?>
+                            </div>
+                        <?php endforeach; ?>
+                    <?php else: ?>
+                        <span style="color: #666;">—</span>
+                    <?php endif; ?>
+                </td>
+                <td style="text-align: left;"><?= nl2br(htmlspecialchars($e_item['justification'] ?? $row['justification'] ?? '—')) ?></td>
+                <td><?= htmlspecialchars($b_status) ?></td>
+                <td><?= htmlspecialchars($b_company) ?></td>
             </tr>
-            <?php endforeach; ?>
+            <?php 
+                endforeach;
+            else:
+            ?>
+            <tr><td colspan="7" class="text-muted p-3">No email items found for this requisition.</td></tr>
+            <?php endif; ?>
         </tbody>
     </table>
-    <?php else: 
-        $single_item = !empty($email_items) ? $email_items[0] : $row;
-    ?>
-    <table class="form-table">
-        <tr>
-            <td class="lbl-col" style="width: 25%;">Suggested Email</td>
-            <td class="val-col" style="width: 75%; font-weight: 700;"><?= htmlspecialchars($single_item['suggested_email'] ?? '') ?><?php if (!empty($single_item['suggested_email']) && strpos($single_item['suggested_email'], '@') === false) echo '@purbanigroup.com'; ?></td>
-        </tr>
-        <tr>
-            <td class="lbl-col">Group Access</td>
-            <td class="val-col"><?= nl2br(htmlspecialchars($single_item['group_access'] ?? '—')) ?></td>
-        </tr>
-        <tr>
-            <td class="lbl-col">Justification / Reason</td>
-            <td class="val-col"><?= nl2br(htmlspecialchars($single_item['justification'] ?? '—')) ?></td>
-        </tr>
-    </table>
-    <?php endif; ?>
 
     <div class="signatures-wrapper">
         <div class="sig-box"><div class="sig-line">Prepared By</div></div>
-        <div class="sig-box"><div class="sig-line">Head of IT</div></div>
+        <div class="sig-box"><div class="sig-line">Head of IT/Manager</div></div>
         <div class="sig-box"><div class="sig-line">Executive Director</div></div>
         <div class="sig-box"><div class="sig-line">Director</div></div>
     </div>

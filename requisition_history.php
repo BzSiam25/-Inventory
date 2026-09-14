@@ -9,6 +9,100 @@ if (!isset($_SESSION['logged_in']) || !$_SESSION['logged_in']) {
 require_once __DIR__ . '/config.php';
 
 // --------------------------------------------------------------------
+// 0. HANDLE REQUISITION DELETION
+// --------------------------------------------------------------------
+if (isset($_GET['delete_all']) && $_GET['delete_all'] === '1') {
+    try {
+        $pdo->beginTransaction();
+
+        // 1. Delete child items
+        $pdo->exec("DELETE FROM requisition_items");
+        $pdo->exec("DELETE FROM email_requisition_items");
+
+        // 2. Delete child beneficiaries
+        $pdo->exec("DELETE FROM requisition_beneficiaries");
+        $pdo->exec("DELETE FROM email_requisition_beneficiaries");
+
+        // 3. Delete parent requisition records
+        $pdo->exec("DELETE FROM product_requisition");
+        $pdo->exec("DELETE FROM email_requisition");
+
+        // 4. Delete associated requisition notifications
+        $pdo->exec("DELETE FROM notifications WHERE type LIKE '%Requisition%' OR module = 'Requisition' OR reference_no LIKE 'REQ%'");
+
+        $pdo->commit();
+        $_SESSION['flash_success'] = "All requisition history (both Product &amp; Email requisitions) has been permanently deleted.";
+    } catch (Exception $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        $_SESSION['flash_error'] = "Failed to delete all requisitions: " . $e->getMessage();
+    }
+
+    header("Location: requisition_history.php");
+    exit;
+}
+
+if (isset($_GET['delete_req_id'])) {
+    $del_id = trim($_GET['delete_req_id']);
+    $del_type = isset($_GET['req_type']) ? trim($_GET['req_type']) : '';
+
+    if (!empty($del_id)) {
+        try {
+            $pdo->beginTransaction();
+
+            if ($del_type === 'email') {
+                $is_email_req = true;
+            } elseif ($del_type === 'product') {
+                $is_email_req = false;
+            } else {
+                $stmt_chk = $pdo->prepare("SELECT 1 FROM email_requisition WHERE requisition_id = ? LIMIT 1");
+                $stmt_chk->execute([$del_id]);
+                $is_email_req = (bool)$stmt_chk->fetchColumn();
+            }
+
+            if ($is_email_req) {
+                // 1. Delete child items if any
+                $pdo->prepare("DELETE FROM email_requisition_items WHERE requisition_id = ?")->execute([$del_id]);
+                // 2. Delete child beneficiaries
+                $pdo->prepare("DELETE FROM email_requisition_beneficiaries WHERE requisition_id = ?")->execute([$del_id]);
+                // 3. Delete parent email requisition
+                $pdo->prepare("DELETE FROM email_requisition WHERE requisition_id = ?")->execute([$del_id]);
+            } else {
+                // 1. Delete child items
+                $pdo->prepare("DELETE FROM requisition_items WHERE requisition_id = ?")->execute([$del_id]);
+                // 2. Delete child beneficiaries
+                $pdo->prepare("DELETE FROM requisition_beneficiaries WHERE requisition_id = ?")->execute([$del_id]);
+                // 3. Delete parent product requisition
+                $pdo->prepare("DELETE FROM product_requisition WHERE requisition_id = ?")->execute([$del_id]);
+            }
+
+            // 4. Delete associated notifications
+            $pdo->prepare("DELETE FROM notifications WHERE reference_no = ?")->execute([$del_id]);
+
+            $pdo->commit();
+            $_SESSION['flash_success'] = "Requisition <strong>" . htmlspecialchars($del_id) . "</strong> has been permanently deleted.";
+        } catch (Exception $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            $_SESSION['flash_error'] = "Failed to delete requisition: " . $e->getMessage();
+        }
+    }
+
+    // Preserve filter and pagination parameters
+    $redirect_params = $_GET;
+    unset($redirect_params['delete_req_id'], $redirect_params['req_type']);
+    $redirect_url = 'requisition_history.php' . (!empty($redirect_params) ? '?' . http_build_query($redirect_params) : '');
+    header("Location: " . $redirect_url);
+    exit;
+}
+
+$flash_success = $_SESSION['flash_success'] ?? '';
+$flash_error   = $_SESSION['flash_error'] ?? '';
+unset($_SESSION['flash_success'], $_SESSION['flash_error']);
+
+// --------------------------------------------------------------------
 // 1. INPUT PARAMETERS & SANITIZATION
 // --------------------------------------------------------------------
 $search_id   = isset($_GET['search_id']) ? trim($_GET['search_id']) : '';
@@ -782,17 +876,21 @@ function build_req_url($new_params = []) {
       box-shadow: 0 1px 3px rgba(0,0,0,0.02);
       overflow: hidden;
     }
+    .table-card .table-responsive {
+      max-height: 480px;
+      overflow-y: auto;
+    }
 
     /* Table Toolbar */
     .table-toolbar {
-      padding: 8px 14px;
+      padding: 6px 12px;
       background: #f8fafc;
       border-bottom: 1px solid var(--border);
       display: flex;
       align-items: center;
       justify-content: space-between;
       flex-wrap: wrap;
-      gap: 10px;
+      gap: 8px;
     }
     .table-toolbar-left {
       display: flex;
@@ -812,10 +910,10 @@ function build_req_url($new_params = []) {
       width: 220px;
     }
     .table-quick-filter input {
-      height: 29px;
+      height: 27px;
       padding-left: 26px;
       padding-right: 8px;
-      font-size: 0.76rem;
+      font-size: 0.74rem;
       border-radius: 5px;
       border: 1px solid #cbd5e1;
       width: 100%;
@@ -825,7 +923,7 @@ function build_req_url($new_params = []) {
       left: 8px;
       top: 50%;
       transform: translateY(-50%);
-      font-size: 0.72rem;
+      font-size: 0.70rem;
       color: #94a3b8;
     }
 
@@ -833,22 +931,27 @@ function build_req_url($new_params = []) {
     .compact-table {
       width: 100%;
       margin-bottom: 0;
-      border-collapse: collapse;
-      font-size: 0.81rem;
+      border-collapse: separate;
+      border-spacing: 0;
+      font-size: 0.78rem;
     }
     .compact-table th {
       background: #f8fafc;
       color: #475569;
-      font-size: 0.72rem;
+      font-size: 0.70rem;
       font-weight: 700;
       text-transform: uppercase;
       letter-spacing: 0.4px;
-      padding: 8px 12px;
+      padding: 6px 10px;
       border-bottom: 1.5px solid var(--border);
       white-space: nowrap;
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      box-shadow: inset 0 -1px 0 var(--border);
     }
     .compact-table td {
-      padding: 9px 12px;
+      padding: 5px 10px;
       vertical-align: middle;
       border-bottom: 1px solid #f1f5f9;
       color: #334155;
@@ -861,10 +964,10 @@ function build_req_url($new_params = []) {
     .badge-cat {
       display: inline-flex;
       align-items: center;
-      gap: 4px;
-      padding: 3px 8px;
-      border-radius: 5px;
-      font-size: 0.72rem;
+      gap: 3px;
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-size: 0.69rem;
       font-weight: 600;
       white-space: nowrap;
     }
@@ -880,13 +983,13 @@ function build_req_url($new_params = []) {
     /* Requisition ID Badge */
     .req-code {
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      font-size: 0.78rem;
+      font-size: 0.74rem;
       font-weight: 700;
       color: #0f172a;
       background: #f1f5f9;
       border: 1px solid #cbd5e1;
-      padding: 2px 6px;
-      border-radius: 4px;
+      padding: 1px 5px;
+      border-radius: 3px;
       text-decoration: none;
       display: inline-block;
     }
@@ -899,12 +1002,13 @@ function build_req_url($new_params = []) {
     .b-cell-item {
       display: flex;
       flex-direction: column;
-      gap: 2px;
+      gap: 1px;
     }
     .b-cell-name {
       font-weight: 600;
       color: #0f172a;
-      font-size: 0.81rem;
+      font-size: 0.76rem;
+      line-height: 1.2;
     }
     .b-cell-name a {
       color: inherit;
@@ -915,20 +1019,21 @@ function build_req_url($new_params = []) {
       text-decoration: underline;
     }
     .b-cell-meta {
-      font-size: 0.71rem;
+      font-size: 0.68rem;
       color: #64748b;
+      line-height: 1.1;
     }
     .b-more-pill {
-      font-size: 0.68rem;
+      font-size: 0.66rem;
       font-weight: 700;
       color: #2563eb;
       background: #eff6ff;
       border: 1px solid #bfdbfe;
-      border-radius: 4px;
-      padding: 1px 5px;
+      border-radius: 3px;
+      padding: 0 4px;
       cursor: pointer;
       display: inline-block;
-      margin-top: 2px;
+      margin-top: 1px;
       width: fit-content;
     }
     .b-more-pill:hover {
@@ -937,27 +1042,29 @@ function build_req_url($new_params = []) {
 
     /* Details Snippet */
     .details-snippet {
-      font-size: 0.77rem;
+      font-size: 0.72rem;
       color: #334155;
-      line-height: 1.35;
+      line-height: 1.22;
       max-width: 380px;
       white-space: pre-line;
       background: #fafafa;
-      padding: 4px 8px;
+      padding: 2px 6px;
       border-radius: 4px;
       border: 1px solid #f1f5f9;
+      max-height: 38px;
+      overflow-y: auto;
     }
 
     /* Action Buttons */
     .btn-act {
-      height: 26px;
-      padding: 0 8px;
-      font-size: 0.72rem;
+      height: 22px;
+      padding: 0 6px;
+      font-size: 0.69rem;
       font-weight: 600;
       border-radius: 4px;
       display: inline-flex;
       align-items: center;
-      gap: 4px;
+      gap: 3px;
       text-decoration: none;
       transition: all 0.15s;
     }
@@ -978,6 +1085,15 @@ function build_req_url($new_params = []) {
     .btn-act-edit:hover {
       background: #e2e8f0;
       color: #0f172a;
+    }
+    .btn-act-delete {
+      background: #fff1f2;
+      color: #e11d48;
+      border: 1px solid #fecdd3;
+    }
+    .btn-act-delete:hover {
+      background: #ffe4e6;
+      color: #be123c;
     }
 
     /* Pagination Bar */
@@ -1105,6 +1221,22 @@ function build_req_url($new_params = []) {
     </form>
   </div>
 
+  <!-- Flash Messages -->
+  <?php if (!empty($flash_success)): ?>
+    <div class="alert alert-success alert-dismissible fade show d-flex align-items-center mb-3" role="alert" style="font-size: 0.82rem; padding: 10px 14px; border-radius: 8px;">
+      <i class="fas fa-check-circle me-2 fs-6"></i>
+      <div><?= $flash_success ?></div>
+      <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close" style="padding: 12px;"></button>
+    </div>
+  <?php endif; ?>
+  <?php if (!empty($flash_error)): ?>
+    <div class="alert alert-danger alert-dismissible fade show d-flex align-items-center mb-3" role="alert" style="font-size: 0.82rem; padding: 10px 14px; border-radius: 8px;">
+      <i class="fas fa-exclamation-circle me-2 fs-6"></i>
+      <div><?= htmlspecialchars($flash_error) ?></div>
+      <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close" style="padding: 12px;"></button>
+    </div>
+  <?php endif; ?>
+
   <!-- 2. BENEFICIARY PROFILE STRIP (If Search Mode Active) -->
   <?php if ($is_search_mode): ?>
     <div class="beneficiary-strip">
@@ -1209,12 +1341,23 @@ function build_req_url($new_params = []) {
         </div>
 
         <!-- Per-Page Selector -->
-        <select class="form-select form-select-sm" style="width: auto; font-size: 0.76rem; height: 29px;" onchange="location = this.value;">
+        <select class="form-select form-select-sm" style="width: auto; font-size: 0.74rem; height: 27px; padding-top: 2px; padding-bottom: 2px;" onchange="location = this.value;">
           <option value="<?= htmlspecialchars(build_req_url(['per_page' => 10, 'page' => 1])) ?>" <?= $per_page == 10 ? 'selected' : '' ?>>10 / page</option>
           <option value="<?= htmlspecialchars(build_req_url(['per_page' => 15, 'page' => 1])) ?>" <?= $per_page == 15 ? 'selected' : '' ?>>15 / page</option>
           <option value="<?= htmlspecialchars(build_req_url(['per_page' => 25, 'page' => 1])) ?>" <?= $per_page == 25 ? 'selected' : '' ?>>25 / page</option>
           <option value="<?= htmlspecialchars(build_req_url(['per_page' => 50, 'page' => 1])) ?>" <?= $per_page == 50 ? 'selected' : '' ?>>50 / page</option>
         </select>
+
+        <!-- Delete All Requisition History Button -->
+        <?php if (!empty($all_requisitions)): ?>
+          <a href="requisition_history.php?delete_all=1" 
+             class="btn btn-sm btn-outline-danger d-inline-flex align-items-center gap-1" 
+             style="font-size: 0.73rem; height: 27px; padding: 0 9px; font-weight: 600; white-space: nowrap;" 
+             onclick="return confirm('⚠️ DANGER: Are you sure you want to permanently delete ALL requisition history?\n\nThis will erase all product requisitions, email requisitions, items, beneficiaries, and related requisition notifications.\n\nThis action CANNOT be undone!');" 
+             title="Delete all requisition records permanently">
+            <i class="fas fa-trash-alt"></i> Delete All History
+          </a>
+        <?php endif; ?>
       </div>
     </div>
 
@@ -1224,11 +1367,11 @@ function build_req_url($new_params = []) {
         <thead>
           <tr>
             <th width="3%" class="text-center">#</th>
-            <th width="15%">Req ID &amp; Date</th>
-            <th width="14%">Category</th>
-            <th width="24%">Beneficiary / User</th>
-            <th width="32%">Requisition Details</th>
-            <th width="12%" class="text-end">Actions</th>
+            <th width="14%">Req ID &amp; Date</th>
+            <th width="13%">Category</th>
+            <th width="23%">Beneficiary / User</th>
+            <th width="31%">Requisition Details</th>
+            <th width="16%" class="text-end">Actions</th>
           </tr>
         </thead>
         <tbody>
@@ -1310,12 +1453,18 @@ function build_req_url($new_params = []) {
                   </div>
                 </td>
                 <td class="text-end">
-                  <div class="d-inline-flex gap-1">
+                  <div class="d-inline-flex gap-1 justify-content-end flex-nowrap">
                     <a href="<?= $req['print_url'] ?>" target="_blank" class="btn-act btn-act-print" title="Print Requisition">
                       <i class="fas fa-print"></i> Print
                     </a>
                     <a href="<?= $req['edit_url'] ?>" class="btn-act btn-act-edit" title="Edit Requisition">
                       <i class="fas fa-edit"></i> Edit
+                    </a>
+                    <a href="<?= htmlspecialchars(build_req_url(['delete_req_id' => $req['requisition_id'], 'req_type' => $req['is_email'] ? 'email' : 'product', 'page' => $page])) ?>" 
+                       class="btn-act btn-act-delete" 
+                       onclick="return confirm('Are you sure you want to permanently delete requisition &quot;<?= htmlspecialchars($req['requisition_id'], ENT_QUOTES) ?>&quot;? This action cannot be undone.');" 
+                       title="Delete Requisition">
+                      <i class="fas fa-trash-alt"></i> Delete
                     </a>
                   </div>
                 </td>

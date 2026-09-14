@@ -50,19 +50,36 @@ $message = '';
 
 // Handle Delete Action (Restricted to Admins)
 if (isset($_GET['delete_id']) && $is_admin) {
-    $delete_id = $_GET['delete_id'];
-    try {
-        $pdo->prepare("DELETE FROM employee_info WHERE emp_id = ?")->execute([$delete_id]);
-        header("Location: manage_employees.php?msg=deleted");
-        exit;
-    } catch (PDOException $e) {
-        $message = "<div class='alert alert-danger'>Error deleting record: " . htmlspecialchars($e->getMessage()) . "</div>";
+    $delete_id = trim($_GET['delete_id']);
+    
+    // Prevent self-deletion
+    if ((string)$delete_id === (string)$emp_id_logged_in) {
+        $message = "<div class='alert alert-warning'><i class='fa-solid fa-triangle-exclamation me-2'></i>You cannot delete your own logged-in account.</div>";
+    } else {
+        try {
+            $pdo->beginTransaction();
+            // 1. Delete from employee_info
+            $pdo->prepare("DELETE FROM employee_info WHERE emp_id = ?")->execute([$delete_id]);
+            // 2. Cascade delete from admin (Super Admin)
+            $pdo->prepare("DELETE FROM admin WHERE emp_id = ?")->execute([$delete_id]);
+            // 3. Cascade delete from users (Admin / Moderator)
+            $pdo->prepare("DELETE FROM users WHERE emp_id = ?")->execute([$delete_id]);
+            $pdo->commit();
+
+            header("Location: manage_employees.php?msg=deleted");
+            exit;
+        } catch (PDOException $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            $message = "<div class='alert alert-danger'>Error deleting record: " . htmlspecialchars($e->getMessage()) . "</div>";
+        }
     }
 }
 
 // Check for redirect messages
 if (isset($_GET['msg']) && $_GET['msg'] === 'deleted') {
-    $message = "<div class='alert alert-info'>Employee deleted successfully.</div>";
+    $message = "<div class='alert alert-info'><i class='fa-solid fa-circle-check me-2'></i>Employee and associated system roles (if any) deleted successfully.</div>";
 }
 
 // Handle Manual Entry & Edit (Allowed for all logged-in users across all companies)
@@ -287,23 +304,45 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $is_admin) {
     if ($_POST['action'] === 'delete_selected') {
         if (isset($_POST['emp_ids']) && is_array($_POST['emp_ids']) && !empty($_POST['emp_ids'])) {
-            $emp_ids = $_POST['emp_ids'];
-            try {
-                $placeholders = implode(',', array_fill(0, count($emp_ids), '?'));
-                $stmt = $pdo->prepare("DELETE FROM employee_info WHERE emp_id IN ($placeholders)");
-                $stmt->execute($emp_ids);
-                $message = "<div class='alert alert-success'><i class='fa-solid fa-circle-check me-2'></i>Selected employee record(s) deleted successfully.</div>";
-            } catch (PDOException $e) {
-                $message = "<div class='alert alert-danger'>Error deleting selected records: " . htmlspecialchars($e->getMessage()) . "</div>";
+            // Exclude current logged in user from batch delete
+            $emp_ids = array_values(array_filter($_POST['emp_ids'], function($id) use ($emp_id_logged_in) {
+                return (string)$id !== (string)$emp_id_logged_in;
+            }));
+            
+            if (!empty($emp_ids)) {
+                try {
+                    $pdo->beginTransaction();
+                    $placeholders = implode(',', array_fill(0, count($emp_ids), '?'));
+                    $pdo->prepare("DELETE FROM employee_info WHERE emp_id IN ($placeholders)")->execute($emp_ids);
+                    $pdo->prepare("DELETE FROM admin WHERE emp_id IN ($placeholders)")->execute($emp_ids);
+                    $pdo->prepare("DELETE FROM users WHERE emp_id IN ($placeholders)")->execute($emp_ids);
+                    $pdo->commit();
+                    $message = "<div class='alert alert-success'><i class='fa-solid fa-circle-check me-2'></i>Selected employee record(s) and any associated system roles deleted successfully.</div>";
+                } catch (PDOException $e) {
+                    if ($pdo->inTransaction()) {
+                        $pdo->rollBack();
+                    }
+                    $message = "<div class='alert alert-danger'>Error deleting selected records: " . htmlspecialchars($e->getMessage()) . "</div>";
+                }
+            } else {
+                $message = "<div class='alert alert-warning'><i class='fa-solid fa-triangle-exclamation me-2'></i>You cannot delete your own logged-in account.</div>";
             }
         } else {
             $message = "<div class='alert alert-warning'>No employee records selected for deletion.</div>";
         }
     } elseif ($_POST['action'] === 'delete_all') {
         try {
-            $pdo->query("DELETE FROM employee_info")->execute();
-            $message = "<div class='alert alert-success'><i class='fa-solid fa-circle-check me-2'></i>All employee records have been deleted successfully.</div>";
+            $pdo->beginTransaction();
+            // Delete all except currently logged-in account
+            $pdo->prepare("DELETE FROM employee_info WHERE emp_id != ?")->execute([$emp_id_logged_in]);
+            $pdo->prepare("DELETE FROM admin WHERE emp_id != ?")->execute([$emp_id_logged_in]);
+            $pdo->prepare("DELETE FROM users WHERE emp_id != ?")->execute([$emp_id_logged_in]);
+            $pdo->commit();
+            $message = "<div class='alert alert-success'><i class='fa-solid fa-circle-check me-2'></i>All employee records (excluding your logged-in account) have been deleted successfully.</div>";
         } catch (PDOException $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
             $message = "<div class='alert alert-danger'>Error deleting employee records: " . htmlspecialchars($e->getMessage()) . "</div>";
         }
     }
@@ -817,7 +856,13 @@ foreach ($distinct_companies as $dc) {
                                         data-company="<?= htmlspecialchars(strtolower($emp['company'] ?? '')) ?>"
                                         data-doj="<?= htmlspecialchars(!empty($emp['date_of_joining']) ? date('Y-m-d', strtotime($emp['date_of_joining'])) : '') ?>">
                                         <?php if ($is_admin): ?>
-                                        <td style="text-align: center;"><input type="checkbox" name="emp_ids[]" value="<?= htmlspecialchars($emp['emp_id']) ?>" class="emp-checkbox form-check-input mt-0"></td>
+                                        <td style="text-align: center;">
+                                            <?php if ((string)$emp['emp_id'] !== (string)$emp_id_logged_in): ?>
+                                                <input type="checkbox" name="emp_ids[]" value="<?= htmlspecialchars($emp['emp_id']) ?>" class="emp-checkbox form-check-input mt-0">
+                                            <?php else: ?>
+                                                <input type="checkbox" class="form-check-input mt-0" disabled title="Logged-in account cannot be selected">
+                                            <?php endif; ?>
+                                        </td>
                                         <?php endif; ?>
                                         <td>
                                             <span class="sn-chip"><?= htmlspecialchars($emp['emp_id'] ?? '') ?></span>
@@ -850,9 +895,26 @@ foreach ($distinct_companies as $dc) {
                                                 <i class="fa-solid fa-pen-to-square"></i>
                                             </button>
                                             <?php if ($is_admin): ?>
-                                            <a href="manage_employees.php?delete_id=<?= urlencode($emp['emp_id']) ?>" class="btn-delete-sm" onclick="return confirm('Are you sure you want to delete this employee?');" title="Delete">
-                                                <i class="fa-solid fa-trash"></i>
-                                            </a>
+                                                <?php if ((string)$emp['emp_id'] === (string)$emp_id_logged_in): ?>
+                                                    <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1.5 rounded-1 opacity-50" style="font-size: 0.72rem; height: 26px;" disabled title="Cannot delete currently logged-in account">
+                                                        <i class="fa-solid fa-lock"></i>
+                                                    </button>
+                                                <?php else: 
+                                                    $has_sys_roles = !empty($system_roles[$emp['emp_id']]);
+                                                    $role_names = [];
+                                                    if ($has_sys_roles) {
+                                                        foreach ($system_roles[$emp['emp_id']] as $r) {
+                                                            $role_names[] = $r['label'];
+                                                        }
+                                                    }
+                                                    $confirm_msg = $has_sys_roles 
+                                                        ? 'WARNING: This employee has administrative privileges (' . implode(', ', $role_names) . '). Deleting them will permanently remove their system login account and access. Proceed?'
+                                                        : 'Are you sure you want to delete this employee?';
+                                                ?>
+                                                    <a href="manage_employees.php?delete_id=<?= urlencode($emp['emp_id']) ?>" class="btn-delete-sm" onclick="return confirm(<?= htmlspecialchars(json_encode($confirm_msg), ENT_QUOTES) ?>);" title="<?= $has_sys_roles ? 'Delete Employee & System Access' : 'Delete' ?>">
+                                                        <i class="fa-solid fa-trash"></i>
+                                                    </a>
+                                                <?php endif; ?>
                                             <?php endif; ?>
                                         </td>
                                     </tr>

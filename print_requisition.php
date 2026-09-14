@@ -141,7 +141,7 @@ if (!$data) die("<div style='padding:50px; text-align:center; font-family:sans-s
             <div class="signature-line">Prepared By</div>
         </div>
         <div class="signature-box">
-            <div class="signature-line">Head of IT</div>
+            <div class="signature-line">Head of IT/Manager</div>
         </div>
         <div class="signature-box">
             <div class="signature-line">Head of Department</div>

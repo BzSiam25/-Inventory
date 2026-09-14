@@ -98,11 +98,33 @@
         });
     };
 
+    // Track explicit clicks on submit buttons
+    var explicitSubmit = false;
+    document.addEventListener('click', function(e) {
+        var t = e.target;
+        if (t && (t.type === 'submit' || (t.tagName === 'BUTTON' && t.getAttribute('type') === 'submit') || t.closest('button[type="submit"], input[type="submit"]'))) {
+            explicitSubmit = true;
+        }
+    }, true);
+
+    document.addEventListener('submit', function(e) {
+        if (!explicitSubmit) {
+            e.preventDefault();
+            e.stopPropagation();
+            return false;
+        }
+        explicitSubmit = false;
+    }, true);
+
     // Capture-phase keydown event listener to block form submission on Enter key and immediately trigger autofill
     document.addEventListener('keydown', function(e) {
         if (e.key === 'Enter' || e.keyCode === 13) {
             var target = e.target;
-            if (target && target.tagName === 'INPUT' && target.type !== 'submit' && target.type !== 'button' && target.type !== 'reset') {
+            if (target && target.tagName === 'TEXTAREA') {
+                return; // Allow multi-line comment entry
+            }
+
+            if (target && (target.tagName === 'INPUT' || target.tagName === 'SELECT') && target.type !== 'submit' && target.type !== 'button' && target.type !== 'reset') {
                 e.preventDefault();
                 e.stopPropagation();
 

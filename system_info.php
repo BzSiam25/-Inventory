@@ -110,6 +110,99 @@ try {
     }
 } catch (Exception $e) {}
 
+// ── 3.1 Dynamic Category to Unique Code(s) Mapping ──────────────────────────────
+$category_unique_codes_map = [];
+try {
+    $list_stmt = $pdo->query("SELECT item_name, short_name FROM list WHERE short_name IS NOT NULL AND short_name != ''");
+    $raw_list_rows = $list_stmt->fetchAll(PDO::FETCH_ASSOC);
+} catch (Exception $e) {
+    $raw_list_rows = [];
+}
+
+$standard_code_defaults = [
+    'server'                 => ['SVR'],
+    'laptop'                 => ['LP'],
+    'desktop-pc'             => ['DC'],
+    'desktop_pc'             => ['DC'],
+    'desktop pc'             => ['DC'],
+    'printer'                => ['PNTR', 'PRNT'],
+    'scanner'                => ['SCN'],
+    'router and ap'          => ['RT'],
+    'router & ap'            => ['RT'],
+    'router_and_ap'          => ['RT'],
+    'router-ap'              => ['RT'],
+    'router'                 => ['RT'],
+    'switch'                 => ['SW'],
+    'photocopier'            => ['PHTR'],
+    'photocopy machine'      => ['PHTR'],
+    'dvr-nvr'                => ['DVR', 'NVR'],
+    'dvr_nvr'                => ['DVR', 'NVR'],
+    'dvr / nvr'              => ['DVR', 'NVR'],
+    'dvr'                    => ['DVR'],
+    'nvr'                    => ['NVR'],
+    'cctv'                   => ['CCTV'],
+    'cctv camera'            => ['CCTV'],
+    'projector'              => ['PRJ'],
+    'pabx'                   => ['PBX'],
+    'ip phone'               => ['PBX'],
+    'attendance device'      => ['ATT'],
+    'attendance_device'      => ['ATT'],
+    'accessories and others' => ['OTH'],
+    'accessories_and_others' => ['OTH'],
+    'smart tv'               => ['TV'],
+    'smart-tv'               => ['TV'],
+    'starlink device'        => ['STRD'],
+    'starlink-device'        => ['STRD'],
+    'firewall'               => ['FW'],
+    'sensor'                 => ['Sr'],
+    'rf laptop'              => ['RFLP', 'LP'],
+    'rf_laptop'              => ['RFLP', 'LP'],
+];
+
+$fn_norm = function($str) {
+    return strtolower(preg_replace('/[^a-z0-9]/i', '', (string)$str));
+};
+
+foreach ($standard_code_defaults as $k => $codes) {
+    $nk = $fn_norm($k);
+    if (!isset($category_unique_codes_map[$nk])) {
+        $category_unique_codes_map[$nk] = [];
+    }
+    foreach ($codes as $c) {
+        if (!in_array($c, $category_unique_codes_map[$nk])) {
+            $category_unique_codes_map[$nk][] = $c;
+        }
+    }
+}
+
+foreach ($raw_list_rows as $lr) {
+    $item = trim($lr['item_name']);
+    $short = trim($lr['short_name']);
+    if (empty($short)) continue;
+    $nk = $fn_norm($item);
+    if (!isset($category_unique_codes_map[$nk])) {
+        $category_unique_codes_map[$nk] = [];
+    }
+    if (!in_array($short, $category_unique_codes_map[$nk])) {
+        $category_unique_codes_map[$nk][] = $short;
+    }
+}
+
+if (!function_exists('get_category_unique_codes')) {
+    function get_category_unique_codes($category_name, $map) {
+        $clean = strtolower(preg_replace('/[^a-z0-9]/i', '', (string)$category_name));
+        if (isset($map[$clean]) && !empty($map[$clean])) {
+            return $map[$clean];
+        }
+        foreach ($map as $k => $codes) {
+            if ($k !== '' && (strpos($clean, $k) !== false || strpos($k, $clean) !== false)) {
+                return $codes;
+            }
+        }
+        return [strtoupper(substr($clean, 0, 3))];
+    }
+}
+
 // ── 4. Dynamic Custom Columns for system_info ──────────────────────────────────
 $custom_cols = get_custom_columns($pdo, 'system_info');
 
@@ -208,6 +301,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !isset($_POST['cc_action'])) {
     $company                   = trim($_POST['company'] ?? '');
     $unique_code               = trim($_POST['unique_code'] ?? '');
     $device_type               = trim($_POST['device_type'] ?? '');
+
+    // Auto-assign unique code specific to category if empty
+    if (empty($unique_code) && !empty($device_type)) {
+        $matched_codes = get_category_unique_codes($device_type, $category_unique_codes_map);
+        if (!empty($matched_codes)) {
+            $unique_code = $matched_codes[0];
+        }
+    }
+
     $brand_model               = trim($_POST['brand_model'] ?? '');
     $specification             = trim($_POST['specification'] ?? '');
     $installed_services        = trim($_POST['installed_services'] ?? '');
@@ -968,10 +1070,16 @@ $total_branches     = count(array_unique(array_filter(array_column($all_devices,
         <button type="button" class="cat-pill <?= empty($filter_category) ? 'active' : '' ?>" onclick="switchCategoryView('', this)">
           <i class="fas fa-th-large"></i> All Categories
         </button>
-        <?php foreach ($categories_list as $cat_item): ?>
-          <button type="button" class="cat-pill <?= ($filter_category === $cat_item['name']) ? 'active' : '' ?>" onclick="switchCategoryView('<?= htmlspecialchars($cat_item['name']) ?>', this)">
+        <?php foreach ($categories_list as $cat_item): 
+          $cat_codes = get_category_unique_codes($cat_item['name'], $category_unique_codes_map);
+          $cat_code_display = !empty($cat_codes) ? implode('/', $cat_codes) : '';
+        ?>
+          <button type="button" class="cat-pill <?= ($filter_category === $cat_item['name']) ? 'active' : '' ?>" onclick="switchCategoryView('<?= htmlspecialchars($cat_item['name']) ?>', this)" title="Category Code: <?= htmlspecialchars($cat_code_display) ?>">
             <i class="<?= !empty($cat_item['icon_class']) ? htmlspecialchars($cat_item['icon_class']) : 'fas fa-cube' ?>"></i>
             <?= htmlspecialchars($cat_item['name']) ?>
+            <?php if (!empty($cat_code_display)): ?>
+              <span class="badge bg-light text-primary border ms-1 font-mono" style="font-size:10px; font-weight:700;"><?= htmlspecialchars($cat_code_display) ?></span>
+            <?php endif; ?>
           </button>
         <?php endforeach; ?>
       </div>
@@ -986,6 +1094,7 @@ $total_branches     = count(array_unique(array_filter(array_column($all_devices,
           <div class="d-flex align-items-center gap-2">
             <h4 class="m-0 fw-bold fs-6"><i class="fas fa-table text-primary me-1"></i>
               <span id="tableTitleCategory"><?= htmlspecialchars($filter_category ? $filter_category . ' Master Ledger' : 'Infrastructure Ledger (All Categories)') ?></span>
+              <span id="tableTitleCodeBadge" class="ms-1"></span>
             </h4>
             <span class="badge badge-stripe badge-stripe-gray" id="tableRecordCount"><?= count($records) ?> Assets</span>
           </div>
@@ -1107,7 +1216,11 @@ $total_branches     = count(array_unique(array_filter(array_column($all_devices,
         <div class="field-card" id="modal_card_identity">
           <div class="field-card-title"><i class="fas fa-id-card"></i> 1. Asset Identification</div>
           <div class="row g-3">
-            <div class="col-sm-3" id="modal_f_unique_code"><label class="form-label">Unique Code</label><input type="text" name="unique_code" id="modal_unique_code" class="form-control mono" /></div>
+            <div class="col-sm-3" id="modal_f_unique_code">
+              <label class="form-label">Unique Code</label>
+              <input type="text" name="unique_code" id="modal_unique_code" class="form-control mono" placeholder="Auto-assigned" />
+              <div id="modal_unique_code_hints" class="mt-1" style="font-size:11px; display:none;"></div>
+            </div>
             <div class="col-sm-3" id="modal_f_Host_name"><label class="form-label" id="modal_lbl_Host_name">Host / PC Name</label><input type="text" name="Host_name" id="modal_Host_name" class="form-control mono" /></div>
             <div class="col-sm-3" id="modal_f_brand_model"><label class="form-label">Brand / Model</label><input type="text" name="brand_model" id="modal_brand_model" class="form-control" /></div>
             <div class="col-sm-3" id="modal_f_purbani_serial_number"><label class="form-label">Purbani Serial Number</label><input type="text" name="purbani_serial_number" id="modal_purbani_serial_number" class="form-control mono" /></div>
@@ -1145,7 +1258,14 @@ $total_branches     = count(array_unique(array_filter(array_column($all_devices,
           <div class="field-card-title"><i class="fas fa-user-check"></i> 3. User Allocation</div>
           <div class="row g-3">
             <div class="col-sm-4" id="modal_f_existing_user"><label class="form-label">Existing User Name</label><input type="text" name="existing_user" id="modal_existing_user" class="form-control" /></div>
-            <div class="col-sm-4" id="modal_f_existing_user_id"><label class="form-label">Existing Employee ID</label><input type="text" name="existing_user_id" id="modal_existing_user_id" class="form-control mono" /></div>
+            <div class="col-sm-4" id="modal_f_existing_user_id">
+              <label class="form-label">Existing Employee ID</label>
+              <div class="input-group input-group-sm">
+                <input type="text" name="existing_user_id" id="modal_existing_user_id" class="form-control mono" placeholder="Enter Employee ID" />
+                <button type="button" class="btn btn-outline-primary" id="btnFetchEmpManual" title="Fetch Employee Info"><i class="fas fa-search"></i></button>
+              </div>
+              <div id="modal_emp_feedback" class="mt-1" style="font-size:11px; display:none;"></div>
+            </div>
             <div class="col-sm-4" id="modal_f_existing_user_designation"><label class="form-label">User Designation</label><input type="text" name="existing_user_designation" id="modal_existing_user_designation" class="form-control" /></div>
             <div class="col-sm-4" id="modal_f_existing_dept"><label class="form-label">Department</label><input type="text" name="existing_dept" id="modal_existing_dept" class="form-control" /></div>
             <div class="col-sm-4" id="modal_f_existing_section"><label class="form-label">Section</label><input type="text" name="existing_section" id="modal_existing_section" class="form-control" /></div>
@@ -1297,7 +1417,7 @@ $total_branches     = count(array_unique(array_filter(array_column($all_devices,
     </div>
     <div class="stripe-modal-footer">
       <button type="button" class="btn-stripe-secondary" onclick="closeEditModal()">Cancel</button>
-      <button type="submit" form="editModalForm" class="btn-stripe-primary px-4"><i class="fas fa-save"></i> Save Changes</button>
+      <button type="submit" form="editModalForm" id="btnSaveAsset" class="btn-stripe-primary px-4"><i class="fas fa-save"></i> Save Changes</button>
     </div>
   </div>
 </div>
@@ -1370,6 +1490,83 @@ $total_branches     = count(array_unique(array_filter(array_column($all_devices,
 // All records fetched from server
 const ALL_RECORDS = <?= json_encode($records, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
 let CURRENT_CATEGORY = "<?= htmlspecialchars($filter_category ?? '') ?>";
+const CATEGORY_UNIQUE_CODES = <?= json_encode($category_unique_codes_map, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
+
+/**
+ * Unique Code Helpers
+ */
+function getCategoryApplicableCodes(catName) {
+    if (!catName) return [];
+    const clean = catName.toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (CATEGORY_UNIQUE_CODES[clean] && CATEGORY_UNIQUE_CODES[clean].length) {
+        return CATEGORY_UNIQUE_CODES[clean];
+    }
+    for (const [k, codes] of Object.entries(CATEGORY_UNIQUE_CODES)) {
+        if (k && (clean.includes(k) || k.includes(clean))) {
+            return codes;
+        }
+    }
+    return [clean.substring(0, 3).toUpperCase()];
+}
+
+function getCategoryDefaultUniqueCode(catName) {
+    const codes = getCategoryApplicableCodes(catName);
+    return codes.length ? codes[0] : '';
+}
+
+function assignCategoryUniqueCode(catName) {
+    const codes = getCategoryApplicableCodes(catName);
+    const uInput = document.getElementById('modal_unique_code');
+    const hintsEl = document.getElementById('modal_unique_code_hints');
+    if (!codes.length) {
+        if (hintsEl) hintsEl.style.display = 'none';
+        return;
+    }
+    
+    // Auto-assign primary code
+    if (uInput) {
+        uInput.value = codes[0];
+        uInput.classList.add('is-valid');
+        setTimeout(() => uInput.classList.remove('is-valid'), 1200);
+    }
+    
+    updateUniqueCodeHints(catName, codes[0]);
+}
+
+function setUniqueCodeValue(code) {
+    const uInput = document.getElementById('modal_unique_code');
+    if (uInput) {
+        uInput.value = code;
+        uInput.classList.add('is-valid');
+        setTimeout(() => uInput.classList.remove('is-valid'), 1200);
+    }
+    const devSelect = document.getElementById('modal_device_type');
+    updateUniqueCodeHints(devSelect ? devSelect.value : '', code);
+}
+
+function updateUniqueCodeHints(catName, activeCode) {
+    const codes = getCategoryApplicableCodes(catName);
+    const hintsEl = document.getElementById('modal_unique_code_hints');
+    if (!hintsEl) return;
+    
+    if (!codes.length) {
+        hintsEl.style.display = 'none';
+        return;
+    }
+    
+    hintsEl.style.display = 'block';
+    if (codes.length === 1) {
+        hintsEl.innerHTML = `<span class="text-success" style="font-size:11px;"><i class="fas fa-check-circle me-1"></i> Unique Code: <strong>${escapeHtml(codes[0])}</strong></span>`;
+    } else {
+        let pills = '<span class="text-muted me-1" style="font-size:11px;">Applicable:</span>';
+        codes.forEach(c => {
+            const isSelected = (activeCode && activeCode.toUpperCase() === c.toUpperCase()) || (!activeCode && c === codes[0]);
+            const btnClass = isSelected ? 'bg-primary text-white' : 'bg-light text-dark border';
+            pills += `<button type="button" class="badge ${btnClass} me-1 border-0" style="cursor:pointer; padding:3px 6px; font-size:10px;" onclick="setUniqueCodeValue('${escapeHtml(c)}')">${escapeHtml(c)}</button>`;
+        });
+        hintsEl.innerHTML = pills;
+    }
+}
 
 /**
  * EXACT EXCEL SCHEMAS PER PRODUCT CATEGORY
@@ -1408,6 +1605,7 @@ const EXCEL_CATEGORY_SCHEMAS = {
         title: 'Router & AP Master Ledger',
         fields: [
             { key: 'company', label: 'Company Code' },
+            { key: 'unique_code', label: 'Unique Code' },
             { key: 'sn', label: 'Serial No.' },
             { key: 'purbani_serial_number', label: 'Purbani Serial Number' },
             { key: 'device_type', label: 'Item Name' },
@@ -1433,6 +1631,7 @@ const EXCEL_CATEGORY_SCHEMAS = {
         title: 'Network Switch Master Ledger',
         fields: [
             { key: 'company', label: 'Company' },
+            { key: 'unique_code', label: 'Unique Code' },
             { key: 'sn', label: 'Serial No.' },
             { key: 'purbani_serial_number', label: 'Purbani Serial Number' },
             { key: 'device_type', label: 'Item Name' },
@@ -1452,6 +1651,7 @@ const EXCEL_CATEGORY_SCHEMAS = {
     'desktop-pc': {
         title: 'Desktop PC Master Ledger',
         fields: [
+            { key: 'unique_code', label: 'Unique Code' },
             { key: 'sn', label: 'Serial No.' },
             { key: 'purbani_serial_number', label: 'Purbani Serial Number' },
             { key: 'device_type', label: 'Item Name' },
@@ -1545,6 +1745,7 @@ const EXCEL_CATEGORY_SCHEMAS = {
         title: 'Printer Master Ledger',
         fields: [
             { key: 'company', label: 'Company Code' },
+            { key: 'unique_code', label: 'Unique Code' },
             { key: 'sn', label: 'Serial No.' },
             { key: 'purbani_serial_number', label: 'Purbani Serial Number' },
             { key: 'device_type', label: 'Item Name' },
@@ -1573,6 +1774,7 @@ const EXCEL_CATEGORY_SCHEMAS = {
         title: 'Photocopy Machine Master Ledger',
         fields: [
             { key: 'company', label: 'Company Code' },
+            { key: 'unique_code', label: 'Unique Code' },
             { key: 'sn', label: 'Serial No.' },
             { key: 'purbani_serial_number', label: 'Purbani Serial Number' },
             { key: 'device_type', label: 'Item Name' },
@@ -1597,6 +1799,7 @@ const EXCEL_CATEGORY_SCHEMAS = {
         title: 'PABX & IP Phone Master Directory',
         fields: [
             { key: 'sn', label: 'Sl No' },
+            { key: 'unique_code', label: 'Unique Code' },
             { key: 'existing_user', label: 'Name / User' },
             { key: 'existing_user_designation', label: 'Designation' },
             { key: 'pabx_no', label: 'Ext.No.' },
@@ -1630,6 +1833,7 @@ function resolveCategorySchema(catName) {
         fields: [
             { key: 'company', label: 'Scope / Company' },
             { key: 'device_type', label: 'Category' },
+            { key: 'unique_code', label: 'Unique Code' },
             { key: 'Host_name', label: 'Host / Device Name' },
             { key: 'brand_model', label: 'Brand / Model' },
             { key: 'purbani_serial_number', label: 'Purbani Serial No' },
@@ -1664,6 +1868,17 @@ function switchCategoryView(catName, pillBtn) {
     const filterDrop = document.getElementById('tableTypeFilter');
     if (filterDrop) filterDrop.value = catName;
 
+    // Update title code badge
+    const badgeEl = document.getElementById('tableTitleCodeBadge');
+    if (badgeEl) {
+        if (catName) {
+            const codes = getCategoryApplicableCodes(catName);
+            badgeEl.innerHTML = codes.length ? `<span class="badge badge-stripe badge-stripe-blue ms-1 font-mono" style="font-size:11px;">Code: ${escapeHtml(codes.join(', '))}</span>` : '';
+        } else {
+            badgeEl.innerHTML = '';
+        }
+    }
+
     // Dynamically re-render the Ledger Table based on the selected Product
     renderDynamicLedgerTable();
 }
@@ -1679,6 +1894,10 @@ function adaptProductFields(catName, context) {
     const prefix = 'modal_';
     const schema = resolveCategorySchema(catName);
     if (!schema) return;
+
+    if (context === 'modal') {
+        assignCategoryUniqueCode(catName);
+    }
 
     // Toggle Section Cards based on Excel Category Schema
     const secKeys = ['identity', 'hardware', 'user_alloc', 'network', 'auth', 'wireless', 'imaging', 'environment', 'maintenance', 'database', 'additional'];
@@ -1777,6 +1996,9 @@ function renderDynamicLedgerTable() {
                     } else {
                         tbHtml += '<td><span class="text-muted">—</span></td>';
                     }
+                } else if (f.key === 'unique_code') {
+                    const val = r[f.key] || getCategoryDefaultUniqueCode(r.device_type || CURRENT_CATEGORY);
+                    tbHtml += `<td><span class="badge bg-light text-primary border font-mono" style="font-size:11px; font-weight:700;">${escapeHtml(val || '—')}</span></td>`;
                 } else if (f.key === 'ip_address') {
                     const val = r[f.key] || '';
                     tbHtml += `<td>${val ? `<span class="badge badge-stripe badge-stripe-green font-mono">${escapeHtml(val)}</span>` : '<span class="text-muted">—</span>'}</td>`;
@@ -1810,6 +2032,7 @@ function renderDynamicLedgerTable() {
             <th>#</th>
             <th>Scope</th>
             <th>Category</th>
+            <th>Unique Code</th>
             <th>Host / Asset Name</th>
             <th>Brand / Model</th>
             <th>IP Address</th>
@@ -1822,7 +2045,7 @@ function renderDynamicLedgerTable() {
         </tr>`;
 
         if (filtered.length === 0) {
-            tbody.innerHTML = `<tr><td colspan="12" class="text-center py-5 text-muted">
+            tbody.innerHTML = `<tr><td colspan="13" class="text-center py-5 text-muted">
                 <i class="fas fa-server fa-2x mb-2 d-block opacity-25"></i> No assets found.
             </td></tr>`;
             return;
@@ -1832,11 +2055,13 @@ function renderDynamicLedgerTable() {
         filtered.forEach(r => {
             const cond = r.present_condition || 'Running';
             const condBg = (cond.toLowerCase().includes('run') || cond.toLowerCase().includes('act')) ? 'badge-stripe-green' : 'badge-stripe-amber';
+            const uCode = r.unique_code || getCategoryDefaultUniqueCode(r.device_type || '');
 
             tbHtml += `<tr>
                 <td class="font-mono text-muted" style="font-size:11px;">${r.id}</td>
                 <td class="fw-semibold text-dark">${escapeHtml(r.company || '')}</td>
                 <td><span class="badge badge-stripe badge-stripe-blue">${escapeHtml(r.device_type || '')}</span></td>
+                <td><span class="badge bg-light text-primary border font-mono" style="font-size:11px; font-weight:700;">${escapeHtml(uCode || '—')}</span></td>
                 <td class="fw-bold font-mono">${escapeHtml(r.Host_name || r.brand_model || 'Asset #' + r.id)}</td>
                 <td class="text-trunc-cell" title="${escapeHtml(r.brand_model || '')}">${escapeHtml(r.brand_model || '—')}</td>
                 <td>${r.ip_address ? `<span class="badge badge-stripe badge-stripe-green font-mono">${escapeHtml(r.ip_address)}</span>` : '<span class="text-muted">—</span>'}</td>
@@ -2082,6 +2307,17 @@ function openEditModal(data) {
 
     adaptProductFields(data.device_type || 'Server', 'modal');
 
+    // Display unique code hints and preserve/auto-assign code
+    if (!data.unique_code && data.device_type) {
+        assignCategoryUniqueCode(data.device_type);
+    } else {
+        updateUniqueCodeHints(data.device_type || '', data.unique_code || '');
+    }
+
+    // Reset employee feedback
+    const empFb = document.getElementById('modal_emp_feedback');
+    if (empFb) { empFb.innerHTML = ''; empFb.style.display = 'none'; }
+
     document.getElementById('modalBadge').textContent = 'ID #' + data.id;
     document.getElementById('editModalOverlay').classList.add('active');
     document.body.style.overflow = 'hidden';
@@ -2090,6 +2326,10 @@ function openEditModal(data) {
 function closeEditModal() {
     document.getElementById('editModalOverlay').classList.remove('active');
     document.body.style.overflow = '';
+    const empFb = document.getElementById('modal_emp_feedback');
+    if (empFb) { empFb.innerHTML = ''; empFb.style.display = 'none'; }
+    const hintsEl = document.getElementById('modal_unique_code_hints');
+    if (hintsEl) hintsEl.style.display = 'none';
 }
 
 // ── Create & Duplicate Asset (Modal-Driven) ──────────────────────────────────
@@ -2110,6 +2350,12 @@ function openAddModal() {
         devSelect.value = targetCat;
     }
     adaptProductFields(targetCat, 'modal');
+    assignCategoryUniqueCode(targetCat);
+
+    // Reset employee feedback
+    const empFb = document.getElementById('modal_emp_feedback');
+    if (empFb) { empFb.innerHTML = ''; empFb.style.display = 'none'; }
+
     document.getElementById('editModalOverlay').classList.add('active');
     document.body.style.overflow = 'hidden';
 }
@@ -2175,8 +2421,164 @@ function resetLedgerFilters() {
     switchCategoryView('', null);
 }
 
+// ── Employee ID Auto-Fetch & Auto-Population ──────────────────────────────────
+let empFetchTimer = null;
+
+function fetchEmployeeDetails(empId) {
+    empId = (empId || '').trim();
+    const feedbackEl = document.getElementById('modal_emp_feedback');
+    if (!empId) {
+        if (feedbackEl) {
+            feedbackEl.innerHTML = '';
+            feedbackEl.style.display = 'none';
+        }
+        return;
+    }
+
+    if (feedbackEl) {
+        feedbackEl.style.display = 'block';
+        feedbackEl.innerHTML = '<span class="text-primary"><i class="fas fa-spinner fa-spin me-1"></i> Fetching employee info...</span>';
+    }
+
+    fetch('fetch_employee.php?emp_id=' + encodeURIComponent(empId))
+        .then(response => response.json())
+        .then(res => {
+            if (res.status === 'success' && res.data) {
+                const emp = res.data;
+                const setVal = (id, val) => {
+                    const el = document.getElementById(id);
+                    if (el) {
+                        el.value = (val !== null && val !== undefined) ? val : '';
+                        el.classList.add('is-valid');
+                        setTimeout(() => el.classList.remove('is-valid'), 2000);
+                    }
+                };
+
+                setVal('modal_existing_user', emp.name || '');
+                setVal('modal_existing_user_designation', emp.designation || '');
+                setVal('modal_existing_dept', emp.department || '');
+                setVal('modal_existing_section', emp.section || '');
+                setVal('modal_existing_company', emp.company || '');
+
+                if (feedbackEl) {
+                    const infoLabel = [emp.name, emp.designation, emp.department].filter(Boolean).join(' • ');
+                    feedbackEl.innerHTML = `<span class="text-success fw-semibold"><i class="fas fa-check-circle me-1"></i> ${escapeHtml(infoLabel)}</span>`;
+                }
+            } else {
+                if (feedbackEl) {
+                    feedbackEl.innerHTML = `<span class="text-warning"><i class="fas fa-exclamation-triangle me-1"></i> ${escapeHtml(res.message || 'Employee ID not found')}</span>`;
+                }
+            }
+        })
+        .catch(err => {
+            if (feedbackEl) {
+                feedbackEl.innerHTML = '<span class="text-danger"><i class="fas fa-times-circle me-1"></i> Error fetching employee</span>';
+            }
+        });
+}
+
+function initEmployeeAutofill() {
+    const empInput = document.getElementById('modal_existing_user_id');
+    const btnManual = document.getElementById('btnFetchEmpManual');
+    
+    if (empInput) {
+        // Debounced input lookup
+        empInput.addEventListener('input', function() {
+            clearTimeout(empFetchTimer);
+            const val = this.value.trim();
+            if (val.length >= 3) {
+                empFetchTimer = setTimeout(() => fetchEmployeeDetails(val), 350);
+            }
+        });
+
+        // Instant fetch on change and blur
+        empInput.addEventListener('change', function() {
+            fetchEmployeeDetails(this.value.trim());
+        });
+        empInput.addEventListener('blur', function() {
+            if (this.value.trim().length > 0) {
+                fetchEmployeeDetails(this.value.trim());
+            }
+        });
+    }
+
+    if (btnManual) {
+        btnManual.addEventListener('click', function() {
+            if (empInput) {
+                fetchEmployeeDetails(empInput.value.trim());
+            }
+        });
+    }
+}
+
+// ── Block Form Submission on Enter Key & Enforce Explicit Button Click ────────
+let isExplicitSubmit = false;
+
+function initEnterKeyAndSubmitGuards() {
+    const saveBtn = document.getElementById('btnSaveAsset') || document.querySelector('button[form="editModalForm"]');
+    if (saveBtn) {
+        saveBtn.addEventListener('click', function() {
+            isExplicitSubmit = true;
+        });
+    }
+
+    const editForm = document.getElementById('editModalForm');
+    if (editForm) {
+        editForm.addEventListener('submit', function(e) {
+            if (!isExplicitSubmit) {
+                e.preventDefault();
+                e.stopPropagation();
+                return false;
+            }
+            // Reset for next submit
+            isExplicitSubmit = false;
+        });
+    }
+
+    // Intercept Enter key across the document / forms
+    document.addEventListener('keydown', function(e) {
+        if (e.key === 'Enter' || e.keyCode === 13) {
+            const target = e.target;
+            // Allow Enter key in textareas for multi-line notes
+            if (target && target.tagName === 'TEXTAREA') {
+                return;
+            }
+
+            // If target is an input or select
+            if (target && (target.tagName === 'INPUT' || target.tagName === 'SELECT')) {
+                // If it is explicitly a submit button, allow it
+                if (target.type === 'submit' || target.type === 'button') {
+                    return;
+                }
+
+                e.preventDefault();
+                e.stopPropagation();
+
+                // If user hit Enter on Employee ID input, trigger fetch immediately
+                if (target.id === 'modal_existing_user_id') {
+                    fetchEmployeeDetails(target.value);
+                }
+
+                // Advance focus to next visible field in the form
+                const form = target.closest('form');
+                if (form) {
+                    const focusables = Array.from(form.querySelectorAll('input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled])'))
+                        .filter(el => el.offsetParent !== null && el.tabIndex !== -1);
+                    const idx = focusables.indexOf(target);
+                    if (idx > -1 && idx < focusables.length - 1) {
+                        focusables[idx + 1].focus();
+                    }
+                }
+                return false;
+            }
+        }
+    }, true);
+}
+
 // ── Initialization on Page Load ───────────────────────────────────────────────
 document.addEventListener('DOMContentLoaded', () => {
+    initEmployeeAutofill();
+    initEnterKeyAndSubmitGuards();
     renderDynamicLedgerTable();
 });
 </script>
