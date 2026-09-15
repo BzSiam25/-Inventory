@@ -785,12 +785,32 @@ $factory_names = get_factory_names();
         let $items = $('#dynamic_items .item-row');
         let $beneficiaries = $('#beneficiaries_container .beneficiary-card');
 
+        let allBList = [];
+        $beneficiaries.each(function() {
+            let n = ($(this).find('.b-name').val() || '').trim();
+            let id = ($(this).find('.b-emp-id').val() || '').trim();
+            if (n || id) {
+                allBList.push(n ? (id ? `${n} (${id})` : n) : `ID: ${id}`);
+            }
+        });
+        let allBStr = allBList.join(', ');
+
         $items.each(function(index) {
             let num = index + 1;
             $(this).attr('data-item-index', num);
 
             let bInfo = '';
-            if (index < $beneficiaries.length) {
+            let $userField = $(this).find('input[name="required_for[]"]');
+            let currentVal = $userField.val().trim();
+            let prevAuto = $userField.data('auto-val') || '';
+
+            if ($items.length === 1 && allBList.length > 1) {
+                bInfo = ` (All ${allBList.length} Beneficiaries)`;
+                if (!currentVal || currentVal === prevAuto) {
+                    $userField.val(allBStr);
+                    $userField.data('auto-val', allBStr);
+                }
+            } else if (index < $beneficiaries.length) {
                 let $bCard = $($beneficiaries[index]);
                 let nameVal = ($bCard.find('.b-name').val() || '').trim();
                 let empIdVal = ($bCard.find('.b-emp-id').val() || '').trim();
@@ -800,17 +820,17 @@ $factory_names = get_factory_names();
                     bInfo = ` (ID: ${empIdVal})`;
                 }
 
-                let $userField = $(this).find('input[name="required_for[]"]');
-                let currentVal = $userField.val().trim();
                 let autoVal = nameVal ? (empIdVal ? `${nameVal} (${empIdVal})` : nameVal) : (empIdVal ? `ID: ${empIdVal}` : '');
-                let prevAuto = $userField.data('auto-val') || '';
                 if (autoVal && (!currentVal || currentVal === prevAuto)) {
                     $userField.val(autoVal);
                     $userField.data('auto-val', autoVal);
                 }
             }
 
-            $(this).find('.item-tagline').html(`<i class="fas fa-boxes-stacked text-success"></i> Item for Beneficiary ${num}${bInfo}`);
+            let taglineText = ($items.length === 1 && allBList.length > 1)
+                ? `Item for All Beneficiaries${bInfo}`
+                : `Item for Beneficiary ${num}${bInfo}`;
+            $(this).find('.item-tagline').html(`<i class="fas fa-boxes-stacked text-success"></i> ${taglineText}`);
 
             if ($items.length > 1) {
                 $(this).find('.remove-item-wrapper').show();
@@ -863,6 +883,46 @@ $factory_names = get_factory_names();
         $(btn).closest('.item-row').remove();
         updateItemNumbers();
     }
+
+    // Auto-resolve Employee IDs entered directly in User / Required for field
+    $(document).on('change blur', 'input[name="required_for[]"]', function() {
+        let $input = $(this);
+        let rawVal = $input.val().trim();
+        if (!rawVal) return;
+
+        let tokens = rawVal.split(/[,;\n]+/).map(t => t.trim()).filter(Boolean);
+        let needsFetch = false;
+        tokens.forEach(function(tok) {
+            if (/^\d{3,10}$/.test(tok)) {
+                needsFetch = true;
+            }
+        });
+
+        if (needsFetch) {
+            let promises = tokens.map(function(tok) {
+                if (/^\d{3,10}$/.test(tok)) {
+                    return $.post('fetch_employee.php', { emp_id: tok }).then(function(res) {
+                        try {
+                            let data = typeof res === 'object' ? res : JSON.parse(res);
+                            if (data.status === 'success' && data.data && data.data.name) {
+                                return `${data.data.name} (${tok})`;
+                            }
+                        } catch(e) {}
+                        return tok;
+                    });
+                } else {
+                    return $.Deferred().resolve(tok).promise();
+                }
+            });
+
+            $.when.apply($, promises).done(function() {
+                let resolvedTokens = Array.prototype.slice.call(arguments);
+                let newVal = resolvedTokens.join(', ');
+                $input.val(newVal);
+                $input.data('auto-val', newVal);
+            });
+        }
+    });
 
     $(document).ready(function() {
         updateBeneficiaryNumbers();

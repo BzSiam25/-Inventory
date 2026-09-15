@@ -451,64 +451,91 @@ $first_b = $beneficiaries[0];
                     $user_req_for = !empty($item['required_for']) ? trim($item['required_for']) : '';
                     $target_beneficiaries = [];
                     
-                    if (!empty($beneficiaries)) {
-                        if (count($beneficiaries) == 1) {
-                            $target_beneficiaries = [$beneficiaries[0]];
-                        } else if (!empty($user_req_for)) {
-                            $matched_b = null;
-                            foreach ($beneficiaries as $b_cand) {
-                                if (!empty($b_cand['beneficiary_emp_id']) && strpos($user_req_for, (string)$b_cand['beneficiary_emp_id']) !== false) {
-                                    $matched_b = $b_cand;
-                                    break;
-                                }
+                    // 1. Try matching against known beneficiaries for this requisition
+                    if (!empty($user_req_for) && !empty($beneficiaries)) {
+                        $matched_list = [];
+                        foreach ($beneficiaries as $b_cand) {
+                            $cand_id = !empty($b_cand['beneficiary_emp_id']) ? (string)$b_cand['beneficiary_emp_id'] : '';
+                            $cand_name = !empty($b_cand['beneficiary_name']) ? (string)$b_cand['beneficiary_name'] : '';
+                            
+                            $matched = false;
+                            if ($cand_id !== '' && stripos($user_req_for, $cand_id) !== false) {
+                                $matched = true;
+                            } elseif ($cand_name !== '' && stripos($user_req_for, $cand_name) !== false) {
+                                $matched = true;
                             }
-                            if ($matched_b) {
-                                $target_beneficiaries = [$matched_b];
-                            } else if (isset($beneficiaries[$idx])) {
-                                $target_beneficiaries = [$beneficiaries[$idx]];
-                            } else {
-                                $target_beneficiaries = $beneficiaries;
+                            if ($matched) {
+                                $matched_list[] = $b_cand;
                             }
-                        } else if (isset($beneficiaries[$idx])) {
+                        }
+                        if (!empty($matched_list)) {
+                            $target_beneficiaries = $matched_list;
+                        }
+                    }
+
+                    // 2. If user_req_for has text that wasn't in $beneficiaries, parse names and IDs directly
+                    if (empty($target_beneficiaries) && !empty($user_req_for)) {
+                        $parts = preg_split('/[,;\n]+/', $user_req_for);
+                        $parsed_candidates = [];
+                        foreach ($parts as $part) {
+                            $part = trim($part);
+                            if (empty($part)) continue;
+
+                            $p_name = $part;
+                            $p_id = '';
+                            if (preg_match('/^(.*?)\s*\((\d+)\)$/', $part, $pm)) {
+                                $p_name = trim($pm[1]);
+                                $p_id = trim($pm[2]);
+                            } elseif (preg_match('/\b(\d{3,10})\b/', $part, $pm)) {
+                                $p_id = trim($pm[1]);
+                                $p_name = trim(str_replace($pm[0], '', $part));
+                            }
+
+                            $p_desig = '';
+                            $p_dept = '';
+                            $p_sec = '';
+                            if (!empty($p_id)) {
+                                try {
+                                    $e_stmt = $pdo->prepare("SELECT name, designation, department, section FROM employee_info WHERE emp_id = ? LIMIT 1");
+                                    $e_stmt->execute([$p_id]);
+                                    $e_info = $e_stmt->fetch(PDO::FETCH_ASSOC);
+                                    if ($e_info) {
+                                        if (empty($p_name) && !empty($e_info['name'])) {
+                                            $p_name = $e_info['name'];
+                                        }
+                                        $p_desig = $e_info['designation'] ?? '';
+                                        $p_dept = $e_info['department'] ?? '';
+                                        $p_sec = $e_info['section'] ?? '';
+                                    }
+                                } catch (Exception $e) {}
+                            }
+
+                            if (!empty($p_id) || !empty($p_name)) {
+                                $parsed_candidates[] = [
+                                    'beneficiary_name' => !empty($p_name) ? $p_name : ($p_id ? "ID: $p_id" : $part),
+                                    'beneficiary_emp_id' => $p_id,
+                                    'beneficiary_designation' => $p_desig,
+                                    'beneficiary_dept' => $p_dept,
+                                    'beneficiary_section' => $p_sec
+                                ];
+                            }
+                        }
+                        if (!empty($parsed_candidates)) {
+                            $target_beneficiaries = $parsed_candidates;
+                        }
+                    }
+
+                    // 3. If still empty, map from requisition's beneficiaries
+                    if (empty($target_beneficiaries) && !empty($beneficiaries)) {
+                        if (count($items) === 1) {
+                            // Single item row covers all added beneficiaries
+                            $target_beneficiaries = $beneficiaries;
+                        } elseif (isset($beneficiaries[$idx])) {
+                            // 1-to-1 mapping by row index
                             $target_beneficiaries = [$beneficiaries[$idx]];
                         } else {
                             $target_beneficiaries = $beneficiaries;
                         }
-                    }
-
-                    // Graceful fallback for legacy requisitions where required_for is "Name (ID)"
-                    if (empty($target_beneficiaries) && !empty($user_req_for)) {
-                        $parsed_name = $user_req_for;
-                        $parsed_id = '';
-                        if (preg_match('/^(.*?)\s*\((\d+)\)$/', $user_req_for, $pm)) {
-                            $parsed_name = trim($pm[1]);
-                            $parsed_id = trim($pm[2]);
-                        }
-                        
-                        $parsed_desig = '';
-                        $parsed_dept = '';
-                        if (!empty($parsed_id)) {
-                            try {
-                                $e_stmt = $pdo->prepare("SELECT designation, department, section FROM employee_info WHERE emp_id = ? LIMIT 1");
-                                $e_stmt->execute([$parsed_id]);
-                                $e_info = $e_stmt->fetch(PDO::FETCH_ASSOC);
-                                if ($e_info) {
-                                    $parsed_desig = $e_info['designation'] ?? '';
-                                    $parsed_dept = $e_info['department'] ?? '';
-                                    if (!empty($e_info['section'])) {
-                                        $parsed_dept .= (!empty($parsed_dept) ? ' / ' : '') . $e_info['section'];
-                                    }
-                                }
-                            } catch (Exception $e) {}
-                        }
-                        
-                        $target_beneficiaries = [[
-                            'beneficiary_name' => $parsed_name,
-                            'beneficiary_emp_id' => $parsed_id,
-                            'beneficiary_designation' => $parsed_desig,
-                            'beneficiary_dept' => $parsed_dept,
-                            'beneficiary_section' => ''
-                        ]];
                     }
             ?>
             <tr>

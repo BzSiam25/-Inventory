@@ -422,6 +422,9 @@ if (empty($email_items) && !empty($row['suggested_email'])) {
                     $target_b = [];
                     if (count($beneficiaries) == 1) {
                         $target_b = [$beneficiaries[0]];
+                    } elseif (count($email_items) === 1 && !empty($beneficiaries)) {
+                        // Single email item covers all added beneficiaries
+                        $target_b = $beneficiaries;
                     } elseif (isset($beneficiaries[$e_idx])) {
                         $target_b = [$beneficiaries[$e_idx]];
                     } else {
