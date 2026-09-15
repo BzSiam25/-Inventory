@@ -477,12 +477,14 @@ class SQLRewriter {
                     $decoded = json_decode($cf_json, true);
                     if (is_array($decoded)) {
                         foreach (array_keys($decoded) as $k) {
-                            $dynamic_keys[$k] = true;
+                            if ($k !== '' && $k !== null) {
+                                $dynamic_keys[$k] = true;
+                            }
                         }
                     }
                 }
                 if (!empty($dynamic_keys)) {
-                    $cols = array_unique(array_merge($cols, array_keys($dynamic_keys)));
+                    $cols = array_values(array_unique(array_merge($cols, array_keys($dynamic_keys))));
                 }
             }
         } catch (Exception $e) {}

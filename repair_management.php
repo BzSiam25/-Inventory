@@ -19,27 +19,39 @@ if (isset($_GET['action']) && $_GET['action'] == 'fetch_device') {
         echo json_encode(['status' => 'error', 'message' => 'Serial number is empty']);
         exit;
     }
-    
+
     try {
         $stmt = $pdo->prepare("
-            SELECT a.id, a.item_name, a.brand_model, a.location, a.present_condition, c.name AS category_name, a.purbani_serial_number, a.prd_serial_number,
-                   e.emp_id, e.name AS emp_name, e.designation AS emp_designation, e.department AS emp_department, e.company AS emp_company, e.section AS emp_section
+            SELECT a.id,
+                   COALESCE(a.item_name, 'N/A') AS item_name,
+                   COALESCE(a.brand_model, 'N/A') AS brand_model,
+                   COALESCE(a.location, 'N/A') AS location,
+                   COALESCE(a.present_condition, 'In Stock') AS present_condition,
+                   COALESCE(c.name, 'General') AS category_name,
+                   COALESCE(a.purbani_serial_number, 'N/A') AS purbani_serial_number,
+                   COALESCE(a.prd_serial_number, 'N/A') AS prd_serial_number,
+                   COALESCE(e.emp_id, CAST(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(a.custom_fields, '$.existing_user_id')), '') AS UNSIGNED)) AS emp_id,
+                   COALESCE(e.name, JSON_UNQUOTE(JSON_EXTRACT(a.custom_fields, '$.existing_user')), 'N/A') AS emp_name,
+                   COALESCE(e.designation, JSON_UNQUOTE(JSON_EXTRACT(a.custom_fields, '$.existing_user_designation')), 'N/A') AS emp_designation,
+                   COALESCE(e.department, JSON_UNQUOTE(JSON_EXTRACT(a.custom_fields, '$.existing_dept')), 'N/A') AS emp_department,
+                   COALESCE(e.company, JSON_UNQUOTE(JSON_EXTRACT(a.custom_fields, '$.existing_company')), 'N/A') AS emp_company,
+                   COALESCE(e.section, JSON_UNQUOTE(JSON_EXTRACT(a.custom_fields, '$.existing_section')), 'N/A') AS emp_section
             FROM assets a
             LEFT JOIN categories c ON a.category_id = c.id
-            LEFT JOIN employee_info e ON e.emp_id = NULLIF(JSON_UNQUOTE(JSON_EXTRACT(a.custom_fields, '$.existing_user_id')), '')
+            LEFT JOIN employee_info e ON e.emp_id = CAST(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(a.custom_fields, '$.existing_user_id')), '') AS UNSIGNED)
             WHERE (a.purbani_serial_number = :serial OR a.prd_serial_number = :serial)
               AND a.delete_flag = 0
             LIMIT 1
         ");
         $stmt->execute([':serial' => $serial]);
         $device = $stmt->fetch(PDO::FETCH_ASSOC);
-        
+
         if ($device) {
             // Fetch repair history for this device
             $hist_stmt = $pdo->prepare("SELECT id, repair_date, issue_description, cost, receipt_file, remarks FROM asset_repairs WHERE asset_id = ? ORDER BY repair_date DESC");
             $hist_stmt->execute([$device['id']]);
             $history = $hist_stmt->fetchAll(PDO::FETCH_ASSOC);
-            
+
             echo json_encode([
                 'status' => 'success',
                 'device' => $device,
@@ -48,6 +60,34 @@ if (isset($_GET['action']) && $_GET['action'] == 'fetch_device') {
         } else {
             echo json_encode(['status' => 'error', 'message' => 'No active device found with this serial number.']);
         }
+    } catch (PDOException $e) {
+        echo json_encode(['status' => 'error', 'message' => 'Database error: ' . $e->getMessage()]);
+    }
+    exit;
+}
+
+// AJAX FETCH ALL ASSETS FOR AUTOCOMPLETE
+if (isset($_GET['action']) && $_GET['action'] == 'fetch_assets') {
+    header('Content-Type: application/json');
+    $term = isset($_GET['term']) ? trim($_GET['term']) : '';
+
+    try {
+        if (empty($term)) {
+            echo json_encode([]);
+            exit;
+        }
+
+        $stmt = $pdo->prepare("
+            SELECT a.purbani_serial_number, a.item_name, a.brand_model
+            FROM assets a
+            WHERE (a.purbani_serial_number LIKE :term OR a.prd_serial_number LIKE :term OR a.item_name LIKE :term)
+              AND a.delete_flag = 0
+            LIMIT 20
+        ");
+        $stmt->execute([':term' => '%' . $term . '%']);
+        $assets = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        echo json_encode($assets);
     } catch (PDOException $e) {
         echo json_encode(['status' => 'error', 'message' => 'Database error: ' . $e->getMessage()]);
     }
@@ -64,7 +104,14 @@ if (isset($_SESSION['flash_success'])) {
 
 // 2. POST ADD REPAIR RECORD ACTION
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'add_repair') {
+    $is_ajax = !empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) == 'xmlhttprequest';
+
     if (!$is_admin) {
+        if ($is_ajax) {
+            header('Content-Type: application/json');
+            echo json_encode(['status' => 'error', 'message' => 'Unauthorized: Only administrators can add repair logs.']);
+            exit;
+        }
         $error_message = "Unauthorized: Only administrators can add repair logs.";
     } else {
         $asset_id = isset($_POST['asset_id']) ? intval($_POST['asset_id']) : 0;
@@ -73,34 +120,44 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         $issue_description = isset($_POST['issue_description']) ? trim($_POST['issue_description']) : '';
         $cost = isset($_POST['cost']) ? floatval($_POST['cost']) : 0.0;
         $remarks = isset($_POST['remarks']) ? trim($_POST['remarks']) : '';
-        
+
         $receipt_file = null;
-        
+
         // File upload logic
         if (isset($_FILES['receipt_file']) && $_FILES['receipt_file']['error'] == UPLOAD_ERR_OK) {
             $file_tmp = $_FILES['receipt_file']['tmp_name'];
             $file_name = $_FILES['receipt_file']['name'];
             $file_ext = strtolower(pathinfo($file_name, PATHINFO_EXTENSION));
-            
+
             $allowed_exts = ['pdf', 'jpg', 'jpeg', 'png'];
             if (in_array($file_ext, $allowed_exts)) {
                 $upload_dir = 'uploads/receipts/';
                 if (!is_dir($upload_dir)) {
                     mkdir($upload_dir, 0777, true);
                 }
-                
+
                 $new_file_name = uniqid('receipt_', true) . '.' . $file_ext;
                 $dest_path = $upload_dir . $new_file_name;
                 if (move_uploaded_file($file_tmp, $dest_path)) {
                     $receipt_file = $dest_path;
                 } else {
+                    if ($is_ajax) {
+                        header('Content-Type: application/json');
+                        echo json_encode(['status' => 'error', 'message' => 'Failed to upload receipt file.']);
+                        exit;
+                    }
                     $error_message = "Failed to upload receipt file.";
                 }
             } else {
+                if ($is_ajax) {
+                    header('Content-Type: application/json');
+                    echo json_encode(['status' => 'error', 'message' => 'Invalid file extension. Only PDF, JPG, JPEG, and PNG files are allowed.']);
+                    exit;
+                }
                 $error_message = "Invalid file extension. Only PDF, JPG, JPEG, and PNG files are allowed.";
             }
         }
-        
+
         if (empty($error_message)) {
             if ($asset_id > 0 && !empty($repair_date) && !empty($issue_description)) {
                 try {
@@ -109,14 +166,30 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                         VALUES (?, ?, ?, ?, ?, ?, ?)
                     ");
                     $stmt->execute([$asset_id, $serial_number, $repair_date, $issue_description, $cost, $receipt_file, $remarks]);
-                    
+
+                    if ($is_ajax) {
+                        header('Content-Type: application/json');
+                        echo json_encode(['status' => 'success', 'message' => 'Repair record added successfully!']);
+                        exit;
+                    }
+
                     $_SESSION['flash_success'] = 'Repair record added successfully!';
                     header("Location: repair_management.php?serial=" . urlencode($serial_number));
                     exit;
                 } catch (PDOException $e) {
+                    if ($is_ajax) {
+                        header('Content-Type: application/json');
+                        echo json_encode(['status' => 'error', 'message' => 'Failed to save repair record: ' . $e->getMessage()]);
+                        exit;
+                    }
                     $error_message = 'Failed to save repair record: ' . $e->getMessage();
                 }
             } else {
+                if ($is_ajax) {
+                    header('Content-Type: application/json');
+                    echo json_encode(['status' => 'error', 'message' => 'Please fill out all required fields.']);
+                    exit;
+                }
                 $error_message = 'Please fill out all required fields.';
             }
         }
@@ -255,6 +328,53 @@ $page_subtitle = 'Manage repairs, costs, and maintenance history for assets.';
       left: 12px;
       color: #94A3B8;
       font-size: 0.85rem;
+    }
+    .autocomplete-results {
+      position: absolute;
+      top: 36px;
+      left: 0;
+      right: 0;
+      background: #fff;
+      border: 1px solid #E2E8F0;
+      border-top: none;
+      border-radius: 0 0 8px 8px;
+      max-height: 300px;
+      overflow-y: auto;
+      z-index: 1000;
+      box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
+      display: none;
+    }
+    .autocomplete-item {
+      padding: 10px 14px;
+      cursor: pointer;
+      border-bottom: 1px solid #F1F5F9;
+      display: flex;
+      flex-direction: column;
+      transition: background 0.15s ease;
+    }
+    .autocomplete-item:hover {
+      background-color: #F8FAFC;
+    }
+    .autocomplete-item .item-main {
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: #0F172A;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .autocomplete-item .item-sub {
+      font-size: 0.72rem;
+      color: #64748B;
+    }
+    .autocomplete-item .item-sn {
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: #3B82F6;
+      background: #EFF6FF;
+      padding: 1px 6px;
+      border-radius: 4px;
+      margin-left: 8px;
     }
 
     .btn-search-repair {
@@ -466,7 +586,8 @@ $page_subtitle = 'Manage repairs, costs, and maintenance history for assets.';
                 <div class="col-md-9">
                   <div class="search-input-group">
                     <i class="fas fa-barcode"></i>
-                    <input type="text" id="serialInput" class="form-control" placeholder="Enter Asset Serial Number (e.g., HO-LAP-102 or Manufacturer Serial)..." required>
+                    <input type="text" id="serialInput" class="form-control" placeholder="Type Asset Name or Serial Number..." required autocomplete="off">
+                    <div id="autocompleteResults" class="autocomplete-results"></div>
                   </div>
                 </div>
                 <div class="col-md-3">
@@ -773,12 +894,154 @@ document.addEventListener("DOMContentLoaded", () => {
                 alert("An error occurred while fetching device details.");
             });
     }
-    
+
+    // Autocomplete Logic
+    serialInput.addEventListener("input", async () => {
+        const term = serialInput.value.trim();
+        if (term.length < 2) {
+            autocompleteResults.style.display = "none";
+            return;
+        }
+
+        try {
+            const res = await fetch(`repair_management.php?action=fetch_assets&term=${encodeURIComponent(term)}`);
+            const assets = await res.json();
+
+            if (assets && assets.length > 0) {
+                autocompleteResults.innerHTML = "";
+                assets.forEach(asset => {
+                    const div = document.createElement("div");
+                    div.className = "autocomplete-item";
+                    div.innerHTML = `
+                        <div class="item-main">
+                            <span>${asset.item_name} ${asset.brand_model ? `(${asset.brand_model})` : ''}</span>
+                            <span class="item-sn">${asset.purbani_serial_number}</span>
+                        </div>
+                        <div class="item-sub">Serial: ${asset.purbani_serial_number}</div>
+                    `;
+                    div.addEventListener("click", () => {
+                        serialInput.value = asset.purbani_serial_number;
+                        autocompleteResults.style.display = "none";
+                        performSearch(asset.purbani_serial_number);
+                    });
+                    autocompleteResults.appendChild(div);
+                });
+                autocompleteResults.style.display = "block";
+            } else {
+                autocompleteResults.style.display = "none";
+            }
+        } catch (err) {
+            console.error("Autocomplete error:", err);
+        }
+    });
+
+    // Close autocomplete when clicking outside
+    document.addEventListener("click", (e) => {
+        if (!serialInput.contains(e.target) && !autocompleteResults.contains(e.target)) {
+            autocompleteResults.style.display = "none";
+        }
+    });
+
     searchForm.addEventListener("submit", (e) => {
         e.preventDefault();
         performSearch(serialInput.value.trim());
     });
-    
+
+    // Handle Repair Form Submission via AJAX
+    const repairForm = document.querySelector('form[action="repair_management.php"][method="POST"]');
+    if (repairForm) {
+        repairForm.addEventListener("submit", async (e) => {
+            e.preventDefault();
+
+            const submitBtn = repairForm.querySelector('button[type="submit"]');
+            const originalBtnHtml = submitBtn.innerHTML;
+
+            // Basic validation
+            const repairDate = repairForm.querySelector('[name="repair_date"]').value;
+            const issueDesc = repairForm.querySelector('[name="issue_description"]').value;
+            if (!repairDate || !issueDesc) {
+                alert("Please fill out all required fields.");
+                return;
+            }
+
+            submitBtn.disabled = true;
+            submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span> Saving...';
+
+            const formData = new FormData(repairForm);
+            formData.append('XMLHttpRequest', 'true'); // Mock header for PHP check if needed, but fetch handles it
+
+            try {
+                const response = await fetch('repair_management.php', {
+                    method: 'POST',
+                    body: formData,
+                    headers: {
+                        'X-Requested-With': 'XMLHttpRequest'
+                    }
+                });
+                const result = await response.json();
+
+                if (result.status === 'success') {
+                    // 1. Show success notification
+                    showToast(result.message, 'success');
+
+                    // 2. Reset form
+                    repairForm.reset();
+                    // Set default date again
+                    repairForm.querySelector('[name="repair_date"]').value = new Date().toISOString().split('T')[0];
+
+                    // 3. Refresh the history table
+                    const currentSerial = document.getElementById("formSerialNumber").value;
+                    performSearch(currentSerial);
+                } else {
+                    alert(result.message || "An error occurred while saving the repair record.");
+                }
+            } catch (err) {
+                console.error(err);
+                alert("A network error occurred. Please try again.");
+            } finally {
+                submitBtn.disabled = false;
+                submitBtn.innerHTML = originalBtnHtml;
+            }
+        });
+    }
+
+    function showToast(message, type = 'info') {
+        const toastContainer = document.querySelector('.toast-container');
+        if (!toastContainer) return;
+
+        const bgClass = type === 'success' ? 'bg-success' : (type === 'danger' ? 'bg-danger' : 'bg-primary');
+        const icon = type === 'success' ? 'bi-check-circle-fill' : (type === 'danger' ? 'bi-x-circle-fill' : 'bi-info-circle-fill');
+
+        const toastHtml = `
+            <div class="toast align-items-center ${bgClass} text-white border-0 shadow-lg fade show" role="alert" aria-live="assertive" aria-atomic="true" data-bs-delay="4000" style="min-width: 300px; max-width: 420px; border-radius: 8px; margin-bottom: 0.5rem;">
+                <div class="d-flex align-items-center py-2 px-3">
+                    <i class="${icon} me-2 fs-5"></i>
+                    <div class="flex-grow-1" style="font-size: 0.85rem; font-weight: 500; line-height: 1.4;">${message}</div>
+                    <button type="button" class="btn-close btn-close-white ms-2" data-bs-dismiss="toast" aria-label="Close"></button>
+                </div>
+            </div>`;
+
+        toastContainer.insertAdjacentHTML('beforeend', toastHtml);
+
+        // Initialize the new toast
+        const toasts = document.querySelectorAll('.toast');
+        toasts.forEach(t => {
+            if (t.classList.contains('show')) {
+                new bootstrap.Toast(t).show();
+            }
+        });
+
+        // Auto-remove after delay
+        setTimeout(() => {
+            const toastEl = toastContainer.querySelector('.toast:last-child');
+            if (toastEl) {
+                const bsToast = bootstrap.Toast.getInstance(toastEl);
+                if (bsToast) bsToast.hide();
+                else toastEl.remove();
+            }
+        }, 4000);
+    }
+
     // Auto-fetch if serial is in query parameter
     const urlParams = new URLSearchParams(window.location.search);
     const serialQuery = urlParams.get("serial");

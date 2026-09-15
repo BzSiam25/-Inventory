@@ -46,69 +46,97 @@ if (!function_exists('get_avatar_color_style')) {
 }
 
 // Handle Dynamic Moderator Creation / Assignment
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'assign_moderator') {
-    $emp_id_post = trim($_POST['emp_id'] ?? '');
-    $name_post = trim($_POST['name'] ?? '');
-    $password_post = trim($_POST['password'] ?? '');
-    $factory_post = trim($_POST['factory_name'] ?? '');
-    $designation_post = trim($_POST['designation'] ?? '');
-    $department_post = trim($_POST['department'] ?? '');
-    $role_post = (isset($_POST['role']) && $_POST['role'] === 'admin') ? 'admin' : 'moderator';
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
+    if ($_POST['action'] === 'assign_moderator') {
+        $emp_id_post = trim($_POST['emp_id'] ?? '');
+        $name_post = trim($_POST['name'] ?? '');
+        $password_post = trim($_POST['password'] ?? '');
+        $factory_post = trim($_POST['factory_name'] ?? '');
+        $designation_post = trim($_POST['designation'] ?? '');
+        $department_post = trim($_POST['department'] ?? '');
+        $role_post = (isset($_POST['role']) && $_POST['role'] === 'admin') ? 'admin' : 'moderator';
 
-    if (!empty($emp_id_post) && !empty($name_post) && !empty($factory_post)) {
-        try {
-            // 1. First upsert employee_info to satisfy foreign key constraints
-            $chk_emp = $pdo->prepare("SELECT emp_id FROM employee_info WHERE emp_id = ?");
-            $chk_emp->execute([$emp_id_post]);
-            if ($chk_emp->fetch()) {
-                $upd_emp = $pdo->prepare("UPDATE employee_info SET name = ?, designation = ?, department = ?, company = ? WHERE emp_id = ?");
-                $upd_emp->execute([$name_post, $designation_post, $department_post, $factory_post, $emp_id_post]);
-            } else {
-                $ins_emp = $pdo->prepare("INSERT INTO employee_info (emp_id, name, designation, department, company) VALUES (?, ?, ?, ?, ?)");
-                $ins_emp->execute([$emp_id_post, $name_post, $designation_post, $department_post, $factory_post]);
-            }
-
-            // 2. Check if user already exists in users table
-            $chk_stmt = $pdo->prepare("SELECT id FROM users WHERE emp_id = ?");
-            $chk_stmt->execute([$emp_id_post]);
-            $existing_user = $chk_stmt->fetch(PDO::FETCH_ASSOC);
-
-            if ($existing_user) {
-                if (!empty($password_post)) {
-                    $upd_stmt = $pdo->prepare("UPDATE users SET name = ?, designation = ?, department = ?, factory_name = ?, role = ?, password = ?, updated_at = NOW() WHERE emp_id = ?");
-                    $upd_stmt->execute([$name_post, $designation_post, $department_post, $factory_post, $role_post, $password_post, $emp_id_post]);
-                } else {
-                    $upd_stmt = $pdo->prepare("UPDATE users SET name = ?, designation = ?, department = ?, factory_name = ?, role = ?, updated_at = NOW() WHERE emp_id = ?");
-                    $upd_stmt->execute([$name_post, $designation_post, $department_post, $factory_post, $role_post, $emp_id_post]);
-                }
-            } else {
-                $pwd_to_use = !empty($password_post) ? $password_post : '123456';
-                $ins_stmt = $pdo->prepare("INSERT INTO users (emp_id, name, designation, department, password, role, factory_name) VALUES (?, ?, ?, ?, ?, ?, ?)");
-                $ins_stmt->execute([$emp_id_post, $name_post, $designation_post, $department_post, $pwd_to_use, $role_post, $factory_post]);
-            }
-
-            // 3. Log event into user_logs
+        if (!empty($emp_id_post) && !empty($name_post) && !empty($factory_post)) {
             try {
-                $ip = $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
-                $role_title = ($role_post === 'admin') ? 'Company Admin' : 'Company Moderator';
-                $log_stmt = $pdo->prepare("INSERT INTO user_logs (emp_id, user_name, role, company_code, action_type, description, ip_address) VALUES (?, ?, 'Super Admin', ?, 'Assign User', ?, ?)");
-                $desc = "Assigned {$name_post} (ID: {$emp_id_post}) as {$role_title} for {$factory_post}";
-                $log_stmt->execute([$emp_id, 'Admin User', $factory_post, $desc, $ip]);
-            } catch (Exception $e) {}
+                // 1. First upsert employee_info to satisfy foreign key constraints
+                $chk_emp = $pdo->prepare("SELECT emp_id FROM employee_info WHERE emp_id = ?");
+                $chk_emp->execute([$emp_id_post]);
+                if ($chk_emp->fetch()) {
+                    $upd_emp = $pdo->prepare("UPDATE employee_info SET name = ?, designation = ?, department = ?, company = ? WHERE emp_id = ?");
+                    $upd_emp->execute([$name_post, $designation_post, $department_post, $factory_post, $emp_id_post]);
+                } else {
+                    $ins_emp = $pdo->prepare("INSERT INTO employee_info (emp_id, name, designation, department, company) VALUES (?, ?, ?, ?, ?)");
+                    $ins_emp->execute([$emp_id_post, $name_post, $designation_post, $department_post, $factory_post]);
+                }
 
-            $role_title = ($role_post === 'admin') ? 'Company Admin' : 'Company Moderator';
-            $_SESSION['success'] = "{$role_title} '{$name_post}' assigned successfully to {$factory_post}!";
-            header("Location: company_admins_logs.php?tab=directory");
-            exit();
-        } catch (Exception $e) {
-            $_SESSION['error'] = "Error assigning moderator: " . $e->getMessage();
+                // 2. Check if user already exists in users table
+                $chk_stmt = $pdo->prepare("SELECT id FROM users WHERE emp_id = ?");
+                $chk_stmt->execute([$emp_id_post]);
+                $existing_user = $chk_stmt->fetch(PDO::FETCH_ASSOC);
+
+                if ($existing_user) {
+                    if (!empty($password_post)) {
+                        $upd_stmt = $pdo->prepare("UPDATE users SET name = ?, designation = ?, department = ?, factory_name = ?, role = ?, password = ?, updated_at = NOW() WHERE emp_id = ?");
+                        $upd_stmt->execute([$name_post, $designation_post, $department_post, $factory_post, $role_post, $password_post, $emp_id_post]);
+                    } else {
+                        $upd_stmt = $pdo->prepare("UPDATE users SET name = ?, designation = ?, department = ?, factory_name = ?, role = ?, updated_at = NOW() WHERE emp_id = ?");
+                        $upd_stmt->execute([$name_post, $designation_post, $department_post, $factory_post, $role_post, $emp_id_post]);
+                    }
+                } else {
+                    $pwd_to_use = !empty($password_post) ? $password_post : '123456';
+                    $ins_stmt = $pdo->prepare("INSERT INTO users (emp_id, name, designation, department, password, role, factory_name) VALUES (?, ?, ?, ?, ?, ?, ?)");
+                    $ins_stmt->execute([$emp_id_post, $name_post, $designation_post, $department_post, $pwd_to_use, $role_post, $factory_post]);
+                }
+
+                // 3. Log event into user_logs
+                try {
+                    $ip = $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
+                    $role_title = ($role_post === 'admin') ? 'Company Admin' : 'Company Moderator';
+                    $log_stmt = $pdo->prepare("INSERT INTO user_logs (emp_id, user_name, role, company_code, action_type, description, ip_address) VALUES (?, ?, 'Super Admin', ?, 'Assign User', ?, ?)");
+                    $desc = "Assigned {$name_post} (ID: {$emp_id_post}) as {$role_title} for {$factory_post}";
+                    $log_stmt->execute([$emp_id, 'Admin User', $factory_post, $desc, $ip]);
+                } catch (Exception $e) {}
+
+                $role_title = ($role_post === 'admin') ? 'Company Admin' : 'Company Moderator';
+                $_SESSION['success'] = "{$role_title} '{$name_post}' assigned successfully to {$factory_post}!";
+                header("Location: company_admins_logs.php?tab=directory");
+                exit();
+            } catch (Exception $e) {
+                $_SESSION['error'] = "Error assigning moderator: " . $e->getMessage();
+                header("Location: company_admins_logs.php?tab=directory");
+                exit();
+            }
+        } else {
+            $_SESSION['error'] = "Employee ID, Name, and Target Company are required.";
             header("Location: company_admins_logs.php?tab=directory");
             exit();
         }
-    } else {
-        $_SESSION['error'] = "Employee ID, Name, and Target Company are required.";
-        header("Location: company_admins_logs.php?tab=directory");
-        exit();
+    } elseif ($_POST['action'] === 'remove_user') {
+        $user_id = trim($_POST['user_id'] ?? '');
+        if (!empty($user_id)) {
+            try {
+                $stmt_u = $pdo->prepare("SELECT emp_id, name, role, factory_name FROM users WHERE id = ?");
+                $stmt_u->execute([$user_id]);
+                $user = $stmt_u->fetch(PDO::FETCH_ASSOC);
+
+                if ($user) {
+                    $pdo->prepare("DELETE FROM users WHERE id = ?")->execute([$user_id]);
+
+                    $ip = $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
+                    $log_stmt = $pdo->prepare("INSERT INTO user_logs (emp_id, user_name, role, company_code, action_type, description, ip_address) VALUES (?, ?, 'Super Admin', ?, 'Remove User', ?, ?)");
+                    $desc = "Removed user {$user['name']} (ID: {$user['emp_id']}) from {$user['factory_name']}";
+                    $log_stmt->execute([$emp_id, 'Admin User', $user['factory_name'], $desc, $ip]);
+
+                    $_SESSION['success'] = "User '{$user['name']}' has been removed successfully.";
+                } else {
+                    $_SESSION['error'] = "User not found.";
+                }
+            } catch (Exception $e) {
+                $_SESSION['error'] = "Error removing user: " . $e->getMessage();
+            }
+            header("Location: company_admins_logs.php?tab=directory");
+            exit();
+        }
     }
 }
 
@@ -904,6 +932,13 @@ $total_companies_count = count($factory_names);
                             <?php else: ?>
                               <span class="badge bg-light text-secondary border" style="font-size: 0.65rem; padding: 2px 5px;">Mod</span>
                             <?php endif; ?>
+                            <form method="POST" onsubmit="return confirm('Are you sure you want to remove this user from the system?');" style="display:inline;">
+                                <input type="hidden" name="action" value="remove_user">
+                                <input type="hidden" name="user_id" value="<?= $u['id'] ?>">
+                                <button type="submit" class="btn btn-link btn-sm p-0 text-danger" title="Remove User">
+                                    <i class="fas fa-trash-alt" style="font-size: 0.8rem;"></i>
+                                </button>
+                            </form>
                           </div>
                         <?php endforeach; ?>
                         <div class="text-end mt-auto pt-1">

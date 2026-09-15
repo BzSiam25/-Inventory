@@ -229,7 +229,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['cc_action'])) {
     }
 }
 
-// ── 7. DELETE Operation ────────────────────────────────────────────────────────
+// ── 7.1 Delete All Operation (Super Admin only) ──────────────────────────────────
+	if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'delete_all_system_info') {
+	    if ($is_super_admin) {
+	        try {
+	            $pdo->exec("DELETE FROM system_info");
+	            $_SESSION['message'] = "All Infrastructure Ledger records have been cleared successfully.";
+	        } catch (PDOException $e) {
+	            $_SESSION['message'] = "Error clearing records: " . $e->getMessage();
+	        }
+	    } else {
+	        $_SESSION['message'] = "Unauthorized: Only Super Admins can clear the entire ledger.";
+	    }
+	    header("Location: system_info.php");
+	    exit();
+	}
+
+	// ── 7. DELETE Operation ────────────────────────────────────────────────────────
 if (isset($_GET['delete_id'])) {
     $delete_id = intval($_GET['delete_id']);
     try {
@@ -1102,6 +1118,14 @@ $total_branches     = count(array_unique(array_filter(array_column($all_devices,
             <button type="button" class="btn-stripe-primary btn-sm" onclick="openAddModal()">
               <i class="fas fa-plus"></i> Add Asset
             </button>
+            <?php if ($is_super_admin): ?>
+            <form method="POST" style="display:inline;" onsubmit="return confirm('Are you absolutely sure? This will permanently delete ALL records from the Infrastructure Ledger. This action cannot be undone.');">
+              <input type="hidden" name="action" value="delete_all_system_info">
+              <button type="submit" class="btn btn-danger btn-sm" style="font-weight: 600; font-size: 13px; padding: 4px 10px; border-radius: 6px;">
+                <i class="fas fa-trash-alt"></i> Delete All
+              </button>
+            </form>
+            <?php endif; ?>
             <input type="text" id="tableQuickSearch" class="form-control form-control-sm" style="width:185px;" placeholder="Search in table..." onkeyup="filterLedgerTable()" />
 
             <select id="tableCompanyFilter" class="form-select form-select-sm" style="width:145px;" onchange="filterLedgerTable()">

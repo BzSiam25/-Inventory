@@ -350,10 +350,38 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !isset($_POST['delete_all']) && !is
                 }
                 $message = "Record updated successfully.";
             } else {
-                $stmt = $pdo->prepare("INSERT INTO email_info (company, email, password, name, designation, department, section, emp_id, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-                $stmt->execute([$company, $email, $password, $name, $designation, $department, $section, $form_emp_id, $created_by, $created_at]);
-                $message = "Record saved successfully.";
-                $just_inserted = true;
+                // Check for existing record to prevent duplication (Upsert logic)
+                $existing_id = null;
+                if (!empty($form_emp_id)) {
+                    $chk_emp = $pdo->prepare("SELECT id FROM email_info WHERE emp_id = ? LIMIT 1");
+                    $chk_emp->execute([$form_emp_id]);
+                    $res_emp = $chk_emp->fetch();
+                    if ($res_emp) $existing_id = $res_emp['id'];
+                }
+
+                if (!$existing_id) {
+                    $chk_email = $pdo->prepare("SELECT id FROM email_info WHERE email = ? LIMIT 1");
+                    $chk_email->execute([$email]);
+                    $res_email = $chk_email->fetch();
+                    if ($res_email) $existing_id = $res_email['id'];
+                }
+
+                if ($existing_id) {
+                    // Update existing record instead of inserting a duplicate
+                    if ($password !== null) {
+                        $stmt = $pdo->prepare("UPDATE email_info SET company=?, email=?, password=?, name=?, designation=?, department=?, section=?, emp_id=?, created_by=? WHERE id=?");
+                        $stmt->execute([$company, $email, $password, $name, $designation, $department, $section, $form_emp_id, $created_by, $existing_id]);
+                    } else {
+                        $stmt = $pdo->prepare("UPDATE email_info SET company=?, email=?, name=?, designation=?, department=?, section=?, emp_id=?, created_by=? WHERE id=?");
+                        $stmt->execute([$company, $email, $name, $designation, $department, $section, $form_emp_id, $created_by, $existing_id]);
+                    }
+                    $message = "Existing record updated successfully to prevent duplication.";
+                } else {
+                    $stmt = $pdo->prepare("INSERT INTO email_info (company, email, password, name, designation, department, section, emp_id, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+                    $stmt->execute([$company, $email, $password, $name, $designation, $department, $section, $form_emp_id, $created_by, $created_at]);
+                    $message = "Record saved successfully.";
+                    $just_inserted = true;
+                }
             }
             skip_email_save:;
         } catch (PDOException $e) {
@@ -456,7 +484,7 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
     .header-section { margin-bottom: 20px; display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 12px; }
     .header-title { font-size: 1.5rem; font-weight: 700; color: #111827; margin: 0; letter-spacing: -0.025em; display: flex; align-items: center; gap: 10px; }
     .header-subtitle { color: #6b7280; font-size: 0.85rem; margin-top: 2px; }
-    
+
     .btn-primary-modern { background-color: #2563EB; color: white; border: none; border-radius: 6px; padding: 8px 14px; font-weight: 500; font-size: 0.85rem; transition: all 0.2s; box-shadow: 0 2px 4px rgba(37, 99, 235, 0.1); display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
     .btn-primary-modern:hover { background-color: #1d4ed8; color: white; transform: translateY(-1px); box-shadow: 0 4px 6px rgba(37, 99, 235, 0.2); }
     .btn-secondary-modern { background-color: white; color: #374151; border: 1px solid #d1d5db; border-radius: 6px; padding: 8px 14px; font-weight: 500; font-size: 0.85rem; transition: all 0.2s; display: inline-flex; align-items: center; gap: 6px; box-shadow: 0 1px 2px rgba(0,0,0,0.05); text-decoration: none; }
@@ -468,7 +496,7 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
     .stat-icon { width: 38px; height: 38px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 1.1rem; flex-shrink: 0; }
     .stat-info h4 { font-size: 0.75rem; color: #6b7280; font-weight: 600; margin: 0 0 2px 0; text-transform: uppercase; letter-spacing: 0.5px; }
     .stat-info p { font-size: 1.25rem; color: #111827; font-weight: 700; margin: 0; }
-    
+
     /* Modern Cards */
     .modern-card { background: white; border-radius: 12px; box-shadow: 0 2px 4px -1px rgba(0, 0, 0, 0.02); border: 1px solid #f3f4f6; padding: 20px; margin-bottom: 20px; }
     .modern-card-title { font-size: 1rem; font-weight: 600; color: #111827; margin-bottom: 16px; display: flex; align-items: center; gap: 8px; }
@@ -493,7 +521,7 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
     /* Badges & Icons */
     .status-badge { padding: 4px 8px; border-radius: 9999px; font-size: 0.7rem; font-weight: 600; display: inline-flex; align-items: center; gap: 4px; }
     .status-active { background-color: #d1fae5; color: #065f46; }
-    
+
     .action-btn { width: 28px; height: 28px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; border: none; background: transparent; transition: all 0.2s; cursor: pointer; color: #64748b; text-decoration: none; font-size: 0.85rem; }
     .action-btn:hover { background-color: #e2e8f0; color: #0f172a; }
     .action-btn.delete:hover { background-color: #fee2e2; color: #ef4444; }
@@ -502,7 +530,7 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
     /* Filters */
     .filter-bar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
     .search-box { position: relative; }
-    
+
     /* Empty State */
     .empty-state { text-align: center; padding: 40px 20px; }
     .empty-icon { font-size: 3rem; color: #cbd5e1; margin-bottom: 12px; }
@@ -542,7 +570,7 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
 <?php include 'sidebar.php'; ?>
 <!-- MAIN CONTENT MUST BE SECOND -->
 <div class="col-md-9 col-lg-10 main-wrapper">
-    
+
     <!-- Top Header -->
     <div class="header-section">
         <div>
@@ -620,149 +648,121 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
         </div>
     </div>
 
-    <!-- Main Content (2 Columns) -->
+    <!-- Main Content -->
     <div class="row g-4 mb-4">
-        <!-- LEFT: Form -->
-        <div class="col-lg-8">
-            <div class="modern-card" id="emailForm">
-                <div class="modern-card-title">
-                    <i class="fas fa-envelope-open-text text-primary"></i> Add / Edit Email Record
-                </div>
-                <form method="POST" class="row g-3">
-                    <input type="hidden" name="id" id="id" />
-                    
-                    <div class="col-md-6">
-                        <label class="form-label">Company <span class="text-danger">*</span></label>
-                        <div class="input-icon-wrapper">
-                            <i class="fas fa-building"></i>
-                            <select class="form-select" name="company" id="company" required>
-                                <option value="" disabled <?= empty($factory_name) ? 'selected' : '' ?>>-- Select Company --</option>
-                                <?php foreach ($master_companies as $code => $name): ?>
-                                <?php if ($is_ho_user || $factory_name === $code): ?>
-                                <option value="<?= htmlspecialchars($code) ?>" <?= ((!$is_ho_user && $factory_name === $code) || ($is_ho_user && $factory_name === $code)) ? 'selected' : '' ?>><?= htmlspecialchars($name) ?> (<?= htmlspecialchars($code) ?>)</option>
-                                <?php endif; ?>
-                                <?php endforeach; ?>
-                            </select>
-                        </div>
+        <!-- FORM SECTION -->
+        <div class="col-lg-12">
+            <div class="modern-card">
+                <div class="d-flex justify-content-between align-items-center mb-0" style="cursor: pointer;" onclick="toggleEmailForm()">
+                    <div class="modern-card-title mb-0">
+                        <i class="fas fa-envelope-open-text text-primary"></i> Add / Edit Email Record
                     </div>
-                    
-                    <div class="col-md-6">
-                        <label class="form-label">Employee Name</label>
-                        <div class="input-icon-wrapper">
-                            <i class="fas fa-user"></i>
-                            <input type="text" class="form-control" name="name" id="name" placeholder="John Doe" />
-                        </div>
-                    </div>
-                    
-                    <div class="col-md-6">
-                        <label class="form-label">Corporate Email <span class="text-danger">*</span></label>
-                        <div class="input-icon-wrapper">
-                            <i class="fas fa-at"></i>
-                            <input type="email" class="form-control" name="email" id="email" required placeholder="john@company.com" />
-                        </div>
-                    </div>
-
-                    <div class="col-md-6">
-                        <label class="form-label d-flex justify-content-between align-items-center">
-                            <span>Password</span>
-                            <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2 rounded-2 fw-medium" style="font-size: 0.72rem; height: 22px;" onclick="generatePassword()">
-                                <i class="fas fa-magic me-1"></i> Generate
-                            </button>
-                        </label>
-                        <div class="input-icon-wrapper">
-                            <i class="fas fa-key"></i>
-                            <input type="text" class="form-control" name="password" id="password" placeholder="e.g. XabC4829%" autocomplete="off" />
-                        </div>
-                    </div>
-                    
-                    <div class="col-md-6">
-                        <label class="form-label">Department</label>
-                        <div class="input-icon-wrapper">
-                            <i class="fas fa-sitemap"></i>
-                            <input type="text" class="form-control" name="department" id="department" placeholder="IT" />
-                        </div>
-                    </div>
-
-                    <div class="col-md-6">
-                        <label class="form-label">Section</label>
-                        <div class="input-icon-wrapper">
-                            <i class="fas fa-layer-group"></i>
-                            <input type="text" class="form-control" name="section" id="section" placeholder="e.g. Sales" />
-                        </div>
-                    </div>
-
-                    <div class="col-md-6">
-                        <label class="form-label">Designation</label>
-                        <div class="input-icon-wrapper">
-                            <i class="fas fa-briefcase"></i>
-                            <input type="text" class="form-control" name="designation" id="designation" placeholder="Manager" />
-                        </div>
-                    </div>
-                    
-                    <div class="col-md-6">
-                        <label class="form-label">Employee ID</label>
-                        <div class="input-icon-wrapper">
-                            <i class="fas fa-id-badge"></i>
-                            <input type="text" class="form-control" name="emp_id" id="emp_id" placeholder="e.g. EMP123" title="Enter the Employee ID for this email" />
-                        </div>
-                    </div>
-
-                    <div class="col-md-6">
-                        <label class="form-label">Created By</label>
-                        <div class="input-icon-wrapper">
-                            <i class="fas fa-user-edit"></i>
-                            <input type="text" class="form-control" name="created_by" id="created_by" placeholder="e.g. <?= htmlspecialchars($emp_id ?: 'Admin') ?>" value="<?= htmlspecialchars($emp_id ?: 'Admin') ?>" />
-                        </div>
-                    </div>
-
-                    <div class="col-12 mt-4 text-end">
-                        <button type="reset" class="btn-secondary-modern me-2" onclick="document.getElementById('id').value='';">
-                            Cancel
-                        </button>
-                        <button type="submit" class="btn-primary-modern">
-                            <i class="fas fa-save"></i> Save Record
-                        </button>
-                    </div>
-                </form>
-            </div>
-        </div>
-
-        <!-- RIGHT: Stacked Cards -->
-        <div class="col-lg-4">
-            <!-- Quick Actions -->
-            <div class="modern-card mb-4">
-                <div class="modern-card-title"><i class="fas fa-bolt text-warning"></i> Quick Actions</div>
-                <div class="d-grid gap-3">
-                    <?php if ($is_admin): ?>
-                    <button class="btn border-0 text-start p-3 rounded-3 d-flex align-items-center gap-3 w-100" style="background: #f8fafc; transition: all 0.2s;" onmouseover="this.style.background='#f1f5f9'" onmouseout="this.style.background='#f8fafc'" data-bs-toggle="modal" data-bs-target="#uploadXlsxModal">
-                        <div class="activity-icon bg-white shadow-sm text-primary"><i class="fas fa-upload"></i></div>
-                        <div>
-                            <div class="fw-medium text-dark">Upload XLSX</div>
-                            <small class="text-muted fw-normal">Batch import records</small>
-                        </div>
+                    <button class="btn btn-sm btn-outline-primary rounded-pill px-3" id="toggleFormBtn">
+                        <i class="fas fa-chevron-down me-1"></i> Show Form
                     </button>
-                    <?php endif; ?>
-                    <a href="Inventory_Template.csv" class="btn border-0 text-start p-3 rounded-3 d-flex align-items-center gap-3 w-100 text-decoration-none" style="background: #f8fafc; transition: all 0.2s;" onmouseover="this.style.background='#f1f5f9'" onmouseout="this.style.background='#f8fafc'">
-                        <div class="activity-icon bg-white shadow-sm text-success"><i class="fas fa-download"></i></div>
-                        <div>
-                            <div class="fw-medium text-dark">Download Template</div>
-                            <small class="text-muted fw-normal">CSV template file</small>
-                        </div>
-                    </a>
+                </div>
+
+                <div id="emailFormContainer" class="collapse mt-3">
+                    <div id="emailForm" class="p-3 border-top">
+                        <form method="POST" class="row g-3">
+                            <input type="hidden" name="id" id="id" />
+
+                            <div class="col-md-4">
+                                <label class="form-label">Company <span class="text-danger">*</span></label>
+                                <div class="input-icon-wrapper">
+                                    <i class="fas fa-building"></i>
+                                    <select class="form-select" name="company" id="company" required>
+                                        <option value="" disabled <?= empty($factory_name) ? 'selected' : '' ?>>-- Select Company --</option>
+                                        <?php foreach ($master_companies as $code => $name): ?>
+                                        <?php if ($is_ho_user || $factory_name === $code): ?>
+                                        <option value="<?= htmlspecialchars($code) ?>" <?= ((!$is_ho_user && $factory_name === $code) || ($is_ho_user && $factory_name === $code)) ? 'selected' : '' ?>><?= htmlspecialchars($name) ?> (<?= htmlspecialchars($code) ?>)</option>
+                                        <?php endif; ?>
+                                        <?php endforeach; ?>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div class="col-md-4">
+                                <label class="form-label">Employee Name</label>
+                                <div class="input-icon-wrapper">
+                                    <i class="fas fa-user"></i>
+                                    <input type="text" class="form-control" name="name" id="name" placeholder="John Doe" />
+                                </div>
+                            </div>
+
+                            <div class="col-md-4">
+                                <label class="form-label">Employee ID</label>
+                                <div class="input-icon-wrapper">
+                                    <i class="fas fa-id-badge"></i>
+                                    <input type="text" class="form-control" name="emp_id" id="emp_id" placeholder="e.g. EMP123" title="Enter the Employee ID for this email" />
+                                </div>
+                            </div>
+
+                            <div class="col-md-6">
+                                <label class="form-label">Corporate Email <span class="text-danger">*</span></label>
+                                <div class="input-icon-wrapper">
+                                    <i class="fas fa-at"></i>
+                                    <input type="email" class="form-control" name="email" id="email" required placeholder="john@company.com" />
+                                </div>
+                            </div>
+
+                            <div class="col-md-6">
+                                <label class="form-label d-flex justify-content-between align-items-center">
+                                    <span>Password</span>
+                                    <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2 rounded-2 fw-medium" style="font-size: 0.72rem; height: 22px;" onclick="generatePassword()">
+                                        <i class="fas fa-magic me-1"></i> Generate
+                                    </button>
+                                </label>
+                                <div class="input-icon-wrapper">
+                                    <i class="fas fa-key"></i>
+                                    <input type="text" class="form-control" name="password" id="password" placeholder="e.g. XabC4829%" autocomplete="off" />
+                                </div>
+                            </div>
+
+                            <div class="col-md-4">
+                                <label class="form-label">Department</label>
+                                <div class="input-icon-wrapper">
+                                    <i class="fas fa-sitemap"></i>
+                                    <input type="text" class="form-control" name="department" id="department" placeholder="IT" />
+                                </div>
+                            </div>
+
+                            <div class="col-md-4">
+                                <label class="form-label">Section</label>
+                                <div class="input-icon-wrapper">
+                                    <i class="fas fa-layer-group"></i>
+                                    <input type="text" class="form-control" name="section" id="section" placeholder="e.g. Sales" />
+                                </div>
+                            </div>
+
+                            <div class="col-md-4">
+                                <label class="form-label">Designation</label>
+                                <div class="input-icon-wrapper">
+                                    <i class="fas fa-briefcase"></i>
+                                    <input type="text" class="form-control" name="designation" id="designation" placeholder="Manager" />
+                                </div>
+                            </div>
+
+                            <div class="col-md-4">
+                                <label class="form-label">Created By</label>
+                                <div class="input-icon-wrapper">
+                                    <i class="fas fa-user-edit"></i>
+                                    <input type="text" class="form-control" name="created_by" id="created_by" placeholder="e.g. <?= htmlspecialchars($emp_id ?: 'Admin') ?>" value="<?= htmlspecialchars($emp_id ?: 'Admin') ?>" />
+                                </div>
+                            </div>
+
+                            <div class="col-12 mt-4 text-end">
+                                <button type="reset" class="btn-secondary-modern me-2" onclick="document.getElementById('id').value='';">
+                                    Cancel
+                                </button>
+                                <button type="submit" class="btn-primary-modern">
+                                    <i class="fas fa-save"></i> Save Record
+                                </button>
+                            </div>
+                        </form>
+                    </div>
                 </div>
             </div>
-
-            <!-- Import Rules -->
-            <div class="modern-card mb-4">
-                <div class="modern-card-title"><i class="fas fa-clipboard-list text-info"></i> Import Rules</div>
-                <ul class="rules-list">
-                    <li><strong>Accepted Formats:</strong> .xlsx only</li>
-                    <li><strong>Max File Size:</strong> 2MB</li>
-                    <li><strong>Required Columns:</strong><br><span class="text-muted">company, email, name, designation, department, section (optional)</span></li>
-                    <li><strong>Header Row:</strong> Must be in row 1</li>
-                </ul>
-            </div>
-
         </div>
     </div>
 
@@ -790,7 +790,7 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
                     </button>
                 </div>
             </div>
-            
+
             <div class="row g-3">
                 <!-- Search Box -->
                 <div class="col-12 col-xl-4">
@@ -799,7 +799,7 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
                         <input type="text" class="form-control" id="searchInput" placeholder="Search by name, email, or employee ID..." style="padding-left: 40px; border-radius: 8px;">
                     </div>
                 </div>
-                
+
                 <!-- Dropdown Filters -->
                 <div class="col-12 col-xl-8">
                     <div class="row g-2">
@@ -818,7 +818,7 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
                         <div class="col-12 col-md-4">
                             <select class="form-select w-100" id="departmentFilter">
                                 <option value="">All Departments</option>
-                                <?php 
+                                <?php
                                 $deps_list = array_unique(array_filter(array_column($records, 'department')));
                                 sort($deps_list);
                                 foreach($deps_list as $d): ?>
@@ -919,7 +919,7 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
                         <td><span class="status-badge status-active"><i class="fas fa-circle" style="font-size: 6px;"></i> Active</span></td>
                         <td class="text-end text-nowrap">
                             <button class="action-btn" title="View"><i class="fas fa-eye"></i></button>
-                            <?php 
+                            <?php
                             $row_data = $row;
                             if (!$passwords_unlocked) {
                                 unset($row_data['password']);
@@ -1279,6 +1279,9 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
 
     // Edit functionality
     function editRow(row) {
+        // Expand form if collapsed
+        toggleEmailForm(true);
+
         document.getElementById('id').value = row.id;
         document.getElementById('company').value = row.company;
         document.getElementById('email').value = row.email;
@@ -1296,6 +1299,27 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
         document.getElementById('emailForm').scrollIntoView({ behavior: 'smooth' });
     }
 
+    // Toggle form visibility
+    function toggleEmailForm(forceOpen = null) {
+        const container = document.getElementById('emailFormContainer');
+        const btn = document.getElementById('toggleFormBtn');
+
+        if (!container || !btn) return;
+
+        const isShown = container.classList.contains('show');
+        const shouldOpen = (forceOpen !== null) ? forceOpen : !isShown;
+
+        if (shouldOpen) {
+            const bsCollapse = new bootstrap.Collapse(container, { toggle: false });
+            bsCollapse.show();
+            btn.innerHTML = '<i class="fas fa-chevron-up me-1"></i> Hide Form';
+        } else {
+            const bsCollapse = new bootstrap.Collapse(container, { toggle: false });
+            bsCollapse.hide();
+            btn.innerHTML = '<i class="fas fa-chevron-down me-1"></i> Show Form';
+        }
+    }
+
     // Client-side filtering logic
     function filterTable() {
         const searchInput = document.getElementById('searchInput').value.toLowerCase();
@@ -1307,11 +1331,11 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
             const text = row.innerText.toLowerCase();
             const company = row.getAttribute('data-company').toLowerCase();
             const department = row.getAttribute('data-department').toLowerCase();
-            
+
             const matchesSearch = text.includes(searchInput);
             const matchesCompany = companyFilter === '' || company === companyFilter;
             const matchesDept = deptFilter === '' || department === deptFilter;
-            
+
             if (matchesSearch && matchesCompany && matchesDept) {
                 row.style.display = '';
             } else {
@@ -1322,7 +1346,7 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
 
     const searchInput = document.getElementById('searchInput');
     if (searchInput) searchInput.addEventListener('input', filterTable);
-    
+
     const compFilter = document.getElementById('companyFilter');
     if (compFilter) compFilter.addEventListener('change', filterTable);
 
