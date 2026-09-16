@@ -12,7 +12,9 @@ if (!isset($_SESSION['logged_in']) || !$_SESSION['logged_in']) {
 
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/custom_columns_helper.php';
-$is_admin = isset($_SESSION['is_admin']) && $_SESSION['is_admin'];
+$is_super_admin = is_super_admin();
+$is_admin = is_company_admin() || $is_super_admin;
+$user_factory = get_user_company();
 
 // AJAX Endpoint: Fetch columns dynamically based on selected category schema
 if (isset($_GET['action']) && $_GET['action'] === 'get_columns') {
@@ -60,6 +62,59 @@ if (isset($_GET['action']) && $_GET['action'] === 'get_columns') {
         }
         
         echo json_encode(['status' => 'success', 'columns' => $response_cols]);
+    } catch (Exception $e) {
+        echo json_encode(['status' => 'error', 'message' => $e->getMessage()]);
+    }
+    exit;
+}
+
+// Backend handler: Log upload history
+if (isset($_GET['action']) && $_GET['action'] === 'log_upload_history') {
+    header('Content-Type: application/json');
+    $raw = file_get_contents('php://input');
+    $data = json_decode($raw, true) ?: [];
+
+    // Determine user string
+    $emp_id = $_SESSION['emp_id'] ?? 'Admin';
+    $name = $_SESSION['name'] ?? '';
+    if (empty($name) && !empty($_SESSION['emp_id'])) {
+        try {
+            $u_stmt = $pdo->prepare("SELECT name FROM employee_info WHERE emp_id = ?");
+            $u_stmt->execute([$_SESSION['emp_id']]);
+            $name = $u_stmt->fetchColumn() ?: '';
+        } catch (Exception $e) {}
+    }
+    $uploaded_by = !empty($name) ? ($name . " (" . $emp_id . ")") : $emp_id;
+
+    $entries = isset($data['entries']) && is_array($data['entries']) ? $data['entries'] : [$data];
+    try {
+        $stmt = $pdo->prepare("INSERT INTO upload_history (file_name, uploaded_by, category, total_rows, inserted_rows, skipped_rows, failed_rows) VALUES (?, ?, ?, ?, ?, ?, ?)");
+        foreach ($entries as $item) {
+            $f_name = trim($item['file_name'] ?? 'Uploaded_File.xlsx');
+            $cat = trim($item['category'] ?? 'General');
+            $tot = intval($item['total_rows'] ?? 0);
+            $ins = intval($item['inserted_rows'] ?? 0);
+            $skip = intval($item['skipped_rows'] ?? 0);
+            $fail = intval($item['failed_rows'] ?? 0);
+
+            if (!empty($f_name)) {
+                $stmt->execute([$f_name, $uploaded_by, $cat, $tot, $ins, $skip, $fail]);
+            }
+        }
+        echo json_encode(['status' => 'success']);
+    } catch (Exception $e) {
+        echo json_encode(['status' => 'error', 'message' => $e->getMessage()]);
+    }
+    exit;
+}
+
+// Backend handler: Get upload history
+if (isset($_GET['action']) && $_GET['action'] === 'get_upload_history') {
+    header('Content-Type: application/json');
+    try {
+        $stmt = $pdo->query("SELECT id, file_name, uploaded_by, DATE_FORMAT(upload_time, '%Y-%b-%d %h:%i:%s %p') as upload_time_formatted, category, total_rows, inserted_rows, skipped_rows, failed_rows FROM upload_history ORDER BY id DESC LIMIT 15");
+        $logs = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        echo json_encode(['status' => 'success', 'history' => $logs]);
     } catch (Exception $e) {
         echo json_encode(['status' => 'error', 'message' => $e->getMessage()]);
     }
@@ -210,11 +265,14 @@ try {
                               <div class="col-md-6">
                                   <label class="form-label">Company *</label>
                                   <select class="form-select" id="selCompany">
-                                      <option value="" disabled selected>-- Select Company --</option>
+                                      <option value="" disabled <?= empty($user_factory) ? 'selected' : '' ?>>-- Select Company --</option>
                                       <?php
                                       $companies = get_factory_names();
                                       foreach ($companies as $code => $name) {
-                                          echo "<option value='" . htmlspecialchars($code) . "'>" . htmlspecialchars($name) . " (" . htmlspecialchars($code) . ")</option>";
+                                          if ($is_super_admin || $code === $user_factory) {
+                                              $selected = (!$is_super_admin && $code === $user_factory) ? 'selected' : '';
+                                              echo "<option value='" . htmlspecialchars($code) . "' $selected>" . htmlspecialchars($name) . " (" . htmlspecialchars($code) . ")</option>";
+                                          }
                                       }
                                       ?>
                                   </select>
@@ -358,10 +416,13 @@ try {
                               <div class="col-12">
                                   <label class="form-label">Company for this Ledger *</label>
                                   <select class="form-select" id="ledgerCompany">
-                                      <option value="" disabled selected>-- Select Company --</option>
+                                      <option value="" disabled <?= empty($user_factory) ? 'selected' : '' ?>>-- Select Company --</option>
                                       <?php
                                       foreach ($companies as $code => $name) {
-                                          echo "<option value='" . htmlspecialchars($code) . "'>" . htmlspecialchars($name) . " (" . htmlspecialchars($code) . ")</option>";
+                                          if ($is_super_admin || $code === $user_factory) {
+                                              $selected = (!$is_super_admin && $code === $user_factory) ? 'selected' : '';
+                                              echo "<option value='" . htmlspecialchars($code) . "' $selected>" . htmlspecialchars($name) . " (" . htmlspecialchars($code) . ")</option>";
+                                          }
                                       }
                                       ?>
                                   </select>
@@ -489,31 +550,107 @@ try {
                   </div>
               </div>
 
+              <!-- Modern Upload Success Popup Modal -->
+              <div class="modal fade" id="uploadSuccessModal" tabindex="-1" aria-labelledby="uploadSuccessModalTitle" aria-hidden="true" data-bs-backdrop="static">
+                <div class="modal-dialog modal-dialog-centered" style="max-width: 480px;">
+                  <div class="modal-content border-0 shadow-lg" style="border-radius: 16px; overflow: hidden;">
+                    <div class="modal-header border-0 pb-0 pt-4 px-4 justify-content-center position-relative">
+                      <div class="text-center w-100">
+                        <div class="d-inline-flex align-items-center justify-content-center rounded-circle mb-3" style="width: 70px; height: 70px; background: #ecfdf5; color: #10b981; border: 2px solid #a7f3d0;">
+                          <i class="fas fa-check-circle fa-2x"></i>
+                        </div>
+                        <h5 class="modal-title fw-bold text-dark mb-1" id="uploadSuccessModalTitle">Upload Successful!</h5>
+                        <p class="text-secondary small mb-0" id="uploadSuccessModalSubtitle">Your asset spreadsheet records have been successfully saved.</p>
+                      </div>
+                      <button type="button" class="btn-close position-absolute top-0 end-0 m-3" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body px-4 py-3">
+                      <!-- Summary Stats Card -->
+                      <div class="p-3 rounded-3 mb-2" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+                        <div class="d-flex justify-content-between align-items-center mb-2 pb-2 border-bottom border-light">
+                          <span class="text-secondary small fw-semibold">File Name:</span>
+                          <span class="fw-bold text-dark text-truncate small" id="modalFileName" style="max-width: 250px;">-</span>
+                        </div>
+                        <div class="d-flex justify-content-between align-items-center mb-2 pb-2 border-bottom border-light">
+                          <span class="text-secondary small fw-semibold">Category / Mode:</span>
+                          <span class="fw-bold text-primary small" id="modalCategory">-</span>
+                        </div>
+                        <div class="row g-2 text-center pt-1 mb-2">
+                          <div class="col-3">
+                            <div class="p-2 rounded bg-white border">
+                              <div class="text-muted" style="font-size: .62rem; font-weight: 700;">TOTAL</div>
+                              <div class="fw-bold text-dark fs-6" id="modalTotalRows">0</div>
+                            </div>
+                          </div>
+                          <div class="col-3">
+                            <div class="p-2 rounded bg-white border border-success-subtle">
+                              <div class="text-success" style="font-size: .62rem; font-weight: 700;">INSERTED</div>
+                              <div class="fw-bold text-success fs-6" id="modalInsertedRows">0</div>
+                            </div>
+                          </div>
+                          <div class="col-3">
+                            <div class="p-2 rounded bg-white border border-warning-subtle">
+                              <div class="text-warning" style="font-size: .62rem; font-weight: 700;">SKIPPED</div>
+                              <div class="fw-bold text-warning fs-6" id="modalSkippedRows">0</div>
+                            </div>
+                          </div>
+                          <div class="col-3">
+                            <div class="p-2 rounded bg-white border border-danger-subtle">
+                              <div class="text-danger" style="font-size: .62rem; font-weight: 700;">FAILED</div>
+                              <div class="fw-bold text-danger fs-6" id="modalFailedRows">0</div>
+                            </div>
+                          </div>
+                        </div>
+                        <div class="p-2 rounded text-center small d-none" id="modalAutoRecoveredAlert" style="background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; font-size: .72rem;">
+                          <i class="fas fa-magic me-1 text-primary"></i> <span id="modalAutoRecoveredText">0 allocations auto-recovered from employee directory</span>
+                        </div>
+                      </div>
+                    </div>
+                    <div class="modal-footer border-0 pt-0 pb-4 px-4 justify-content-center gap-2">
+                      <button type="button" class="btn btn-primary px-4 fw-semibold" data-bs-dismiss="modal" id="modalBtnDone" style="border-radius: 8px;">
+                        <i class="fas fa-check me-1"></i> Done
+                      </button>
+                      <button type="button" class="btn btn-outline-secondary px-3" id="modalBtnUploadAnother" style="border-radius: 8px;">
+                        <i class="fas fa-plus me-1"></i> Upload Another
+                      </button>
+                      <a href="dashboard.php" class="btn btn-light px-3 text-secondary border" style="border-radius: 8px;">
+                        <i class="fas fa-th-large me-1"></i> Dashboard
+                      </a>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
               <!-- Upload History Table -->
-              <?php if (!empty($upload_history_logs)): ?>
-              <div class="upload-main-card p-3">
-                  <h6 class="fw-bold mb-2" style="font-size: .82rem; color: #475569;"><i class="fas fa-history text-secondary me-1"></i>Recent Upload History</h6>
+              <div class="upload-main-card p-3" id="uploadHistoryContainer">
+                  <div class="d-flex justify-content-between align-items-center mb-2">
+                      <h6 class="fw-bold mb-0" style="font-size: .82rem; color: #475569;"><i class="fas fa-history text-secondary me-1"></i>Recent Upload History</h6>
+                      <span class="badge bg-light text-secondary border" id="uploadHistoryBadge"><?= count($upload_history_logs) ?> recorded</span>
+                  </div>
                   <div style="overflow-x: auto;">
                       <table class="table history-table mb-0">
                           <thead><tr><th>File</th><th>Category</th><th>User</th><th>Time</th><th>Total</th><th>Inserted</th><th>Skipped</th><th>Failed</th></tr></thead>
-                          <tbody>
-                              <?php foreach ($upload_history_logs as $log): ?>
-                              <tr>
-                                  <td class="text-truncate" style="max-width: 180px;"><?= htmlspecialchars($log['file_name']) ?></td>
-                                  <td><?= htmlspecialchars($log['category']) ?></td>
-                                  <td><?= htmlspecialchars($log['uploaded_by']) ?></td>
-                                  <td><?= htmlspecialchars($log['upload_time_formatted']) ?></td>
-                                  <td><?= (int)$log['total_rows'] ?></td>
-                                  <td class="text-success fw-bold"><?= (int)$log['inserted_rows'] ?></td>
-                                  <td class="text-warning"><?= (int)$log['skipped_rows'] ?></td>
-                                  <td class="text-danger"><?= (int)$log['failed_rows'] ?></td>
-                              </tr>
-                              <?php endforeach; ?>
+                          <tbody id="uploadHistoryTableBody">
+                              <?php if (empty($upload_history_logs)): ?>
+                              <tr id="emptyHistoryRow"><td colspan="8" class="text-center text-secondary py-3" style="font-size: .78rem;">No recent upload history found.</td></tr>
+                              <?php else: ?>
+                                  <?php foreach ($upload_history_logs as $log): ?>
+                                  <tr>
+                                      <td class="text-truncate" style="max-width: 180px;" title="<?= htmlspecialchars($log['file_name']) ?>"><?= htmlspecialchars($log['file_name']) ?></td>
+                                      <td><span class="badge bg-light text-dark border"><?= htmlspecialchars($log['category']) ?></span></td>
+                                      <td><?= htmlspecialchars($log['uploaded_by']) ?></td>
+                                      <td><?= htmlspecialchars($log['upload_time_formatted']) ?></td>
+                                      <td><?= (int)$log['total_rows'] ?></td>
+                                      <td class="text-success fw-bold"><?= (int)$log['inserted_rows'] ?></td>
+                                      <td class="text-warning"><?= (int)$log['skipped_rows'] ?></td>
+                                      <td class="<?= (int)$log['failed_rows'] > 0 ? 'text-danger fw-bold' : 'text-secondary' ?>"><?= (int)$log['failed_rows'] ?></td>
+                                  </tr>
+                                  <?php endforeach; ?>
+                              <?php endif; ?>
                           </tbody>
                       </table>
                   </div>
               </div>
-              <?php endif; ?>
           </div>
       </div>
   </div>
@@ -543,6 +680,92 @@ document.addEventListener('DOMContentLoaded', () => {
         ledgerContainer.style.display = 'block';
         singleContainer.style.display = 'none';
     });
+
+    // ── Success Popup Modal & Dynamic History Refresh ──
+    function escapeHtml(str) {
+        if (str === null || str === undefined) return '';
+        return String(str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#039;');
+    }
+
+    async function refreshUploadHistoryTable() {
+        try {
+            const res = await fetch('upload.php?action=get_upload_history');
+            const data = await res.json();
+            if (data.status === 'success' && Array.isArray(data.history)) {
+                const tbody = $('uploadHistoryTableBody');
+                const badge = $('uploadHistoryBadge');
+                if (badge) badge.textContent = `${data.history.length} recorded`;
+                if (!tbody) return;
+                if (data.history.length === 0) {
+                    tbody.innerHTML = '<tr id="emptyHistoryRow"><td colspan="8" class="text-center text-secondary py-3" style="font-size: .78rem;">No recent upload history found.</td></tr>';
+                } else {
+                    tbody.innerHTML = data.history.map(log => `
+                        <tr>
+                            <td class="text-truncate" style="max-width: 180px;" title="${escapeHtml(log.file_name)}">${escapeHtml(log.file_name)}</td>
+                            <td><span class="badge bg-light text-dark border">${escapeHtml(log.category)}</span></td>
+                            <td>${escapeHtml(log.uploaded_by)}</td>
+                            <td>${escapeHtml(log.upload_time_formatted)}</td>
+                            <td>${parseInt(log.total_rows) || 0}</td>
+                            <td class="text-success fw-bold">${parseInt(log.inserted_rows) || 0}</td>
+                            <td class="text-warning">${parseInt(log.skipped_rows) || 0}</td>
+                            <td class="${(parseInt(log.failed_rows) || 0) > 0 ? 'text-danger fw-bold' : 'text-secondary'}">${parseInt(log.failed_rows) || 0}</td>
+                        </tr>
+                    `).join('');
+                }
+            }
+        } catch (e) {
+            console.error('Failed to refresh upload history:', e);
+        }
+    }
+
+    function showSuccessModal(config) {
+        const modalEl = document.getElementById('uploadSuccessModal');
+        if (!modalEl) return;
+
+        if ($('uploadSuccessModalTitle')) $('uploadSuccessModalTitle').textContent = config.title || 'Upload Successful!';
+        if ($('uploadSuccessModalSubtitle')) $('uploadSuccessModalSubtitle').textContent = config.subtitle || 'Your asset spreadsheet records have been successfully saved.';
+        if ($('modalFileName')) $('modalFileName').textContent = config.fileName || '-';
+        if ($('modalCategory')) $('modalCategory').textContent = config.category || '-';
+        if ($('modalTotalRows')) $('modalTotalRows').textContent = config.total || 0;
+        if ($('modalInsertedRows')) $('modalInsertedRows').textContent = config.inserted || 0;
+        if ($('modalSkippedRows')) $('modalSkippedRows').textContent = config.skipped || 0;
+        if ($('modalFailedRows')) $('modalFailedRows').textContent = config.failed || 0;
+
+        const autoRecovAlert = $('modalAutoRecoveredAlert');
+        const autoRecovText = $('modalAutoRecoveredText');
+        if (autoRecovAlert && autoRecovText) {
+            const rc = config.autoRecovered || 0;
+            if (rc > 0) {
+                autoRecovText.textContent = `${rc} allocation detail(s) automatically restored from employee directory.`;
+                autoRecovAlert.classList.remove('d-none');
+            } else {
+                autoRecovAlert.classList.add('d-none');
+            }
+        }
+
+        const btnUploadAnother = $('modalBtnUploadAnother');
+        if (btnUploadAnother) {
+            btnUploadAnother.onclick = () => {
+                const modalObj = bootstrap.Modal.getInstance(modalEl) || new bootstrap.Modal(modalEl);
+                modalObj.hide();
+                if (config.mode === 'ledger') {
+                    const rBtn = $('btnResetLedger');
+                    if (rBtn) rBtn.click();
+                } else {
+                    const rBtn = $('btnReset');
+                    if (rBtn) rBtn.click();
+                }
+            };
+        }
+
+        const modalObj = bootstrap.Modal.getInstance(modalEl) || new bootstrap.Modal(modalEl);
+        modalObj.show();
+    }
 
     // ── Normalization Utilities ──
     function isPlaceholder(v) {
@@ -688,10 +911,11 @@ document.addEventListener('DOMContentLoaded', () => {
             'purchasefor': 'purchasedforuser',
             'assignedto': 'purchasedforuser',
             'purchaseforuserid': 'purchasedforuserid',
-            'purchasedforuserid': 'purchasedforuserid',
             'purchaseforuserdesignation': 'purchasedforuserdesignation',
             'purchasedforuserdesignation': 'purchasedforuserdesignation',
             'purchasedforusersdesignation': 'purchasedforuserdesignation',
+            'purchasedforuserdesig': 'purchasedforuserdesignation',
+            'purchasedforusersdesig': 'purchasedforuserdesignation',
             'purchaseforuserdepartment': 'purchasedfordept',
             'purchasedforuserdept': 'purchasedfordept',
             'purchasedfordept': 'purchasedfordept',
@@ -712,7 +936,10 @@ document.addEventListener('DOMContentLoaded', () => {
             'quantity': 'quantity',
             'qty': 'quantity',
             'assigndate': 'assigndate',
-            'assigneddate': 'assigndate'
+            'assigneddate': 'assigndate',
+            'harddisk': 'hdd',
+            'harddiskdrive': 'hdd',
+            'info': 'comments'
         };
         return aliases[s] || s;
     }
@@ -916,6 +1143,10 @@ document.addEventListener('DOMContentLoaded', () => {
                         }
                     }
                     if (match) return {excel: h, db: match.name, label: match.label, type: match.type};
+                    const cleanKey = h.toLowerCase().replace(/[^a-z0-9_]/g, '_').replace(/^_+|_+$/g, '');
+                    if (cleanKey && cleanKey !== 'id') {
+                        return {excel: h, db: cleanKey, label: h, type: 'user_editable'};
+                    }
                     return {excel: h, db: null, label: null, type: 'unknown'};
                 });
 
@@ -976,12 +1207,12 @@ document.addEventListener('DOMContentLoaded', () => {
         $('colUnmappedCount').textContent = unmapped;
         $('colSysCount').textContent = sys;
 
-        const editableCols = mappedCols.filter(m => m.type === 'user_editable' && m.db);
-        const thead = $('dataPreviewHead'); thead.innerHTML = '<tr>' + (editableCols.length ? editableCols.map(m => `<th>${m.label || m.db}</th>`).join('') : '<th class="text-danger">No columns mapped</th>') + '</tr>';
+        const sendableCols = mappedCols.filter(m => m.db && m.type !== 'protected');
+        const thead = $('dataPreviewHead'); thead.innerHTML = '<tr>' + (sendableCols.length ? sendableCols.map(m => `<th>${m.label || m.db}</th>`).join('') : '<th class="text-danger">No columns mapped</th>') + '</tr>';
         const tbody = $('dataPreviewBody'); tbody.innerHTML = '';
         parsedRows.slice(0, 8).forEach(row => {
             const tr = document.createElement('tr');
-            tr.innerHTML = editableCols.length ? editableCols.map(m => `<td>${row[m.excel] || ''}</td>`).join('') : '<td class="text-secondary">—</td>';
+            tr.innerHTML = sendableCols.length ? sendableCols.map(m => `<td>${row[m.excel] || ''}</td>`).join('') : '<td class="text-secondary">—</td>';
             tbody.appendChild(tr);
         });
 
@@ -1009,13 +1240,13 @@ document.addEventListener('DOMContentLoaded', () => {
         $('importProgress').classList.remove('d-none');
         $('importResult').classList.add('d-none');
 
-        const editableCols = mappedCols.filter(m => m.type === 'user_editable' && m.db);
+        const sendableCols = mappedCols.filter(m => m.db && m.type !== 'protected');
         const chunkRows = parsedRows.map((row, rIndex) => {
-            const obj = {}; editableCols.forEach(m => { obj[m.db] = row[m.excel] || ''; }); obj['_origIndex'] = rIndex; return obj;
+            const obj = {}; sendableCols.forEach(m => { obj[m.db] = row[m.excel] || ''; }); obj['_origIndex'] = rIndex; return obj;
         });
 
         const total = chunkRows.length; const chunkSize = 25; const totalChunks = Math.ceil(total / chunkSize);
-        let success = 0, fail = 0; const allErrors = []; failedRowsExportData = [];
+        let success = 0, fail = 0, skippedDups = 0, autoRecov = 0; const allErrors = []; failedRowsExportData = [];
 
         for (let ci = 0; ci < totalChunks; ci++) {
             const start = ci * chunkSize; const end = Math.min(start + chunkSize, total); const chunk = chunkRows.slice(start, end);
@@ -1029,6 +1260,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 const result = await res.json();
                 if (result.status === 'success') {
                     success += (result.imported || 0) + (result.updated || 0); fail += result.failed || 0;
+                    skippedDups += result.skipped_duplicates || 0;
+                    autoRecov += result.auto_recovered_count || 0;
                     if (result.errors && result.errors.length) {
                         result.errors.forEach(e => {
                             allErrors.push(e);
@@ -1063,6 +1296,41 @@ document.addEventListener('DOMContentLoaded', () => {
             });
             el.classList.remove('d-none');
         }
+
+        // Log upload history to database & refresh history table
+        try {
+            await fetch('upload.php?action=log_upload_history', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({
+                    file_name: file ? file.name : 'Single_Upload.xlsx',
+                    category: selectedCategory || 'Asset',
+                    total_rows: total,
+                    inserted_rows: success,
+                    skipped_rows: skippedDups,
+                    failed_rows: fail
+                })
+            });
+            await refreshUploadHistoryTable();
+        } catch (err) {
+            console.error('Failed to log single upload history:', err);
+        }
+
+        // Trigger Success Popup Module
+        showSuccessModal({
+            title: 'Upload Completed Successfully!',
+            subtitle: autoRecov > 0 
+                ? `Processed ${total} row(s) (${autoRecov} allocation detail(s) auto-recovered from employee directory).`
+                : `Successfully processed ${success} item(s) into ${selectedCategory || 'the database'}.`,
+            fileName: file ? file.name : 'Single_Upload.xlsx',
+            category: selectedCategory || 'Asset',
+            total: total,
+            inserted: success,
+            skipped: skippedDups,
+            failed: fail,
+            autoRecovered: autoRecov,
+            mode: 'single'
+        });
     });
 
     $('btnReset').addEventListener('click', () => {
@@ -1327,6 +1595,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
         let totalSuccess = 0;
         let totalFailed = 0;
+        let totalSkipped = 0;
+        let totalAutoRecov = 0;
         const resultSummary = [];
         ledgerFailedExportData = [];
 
@@ -1361,14 +1631,18 @@ document.addEventListener('DOMContentLoaded', () => {
                     }
                 }
                 if (match) return {excel: h, db: match.name, type: match.type};
+                const cleanKey = h.toLowerCase().replace(/[^a-z0-9_]/g, '_').replace(/^_+|_+$/g, '');
+                if (cleanKey && cleanKey !== 'id') {
+                    return {excel: h, db: cleanKey, type: 'user_editable'};
+                }
                 return {excel: h, db: null, type: 'unknown'};
             });
 
-            const editableCols = mappedCurrent.filter(m => m.type === 'user_editable' && m.db);
+            const sendableCols = mappedCurrent.filter(m => m.db && m.type !== 'protected');
 
             const transformedRows = currentSheet.rows.map((row, rIdx) => {
                 const obj = {};
-                editableCols.forEach(m => { obj[m.db] = row[m.excel] || ''; });
+                sendableCols.forEach(m => { obj[m.db] = row[m.excel] || ''; });
                 obj['_origIndex'] = rIdx;
                 return obj;
             });
@@ -1377,6 +1651,8 @@ document.addEventListener('DOMContentLoaded', () => {
             const chunksCount = Math.ceil(transformedRows.length / chunkSize);
             let sheetOk = 0;
             let sheetFail = 0;
+            let sheetSkipped = 0;
+            let sheetAutoRecov = 0;
 
             for (let c = 0; c < chunksCount; c++) {
                 const start = c * chunkSize;
@@ -1397,6 +1673,8 @@ document.addEventListener('DOMContentLoaded', () => {
                     if (rData.status === 'success') {
                         sheetOk += (rData.imported || 0) + (rData.updated || 0);
                         sheetFail += rData.failed || 0;
+                        sheetSkipped += rData.skipped_duplicates || 0;
+                        sheetAutoRecov += rData.auto_recovered_count || 0;
                         if (rData.errors && rData.errors.length) {
                             rData.errors.forEach(e => {
                                 const orig = currentSheet.rows[((typeof e.row === 'number') ? e.row - 2 : start)] || chunk[0] || {};
@@ -1423,6 +1701,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
             totalSuccess += sheetOk;
             totalFailed += sheetFail;
+            totalSkipped += sheetSkipped;
+            totalAutoRecov += sheetAutoRecov;
 
             $('ledgerTotalSuccess').textContent = totalSuccess;
             $('ledgerTotalFailed').textContent = totalFailed;
@@ -1441,7 +1721,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 category: currentSheet.categoryLabel,
                 sheet: currentSheet.sheetName,
                 ok: sheetOk,
-                fail: sheetFail
+                fail: sheetFail,
+                skipped: sheetSkipped,
+                autoRecov: sheetAutoRecov
             });
 
             const pct = Math.round(((i + 1) / totalSelected) * 100);
@@ -1476,6 +1758,54 @@ document.addEventListener('DOMContentLoaded', () => {
             });
             errBox.classList.remove('d-none');
         }
+
+        // Log all processed ledger sheets & consolidated summary to upload_history
+        const ledgerLogs = resultSummary.map(r => ({
+            file_name: ledgerFile ? ledgerFile.name : 'Master_Ledger.xlsx',
+            category: r.category,
+            total_rows: r.ok + r.fail + (r.skipped || 0),
+            inserted_rows: r.ok,
+            skipped_rows: r.skipped || 0,
+            failed_rows: r.fail
+        }));
+
+        if (resultSummary.length > 1) {
+            ledgerLogs.unshift({
+                file_name: ledgerFile ? ledgerFile.name : 'Master_Ledger.xlsx',
+                category: `Master Ledger (${resultSummary.length} Sheets)`,
+                total_rows: totalSuccess + totalFailed + totalSkipped,
+                inserted_rows: totalSuccess,
+                skipped_rows: totalSkipped,
+                failed_rows: totalFailed
+            });
+        }
+
+        try {
+            await fetch('upload.php?action=log_upload_history', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ entries: ledgerLogs })
+            });
+            await refreshUploadHistoryTable();
+        } catch (err) {
+            console.error('Failed to log ledger upload history:', err);
+        }
+
+        // Trigger Success Popup Module
+        showSuccessModal({
+            title: 'Master Ledger Imported Successfully!',
+            subtitle: totalAutoRecov > 0
+                ? `Allocated ${totalSuccess} item(s) across ${resultSummary.length} category sheet(s) (${totalAutoRecov} allocation detail(s) auto-recovered from employee directory).`
+                : `Allocated ${totalSuccess} item(s) across ${resultSummary.length} category sheet(s).`,
+            fileName: ledgerFile ? ledgerFile.name : 'Master_Ledger.xlsx',
+            category: `Master Ledger (${resultSummary.length} Sheets)`,
+            total: totalSuccess + totalFailed + totalSkipped,
+            inserted: totalSuccess,
+            skipped: totalSkipped,
+            failed: totalFailed,
+            autoRecovered: totalAutoRecov,
+            mode: 'ledger'
+        });
     });
 
     const btnDownloadLedgerErrors = $('btnDownloadLedgerErrors');

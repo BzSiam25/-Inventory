@@ -10,8 +10,9 @@ if (!isset($_SESSION['emp_id']) && (!isset($_SESSION['logged_in']) || !$_SESSION
     exit;
 }
 
-$is_admin = (!empty($_SESSION['is_admin']) && $_SESSION['is_admin']) || (isset($_SESSION['role']) && $_SESSION['role'] === 'admin');
-$user_branch = isset($_SESSION['factory_name']) ? $_SESSION['factory_name'] : 'HO';
+$is_super_admin = is_super_admin();
+$is_admin = is_company_admin() || $is_super_admin;
+$user_branch = get_user_company();
 
 // 1. Fetch Dynamic Dropdown Options from Real Database Records
 $available_years = [];
@@ -64,7 +65,7 @@ $filter_year = isset($_GET['filter_year']) ? trim($_GET['filter_year']) : '';
 $filter_month = isset($_GET['filter_month']) ? trim($_GET['filter_month']) : '';
 $filter_category = isset($_GET['filter_category']) ? trim($_GET['filter_category']) : '';
 $filter_vendor = isset($_GET['filter_vendor']) ? trim($_GET['filter_vendor']) : '';
-$filter_company = $is_admin ? (isset($_GET['filter_company']) ? trim($_GET['filter_company']) : '') : $user_branch;
+$filter_company = $is_super_admin ? (isset($_GET['filter_company']) ? trim($_GET['filter_company']) : '') : $user_branch;
 $search_query = isset($_GET['search']) ? trim($_GET['search']) : '';
 $per_page_param = isset($_GET['per_page']) ? trim($_GET['per_page']) : '10';
 $per_page = ($per_page_param === 'all') ? 999999 : max(5, min(500, (int)$per_page_param));
@@ -74,7 +75,7 @@ $page = max(1, (int)(isset($_GET['page']) ? $_GET['page'] : 1));
 $where_clauses = ["1=1"];
 $params = [];
 
-if (!$is_admin) {
+if (!$is_super_admin) {
     $where_clauses[] = "company_code = :user_branch";
     $params[':user_branch'] = $user_branch;
 } elseif (!empty($filter_company)) {
@@ -282,7 +283,7 @@ if (!empty($filter_year)) $active_filters_count++;
 if (!empty($filter_month)) $active_filters_count++;
 if (!empty($filter_category)) $active_filters_count++;
 if (!empty($filter_vendor)) $active_filters_count++;
-if (!empty($filter_company) && $is_admin) $active_filters_count++;
+if (!empty($filter_company) && $is_super_admin) $active_filters_count++;
 if (!empty($search_query)) $active_filters_count++;
 ?>
 <!DOCTYPE html>
@@ -1278,7 +1279,7 @@ if (!empty($search_query)) $active_filters_count++;
                     </div>
 
                     <!-- Branch Filter (Admin Only) -->
-                    <?php if ($is_admin): ?>
+                    <?php if ($is_super_admin): ?>
                     <div class="col-6 col-md-2">
                         <label class="stripe-ctrl-label">Branch</label>
                         <select name="filter_company" class="stripe-pill-select">
@@ -1341,7 +1342,7 @@ if (!empty($search_query)) $active_filters_count++;
                             <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['filter_vendor' => '', 'page' => 1])) ?>" class="stripe-tag-close">×</a>
                         </span>
                     <?php endif; ?>
-                    <?php if (!empty($filter_company) && $is_admin): ?>
+                    <?php if (!empty($filter_company) && $is_super_admin): ?>
                         <span class="stripe-filter-tag">
                             Branch: <?= htmlspecialchars($filter_company) ?>
                             <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['filter_company' => '', 'page' => 1])) ?>" class="stripe-tag-close">×</a>

@@ -19,7 +19,20 @@ try {
 
 /* ── Company lookup ─────────────────────────────────────────── */
 $factory_names = get_factory_names();
+$is_super_admin = is_super_admin();
+$user_factory = get_user_company();
 $short_code   = isset($_GET['company']) ? htmlspecialchars($_GET['company']) : null;
+
+if (!$is_super_admin) {
+    if (empty($short_code) || strcasecmp($short_code, $user_factory) !== 0) {
+        $target = !empty($user_factory) ? $user_factory : 'STML';
+        header("Location: view_details.php?company=" . urlencode($target));
+        exit();
+    }
+} elseif (empty($short_code)) {
+    $short_code = 'HO';
+}
+
 $company_name = $factory_names[$short_code] ?? 'Unknown Company';
 
 /* ── Live AJAX Category Details Endpoint ─────────────────────── */
@@ -118,12 +131,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action_add_cat'])) {
                 $stmt->execute([$cat_name, $cat_slug, $cat_icon, $cat_status]);
             }
             if (!empty($cat_code)) {
-                $check_l = $pdo->prepare("SELECT COUNT(*) FROM list WHERE item_name = ?");
-                $check_l->execute([$cat_name]);
-                if ($check_l->fetchColumn() == 0) {
-                    $stmt_l = $pdo->prepare("INSERT INTO list (item_name, short_name) VALUES (?, ?)");
-                    $stmt_l->execute([$cat_name, $cat_code]);
-                }
+                // Update short_name directly in categories (list table removed)
+                $stmt_l = $pdo->prepare("UPDATE categories SET short_name = ? WHERE name = ? OR slug = ?");
+                $stmt_l->execute([$cat_code, $cat_name, strtolower(str_replace(' ', '_', $cat_name))]);
             }
             if ($pdo->inTransaction()) {
                 $pdo->commit();
@@ -162,9 +172,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action_delete_cat']))
                 $stmt = $pdo->prepare("DELETE FROM categories WHERE id = ?");
                 $stmt->execute([$cat_id]);
 
-                // Also delete from list table if matching item_name exists
-                $stmt_l = $pdo->prepare("DELETE FROM list WHERE item_name = ?");
-                $stmt_l->execute([$cat_name]);
+                // short_name cleared automatically when category row is deleted (list table removed)
 
                 if ($pdo->inTransaction()) {
                     $pdo->commit();

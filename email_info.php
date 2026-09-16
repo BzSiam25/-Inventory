@@ -202,10 +202,16 @@ if (isset($_GET['delete_id'])) {
 }
 
 // Handle delete all records (admin only)
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_all']) && $is_admin) {
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_all']) && ($is_admin || $is_super_admin)) {
   try {
-    $pdo->exec("DELETE FROM email_info");
-    $message = "All records have been deleted.";
+    if (!$is_super_admin) {
+      $del_e = $pdo->prepare("DELETE FROM email_info WHERE company = ?");
+      $del_e->execute([$factory_name]);
+      $message = "All records for {$factory_name} have been deleted.";
+    } else {
+      $pdo->exec("DELETE FROM email_info");
+      $message = "All records have been deleted.";
+    }
   } catch (PDOException $e) {
     $message = "Database error: " . $e->getMessage();
   }
@@ -274,7 +280,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['upload_xlsx']) && $is
           return isset($headerMap[$key]) && isset($cells[$headerMap[$key]]) ? $cells[$headerMap[$key]] : null;
         };
 
-        $company_xlsx = $get('company') ?? 'HO';
+        $company_xlsx = $is_ho_user ? ($get('company') ?? 'HO') : $factory_name;
         $email = $get('email');
         $name = $get('name');
         $designation = $get('designation');

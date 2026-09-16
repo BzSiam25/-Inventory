@@ -8,7 +8,9 @@ if (!isset($_SESSION['logged_in']) || !$_SESSION['logged_in']) {
   exit;
 }
 
-$is_admin = isset($_SESSION['is_admin']) && $_SESSION['is_admin'];
+$is_super_admin = is_super_admin();
+$user_company = get_user_company();
+$is_admin = is_company_admin() || $is_super_admin;
 
 // Fetch all active categories dynamically
 $categories_list = [];
@@ -28,19 +30,36 @@ $categories_list[] = [
 // Fetch dynamic live record counts
 $asset_counts = [];
 try {
-    $stmt = $pdo->query("SELECT category_id, COUNT(*) as cnt FROM assets WHERE delete_flag = 0 AND scrap_flag = 0 GROUP BY category_id");
+    if (!$is_super_admin) {
+        $stmt = $pdo->prepare("SELECT category_id, COUNT(*) as cnt FROM assets WHERE delete_flag = 0 AND scrap_flag = 0 AND company_code = ? GROUP BY category_id");
+        $stmt->execute([$user_company]);
+    } else {
+        $stmt = $pdo->query("SELECT category_id, COUNT(*) as cnt FROM assets WHERE delete_flag = 0 AND scrap_flag = 0 GROUP BY category_id");
+    }
     while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
         $asset_counts[$row['category_id']] = $row['cnt'];
     }
     // Scrap count
-    $asset_counts['scrap'] = $pdo->query("SELECT COUNT(*) FROM assets WHERE scrap_flag = 1 AND delete_flag = 0")->fetchColumn();
+    if (!$is_super_admin) {
+        $s_stmt = $pdo->prepare("SELECT COUNT(*) FROM assets WHERE scrap_flag = 1 AND delete_flag = 0 AND company_code = ?");
+        $s_stmt->execute([$user_company]);
+        $asset_counts['scrap'] = $s_stmt->fetchColumn();
+    } else {
+        $asset_counts['scrap'] = $pdo->query("SELECT COUNT(*) FROM assets WHERE scrap_flag = 1 AND delete_flag = 0")->fetchColumn();
+    }
 } catch (Exception $e) {}
 
 // Fetch dynamic top stats
 try {
     $total_tables_count = count($categories_list);
     $active_categories_count = count($categories_list) - 1; // Exclude Scrap
-    $total_records_count = $pdo->query("SELECT COUNT(*) FROM assets WHERE delete_flag = 0")->fetchColumn();
+    if (!$is_super_admin) {
+        $t_stmt = $pdo->prepare("SELECT COUNT(*) FROM assets WHERE delete_flag = 0 AND company_code = ?");
+        $t_stmt->execute([$user_company]);
+        $total_records_count = $t_stmt->fetchColumn();
+    } else {
+        $total_records_count = $pdo->query("SELECT COUNT(*) FROM assets WHERE delete_flag = 0")->fetchColumn();
+    }
 } catch (Exception $e) {
     $total_tables_count = 15;
     $active_categories_count = 15;

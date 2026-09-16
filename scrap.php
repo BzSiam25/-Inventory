@@ -11,8 +11,16 @@ $emp_id = $_SESSION['emp_id'];
 
 $factory_names = get_factory_names();
 
+$is_super_admin = is_super_admin();
+$user_factory = get_user_company();
+
 // Get the company code from the request
-$company_code = isset($_GET['company']) ? trim($_GET['company']) : '';
+if (!$is_super_admin) {
+    $_GET['company'] = $user_factory;
+    $company_code = $user_factory;
+} else {
+    $company_code = isset($_GET['company']) ? trim($_GET['company']) : '';
+}
 $short_code = $company_code;
 
 // Get the full company name dynamically

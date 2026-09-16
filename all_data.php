@@ -5,6 +5,9 @@ if (session_status() === PHP_SESSION_NONE) {
 include 'config.php';
 $is_ajax = isset($_GET['ajax']) && $_GET['ajax'] == 1;
 
+$is_super_admin = is_super_admin();
+$user_company = get_user_company();
+
 // Get item (table name)
 $item = isset($_GET['item']) ? $_GET['item'] : '';
 if (!$item) {
@@ -58,7 +61,15 @@ try {
       $params[':search'] = "%$search%";
   }
 
-  if ($company !== '' && $company !== 'All Companies') {
+  if (!$is_super_admin) {
+      if (in_array('company_code', $all_columns)) {
+          $where_clauses[] = "`company_code` = :user_comp";
+          $params[':user_comp'] = $user_company;
+      } elseif (in_array('company_name', $all_columns)) {
+          $where_clauses[] = "`company_name` = :user_comp";
+          $params[':user_comp'] = $user_company;
+      }
+  } elseif ($company !== '' && $company !== 'All Companies') {
       if (in_array('company_name', $all_columns)) {
           $where_clauses[] = "`company_name` LIKE :company";
       } elseif (in_array('company_code', $all_columns)) {

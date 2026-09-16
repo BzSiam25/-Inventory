@@ -15,7 +15,7 @@ if ($product_id > 0) {
 }
 
 if ($unique_id != '' && empty($category)) {
-    $stmt = $pdo->prepare("SELECT item_name FROM list WHERE short_name = ?");
+    $stmt = $pdo->prepare("SELECT name FROM categories WHERE short_name = ? LIMIT 1");
     $stmt->execute([$unique_id]);
     $cat_list = $stmt->fetchColumn();
     if ($cat_list) {

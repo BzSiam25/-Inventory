@@ -6,7 +6,8 @@ if (session_status() === PHP_SESSION_NONE) {
 }
 
 // Strictly Super Admin only
-if (!isset($_SESSION['logged_in']) || empty($_SESSION['is_admin'])) {
+if (!isset($_SESSION['logged_in']) || !is_super_admin()) {
+    $_SESSION['error'] = "Access Denied: Only Super Administrators can access Company Admins & Logs.";
     header("Location: dashboard.php");
     exit();
 }

@@ -14,10 +14,20 @@ if (!isset($_SESSION['emp_id'])) {
 $emp_id = $_SESSION['emp_id'];
 
 $factory_names = get_factory_names();
+$is_super_admin = is_super_admin();
+$user_factory = get_user_company();
 
 // Get the company code from the request
-$company_code = isset($_GET['company']) ? $_GET['company'] : '';
-//$company = $_GET['company']; // 'HO' in this case
+$company_code = isset($_GET['company']) ? trim($_GET['company']) : '';
+
+if (!$is_super_admin) {
+    if (empty($company_code) || strcasecmp($company_code, $user_factory) !== 0) {
+        $company_code = !empty($user_factory) ? $user_factory : 'STML';
+    }
+    $_GET['company'] = $company_code;
+} elseif (empty($company_code)) {
+    $company_code = 'HO';
+}
 $short_code = $company_code;
 
 // Get the full company name dynamically
@@ -34,17 +44,12 @@ $table_name = strtolower($category);
 $short_names = [];
 
 if ($category) {
-  // Convert category like 'dvr_nvr' to ['DVR', 'NVR']
-  $category_parts = explode('_', $category);
-  $category_items = array_map('strtoupper', $category_parts); // Convert to uppercase to match DB values
-
   try {
-    // Build dynamic placeholders for SQL IN clause
-    $placeholders = rtrim(str_repeat('?,', count($category_items)), ',');
-    $sql = "SELECT short_name FROM list WHERE item_name IN ($placeholders)";
-    $stmt = $pdo->prepare($sql);
-    $stmt->execute($category_items);
-    $short_names = $stmt->fetchAll(PDO::FETCH_COLUMN);
+    // dvr_nvr is a single category slug; fetch its short_name directly
+    $stmt = $pdo->prepare("SELECT short_name FROM categories WHERE slug = ? OR LOWER(REPLACE(REPLACE(name,' ','_'),'-','_')) = LOWER(?) LIMIT 1");
+    $stmt->execute([$category, $category]);
+    $sn = $stmt->fetchColumn();
+    if ($sn) $short_names = [$sn];
   } catch (Exception $e) {
     $message = "Error fetching short names: " . $e->getMessage();
     $alert_type = "danger";

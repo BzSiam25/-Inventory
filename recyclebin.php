@@ -8,6 +8,8 @@ if (!isset($_SESSION['emp_id'])) {
   exit();
 }
 $emp_id = $_SESSION['emp_id'];
+$is_super_admin = is_super_admin();
+$user_company = get_user_company();
 $message = "";
 
 // =========================================================================
@@ -23,7 +25,10 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_GET['action']) && $_GET['act
       $d_where[] = '(serial_no LIKE :search OR prd_serial_number LIKE :search OR brand_model LIKE :search)';
       $d_params[':search'] = '%' . $_POST['f_search'] . '%';
     }
-    if (!empty($_POST['f_company'])) {
+    if (!$is_super_admin) {
+      $d_where[] = 'company_code = :company';
+      $d_params[':company'] = $user_company;
+    } elseif (!empty($_POST['f_company'])) {
       $d_where[] = 'company_code = :company';
       $d_params[':company'] = $_POST['f_company'];
     }
@@ -90,6 +95,15 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_GET['action']) && $_GET['act
       }
 
       if (!empty($serials)) {
+        if (!$is_super_admin) {
+          $ph_chk = implode(',', array_fill(0, count($serials), '?'));
+          $chk_stmt = $pdo->prepare("SELECT purbani_serial_number FROM recycle_bin WHERE company_code = ? AND purbani_serial_number IN ($ph_chk)");
+          $chk_stmt->execute(array_merge([$user_company], $serials));
+          $serials = $chk_stmt->fetchAll(PDO::FETCH_COLUMN);
+        }
+      }
+
+      if (!empty($serials)) {
         $chunks = array_chunk($serials, 200);
         foreach ($chunks as $chunk) {
           $ph = implode(',', array_fill(0, count($chunk), '?'));
@@ -125,8 +139,14 @@ if (isset($_GET['action']) && $_GET['action'] == 'delete_all') {
   try {
     $pdo->beginTransaction();
 
-    // Fetch all serials in recycle_bin
-    $serials = $pdo->query("SELECT purbani_serial_number FROM recycle_bin")->fetchAll(PDO::FETCH_COLUMN);
+    if (!$is_super_admin) {
+      $fetch = $pdo->prepare("SELECT purbani_serial_number FROM recycle_bin WHERE company_code = ?");
+      $fetch->execute([$user_company]);
+      $serials = $fetch->fetchAll(PDO::FETCH_COLUMN);
+    } else {
+      // Fetch all serials in recycle_bin
+      $serials = $pdo->query("SELECT purbani_serial_number FROM recycle_bin")->fetchAll(PDO::FETCH_COLUMN);
+    }
 
     if (!empty($serials)) {
       $chunks = array_chunk($serials, 200);
@@ -137,8 +157,13 @@ if (isset($_GET['action']) && $_GET['action'] == 'delete_all') {
       }
     }
 
-    // Completely empty recycle_bin table
-    $pdo->exec("DELETE FROM recycle_bin");
+    // Completely empty recycle_bin table (company-scoped if not super admin)
+    if (!$is_super_admin) {
+      $del_rc = $pdo->prepare("DELETE FROM recycle_bin WHERE company_code = ?");
+      $del_rc->execute([$user_company]);
+    } else {
+      $pdo->exec("DELETE FROM recycle_bin");
+    }
 
     $pdo->commit();
     $_SESSION['message']    = 'Recycle Bin has been completely emptied! All ' . count($serials) . ' records were permanently removed from the database.';
@@ -168,6 +193,15 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_GET['action']) && $_GET['act
         $ps = trim($parts[0] ?? '');
         if (!empty($ps)) {
           $serials[] = $ps;
+        }
+      }
+
+      if (!empty($serials)) {
+        if (!$is_super_admin) {
+          $ph_chk = implode(',', array_fill(0, count($serials), '?'));
+          $chk_stmt = $pdo->prepare("SELECT purbani_serial_number FROM recycle_bin WHERE company_code = ? AND purbani_serial_number IN ($ph_chk)");
+          $chk_stmt->execute(array_merge([$user_company], $serials));
+          $serials = $chk_stmt->fetchAll(PDO::FETCH_COLUMN);
         }
       }
 
@@ -204,7 +238,13 @@ if (isset($_GET['action']) && $_GET['action'] == 'restore_all') {
   try {
     $pdo->beginTransaction();
 
-    $serials = $pdo->query("SELECT purbani_serial_number FROM recycle_bin")->fetchAll(PDO::FETCH_COLUMN);
+    if (!$is_super_admin) {
+      $fetch = $pdo->prepare("SELECT purbani_serial_number FROM recycle_bin WHERE company_code = ?");
+      $fetch->execute([$user_company]);
+      $serials = $fetch->fetchAll(PDO::FETCH_COLUMN);
+    } else {
+      $serials = $pdo->query("SELECT purbani_serial_number FROM recycle_bin")->fetchAll(PDO::FETCH_COLUMN);
+    }
 
     if (!empty($serials)) {
       $chunks = array_chunk($serials, 200);
@@ -212,7 +252,12 @@ if (isset($_GET['action']) && $_GET['action'] == 'restore_all') {
         $ph = implode(',', array_fill(0, count($chunk), '?'));
         $pdo->prepare("UPDATE assets SET delete_flag = 0 WHERE purbani_serial_number IN ($ph)")->execute($chunk);
       }
-      $pdo->exec("DELETE FROM recycle_bin");
+      if (!$is_super_admin) {
+        $del_rc = $pdo->prepare("DELETE FROM recycle_bin WHERE company_code = ?");
+        $del_rc->execute([$user_company]);
+      } else {
+        $pdo->exec("DELETE FROM recycle_bin");
+      }
     }
 
     $pdo->commit();
@@ -237,6 +282,17 @@ if (isset($_GET['action']) && $_GET['action'] == 'delete' && isset($_GET['purban
 
   try {
     $pdo->beginTransaction();
+
+    if (!$is_super_admin) {
+      $chk = $pdo->prepare("SELECT COUNT(*) FROM recycle_bin WHERE purbani_serial_number = ? AND company_code = ?");
+      $chk->execute([$purbani_serial_number, $user_company]);
+      if ($chk->fetchColumn() == 0) {
+        $_SESSION['message'] = "Permission denied: You can only delete items from your assigned company.";
+        $_SESSION['alert_type'] = "danger";
+        header('Location: recyclebin.php?status=error');
+        exit;
+      }
+    }
 
     // 1. Delete permanently from central assets table
     $delete_stmt = $pdo->prepare("DELETE FROM assets WHERE purbani_serial_number = :purbani_serial_number");
@@ -268,6 +324,17 @@ if (isset($_GET['action']) && $_GET['action'] == 'restore' && isset($_GET['purba
 
   try {
     $pdo->beginTransaction();
+
+    if (!$is_super_admin) {
+      $chk = $pdo->prepare("SELECT COUNT(*) FROM recycle_bin WHERE purbani_serial_number = ? AND company_code = ?");
+      $chk->execute([$purbani_serial_number, $user_company]);
+      if ($chk->fetchColumn() == 0) {
+        $_SESSION['message'] = "Permission denied: You can only restore items from your assigned company.";
+        $_SESSION['alert_type'] = "danger";
+        header('Location: recyclebin.php?status=error');
+        exit;
+      }
+    }
 
     // 1. Update delete_flag in assets table
     $update_stmt = $pdo->prepare("UPDATE assets SET delete_flag = 0 WHERE purbani_serial_number = :purbani_serial_number");
@@ -303,9 +370,9 @@ $factory_names = get_factory_names();
 // Fetch all dynamic categories for dropdown filter
 $all_categories = [];
 try {
-    $cat_stmt = $pdo->query("SELECT short_name, item_name FROM list ORDER BY item_name ASC");
+    $cat_stmt = $pdo->query("SELECT short_name, name FROM categories WHERE short_name IS NOT NULL AND short_name != '' ORDER BY name ASC");
     while ($cr = $cat_stmt->fetch(PDO::FETCH_ASSOC)) {
-        $all_categories[$cr['short_name']] = str_replace('_', ' ', $cr['item_name']);
+        $all_categories[$cr['short_name']] = str_replace('_', ' ', $cr['name']);
     }
 } catch (Exception $e) {}
 if (empty($all_categories)) {
@@ -319,7 +386,7 @@ if (empty($all_categories)) {
 
 // Filters
 $search = isset($_GET['search']) ? htmlspecialchars(trim($_GET['search'])) : '';
-$company_filter = isset($_GET['company']) ? htmlspecialchars(trim($_GET['company'])) : '';
+$company_filter = $is_super_admin ? (isset($_GET['company']) ? htmlspecialchars(trim($_GET['company'])) : '') : $user_company;
 $unique_code_filter = isset($_GET['unique_code']) ? htmlspecialchars(trim($_GET['unique_code'])) : '';
 $date_filter = isset($_GET['date']) ? htmlspecialchars(trim($_GET['date'])) : ''; 
 $status_filter = isset($_GET['status']) ? htmlspecialchars(trim($_GET['status'])) : ''; 
@@ -331,7 +398,10 @@ if ($search) {
   $where_clauses[] = "(serial_no LIKE :search OR prd_serial_number LIKE :search OR brand_model LIKE :search)";
   $params[':search'] = "%$search%";
 }
-if ($company_filter) {
+if (!$is_super_admin) {
+  $where_clauses[] = "company_code = :user_company_lock";
+  $params[':user_company_lock'] = $user_company;
+} elseif ($company_filter) {
   $where_clauses[] = "company_code = :company";
   $params[':company'] = $company_filter;
 }
@@ -486,12 +556,16 @@ $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
           </div>
           <div class="col-md-3">
             <span class="filter-label">Company</span>
+            <?php if ($is_super_admin): ?>
             <select class="form-select" name="company" onchange="document.getElementById('filterForm').submit();">
               <option value="">All Companies</option>
               <?php foreach ($factory_names as $code => $name): ?>
                 <option value="<?= htmlspecialchars($code) ?>" <?= $company_filter === $code ? 'selected' : '' ?>><?= htmlspecialchars($name) ?> (<?= htmlspecialchars($code) ?>)</option>
               <?php endforeach; ?>
             </select>
+            <?php else: ?>
+            <input type="text" class="form-control" value="<?= htmlspecialchars($factory_names[$user_company] ?? $user_company) ?> (<?= htmlspecialchars($user_company) ?>)" readonly style="background:#f8fafc; color:#8898aa;">
+            <?php endif; ?>
           </div>
           <div class="col-md-2">
             <span class="filter-label">Category</span>
@@ -530,7 +604,7 @@ $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
     <form action="recyclebin.php?action=delete_batch" method="POST" id="batchDeleteForm">
       <!-- Hidden filter values so delete_all_pages can rebuild the WHERE clause -->
       <input type="hidden" name="f_search"      value="<?= htmlspecialchars($search) ?>">
-      <input type="hidden" name="f_company"     value="<?= htmlspecialchars($company_filter) ?>">
+      <input type="hidden" name="f_company"     value="<?= htmlspecialchars($is_super_admin ? $company_filter : $user_company) ?>">
       <input type="hidden" name="f_unique_code" value="<?= htmlspecialchars($unique_code_filter) ?>">
       <input type="hidden" name="f_date"        value="<?= htmlspecialchars($date_filter) ?>">
       <input type="hidden" name="delete_all_pages" id="deleteAllPagesFlag" value="0">

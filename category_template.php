@@ -14,10 +14,20 @@ if (!isset($_SESSION['emp_id'])) {
 $emp_id = $_SESSION['emp_id'];
 
 $factory_names = get_factory_names();
+$is_super_admin = is_super_admin();
+$user_factory = get_user_company();
 
 // Get the company code from the request
-$company_code = isset($_GET['company']) ? $_GET['company'] : '';
-//$company = $_GET['company']; // 'HO' in this case
+$company_code = isset($_GET['company']) ? trim($_GET['company']) : '';
+
+if (!$is_super_admin) {
+    if (empty($company_code) || strcasecmp($company_code, $user_factory) !== 0) {
+        $company_code = !empty($user_factory) ? $user_factory : 'STML';
+    }
+    $_GET['company'] = $company_code;
+} elseif (empty($company_code)) {
+    $company_code = 'HO';
+}
 $short_code = $company_code;
 
 // Get the full company name dynamically
@@ -42,10 +52,10 @@ if (function_exists('ensure_category_table_exists')) {
 $short_names = [];
 if ($category) {
   try {
-    $stmt = $pdo->prepare("SELECT short_name FROM list WHERE item_name = :category");
-    $stmt->bindParam(':category', $category);
-    $stmt->execute();
-    $short_names = $stmt->fetchAll(PDO::FETCH_COLUMN);
+    $stmt = $pdo->prepare("SELECT short_name FROM categories WHERE slug = ? OR LOWER(REPLACE(REPLACE(name,' ','_'),'-','_')) = LOWER(?) LIMIT 1");
+    $stmt->execute([$category, $category]);
+    $sn = $stmt->fetchColumn();
+    if ($sn) $short_names = [$sn];
   } catch (Exception $e) {
     $message = "Error fetching short names: " . $e->getMessage();
     $alert_type = "danger";
@@ -72,7 +82,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['cc_action'])) {
 if ($action == 'entry') {
   if ($_SERVER["REQUEST_METHOD"] == "POST") {
     // Get form data and process it
-    $company_code = $_POST['company_code'];
+    $company_code = (!$is_super_admin && !empty($user_factory)) ? $user_factory : ($_POST['company_code'] ?? $user_factory);
     $unique_code = $_POST['unique_code'];
     $item_name = '';
 if ($category) {
@@ -487,7 +497,8 @@ if (empty($item_name)) {
       $stmt = $pdo->prepare($sql);
 
       // Step 3: Bind parameters from POST data
-      $stmt->bindParam(':company_code', $_POST['company_code']);
+      $post_comp = (!$is_super_admin && !empty($user_factory)) ? $user_factory : ($_POST['company_code'] ?? $user_factory);
+      $stmt->bindParam(':company_code', $post_comp);
       $stmt->bindParam(':unique_code', $_POST['unique_code']);
       $stmt->bindParam(':item_name', $_POST['item_name']);
       $stmt->bindParam(':brand_model', $_POST['brand_model']);

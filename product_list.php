@@ -24,8 +24,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') == 'POST' && isset($_POST['add_product'])
 }
 
 // Dynamic SQL Query Logic Based on Role and Filter
-$is_admin = isset($_SESSION['is_admin']) && $_SESSION['is_admin'];
-$user_branch = $_SESSION['factory_name'] ?? 'HO';
+$is_super_admin = is_super_admin();
+$is_admin = is_company_admin() || $is_super_admin;
+$user_branch = get_user_company();
 
 // Fetch dynamic active categories from database
 try {
@@ -49,7 +50,7 @@ if (!empty($filter_category)) {
 
 $where_sql = !empty($where_clauses) ? "WHERE " . implode(" AND ", $where_clauses) : "";
 
-if ($is_admin) {
+if ($is_super_admin) {
     if (!empty($filter_branch)) {
         $branch_where = !empty($where_clauses) ? "WHERE " . implode(" AND ", $where_clauses) : "";
         $stmt = $pdo->prepare("SELECT p.id, p.category, p.product_name, p.tracking_type, IFNULL(b.current_stock, 0) as current_stock FROM products p LEFT JOIN branch_stocks b ON p.id = b.product_id AND b.company_name = ? $branch_where ORDER BY p.category ASC, p.product_name ASC");
@@ -61,7 +62,7 @@ if ($is_admin) {
         $products = $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 } else {
-    // Regular user always sees their own branch stock
+    // Non-super-admin always sees their own branch stock
     $stmt = $pdo->prepare("SELECT p.id, p.category, p.product_name, p.tracking_type, IFNULL(b.current_stock, 0) as current_stock FROM products p LEFT JOIN branch_stocks b ON p.id = b.product_id AND b.company_name = ? $where_sql ORDER BY p.category ASC, p.product_name ASC");
     $stmt->execute(array_merge([$user_branch], $params));
     $products = $stmt->fetchAll(PDO::FETCH_ASSOC);
@@ -235,7 +236,7 @@ if ($is_admin) {
                 
                 <div class="d-flex gap-2 align-items-center">
                     <form method="GET" action="product_list.php" class="d-flex gap-2 m-0 align-items-center">
-                        <?php if(isset($_SESSION['is_admin']) && $_SESSION['is_admin']): ?>
+                        <?php if($is_super_admin): ?>
                         <select name="filter_branch" class="form-select border-primary" onchange="this.form.submit()" style="width: 170px;">
                             <option value="">All Branches</option>
                             <?php

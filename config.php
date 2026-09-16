@@ -272,14 +272,31 @@ class CentralizedPDOStatementWrapper {
     }
 
     public function fetch($mode = PDO::FETCH_DEFAULT, $cursorOrient = PDO::FETCH_ORI_NEXT, $cursorOffset = 0) {
-        return $this->stmt->fetch($mode, $cursorOrient, $cursorOffset);
+        $row = $this->stmt->fetch($mode, $cursorOrient, $cursorOffset);
+        if (is_array($row)) {
+            foreach ($row as $k => $v) {
+                if ($v === 'null') {
+                    $row[$k] = null;
+                }
+            }
+        }
+        return $row;
     }
 
     public function fetchAll($mode = PDO::FETCH_DEFAULT, ...$args) {
-        if ($mode !== PDO::FETCH_DEFAULT) {
-            return $this->stmt->fetchAll($mode, ...$args);
+        $rows = ($mode !== PDO::FETCH_DEFAULT) ? $this->stmt->fetchAll($mode, ...$args) : $this->stmt->fetchAll();
+        if (is_array($rows)) {
+            foreach ($rows as &$r) {
+                if (is_array($r)) {
+                    foreach ($r as $k => $v) {
+                        if ($v === 'null') {
+                            $r[$k] = null;
+                        }
+                    }
+                }
+            }
         }
-        return $this->stmt->fetchAll();
+        return $rows;
     }
 
     public function fetchColumn($column = 0) {
@@ -331,7 +348,7 @@ class SQLRewriter {
                 'company_code', 'unique_code', 'serial_no', 'purbani_serial_number', 'prd_serial_number',
                 'item_name', 'brand_model', 'processor', 'ram', 'nv', 'ssd', 'hdd', 'display_size',
                 'existing_user', 'existing_user_id', 'existing_user_designation', 'existing_dept',
-                'existing_company', 'purchased_for_user', 'purchased_for_user_id', 'purchased_for_dept',
+                'existing_company', 'purchased_for_user', 'purchased_for_user_id', 'purchased_for_user_designation', 'purchased_for_dept',
                 'purchase_date', 'replacement_warranty', 'service_warranty', 'purchase_from_vendor',
                 'present_condition', 'servicing_date', 'comments', 'emp_id', 'h_w_replace_history',
                 'delete_flag', 'transfer_flag', 'scrap_flag', 'location', 'date_and_time',
@@ -342,7 +359,7 @@ class SQLRewriter {
                 'company_code', 'unique_code', 'serial_no', 'purbani_serial_number', 'prd_serial_number',
                 'item_name', 'brand_model', 'processor', 'ram', 'nv', 'ssd', 'hdd', 'display_size',
                 'existing_user', 'existing_user_id', 'existing_user_designation', 'existing_dept',
-                'existing_company', 'purchased_for_user', 'purchased_for_user_id', 'purchased_for_dept',
+                'existing_company', 'purchased_for_user', 'purchased_for_user_id', 'purchased_for_user_designation', 'purchased_for_dept',
                 'purchase_date', 'replacement_warranty', 'service_warranty', 'purchase_from_vendor',
                 'present_condition', 'servicing_date', 'comments', 'emp_id', 'h_w_replace_history',
                 'delete_flag', 'transfer_flag', 'scrap_flag', 'location', 'date_and_time',
@@ -353,7 +370,7 @@ class SQLRewriter {
                 'company_code', 'unique_code', 'serial_no', 'purbani_serial_number', 'prd_serial_number',
                 'item_name', 'brand_model', 'processor', 'ram', 'nv', 'ssd', 'hdd', 'display_size',
                 'existing_user', 'existing_user_id', 'existing_user_designation', 'existing_dept',
-                'existing_company', 'purchased_for_user', 'purchased_for_user_id', 'purchased_for_dept',
+                'existing_company', 'purchased_for_user', 'purchased_for_user_id', 'purchased_for_user_designation', 'purchased_for_dept',
                 'purchase_date', 'replacement_warranty', 'service_warranty', 'purchase_from_vendor',
                 'present_condition', 'servicing_date', 'comments', 'emp_id', 'h_w_replace_history',
                 'delete_flag', 'transfer_flag', 'scrap_flag', 'location', 'date_and_time',
@@ -536,7 +553,7 @@ class SQLRewriter {
             } elseif (isset($mapped[$col])) {
                 $select_parts[] = "a.`{$mapped[$col]}` AS `$col`";
             } else {
-                $select_parts[] = "JSON_UNQUOTE(JSON_EXTRACT(a.custom_fields, '$.$col')) AS `$col`";
+                $select_parts[] = "NULLIF(JSON_UNQUOTE(JSON_EXTRACT(a.custom_fields, '$.$col')), 'null') AS `$col`";
             }
         }
         
@@ -827,6 +844,75 @@ if (!function_exists('get_factory_names')) {
             'PSSL' => 'Purbani Synthetic Spinning LTD.',
             'PFS' => 'Purbani Fashion LTD.',
         ];
+    }
+}
+
+/**
+ * Role-Based Access Control (RBAC) & Multi-Company Scoping Helpers
+ */
+if (!function_exists('is_super_admin')) {
+    function is_super_admin() {
+        if (session_status() === PHP_SESSION_NONE) {
+            @session_start();
+        }
+        if (!empty($_SESSION['is_super_admin'])) {
+            return true;
+        }
+        if (isset($_SESSION['role']) && $_SESSION['role'] === 'super_admin') {
+            return true;
+        }
+        if (!empty($_SESSION['emp_id'])) {
+            global $pdo;
+            if (isset($pdo)) {
+                try {
+                    $stmt = $pdo->prepare("SELECT id FROM admin WHERE emp_id = ? LIMIT 1");
+                    $stmt->execute([$_SESSION['emp_id']]);
+                    if ($stmt->fetch()) {
+                        $_SESSION['is_super_admin'] = 1;
+                        $_SESSION['role'] = 'super_admin';
+                        return true;
+                    }
+                } catch (Exception $e) {}
+            }
+        }
+        return false;
+    }
+}
+
+if (!function_exists('is_company_admin')) {
+    function is_company_admin() {
+        if (is_super_admin()) return false;
+        if (session_status() === PHP_SESSION_NONE) {
+            @session_start();
+        }
+        return (!empty($_SESSION['is_admin']) || (isset($_SESSION['role']) && $_SESSION['role'] === 'admin'));
+    }
+}
+
+if (!function_exists('is_company_moderator')) {
+    function is_company_moderator() {
+        if (is_super_admin() || is_company_admin()) return false;
+        return true;
+    }
+}
+
+if (!function_exists('get_user_company')) {
+    function get_user_company() {
+        if (session_status() === PHP_SESSION_NONE) {
+            @session_start();
+        }
+        return trim($_SESSION['factory_name'] ?? $_SESSION['branch'] ?? '');
+    }
+}
+
+if (!function_exists('check_company_access')) {
+    function check_company_access($target_company) {
+        if (is_super_admin()) {
+            return true;
+        }
+        $target = strtoupper(trim((string)$target_company));
+        $user_comp = strtoupper(trim((string)get_user_company()));
+        return (!empty($target) && !empty($user_comp) && $target === $user_comp);
     }
 }
 
@@ -1121,8 +1207,8 @@ if (!function_exists('get_shortname_for_category')) {
         ];
         $search = $mappings[$cat] ?? $category;
         try {
-            $stmt = $pdo->prepare("SELECT short_name FROM list WHERE item_name = ? OR item_name LIKE ?");
-            $stmt->execute([$search, '%' . $search . '%']);
+            $stmt = $pdo->prepare("SELECT short_name FROM categories WHERE slug = ? OR LOWER(REPLACE(REPLACE(name,' ','_'),'-','_')) = LOWER(?) OR name = ? LIMIT 1");
+            $stmt->execute([$search, $search, $search]);
             $res = $stmt->fetch(PDO::FETCH_ASSOC);
             if ($res) {
                 return $res['short_name'];

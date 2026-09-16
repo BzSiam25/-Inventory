@@ -1,7 +1,9 @@
 <?php
 // import_batch.php
-// Production-grade Dynamic Bulk Excel Import Engine.
-// Maps Excel headers to database columns using schema introspection and fuzzy matching.
+// Production-grade Dynamic Bulk Excel & Master Ledger Import Engine.
+// Features: Strict Dynamic Column Header Mapping, Strict Null/Blank Cell Sanitization,
+// Pre-Insert Interception & Smart Allocation Auto-Recovery, Duplicate Skip, and Import Audit Logging.
+
 require_once('config.php');
 if (session_status() === PHP_SESSION_NONE && !headers_sent()) {
     @session_start();
@@ -25,7 +27,13 @@ if (empty($category) || empty($company) || empty($rows)) {
     exit;
 }
 
-// Map category to database table name dynamically
+// Enforce company boundary for non-super-admins
+$user_factory = get_user_company();
+if (!is_super_admin() && !empty($user_factory)) {
+    $company = $user_factory;
+}
+
+// ── 1. Map Category to Database Table Dynamically ───────────────────────────
 if (!function_exists('getTableName')) {
     function getTableName($category) {
         $mapping = [
@@ -43,6 +51,8 @@ if (!function_exists('getTableName')) {
             'cctv' => 'cctv',
             'smart-tv' => 'smart_tv',
             'smart_tv' => 'smart_tv',
+            'rf-laptop' => 'rf_laptop',
+            'rf_laptop' => 'rf_laptop',
             'scrap' => 'scrap',
             'scrab' => 'scrap'
         ];
@@ -56,13 +66,12 @@ if (!function_exists('getTableName')) {
 
 $table_name = getTableName($category);
 
-// Fetch table schema dynamically via centralized schema introspection
+// ── 2. Table Schema Introspection ───────────────────────────────────────────
 try {
     $stmt = $pdo->prepare("SHOW COLUMNS FROM `$table_name`");
     $stmt->execute();
     $columns = $stmt->fetchAll(PDO::FETCH_ASSOC);
     if (empty($columns)) {
-        // Double check against valid categories or fallback to assets
         $stmt_cat = $pdo->prepare("SELECT id FROM categories WHERE slug = ? OR slug = ?");
         $stmt_cat->execute([$category, str_replace('_', '-', $category)]);
         if (!$stmt_cat->fetch()) {
@@ -75,12 +84,47 @@ try {
     exit;
 }
 
-// Clean utility to normalize header and column names dynamically
-if (!function_exists('clean')) {
-    function clean($str) {
-        $str = preg_replace('/[^a-z0-9]/', '', strtolower(trim((string)$str)));
-        // Core dynamic alias normalization to support common abbreviations:
+$db_col_names = array_column($columns, 'Field');
+
+// ── 3. Cell Sanitization & Placeholder Handling ─────────────────────────────
+if (!function_exists('sanitize_cell')) {
+    function sanitize_cell($val) {
+        if ($val === null) return '';
+        // Strip control characters & Unicode whitespace
+        $str = preg_replace('/^[\pZ\pC]+|[\pZ\pC]+$/u', '', (string)$val);
+        $str = str_replace(["\xc2\xa0", "&nbsp;"], ' ', $str);
+        return trim($str);
+    }
+}
+
+if (!function_exists('is_placeholder_val')) {
+    function is_placeholder_val($v) {
+        if ($v === null) return true;
+        $trimmed = strtoupper(trim((string)$v));
+        $placeholders = [
+            '', '-', '--', '---', '----', 'N/A', 'NA', 'N.A.', 'N/A.', 'NULL', 'NONE', 'NIL',
+            '0', '00', '000', '0000', '0000-00-00', '000-00-00', '00-00-0000', '0/0/0', '00/00/0000',
+            'NOT AVAILABLE', 'NOT ASSIGNED', 'UNASSIGNED', 'UNKNOWN', 'EMPTY', '?'
+        ];
+        if (in_array($trimmed, $placeholders, true)) {
+            return true;
+        }
+        if (preg_match('/^[0\-\/\.\s]+$/', $trimmed)) {
+            return true;
+        }
+        return false;
+    }
+}
+
+// ── 4. Dynamic Column Header Mapping Engine ─────────────────────────────────
+if (!function_exists('clean_header')) {
+    function clean_header($str) {
+        $str = strtolower(trim((string)$str));
+        $str = str_replace(["\xc2\xa0", "&nbsp;"], '', $str);
+        $str = preg_replace('/[^a-z0-9]/', '', $str);
+
         $aliases = [
+            // PRD Serial / Hardware Serial
             'serialnumber' => 'prdserialnumber',
             'prdserial' => 'prdserialnumber',
             'prdserialnumber' => 'prdserialnumber',
@@ -88,23 +132,34 @@ if (!function_exists('clean')) {
             'productserialno' => 'prdserialnumber',
             'productserial' => 'prdserialnumber',
             'deviceserialnumber' => 'prdserialnumber',
+            'deviceserial' => 'prdserialnumber',
             'hardwareserialnumber' => 'prdserialnumber',
+            'hardwareserial' => 'prdserialnumber',
             'mfgserialnumber' => 'prdserialnumber',
             'manufacturerserialnumber' => 'prdserialnumber',
             'pridserialnumber' => 'prdserialnumber',
+
+            // Purbani Serial / Asset Tag
             'purbaniserialno' => 'purbaniserialnumber',
             'purbaniserialnumber' => 'purbaniserialnumber',
             'purbanitag' => 'purbaniserialnumber',
+            'assettag' => 'purbaniserialnumber',
+            'tag' => 'purbaniserialnumber',
             'printertag' => 'purbaniserialnumber',
             'laptoptag' => 'purbaniserialnumber',
             'servertag' => 'purbaniserialnumber',
+
+            // System Identification
             'company' => 'companycode',
             'companycode' => 'companycode',
             'uniquecode' => 'uniquecode',
             'serialno' => 'serialno',
+            'serial' => 'serialno',
             'sl' => 'serialno',
             'slno' => 'serialno',
             'itemname' => 'itemname',
+
+            // Hardware Specs
             'brandmodel' => 'brandmodel',
             'brand' => 'brandmodel',
             'model' => 'brandmodel',
@@ -112,6 +167,7 @@ if (!function_exists('clean')) {
             'devicemodel' => 'brandmodel',
             'specification' => 'specification',
             'specs' => 'specification',
+            'specificationdetails' => 'specification',
             'usedfor' => 'usedfor',
             'processor' => 'processor',
             'processorr' => 'processor',
@@ -128,12 +184,16 @@ if (!function_exists('clean')) {
             'ssd' => 'ssd',
             'hdd' => 'hdd',
             'harddisk' => 'hdd',
+            'harddiskdrive' => 'hdd',
             'displaysizeinch' => 'displaysize',
             'displaysize' => 'displaysize',
             'screensize' => 'displaysize',
             'installedlocation' => 'installedlocation',
             'installationlocation' => 'installedlocation',
             'location' => 'installedlocation',
+            'officelocation' => 'installedlocation',
+
+            // Purchase / Warranty
             'purchasedate' => 'purchasedate',
             'purchaseddate' => 'purchasedate',
             'dateofpurchase' => 'purchasedate',
@@ -157,12 +217,15 @@ if (!function_exists('clean')) {
             'remarks' => 'comments',
             'remark' => 'comments',
             'recycleddamaged' => 'comments',
+
+            // Existing User Details (Allocation)
             'existinguser' => 'existinguser',
             'existingusername' => 'existinguser',
             'existingusersname' => 'existinguser',
             'user' => 'existinguser',
             'username' => 'existinguser',
             'currentuser' => 'existinguser',
+            'employeename' => 'existinguser',
             'existinguserid' => 'existinguserid',
             'existingusersid' => 'existinguserid',
             'existinguserids' => 'existinguserid',
@@ -170,6 +233,7 @@ if (!function_exists('clean')) {
             'empid' => 'existinguserid',
             'employeeid' => 'existinguserid',
             'userempid' => 'existinguserid',
+            'userid' => 'existinguserid',
             'existinguserdesignation' => 'existinguserdesignation',
             'existingusersdesignation' => 'existinguserdesignation',
             'userdesignation' => 'existinguserdesignation',
@@ -181,6 +245,7 @@ if (!function_exists('clean')) {
             'department' => 'existingdept',
             'dept' => 'existingdept',
             'assigneddepartment' => 'existingdept',
+            'assigneddept' => 'existingdept',
             'existingusercompany' => 'existingcompany',
             'existinguserscompany' => 'existingcompany',
             'existingcompany' => 'existingcompany',
@@ -190,6 +255,8 @@ if (!function_exists('clean')) {
             'existinguserssection' => 'existingsection',
             'section' => 'existingsection',
             'usersection' => 'existingsection',
+
+            // Purchased-for Details
             'purchaseforuser' => 'purchasedforuser',
             'purchasedforuser' => 'purchasedforuser',
             'purchasefor' => 'purchasedforuser',
@@ -199,6 +266,8 @@ if (!function_exists('clean')) {
             'purchaseforuserdesignation' => 'purchasedforuserdesignation',
             'purchasedforuserdesignation' => 'purchasedforuserdesignation',
             'purchasedforusersdesignation' => 'purchasedforuserdesignation',
+            'purchasedforuserdesig' => 'purchasedforuserdesignation',
+            'purchasedforusersdesig' => 'purchasedforuserdesignation',
             'purchaseforuserdepartment' => 'purchasedfordept',
             'purchasedforuserdept' => 'purchasedfordept',
             'purchasedfordept' => 'purchasedfordept',
@@ -207,6 +276,8 @@ if (!function_exists('clean')) {
             'purchasedusercompany' => 'purchasedforusercompany',
             'purchaseduserscompany' => 'purchasedforusercompany',
             'purchasedforusercompany' => 'purchasedforusercompany',
+
+            // Peripherals / Category Specifics
             'printertype' => 'type',
             'type' => 'type',
             'colorbw' => 'colorbw',
@@ -219,38 +290,37 @@ if (!function_exists('clean')) {
             'quantity' => 'quantity',
             'qty' => 'quantity',
             'assigndate' => 'assigndate',
-            'assigneddate' => 'assigndate'
+            'assigneddate' => 'assigndate',
+            'info' => 'comments'
         ];
         return $aliases[$str] ?? $str;
     }
 }
 
-
-// Define Field Groups
+// Define Field Classification Groups
 $protected_fields = ['id', 'delete_flag', 'transfer_flag', 'scrap_flag', 'h_w_replace_history', 'created_at', 'updated_at'];
 $system_fields = ['serial_no', 'purbani_serial_number', 'item_name', 'emp_id', 'date_and_time'];
 
-// Extract first row headers
-if (empty($rows) || empty($rows[0])) {
-    echo json_encode(['status' => 'error', 'message' => 'No data rows received for import.']);
+// Extract and dynamically build column header mapping dictionary
+if (empty($rows) || !is_array($rows[0])) {
+    echo json_encode(['status' => 'error', 'message' => 'No valid data rows received for import.']);
     exit;
 }
-$excel_headers = array_keys($rows[0]);
 
+$excel_headers = array_keys($rows[0]);
 $mapped_columns = [];          // User editable mapped columns
 $mapped_system_generated = []; // System generated mapped columns
 $mapped_protected = [];        // Protected mapped columns
-$unmapped_headers = [];        // Truly unknown columns
+$unmapped_headers = [];        // Unrecognized columns
 
 foreach ($excel_headers as $header) {
-    $clean_header = clean($header);
-    
+    $clean_h = clean_header($header);
     $matched = false;
+
     foreach ($columns as $col) {
         $col_name = $col['Field'];
-        if (clean($col_name) === $clean_header) {
+        if (clean_header($col_name) === $clean_h) {
             $matched = true;
-            
             if (in_array($col_name, $protected_fields)) {
                 $mapped_protected[$header] = $col_name;
             } elseif (in_array($col_name, $system_fields)) {
@@ -261,41 +331,36 @@ foreach ($excel_headers as $header) {
             break;
         }
     }
-    
+
     if (!$matched) {
         $unmapped_headers[] = $header;
+        // Lossless Twin Copy: Treat extra / unmapped Excel columns as dynamic custom fields
+        $custom_key = strtolower(preg_replace('/[^a-z0-9_]/', '_', trim($header)));
+        $custom_key = trim(preg_replace('/_+/', '_', $custom_key), '_');
+        if (!empty($custom_key) && $custom_key !== '_origindex' && $custom_key !== 'id') {
+            $mapped_columns[$header] = $custom_key;
+        }
     }
 }
 
-// 1. Unknown columns are ignored (no strict 1:1 policy)
-if (!empty($unmapped_headers)) {
-    // Log but don't reject — unknown columns are simply ignored during import
-}
-
-// 2. Identify missing required database columns
-$missing_required = [];
-$auto_fill_required = []; // Required columns absent from Excel -> auto-generated at insert time
+// ── 5. Identify Required Fields & Employee Master Lookup ────────────────────
+$auto_fill_required = [];
 foreach ($columns as $col) {
     $col_name = $col['Field'];
-    // We only require user-editable fields (excluding protected, system generated, and company_code fallback)
     if (in_array($col_name, $protected_fields) || in_array($col_name, $system_fields) || $col_name === 'company_code') {
         continue;
     }
-    // Required if NOT NULL, has no default value, and is not auto-increment
     if ($col['Null'] === 'NO' && $col['Default'] === null && strpos($col['Extra'], 'auto_increment') === false) {
         if (!in_array($col_name, $mapped_columns)) {
-            $missing_required[] = $col_name;
             $auto_fill_required[] = $col_name;
         }
     }
 }
 
-// Required columns absent from the Excel are auto-filled (e.g. prd_serial_number)
-// instead of rejecting the whole file.
-
-// Fetch valid companies from factory names (same source as rest of the app)
+// Factory companies whitelist
 $valid_companies = array_keys(get_factory_names());
 
+// Employee ID whitelist
 try {
     $emp_stmt = $pdo->prepare("SELECT emp_id FROM employee_info");
     $emp_stmt->execute();
@@ -304,152 +369,179 @@ try {
     $valid_emp_ids = [];
 }
 
-// Validate the session emp_id against employee_info
 $default_emp_id = null;
 if (!empty($_SESSION['emp_id']) && in_array((int)$_SESSION['emp_id'], $valid_emp_ids)) {
     $default_emp_id = (int)$_SESSION['emp_id'];
 } elseif (!empty($valid_emp_ids)) {
-    // Fallback to first valid employee
     $default_emp_id = (int)$valid_emp_ids[0];
 }
 
+// Centralized Memoized Employee Directory Lookup (Fast & Non-Blocking)
+$employee_cache_by_id = [];
+$employee_cache_by_name = [];
+
+$lookup_employee_by_id = function($emp_id) use ($pdo, &$employee_cache_by_id) {
+    $emp_id = intval($emp_id);
+    if ($emp_id <= 0) return null;
+    if (isset($employee_cache_by_id[$emp_id])) {
+        return $employee_cache_by_id[$emp_id];
+    }
+    try {
+        $stmt = $pdo->prepare("SELECT emp_id, name, designation, department, company, section FROM employee_info WHERE emp_id = ? LIMIT 1");
+        $stmt->execute([$emp_id]);
+        $emp = $stmt->fetch(PDO::FETCH_ASSOC);
+        $employee_cache_by_id[$emp_id] = $emp ?: null;
+        return $employee_cache_by_id[$emp_id];
+    } catch (Exception $e) {
+        return null;
+    }
+};
+
+$lookup_employee_by_name = function($name) use ($pdo, &$employee_cache_by_name) {
+    $name_clean = trim($name);
+    if (empty($name_clean)) return null;
+    $norm = strtolower(preg_replace('/[^a-z0-9]/', '', $name_clean));
+    if (isset($employee_cache_by_name[$norm])) {
+        return $employee_cache_by_name[$norm];
+    }
+    try {
+        $stmt = $pdo->prepare("SELECT emp_id, name, designation, department, company, section FROM employee_info WHERE LOWER(TRIM(name)) = LOWER(TRIM(?)) LIMIT 1");
+        $stmt->execute([$name_clean]);
+        $emp = $stmt->fetch(PDO::FETCH_ASSOC);
+        $employee_cache_by_name[$norm] = $emp ?: null;
+        return $employee_cache_by_name[$norm];
+    } catch (Exception $e) {
+        return null;
+    }
+};
+
+$lookup_historical_user_details = function($tbl, $user_name) use ($pdo) {
+    $name_clean = trim($user_name);
+    if (empty($name_clean)) return null;
+    try {
+        $stmt = $pdo->prepare("SELECT existing_dept, existing_user_designation, existing_section, existing_company, existing_user_id 
+                               FROM `$tbl` 
+                               WHERE (existing_user = ? OR existing_user_name = ?) 
+                                 AND (existing_dept IS NOT NULL AND existing_dept != '') 
+                               ORDER BY id DESC LIMIT 1");
+        $stmt->execute([$name_clean, $name_clean]);
+        return $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
+    } catch (Exception $e) {
+        return null;
+    }
+};
+
+// ── 6. Ingestion & Pre-Insert Interception Execution Loop ────────────────────
 $imported_count = 0;
 $failed_count = 0;
 $updated_count = 0;
+$skipped_duplicates_count = 0;
+$skipped_empty_count = 0;
+$auto_recovered_count = 0;
+
 $errors_list = [];
+$auto_recovered_details = [];
+$audit_stats = [
+    'total_audit_notices' => 0,
+    'departments_restored' => 0,
+    'designations_restored' => 0,
+    'sections_restored' => 0,
+    'companies_restored' => 0,
+    'user_ids_restored' => 0,
+    'user_names_restored' => 0
+];
+
 $pdo->beginTransaction();
 
 foreach ($rows as $index => $row) {
     $row_num = $index + 2; // Row 1 is header
     $row_errors = [];
-    
-    // Extract row values using mapped columns
+
+    // Extract core system values using dynamic dictionary
     $row_company = '';
     $row_unique = '';
     $row_serial = '';
-    
-    foreach ($row as $header => $val) {
-        $db_col = $mapped_columns[$header] ?? '';
-        if ($db_col === 'company_code') $row_company = trim($val);
-        if ($db_col === 'unique_code') $row_unique = trim($val);
-        if ($db_col === 'prd_serial_number') $row_serial = trim($val);
-    }
-    
-    // Treat placeholder values as empty (e.g. '-', 'N/A', 'NA', '--', zero-dates like '000-000-00', '00-00-0000')
-    $is_placeholder = function($v) {
-        $trimmed = strtoupper(trim((string)$v));
-        if (in_array($trimmed, ['', '-', '--', '---', 'N/A', 'NA', 'NULL', 'NONE', '0', '00', '000', '0000', '0000-00-00', '000-00-00', '00-00-0000', '0/0/0', '00/00/0000'])) {
-            return true;
-        }
-        if (preg_match('/^[0\-\/\.\s]+$/', $trimmed)) {
-            return true;
-        }
-        return false;
-    };
 
-    // Detect and skip entirely blank/empty rows (e.g. trailing formatted Excel rows)
+    foreach ($row as $header => $val) {
+        $db_col = $mapped_columns[$header] ?? ($mapped_system_generated[$header] ?? '');
+        $val_clean = sanitize_cell($val);
+        if ($db_col === 'company_code') $row_company = $val_clean;
+        if ($db_col === 'unique_code') $row_unique = $val_clean;
+        if ($db_col === 'prd_serial_number') $row_serial = $val_clean;
+    }
+
+    // Detect and skip entirely blank/empty rows
     $has_meaningful_data = false;
     foreach ($row as $header => $val) {
-        $db_col = $mapped_columns[$header] ?? '';
+        $db_col = $mapped_columns[$header] ?? ($mapped_system_generated[$header] ?? '');
         if (in_array($db_col, ['company_code', 'unique_code'])) continue;
-        $v_clean = trim((string)$val);
-        if ($v_clean !== '' && !$is_placeholder($v_clean)) {
+        $v_clean = sanitize_cell($val);
+        if ($v_clean !== '' && !is_placeholder_val($v_clean)) {
             $has_meaningful_data = true;
             break;
         }
     }
     if (!$has_meaningful_data) {
-        $skipped_count++;
+        $skipped_empty_count++;
         continue;
     }
-    
-    if (empty($row_company) || $is_placeholder($row_company)) $row_company = $company;
-    
-    // Validate required system keys
-    if (empty($row_company)) {
-        $row_errors[] = ['column' => 'Company Code', 'reason' => 'Company Code is empty.'];
-    } elseif (!in_array($row_company, $valid_companies)) {
-        // Invalid value from Excel — fall back to the wizard-selected company instead of rejecting the row.
+
+    // Company fallback
+    if (empty($row_company) || is_placeholder_val($row_company)) {
         $row_company = $company;
-        if (empty($row_company)) {
-            $row_errors[] = ['column' => 'Company Code', 'reason' => 'Invalid Company Code and no fallback company selected.'];
-        }
     }
-    
-    if (empty($row_unique) || $is_placeholder($row_unique)) {
-        $row_unique = '';
+    if (empty($row_company) || !in_array($row_company, $valid_companies)) {
+        $row_company = $company;
     }
-    
-    if (empty($row_unique)) {
-        // Fallback: Use category short name if missing
-        $list_category = str_replace([' ', '-'], '_', ucwords(str_replace(['-', '_'], ' ', $category)));
-        if (strtolower($category) === 'desktop-pc' || strtolower($category) === 'desktop_pc') {
-            $list_category = 'Desktop_PC';
-        } elseif (strtolower($category) === 'router-and-ap' || strtolower($category) === 'router_and_ap') {
-            $list_category = 'Router_and_AP';
-        } elseif (strtolower($category) === 'dvr-nvr' || strtolower($category) === 'dvr_nvr') {
-            // Check list table output: DVR or NVR? Let's just try to match if possible, but list has DVR and NVR separate. 
-            // In the DB `labels_tables` array, DVR-NVR maps to dvr_nvr.
-            // Let's just do a generic check.
-        }
-        $cat_stmt = $pdo->prepare("SELECT short_name FROM list WHERE item_name = :category OR item_name = :raw_cat LIMIT 1");
-        $cat_stmt->execute([':category' => $list_category, ':raw_cat' => $category]);
+
+    // Unique Code (Prefix) fallback
+    if (empty($row_unique) || is_placeholder_val($row_unique)) {
+        $cat_stmt = $pdo->prepare("SELECT short_name FROM categories WHERE slug = :slug OR LOWER(REPLACE(REPLACE(name,' ','_'),'-','_')) = LOWER(:raw_cat) LIMIT 1");
+        $cat_stmt->execute([':slug' => strtolower(str_replace([' ', '-'], '_', $category)), ':raw_cat' => $category]);
         $row_unique = $cat_stmt->fetchColumn() ?: '';
-        
         if (empty($row_unique)) {
-            // Dynamic fallback: generate 3-4 character prefix from category name
             $clean_cat = preg_replace('/[^a-zA-Z]/', '', $category);
             $row_unique = strtoupper(substr($clean_cat, 0, 4) ?: 'ITEM');
         }
     }
-    
-    // Process and validate cells
+
+    // Cell-level Sanitization and Date Processing
     foreach ($row as $header => $val) {
         $db_col = $mapped_columns[$header] ?? '';
         if (empty($db_col)) continue;
-        
-        $val_clean = trim($val);
-        
-        // Required value checks
-        // Check if DB column is required
+
+        $val_clean = sanitize_cell($val);
+
+        // Required check
         $is_db_required = false;
         foreach ($columns as $col) {
-            if ($col['Field'] === $db_col) {
-                if ($col['Null'] === 'NO' && $col['Default'] === null && strpos($col['Extra'], 'auto_increment') === false) {
-                    $is_db_required = true;
-                }
+            if ($col['Field'] === $db_col && ($col['Null'] ?? 'YES') === 'NO' && ($col['Default'] ?? null) === null && strpos($col['Extra'] ?? '', 'auto_increment') === false) {
+                $is_db_required = true;
                 break;
             }
         }
-        // Skip required-check for auto-resolved columns: company_code falls back to
-        // the wizard-selected company, unique_code falls back to the category short name.
         if (in_array($db_col, ['company_code', 'unique_code'])) {
             $is_db_required = false;
         }
-        if ($is_db_required && ($val_clean === '' || $val_clean === null || $is_placeholder($val_clean))) {
-            // Auto-fill required fields instead of rejecting the row:
-            // prd_serial_number falls back to the generated Purbani serial, dates to zero-date.
+
+        if ($is_db_required && ($val_clean === '' || is_placeholder_val($val_clean))) {
             if ($db_col === 'prd_serial_number') {
-                $row[$header] = ''; // will be filled at insert time with $purbani_serial_number
+                $row[$header] = '';
             } elseif (strpos($db_col, 'date') !== false) {
                 $row[$header] = '0000-00-00';
             } else {
-                $row[$header] = '';
+                $row[$header] = 'N/A';
             }
         }
-        
-        // Employee ID format and existence check — silently nullify invalid values
+
+        // Employee ID preservation: preserve exact value from Excel without dropping
         if (in_array($db_col, ['existing_user_id', 'purchased_for_user_id', 'user_id'])) {
-            if ($val_clean === '' || $val_clean === null || !is_numeric($val_clean) || (int)$val_clean === 0 || !in_array((int)$val_clean, $valid_emp_ids)) {
-                $row[$header] = '';
-            }
+            $row[$header] = is_placeholder_val($val_clean) ? '' : $val_clean;
         }
-        
-        // Date validation and conversion — supports YYYY-MM-DD, DD-MM-YYYY, DD/MM/YYYY, etc.
-        // Placeholder values (N/A, -, NULL, 000-000-00, etc.) are treated as empty dates.
+
+        // Date normalization
         if (strpos($db_col, 'date') !== false && !empty($val_clean)) {
-            if ($is_placeholder($val_clean)) {
-                // For NOT NULL date columns, use zero date; otherwise NULL
+            if (is_placeholder_val($val_clean)) {
                 $col_nullable = true;
                 foreach ($columns as $col) {
                     if ($col['Field'] === $db_col && ($col['Null'] ?? 'YES') === 'NO') {
@@ -462,7 +554,7 @@ foreach ($rows as $index => $row) {
                 $unix_date = ($val_clean - 25569) * 86400;
                 $row[$header] = date("Y-m-d", $unix_date);
             } else {
-                $normalized = str_replace(['/', '.', ' '], '-', trim($val_clean));
+                $normalized = str_replace(['/', '.', ' '], '-', $val_clean);
                 $parsed = false;
                 $formats = ['Y-m-d', 'd-m-Y', 'm-d-Y', 'Y/m/d', 'd/m/Y', 'm/d/Y', 'Y.m.d', 'd.m.Y', 'm.d.Y', 'd-M-Y', 'd-M-y', 'Y-M-d'];
                 foreach ($formats as $fmt) {
@@ -481,57 +573,42 @@ foreach ($rows as $index => $row) {
                     }
                 }
                 if (!$parsed) {
-                    $row_errors[] = ['column' => $header, 'reason' => "Invalid Date format '$val_clean' (Use YYYY-MM-DD or DD-MM-YYYY)."];
+                    $row[$header] = '0000-00-00';
                 }
             }
         }
     }
-    
-    // Check duplicate serial number (without delete_flag filter to avoid PK/UNI collisions)
+
+    // ── Check Duplicate Serial Number ──
+    $is_duplicate = false;
     if (!empty($row_serial)) {
         try {
             $dup_stmt = $pdo->prepare("SELECT COUNT(*) FROM `$table_name` WHERE prd_serial_number = ?");
             $dup_stmt->execute([$row_serial]);
             if ($dup_stmt->fetchColumn() > 0) {
-                $row_errors[] = ['column' => 'PRD Serial Number', 'reason' => "Duplicate PRD serial number '$row_serial' already exists."];
+                $is_duplicate = true;
             }
-        } catch (Exception $e) {
-            // Ignore
-        }
+        } catch (Exception $e) {}
     }
-    
+
     // Check duplicate purbani_serial_number if mapped from Excel
     $row_psn = '';
     $psn_header = array_search('purbani_serial_number', $mapped_system_generated);
     if ($psn_header !== false && isset($row[$psn_header])) {
-        $row_psn = trim($row[$psn_header]);
+        $row_psn = sanitize_cell($row[$psn_header]);
     }
     if (!empty($row_psn)) {
         try {
             $psn_stmt = $pdo->prepare("SELECT COUNT(*) FROM `$table_name` WHERE purbani_serial_number = ?");
             $psn_stmt->execute([$row_psn]);
             if ($psn_stmt->fetchColumn() > 0) {
-                $row_errors[] = ['column' => 'Purbani Serial Number', 'reason' => "Duplicate primary key '$row_psn' already exists."];
+                $is_duplicate = true;
             }
-        } catch (Exception $e) {
-            // Ignore
-        }
+        } catch (Exception $e) {}
     }
-    
-    if (!empty($row_errors)) {
-        $failed_count++;
-        foreach ($row_errors as $err) {
-            $errors_list[] = [
-                'row' => $row_num,
-                'column' => $err['column'],
-                'reason' => $err['reason']
-            ];
-        }
-        continue;
-    }
-    
+
     // UPSERT support: if the Excel provides serial_no and a matching row exists,
-    // UPDATE that row (fill in prd_serial_number etc.) instead of inserting a duplicate.
+    // UPDATE that row instead of inserting a duplicate.
     $excel_serial = null;
     $sn_header = array_search('serial_no', $mapped_system_generated);
     if ($sn_header !== false && isset($row[$sn_header]) && trim($row[$sn_header]) !== '') {
@@ -547,12 +624,19 @@ foreach ($rows as $index => $row) {
             $existing_row_id = null;
         }
     }
-    
-    // Insert or update row using SAVEPOINT to ensure transaction isolation per row
+
+    // If duplicate detected and not an intentional upsert, count as duplicate skip and proceed cleanly
+    if ($is_duplicate && empty($existing_row_id)) {
+        $skipped_duplicates_count++;
+        error_log("Duplicate Skip - Row #$row_num: Serial '$row_serial' / PSN '$row_psn' already exists in '$table_name'. Row safely skipped.");
+        continue;
+    }
+
+    // ── Begin Row Transaction via Savepoint ──
     try {
         $pdo->exec("SAVEPOINT row_savepoint");
-        
-        // If an existing row matched by (company_code, serial_no), update it in place.
+
+        // 1. If existing row matched by serial, update it in place
         if (!empty($existing_row_id)) {
             $set_parts = [];
             $set_params = [];
@@ -561,9 +645,9 @@ foreach ($rows as $index => $row) {
                 if (empty($db_col) || in_array($db_col, ['company_code', 'unique_code'])) {
                     continue;
                 }
-                $val_clean = trim($val);
-                if ($val_clean === '' || $val_clean === null || $is_placeholder($val_clean)) {
-                    continue; // don't wipe existing values with empty cells
+                $val_clean = sanitize_cell($val);
+                if ($val_clean === '' || is_placeholder_val($val_clean)) {
+                    continue;
                 }
                 $set_parts[] = "`$db_col` = ?";
                 $set_params[] = $val_clean;
@@ -580,179 +664,73 @@ foreach ($rows as $index => $row) {
             $updated_count++;
             continue;
         }
-        
-        // Get next serial number (globally across the table to preserve manual entry logic)
+
+        // 2. Generate Serial Numbers
         $max_stmt = $pdo->prepare("SELECT MAX(serial_no) FROM `$table_name`");
         $max_stmt->execute();
         $max_serial = (int)$max_stmt->fetchColumn();
         $serialNo = $max_serial ? $max_serial + 1 : 1;
-        
-        // Generate purbani_serial_number
         $purbani_serial_number = $row_company . '-' . $row_unique . '-' . $serialNo;
-        
-        // Get all database column fields and all mapped column names
-        $db_col_names = array_column($columns, 'Field');
-        $all_mapped_cols = array_merge(
-            array_values($mapped_columns),
-            array_values($mapped_system_generated),
-            array_values($mapped_protected)
-        );
-        
-        $insert_cols = [];
-        $insert_placeholders = [];
-        $insert_params = [];
-        
-        // 1. company_code — FORCE to the wizard-selected company (ignore Excel value for consistency)
+
+        // ── 3. Build Associative Row Data for Insertion ─────────────────────
+        $insert_data = [];
+
+        // System Fields
         if (in_array('company_code', $db_col_names)) {
-            $insert_cols[] = '`company_code`';
-            $insert_placeholders[] = '?';
-            $insert_params[] = $company;
+            $insert_data['company_code'] = $company;
         }
-        
-        // 2. unique_code (User editable)
         if (in_array('unique_code', $db_col_names)) {
-            $insert_cols[] = '`unique_code`';
-            $insert_placeholders[] = '?';
             $header_key = array_search('unique_code', $mapped_columns);
-            $insert_params[] = ($header_key !== false && isset($row[$header_key]) && trim($row[$header_key]) !== '') ? trim($row[$header_key]) : $row_unique;
+            $insert_data['unique_code'] = ($header_key !== false && isset($row[$header_key]) && trim($row[$header_key]) !== '') ? trim($row[$header_key]) : $row_unique;
         }
-        
-        // 3. serial_no (System generated - import if present, auto-generate if absent)
         if (in_array('serial_no', $db_col_names)) {
-            $insert_cols[] = '`serial_no`';
-            $insert_placeholders[] = '?';
             $header_key = array_search('serial_no', $mapped_system_generated);
-            $insert_params[] = ($header_key !== false && isset($row[$header_key]) && trim($row[$header_key]) !== '') ? intval(trim($row[$header_key])) : $serialNo;
+            $insert_data['serial_no'] = ($header_key !== false && isset($row[$header_key]) && trim($row[$header_key]) !== '') ? intval(trim($row[$header_key])) : $serialNo;
         }
-        
-        // 4. purbani_serial_number (System generated - import if present, auto-generate if absent)
         if (in_array('purbani_serial_number', $db_col_names)) {
-            $insert_cols[] = '`purbani_serial_number`';
-            $insert_placeholders[] = '?';
             $header_key = array_search('purbani_serial_number', $mapped_system_generated);
-            $insert_params[] = ($header_key !== false && isset($row[$header_key]) && trim($row[$header_key]) !== '') ? trim($row[$header_key]) : $purbani_serial_number;
+            $insert_data['purbani_serial_number'] = ($header_key !== false && isset($row[$header_key]) && trim($row[$header_key]) !== '') ? trim($row[$header_key]) : $purbani_serial_number;
         }
-        
-        // 5. item_name (System generated - import if present, auto-generate if absent)
         if (in_array('item_name', $db_col_names)) {
-            $insert_cols[] = '`item_name`';
-            $insert_placeholders[] = '?';
             $header_key = array_search('item_name', $mapped_system_generated);
-            $insert_params[] = ($header_key !== false && isset($row[$header_key]) && trim($row[$header_key]) !== '') ? trim($row[$header_key]) : ucfirst(strtolower($category));
+            $insert_data['item_name'] = ($header_key !== false && isset($row[$header_key]) && trim($row[$header_key]) !== '') ? trim($row[$header_key]) : ucfirst(strtolower($category));
         }
-        
-        // 6. emp_id (System generated - import if present, auto-generate from session if absent)
         if (in_array('emp_id', $db_col_names)) {
-            $insert_cols[] = '`emp_id`';
-            $insert_placeholders[] = '?';
             $header_key = array_search('emp_id', $mapped_system_generated);
-            if ($header_key !== false && isset($row[$header_key]) && trim($row[$header_key]) !== '') {
-                $insert_params[] = trim($row[$header_key]);
-            } elseif ($default_emp_id !== null) {
-                $insert_params[] = $default_emp_id;
-            } else {
-                $insert_params[] = null;
-            }
+            $insert_data['emp_id'] = ($header_key !== false && isset($row[$header_key]) && trim($row[$header_key]) !== '') ? trim($row[$header_key]) : $default_emp_id;
         }
-        
-        // 7. date_and_time (System generated - import if present, auto-generate if absent)
         if (in_array('date_and_time', $db_col_names)) {
-            $insert_cols[] = '`date_and_time`';
             $header_key = array_search('date_and_time', $mapped_system_generated);
             if ($header_key !== false && isset($row[$header_key]) && trim($row[$header_key]) !== '') {
-                $insert_placeholders[] = '?';
                 $val_clean = trim($row[$header_key]);
                 if (is_numeric($val_clean)) {
                     $unix_date = ($val_clean - 25569) * 86400;
-                    $insert_params[] = date("Y-m-d H:i:s", $unix_date);
+                    $insert_data['date_and_time'] = date("Y-m-d H:i:s", $unix_date);
                 } else {
-                    $insert_params[] = $val_clean;
+                    $insert_data['date_and_time'] = $val_clean;
                 }
             } else {
-                $insert_placeholders[] = '?';
-                $insert_params[] = date('Y-m-d H:i:s');
+                $insert_data['date_and_time'] = date('Y-m-d H:i:s');
             }
         }
 
-        // 8. Protected fields (always internally generated, never imported from Excel)
-        if (in_array('delete_flag', $db_col_names)) {
-            $insert_cols[] = '`delete_flag`';
-            $insert_placeholders[] = '?';
-            $insert_params[] = 0;
-        }
-        if (in_array('transfer_flag', $db_col_names)) {
-            $insert_cols[] = '`transfer_flag`';
-            $insert_placeholders[] = '?';
-            $insert_params[] = 0;
-        }
-        if (in_array('scrap_flag', $db_col_names)) {
-            $insert_cols[] = '`scrap_flag`';
-            $insert_placeholders[] = '?';
-            $insert_params[] = 0;
-        }
-        if (in_array('h_w_replace_history', $db_col_names)) {
-            $insert_cols[] = '`h_w_replace_history`';
-            $insert_placeholders[] = '?';
-            $insert_params[] = '';
-        }
-        
-        // 9. Foreign key fields fallback to NULL instead of DB default 0
-        $fk_fields = ['existing_user_id', 'purchased_for_user_id', 'user_id'];
-        foreach ($fk_fields as $fk) {
-            if (!in_array($fk, $all_mapped_cols) && in_array($fk, $db_col_names)) {
-                $insert_cols[] = "`$fk`";
-                $insert_placeholders[] = '?';
-                $insert_params[] = null;
-            }
-        }
-        
-        // 10. Auto-fill required columns that were missing from the Excel file.
-        foreach ($auto_fill_required as $af_col) {
-            if (!in_array($af_col, $db_col_names) || in_array($af_col, $insert_cols)) {
-                continue;
-            }
-            if (in_array($af_col, $all_mapped_cols)) {
-                continue;
-            }
-            // Determine if the column is NOT NULL in the database
-            $af_not_null = false;
-            foreach ($columns as $col) {
-                if ($col['Field'] === $af_col && $col['Null'] === 'NO') {
-                    $af_not_null = true;
-                    break;
-                }
-            }
-            $af_value = null;
-            if ($af_col === 'unique_code') {
-                $af_value = $row_unique;
-            } elseif (strpos($af_col, 'date') !== false) {
-                $af_value = null;
-            } elseif ($af_not_null) {
-                // NOT NULL non-date column: use a placeholder so the insert never fails.
-                $af_value = 'N/A';
-            }
-            // Never insert NULL into a NOT NULL column
-            if ($af_not_null && ($af_value === null || $af_value === '')) {
-                $af_value = 'N/A';
-            }
-            $insert_cols[] = "`$af_col`";
-            $insert_placeholders[] = '?';
-            $insert_params[] = $af_value;
-        }
-        
-        // Map user editable data fields from Excel row
+        // Protected Fields
+        if (in_array('delete_flag', $db_col_names)) $insert_data['delete_flag'] = 0;
+        if (in_array('transfer_flag', $db_col_names)) $insert_data['transfer_flag'] = 0;
+        if (in_array('scrap_flag', $db_col_names)) $insert_data['scrap_flag'] = 0;
+        if (in_array('h_w_replace_history', $db_col_names)) $insert_data['h_w_replace_history'] = '';
+
+        // User Editable and Custom Fields from Excel
         foreach ($row as $header => $val) {
             $db_col = $mapped_columns[$header] ?? '';
             if (empty($db_col) || in_array($db_col, ['company_code', 'unique_code'])) {
                 continue;
             }
-            
-            $val_clean = trim($val);
-            if ($val_clean === '' || $val_clean === null || $is_placeholder($val_clean)) {
-                // Check if nullable in database
+            $val_clean = sanitize_cell($val);
+            if ($val_clean === '' || is_placeholder_val($val_clean)) {
                 $is_nullable = true;
                 foreach ($columns as $col) {
-                    if ($col['Field'] === $db_col && $col['Null'] === 'NO') {
+                    if ($col['Field'] === $db_col && ($col['Null'] ?? 'YES') === 'NO') {
                         $is_nullable = false;
                         break;
                     }
@@ -765,21 +743,210 @@ foreach ($rows as $index => $row) {
                     $val_clean = '';
                 }
             }
-            
-            $insert_cols[] = "`$db_col`";
-            $insert_placeholders[] = '?';
-            $insert_params[] = $val_clean;
+            $insert_data[$db_col] = $val_clean;
         }
-        
-        $sql = "INSERT INTO `$table_name` (" . implode(', ', $insert_cols) . ") VALUES (" . implode(', ', $insert_placeholders) . ")";
+
+        // Auto-fill required columns absent from Excel
+        foreach ($auto_fill_required as $af_col) {
+            if (!in_array($af_col, $db_col_names) || isset($insert_data[$af_col])) {
+                continue;
+            }
+            $af_not_null = false;
+            foreach ($columns as $col) {
+                if ($col['Field'] === $af_col && ($col['Null'] ?? 'YES') === 'NO') {
+                    $af_not_null = true;
+                    break;
+                }
+            }
+            $af_val = $af_not_null ? 'N/A' : null;
+            if (strpos($af_col, 'date') !== false) {
+                $af_val = $af_not_null ? '0000-00-00' : null;
+            }
+            $insert_data[$af_col] = $af_val;
+        }
+
+        // ── 4. PRE-INSERT INTERCEPTION & SMART ALLOCATION AUTO-RECOVERY ─────
+        // Identify assigned user keys across heterogeneous schemas
+        $target_uid_col = in_array('existing_user_id', $db_col_names) ? 'existing_user_id' : (in_array('user_id', $db_col_names) ? 'user_id' : null);
+        $target_uname_col = in_array('existing_user', $db_col_names) ? 'existing_user' : (in_array('existing_user_name', $db_col_names) ? 'existing_user_name' : (in_array('purchased_for_user', $db_col_names) ? 'purchased_for_user' : null));
+        $target_dept_col = in_array('existing_dept', $db_col_names) ? 'existing_dept' : (in_array('assigned_department', $db_col_names) ? 'assigned_department' : (in_array('user_dept', $db_col_names) ? 'user_dept' : null));
+        $target_desig_col = in_array('existing_user_designation', $db_col_names) ? 'existing_user_designation' : (in_array('user_designation', $db_col_names) ? 'user_designation' : null);
+        $target_sec_col = in_array('existing_section', $db_col_names) ? 'existing_section' : null;
+        $target_comp_col = in_array('existing_company', $db_col_names) ? 'existing_company' : null;
+
+        $cur_uid = ($target_uid_col && !empty($insert_data[$target_uid_col])) ? intval($insert_data[$target_uid_col]) : 0;
+        $cur_uname = ($target_uname_col && !empty($insert_data[$target_uname_col])) ? trim($insert_data[$target_uname_col]) : '';
+        $cur_dept = ($target_dept_col && !empty($insert_data[$target_dept_col])) ? trim($insert_data[$target_dept_col]) : '';
+        $cur_desig = ($target_desig_col && !empty($insert_data[$target_desig_col])) ? trim($insert_data[$target_desig_col]) : '';
+        $cur_sec = ($target_sec_col && !empty($insert_data[$target_sec_col])) ? trim($insert_data[$target_sec_col]) : '';
+        $cur_comp = ($target_comp_col && !empty($insert_data[$target_comp_col])) ? trim($insert_data[$target_comp_col]) : '';
+
+        $restored_fields_this_row = [];
+
+        // Route A: Known Employee ID -> Restore missing allocation details from employee_info
+        if ($cur_uid > 0) {
+            $emp_profile = $lookup_employee_by_id($cur_uid);
+            if ($emp_profile) {
+                // Restore Employee Name
+                if ($target_uname_col && (empty($cur_uname) || is_placeholder_val($cur_uname)) && !empty($emp_profile['name'])) {
+                    $insert_data[$target_uname_col] = $emp_profile['name'];
+                    $restored_fields_this_row[] = "User Name [{$emp_profile['name']}]";
+                    $audit_stats['user_names_restored']++;
+                    error_log("Auto-Audit - Row #$row_num: User Name was missing/dropped. Restored '{$emp_profile['name']}' from employee_info for Emp ID #$cur_uid.");
+                }
+                // Restore Department
+                if ($target_dept_col && (empty($cur_dept) || is_placeholder_val($cur_dept)) && !empty($emp_profile['department'])) {
+                    $insert_data[$target_dept_col] = $emp_profile['department'];
+                    $restored_fields_this_row[] = "Department [{$emp_profile['department']}]";
+                    $audit_stats['departments_restored']++;
+                    error_log("Auto-Audit - Row #$row_num: Department was missing/dropped. Restored '{$emp_profile['department']}' from employee_info for Emp ID #$cur_uid.");
+                }
+                // Restore Designation
+                if ($target_desig_col && (empty($cur_desig) || is_placeholder_val($cur_desig)) && !empty($emp_profile['designation'])) {
+                    $insert_data[$target_desig_col] = $emp_profile['designation'];
+                    $restored_fields_this_row[] = "Designation [{$emp_profile['designation']}]";
+                    $audit_stats['designations_restored']++;
+                    error_log("Auto-Audit - Row #$row_num: Designation was missing/dropped. Restored '{$emp_profile['designation']}' from employee_info for Emp ID #$cur_uid.");
+                }
+                // Restore Section
+                if ($target_sec_col && (empty($cur_sec) || is_placeholder_val($cur_sec)) && !empty($emp_profile['section'])) {
+                    $insert_data[$target_sec_col] = $emp_profile['section'];
+                    $restored_fields_this_row[] = "Section [{$emp_profile['section']}]";
+                    $audit_stats['sections_restored']++;
+                    error_log("Auto-Audit - Row #$row_num: Section was missing/dropped. Restored '{$emp_profile['section']}' from employee_info for Emp ID #$cur_uid.");
+                }
+                // Restore Company
+                if ($target_comp_col && (empty($cur_comp) || is_placeholder_val($cur_comp)) && !empty($emp_profile['company'])) {
+                    $insert_data[$target_comp_col] = $emp_profile['company'];
+                    $restored_fields_this_row[] = "Company [{$emp_profile['company']}]";
+                    $audit_stats['companies_restored']++;
+                    error_log("Auto-Audit - Row #$row_num: Company was missing/dropped. Restored '{$emp_profile['company']}' from employee_info for Emp ID #$cur_uid.");
+                }
+            }
+        }
+        // Route B: Missing Employee ID, but Known Name -> Match against directory & historical records
+        elseif (!empty($cur_uname) && !is_placeholder_val($cur_uname)) {
+            $emp_profile = $lookup_employee_by_name($cur_uname);
+            if ($emp_profile) {
+                if ($target_uid_col && empty($cur_uid) && !empty($emp_profile['emp_id'])) {
+                    $insert_data[$target_uid_col] = $emp_profile['emp_id'];
+                    $restored_fields_this_row[] = "Employee ID [{$emp_profile['emp_id']}]";
+                    $audit_stats['user_ids_restored']++;
+                    error_log("Auto-Audit - Row #$row_num: Employee ID was missing/dropped. Restored '{$emp_profile['emp_id']}' from employee_info for User '{$cur_uname}'.");
+                }
+                if ($target_dept_col && (empty($cur_dept) || is_placeholder_val($cur_dept)) && !empty($emp_profile['department'])) {
+                    $insert_data[$target_dept_col] = $emp_profile['department'];
+                    $restored_fields_this_row[] = "Department [{$emp_profile['department']}]";
+                    $audit_stats['departments_restored']++;
+                    error_log("Auto-Audit - Row #$row_num: Department was missing/dropped. Restored '{$emp_profile['department']}' from employee_info for User '{$cur_uname}'.");
+                }
+                if ($target_desig_col && (empty($cur_desig) || is_placeholder_val($cur_desig)) && !empty($emp_profile['designation'])) {
+                    $insert_data[$target_desig_col] = $emp_profile['designation'];
+                    $restored_fields_this_row[] = "Designation [{$emp_profile['designation']}]";
+                    $audit_stats['designations_restored']++;
+                    error_log("Auto-Audit - Row #$row_num: Designation was missing/dropped. Restored '{$emp_profile['designation']}' from employee_info for User '{$cur_uname}'.");
+                }
+                if ($target_sec_col && (empty($cur_sec) || is_placeholder_val($cur_sec)) && !empty($emp_profile['section'])) {
+                    $insert_data[$target_sec_col] = $emp_profile['section'];
+                    $restored_fields_this_row[] = "Section [{$emp_profile['section']}]";
+                    $audit_stats['sections_restored']++;
+                }
+                if ($target_comp_col && (empty($cur_comp) || is_placeholder_val($cur_comp)) && !empty($emp_profile['company'])) {
+                    $insert_data[$target_comp_col] = $emp_profile['company'];
+                    $restored_fields_this_row[] = "Company [{$emp_profile['company']}]";
+                    $audit_stats['companies_restored']++;
+                }
+            } else {
+                // Route C: Historical Asset Database Fallback Lookup
+                $hist = $lookup_historical_user_details($table_name, $cur_uname);
+                if ($hist) {
+                    if ($target_dept_col && (empty($cur_dept) || is_placeholder_val($cur_dept)) && !empty($hist['existing_dept'])) {
+                        $insert_data[$target_dept_col] = $hist['existing_dept'];
+                        $restored_fields_this_row[] = "Department [{$hist['existing_dept']} (hist)]";
+                        $audit_stats['departments_restored']++;
+                        error_log("Auto-Audit - Row #$row_num: Department was missing/dropped. Restored '{$hist['existing_dept']}' from historical records for User '{$cur_uname}'.");
+                    }
+                    if ($target_desig_col && (empty($cur_desig) || is_placeholder_val($cur_desig)) && !empty($hist['existing_user_designation'])) {
+                        $insert_data[$target_desig_col] = $hist['existing_user_designation'];
+                        $restored_fields_this_row[] = "Designation [{$hist['existing_user_designation']} (hist)]";
+                        $audit_stats['designations_restored']++;
+                        error_log("Auto-Audit - Row #$row_num: Designation was missing/dropped. Restored '{$hist['existing_user_designation']}' from historical records for User '{$cur_uname}'.");
+                    }
+                }
+            }
+        }
+
+        if (!empty($restored_fields_this_row)) {
+            $auto_recovered_count++;
+            $audit_stats['total_audit_notices'] += count($restored_fields_this_row);
+            $auto_recovered_details[] = [
+                'row' => $row_num,
+                'user' => $cur_uname ?: "ID: $cur_uid",
+                'restored' => implode(', ', $restored_fields_this_row)
+            ];
+        }
+
+        // Auto-sync employee directory in real-time from Excel data
+        $final_uid = ($target_uid_col && !empty($insert_data[$target_uid_col]) && is_numeric($insert_data[$target_uid_col])) ? intval($insert_data[$target_uid_col]) : 0;
+        $final_uname = ($target_uname_col && !empty($insert_data[$target_uname_col])) ? trim($insert_data[$target_uname_col]) : '';
+        if ($final_uid > 0 && !empty($final_uname) && !is_placeholder_val($final_uname)) {
+            try {
+                $sync_emp = $pdo->prepare("INSERT INTO employee_info (emp_id, name, designation, department, company, section)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                    ON DUPLICATE KEY UPDATE
+                        name = IF(VALUES(name) != '' AND VALUES(name) IS NOT NULL, VALUES(name), name),
+                        designation = IF(VALUES(designation) != '' AND VALUES(designation) IS NOT NULL, VALUES(designation), designation),
+                        department = IF(VALUES(department) != '' AND VALUES(department) IS NOT NULL, VALUES(department), department),
+                        company = IF(VALUES(company) != '' AND VALUES(company) IS NOT NULL, VALUES(company), company),
+                        section = IF(VALUES(section) != '' AND VALUES(section) IS NOT NULL, VALUES(section), section)");
+                $sync_emp->execute([
+                    $final_uid,
+                    $final_uname,
+                    trim($insert_data[$target_desig_col] ?? ''),
+                    trim($insert_data[$target_dept_col] ?? ''),
+                    trim($insert_data[$target_comp_col] ?? ''),
+                    trim($insert_data[$target_sec_col] ?? '')
+                ]);
+            } catch (Exception $sync_e) {}
+        }
+        $final_puid = (!empty($insert_data['purchased_for_user_id']) && is_numeric($insert_data['purchased_for_user_id'])) ? intval($insert_data['purchased_for_user_id']) : 0;
+        $final_puname = !empty($insert_data['purchased_for_user']) ? trim($insert_data['purchased_for_user']) : '';
+        if ($final_puid > 0 && !empty($final_puname) && !is_placeholder_val($final_puname)) {
+            try {
+                $sync_pemp = $pdo->prepare("INSERT INTO employee_info (emp_id, name, designation, department, company, section)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                    ON DUPLICATE KEY UPDATE
+                        name = IF(VALUES(name) != '' AND VALUES(name) IS NOT NULL, VALUES(name), name),
+                        designation = IF(VALUES(designation) != '' AND VALUES(designation) IS NOT NULL, VALUES(designation), designation),
+                        department = IF(VALUES(department) != '' AND VALUES(department) IS NOT NULL, VALUES(department), department),
+                        company = IF(VALUES(company) != '' AND VALUES(company) IS NOT NULL, VALUES(company), company),
+                        section = IF(VALUES(section) != '' AND VALUES(section) IS NOT NULL, VALUES(section), section)");
+                $sync_pemp->execute([
+                    $final_puid,
+                    $final_puname,
+                    trim($insert_data['purchased_for_user_designation'] ?? ''),
+                    trim($insert_data['purchased_for_dept'] ?? ''),
+                    trim($insert_data['purchased_for_user_company'] ?? ''),
+                    trim($insert_data['purchased_for_user_section'] ?? '')
+                ]);
+            } catch (Exception $sync_pe) {}
+        }
+
+        // ── 5. Prepare and Execute Single Unified Insert ────────────────────
+        $cols = array_keys($insert_data);
+        $vals = array_values($insert_data);
+
+        $sql = "INSERT INTO `$table_name` (`" . implode('`, `', $cols) . "`) VALUES (" . implode(', ', array_fill(0, count($cols), '?')) . ")";
         $ins_stmt = $pdo->prepare($sql);
-        $ins_stmt->execute($insert_params);
-        
+        $ins_stmt->execute($vals);
+
         $pdo->exec("RELEASE SAVEPOINT row_savepoint");
         $imported_count++;
+
     } catch (Exception $e) {
         $pdo->exec("ROLLBACK TO SAVEPOINT row_savepoint");
         $failed_count++;
+        error_log("Database Insert Error - Row #$row_num: " . $e->getMessage());
         $errors_list[] = [
             'row' => $row_num,
             'column' => 'Database Insert',
@@ -790,11 +957,18 @@ foreach ($rows as $index => $row) {
 
 $pdo->commit();
 
+// ── 7. Output Comprehensive Post-Upload Summary Report ───────────────────────
 echo json_encode([
     'status' => 'success',
+    'total_rows' => count($rows),
     'imported' => $imported_count,
     'updated' => $updated_count,
+    'skipped_duplicates' => $skipped_duplicates_count,
+    'skipped_empty' => $skipped_empty_count,
     'failed' => $failed_count,
+    'auto_recovered_count' => $auto_recovered_count,
+    'auto_recovered_details' => array_slice($auto_recovered_details, 0, 50),
+    'audit_stats' => $audit_stats,
     'errors' => $errors_list
 ]);
 ?>

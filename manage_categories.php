@@ -40,14 +40,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                         throw new Exception("A category with slug '{$slug}' already exists.");
                     }
                     
-                    $stmt = $pdo->prepare("INSERT INTO categories (name, slug, icon_class, status) VALUES (?, ?, ?, ?)");
-                    $stmt->execute([$name, $slug, $icon_class, $status]);
+                    $stmt = $pdo->prepare("INSERT INTO categories (name, slug, icon_class, status, short_name) VALUES (?, ?, ?, ?, ?)");
+                    $stmt->execute([$name, $slug, $icon_class, $status, $short_name ?: null]);
                 }
                 
-                if ($is_lst && !empty($short_name)) {
-                    $stmt = $pdo->prepare("INSERT INTO list (item_name, short_name) VALUES (?, ?)");
-                    $stmt->execute([$name, $short_name]);
-                }
+                // short_name is now stored directly in categories; list table removed
                 
                 if ($pdo->inTransaction()) {
                     $pdo->commit();
@@ -104,8 +101,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                         $slug = strtolower(str_replace(' ', '-', $name));
                     }
                     if ($category_id) {
-                        $stmt = $pdo->prepare("UPDATE categories SET name = ?, slug = ?, icon_class = ?, status = ? WHERE id = ?");
-                        $stmt->execute([$name, $slug, $icon_class, $status, $category_id]);
+                        $stmt = $pdo->prepare("UPDATE categories SET name = ?, slug = ?, icon_class = ?, status = ?, short_name = ? WHERE id = ?");
+                        $stmt->execute([$name, $slug, $icon_class, $status, $short_name ?: null, $category_id]);
                     } else {
                         // Check unique slug before insert
                         $check = $pdo->prepare("SELECT COUNT(*) FROM categories WHERE slug = ?");
@@ -120,21 +117,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     $stmt = $pdo->prepare("DELETE FROM categories WHERE id = ?");
                     $stmt->execute([$category_id]);
                 }
-                
-                // Update or Insert Lookup List
-                if ($is_lst && !empty($short_name)) {
-                    if ($list_id) {
-                        $stmt = $pdo->prepare("UPDATE list SET item_name = ?, short_name = ? WHERE id = ?");
-                        $stmt->execute([$name, $short_name, $list_id]);
-                    } else {
-                        $stmt = $pdo->prepare("INSERT INTO list (item_name, short_name) VALUES (?, ?)");
-                        $stmt->execute([$name, $short_name]);
-                    }
-                } elseif ($list_id) {
-                    $stmt = $pdo->prepare("DELETE FROM list WHERE id = ?");
-                    $stmt->execute([$list_id]);
+
+                // Update short_name directly in categories (list table removed)
+                if ($category_id) {
+                    $stmt = $pdo->prepare("UPDATE categories SET short_name = ? WHERE id = ?");
+                    $stmt->execute([$short_name ?: null, $category_id]);
                 }
-                
+
                 if ($pdo->inTransaction()) {
                     $pdo->commit();
                 }
@@ -162,10 +151,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 $stmt = $pdo->prepare("DELETE FROM categories WHERE id = ?");
                 $stmt->execute([$category_id]);
             }
-            if ($list_id) {
-                $stmt = $pdo->prepare("DELETE FROM list WHERE id = ?");
-                $stmt->execute([$list_id]);
-            }
+            // list table removed; short_name was part of this category row, auto-removed
             $pdo->commit();
             $message = "<div class='alert alert-success'>Master item deleted successfully.</div>";
         } catch (Exception $e) {
@@ -177,13 +163,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     }
 }
 
-// Fetch and unify categories & list items
+// Fetch categories (list table merged into categories)
 try {
     $stmt_cats = $pdo->query("SELECT * FROM categories ORDER BY name ASC");
     $categories_raw = $stmt_cats->fetchAll(PDO::FETCH_ASSOC);
-
-    $stmt_list = $pdo->query("SELECT * FROM list ORDER BY item_name ASC");
-    $list_raw = $stmt_list->fetchAll(PDO::FETCH_ASSOC);
 
     $unified_items = [];
 
@@ -191,38 +174,17 @@ try {
         $norm_key = strtolower(str_replace([' ', '-', '_'], '', $cat['name']));
         $unified_items[$norm_key] = [
             'category_id' => $cat['id'],
-            'list_id' => null,
-            'name' => $cat['name'],
-            'slug' => $cat['slug'],
-            'short_name' => '',
-            'icon_class' => $cat['icon_class'],
-            'status' => $cat['status'],
+            'list_id'     => $cat['id'], // unified — same row
+            'name'        => $cat['name'],
+            'slug'        => $cat['slug'],
+            'short_name'  => $cat['short_name'] ?? '',
+            'icon_class'  => $cat['icon_class'],
+            'status'      => $cat['status'],
             'is_category' => true,
-            'is_list' => false
+            'is_list'     => !empty($cat['short_name']),
         ];
     }
 
-    foreach ($list_raw as $lst) {
-        $norm_key = strtolower(str_replace([' ', '-', '_'], '', $lst['item_name']));
-        if (isset($unified_items[$norm_key])) {
-            $unified_items[$norm_key]['list_id'] = $lst['id'];
-            $unified_items[$norm_key]['short_name'] = $lst['short_name'];
-            $unified_items[$norm_key]['is_list'] = true;
-        } else {
-            $unified_items[$norm_key] = [
-                'category_id' => null,
-                'list_id' => $lst['id'],
-                'name' => $lst['item_name'],
-                'slug' => strtolower(str_replace(' ', '-', $lst['item_name'])),
-                'short_name' => $lst['short_name'],
-                'icon_class' => '',
-                'status' => 'active',
-                'is_category' => false,
-                'is_list' => true
-            ];
-        }
-    }
-    
     // Sort unified list alphabetically by name
     usort($unified_items, function($a, $b) {
         return strcasecmp($a['name'], $b['name']);

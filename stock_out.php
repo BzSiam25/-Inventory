@@ -48,8 +48,9 @@ if (!isset($_SESSION['logged_in']) || !$_SESSION['logged_in']) {
 require 'config.php';
 $message = '';
 
-$is_admin = (isset($_SESSION['is_admin']) && $_SESSION['is_admin']);
-$user_branch = isset($_SESSION['factory_name']) ? $_SESSION['factory_name'] : 'HO';
+$is_super_admin = is_super_admin();
+$is_admin = is_company_admin() || $is_super_admin;
+$user_branch = get_user_company();
 
 // Silent Schema Update for multi-warehouse tracking on stock_out
 try {
@@ -63,7 +64,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['submit_stock_out'])) {
     $emp_id = trim($_POST['emp_id']);
     $requisition_id = trim($_POST['requisition_id'] ?? '');
     $remarks = trim($_POST['remarks'] ?? '');
-    $company_code = $is_admin ? (trim($_POST['company_code'] ?? $user_branch)) : $user_branch;
+    $company_code = $is_super_admin ? (trim($_POST['company_code'] ?? $user_branch)) : $user_branch;
 
     try {
         $pdo->beginTransaction();
@@ -224,7 +225,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['submit_stock_out'])) {
 }
 
 // Fetch products logic depending on role
-if ($is_admin) {
+if ($is_super_admin) {
     // Admins see all products that have stock anywhere
     $prodStmt = $pdo->query("SELECT id, product_name, category, current_stock FROM products WHERE current_stock > 0 ORDER BY category ASC, product_name ASC");
     $products = $prodStmt->fetchAll(PDO::FETCH_ASSOC);
@@ -247,13 +248,13 @@ $histQuery = "
     FROM stock_out s 
     JOIN products p ON s.product_id = p.id 
 ";
-if (!$is_admin) {
+if (!$is_super_admin) {
     $histQuery .= " WHERE s.company_code = :branch ";
 }
 $histQuery .= " ORDER BY s.created_at DESC LIMIT 50 ";
 
 $historyStmt = $pdo->prepare($histQuery);
-if (!$is_admin) {
+if (!$is_super_admin) {
     $historyStmt->execute(['branch' => $user_branch]);
 } else {
     $historyStmt->execute();
@@ -583,7 +584,7 @@ $stockHistory = $historyStmt->fetchAll(PDO::FETCH_ASSOC);
                     <div class="section-body">
                         <div class="row g-2">
                             <div class="col-md-3">
-                                <?php if($is_admin): ?>
+                                <?php if($is_super_admin): ?>
                                     <label class="form-label required">Company Code</label>
                                     <select name="company_code" class="form-select form-select-primary" required>
                                         <option value="">-- Select Company --</option>

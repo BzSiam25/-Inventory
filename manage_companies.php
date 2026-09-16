@@ -10,11 +10,17 @@ if (!isset($_SESSION['emp_id'])) {
     exit;
 }
 
-$is_admin = (isset($_SESSION['is_admin']) && $_SESSION['is_admin'] == 1) || (isset($_SESSION['role']) && $_SESSION['role'] === 'admin');
+if (!is_super_admin()) {
+    $_SESSION['error'] = "Permission denied. Only Super Administrators can manage companies.";
+    header("Location: dashboard.php");
+    exit;
+}
+
+$is_admin = true;
 
 // Handle POST operations
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
-    if ($is_admin) {
+    if (true) {
         $action = $_POST['action'];
         
         if ($action === 'add_company') {

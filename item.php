@@ -13,7 +13,13 @@ $emp_id = $_SESSION['emp_id']; // Retrieve emp_id from session
 $factory_names = get_factory_names();
 
 // Retrieve the company short code, category, and action from the query string
-$short_code = isset($_GET['company']) ? htmlspecialchars($_GET['company']) : null;
+$is_super_admin = is_super_admin();
+$user_factory = get_user_company();
+if (!$is_super_admin) {
+    $short_code = $user_factory;
+} else {
+    $short_code = isset($_GET['company']) ? htmlspecialchars($_GET['company']) : 'HO';
+}
 $category = isset($_GET['category']) ? htmlspecialchars($_GET['category']) : ''; // Category from URL
 $action = isset($_GET['action']) ? htmlspecialchars($_GET['action']) : 'entry'; // Default action to 'entry'
 

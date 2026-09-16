@@ -115,18 +115,37 @@ function get_asset_details($pdo, $category, $serial_no) {
 // -----------------------------
 // Calculate Summary Dashboard Cards Metrics
 // -----------------------------
+$is_super_admin = is_super_admin();
+$user_company = get_user_company();
+
 try {
-    // Total Transfers
-    $total_transfers = $pdo->query("SELECT COUNT(*) FROM transfer_history")->fetchColumn();
-    
-    // Today's Transfers
-    $today_transfers = $pdo->query("SELECT COUNT(*) FROM transfer_history WHERE DATE(COALESCE(transfer_datetime, transfer_date)) = CURDATE()")->fetchColumn();
-    
-    // Transfers This Month
-    $month_transfers = $pdo->query("SELECT COUNT(*) FROM transfer_history WHERE MONTH(COALESCE(transfer_datetime, transfer_date)) = MONTH(CURDATE()) AND YEAR(COALESCE(transfer_datetime, transfer_date)) = YEAR(CURDATE())")->fetchColumn();
-    
-    // Active Companies
-    $active_companies_cnt = $pdo->query("SELECT COUNT(DISTINCT company) FROM (SELECT from_company_code AS company FROM transfer_history UNION SELECT to_location AS company FROM transfer_history) AS active_cos")->fetchColumn();
+    if (!$is_super_admin) {
+        $t_stmt = $pdo->prepare("SELECT COUNT(*) FROM transfer_history WHERE from_company_code = ? OR to_location = ?");
+        $t_stmt->execute([$user_company, $user_company]);
+        $total_transfers = (int)$t_stmt->fetchColumn();
+
+        $today_stmt = $pdo->prepare("SELECT COUNT(*) FROM transfer_history WHERE (from_company_code = ? OR to_location = ?) AND DATE(COALESCE(transfer_datetime, transfer_date)) = CURDATE()");
+        $today_stmt->execute([$user_company, $user_company]);
+        $today_transfers = (int)$today_stmt->fetchColumn();
+
+        $month_stmt = $pdo->prepare("SELECT COUNT(*) FROM transfer_history WHERE (from_company_code = ? OR to_location = ?) AND MONTH(COALESCE(transfer_datetime, transfer_date)) = MONTH(CURDATE()) AND YEAR(COALESCE(transfer_datetime, transfer_date)) = YEAR(CURDATE())");
+        $month_stmt->execute([$user_company, $user_company]);
+        $month_transfers = (int)$month_stmt->fetchColumn();
+
+        $active_companies_cnt = 1;
+    } else {
+        // Total Transfers
+        $total_transfers = $pdo->query("SELECT COUNT(*) FROM transfer_history")->fetchColumn();
+        
+        // Today's Transfers
+        $today_transfers = $pdo->query("SELECT COUNT(*) FROM transfer_history WHERE DATE(COALESCE(transfer_datetime, transfer_date)) = CURDATE()")->fetchColumn();
+        
+        // Transfers This Month
+        $month_transfers = $pdo->query("SELECT COUNT(*) FROM transfer_history WHERE MONTH(COALESCE(transfer_datetime, transfer_date)) = MONTH(CURDATE()) AND YEAR(COALESCE(transfer_datetime, transfer_date)) = YEAR(CURDATE())")->fetchColumn();
+        
+        // Active Companies
+        $active_companies_cnt = $pdo->query("SELECT COUNT(DISTINCT company) FROM (SELECT from_company_code AS company FROM transfer_history UNION SELECT to_location AS company FROM transfer_history) AS active_cos")->fetchColumn();
+    }
 } catch (Exception $e) {
     $total_transfers = $today_transfers = $month_transfers = $active_companies_cnt = 0;
 }
@@ -135,7 +154,7 @@ try {
 // Parse Filter Parameters
 // -----------------------------
 $search_param = !empty($_GET['search']) ? trim($_GET['search']) : '';
-$filter_company = !empty($_GET['company']) ? trim($_GET['company']) : '';
+$filter_company = $is_super_admin ? (!empty($_GET['company']) ? trim($_GET['company']) : '') : $user_company;
 $filter_from = !empty($_GET['from_company']) ? trim($_GET['from_company']) : '';
 $filter_to = !empty($_GET['to_company']) ? trim($_GET['to_company']) : '';
 $filter_category = !empty($_GET['category']) ? trim($_GET['category']) : '';
@@ -150,7 +169,10 @@ $filter_transferred_by = !empty($_GET['transferred_by']) ? trim($_GET['transferr
 $conditions = [];
 $bindings = [];
 
-if ($filter_company !== '') {
+if (!$is_super_admin) {
+    $conditions[] = "(th.from_company_code = :user_scope_comp OR th.to_location = :user_scope_comp)";
+    $bindings[':user_scope_comp'] = $user_company;
+} elseif ($filter_company !== '') {
     $conditions[] = "(th.from_company_code = :fcompany OR th.to_location = :fcompany)";
     $bindings[':fcompany'] = $filter_company;
 }
@@ -420,6 +442,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_SERVER['HTTP_X_REQUESTED_WI
               <input type="text" name="search" class="form-control form-control-sm" placeholder="Search serial, user, operator..." value="<?= htmlspecialchars($search_param) ?>">
             </div>
 
+            <?php if ($is_super_admin): ?>
             <select name="company" id="company" class="form-select form-select-sm filter-select-compact" style="width: auto; min-width: 130px;" onchange="this.form.submit()">
               <option value="">All Companies</option>
               <?php
@@ -430,6 +453,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_SERVER['HTTP_X_REQUESTED_WI
               }
               ?>
             </select>
+            <?php else: ?>
+            <span class="badge bg-light text-dark border p-2" style="font-size: 0.78rem;">
+              <i class="fas fa-building text-primary me-1"></i> <?= htmlspecialchars($user_company) ?>
+            </span>
+            <?php endif; ?>
 
             <select name="from_company" id="from_company" class="form-select form-select-sm filter-select-compact" style="width: auto; min-width: 110px;" onchange="this.form.submit()">
               <option value="">From: Any</option>

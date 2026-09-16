@@ -20,6 +20,8 @@ if (!isset($_SESSION['emp_id'])) {
   exit();
 }
 $emp_id = $_SESSION['emp_id'];
+$is_super_admin = is_super_admin();
+$user_company = get_user_company();
 
 $factory_names = get_factory_names();
 
@@ -44,14 +46,14 @@ try {
 }
 
 // Parse filters
-$company_code = isset($_GET['company']) ? trim($_GET['company']) : '';
+$company_code = $is_super_admin ? (isset($_GET['company']) ? trim($_GET['company']) : '') : $user_company;
 $category = isset($_GET['category']) ? strtolower(trim($_GET['category'])) : '';
 $search_param = isset($_GET['search']) ? trim($_GET['search']) : '';
 $page = max(1, intval($_GET['page'] ?? 1));
 $records_per_page = 25;
 
 if ($category !== '' && !in_array($category, $allowed_tables)) $category = '';
-if ($company_code !== '' && !isset($factory_names[$company_code])) $company_code = '';
+if ($is_super_admin && $company_code !== '' && !isset($factory_names[$company_code])) $company_code = '';
 
 // -----------------------------
 // Handle transfer POST
@@ -75,6 +77,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['transfer']) && $_POST
 
             if (!$item) {
                 throw new Exception("Item not found.");
+            }
+
+            if (!$is_super_admin) {
+                if ($item['company_code'] !== $user_company && ($item['location'] ?? '') !== $user_company) {
+                    throw new Exception("Permission denied: You can only transfer assets belonging to your assigned company ({$user_company}).");
+                }
             }
 
             $old_company_code = $item['company_code'];
@@ -255,6 +263,7 @@ unset($_SESSION['message'], $_SESSION['alert_type']);
               <input type="text" name="search" class="form-control form-control-sm" placeholder="Search serial, model, user..." value="<?= htmlspecialchars($search_param) ?>">
             </div>
 
+            <?php if ($is_super_admin): ?>
             <select name="company" id="company" class="form-select form-select-sm filter-select-compact" onchange="this.form.submit()">
               <option value="">All Companies</option>
               <?php
@@ -264,6 +273,9 @@ unset($_SESSION['message'], $_SESSION['alert_type']);
               }
               ?>
             </select>
+            <?php else: ?>
+            <input type="text" class="form-control form-control-sm filter-select-compact" value="<?= htmlspecialchars($factory_names[$user_company] ?? $user_company) ?> (<?= htmlspecialchars($user_company) ?>)" readonly style="background:#f8fafc; color:#8898aa; max-width: 180px;">
+            <?php endif; ?>
 
             <select name="category" id="category" class="form-select form-select-sm filter-select-compact" onchange="this.form.submit()">
               <option value="">All Categories</option>

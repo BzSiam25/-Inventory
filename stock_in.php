@@ -79,8 +79,9 @@ if (isset($_GET['action']) && $_GET['action'] == 'get_tracking_info') {
     exit;
 }
 
-$is_admin = (isset($_SESSION['is_admin']) && $_SESSION['is_admin']);
-$user_branch = isset($_SESSION['factory_name']) ? $_SESSION['factory_name'] : 'HO';
+$is_super_admin = is_super_admin();
+$is_admin = is_company_admin() || $is_super_admin;
+$user_branch = get_user_company();
 
 // 1. DATABASE MIGRATION (Silent Execution)
 $new_columns = [
@@ -113,7 +114,7 @@ $message = '';
 
 // 2. HANDLE NEW FORM SUBMISSION
 if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['submit_stock_in'])) {
-    $company_code = $is_admin ? trim($_POST['company_code'] ?? '') : $user_branch;
+    $company_code = $is_super_admin ? trim($_POST['company_code'] ?? '') : $user_branch;
     $product_id = (int)($_POST['product_id'] ?? 0);
     $brand_model = trim($_POST['brand_model'] ?? '');
 
@@ -874,7 +875,7 @@ try {
             <div class="section-body">
                 <div class="row g-2">
                     <div class="col-md-3">
-                        <?php if($is_admin): ?>
+                        <?php if($is_super_admin): ?>
                             <label class="form-label required">Company Code</label>
                             <select name="company_code" class="form-select form-select-primary" required>
                                 <option value="">-- Select Company --</option>
@@ -906,10 +907,10 @@ try {
                         <select name="unique_id" id="unique_id" class="form-select form-select-primary fw-semibold" required>
                             <option value="">Select Code...</option>
                             <?php
-                            $list_stmt = $pdo->query("SELECT item_name, short_name FROM list ORDER BY short_name ASC");
+                            $list_stmt = $pdo->query("SELECT name, short_name FROM categories WHERE short_name IS NOT NULL AND short_name != '' ORDER BY short_name ASC");
                             while ($l_row = $list_stmt->fetch(PDO::FETCH_ASSOC)):
                             ?>
-                                <option value="<?= htmlspecialchars($l_row['short_name']) ?>"><?= htmlspecialchars($l_row['short_name']) ?> — <?= htmlspecialchars($l_row['item_name']) ?></option>
+                                <option value="<?= htmlspecialchars($l_row['short_name']) ?>"><?= htmlspecialchars($l_row['short_name']) ?> — <?= htmlspecialchars($l_row['name']) ?></option>
                             <?php endwhile; ?>
                         </select>
                     </div>

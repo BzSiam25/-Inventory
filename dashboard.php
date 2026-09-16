@@ -9,9 +9,10 @@ if (!isset($_SESSION['logged_in']) || !$_SESSION['logged_in']) {
 }
 
 $message = "";
-// Check if the user is an admin
-$is_admin = isset($_SESSION['is_admin']) && $_SESSION['is_admin'];
-$user_factory = isset($_SESSION['factory_name']) ? $_SESSION['factory_name'] : '';
+// Check user roles
+$is_super_admin = is_super_admin();
+$is_admin = is_company_admin() || $is_super_admin;
+$user_factory = get_user_company();
 
 // Retrieve the emp_id from the session
 $emp_id = isset($_SESSION['emp_id']) ? $_SESSION['emp_id'] : '';
@@ -35,19 +36,19 @@ if (empty($items)) {
 
 // 1. Total Companies
 $total_companies_count = count($factory_names);
-if (!$is_admin && !empty($user_factory)) {
+if (!$is_super_admin && !empty($user_factory)) {
     $total_companies_count = 1;
 }
 
 // 2. Total Assets
 $total_assets_count = 0;
 try {
-    if ($is_admin) {
+    if ($is_super_admin) {
         $stmt = $pdo->query("SELECT COUNT(*) FROM assets WHERE delete_flag = 0");
         $total_assets_count = (int)$stmt->fetchColumn();
     } else {
-        $stmt = $pdo->prepare("SELECT COUNT(*) FROM assets WHERE delete_flag = 0 AND company_code = ?");
-        $stmt->execute([$user_factory]);
+        $stmt = $pdo->prepare("SELECT COUNT(*) FROM assets WHERE delete_flag = 0 AND (company_code = ? OR location = ?)");
+        $stmt->execute([$user_factory, $user_factory]);
         $total_assets_count = (int)$stmt->fetchColumn();
     }
 } catch (PDOException $e) {
@@ -57,7 +58,7 @@ try {
 // 3. Pending Requests
 $pending_requests_count = 0;
 try {
-    if ($is_admin) {
+    if ($is_super_admin) {
         $stmt = $pdo->query("SELECT COUNT(*) FROM stock_out WHERE remarks IS NULL OR remarks LIKE '%pending%' OR remarks = ''");
         $pending_requests_count = (int)$stmt->fetchColumn();
     } else {
@@ -72,7 +73,7 @@ try {
 // 4. Total Employees
 $total_employees_count = 0;
 try {
-    if ($is_admin) {
+    if ($is_super_admin) {
         $stmt = $pdo->query("SELECT COUNT(*) FROM employee_info");
         $total_employees_count = (int)$stmt->fetchColumn();
     } else {
@@ -86,9 +87,9 @@ try {
 
 // 5. Dynamic User Info
 $current_user_name = "User";
-$current_user_role = $is_admin ? "Super Admin" : "Employee";
+$current_user_role = $is_super_admin ? "Super Admin" : ($is_admin ? "Company Admin ({$user_factory})" : "Company Moderator ({$user_factory})");
 try {
-    if ($is_admin) {
+    if ($is_super_admin) {
         $stmt_user = $pdo->prepare("SELECT name FROM admin WHERE emp_id = ?");
         $stmt_user->execute([$emp_id]);
         if ($row = $stmt_user->fetch(PDO::FETCH_ASSOC)) {
@@ -97,11 +98,22 @@ try {
             $current_user_name = "Admin User";
         }
     } else {
-        $stmt_user = $pdo->prepare("SELECT name, designation FROM employee_info WHERE emp_id = ?");
+        $stmt_user = $pdo->prepare("SELECT name, designation FROM users WHERE emp_id = ?");
         $stmt_user->execute([$emp_id]);
         if ($row = $stmt_user->fetch(PDO::FETCH_ASSOC)) {
             $current_user_name = $row['name'];
-            $current_user_role = $row['designation'] ? $row['designation'] : "Employee";
+            if (!empty($row['designation'])) {
+                $current_user_role = $row['designation'] . ($is_admin ? " (Admin - {$user_factory})" : " (Moderator - {$user_factory})");
+            }
+        } else {
+            $stmt_emp = $pdo->prepare("SELECT name, designation FROM employee_info WHERE emp_id = ?");
+            $stmt_emp->execute([$emp_id]);
+            if ($row_e = $stmt_emp->fetch(PDO::FETCH_ASSOC)) {
+                $current_user_name = $row_e['name'];
+                if (!empty($row_e['designation'])) {
+                    $current_user_role = $row_e['designation'] . ($is_admin ? " (Admin - {$user_factory})" : " (Moderator - {$user_factory})");
+                }
+            }
         }
     }
 } catch (PDOException $e) {
@@ -311,7 +323,7 @@ try {
       <!-- MAIN GRID -->
       <div class="main-grid">
         
-        <?php if ($is_admin): ?>
+        <?php if ($is_super_admin): ?>
         <!-- Super Admin Security Secret Key Card -->
         <div class="card mb-4" style="background: linear-gradient(135deg, #1E3A8A 0%, #1E40AF 50%, #2563EB 100%); border: none; border-radius: 14px; box-shadow: 0 4px 20px rgba(37,99,235,0.15); color: #fff;">
           <div class="card-body p-3 p-md-3">
@@ -410,7 +422,7 @@ try {
             ];
 
             foreach ($factory_names as $short_code => $full_name) {
-              if (!$is_admin && $short_code != $user_factory) {
+              if (!$is_super_admin && $short_code != $user_factory) {
                 continue;
               }
               $icon_class = $factory_icons[$short_code] ?? 'fa-building';

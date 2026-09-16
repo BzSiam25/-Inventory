@@ -14,35 +14,9 @@ if (!isset($_SESSION['emp_id'])) {
 $emp_id_logged_in = $_SESSION['emp_id'];
 
 // Check user roles
-$is_super_admin = !empty($_SESSION['is_super_admin']) || (isset($_SESSION['role']) && $_SESSION['role'] === 'super_admin');
-$is_admin = (isset($_SESSION['is_admin']) && $_SESSION['is_admin'] == 1) || (isset($_SESSION['role']) && $_SESSION['role'] === 'admin') || $is_super_admin;
-$factory_name_user = $_SESSION['factory_name'] ?? null;
-
-if (!$is_super_admin && isset($pdo)) {
-    try {
-        $stmt_admin = $pdo->prepare("SELECT * FROM admin WHERE emp_id = ?");
-        $stmt_admin->execute([$emp_id_logged_in]);
-        if ($stmt_admin->fetch(PDO::FETCH_ASSOC)) {
-            $is_super_admin = true;
-            $is_admin = true;
-        }
-    } catch (Exception $e) {}
-}
-
-if (!$is_super_admin && isset($pdo)) {
-    try {
-        $stmt_user = $pdo->prepare("SELECT role, factory_name FROM users WHERE emp_id = ?");
-        $stmt_user->execute([$emp_id_logged_in]);
-        if ($user = $stmt_user->fetch(PDO::FETCH_ASSOC)) {
-            if (empty($factory_name_user) && !empty($user['factory_name'])) {
-                $factory_name_user = $user['factory_name'];
-            }
-            if (($user['role'] ?? '') === 'admin') {
-                $is_admin = true;
-            }
-        }
-    } catch (Exception $e) {}
-}
+$is_super_admin = is_super_admin();
+$is_admin = is_company_admin() || $is_super_admin;
+$factory_name_user = get_user_company();
 
 $all_companies = function_exists('get_factory_names') ? get_factory_names() : [];
 
@@ -57,18 +31,29 @@ if (isset($_GET['delete_id']) && $is_admin) {
         $message = "<div class='alert alert-warning'><i class='fa-solid fa-triangle-exclamation me-2'></i>You cannot delete your own logged-in account.</div>";
     } else {
         try {
+            // Verify employee belongs to company if not super admin
+            if (!$is_super_admin) {
+                $chk_c = $pdo->prepare("SELECT company FROM employee_info WHERE emp_id = ?");
+                $chk_c->execute([$delete_id]);
+                $emp_c = $chk_c->fetchColumn();
+                if ($emp_c && strcasecmp($emp_c, $factory_name_user) !== 0) {
+                    throw new Exception("Unauthorized: You can only delete employees belonging to your company ({$factory_name_user}).");
+                }
+            }
             $pdo->beginTransaction();
             // 1. Delete from employee_info
             $pdo->prepare("DELETE FROM employee_info WHERE emp_id = ?")->execute([$delete_id]);
-            // 2. Cascade delete from admin (Super Admin)
-            $pdo->prepare("DELETE FROM admin WHERE emp_id = ?")->execute([$delete_id]);
+            // 2. Cascade delete from admin (Super Admin only)
+            if ($is_super_admin) {
+                $pdo->prepare("DELETE FROM admin WHERE emp_id = ?")->execute([$delete_id]);
+            }
             // 3. Cascade delete from users (Admin / Moderator)
             $pdo->prepare("DELETE FROM users WHERE emp_id = ?")->execute([$delete_id]);
             $pdo->commit();
 
             header("Location: manage_employees.php?msg=deleted");
             exit;
-        } catch (PDOException $e) {
+        } catch (Exception $e) {
             if ($pdo->inTransaction()) {
                 $pdo->rollBack();
             }
@@ -91,7 +76,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && in_array
     $section = trim($_POST['section'] ?? '');
     $department = trim($_POST['department'] ?? '');
     $company = trim($_POST['company'] ?? '');
-    if (empty($company)) $company = !empty($factory_name_user) ? $factory_name_user : 'HO';
+    if (!$is_super_admin || empty($company)) {
+        $company = !empty($factory_name_user) ? $factory_name_user : 'STML';
+    }
     $date_of_joining = !empty($_POST['date_of_joining']) ? $_POST['date_of_joining'] : null;
 
     if (!empty($emp_id) && !empty($name)) {
@@ -253,6 +240,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                 $dept_val        = isset($header_map['department'])      ? ($cells[$header_map['department']] ?? null)      : null;
                 $section_val     = isset($header_map['section'])         ? ($cells[$header_map['section']] ?? null)         : null;
                 $company_val     = isset($header_map['company']) && !empty($cells[$header_map['company']]) ? $cells[$header_map['company']] : $default_company_input;
+                if (!$is_super_admin && !empty($factory_name_user)) {
+                    $company_val = $factory_name_user;
+                }
 
                 $doj_raw         = isset($header_map['date_of_joining']) ? ($cells[$header_map['date_of_joining']] ?? null) : null;
                 $doj_val         = null;
@@ -313,9 +303,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $is_admi
                 try {
                     $pdo->beginTransaction();
                     $placeholders = implode(',', array_fill(0, count($emp_ids), '?'));
-                    $pdo->prepare("DELETE FROM employee_info WHERE emp_id IN ($placeholders)")->execute($emp_ids);
-                    $pdo->prepare("DELETE FROM admin WHERE emp_id IN ($placeholders)")->execute($emp_ids);
-                    $pdo->prepare("DELETE FROM users WHERE emp_id IN ($placeholders)")->execute($emp_ids);
+                    if ($is_super_admin) {
+                        $pdo->prepare("DELETE FROM employee_info WHERE emp_id IN ($placeholders)")->execute($emp_ids);
+                        $pdo->prepare("DELETE FROM admin WHERE emp_id IN ($placeholders)")->execute($emp_ids);
+                        $pdo->prepare("DELETE FROM users WHERE emp_id IN ($placeholders)")->execute($emp_ids);
+                    } else {
+                        $pdo->prepare("DELETE FROM employee_info WHERE emp_id IN ($placeholders) AND company = ?")->execute(array_merge($emp_ids, [$factory_name_user]));
+                        $pdo->prepare("DELETE FROM users WHERE emp_id IN ($placeholders) AND factory_name = ?")->execute(array_merge($emp_ids, [$factory_name_user]));
+                    }
                     $pdo->commit();
                     $message = "<div class='alert alert-success'><i class='fa-solid fa-circle-check me-2'></i>Selected employee record(s) and any associated system roles deleted successfully.</div>";
                 } catch (PDOException $e) {
@@ -333,10 +328,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $is_admi
     } elseif ($_POST['action'] === 'delete_all') {
         try {
             $pdo->beginTransaction();
-            // Delete all except currently logged-in account
-            $pdo->prepare("DELETE FROM employee_info WHERE emp_id != ?")->execute([$emp_id_logged_in]);
-            $pdo->prepare("DELETE FROM admin WHERE emp_id != ?")->execute([$emp_id_logged_in]);
-            $pdo->prepare("DELETE FROM users WHERE emp_id != ?")->execute([$emp_id_logged_in]);
+            if ($is_super_admin) {
+                // Delete all except currently logged-in account
+                $pdo->prepare("DELETE FROM employee_info WHERE emp_id != ?")->execute([$emp_id_logged_in]);
+                $pdo->prepare("DELETE FROM admin WHERE emp_id != ?")->execute([$emp_id_logged_in]);
+                $pdo->prepare("DELETE FROM users WHERE emp_id != ?")->execute([$emp_id_logged_in]);
+            } else {
+                // Only delete employees for their company!
+                $pdo->prepare("DELETE FROM employee_info WHERE emp_id != ? AND company = ?")->execute([$emp_id_logged_in, $factory_name_user]);
+                $pdo->prepare("DELETE FROM users WHERE emp_id != ? AND factory_name = ?")->execute([$emp_id_logged_in, $factory_name_user]);
+            }
             $pdo->commit();
             $message = "<div class='alert alert-success'><i class='fa-solid fa-circle-check me-2'></i>All employee records (excluding your logged-in account) have been deleted successfully.</div>";
         } catch (PDOException $e) {
@@ -423,10 +424,16 @@ try {
     }
 } catch (Exception $e) {}
 
-// Fetch all employee records
+// Fetch employee records
 try {
-    $stmt = $pdo->query("SELECT * FROM employee_info ORDER BY emp_id ASC");
-    $employees = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    if ($is_super_admin) {
+        $stmt = $pdo->query("SELECT * FROM employee_info ORDER BY emp_id ASC");
+        $employees = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    } else {
+        $stmt = $pdo->prepare("SELECT * FROM employee_info WHERE company = ? ORDER BY emp_id ASC");
+        $stmt->execute([$factory_name_user]);
+        $employees = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
 } catch (PDOException $e) {
     $employees = [];
     $message = "<div class='alert alert-danger'>Database error: " . htmlspecialchars($e->getMessage()) . "</div>";
@@ -1144,7 +1151,9 @@ document.addEventListener('DOMContentLoaded', function () {
                             <select name="company" id="edit_company" class="form-select" style="height: 34px; font-size: 0.82rem;" required>
                                 <option value="">-- Select Company / Unit --</option>
                                 <?php foreach ($all_companies as $c_code => $c_name): ?>
+                                    <?php if ($is_super_admin || $c_code === $factory_name_user): ?>
                                     <option value="<?= htmlspecialchars($c_code) ?>"><?= htmlspecialchars($c_code) ?> - <?= htmlspecialchars($c_name) ?></option>
+                                    <?php endif; ?>
                                 <?php endforeach; ?>
                             </select>
                         </div>
@@ -1206,9 +1215,11 @@ document.addEventListener('DOMContentLoaded', function () {
                             <select name="company" id="add_company" class="form-select" style="height: 34px; font-size: 0.82rem;" required>
                                 <option value="">-- Select Company / Unit --</option>
                                 <?php foreach ($all_companies as $c_code => $c_name): ?>
+                                    <?php if ($is_super_admin || $c_code === $factory_name_user): ?>
                                     <option value="<?= htmlspecialchars($c_code) ?>" <?= (!empty($factory_name_user) && $factory_name_user === $c_code) ? 'selected' : '' ?>>
                                         <?= htmlspecialchars($c_code) ?> - <?= htmlspecialchars($c_name) ?>
                                     </option>
+                                    <?php endif; ?>
                                 <?php endforeach; ?>
                             </select>
                         </div>

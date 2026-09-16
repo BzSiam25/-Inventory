@@ -23,6 +23,7 @@ return [
   ['label' => 'Existing User Company', 'key' => 'existing_company', 'type' => 'text'],
   ['label' => 'Purchased For User', 'key' => 'purchased_for_user', 'type' => 'text'],
   ['label' => 'Purchased For User ID', 'key' => 'purchased_for_user_id', 'type' => 'text'],
+  ['label' => 'Purchased For User Designation', 'key' => 'purchased_for_user_designation', 'type' => 'text'],
   ['label' => 'Purchased For User Section', 'key' => 'purchased_for_user_section', 'type' => 'text'],
   ['label' => 'Purchased For User Company', 'key' => 'purchased_for_user_company', 'type' => 'text'],
   ['label' => 'Purchased For User Dept', 'key' => 'purchased_for_dept', 'type' => 'text'],

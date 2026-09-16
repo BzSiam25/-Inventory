@@ -154,7 +154,7 @@ if (!empty($missing_required)) {
 
 // Fetch lists for validation
 try {
-    $comp_stmt = $pdo->prepare("SELECT short_code FROM list");
+    $comp_stmt = $pdo->prepare("SELECT short_name FROM categories WHERE short_name IS NOT NULL AND short_name != ''");
     $comp_stmt->execute();
     $valid_companies = $comp_stmt->fetchAll(PDO::FETCH_COLUMN);
 } catch (Exception $e) {
@@ -211,7 +211,7 @@ foreach ($rows as $index => $row) {
             // In the DB `labels_tables` array, DVR-NVR maps to dvr_nvr.
             // Let's just do a generic check.
         }
-        $cat_stmt = $pdo->prepare("SELECT short_name FROM list WHERE item_name = :category LIMIT 1");
+        $cat_stmt = $pdo->prepare("SELECT short_name FROM categories WHERE LOWER(REPLACE(REPLACE(name,' ','_'),'-','_')) = LOWER(:category) LIMIT 1");
         $cat_stmt->execute([':category' => $list_category]);
         $row_unique = $cat_stmt->fetchColumn() ?: '';
         

@@ -12,6 +12,11 @@ require_once __DIR__ . '/config.php';
 // 0. HANDLE REQUISITION DELETION
 // --------------------------------------------------------------------
 if (isset($_GET['delete_all']) && $_GET['delete_all'] === '1') {
+    if (!is_super_admin()) {
+        $_SESSION['flash_error'] = "Permission denied: Only Super Admin can delete all requisition history.";
+        header("Location: requisition_history.php");
+        exit;
+    }
     try {
         $pdo->beginTransaction();
 

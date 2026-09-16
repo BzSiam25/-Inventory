@@ -2,8 +2,9 @@
 require 'config.php';
 session_start();
 
-$is_admin = (isset($_SESSION['is_admin']) && $_SESSION['is_admin']);
-$user_branch = isset($_SESSION['factory_name']) ? $_SESSION['factory_name'] : 'HO';
+$is_super_admin = is_super_admin();
+$is_admin = is_company_admin() || $is_super_admin;
+$user_branch = get_user_company();
 
 // Handle Stock In Delete Action
 if (isset($_GET['action']) && $_GET['action'] == 'delete' && isset($_GET['id'])) {
@@ -17,6 +18,10 @@ if (isset($_GET['action']) && $_GET['action'] == 'delete' && isset($_GET['id']))
             $pid = (int)$st_row['product_id'];
             $qty = (int)$st_row['quantity'];
             $ccode = $st_row['company_code'];
+
+            if (!$is_super_admin && strcasecmp((string)$ccode, (string)$user_branch) !== 0) {
+                throw new Exception("Unauthorized: You cannot delete stock records for another company.");
+            }
 
             if ($pid > 0 && $qty > 0) {
                 // Deduct current stock from products table
@@ -38,7 +43,7 @@ if (isset($_GET['action']) && $_GET['action'] == 'delete' && isset($_GET['id']))
 
             $_SESSION['flash_msg'] = "Stock In record #{$delete_id} deleted successfully!";
         }
-    } catch (PDOException $e) {
+    } catch (Exception $e) {
         $_SESSION['flash_error'] = "Failed to delete record: " . $e->getMessage();
     }
     header("Location: view_stock_in.php");
@@ -47,8 +52,8 @@ if (isset($_GET['action']) && $_GET['action'] == 'delete' && isset($_GET['id']))
 
 $whereClause = "WHERE 1=1";
 $params = [];
-if (!$is_admin) {
-    // Branch users can only see their own company's stock
+if (!$is_super_admin) {
+    // Non-super-admins can only see their own company's stock
     $whereClause .= " AND s.company_code = :company_code";
     $params[':company_code'] = $user_branch;
 }

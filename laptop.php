@@ -24,10 +24,20 @@ if (!isset($_SESSION['emp_id'])) {
 $emp_id = $_SESSION['emp_id'];
 
 $factory_names = get_factory_names();
+$is_super_admin = is_super_admin();
+$user_factory = get_user_company();
 
 // Get the company code from the request
-$company_code = isset($_GET['company']) ? $_GET['company'] : '';
-//$company = $_GET['company']; // 'HO' in this case
+$company_code = isset($_GET['company']) ? trim($_GET['company']) : '';
+
+if (!$is_super_admin) {
+    if (empty($company_code) || strcasecmp($company_code, $user_factory) !== 0) {
+        $company_code = !empty($user_factory) ? $user_factory : 'STML';
+    }
+    $_GET['company'] = $company_code;
+} elseif (empty($company_code)) {
+    $company_code = 'HO';
+}
 $short_code = $company_code;
 
 // Get the full company name dynamically
@@ -46,12 +56,11 @@ $table_name = strtolower($category);
 $short_names = [];
 if ($category) {
   try {
-    // Standardize category name for list lookup (e.g., 'laptop' or 'Laptop')
-    $list_category = ($category === 'laptop') ? 'Laptop' : ucfirst(strtolower($category));
-    $stmt = $pdo->prepare("SELECT short_name FROM list WHERE item_name = :category");
-    $stmt->bindParam(':category', $list_category);
-    $stmt->execute();
-    $short_names = $stmt->fetchAll(PDO::FETCH_COLUMN);
+    // Query categories directly by slug (e.g. 'laptop', 'rf_laptop') or normalized name
+    $stmt = $pdo->prepare("SELECT short_name FROM categories WHERE slug = ? OR LOWER(REPLACE(REPLACE(name,' ','_'),'-','_')) = LOWER(?) LIMIT 1");
+    $stmt->execute([$category, $category]);
+    $sn = $stmt->fetchColumn();
+    if ($sn) $short_names = [$sn];
   } catch (Exception $e) {
     $message = "Error fetching short names: " . $e->getMessage();
     $alert_type = "danger";
@@ -1304,6 +1313,7 @@ body, .main-content, .container-fluid {
               <th>Existing Company</th>
               <th>Purchased For User</th>
               <th>Purchased For User ID</th>
+              <th>Purchased For User Designation</th>
               <th>Purchased For User Section</th>
               <th>Purchased For User Company</th>
               <th>Purchased For Dept</th>
@@ -1334,17 +1344,18 @@ body, .main-content, .container-fluid {
                 <td><?= isset($item['ssd']) ? htmlspecialchars($item['ssd']) : '' ?></td>
                 <td><?= isset($item['hdd']) ? htmlspecialchars($item['hdd']) : '' ?></td>
                 <td><?= isset($item['display_size']) ? htmlspecialchars($item['display_size']) : '' ?></td>
-                <td><?= isset($item['existing_user']) ? htmlspecialchars($item['existing_user']) : '' ?></td>
-                <td><?= isset($item['existing_user_id']) ? htmlspecialchars($item['existing_user_id']) : '' ?></td>
-                <td><?= isset($item['existing_user_designation']) ? htmlspecialchars($item['existing_user_designation']) : '' ?></td>
-                <td><?= isset($item['existing_section']) ? htmlspecialchars($item['existing_section']) : '' ?></td>
-                <td><?= isset($item['existing_dept']) ? htmlspecialchars($item['existing_dept']) : '' ?></td>
-                <td><?= isset($item['existing_company']) ? htmlspecialchars($item['existing_company']) : '' ?></td>
-                <td><?= isset($item['purchased_for_user']) ? htmlspecialchars($item['purchased_for_user']) : '' ?></td>
-                <td><?= isset($item['purchased_for_user_id']) ? htmlspecialchars($item['purchased_for_user_id']) : '' ?></td>
-                <td><?= isset($item['purchased_for_user_section']) ? htmlspecialchars($item['purchased_for_user_section']) : '' ?></td>
-                <td><?= isset($item['purchased_for_user_company']) ? htmlspecialchars($item['purchased_for_user_company']) : '' ?></td>
-                <td><?= isset($item['purchased_for_dept']) ? htmlspecialchars($item['purchased_for_dept']) : '' ?></td>
+                <td><?= (isset($item['existing_user']) && $item['existing_user'] !== 'null') ? htmlspecialchars($item['existing_user']) : '' ?></td>
+                <td><?= (isset($item['existing_user_id']) && $item['existing_user_id'] !== 'null') ? htmlspecialchars($item['existing_user_id']) : '' ?></td>
+                <td><?= (isset($item['existing_user_designation']) && $item['existing_user_designation'] !== 'null') ? htmlspecialchars($item['existing_user_designation']) : '' ?></td>
+                <td><?= (isset($item['existing_section']) && $item['existing_section'] !== 'null') ? htmlspecialchars($item['existing_section']) : '' ?></td>
+                <td><?= (isset($item['existing_dept']) && $item['existing_dept'] !== 'null') ? htmlspecialchars($item['existing_dept']) : '' ?></td>
+                <td><?= (isset($item['existing_company']) && $item['existing_company'] !== 'null') ? htmlspecialchars($item['existing_company']) : '' ?></td>
+                <td><?= (isset($item['purchased_for_user']) && $item['purchased_for_user'] !== 'null') ? htmlspecialchars($item['purchased_for_user']) : '' ?></td>
+                <td><?= (isset($item['purchased_for_user_id']) && $item['purchased_for_user_id'] !== 'null') ? htmlspecialchars($item['purchased_for_user_id']) : '' ?></td>
+                <td><?= (isset($item['purchased_for_user_designation']) && $item['purchased_for_user_designation'] !== 'null') ? htmlspecialchars($item['purchased_for_user_designation']) : '' ?></td>
+                <td><?= (isset($item['purchased_for_user_section']) && $item['purchased_for_user_section'] !== 'null') ? htmlspecialchars($item['purchased_for_user_section']) : '' ?></td>
+                <td><?= (isset($item['purchased_for_user_company']) && $item['purchased_for_user_company'] !== 'null') ? htmlspecialchars($item['purchased_for_user_company']) : '' ?></td>
+                <td><?= (isset($item['purchased_for_dept']) && $item['purchased_for_dept'] !== 'null') ? htmlspecialchars($item['purchased_for_dept']) : '' ?></td>
                 <td><?= isset($item['purchase_date']) ? htmlspecialchars(fmt_date($item['purchase_date'])) : '' ?></td>
                 <td><?= isset($item['replacement_warranty']) ? htmlspecialchars($item['replacement_warranty']) : '' ?></td>
                 <td><?= isset($item['service_warranty']) ? htmlspecialchars($item['service_warranty']) : '' ?></td>

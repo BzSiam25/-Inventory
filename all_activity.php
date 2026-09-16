@@ -7,11 +7,17 @@ if (!isset($_SESSION['emp_id'])) {
 }
 
 $emp_id = $_SESSION['emp_id'];
-$is_admin = isset($_SESSION['is_admin']) && $_SESSION['is_admin'];
+$is_super_admin = is_super_admin();
+$user_factory = get_user_company();
+$is_admin = is_company_admin() || $is_super_admin;
 
 $factory_names = get_factory_names();
 
-$short_code = isset($_GET['company']) ? htmlspecialchars($_GET['company']) : 'HO';
+if (!$is_super_admin) {
+    $short_code = $user_factory;
+} else {
+    $short_code = isset($_GET['company']) ? htmlspecialchars($_GET['company']) : 'HO';
+}
 $company_name = isset($factory_names[$short_code]) ? $factory_names[$short_code] : 'Unknown Company';
 
 // Fetch User Info to pass to header.php

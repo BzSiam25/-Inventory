@@ -113,7 +113,7 @@ try {
 // ── 3.1 Dynamic Category to Unique Code(s) Mapping ──────────────────────────────
 $category_unique_codes_map = [];
 try {
-    $list_stmt = $pdo->query("SELECT item_name, short_name FROM list WHERE short_name IS NOT NULL AND short_name != ''");
+    $list_stmt = $pdo->query("SELECT name, short_name FROM categories WHERE short_name IS NOT NULL AND short_name != ''");
     $raw_list_rows = $list_stmt->fetchAll(PDO::FETCH_ASSOC);
 } catch (Exception $e) {
     $raw_list_rows = [];
@@ -176,7 +176,7 @@ foreach ($standard_code_defaults as $k => $codes) {
 }
 
 foreach ($raw_list_rows as $lr) {
-    $item = trim($lr['item_name']);
+    $item = trim($lr['name']);
     $short = trim($lr['short_name']);
     if (empty($short)) continue;
     $nk = $fn_norm($item);
