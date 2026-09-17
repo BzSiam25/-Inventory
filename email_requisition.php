@@ -826,6 +826,6 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
         updateEmailAccountNumbers();
     }
 </script>
-<script src="js/employee_autofill.js?v=20260908_1"></script>
+<script src="js/employee_autofill.js?v=<?= filemtime(__DIR__ . '/js/employee_autofill.js') ?>"></script>
 </body>
 </html>

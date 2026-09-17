@@ -729,6 +729,6 @@ $factory_names = get_factory_names();
         updateItemNumbers();
     });
 </script>
-<script src="js/employee_autofill.js?v=20260908_1"></script>
+<script src="js/employee_autofill.js?v=<?= filemtime(__DIR__ . '/js/employee_autofill.js') ?>"></script>
 </body>
 </html>

@@ -151,7 +151,7 @@ class CentralizedPDOWrapper extends PDO {
         $res = $rewriter->rewrite($sql);
         if ($res['rewritten']) {
             $stmt = parent::prepare($res['sql'], $options);
-            return new CentralizedPDOStatementWrapper($stmt, $res['mapping']);
+            return new CentralizedPDOStatementWrapper($stmt, $res['mapping'], $this);
         }
         return parent::prepare($sql, $options);
     }
@@ -197,11 +197,15 @@ if (!class_exists('CentralizedPDOStatementWrapper')) {
 class CentralizedPDOStatementWrapper {
     private $stmt;
     private $mapping;
+    private $pdo;
     private $bound_params = [];
+    private $last_row_count = null;
+    private $last_error_info = null;
 
-    public function __construct($stmt, $mapping) {
+    public function __construct($stmt, $mapping, $pdo = null) {
         $this->stmt = $stmt;
         $this->mapping = $mapping;
+        $this->pdo = $pdo;
     }
 
     public function bindValue($param, $value, $type = PDO::PARAM_STR) {
@@ -266,9 +270,185 @@ class CentralizedPDOStatementWrapper {
                 $assets_params[':custom_fields'] = !empty($custom_data) ? json_encode($custom_data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : null;
             }
 
-            return $this->stmt->execute($assets_params);
+            // Duplicate prevention & In-Stock asset assignment handling
+            if ($this->mapping['type'] === 'INSERT') {
+                $is_stock_in_proc = (isset($_POST['submit_stock_in']) || (isset($_SERVER['PHP_SELF']) && basename($_SERVER['PHP_SELF']) === 'stock_in.php'));
+                $cat_id = $this->mapping['category_id'] ?? null;
+                $existing_asset = null;
+
+                if ($this->pdo && $cat_id && !$is_stock_in_proc) {
+                    // Check 1: Hidden stock_in_ref_serial (Purbani serial of stocked item)
+                    $ref_serial = trim($_POST['stock_in_ref_serial'] ?? '');
+                    if (!empty($ref_serial)) {
+                        $st = $this->pdo->prepare("SELECT * FROM assets WHERE purbani_serial_number = ? AND category_id = ? AND delete_flag = 0 LIMIT 1");
+                        $st->execute([$ref_serial, $cat_id]);
+                        $existing_asset = $st->fetch(PDO::FETCH_ASSOC);
+                        if (!$existing_asset) {
+                            $st = $this->pdo->prepare("SELECT * FROM assets WHERE purbani_serial_number = ? AND delete_flag = 0 LIMIT 1");
+                            $st->execute([$ref_serial]);
+                            $existing_asset = $st->fetch(PDO::FETCH_ASSOC);
+                        }
+                    }
+
+                    // Check 2: Match by stock_in_id if not found yet
+                    if (!$existing_asset && !empty($_POST['stock_in_id'])) {
+                        $st_id = (int)$_POST['stock_in_id'];
+                        $st = $this->pdo->prepare("SELECT purbani_serial_number, prd_serial_number FROM stock_in WHERE id = ?");
+                        $st->execute([$st_id]);
+                        $st_row = $st->fetch(PDO::FETCH_ASSOC);
+                        if ($st_row) {
+                            if (!empty($st_row['purbani_serial_number'])) {
+                                $st2 = $this->pdo->prepare("SELECT * FROM assets WHERE purbani_serial_number = ? AND delete_flag = 0 LIMIT 1");
+                                $st2->execute([$st_row['purbani_serial_number']]);
+                                $existing_asset = $st2->fetch(PDO::FETCH_ASSOC);
+                            }
+                            if (!$existing_asset && !empty($st_row['prd_serial_number']) && !in_array(strtolower(trim($st_row['prd_serial_number'])), ['n/a', 'na', 'none', 'null', '0', '-'])) {
+                                $st2 = $this->pdo->prepare("SELECT * FROM assets WHERE prd_serial_number = ? AND category_id = ? AND present_condition = 'In Stock' AND delete_flag = 0 LIMIT 1");
+                                $st2->execute([trim($st_row['prd_serial_number']), $cat_id]);
+                                $existing_asset = $st2->fetch(PDO::FETCH_ASSOC);
+                            }
+                        }
+                    }
+
+                    // Check 3: Match by manufacturer serial number (prd_serial_number) for 'In Stock' asset
+                    $mfg_sn = trim($assets_params[':prd_serial_number'] ?? $_POST['prd_serial_number'] ?? '');
+                    if (!$existing_asset && !empty($mfg_sn) && !in_array(strtolower($mfg_sn), ['n/a', 'na', 'none', 'null', '0', '-', 'nil', 'unknown'])) {
+                        $co_code = trim($assets_params[':company_code'] ?? $_POST['company_code'] ?? '');
+                        if (!empty($co_code)) {
+                            $st = $this->pdo->prepare("SELECT * FROM assets WHERE prd_serial_number = ? AND category_id = ? AND company_code = ? AND present_condition = 'In Stock' AND delete_flag = 0 LIMIT 1");
+                            $st->execute([$mfg_sn, $cat_id, $co_code]);
+                            $existing_asset = $st->fetch(PDO::FETCH_ASSOC);
+                        }
+                        if (!$existing_asset) {
+                            $st = $this->pdo->prepare("SELECT * FROM assets WHERE prd_serial_number = ? AND category_id = ? AND present_condition = 'In Stock' AND delete_flag = 0 LIMIT 1");
+                            $st->execute([$mfg_sn, $cat_id]);
+                            $existing_asset = $st->fetch(PDO::FETCH_ASSOC);
+                        }
+                    }
+
+                    // Check 4: Double submit protection: if an asset already exists with the newly generated or submitted purbani_serial_number
+                    if (!$existing_asset) {
+                        $purb_sn = trim($assets_params[':purbani_serial_number'] ?? '');
+                        if (!empty($purb_sn)) {
+                            $st = $this->pdo->prepare("SELECT * FROM assets WHERE purbani_serial_number = ? AND category_id = ? AND delete_flag = 0 LIMIT 1");
+                            $st->execute([$purb_sn, $cat_id]);
+                            $existing_asset = $st->fetch(PDO::FETCH_ASSOC);
+                        }
+                    }
+
+                    // Check 5: Double submit protection by recent manufacturer serial number (within 30 seconds)
+                    if (!$existing_asset && !empty($mfg_sn) && !in_array(strtolower($mfg_sn), ['n/a', 'na', 'none', 'null', '0', '-', 'nil', 'unknown'])) {
+                        $st = $this->pdo->prepare("SELECT * FROM assets WHERE prd_serial_number = ? AND category_id = ? AND delete_flag = 0 AND created_at >= NOW() - INTERVAL 30 SECOND LIMIT 1");
+                        $st->execute([$mfg_sn, $cat_id]);
+                        $existing_asset = $st->fetch(PDO::FETCH_ASSOC);
+                    }
+                }
+
+                if ($existing_asset) {
+                    $is_assigned = (
+                        !empty($custom_data['existing_user']) || 
+                        !empty($custom_data['existing_user_id']) || 
+                        !empty($custom_data['assigned_department']) || 
+                        !empty($custom_data['existing_dept']) || 
+                        !empty($custom_data['purchased_for_user']) || 
+                        !empty($custom_data['user_id']) ||
+                        !empty($_POST['existing_user']) ||
+                        !empty($_POST['existing_user_id']) ||
+                        !empty($_POST['assigned_department']) ||
+                        !empty($_POST['existing_dept'])
+                    );
+
+                    $submitted_condition = trim($assets_params[':present_condition'] ?? $_POST['present_condition'] ?? '');
+                    if ($is_assigned) {
+                        if (empty($submitted_condition) || strtolower($submitted_condition) === 'in stock') {
+                            $final_condition = 'Assigned';
+                        } else {
+                            $final_condition = $submitted_condition;
+                        }
+                    } else {
+                        $final_condition = !empty($submitted_condition) ? $submitted_condition : $existing_asset['present_condition'];
+                    }
+
+                    $merged_custom = [];
+                    if (!empty($existing_asset['custom_fields'])) {
+                        $decoded = json_decode($existing_asset['custom_fields'], true);
+                        if (is_array($decoded)) {
+                            $merged_custom = $decoded;
+                        }
+                    }
+                    foreach ($custom_data as $ck => $cv) {
+                        $merged_custom[$ck] = $cv;
+                    }
+
+                    $update_fields = [
+                        "`present_condition` = :present_condition",
+                        "`custom_fields` = :custom_fields",
+                        "`date_and_time` = NOW()",
+                        "`updated_at` = NOW()"
+                    ];
+                    $update_params = [
+                        ':id' => $existing_asset['id'],
+                        ':present_condition' => $final_condition,
+                        ':custom_fields' => !empty($merged_custom) ? json_encode($merged_custom, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : null
+                    ];
+
+                    $standard_update_keys = ['item_name', 'brand_model', 'purchase_from', 'purchase_date', 'warranty_period', 'comments', 'location', 'emp_id'];
+                    foreach ($standard_update_keys as $suk) {
+                        $param_key = ":$suk";
+                        if (isset($assets_params[$param_key]) && $assets_params[$param_key] !== '' && $assets_params[$param_key] !== null && $assets_params[$param_key] !== '0000-00-00') {
+                            $update_fields[] = "`$suk` = $param_key";
+                            $update_params[$param_key] = $assets_params[$param_key];
+                        }
+                    }
+
+                    if (empty($existing_asset['purbani_serial_number']) && !empty($assets_params[':purbani_serial_number'])) {
+                        $update_fields[] = "`purbani_serial_number` = :purbani_serial_number";
+                        $update_params[':purbani_serial_number'] = $assets_params[':purbani_serial_number'];
+                    }
+                    if (empty($existing_asset['serial_no']) && !empty($assets_params[':serial_no'])) {
+                        $update_fields[] = "`serial_no` = :serial_no";
+                        $update_params[':serial_no'] = $assets_params[':serial_no'];
+                    }
+
+                    $sql_update = "UPDATE assets SET " . implode(', ', $update_fields) . " WHERE id = :id";
+                    $up_stmt = $this->pdo->prepare($sql_update);
+                    $success = $up_stmt->execute($update_params);
+                    $this->last_row_count = $up_stmt->rowCount() > 0 ? $up_stmt->rowCount() : 1;
+                    $this->last_error_info = $up_stmt->errorInfo();
+
+                    if ($is_assigned) {
+                        try {
+                            $assigned_user_val = $custom_data['existing_user'] ?? $custom_data['purchased_for_user'] ?? ($_POST['existing_user'] ?? '');
+                            $assigned_uid_val = $custom_data['existing_user_id'] ?? $custom_data['purchased_for_user_id'] ?? ($_POST['existing_user_id'] ?? '');
+                            $assigned_dept_val = $custom_data['existing_dept'] ?? $custom_data['assigned_department'] ?? $custom_data['purchased_for_dept'] ?? ($_POST['existing_dept'] ?? ($_POST['assigned_department'] ?? ''));
+
+                            $st_id = !empty($_POST['stock_in_id']) ? (int)$_POST['stock_in_id'] : 0;
+                            if ($st_id > 0) {
+                                $up_st = $this->pdo->prepare("UPDATE stock_in SET present_status = 'Assigned', purchase_for_user = ?, purchased_for_user_id = ?, purchased_user_dept = ? WHERE id = ?");
+                                $up_st->execute([$assigned_user_val, $assigned_uid_val, $assigned_dept_val, $st_id]);
+                            } else {
+                                $match_serial = !empty($_POST['stock_in_ref_serial']) ? $_POST['stock_in_ref_serial'] : $existing_asset['purbani_serial_number'];
+                                if (!empty($match_serial)) {
+                                    $up_st = $this->pdo->prepare("UPDATE stock_in SET present_status = 'Assigned', purchase_for_user = ?, purchased_for_user_id = ?, purchased_user_dept = ? WHERE purbani_serial_number = ?");
+                                    $up_st->execute([$assigned_user_val, $assigned_uid_val, $assigned_dept_val, $match_serial]);
+                                }
+                            }
+                        } catch (Exception $e) {}
+                    }
+
+                    return $success;
+                }
+            }
+
+            $exec_res = $this->stmt->execute($assets_params);
+            $this->last_row_count = $this->stmt->rowCount();
+            $this->last_error_info = $this->stmt->errorInfo();
+            return $exec_res;
         }
-        return $this->stmt->execute($params);
+        $exec_res = $this->stmt->execute($params);
+        $this->last_row_count = $this->stmt->rowCount();
+        $this->last_error_info = $this->stmt->errorInfo();
+        return $exec_res;
     }
 
     public function fetch($mode = PDO::FETCH_DEFAULT, $cursorOrient = PDO::FETCH_ORI_NEXT, $cursorOffset = 0) {
@@ -304,7 +484,17 @@ class CentralizedPDOStatementWrapper {
     }
 
     public function rowCount() {
+        if ($this->last_row_count !== null) {
+            return $this->last_row_count;
+        }
         return $this->stmt->rowCount();
+    }
+
+    public function errorInfo() {
+        if ($this->last_error_info !== null) {
+            return $this->last_error_info;
+        }
+        return $this->stmt->errorInfo();
     }
 
     public function columnCount() {

@@ -24,6 +24,14 @@ if (!function_exists('get_category_built_in_fields')) {
             'motherboard', 'display_size', 'installed_location', 'color_bw', 'toner_cartiage',
             'mode', 'purchase_for', 'quantity', 'assign_date', 'user_id', 'user_designation',
             'user_dept', 'assignment_type', 'assigned_department',
+            // Category-specific standard fields
+            'used_for', 'specification', 'unit_price', 'installed_date', 'graphics_card',
+            // Legacy spreadsheet import remnants (never treated as custom columns)
+            'orig_ndex', 'user_section', 'existing_user_s_name', 'existing_user_s_designation',
+            'existing_user_s_dept', 'existing_user_s_company', 'existing_users_company',
+            'existing_user_dept', 'purchase_for_user', 'purchase_for_user_id',
+            'purchase_for_user_designation', 'purchase_for_user_department', 'purchased_user_s_company',
+            'asdfgh',
             // system_info specific standard fields — all built-in, never treated as custom
             'company', 'device_type', 'installed_services', 'host_name', 'ip_address', 'gateway',
             'login_url', 'login_port', 'ssh_port', 'other_device_port', 'login_user', 'login_password',
@@ -43,6 +51,28 @@ if (!function_exists('get_category_built_in_fields')) {
     }
 }
 
+if (!function_exists('ensure_custom_columns_table')) {
+    /**
+     * Ensure the custom_columns registry table exists.
+     */
+    function ensure_custom_columns_table($pdo) {
+        static $ensured = false;
+        if ($ensured || !$pdo) return;
+        try {
+            $pdo->exec("CREATE TABLE IF NOT EXISTS `custom_columns` (
+                `id` INT AUTO_INCREMENT PRIMARY KEY,
+                `category_slug` VARCHAR(100) NOT NULL,
+                `column_name` VARCHAR(100) NOT NULL,
+                `label` VARCHAR(150) NOT NULL,
+                `data_type` ENUM('text', 'number', 'date') DEFAULT 'text',
+                `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE KEY `idx_category_column` (`category_slug`, `column_name`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+            $ensured = true;
+        } catch (Exception $e) {}
+    }
+}
+
 if (!function_exists('get_custom_columns')) {
 
     /**
@@ -50,7 +80,8 @@ if (!function_exists('get_custom_columns')) {
      *
      * For system_info: discovers exclusively from physical table columns via SHOW COLUMNS.
      *                  Fully isolated from the assets master table.
-     * For other categories: discovers from assets.custom_fields JSON payloads.
+     * For other categories: retrieves strictly from the explicit custom_columns registry table.
+     *                       Returns empty array [] if no columns have been manually added.
      *
      * @return array list of ['id','table_name','column_name','label','data_type']
      */
@@ -96,49 +127,30 @@ if (!function_exists('get_custom_columns')) {
                 return array_values($discovered);
             }
 
-            // ── OTHER CATEGORIES: assets.custom_fields JSON discovery ────────────
-            $stmt_cat = $pdo->prepare("SELECT id FROM categories WHERE slug = ? OR slug = ? LIMIT 1");
-            $stmt_cat->execute([$table, $slug]);
-            $cat_id = $stmt_cat->fetchColumn();
+            // ── ALL OTHER CATEGORIES: explicit registry from custom_columns table only ──
+            // Do NOT scan or guess from assets.custom_fields JSON
+            ensure_custom_columns_table($pdo);
+            $stmt = $pdo->prepare("
+                SELECT id, category_slug, column_name, label, data_type 
+                FROM custom_columns 
+                WHERE category_slug = ? OR category_slug = ?
+                ORDER BY id ASC
+            ");
+            $stmt->execute([$table, $slug]);
+            $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-            if ($cat_id) {
-                $stmt = $pdo->prepare("
-                    SELECT custom_fields
-                    FROM assets
-                    WHERE category_id = ?
-                      AND custom_fields IS NOT NULL
-                      AND custom_fields != ''
-                      AND custom_fields != '{}'
-                ");
-                $stmt->execute([$cat_id]);
-
-                while ($cf_json = $stmt->fetchColumn()) {
-                    if (empty($cf_json)) continue;
-                    $decoded = json_decode($cf_json, true);
-                    if (is_array($decoded)) {
-                        foreach ($decoded as $key => $val) {
-                            $key_clean = strtolower(trim($key));
-                            if ($key_clean === '' || isset($built_in[$key_clean])) {
-                                continue;
-                            }
-                            if (!isset($discovered[$key_clean])) {
-                                $data_type = 'text';
-                                if (is_numeric($val) && !preg_match('/^0[0-9]+/', (string)$val)) {
-                                    $data_type = 'number';
-                                } elseif (is_string($val) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $val)) {
-                                    $data_type = 'date';
-                                }
-                                $discovered[$key_clean] = [
-                                    'id'          => $key_clean,
-                                    'table_name'  => $table,
-                                    'column_name' => $key_clean,
-                                    'label'       => ucwords(str_replace(['_', '-'], ' ', $key_clean)),
-                                    'data_type'   => $data_type,
-                                ];
-                            }
-                        }
-                    }
+            foreach ($rows as $r) {
+                $col = strtolower(trim($r['column_name']));
+                if ($col === '' || isset($built_in[$col])) {
+                    continue;
                 }
+                $discovered[$col] = [
+                    'id'          => $r['id'],
+                    'table_name'  => $table,
+                    'column_name' => $col,
+                    'label'       => $r['label'] ?: ucwords(str_replace(['_', '-'], ' ', $col)),
+                    'data_type'   => $r['data_type'] ?: 'text',
+                ];
             }
         } catch (Exception $e) {
             return [];
@@ -151,7 +163,7 @@ if (!function_exists('get_custom_columns')) {
      * Add a new custom field dynamically.
      *
      * For system_info: ALTER TABLE system_info ADD COLUMN (no assets table interaction).
-     * For other categories: JSON_SET on assets.custom_fields.
+     * For other categories: INSERT into custom_columns table & JSON_SET on assets.custom_fields.
      *
      * @return array [success(bool), message(string)]
      */
@@ -175,6 +187,12 @@ if (!function_exists('get_custom_columns')) {
         $table = strtolower(trim(str_replace(['-', ' '], '_', $table_name)));
         $slug  = strtolower(trim(str_replace('_', '-', $table_name)));
 
+        // Guard against adding built-in core columns
+        $built_in = get_category_built_in_fields($table);
+        if (isset($built_in[$base])) {
+            return [false, "Field '{$label}' is a standard system field and cannot be added as a custom column."];
+        }
+
         try {
             // ── SYSTEM INFO: physical column only ───────────────────────────────
             if ($table === 'system_info') {
@@ -192,7 +210,16 @@ if (!function_exists('get_custom_columns')) {
                 return [true, "Custom field '{$label}' added to system_info table."];
             }
 
-            // ── OTHER CATEGORIES: assets JSON ────────────────────────────────────
+            // ── OTHER CATEGORIES: explicit registry in custom_columns table ────────
+            ensure_custom_columns_table($pdo);
+            $stmt_ins = $pdo->prepare("
+                INSERT INTO custom_columns (category_slug, column_name, label, data_type)
+                VALUES (?, ?, ?, ?)
+                ON DUPLICATE KEY UPDATE label = VALUES(label), data_type = VALUES(data_type)
+            ");
+            $stmt_ins->execute([$table, $base, $label, $data_type]);
+
+            // Also ensure category assets have this JSON key initialized
             $stmt_cat = $pdo->prepare("SELECT id FROM categories WHERE slug = ? OR slug = ? LIMIT 1");
             $stmt_cat->execute([$table, $slug]);
             $cat_id = $stmt_cat->fetchColumn();
@@ -215,7 +242,7 @@ if (!function_exists('get_custom_columns')) {
      * Drop a custom field dynamically.
      *
      * For system_info: ALTER TABLE system_info DROP COLUMN (no assets table interaction).
-     * For other categories: JSON_REMOVE on assets.custom_fields.
+     * For other categories: DELETE from custom_columns & JSON_REMOVE on assets.custom_fields.
      *
      * @return array [success(bool), message(string)]
      */
@@ -228,6 +255,12 @@ if (!function_exists('get_custom_columns')) {
         $table = strtolower(trim(str_replace(['-', ' '], '_', $table_name)));
         $slug  = strtolower(trim(str_replace('_', '-', $table_name)));
 
+        // Guard against dropping built-in core columns
+        $built_in = get_category_built_in_fields($table);
+        if (isset($built_in[$col])) {
+            return [false, 'Cannot delete built-in system columns.'];
+        }
+
         try {
             // ── SYSTEM INFO: physical column only ───────────────────────────────
             if ($table === 'system_info') {
@@ -239,7 +272,15 @@ if (!function_exists('get_custom_columns')) {
                 return [true, "Custom field '{$column_name}' deleted from system_info table."];
             }
 
-            // ── OTHER CATEGORIES: assets JSON ────────────────────────────────────
+            // ── OTHER CATEGORIES: explicit registry removal ────────────────────
+            ensure_custom_columns_table($pdo);
+            $stmt_del = $pdo->prepare("
+                DELETE FROM custom_columns 
+                WHERE (category_slug = ? OR category_slug = ?) AND column_name = ?
+            ");
+            $stmt_del->execute([$table, $slug, $col]);
+
+            // Also remove from assets custom_fields
             $stmt_cat = $pdo->prepare("SELECT id FROM categories WHERE slug = ? OR slug = ? LIMIT 1");
             $stmt_cat->execute([$table, $slug]);
             $cat_id = $stmt_cat->fetchColumn();
