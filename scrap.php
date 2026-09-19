@@ -469,25 +469,6 @@ if ($action == 'edit') {
       box-shadow: 0 2px 6px rgba(41, 128, 185, 0.3);
     }
 
-    /* Category Filter Dropdown */
-    .category-select-dropdown {
-      height: 38px;
-      border-radius: 8px;
-      border: 2px solid #dde2e8;
-      font-size: 13.5px;
-      font-weight: 600;
-      color: #334155;
-      padding: 4px 12px;
-      background-color: #ffffff;
-      min-width: 200px;
-      transition: border-color 0.2s;
-    }
-    .category-select-dropdown:focus {
-      border-color: #3498db;
-      box-shadow: 0 0 0 3px rgba(52, 152, 219, 0.15);
-      outline: none;
-    }
-
     /* Total Items Title */
     .total-title-green {
       color: #16a34a !important;
@@ -905,25 +886,6 @@ if ($action == 'edit') {
             <input type="hidden" name="selected_cat" value="<?= htmlspecialchars($selected_cat_key) ?>">
           <?php endif; ?>
           <button type="submit"><i class="fa fa-search"></i> Search</button>
-        </form>
-
-        <!-- Dynamic Category Filter Dropdown -->
-        <form class="d-flex align-items-center gap-1" action="scrap.php" method="GET" style="margin: 0;">
-          <input type="hidden" name="action" value="view">
-          <input type="hidden" name="company" value="<?= htmlspecialchars($company_code) ?>">
-          <input type="hidden" name="category" value="<?= htmlspecialchars($category) ?>">
-          <?php if (!empty($search)): ?>
-            <input type="hidden" name="search" value="<?= htmlspecialchars($search) ?>">
-          <?php endif; ?>
-          <select name="selected_cat" class="category-select-dropdown" onchange="this.form.submit()">
-            <?php foreach ($defined_categories as $c_key => $c_data): 
-                $is_opt_selected = ($selected_cat_key === $c_key) || (empty($selected_cat_key) && $c_key === 'all');
-            ?>
-              <option value="<?= htmlspecialchars($c_key) ?>" <?= $is_opt_selected ? 'selected' : '' ?>>
-                <?= htmlspecialchars($c_data['name']) ?> (<?= $c_data['count'] ?> in scrap)
-              </option>
-            <?php endforeach; ?>
-          </select>
         </form>
 
         <!-- Total Count Display -->

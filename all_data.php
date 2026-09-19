@@ -380,7 +380,7 @@ body, .main-content, .container-fluid {
                       function buildPageUrl($p) {
                           $params = $_GET;
                           $params['page'] = $p;
-                          return '?' . http_build_query($params);
+                          return 'all_data.php?' . http_build_query($params);
                       }
                       ?>
                       <li class="page-item <?= ($page <= 1) ? 'disabled' : '' ?>">
@@ -412,6 +412,16 @@ body, .main-content, .container-fluid {
       </div>
       <?php endif; ?>
   </div>
+  <style>
+  /* Hide default DataTables elements to keep our custom UI clean */
+  .dataTables_wrapper .dt-buttons,
+  .dataTables_wrapper .dataTables_filter,
+  .dataTables_wrapper .dataTables_length,
+  .dataTables_wrapper .dataTables_info,
+  .dataTables_wrapper .dataTables_paginate {
+      display: none !important;
+  }
+  </style>
 <?php if (!$is_ajax): ?>
 <?php include 'footer.php'; ?>
 <!-- jQuery & DataTables JS -->
@@ -427,22 +437,13 @@ body, .main-content, .container-fluid {
 <script src="https://cdn.datatables.net/buttons/2.4.2/js/buttons.print.min.js"></script>
 <script src="https://cdn.datatables.net/buttons/2.4.2/js/buttons.colVis.min.js"></script>
 
-<style>
-/* Hide default DataTables elements to keep our custom UI clean */
-.dataTables_wrapper .dt-buttons,
-.dataTables_wrapper .dataTables_filter,
-.dataTables_wrapper .dataTables_length,
-.dataTables_wrapper .dataTables_info,
-.dataTables_wrapper .dataTables_paginate {
-    display: none !important;
-}
-</style>
-
 <script>
 $(document).ready(function() {
     if ($('#myTable').length) {
         var table = $('#myTable').DataTable({
-            dom: 'Bfrtip',
+            dom: "<'d-none'B>rt",
+            paging: false,
+            info: false,
             buttons: ['copy', 'csv', 'excel', 'pdf', 'print', 'colvis'],
             pageLength: 20,
             ordering: true,
@@ -482,7 +483,9 @@ $(document).ready(function() {
 $(document).ready(function() {
     if ($('#myTable').length) {
         var table = $('#myTable').DataTable({
-            dom: 'Bfrtip',
+            dom: "<'d-none'B>rt",
+            paging: false,
+            info: false,
             buttons: ['copy', 'csv', 'excel', 'pdf', 'print', 'colvis'],
             pageLength: 20,
             ordering: true,

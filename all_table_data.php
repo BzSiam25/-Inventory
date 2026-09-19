@@ -105,6 +105,15 @@ $icon_map = [
   <style>
       @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap');
       
+      /* Hide default DataTables controls to prevent duplicate UI rendering */
+      .dataTables_wrapper .dt-buttons,
+      .dataTables_wrapper .dataTables_filter,
+      .dataTables_wrapper .dataTables_length,
+      .dataTables_wrapper .dataTables_info,
+      .dataTables_wrapper .dataTables_paginate {
+          display: none !important;
+      }
+
       :root {
           --bg-main: #F8FAFC;
           --card-bg: #FFFFFF;
@@ -730,6 +739,9 @@ function loadCategoryData(url) {
             e.preventDefault();
             var pageUrl = $(this).attr('href');
             if (pageUrl && pageUrl !== '#') {
+                if (pageUrl.indexOf('all_data.php') === -1) {
+                    pageUrl = 'all_data.php' + (pageUrl.charAt(0) === '?' ? pageUrl : '?' + pageUrl);
+                }
                 loadCategoryData(pageUrl);
             }
         });
