@@ -436,10 +436,12 @@ if ($is_admin && isset($pdo)) {
     <p><?php echo isset($page_subtitle) ? htmlspecialchars($page_subtitle) : 'Manage and monitor all company inventories from one place.'; ?></p>
   </div>
   <div class="header-actions">
+    <?php if (empty($hide_header_search)): ?>
     <div class="search-bar">
       <i class="fas fa-search"></i>
       <input type="text" id="searchInput" placeholder="Search...">
     </div>
+    <?php endif; ?>
 
     <?php if ($is_admin): ?>
     <!-- Admin-Only Interactive Notification Dropdown -->

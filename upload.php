@@ -213,6 +213,7 @@ try {
       .history-table { font-size: .76rem; }
       .history-table th { background: #f8fafc; font-weight: 700; color: #475569; border-bottom: 1px solid #e2e8f0; padding: 6px 10px; font-size: .74rem; }
       .history-table td { padding: 6px 10px; border-bottom: 1px solid #f1f5f9; }
+      .dashboard-header .search-bar { display: none !important; }
   </style>
 </head>
 <body>
@@ -220,7 +221,7 @@ try {
   <div class="row g-0">
       <?php include 'sidebar.php'; ?>
       <div class="col-md-9 col-lg-10 p-0 d-flex flex-column" style="height: 100vh; overflow-y: auto;">
-          <?php $page_icon = 'fas fa-upload'; include 'header.php'; ?>
+          <?php $page_icon = 'fas fa-upload'; $hide_header_search = true; include 'header.php'; ?>
           <div class="pw">
               
               <!-- Header Bar -->
