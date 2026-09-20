@@ -107,7 +107,7 @@ if ($action == 'entry') {
     $purbani_serial_number = $company_code . '-' . $unique_code . '-' . $serialNo;
 
     // Step 3: Prepare SQL to insert data into the database
-    $custom_data = collect_custom_post($pdo, 'dvr_nvr');
+    $custom_data = collect_custom_post($pdo, 'dvr_nvr', $company_code);
     $extra_cols = '';
     $extra_placeholders = '';
     $extra_binds = [];
@@ -447,7 +447,7 @@ if ($action == 'entry') {
       $purchase_date = empty($_POST['purchase_date']) ? '0000-00-00' : $_POST['purchase_date'];
 
       // Step 1: Prepare SQL to update data in the database
-      $custom_data = collect_custom_post($pdo, 'dvr_nvr');
+      $custom_data = collect_custom_post($pdo, 'dvr_nvr', $company_code);
       $extra_set = '';
       $extra_binds_u = [];
       foreach ($custom_data as $ccol => $cval) {
@@ -1093,7 +1093,7 @@ OR (location = :company_code AND delete_flag = 0 AND scrap_flag = 0))";
               <th>Purchase For</th>
               <th>Present Condition</th>
               <th>Comments</th>
-              <?= render_custom_view_th($pdo, 'dvr_nvr') ?>
+              <?= render_custom_view_th($pdo, 'dvr_nvr', $company_code) ?>
             </tr>
           </thead>
           <tbody>
@@ -1113,7 +1113,7 @@ OR (location = :company_code AND delete_flag = 0 AND scrap_flag = 0))";
                 <td><?= isset($item['purchase_for']) ? htmlspecialchars($item['purchase_for']) : '' ?></td>
                 <td><?= isset($item['present_condition']) ? htmlspecialchars($item['present_condition']) : '' ?></td>
                 <td><?= isset($item['comments']) ? htmlspecialchars($item['comments']) : '' ?></td>
-                <?= render_custom_view_td($pdo, 'dvr_nvr', $item) ?>
+                <?= render_custom_view_td($pdo, 'dvr_nvr', $item, $company_code) ?>
               </tr>
             <?php endforeach; ?>
           </tbody>

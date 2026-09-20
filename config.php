@@ -677,6 +677,17 @@ class SQLRewriter {
         try {
             $cat_id = $this->getCategoryId($table);
             if ($cat_id) {
+                // Check custom_columns table for registered custom fields for this category
+                try {
+                    $slug_dash = str_replace('_', '-', $table);
+                    $stmt_cc = $this->pdo->prepare("SELECT DISTINCT column_name FROM custom_columns WHERE category_slug = ? OR category_slug = ?");
+                    $stmt_cc->execute([$table, $slug_dash]);
+                    $reg_cols = $stmt_cc->fetchAll(PDO::FETCH_COLUMN);
+                    if (!empty($reg_cols)) {
+                        $cols = array_values(array_unique(array_merge($cols, $reg_cols)));
+                    }
+                } catch (Exception $ce) {}
+
                 $stmt = $this->pdo->prepare("SELECT custom_fields FROM assets WHERE category_id = ? AND custom_fields IS NOT NULL AND custom_fields != '' AND custom_fields != '{}'");
                 $stmt->execute([$cat_id]);
                 $dynamic_keys = [];
@@ -706,13 +717,16 @@ class SQLRewriter {
             return $cat_ids[$slug];
         }
         try {
-            $stmt = $this->pdo->prepare("SELECT id FROM categories WHERE slug = ?");
-            $stmt->execute([$slug]);
+            $slug_clean = strtolower(trim($slug));
+            $slug_dash  = str_replace('_', '-', $slug_clean);
+            $slug_under = str_replace('-', '_', $slug_clean);
+            $stmt = $this->pdo->prepare("SELECT id FROM categories WHERE slug = ? OR slug = ? OR slug = ? OR LOWER(REPLACE(REPLACE(name,' ','_'),'-','_')) = ? LIMIT 1");
+            $stmt->execute([$slug_clean, $slug_dash, $slug_under, $slug_under]);
             $id = (int)$stmt->fetchColumn();
             $cat_ids[$slug] = $id;
             return $id;
         } catch (Exception $e) {
-            return 1;
+            return 0;
         }
     }
 

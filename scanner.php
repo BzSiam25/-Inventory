@@ -109,7 +109,7 @@ if ($action == 'entry') {
     $purbani_serial_number = $company_code . '-' . $unique_code . '-' . $serialNo;
 
     // Step 3: Insert data
-    $custom_data = collect_custom_post($pdo, 'scanner');
+    $custom_data = collect_custom_post($pdo, 'scanner', $company_code);
     $extra_cols = '';
     $extra_placeholders = '';
     $extra_binds = [];
@@ -358,7 +358,7 @@ if ($action == 'entry') {
 
       $purchase_date = empty($_POST['purchase_date']) ? '0000-00-00' : $_POST['purchase_date'];
 
-      $custom_data = collect_custom_post($pdo, 'scanner');
+      $custom_data = collect_custom_post($pdo, 'scanner', $company_code);
       $extra_set = '';
       $extra_binds_u = [];
       foreach ($custom_data as $ccol => $cval) {
@@ -838,7 +838,7 @@ body, .main-content, .container-fluid {
               <th>Warranty Period</th>
               <th>Present Condition</th>
               <th>Comments</th>
-              <?= render_custom_view_th($pdo, 'scanner') ?>
+              <?= render_custom_view_th($pdo, 'scanner', $company_code) ?>
             </tr>
           </thead>
           <tbody>
@@ -861,7 +861,7 @@ body, .main-content, .container-fluid {
                 <td><?= isset($item['warranty_period']) ? htmlspecialchars($item['warranty_period']) : '' ?></td>
                 <td><?= isset($item['present_condition']) ? htmlspecialchars($item['present_condition']) : '' ?></td>
                 <td><?= isset($item['comments']) ? htmlspecialchars($item['comments']) : '' ?></td>
-                <?= render_custom_view_td($pdo, 'scanner', $item) ?>
+                <?= render_custom_view_td($pdo, 'scanner', $item, $company_code) ?>
               </tr>
             <?php endforeach; ?>
           </tbody>

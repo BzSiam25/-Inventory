@@ -112,7 +112,7 @@ if ($action == 'entry') {
     $purbani_serial_number = $company_code . '-' . $unique_code . '-' . $serialNo;
 
     // Step 3: Prepare SQL to insert data into the database
-    $custom_data = collect_custom_post($pdo, 'accessories_and_others');
+    $custom_data = collect_custom_post($pdo, 'accessories_and_others', $company_code);
     $extra_cols = '';
     $extra_placeholders = '';
     $extra_binds = [];
@@ -458,7 +458,7 @@ if ($action == 'entry') {
       $old_record = $old_stmt->fetch(PDO::FETCH_ASSOC);
 
       // Step 1: Prepare SQL to update data in the database
-      $custom_data = collect_custom_post($pdo, 'accessories_and_others');
+      $custom_data = collect_custom_post($pdo, 'accessories_and_others', $company_code);
       $extra_set = '';
       $extra_binds_u = [];
       foreach ($custom_data as $ccol => $cval) {
@@ -1157,7 +1157,7 @@ OR (location = :company_code AND delete_flag = 0 AND scrap_flag = 0))";
               <th>User Dept</th>
               <th>Present Condition</th>
               <th>Comments</th>
-              <?= render_custom_view_th($pdo, 'accessories_and_others') ?>
+              <?= render_custom_view_th($pdo, 'accessories_and_others', $company_code) ?>
             </tr>
           </thead>
           <tbody>
@@ -1182,7 +1182,7 @@ OR (location = :company_code AND delete_flag = 0 AND scrap_flag = 0))";
                 <td><?= isset($item['user_dept']) ? htmlspecialchars($item['user_dept']) : '' ?></td>
                 <td><?= isset($item['present_condition']) ? htmlspecialchars($item['present_condition']) : '' ?></td>
                 <td><?= isset($item['comments']) ? htmlspecialchars($item['comments']) : '' ?></td>
-                <?= render_custom_view_td($pdo, 'accessories_and_others', $item) ?>
+                <?= render_custom_view_td($pdo, 'accessories_and_others', $item, $company_code) ?>
               </tr>
             <?php endforeach; ?>
           </tbody>

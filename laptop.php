@@ -135,7 +135,7 @@ if ($action == 'entry') {
     $purbani_serial_number = $company_code . '-' . $unique_code . '-' . $serialNo;
 
     // Prepare SQL to insert data into the database
-    $custom_data = collect_custom_post($pdo, 'laptop');
+    $custom_data = collect_custom_post($pdo, 'laptop', $company_code);
     $extra_cols = '';
     $extra_placeholders = '';
     $extra_binds = [];
@@ -490,7 +490,7 @@ if ($action == 'entry') {
       $display_size = number_format($display_size, 2, '.', '');
 
       // Update the record
-      $custom_data = collect_custom_post($pdo, 'laptop');
+      $custom_data = collect_custom_post($pdo, 'laptop', $company_code);
       $extra_set = '';
       $extra_binds_u = [];
       foreach ($custom_data as $ccol => $cval) {
@@ -1330,7 +1330,7 @@ body, .main-content, .container-fluid {
               <th>Servicing Date</th>
               <th>H/W Replace History</th>
               <th>Comments</th>
-              <?= render_custom_view_th($pdo, 'laptop') ?>
+              <?= render_custom_view_th($pdo, 'laptop', $company_code) ?>
             </tr>
           </thead>
           <tbody>
@@ -1373,7 +1373,7 @@ body, .main-content, .container-fluid {
                   </button>
                 </td>
                 <td><?= isset($item['comments']) ? htmlspecialchars($item['comments']) : '' ?></td>
-                <?= render_custom_view_td($pdo, 'laptop', $item) ?>
+                <?= render_custom_view_td($pdo, 'laptop', $item, $company_code) ?>
               </tr>
             <?php endforeach; ?>
           </tbody>

@@ -145,7 +145,7 @@ if ($action == 'entry') {
     $purbani_serial_number = $company_code . '-' . $unique_code . '-' . $serialNo;
 
     // Step 3: Prepare SQL to insert data into the database
-    $custom_data = collect_custom_post($pdo, 'server');
+    $custom_data = collect_custom_post($pdo, 'server', $company_code);
     $extra_cols = '';
     $extra_placeholders = '';
     $extra_binds = [];
@@ -476,7 +476,7 @@ if ($action == 'entry') {
       $old_record = $old_stmt->fetch(PDO::FETCH_ASSOC);
 
       // Prepare the update statement
-      $custom_data = collect_custom_post($pdo, 'server');
+      $custom_data = collect_custom_post($pdo, 'server', $company_code);
       $extra_set = '';
       $extra_binds_u = [];
       foreach ($custom_data as $ccol => $cval) {
@@ -1103,7 +1103,7 @@ if ($action == 'entry') {
               <th>Warranty Period</th>
               <th>Present Condition</th>
               <th>Comments</th>
-              <?= render_custom_view_th($pdo, 'server') ?>
+              <?= render_custom_view_th($pdo, 'server', $company_code) ?>
             </tr>
           </thead>
           <tbody>
@@ -1124,7 +1124,7 @@ if ($action == 'entry') {
                 <td><?= isset($item['warranty_period']) ? htmlspecialchars($item['warranty_period']) : '' ?></td>
                 <td><?= isset($item['present_condition']) ? htmlspecialchars($item['present_condition']) : '' ?></td>
                 <td><?= isset($item['comments']) ? htmlspecialchars($item['comments']) : '' ?></td>
-                <?= render_custom_view_td($pdo, 'server', $item) ?>
+                <?= render_custom_view_td($pdo, 'server', $item, $company_code) ?>
               </tr>
             <?php endforeach; ?>
           </tbody>
@@ -1282,8 +1282,10 @@ if ($action == 'entry') {
         <div style="background:#fff; border-radius:10px; padding:24px; width:min(420px, 92vw); box-shadow:0 10px 30px rgba(0,0,0,.2);">
           <h5 style="margin-bottom:16px; color:#b45309;">Delete Custom Column</h5>
           <p style="color:#6b7280; font-size:0.9rem;">Select a column to permanently remove it (data will be lost).</p>
-          <form method="POST" action="server.php" onsubmit="return confirm('Are you sure you want to delete this column permanently?');">
+          <form method="POST" action="server.php?action=edit&company=<?= urlencode($company_code) ?>&category=<?= urlencode($category) ?>" onsubmit="return confirm('Are you sure you want to delete this column permanently?');">
             <input type="hidden" name="cc_action" value="drop_column">
+            <input type="hidden" name="company" value="<?= htmlspecialchars($company_code) ?>">
+            <input type="hidden" name="category" value="<?= htmlspecialchars($category) ?>">
             <div class="mb-3">
               <label class="form-label">Column</label>
               <select name="cc_column" class="form-select" required>
@@ -1321,7 +1323,7 @@ if ($action == 'entry') {
               <th>Warranty</th>
               <th>Condition</th>
               <th>Comments</th>
-              <?= render_custom_view_th($pdo, 'server') ?>
+              <?= render_custom_view_th($pdo, 'server', $company_code) ?>
               <th class="actions-column">Actions</th>
             </tr>
           </thead>
@@ -1343,7 +1345,7 @@ if ($action == 'entry') {
                 <td><?= htmlspecialchars($item['warranty_period'] ?? '') ?></td>
                 <td><span class="condition-badge"><?= htmlspecialchars($item['present_condition'] ?? '') ?></span></td>
                 <td class="comments-cell"><?= htmlspecialchars($item['comments'] ?? '') ?></td>
-                <?= render_custom_view_td($pdo, 'server', $item) ?>
+                <?= render_custom_view_td($pdo, 'server', $item, $company_code) ?>
                 <td class="actions-column">
                   <div class="button-group">
                     <button type="button" class="btn btn-outline-primary btn-sm pill-btn" title="Edit" onclick='openEditModal(<?= json_encode($item) ?>)'><i class="fa fa-edit"></i> <span>Edit</span></button>

@@ -109,7 +109,7 @@ if ($action == 'entry') {
     $purbani_serial_number = $company_code . '-' . $unique_code . '-' . $serialNo;
 
     // Step 3: Prepare SQL to insert data into the database
-    $custom_data = collect_custom_post($pdo, 'projector');
+    $custom_data = collect_custom_post($pdo, 'projector', $company_code);
     $extra_cols = '';
     $extra_placeholders = '';
     $extra_binds = [];
@@ -449,7 +449,7 @@ if ($action == 'entry') {
       $old_record = $old_stmt->fetch(PDO::FETCH_ASSOC);
       $purchase_date = empty($_POST['purchase_date']) ? '0000-00-00' : $_POST['purchase_date'];
 
-      $custom_data = collect_custom_post($pdo, 'projector');
+      $custom_data = collect_custom_post($pdo, 'projector', $company_code);
       $extra_set = '';
       $extra_binds_u = [];
       foreach ($custom_data as $ccol => $cval) {
@@ -1106,7 +1106,7 @@ OR (location = :company_code AND delete_flag = 0 AND scrap_flag = 0))";
               <th>Present Condition</th>
               <th>Installed Location</th>
               <th>Comments</th>
-              <?= render_custom_view_th($pdo, 'projector') ?>
+              <?= render_custom_view_th($pdo, 'projector', $company_code) ?>
             </tr>
           </thead>
           <tbody>
@@ -1127,7 +1127,7 @@ OR (location = :company_code AND delete_flag = 0 AND scrap_flag = 0))";
                 <td><?= isset($item['present_condition']) ? htmlspecialchars($item['present_condition']) : '' ?></td>
                 <td><?= isset($item['installed_location']) ? htmlspecialchars($item['installed_location']) : '' ?></td>
                 <td><?= isset($item['comments']) ? htmlspecialchars($item['comments']) : '' ?></td>
-                <?= render_custom_view_td($pdo, 'projector', $item) ?>
+                <?= render_custom_view_td($pdo, 'projector', $item, $company_code) ?>
               </tr>
             <?php endforeach; ?>
           </tbody>

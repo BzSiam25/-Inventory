@@ -143,7 +143,7 @@ if (!function_exists('get_custom_columns')) {
             $params = [$table, $slug];
             $comp_clause = "";
             if (!empty($company_code)) {
-                $comp_clause = " AND (company_code = ? OR company_code IS NULL OR company_code = '')";
+                $comp_clause = " AND company_code = ?";
                 $params[] = trim($company_code);
             }
             $stmt = $pdo->prepare("
@@ -203,7 +203,7 @@ if (!function_exists('get_custom_columns')) {
 
         $table = strtolower(trim(str_replace(['-', ' '], '_', $table_name)));
         $slug  = strtolower(trim(str_replace('_', '-', $table_name)));
-        $company_code = !empty($company_code) ? trim($company_code) : null;
+        $company_code = !empty($company_code) ? trim($company_code) : 'HO';
 
         // Guard against adding built-in core columns
         $built_in = get_category_built_in_fields($table);
@@ -307,7 +307,7 @@ if (!function_exists('get_custom_columns')) {
                 $stmt_del = $pdo->prepare("
                     DELETE FROM custom_columns 
                     WHERE (category_slug = ? OR category_slug = ?) AND column_name = ? 
-                      AND (company_code = ? OR company_code IS NULL OR company_code = '')
+                      AND company_code = ?
                 ");
                 $stmt_del->execute([$table, $slug, $col, $company_code]);
             } else {

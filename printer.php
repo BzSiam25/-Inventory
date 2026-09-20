@@ -133,7 +133,7 @@ if ($action == 'entry') {
     $purbani_serial_number = $company_code . '-' . $unique_code . '-' . $serialNo;
 
     // Step 3: Prepare SQL to insert data into the database
-    $custom_data = collect_custom_post($pdo, 'printer');
+    $custom_data = collect_custom_post($pdo, 'printer', $company_code);
     $extra_cols = '';
     $extra_placeholders = '';
     $extra_binds = [];
@@ -497,7 +497,7 @@ if ($action == 'entry') {
       }
 
       // Update the record
-      $custom_data = collect_custom_post($pdo, 'printer');
+      $custom_data = collect_custom_post($pdo, 'printer', $company_code);
       $extra_set = '';
       $extra_binds_u = [];
       foreach ($custom_data as $ccol => $cval) {
@@ -1354,7 +1354,7 @@ OR (location = :company_code AND delete_flag = 0 AND scrap_flag = 0))";
               <th>Present Condition</th>
               <th>Installed Location</th>
               <th>Comments</th>
-              <?= render_custom_view_th($pdo, 'printer') ?>
+              <?= render_custom_view_th($pdo, 'printer', $company_code) ?>
             </tr>
           </thead>
           <tbody>
@@ -1381,7 +1381,7 @@ OR (location = :company_code AND delete_flag = 0 AND scrap_flag = 0))";
                 <td><?= isset($item['present_condition']) ? htmlspecialchars($item['present_condition']) : '' ?></td>
                 <td><?= isset($item['installed_location']) ? htmlspecialchars($item['installed_location']) : '' ?></td>
                 <td><?= isset($item['comments']) ? htmlspecialchars($item['comments']) : '' ?></td>
-                <?= render_custom_view_td($pdo, 'printer', $item) ?>
+                <?= render_custom_view_td($pdo, 'printer', $item, $company_code) ?>
               </tr>
             <?php endforeach; ?>
           </tbody>

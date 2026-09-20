@@ -108,7 +108,7 @@ if ($action == 'entry') {
     $purbani_serial_number = $company_code . '-' . $unique_code . '-' . $serialNo;
 
     // Step 3: Prepare SQL to insert data into the database
-    $custom_data = collect_custom_post($pdo, 'router_and_ap');
+    $custom_data = collect_custom_post($pdo, 'router_and_ap', $company_code);
     $extra_cols = '';
     $extra_placeholders = '';
     $extra_binds = [];
@@ -447,7 +447,7 @@ if ($action == 'entry') {
       $old_stmt->execute([':psn' => $purbani_serial_number]);
       $old_record = $old_stmt->fetch(PDO::FETCH_ASSOC);
       $purchase_date = empty($_POST['purchase_date']) ? '0000-00-00' : $_POST['purchase_date'];
-      $custom_data = collect_custom_post($pdo, 'router_and_ap');
+      $custom_data = collect_custom_post($pdo, 'router_and_ap', $company_code);
       $extra_set = '';
       $extra_binds_u = [];
       foreach ($custom_data as $ccol => $cval) {
@@ -1082,7 +1082,7 @@ body, .main-content, .container-fluid {
               <th>Purchase For</th>
               <th>Present Condition</th>
               <th>Comments</th>
-              <?= render_custom_view_th($pdo, 'router_and_ap') ?>
+              <?= render_custom_view_th($pdo, 'router_and_ap', $company_code) ?>
             </tr>
           </thead>
           <tbody>
@@ -1103,7 +1103,7 @@ body, .main-content, .container-fluid {
                 <td><?= isset($item['purchase_for']) ? htmlspecialchars($item['purchase_for']) : '' ?></td>
                 <td><?= isset($item['present_condition']) ? htmlspecialchars($item['present_condition']) : '' ?></td>
                 <td><?= isset($item['comments']) ? htmlspecialchars($item['comments']) : '' ?></td>
-                <?= render_custom_view_td($pdo, 'router_and_ap', $item) ?>
+                <?= render_custom_view_td($pdo, 'router_and_ap', $item, $company_code) ?>
               </tr>
             <?php endforeach; ?>
           </tbody>
