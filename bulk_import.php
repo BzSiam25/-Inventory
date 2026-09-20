@@ -185,101 +185,110 @@ body > div {
 .erp-form-card {
     background: #ffffff;
     border: 1px solid #e2e8f0;
-    border-radius: 16px;
-    box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.02), 0 2px 4px -1px rgba(0, 0, 0, 0.01);
+    border-radius: 12px;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.02);
     overflow: hidden;
-    margin-bottom: 30px;
+    margin-bottom: 16px;
 }
 .erp-form-header {
-    padding: 20px 24px;
+    padding: 12px 18px 8px;
     border-bottom: 1px solid #f1f5f9;
     background-color: #ffffff;
 }
 .erp-form-header h3 {
-    font-size: 1.05rem;
+    font-size: 0.95rem;
     font-weight: 700;
     color: #0f172a;
     margin: 0;
 }
 .erp-form-header p {
-    font-size: 0.8rem;
+    font-size: 0.76rem;
     color: #64748b;
-    margin: 4px 0 0 0;
+    margin: 2px 0 0 0;
 }
 .erp-form-body {
-    padding: 24px;
+    padding: 14px 18px;
 }
 
 /* Redesigned Form Sections Layout & Spacing */
 .erp-form-section {
-    margin-bottom: 32px;
+    margin-bottom: 12px;
 }
 .erp-form-section:last-child {
     margin-bottom: 0;
 }
 .erp-section-title {
-    font-size: 0.92rem;
+    font-size: 0.78rem;
     font-weight: 700;
     color: #1e293b;
-    margin: 0 0 10px 0;
+    margin: 0 0 5px 0;
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
+    text-transform: uppercase;
+    letter-spacing: 0.3px;
 }
 .erp-section-title i {
     color: #2563eb;
-    font-size: 1rem;
+    font-size: 0.82rem;
 }
 .erp-section-divider {
     height: 1px;
     background-color: #f1f5f9;
-    margin-bottom: 20px;
+    margin-bottom: 8px;
 }
 
 /* 3-Column Responsive Grid */
 .erp-input-grid {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
-    gap: 20px;
+    gap: 8px 12px;
 }
 @media (max-width: 992px) {
     .erp-input-grid { grid-template-columns: repeat(2, 1fr); }
 }
-@media (max-width: 768px) {
+@media (max-width: 576px) {
     .erp-input-grid { grid-template-columns: 1fr; }
 }
 
 .erp-field-group {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 3px;
+}
+.erp-field-full {
+    grid-column: 1 / -1;
 }
 .erp-field-group label {
-    font-size: 0.8rem;
+    font-size: 0.72rem;
     font-weight: 600;
-    color: #334155;
+    color: #475569;
     margin: 0;
+    display: flex;
+    align-items: center;
+    gap: 4px;
 }
 .erp-input, .erp-select, .erp-textarea {
-    height: 46px;
-    border-radius: 10px;
-    border: 1.5px solid #e2e8f0;
+    height: 35px;
+    border-radius: 6px;
+    border: 1px solid #cbd5e1;
     background-color: #ffffff;
     color: #0f172a;
-    font-size: 0.85rem;
-    padding: 10px 14px;
+    font-size: 0.82rem;
+    padding: 5px 9px;
     outline: none;
-    transition: all 0.2s ease-in-out;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
     width: 100%;
+    line-height: 1.35;
 }
 .erp-textarea {
-    height: auto;
-    min-height: 80px;
+    height: 46px;
+    min-height: 46px;
     resize: vertical;
 }
 .erp-input:focus, .erp-select:focus, .erp-textarea:focus {
     border-color: #3b82f6;
-    box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.1);
+    box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.12);
     background-color: #ffffff;
 }
 
@@ -287,37 +296,37 @@ body > div {
     position: sticky;
     bottom: 0;
     background: #ffffff;
-    border-top: 1px solid #f1f5f9;
-    padding: 18px 24px;
+    border-top: 1px solid #e2e8f0;
+    padding: 8px 18px;
     display: flex;
     justify-content: center;
-    gap: 12px;
+    gap: 10px;
     z-index: 90;
-    box-shadow: 0 -4px 12px rgba(0, 0, 0, 0.03);
-    margin-top: 30px;
+    box-shadow: 0 -2px 6px rgba(0, 0, 0, 0.03);
+    margin-top: 12px;
 }
 .erp-btn {
-    height: 40px;
-    padding: 0 24px;
-    font-size: 13px;
+    height: 33px;
+    padding: 0 18px;
+    font-size: 12.5px;
     font-weight: 600;
-    border-radius: 8px;
+    border-radius: 6px;
     border: 1px solid #cbd5e1;
     background-color: #ffffff;
     color: #475569;
     cursor: pointer;
-    transition: all 0.2s ease;
+    transition: all 0.15s ease;
     display: inline-flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
     justify-content: center;
-    min-width: 120px;
+    min-width: 105px;
     text-decoration: none;
 }
 .erp-btn:hover {
     background-color: #f8fafc;
-    border-color: #cbd5e1;
-    color: #334155;
+    border-color: #94a3b8;
+    color: #1e293b;
 }
 .erp-btn-primary {
     background-color: #2563eb;
@@ -327,7 +336,7 @@ body > div {
 .erp-btn-primary:hover {
     background-color: #1d4ed8;
     border-color: #1d4ed8;
-    box-shadow: 0 4px 12px rgba(37,99,235,0.25);
+    box-shadow: 0 2px 8px rgba(37,99,235,0.25);
 }
 
 /* Stepper progress tracker */
@@ -530,17 +539,17 @@ body > div {
 }
 .entry-topbar-actions {
     display: flex;
-    gap: 8px;
+    gap: 6px;
     align-items: center;
 }
 .entry-topbar-actions .btn {
-    font-size: 0.85rem;
+    font-size: 0.78rem;
     font-weight: 600;
-    padding: 8px 16px;
-    border-radius: 8px;
+    padding: 5px 12px;
+    border-radius: 6px;
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 5px;
     transition: all 0.15s ease;
     border: 1px solid transparent;
     text-decoration: none;
@@ -573,12 +582,75 @@ body > div {
 .entry-topbar-actions .btn-add:hover {
     background: #1d4ed8;
 }
+
+/* Compact Info Cards */
+.entry-info-cards {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 8px;
+    margin-bottom: 12px;
+}
+@media (max-width: 992px) {
+    .entry-info-cards { grid-template-columns: repeat(3, 1fr); }
+}
+@media (max-width: 576px) {
+    .entry-info-cards { grid-template-columns: repeat(2, 1fr); }
+}
+.entry-info-card {
+    background: rgba(255,255,255,0.92);
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    padding: 7px 10px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    transition: all 0.15s ease;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.03);
+}
+.entry-info-card:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 3px 8px rgba(0,0,0,0.05);
+    border-color: #cbd5e1;
+}
+.entry-info-card .card-icon {
+    width: 30px;
+    height: 30px;
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+    flex-shrink: 0;
+}
+.entry-info-card .card-icon.blue   { background: #eff6ff; color: #2563eb; }
+.entry-info-card .card-icon.green  { background: #f0fdf4; color: #16a34a; }
+.entry-info-card .card-icon.purple { background: #faf5ff; color: #9333ea; }
+.entry-info-card .card-icon.amber  { background: #fffbeb; color: #d97706; }
+.entry-info-card .card-body { min-width: 0; padding: 0 !important; }
+.entry-info-card .card-label {
+    font-size: 10px;
+    font-weight: 600;
+    color: #64748b;
+    text-transform: uppercase;
+    letter-spacing: 0.3px;
+    margin-bottom: 0px;
+    line-height: 1.15;
+}
+.entry-info-card .card-value {
+    font-size: 12px;
+    font-weight: 700;
+    color: #0f172a;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    line-height: 1.2;
+}
 </style>
 
 <!-- Redesigned UI DOM Skeleton -->
 <div class="erp-main-content" id="erpMainContent" style="display: none;">
     <!-- Actions Bar -->
-    <div class="erp-header-row d-flex justify-content-end align-items-center mb-4">
+    <div class="erp-header-row d-flex justify-content-end align-items-center mb-2">
         <div class="entry-topbar-actions d-flex gap-2">
             <button type="button" class="btn btn-column" onclick="const m = document.getElementById('ccAddModal'); if(m) m.style.display='flex';"><i class="fas fa-columns"></i> Add Column</button>
             <a href="download_csv.php?category=<?= urlencode($js_category) ?>&short_code=<?= urlencode($js_company_code) ?>" class="btn btn-download" target="_blank"><i class="fa fa-download"></i> Download Template</a>
@@ -587,7 +659,7 @@ body > div {
     </div>
 
     <!-- 3. Dynamic Info Cards -->
-    <div class="entry-info-cards mb-4">
+    <div class="entry-info-cards mb-2">
         <!-- Card 1: Company -->
         <div class="entry-info-card">
             <div class="card-icon blue"><i class="fas fa-building"></i></div>
@@ -632,11 +704,11 @@ body > div {
 
     <!-- 5. Manual Entry Form Card -->
     <div class="erp-form-card" id="erpManualEntryPanel">
-        <div class="erp-form-header" style="padding: 24px 32px 12px; border-bottom: none; background: transparent;">
-            <h3 style="color: #0f172a; font-size: 14px; font-weight: 800; text-transform: uppercase; display: flex; align-items: center; gap: 8px;">
+        <div class="erp-form-header" style="padding: 10px 18px 6px; border-bottom: none; background: transparent;">
+            <h3 style="color: #0f172a; font-size: 13px; font-weight: 800; text-transform: uppercase; display: flex; align-items: center; gap: 6px;">
                 ASSET INFORMATION
             </h3>
-            <p style="color: #2563eb; font-size: 12.5px; font-weight: 500; display: flex; align-items: center; gap: 6px; margin: 4px 0 0 0;">
+            <p style="color: #2563eb; font-size: 11.5px; font-weight: 500; display: flex; align-items: center; gap: 5px; margin: 2px 0 0 0;">
                 <i class="fas fa-info-circle"></i> Please fill all required fields carefully
             </p>
         </div>
@@ -766,13 +838,17 @@ document.addEventListener("DOMContentLoaded", () => {
 
         const fieldGroup = document.createElement('div');
         fieldGroup.className = 'erp-field-group';
+        if (input.tagName === 'TEXTAREA' || input.name === 'comments') {
+            fieldGroup.classList.add('erp-field-full');
+        }
         
         const newLabel = document.createElement('label');
         newLabel.innerHTML = labelText;
         fieldGroup.appendChild(newLabel);
 
         const hasDNone = input.classList.contains('d-none');
-        input.className = (input.tagName === 'SELECT' ? 'erp-select' : 'erp-input') + (hasDNone ? ' d-none' : '');
+        const inputClass = input.tagName === 'SELECT' ? 'erp-select' : (input.tagName === 'TEXTAREA' ? 'erp-textarea' : 'erp-input');
+        input.className = inputClass + (hasDNone ? ' d-none' : '');
         
         // Custom input event for unique code behavior
         if (name === 'company_code') {
@@ -788,6 +864,14 @@ document.addEventListener("DOMContentLoaded", () => {
 
     const formGridWrapper = document.createElement('div');
     formGridWrapper.className = 'erp-form-wrapper-sections';
+
+    // Position Stock In Autofill Card at the top of the form
+    const stockInCard = formElement.querySelector('#stock_in_item_selector') ? formElement.querySelector('#stock_in_item_selector').closest('.col-12, .card, .stock-in-autofill-container') : null;
+    if (stockInCard) {
+        stockInCard.classList.remove('col-12', 'mb-3');
+        stockInCard.classList.add('mb-2');
+        formGridWrapper.appendChild(stockInCard);
+    }
 
     Object.entries(grouping).forEach(([sectionTitle, fields]) => {
         const matchingControls = formControls.filter(ctrl => fields.includes(ctrl.name));
@@ -857,6 +941,12 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     formElement.insertBefore(formGridWrapper, formElement.firstChild);
+
+    // Hide original empty grid wrapper
+    const oldGrid = formElement.querySelector('.entry-form-grid');
+    if (oldGrid) {
+        oldGrid.style.display = 'none';
+    }
 
     const stickyFooter = document.createElement('div');
     stickyFooter.className = 'erp-sticky-footer';

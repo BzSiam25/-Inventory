@@ -12,20 +12,20 @@ if (empty($card_category) || $card_category === 'category_template') {
 $card_company = $company_code ?? ($short_code ?? ($_GET['company'] ?? ''));
 ?>
 <!-- Stock In Available Items Dynamic Selector Card -->
-<div class="col-12 mb-3">
-  <div class="card border-primary shadow-sm" style="background: linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%); border-radius: 8px; border: 1.5px solid #0284c7 !important;">
-    <div class="card-body p-2 d-flex align-items-center justify-content-between flex-wrap gap-2">
+<div class="col-12 mb-2 stock-in-autofill-container">
+  <div class="card border-primary shadow-sm" style="background: linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%); border-radius: 6px; border: 1px solid #0284c7 !important;">
+    <div class="card-body py-1 px-2.5 d-flex align-items-center justify-content-between flex-wrap gap-2">
       <div class="d-flex align-items-center gap-2 flex-grow-1">
-        <span class="fw-bold text-primary" style="font-size: 0.88rem; white-space: nowrap;">
+        <span class="fw-bold text-primary" style="font-size: 0.78rem; white-space: nowrap;">
           <i class="fas fa-boxes me-1"></i> Stock In Available Items:
         </span>
-        <select id="stock_in_item_selector" class="form-select form-select-sm border-primary fw-bold" style="max-width: 550px; background-color: #ffffff;">
+        <select id="stock_in_item_selector" class="form-select form-select-sm border-primary fw-bold" style="max-width: 500px; height: 31px; font-size: 0.80rem; padding: 3px 8px; background-color: #ffffff;">
           <option value="">-- Choose Stocked-In Item (Auto-fill Specs & Purchase Info) --</option>
         </select>
       </div>
       <div class="d-flex align-items-center gap-2">
-        <span id="stock_in_count_badge" class="badge bg-secondary px-2 py-1">0 Available</span>
-        <button type="button" id="btn_clear_stock_autofill" class="btn btn-sm btn-outline-secondary py-0" style="font-size: 0.75rem; display: none;">
+        <span id="stock_in_count_badge" class="badge bg-secondary px-2 py-0.5" style="font-size: 0.72rem;">0 Available</span>
+        <button type="button" id="btn_clear_stock_autofill" class="btn btn-sm btn-outline-secondary py-0" style="font-size: 0.72rem; height: 26px; display: none;">
           <i class="fas fa-undo me-1"></i> Reset
         </button>
       </div>

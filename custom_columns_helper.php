@@ -366,20 +366,20 @@ if (!function_exists('get_custom_columns')) {
     function render_custom_entry_fields($pdo, $table_name, $company_code = null) {
         $html = '';
         foreach (get_custom_columns($pdo, $table_name, $company_code) as $cc) {
-            $col   = $cc['column_name'];
+            $col   = htmlspecialchars($cc['column_name']);
             $label = htmlspecialchars($cc['label']);
             $type  = $cc['data_type'];
             if ($type === 'date') {
-                $input = '<input type="date" class="form-control" id="' . $col . '" name="' . $col . '">';
+                $input = '<input type="date" class="form-control" id="' . $col . '" name="' . $col . '" placeholder="' . $label . '">';
             } elseif ($type === 'number') {
-                $input = '<input type="number" class="form-control" id="' . $col . '" name="' . $col . '">';
+                $input = '<input type="number" class="form-control" id="' . $col . '" name="' . $col . '" placeholder="' . $label . '">';
             } else {
-                $input = '<input type="text" class="form-control" id="' . $col . '" name="' . $col . '">';
+                $input = '<input type="text" class="form-control" id="' . $col . '" name="' . $col . '" placeholder="' . $label . '">';
             }
             $html .= '<div class="col-md-4 custom-field-item" data-custom="' . $col . '">'
-                   . '<div class="form-group">'
-                   . '<input type="text" class="form-control form-control-lg text-uppercase" value="' . $label . '" disabled>'
+                   . '<div class="form-floating">'
                    . $input
+                   . '<label for="' . $col . '">' . $label . '</label>'
                    . '</div></div>';
         }
         return $html;
