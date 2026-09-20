@@ -62,12 +62,21 @@ if (!function_exists('ensure_custom_columns_table')) {
             $pdo->exec("CREATE TABLE IF NOT EXISTS `custom_columns` (
                 `id` INT AUTO_INCREMENT PRIMARY KEY,
                 `category_slug` VARCHAR(100) NOT NULL,
+                `company_code` VARCHAR(50) NULL DEFAULT NULL,
                 `column_name` VARCHAR(100) NOT NULL,
                 `label` VARCHAR(150) NOT NULL,
                 `data_type` ENUM('text', 'number', 'date') DEFAULT 'text',
                 `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                UNIQUE KEY `idx_category_column` (`category_slug`, `column_name`)
+                UNIQUE KEY `idx_category_company_column` (`category_slug`, `company_code`, `column_name`)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+
+            // Backward compatibility: ensure company_code column and composite unique index exist
+            $col_check = $pdo->query("SHOW COLUMNS FROM custom_columns LIKE 'company_code'");
+            if ($col_check && !$col_check->fetch()) {
+                $pdo->exec("ALTER TABLE custom_columns ADD COLUMN company_code VARCHAR(50) NULL DEFAULT NULL AFTER category_slug");
+                try { $pdo->exec("ALTER TABLE custom_columns DROP INDEX idx_category_column"); } catch (Exception $e) {}
+                try { $pdo->exec("ALTER TABLE custom_columns ADD UNIQUE KEY idx_category_company_column (category_slug, company_code, column_name)"); } catch (Exception $e) {}
+            }
             $ensured = true;
         } catch (Exception $e) {}
     }
@@ -76,16 +85,16 @@ if (!function_exists('ensure_custom_columns_table')) {
 if (!function_exists('get_custom_columns')) {
 
     /**
-     * Return custom columns for a given table/category.
+     * Return custom columns for a given table/category, optionally scoped to a company.
      *
      * For system_info: discovers exclusively from physical table columns via SHOW COLUMNS.
      *                  Fully isolated from the assets master table.
      * For other categories: retrieves strictly from the explicit custom_columns registry table.
      *                       Returns empty array [] if no columns have been manually added.
      *
-     * @return array list of ['id','table_name','column_name','label','data_type']
+     * @return array list of ['id','table_name','column_name','label','data_type','company_code']
      */
-    function get_custom_columns($pdo, $table_name) {
+    function get_custom_columns($pdo, $table_name, $company_code = null) {
         if (empty($table_name)) return [];
 
         $table    = strtolower(trim(str_replace(['-', ' '], '_', $table_name)));
@@ -118,6 +127,7 @@ if (!function_exists('get_custom_columns')) {
                                     'column_name' => $f,
                                     'label'       => ucwords(str_replace(['_', '-'], ' ', $f)),
                                     'data_type'   => $dt,
+                                    'company_code'=> null
                                 ];
                             }
                         }
@@ -130,13 +140,19 @@ if (!function_exists('get_custom_columns')) {
             // ── ALL OTHER CATEGORIES: explicit registry from custom_columns table only ──
             // Do NOT scan or guess from assets.custom_fields JSON
             ensure_custom_columns_table($pdo);
+            $params = [$table, $slug];
+            $comp_clause = "";
+            if (!empty($company_code)) {
+                $comp_clause = " AND (company_code = ? OR company_code IS NULL OR company_code = '')";
+                $params[] = trim($company_code);
+            }
             $stmt = $pdo->prepare("
-                SELECT id, category_slug, column_name, label, data_type 
+                SELECT id, category_slug, company_code, column_name, label, data_type 
                 FROM custom_columns 
-                WHERE category_slug = ? OR category_slug = ?
+                WHERE (category_slug = ? OR category_slug = ?) $comp_clause
                 ORDER BY id ASC
             ");
-            $stmt->execute([$table, $slug]);
+            $stmt->execute($params);
             $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
             foreach ($rows as $r) {
@@ -150,6 +166,7 @@ if (!function_exists('get_custom_columns')) {
                     'column_name' => $col,
                     'label'       => $r['label'] ?: ucwords(str_replace(['_', '-'], ' ', $col)),
                     'data_type'   => $r['data_type'] ?: 'text',
+                    'company_code'=> $r['company_code'] ?? null
                 ];
             }
         } catch (Exception $e) {
@@ -160,14 +177,14 @@ if (!function_exists('get_custom_columns')) {
     }
 
     /**
-     * Add a new custom field dynamically.
+     * Add a new custom field dynamically, optionally scoped to a specific company.
      *
      * For system_info: ALTER TABLE system_info ADD COLUMN (no assets table interaction).
      * For other categories: INSERT into custom_columns table & JSON_SET on assets.custom_fields.
      *
      * @return array [success(bool), message(string)]
      */
-    function add_custom_column($pdo, $table_name, $label, $data_type = 'text') {
+    function add_custom_column($pdo, $table_name, $label, $data_type = 'text', $company_code = null) {
         $label = trim($label);
         if ($label === '') {
             return [false, 'Field label cannot be empty.'];
@@ -186,6 +203,7 @@ if (!function_exists('get_custom_columns')) {
 
         $table = strtolower(trim(str_replace(['-', ' '], '_', $table_name)));
         $slug  = strtolower(trim(str_replace('_', '-', $table_name)));
+        $company_code = !empty($company_code) ? trim($company_code) : null;
 
         // Guard against adding built-in core columns
         $built_in = get_category_built_in_fields($table);
@@ -213,40 +231,50 @@ if (!function_exists('get_custom_columns')) {
             // ── OTHER CATEGORIES: explicit registry in custom_columns table ────────
             ensure_custom_columns_table($pdo);
             $stmt_ins = $pdo->prepare("
-                INSERT INTO custom_columns (category_slug, column_name, label, data_type)
-                VALUES (?, ?, ?, ?)
+                INSERT INTO custom_columns (category_slug, company_code, column_name, label, data_type)
+                VALUES (?, ?, ?, ?, ?)
                 ON DUPLICATE KEY UPDATE label = VALUES(label), data_type = VALUES(data_type)
             ");
-            $stmt_ins->execute([$table, $base, $label, $data_type]);
+            $stmt_ins->execute([$table, $company_code, $base, $label, $data_type]);
 
-            // Also ensure category assets have this JSON key initialized
+            // Also ensure category assets have this JSON key initialized for this company
             $stmt_cat = $pdo->prepare("SELECT id FROM categories WHERE slug = ? OR slug = ? LIMIT 1");
             $stmt_cat->execute([$table, $slug]);
             $cat_id = $stmt_cat->fetchColumn();
 
             if ($cat_id) {
-                $stmt = $pdo->prepare("
-                    UPDATE assets
-                    SET custom_fields = JSON_SET(COALESCE(custom_fields, '{}'), ?, '')
-                    WHERE category_id = ?
-                ");
-                $stmt->execute(['$.' . $base, $cat_id]);
+                if (!empty($company_code)) {
+                    $stmt = $pdo->prepare("
+                        UPDATE assets
+                        SET custom_fields = JSON_SET(COALESCE(custom_fields, '{}'), ?, '')
+                        WHERE category_id = ? AND company_code = ?
+                    ");
+                    $stmt->execute(['$.' . $base, $cat_id, $company_code]);
+                } else {
+                    $stmt = $pdo->prepare("
+                        UPDATE assets
+                        SET custom_fields = JSON_SET(COALESCE(custom_fields, '{}'), ?, '')
+                        WHERE category_id = ?
+                    ");
+                    $stmt->execute(['$.' . $base, $cat_id]);
+                }
             }
-            return [true, "Custom field '{$label}' added successfully."];
+            $target_desc = !empty($company_code) ? " for company '{$company_code}'" : "";
+            return [true, "Custom field '{$label}' added successfully{$target_desc}."];
         } catch (Exception $e) {
             return [false, 'Error initializing dynamic field: ' . $e->getMessage()];
         }
     }
 
     /**
-     * Drop a custom field dynamically.
+     * Drop a custom field dynamically, optionally scoped to a company.
      *
      * For system_info: ALTER TABLE system_info DROP COLUMN (no assets table interaction).
      * For other categories: DELETE from custom_columns & JSON_REMOVE on assets.custom_fields.
      *
      * @return array [success(bool), message(string)]
      */
-    function drop_custom_column($pdo, $table_name, $column_name) {
+    function drop_custom_column($pdo, $table_name, $column_name, $company_code = null) {
         $col = strtolower(trim($column_name));
         if ($col === '') {
             return [false, 'Field name cannot be empty.'];
@@ -254,6 +282,7 @@ if (!function_exists('get_custom_columns')) {
 
         $table = strtolower(trim(str_replace(['-', ' '], '_', $table_name)));
         $slug  = strtolower(trim(str_replace('_', '-', $table_name)));
+        $company_code = !empty($company_code) ? trim($company_code) : null;
 
         // Guard against dropping built-in core columns
         $built_in = get_category_built_in_fields($table);
@@ -274,11 +303,20 @@ if (!function_exists('get_custom_columns')) {
 
             // ── OTHER CATEGORIES: explicit registry removal ────────────────────
             ensure_custom_columns_table($pdo);
-            $stmt_del = $pdo->prepare("
-                DELETE FROM custom_columns 
-                WHERE (category_slug = ? OR category_slug = ?) AND column_name = ?
-            ");
-            $stmt_del->execute([$table, $slug, $col]);
+            if (!empty($company_code)) {
+                $stmt_del = $pdo->prepare("
+                    DELETE FROM custom_columns 
+                    WHERE (category_slug = ? OR category_slug = ?) AND column_name = ? 
+                      AND (company_code = ? OR company_code IS NULL OR company_code = '')
+                ");
+                $stmt_del->execute([$table, $slug, $col, $company_code]);
+            } else {
+                $stmt_del = $pdo->prepare("
+                    DELETE FROM custom_columns 
+                    WHERE (category_slug = ? OR category_slug = ?) AND column_name = ?
+                ");
+                $stmt_del->execute([$table, $slug, $col]);
+            }
 
             // Also remove from assets custom_fields
             $stmt_cat = $pdo->prepare("SELECT id FROM categories WHERE slug = ? OR slug = ? LIMIT 1");
@@ -286,13 +324,23 @@ if (!function_exists('get_custom_columns')) {
             $cat_id = $stmt_cat->fetchColumn();
 
             if ($cat_id) {
-                $stmt = $pdo->prepare("
-                    UPDATE assets
-                    SET custom_fields = JSON_REMOVE(custom_fields, ?)
-                    WHERE category_id = ?
-                      AND JSON_CONTAINS_PATH(custom_fields, 'one', ?)
-                ");
-                $stmt->execute(['$.' . $col, $cat_id, '$.' . $col]);
+                if (!empty($company_code)) {
+                    $stmt = $pdo->prepare("
+                        UPDATE assets
+                        SET custom_fields = JSON_REMOVE(custom_fields, ?)
+                        WHERE category_id = ? AND company_code = ?
+                          AND JSON_CONTAINS_PATH(custom_fields, 'one', ?)
+                    ");
+                    $stmt->execute(['$.' . $col, $cat_id, $company_code, '$.' . $col]);
+                } else {
+                    $stmt = $pdo->prepare("
+                        UPDATE assets
+                        SET custom_fields = JSON_REMOVE(custom_fields, ?)
+                        WHERE category_id = ?
+                          AND JSON_CONTAINS_PATH(custom_fields, 'one', ?)
+                    ");
+                    $stmt->execute(['$.' . $col, $cat_id, '$.' . $col]);
+                }
             }
             return [true, "Custom field '{$column_name}' deleted successfully."];
         } catch (Exception $e) {
@@ -303,9 +351,9 @@ if (!function_exists('get_custom_columns')) {
     /**
      * Collect custom column values from $_POST (keyed by column_name).
      */
-    function collect_custom_post($pdo, $table_name) {
+    function collect_custom_post($pdo, $table_name, $company_code = null) {
         $out = [];
-        foreach (get_custom_columns($pdo, $table_name) as $cc) {
+        foreach (get_custom_columns($pdo, $table_name, $company_code) as $cc) {
             $col = $cc['column_name'];
             $out[$col] = isset($_POST[$col]) ? trim($_POST[$col]) : '';
         }
@@ -315,9 +363,9 @@ if (!function_exists('get_custom_columns')) {
     /**
      * Render custom column inputs for the ENTRY form (returns HTML string).
      */
-    function render_custom_entry_fields($pdo, $table_name) {
+    function render_custom_entry_fields($pdo, $table_name, $company_code = null) {
         $html = '';
-        foreach (get_custom_columns($pdo, $table_name) as $cc) {
+        foreach (get_custom_columns($pdo, $table_name, $company_code) as $cc) {
             $col   = $cc['column_name'];
             $label = htmlspecialchars($cc['label']);
             $type  = $cc['data_type'];
@@ -340,9 +388,9 @@ if (!function_exists('get_custom_columns')) {
     /**
      * Render a <th> header cell for each custom column (edit table).
      */
-    function render_custom_edit_th($pdo, $table_name) {
+    function render_custom_edit_th($pdo, $table_name, $company_code = null) {
         $html = '';
-        foreach (get_custom_columns($pdo, $table_name) as $cc) {
+        foreach (get_custom_columns($pdo, $table_name, $company_code) as $cc) {
             $html .= '<th>' . htmlspecialchars($cc['label']) . '</th>';
         }
         return $html;
@@ -351,16 +399,16 @@ if (!function_exists('get_custom_columns')) {
     /**
      * Render a <th> header cell for each custom column (view table).
      */
-    function render_custom_view_th($pdo, $table_name) {
-        return render_custom_edit_th($pdo, $table_name);
+    function render_custom_view_th($pdo, $table_name, $company_code = null) {
+        return render_custom_edit_th($pdo, $table_name, $company_code);
     }
 
     /**
      * Render custom column <td> inputs for a row in the EDIT table.
      */
-    function render_custom_edit_td($pdo, $table_name, $row) {
+    function render_custom_edit_td($pdo, $table_name, $row, $company_code = null) {
         $html = '';
-        foreach (get_custom_columns($pdo, $table_name) as $cc) {
+        foreach (get_custom_columns($pdo, $table_name, $company_code) as $cc) {
             $col  = $cc['column_name'];
             $val  = isset($row[$col]) ? $row[$col] : '';
             $type = $cc['data_type'];
@@ -379,9 +427,9 @@ if (!function_exists('get_custom_columns')) {
     /**
      * Render custom column <td> display for a row in the VIEW table.
      */
-    function render_custom_view_td($pdo, $table_name, $row) {
+    function render_custom_view_td($pdo, $table_name, $row, $company_code = null) {
         $html = '';
-        foreach (get_custom_columns($pdo, $table_name) as $cc) {
+        foreach (get_custom_columns($pdo, $table_name, $company_code) as $cc) {
             $col = $cc['column_name'];
             $val = isset($row[$col]) ? $row[$col] : '';
             $html .= '<td>' . htmlspecialchars($val) . '</td>';

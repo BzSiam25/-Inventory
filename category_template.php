@@ -18,7 +18,7 @@ $is_super_admin = is_super_admin();
 $user_factory = get_user_company();
 
 // Get the company code from the request
-$company_code = isset($_GET['company']) ? trim($_GET['company']) : '';
+$company_code = isset($_POST['company']) ? trim($_POST['company']) : (isset($_POST['company_code']) ? trim($_POST['company_code']) : (isset($_GET['company']) ? trim($_GET['company']) : ''));
 
 if (!$is_super_admin) {
     if (empty($company_code) || strcasecmp($company_code, $user_factory) !== 0) {
@@ -40,7 +40,7 @@ $serialNo = 01; // Default starting serial number
 // Retrieve the action parameter from the URL
 $action = isset($_GET['action']) ? htmlspecialchars($_GET['action']) : 'entry'; // Default to 'entry' if no action is passed
 
-$category = isset($_GET['category']) ? htmlspecialchars($_GET['category']) : '';
+$category = isset($_POST['category']) ? htmlspecialchars(trim($_POST['category'])) : (isset($_GET['category']) ? htmlspecialchars(trim($_GET['category'])) : '');
 if (empty($category)) { $category = 'laptop'; }
 $table_name = strtolower(str_replace('-', '_', $category));
 
@@ -63,18 +63,21 @@ if ($category) {
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['cc_action'])) {
+    $target_comp = !empty($_POST['company']) ? trim($_POST['company']) : $company_code;
+    $target_cat = !empty($_POST['category']) ? trim($_POST['category']) : $category;
+    $target_table = strtolower(str_replace('-', '_', $target_cat));
     if ($_POST['cc_action'] === 'add_column') {
-        $res = add_custom_column($pdo, $table_name, $_POST['cc_label'] ?? '', $_POST['cc_type'] ?? 'text');
+        $res = add_custom_column($pdo, $target_table, $_POST['cc_label'] ?? '', $_POST['cc_type'] ?? 'text', $target_comp);
         $_SESSION['message'] = $res[1];
         $_SESSION['alert_type'] = $res[0] ? 'success' : 'danger';
-        header("Location: category_template.php?company=" . urlencode($company_code) . "&action=entry&category=" . urlencode($category));
+        header("Location: category_template.php?company=" . urlencode($target_comp) . "&action=entry&category=" . urlencode($target_cat));
         exit();
     }
     if ($_POST['cc_action'] === 'drop_column') {
-        $res = drop_custom_column($pdo, $table_name, $_POST['cc_column'] ?? '');
+        $res = drop_custom_column($pdo, $target_table, $_POST['cc_column'] ?? '', $target_comp);
         $_SESSION['message'] = $res[1];
         $_SESSION['alert_type'] = $res[0] ? 'success' : 'danger';
-        header("Location: category_template.php?company=" . urlencode($company_code) . "&action=edit&category=" . urlencode($category));
+        header("Location: category_template.php?company=" . urlencode($target_comp) . "&action=edit&category=" . urlencode($target_cat));
         exit();
     }
 }
@@ -882,8 +885,10 @@ body, .main-content, .container-fluid {
       <div id="ccAddModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,.5); z-index:9999; align-items:center; justify-content:center;">
         <div style="background:#fff; border-radius:10px; padding:24px; width:min(420px, 92vw); box-shadow:0 10px 30px rgba(0,0,0,.2);">
           <h5 style="margin-bottom:16px;">Add New Column</h5>
-          <form method="POST" action="category_template.php">
+          <form method="POST" action="category_template.php?company=<?= urlencode($company_code) ?>&category=<?= urlencode($category) ?>&action=entry">
             <input type="hidden" name="cc_action" value="add_column">
+            <input type="hidden" name="company" value="<?= htmlspecialchars($company_code) ?>">
+            <input type="hidden" name="category" value="<?= htmlspecialchars($category) ?>">
             <div class="mb-3">
               <label class="form-label">Column Label</label>
               <input type="text" name="cc_label" class="form-control" placeholder="e.g. Warranty Expiry" required>
@@ -996,7 +1001,7 @@ body, .main-content, .container-fluid {
             </div>
 
             <?php
-            $cc_entry_fields = render_custom_entry_fields($pdo, $table_name);
+            $cc_entry_fields = render_custom_entry_fields($pdo, $table_name, $company_code);
             if ($cc_entry_fields !== '') {
               echo $cc_entry_fields;
             }

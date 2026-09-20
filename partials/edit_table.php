@@ -14,7 +14,7 @@ if (empty($EDIT_COLUMNS)) {
   return;
 }
 $edit_page = basename($_SERVER['PHP_SELF'] ?? '');
-$edit_cc   = get_custom_columns($pdo, $table_name);
+$edit_cc   = get_custom_columns($pdo, $table_name, $company_code);
 $edit_ro_keys = [];
 foreach ($EDIT_COLUMNS as $_ec) {
   if (($_ec['type'] ?? 'text') === 'ro') { $edit_ro_keys[] = $_ec['key']; }
@@ -52,8 +52,10 @@ foreach ($EDIT_COLUMNS as $_ec) {
   <div style="background:#fff; border-radius:10px; padding:24px; width:min(420px, 92vw); box-shadow:0 10px 30px rgba(0,0,0,.2);">
     <h5 style="margin-bottom:16px; color:#b45309;">Delete Custom Column</h5>
     <p style="color:#6b7280; font-size:0.9rem;">Select a column to permanently remove it (data will be lost).</p>
-    <form method="POST" action="<?= htmlspecialchars($edit_page) ?>" onsubmit="return confirm('Are you sure you want to delete this column permanently?');">
+    <form method="POST" action="<?= htmlspecialchars($edit_page) ?>?action=edit&company=<?= urlencode($company_code) ?>&category=<?= urlencode($category) ?>" onsubmit="return confirm('Are you sure you want to delete this column permanently?');">
       <input type="hidden" name="cc_action" value="drop_column">
+      <input type="hidden" name="company" value="<?= htmlspecialchars($company_code) ?>">
+      <input type="hidden" name="category" value="<?= htmlspecialchars($category) ?>">
       <div class="mb-3">
         <label class="form-label">Column</label>
         <select name="cc_column" class="form-select" required>
@@ -79,7 +81,7 @@ foreach ($EDIT_COLUMNS as $_ec) {
         <?php foreach ($EDIT_COLUMNS as $ed): ?>
           <th><?= htmlspecialchars($ed['label']) ?></th>
         <?php endforeach; ?>
-        <?= render_custom_view_th($pdo, $table_name) ?>
+        <?= render_custom_view_th($pdo, $table_name, $company_code) ?>
         <th class="actions-column">Actions</th>
       </tr>
     </thead>
