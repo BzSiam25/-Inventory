@@ -1,6 +1,8 @@
 <?php
 include 'config.php';
-session_start();
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
 
 if (!isset($_SESSION['emp_id'])) {
     header("Location: login.php");
@@ -110,7 +112,7 @@ if (isset($_GET['ajax_category_info'])) {
 }
 
 $msg = '';
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action_add_cat'])) {
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['action_add_cat'])) {
     $cat_name = trim($_POST['name'] ?? '');
     $cat_slug = trim($_POST['slug'] ?? '');
     $cat_code = trim($_POST['unique_code'] ?? '');
@@ -154,7 +156,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action_add_cat'])) {
     }
 }
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action_delete_cat'])) {
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['action_delete_cat'])) {
     $cat_id = (int)($_POST['category_id'] ?? 0);
     if ($cat_id > 0) {
         try {
@@ -271,16 +273,27 @@ $paginated_data   = array_slice($table_data, $start_row, $results_per_page);
 /* ── Asset counts (stat cards) from unified assets table ───── */
 $stats = [];
 try {
-    // Fetch counts grouped by category_id for this company
+    // Fetch counts and metrics grouped by category_id for this company
     $counts_stmt = $pdo->prepare("
-        SELECT category_id, COUNT(*) as cnt 
+        SELECT 
+            category_id, 
+            COUNT(*) as cnt,
+            SUM(CASE WHEN LOWER(present_condition) LIKE '%in stock%' OR LOWER(present_condition) LIKE '%stock%' OR LOWER(present_condition) = 'idle' OR LOWER(present_condition) = 'available' THEN 1 ELSE 0 END) as in_stock_cnt,
+            MAX(date_and_time) as last_updated
         FROM assets
         WHERE ((company_code = :cc AND delete_flag = 0 AND scrap_flag = 0 AND transfer_flag = 0)
            OR (location = :cc AND delete_flag = 0 AND scrap_flag = 0))
         GROUP BY category_id
     ");
     $counts_stmt->execute([':cc' => $short_code]);
-    $category_counts = $counts_stmt->fetchAll(PDO::FETCH_KEY_PAIR);
+    $category_metrics = [];
+    while ($row = $counts_stmt->fetch(PDO::FETCH_ASSOC)) {
+        $category_metrics[$row['category_id']] = [
+            'count'        => (int)$row['cnt'],
+            'in_stock'     => (int)$row['in_stock_cnt'],
+            'last_updated' => $row['last_updated']
+        ];
+    }
 
     // Fetch counts across all companies for global deletion safety check
     $all_counts_stmt = $pdo->query("
@@ -291,7 +304,7 @@ try {
     ");
     $all_category_counts = $all_counts_stmt ? $all_counts_stmt->fetchAll(PDO::FETCH_KEY_PAIR) : [];
 } catch (PDOException $e) {
-    $category_counts = [];
+    $category_metrics = [];
     $all_category_counts = [];
 }
 
@@ -299,14 +312,19 @@ foreach ($db_categories as $cat) {
     $slug = $cat['slug'];
     $cat_id = $cat['id'];
     $meta = $category_meta[$slug] ?? ['icon' => 'package', 'color' => '#64748b'];
+    $m = $category_metrics[$cat_id] ?? ['count' => 0, 'in_stock' => 0, 'last_updated' => null];
     
     $stats[$cat['name']] = [
-        'id'          => $cat_id,
-        'table'       => $slug,
-        'icon'        => $meta['icon'],
-        'color'       => $meta['color'],
-        'count'       => (int)($category_counts[$cat_id] ?? 0),
-        'total_count' => (int)($all_category_counts[$cat_id] ?? 0)
+        'id'           => $cat_id,
+        'table'        => $slug,
+        'slug'         => $slug,
+        'name'         => $cat['name'],
+        'icon'         => $meta['icon'],
+        'color'        => $meta['color'],
+        'count'        => $m['count'],
+        'in_stock'     => $m['in_stock'],
+        'last_updated' => $m['last_updated'],
+        'total_count'  => (int)($all_category_counts[$cat_id] ?? 0)
     ];
 }
 
@@ -392,6 +410,9 @@ $user_initials     = strtoupper(substr($current_user_name, 0, 1) . (strpos($curr
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
   <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <!-- DataTables Bootstrap 5 CSS -->
+  <link rel="stylesheet" href="https://cdn.datatables.net/1.13.6/css/dataTables.bootstrap5.min.css">
+  <link rel="stylesheet" href="https://cdn.datatables.net/responsive/2.5.0/css/responsive.bootstrap5.min.css">
   <link rel="stylesheet" href="css/view_details.css">
 </head>
 <body>
@@ -465,71 +486,166 @@ $user_initials     = strtoupper(substr($current_user_name, 0, 1) . (strpos($curr
 
       <?= $msg ?>
 
-      <!-- ASSET CARDS GRID -->
-      <section class="vd-assets-grid">
-        <?php foreach ($stats as $label => $s):
-          $hex   = $s['color'];
-          $count = $s['count'];
-          $icon  = $s['icon'];
-        ?>
-        <article class="vd-asset-card" style="--accent:<?= $hex ?>;--bar-pct:<?= $max_count > 0 ? round($count/$max_count*100) : 0 ?>%;">
-          <div class="vd-asset-top">
-            <div class="vd-asset-iconbox">
-              <i data-lucide="<?= $icon ?>" class="lucide-icon"></i>
-            </div>
-            <div class="vd-card-menu-wrap">
-              <button class="vd-dots-btn" data-label="<?= htmlspecialchars($label) ?>" aria-label="Actions">
-                <i data-lucide="more-horizontal" class="lucide-icon"></i>
-              </button>
-              <div class="vd-dropdown" id="dd-<?= md5($label) ?>">
-                <a class="vd-dd-item" href="item.php?company=<?= $short_code ?>&action=view&category=<?= urlencode($s['table']) ?>">
-                  <i data-lucide="eye" class="lucide-icon"></i> View
-                </a>
-                <a class="vd-dd-item" href="item.php?company=<?= $short_code ?>&action=entry&category=<?= urlencode($s['table']) ?>">
-                  <i data-lucide="plus-circle" class="lucide-icon"></i> Add Asset
-                </a>
-                <a class="vd-dd-item" href="item.php?company=<?= $short_code ?>&action=edit&category=<?= urlencode($s['table']) ?>">
-                  <i data-lucide="pencil" class="lucide-icon"></i> Edit
-                </a>
-                <a class="vd-dd-item" href="transfer_center.php?company=<?= $short_code ?>&category=<?= urlencode($s['table']) ?>">
-                  <i data-lucide="arrow-right-left" class="lucide-icon"></i> Transfer Center
-                </a>
-                <a class="vd-dd-item" href="transfer_history.php?company=<?= $short_code ?>">
-                  <i data-lucide="history" class="lucide-icon"></i> Transfer History
-                </a>
-                <div style="border-top: 1px solid #f1f5f9; margin: 4px 0;"></div>
-                <button type="button" class="vd-dd-item btn-delete-cat-trigger" 
-                        style="color: #dc2626; width: 100%; border: none; background: none; text-align: left; cursor: pointer; padding: 7px 12px;"
-                        data-cat-id="<?= $s['id'] ?>" 
-                        data-cat-name="<?= htmlspecialchars($label) ?>" 
-                        data-cat-count="<?= (int)$count ?>"
-                        data-cat-total-count="<?= (int)$s['total_count'] ?>"
-                        data-bs-toggle="modal" 
-                        data-bs-target="#deleteCategoryModal">
-                  <i data-lucide="trash-2" class="lucide-icon" style="color: #dc2626;"></i> Delete Category
-                </button>
+      <!-- COMPACT CATEGORY LIST / TABLE VIEW -->
+      <div class="card border-0 shadow-sm rounded-3 mb-4" style="background: #ffffff; border: 1px solid #e2e8f0 !important;">
+        <!-- Card Header with live stats and quick search bar -->
+        <div class="card-header bg-white border-bottom py-2.5 px-3 d-flex flex-wrap justify-content-between align-items-center gap-3">
+          <div class="d-flex align-items-center gap-2 flex-wrap">
+            <div class="d-flex align-items-center gap-2">
+              <span class="p-2 rounded-2 bg-primary bg-opacity-10 text-primary d-inline-flex align-items-center justify-content-center" style="width: 32px; height: 32px;">
+                <i data-lucide="layers" class="lucide-icon" style="width: 17px; height: 17px;"></i>
+              </span>
+              <div>
+                <h6 class="mb-0 fw-bold text-dark" style="font-size: 0.92rem;">Category Directory</h6>
+                <p class="text-muted small mb-0" style="font-size: 0.74rem;">Active product categories registered for <?= htmlspecialchars($company_name) ?></p>
               </div>
             </div>
+            <div class="d-flex align-items-center gap-2 ms-md-3">
+              <span class="badge bg-light text-secondary border px-2.5 py-1.5" style="font-size: 0.74rem; font-weight: 600;">
+                <i class="fas fa-layer-group text-primary me-1"></i> <?= count($stats) ?> Categories
+              </span>
+              <span class="badge bg-light text-secondary border px-2.5 py-1.5" style="font-size: 0.74rem; font-weight: 600;">
+                <i class="fas fa-boxes-stacked text-success me-1"></i> <?= number_format($grand_total) ?> Total Assets
+              </span>
+            </div>
           </div>
-          <div class="vd-asset-body">
-            <span class="vd-asset-label"><?= htmlspecialchars($label) ?></span>
-            <span class="vd-asset-count"><?= number_format($count) ?></span>
-            <span class="vd-asset-sub">Total Assets</span>
-          </div>
-          <div class="vd-asset-footer">
-            <div class="vd-bar-track"><div class="vd-bar-fill"></div></div>
-            <a href="item.php?company=<?= urlencode($short_code) ?>&action=view&category=<?= urlencode($s['table']) ?>" class="vd-asset-link" title="View <?= htmlspecialchars($label) ?>">
-              <i data-lucide="arrow-right" class="lucide-icon"></i>
-            </a>
-          </div>
-        </article>
-        <?php endforeach; ?>
-      </section>
 
-      <!-- INFO BANNER -->
-      <div class="vd-hint">
-        <i data-lucide="info" class="lucide-icon"></i>
-        <span>Click on any asset category above to view, add new assets, or manage existing records.</span>
+          <div class="d-flex align-items-center gap-2">
+            <div class="position-relative" style="min-width: 240px;">
+              <i class="fas fa-search position-absolute text-muted" style="left: 10px; top: 50%; transform: translateY(-50%); font-size: 0.78rem;"></i>
+              <input type="text" id="categoryTableSearch" class="form-control form-control-sm ps-4" placeholder="Filter category..." style="height: 34px; font-size: 0.82rem; border-radius: 6px;">
+            </div>
+          </div>
+        </div>
+
+        <!-- Table Body -->
+        <div class="card-body p-0">
+          <div class="table-responsive" style="max-height: 65vh; overflow-y: auto;">
+            <table id="categoryOverviewTable" class="table table-hover align-middle mb-0" style="width: 100%;">
+              <thead class="table-light sticky-top" style="z-index: 10; border-top: 1px solid #edf2f7; font-size: 0.74rem; text-transform: uppercase; color: #475569; letter-spacing: 0.03em;">
+                <tr>
+                  <th class="ps-3 py-2.5" style="width: 50px;">#</th>
+                  <th class="py-2.5">Category Name</th>
+                  <th class="py-2.5 text-center" style="width: 170px;">Total Registered</th>
+                  <th class="py-2.5 text-center" style="width: 160px;">In Stock</th>
+                  <th class="py-2.5" style="width: 190px;">Last Activity</th>
+                  <th class="pe-3 py-2.5 text-end" style="width: 220px;">Quick Actions</th>
+                </tr>
+              </thead>
+              <tbody style="font-size: 0.84rem; color: #334155;">
+                <?php 
+                $row_idx = 1;
+                foreach ($stats as $label => $s):
+                  $hex      = $s['color'];
+                  $count    = $s['count'];
+                  $in_stock = $s['in_stock'] ?? 0;
+                  $icon     = $s['icon'];
+                  $table    = $s['table'];
+                  $last_upd = $s['last_updated'] ?? null;
+                  $pct      = $max_count > 0 ? round($count / $max_count * 100) : 0;
+                ?>
+                <tr>
+                  <td class="ps-3 text-muted fw-semibold" style="font-size: 0.78rem;"><?= $row_idx++ ?></td>
+                  <td>
+                    <div class="d-flex align-items-center gap-2.5">
+                      <div class="cat-icon-box" style="background: <?= $hex ?>15; color: <?= $hex ?>; border: 1px solid <?= $hex ?>30;">
+                        <i data-lucide="<?= $icon ?>" class="lucide-icon"></i>
+                      </div>
+                      <div>
+                        <a href="item.php?company=<?= urlencode($short_code) ?>&action=view&category=<?= urlencode($table) ?>" class="fw-bold text-dark text-decoration-none cat-title-link">
+                          <?= htmlspecialchars($label) ?>
+                        </a>
+                        <div class="text-muted small" style="font-size: 0.72rem;">
+                          <code><?= htmlspecialchars($table) ?></code>
+                        </div>
+                      </div>
+                    </div>
+                  </td>
+                  <td class="text-center">
+                    <div class="d-inline-flex flex-column align-items-center">
+                      <span class="badge <?= $count > 0 ? 'bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25' : 'bg-light text-muted border' ?> px-2 py-1 fw-bold" style="font-size: 0.82rem; min-width: 48px;">
+                        <?= number_format($count) ?>
+                      </span>
+                      <?php if ($count > 0 && $max_count > 0): ?>
+                      <div class="progress mt-1" style="height: 3px; width: 60px; background-color: #e2e8f0;" title="<?= $pct ?>% of highest category">
+                        <div class="progress-bar" role="progressbar" style="width: <?= $pct ?>%; background-color: <?= $hex ?>;"></div>
+                      </div>
+                      <?php endif; ?>
+                    </div>
+                  </td>
+                  <td class="text-center">
+                    <?php if ($in_stock > 0): ?>
+                      <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 px-2 py-1 fw-bold" style="font-size: 0.80rem;">
+                        <i class="fas fa-check-circle me-1" style="font-size: 0.68rem;"></i><?= number_format($in_stock) ?> In Stock
+                      </span>
+                    <?php elseif ($count > 0): ?>
+                      <span class="badge bg-secondary bg-opacity-10 text-secondary border px-2 py-1 fw-normal" style="font-size: 0.76rem;">
+                        0 Available
+                      </span>
+                    <?php else: ?>
+                      <span class="text-muted small" style="font-size: 0.78rem;">—</span>
+                    <?php endif; ?>
+                  </td>
+                  <td>
+                    <?php if (!empty($last_upd)): ?>
+                      <div class="d-flex align-items-center gap-1.5 text-muted" style="font-size: 0.78rem;">
+                        <i class="far fa-clock text-secondary" style="font-size: 0.75rem;"></i>
+                        <span title="<?= htmlspecialchars($last_upd) ?>"><?= date('Y-M-d h:i A', strtotime($last_upd)) ?></span>
+                      </div>
+                    <?php else: ?>
+                      <span class="text-muted fst-italic" style="font-size: 0.78rem;">No activity yet</span>
+                    <?php endif; ?>
+                  </td>
+                  <td class="pe-3 text-end">
+                    <div class="d-inline-flex align-items-center gap-1">
+                      <a href="item.php?company=<?= urlencode($short_code) ?>&action=view&category=<?= urlencode($table) ?>" class="btn btn-sm btn-outline-primary py-1 px-2" style="font-size: 0.76rem; font-weight: 500;" title="View records">
+                        <i class="fas fa-eye me-1"></i> View
+                      </a>
+                      <a href="item.php?company=<?= urlencode($short_code) ?>&action=entry&category=<?= urlencode($table) ?>" class="btn btn-sm btn-outline-success py-1 px-2" style="font-size: 0.76rem; font-weight: 500;" title="Add new asset">
+                        <i class="fas fa-plus me-1"></i> Add
+                      </a>
+                      <div class="dropdown d-inline-block">
+                        <button class="btn btn-sm btn-light border py-1 px-2 text-secondary" type="button" data-bs-toggle="dropdown" aria-expanded="false" style="font-size: 0.76rem;">
+                          <i class="fas fa-ellipsis-v"></i>
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-end shadow-sm border py-1" style="font-size: 0.8rem; border-radius: 8px;">
+                          <li>
+                            <a class="dropdown-item py-1.5" href="item.php?company=<?= urlencode($short_code) ?>&action=edit&category=<?= urlencode($table) ?>">
+                              <i class="fas fa-pencil-alt text-muted me-2" style="width: 14px;"></i> Edit Table
+                            </a>
+                          </li>
+                          <li>
+                            <a class="dropdown-item py-1.5" href="transfer_center.php?company=<?= urlencode($short_code) ?>&category=<?= urlencode($table) ?>">
+                              <i class="fas fa-exchange-alt text-muted me-2" style="width: 14px;"></i> Transfer Center
+                            </a>
+                          </li>
+                          <li>
+                            <a class="dropdown-item py-1.5" href="transfer_history.php?company=<?= urlencode($short_code) ?>">
+                              <i class="fas fa-history text-muted me-2" style="width: 14px;"></i> Transfer History
+                            </a>
+                          </li>
+                          <li><hr class="dropdown-divider my-1"></li>
+                          <li>
+                            <button type="button" class="dropdown-item py-1.5 text-danger btn-delete-cat-trigger" 
+                                    data-cat-id="<?= $s['id'] ?>" 
+                                    data-cat-name="<?= htmlspecialchars($label) ?>" 
+                                    data-cat-count="<?= (int)$count ?>"
+                                    data-cat-total-count="<?= (int)$s['total_count'] ?>"
+                                    data-bs-toggle="modal" 
+                                    data-bs-target="#deleteCategoryModal">
+                              <i class="fas fa-trash-alt me-2" style="width: 14px;"></i> Delete Category
+                            </button>
+                          </li>
+                        </ul>
+                      </div>
+                    </div>
+                  </td>
+                </tr>
+                <?php endforeach; ?>
+              </tbody>
+            </table>
+          </div>
+        </div>
       </div>
 
       <!-- BOTTOM TWO-COL -->
@@ -624,12 +740,62 @@ $user_initials     = strtoupper(substr($current_user_name, 0, 1) . (strpos($curr
   </div>
 </div>
 
+<script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/js/bootstrap.bundle.min.js"></script>
-<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+<script src="https://cdn.datatables.net/1.13.6/js/jquery.dataTables.min.js"></script>
+<script src="https://cdn.datatables.net/1.13.6/js/dataTables.bootstrap5.min.js"></script>
+<script src="https://cdn.datatables.net/responsive/2.5.0/js/dataTables.responsive.min.js"></script>
+<script src="https://cdn.datatables.net/responsive/2.5.0/js/responsive.bootstrap5.min.js"></script>
 <script src="js/employee_autofill.js?v=<?= filemtime(__DIR__ . '/js/employee_autofill.js') ?>"></script>
 
 <script>
 lucide.createIcons();
+
+$(document).ready(function() {
+  if ($('#categoryOverviewTable').length) {
+    var catTable = $('#categoryOverviewTable').DataTable({
+      pageLength: 25,
+      lengthMenu: [[10, 25, 50, 100, -1], [10, 25, 50, 100, "All"]],
+      ordering: true,
+      order: [[1, 'asc']], // Order by Category Name
+      columnDefs: [
+        { orderable: false, targets: [0, 5] } // Disable sorting on # and Quick Actions
+      ],
+      language: {
+        search: "",
+        searchPlaceholder: "Search categories...",
+        emptyTable: "No categories available.",
+        zeroRecords: "No matching categories found."
+      },
+      dom: "<'row px-3 pt-2'<'col-sm-12 col-md-6 d-flex align-items-center'l><'col-sm-12 col-md-6 d-none'f>>" +
+           "<'row'<'col-sm-12'tr>>" +
+           "<'row px-3 py-2 border-top bg-white'<'col-sm-12 col-md-5 d-flex align-items-center'i><'col-sm-12 col-md-7 d-flex justify-content-end'p>>"
+    });
+
+    // Connect custom search input
+    $('#categoryTableSearch').on('keyup input', function() {
+      catTable.search(this.value).draw();
+    });
+
+    // Re-render Lucide icons on draw
+    catTable.on('draw', function() {
+      if (typeof lucide !== 'undefined') {
+        lucide.createIcons();
+      }
+    });
+  }
+
+  // Delegated handler for Delete Category trigger (works across all DataTables pages)
+  $(document).on('click', '.btn-delete-cat-trigger', function(e) {
+    var catId = $(this).data('cat-id') || $(this).attr('data-cat-id');
+    var chk = document.getElementById('confirm_delete_cat');
+    if (chk) chk.checked = false;
+    if (typeof deleteCatSelect !== 'undefined' && deleteCatSelect && catId) {
+      deleteCatSelect.value = catId;
+      fetchLiveCategoryData(catId);
+    }
+  });
+});
 
 function updateClock() {
   const now = new Date();
@@ -1003,17 +1169,15 @@ if (deleteCatSelect) {
   });
 }
 
-// When clicked from a category card's 3-dot dropdown menu
-document.querySelectorAll('.btn-delete-cat-trigger').forEach(btn => {
-  btn.addEventListener('click', function(e) {
-    const catId = this.getAttribute('data-cat-id');
-    const chk = document.getElementById('confirm_delete_cat');
-    if (chk) chk.checked = false;
-    if (deleteCatSelect && catId) {
-      deleteCatSelect.value = catId;
-      fetchLiveCategoryData(catId);
-    }
-  });
+// Delegated click for category delete modal trigger (works across DataTables pages)
+$(document).on('click', '.btn-delete-cat-trigger', function(e) {
+  const catId = this.getAttribute('data-cat-id');
+  const chk = document.getElementById('confirm_delete_cat');
+  if (chk) chk.checked = false;
+  if (deleteCatSelect && catId) {
+    deleteCatSelect.value = catId;
+    fetchLiveCategoryData(catId);
+  }
 });
 </script>
 </body>
