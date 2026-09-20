@@ -1,5 +1,7 @@
 <?php
-session_start();
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
 include 'config.php';
 
 // Check if the user is logged in
@@ -541,6 +543,14 @@ $icon_map = [
 
   <div class="dashboard-wrapper">
       
+      <?php if (isset($_SESSION['message'])): ?>
+      <div class="alert alert-<?= htmlspecialchars($_SESSION['alert_type'] ?? 'info') ?> alert-dismissible fade show mb-3" role="alert">
+          <i class="fas fa-info-circle me-2"></i><?= htmlspecialchars($_SESSION['message']) ?>
+          <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+      </div>
+      <?php unset($_SESSION['message'], $_SESSION['alert_type']); ?>
+      <?php endif; ?>
+
       <!-- Compact Page Header -->
       <div class="page-header-compact">
           <div class="header-title-box">
@@ -688,6 +698,52 @@ $icon_map = [
 </div>
 </div>
 
+<!-- Delete All Confirmation Modal -->
+<div class="modal fade" id="deleteAllModal" tabindex="-1" aria-labelledby="deleteAllModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content border-0 shadow">
+      <div class="modal-header bg-danger text-white py-2 px-3">
+        <h5 class="modal-title fs-6 fw-bold" id="deleteAllModalLabel">
+          <i class="fas fa-trash-alt me-2"></i>Delete Category Records
+        </h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body p-4">
+        <div class="alert alert-warning d-flex align-items-center mb-3" role="alert">
+          <i class="fas fa-exclamation-triangle fs-4 me-3 flex-shrink-0 text-warning"></i>
+          <div>
+            <strong>Warning:</strong> Active records for <span class="fw-bold text-dark" id="delModalCategoryName">this category</span> will be moved to the <strong>Recycle Bin</strong>.
+          </div>
+        </div>
+
+        <div class="mb-3">
+          <label for="delModalCompanySelect" class="form-label fw-semibold small text-muted text-uppercase">Select Company Scope</label>
+          <select class="form-select" id="delModalCompanySelect" <?= !$is_super_admin ? 'disabled' : '' ?>>
+            <?php if ($is_super_admin): ?>
+            <option value="__ALL__">All Companies (Entire Table)</option>
+            <?php else: ?>
+            <option value="<?= htmlspecialchars($user_company) ?>"><?= htmlspecialchars($user_company) ?> (Your Company)</option>
+            <?php endif; ?>
+          </select>
+          <?php if (!$is_super_admin): ?>
+          <div class="form-text text-muted">You can only delete records belonging to your assigned company (<strong><?= htmlspecialchars($user_company) ?></strong>).</div>
+          <?php else: ?>
+          <div class="form-text text-muted">Select a specific company to delete its entire data for this category, or select <em>All Companies</em> to delete all.</div>
+          <?php endif; ?>
+        </div>
+
+        <input type="hidden" id="delModalItem" value="">
+      </div>
+      <div class="modal-footer bg-light py-2 px-3">
+        <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+        <button type="button" class="btn btn-danger btn-sm" id="btnConfirmDeleteAll">
+          <i class="fas fa-trash-alt me-1"></i> <span id="btnConfirmText">Move to Recycle Bin</span>
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- jQuery & Bootstrap -->
 <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/js/bootstrap.bundle.min.js"></script>
@@ -809,6 +865,107 @@ $(document).ready(function() {
         
         loadCategoryData(href);
     });
+
+    // Handle Delete All click
+    $(document).on('click', '#btn-delete-all', function(e) {
+        e.preventDefault();
+        var item = $(this).data('item');
+        var itemTitle = $(this).data('item-title');
+        var companies = $(this).data('companies') || [];
+
+        $('#delModalItem').val(item);
+        $('#delModalCategoryName').text(itemTitle || item);
+
+        var select = $('#delModalCompanySelect');
+        select.empty();
+
+        <?php if ($is_super_admin): ?>
+        select.append($('<option>', { value: '__ALL__', text: 'All Companies (Entire Table)' }));
+        if (Array.isArray(companies)) {
+            companies.forEach(function(comp) {
+                if (comp) {
+                    select.append($('<option>', { value: comp, text: comp }));
+                }
+            });
+        }
+        <?php else: ?>
+        select.append($('<option>', { value: '<?= htmlspecialchars($user_company) ?>', text: '<?= htmlspecialchars($user_company) ?> (Your Company)' }));
+        <?php endif; ?>
+
+        var delModal = new bootstrap.Modal(document.getElementById('deleteAllModal'));
+        delModal.show();
+    });
+
+    // Handle Delete All confirmation
+    $('#btnConfirmDeleteAll').on('click', function() {
+        var item = $('#delModalItem').val();
+        var targetCompany = $('#delModalCompanySelect').val();
+        <?php if (!$is_super_admin): ?>
+        targetCompany = '<?= htmlspecialchars($user_company) ?>';
+        <?php endif; ?>
+
+        if (!item) {
+            alert('Category item is missing.');
+            return;
+        }
+
+        var $btn = $(this);
+        var originalHtml = $btn.html();
+        $btn.prop('disabled', true).html('<span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span> Deleting...');
+
+        $.post('all_data.php?ajax=1', {
+            delete_all: 'true',
+            item: item,
+            target_company: targetCompany
+        }, function(res) {
+            $btn.prop('disabled', false).html(originalHtml);
+            var modalEl = document.getElementById('deleteAllModal');
+            var modalInstance = bootstrap.Modal.getInstance(modalEl);
+            if (modalInstance) {
+                modalInstance.hide();
+            }
+
+            if (res.success) {
+                // Reload current category view
+                loadCategoryData('all_data.php?item=' + encodeURIComponent(item));
+
+                // Show success notification banner
+                setTimeout(function() {
+                    var alertHtml = '<div class="alert alert-success alert-dismissible fade show mb-3" role="alert">' +
+                        '<i class="fas fa-check-circle me-2"></i>' + res.message +
+                        '<button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>' +
+                        '</div>';
+                    $('#rightPanel').prepend(alertHtml);
+                }, 350);
+
+                // Update sidebar record badge count
+                if (res.deleted_count > 0) {
+                    var badge = $('#categoryList a[href*="item=' + item + '"] .record-badge-compact');
+                    if (badge.length) {
+                        var currentCount = parseInt(badge.text().replace(/,/g, ''), 10) || 0;
+                        var newCount = Math.max(0, currentCount - res.deleted_count);
+                        badge.text(newCount.toLocaleString());
+                    }
+                }
+            } else {
+                alert(res.message || 'An error occurred while deleting records.');
+            }
+        }, 'json').fail(function(xhr, status, error) {
+            $btn.prop('disabled', false).html(originalHtml);
+            alert('Request failed: ' + error);
+        });
+    });
+
+    // Auto load category if passed in URL query param
+    var initialItem = getUrlParameter(window.location.search, 'item');
+    if (initialItem) {
+        var $targetLink = $('#categoryList a[href*="item=' + initialItem + '"]');
+        if ($targetLink.length) {
+            $targetLink.click();
+        } else {
+            loadCategoryData('all_data.php?item=' + initialItem);
+        }
+    }
 });
 </script>
 </body>

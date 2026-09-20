@@ -7,6 +7,7 @@ $is_ajax = isset($_GET['ajax']) && $_GET['ajax'] == 1;
 
 $is_super_admin = is_super_admin();
 $user_company = get_user_company();
+$is_admin = is_company_admin() || $is_super_admin;
 
 // Get item (table name)
 $item = isset($_GET['item']) ? $_GET['item'] : '';
@@ -43,6 +44,100 @@ try {
     }
   }
 
+  // Handle Delete All Action (move matching records to Recycle Bin)
+  if (isset($_REQUEST['delete_all']) && $_REQUEST['delete_all'] === 'true' && ($is_admin || $is_super_admin)) {
+      $target_company = isset($_REQUEST['target_company']) ? trim($_REQUEST['target_company']) : '__ALL__';
+      if (!$is_super_admin) {
+          $target_company = $user_company;
+      }
+
+      $del_where = ["1=1"];
+      $del_params = [];
+
+      if (in_array('delete_flag', $all_columns)) {
+          $del_where[] = "`delete_flag` = 0";
+      }
+      if (in_array('scrap_flag', $all_columns) && $item !== 'scrap') {
+          $del_where[] = "`scrap_flag` = 0";
+      }
+      if ($target_company !== '__ALL__' && $target_company !== '') {
+          if (in_array('company_code', $all_columns)) {
+              $del_where[] = "`company_code` = :del_comp";
+              $del_params[':del_comp'] = $target_company;
+          } elseif (in_array('company_name', $all_columns)) {
+              $del_where[] = "`company_name` = :del_comp";
+              $del_params[':del_comp'] = $target_company;
+          }
+      }
+
+      $del_where_sql = "WHERE " . implode(" AND ", $del_where);
+
+      $fetch_stmt = $pdo->prepare("SELECT * FROM `$item` $del_where_sql");
+      foreach ($del_params as $k => $v) {
+          $fetch_stmt->bindValue($k, $v);
+      }
+      $fetch_stmt->execute();
+      $items_to_delete = $fetch_stmt->fetchAll(PDO::FETCH_ASSOC);
+
+      $deleted_count = 0;
+      if (!empty($items_to_delete)) {
+          $pdo->beginTransaction();
+          try {
+              foreach ($items_to_delete as $it) {
+                  insert_binned_or_scrapped_record($pdo, 'recycle_bin', $it);
+              }
+
+              if (in_array('delete_flag', $all_columns)) {
+                  $upd_stmt = $pdo->prepare("UPDATE `$item` SET delete_flag = 1 $del_where_sql");
+                  foreach ($del_params as $k => $v) {
+                      $upd_stmt->bindValue($k, $v);
+                  }
+                  $upd_stmt->execute();
+                  $deleted_count = count($items_to_delete);
+              }
+              $pdo->commit();
+          } catch (Exception $e) {
+              if ($pdo->inTransaction()) {
+                  $pdo->rollBack();
+              }
+              if ($is_ajax) {
+                  header('Content-Type: application/json');
+                  echo json_encode(['success' => false, 'message' => 'Error deleting records: ' . $e->getMessage()]);
+                  exit;
+              } else {
+                  $_SESSION['message'] = "Error deleting records: " . $e->getMessage();
+                  $_SESSION['alert_type'] = "danger";
+                  header("Location: all_data.php?item=" . urlencode($item));
+                  exit;
+              }
+          }
+      }
+
+      $item_title = ucwords(str_replace('_', ' ', $item));
+      $msg = ($deleted_count > 0)
+          ? ($target_company === '__ALL__'
+              ? "All {$deleted_count} records in {$item_title} across all companies moved to Recycle Bin successfully!"
+              : "All {$deleted_count} records in {$item_title} for company '{$target_company}' moved to Recycle Bin successfully!")
+          : "No active records found to delete.";
+
+      if ($is_ajax) {
+          header('Content-Type: application/json');
+          echo json_encode([
+              'success' => true,
+              'deleted_count' => $deleted_count,
+              'message' => $msg,
+              'item' => $item,
+              'target_company' => $target_company
+          ]);
+          exit;
+      } else {
+          $_SESSION['message'] = $msg;
+          $_SESSION['alert_type'] = ($deleted_count > 0) ? "success" : "warning";
+          header("Location: all_data.php?item=" . urlencode($item));
+          exit;
+      }
+  }
+
   // Filter Variables
   $search = isset($_GET['search']) ? trim($_GET['search']) : '';
   $company = isset($_GET['company']) ? trim($_GET['company']) : '';
@@ -51,6 +146,13 @@ try {
 
   $where_clauses = ["1=1"];
   $params = [];
+
+  if (in_array('delete_flag', $all_columns)) {
+      $where_clauses[] = "`delete_flag` = 0";
+  }
+  if (in_array('scrap_flag', $all_columns) && $item !== 'scrap') {
+      $where_clauses[] = "`scrap_flag` = 0";
+  }
 
   if ($search !== '') {
       $search_conditions = [];
@@ -299,6 +401,13 @@ body, .main-content, .container-fluid {
 <?php $page_icon = 'fas fa-table'; include 'header.php'; ?>
 <?php endif; ?>
   <div class="container-fluid my-2 px-3">
+      <?php if (isset($_SESSION['message'])): ?>
+      <div class="alert alert-<?= htmlspecialchars($_SESSION['alert_type'] ?? 'info') ?> alert-dismissible fade show mb-3" role="alert">
+          <i class="fas fa-info-circle me-2"></i><?= htmlspecialchars($_SESSION['message']) ?>
+          <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+      </div>
+      <?php unset($_SESSION['message'], $_SESSION['alert_type']); ?>
+      <?php endif; ?>
       <?php if ($total_rows === 0 || count($data) === 0): ?>
       <!-- Empty State for Empty Category Table -->
       <div class="card shadow-sm border-0 rounded-3 mb-4">
@@ -317,6 +426,18 @@ body, .main-content, .container-fluid {
           </div>
       </div>
       <?php else: ?>
+      <?php
+      $distinct_companies = [];
+      $comp_col_name = in_array('company_code', $all_columns) ? 'company_code' : (in_array('company_name', $all_columns) ? 'company_name' : null);
+      if ($comp_col_name) {
+          try {
+              $c_stmt = $pdo->query("SELECT DISTINCT `$comp_col_name` FROM `$item` WHERE `$comp_col_name` IS NOT NULL AND `$comp_col_name` != '' AND delete_flag = 0 ORDER BY `$comp_col_name` ASC");
+              $distinct_companies = $c_stmt->fetchAll(PDO::FETCH_COLUMN);
+          } catch (Exception $e) {
+              $distinct_companies = [];
+          }
+      }
+      ?>
       <!-- Table Section -->
       <div class="card shadow-sm border-0 rounded-3 mb-4">
           <!-- Table Controls -->
@@ -335,6 +456,15 @@ body, .main-content, .container-fluid {
                   <button id="btn-colvis" class="btn btn-sm btn-outline-secondary ms-2" style="font-size: 0.8rem;"><i class="fas fa-columns me-1"></i> Columns</button>
                   <button id="btn-export" class="btn btn-sm btn-outline-success" style="font-size: 0.8rem;"><i class="fas fa-file-export me-1"></i> Export</button>
                   <button id="btn-refresh" class="btn btn-sm btn-outline-primary" style="font-size: 0.8rem;"><i class="fas fa-sync-alt"></i></button>
+                  <?php if ($total_rows > 0 && ($is_admin || $is_super_admin)): ?>
+                  <button type="button" class="btn btn-sm btn-danger ms-1" id="btn-delete-all"
+                          data-item="<?= htmlspecialchars($item) ?>"
+                          data-item-title="<?= ucwords(str_replace('_', ' ', htmlspecialchars($item))) ?>"
+                          data-companies='<?= json_encode(array_values($distinct_companies)) ?>'
+                          style="font-size: 0.8rem;">
+                      <i class="fa fa-trash-alt me-1"></i> Delete All
+                  </button>
+                  <?php endif; ?>
               </div>
           </div>
 
@@ -423,9 +553,63 @@ body, .main-content, .container-fluid {
   }
   </style>
 <?php if (!$is_ajax): ?>
+<?php if ($is_admin || $is_super_admin): ?>
+<!-- Delete All Modal (Direct / Standalone View) -->
+<div class="modal fade" id="deleteAllModalDirect" tabindex="-1" aria-labelledby="deleteAllModalDirectLabel" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content border-0 shadow">
+      <div class="modal-header bg-danger text-white py-2 px-3">
+        <h5 class="modal-title fs-6 fw-bold" id="deleteAllModalDirectLabel">
+          <i class="fas fa-trash-alt me-2"></i>Delete Category Records
+        </h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <form method="POST" action="all_data.php?item=<?= htmlspecialchars($item) ?>">
+        <input type="hidden" name="delete_all" value="true">
+        <input type="hidden" name="item" value="<?= htmlspecialchars($item) ?>">
+        <div class="modal-body p-4">
+          <div class="alert alert-warning d-flex align-items-center mb-3" role="alert">
+            <i class="fas fa-exclamation-triangle fs-4 me-3 flex-shrink-0 text-warning"></i>
+            <div>
+              <strong>Warning:</strong> Active records in <span class="fw-bold text-dark"><?= ucwords(str_replace('_', ' ', htmlspecialchars($item))) ?></span> will be moved to the <strong>Recycle Bin</strong>.
+            </div>
+          </div>
+
+          <div class="mb-3">
+            <label for="standaloneCompanySelect" class="form-label fw-semibold small text-muted text-uppercase">Select Company Scope</label>
+            <select class="form-select" id="standaloneCompanySelect" name="target_company" <?= !$is_super_admin ? 'disabled' : '' ?>>
+              <?php if ($is_super_admin): ?>
+              <option value="__ALL__">All Companies (Entire Table)</option>
+              <?php foreach ($distinct_companies as $dc): ?>
+                <option value="<?= htmlspecialchars($dc) ?>"><?= htmlspecialchars($dc) ?></option>
+              <?php endforeach; ?>
+              <?php else: ?>
+              <option value="<?= htmlspecialchars($user_company) ?>"><?= htmlspecialchars($user_company) ?> (Your Company)</option>
+              <?php endif; ?>
+            </select>
+            <?php if (!$is_super_admin): ?>
+            <input type="hidden" name="target_company" value="<?= htmlspecialchars($user_company) ?>">
+            <div class="form-text text-muted">You can only delete records belonging to your assigned company (<strong><?= htmlspecialchars($user_company) ?></strong>).</div>
+            <?php else: ?>
+            <div class="form-text text-muted">Select a specific company to delete its entire data for this category, or select <em>All Companies</em> to delete all.</div>
+            <?php endif; ?>
+          </div>
+        </div>
+        <div class="modal-footer bg-light py-2 px-3">
+          <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-danger btn-sm">
+            <i class="fas fa-trash-alt me-1"></i> Move to Recycle Bin
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+<?php endif; ?>
 <?php include 'footer.php'; ?>
-<!-- jQuery & DataTables JS -->
+<!-- jQuery & Bootstrap & DataTables JS -->
 <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/js/bootstrap.bundle.min.js"></script>
 <script src="https://cdn.datatables.net/1.13.6/js/jquery.dataTables.min.js"></script>
 <script src="https://cdn.datatables.net/1.13.6/js/dataTables.bootstrap5.min.js"></script>
 <script src="https://cdn.datatables.net/buttons/2.4.2/js/dataTables.buttons.min.js"></script>
@@ -472,6 +656,12 @@ $(document).ready(function() {
         $('#btn-refresh').on('click', function(e) {
             e.preventDefault();
             location.reload();
+        });
+
+        $('#btn-delete-all').on('click', function(e) {
+            e.preventDefault();
+            var delModal = new bootstrap.Modal(document.getElementById('deleteAllModalDirect'));
+            delModal.show();
         });
     }
 });
