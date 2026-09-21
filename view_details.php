@@ -487,7 +487,7 @@ $user_initials     = strtoupper(substr($current_user_name, 0, 1) . (strpos($curr
                 <tr>
                   <td class="ps-3 text-muted fw-semibold" style="font-size: 0.78rem;"><?= $row_idx++ ?></td>
                   <td>
-                    <div class="d-flex align-items-center gap-2.5">
+                    <div class="d-flex align-items-center cat-cell-wrapper" style="gap: 12px;">
                       <div class="cat-icon-box" style="background: <?= $hex ?>15; color: <?= $hex ?>; border: 1px solid <?= $hex ?>30;">
                         <i data-lucide="<?= $icon ?>" class="lucide-icon"></i>
                       </div>
