@@ -313,7 +313,7 @@ $page_subtitle = 'Manage repairs, costs, and maintenance history for assets.';
       align-items: center;
     }
     .search-input-group input {
-      padding-left: 36px;
+      padding-left: 36px !important;
       height: 36px !important;
       border-radius: 6px !important;
       border: 1px solid #CBD5E1 !important;
@@ -326,8 +326,12 @@ $page_subtitle = 'Manage repairs, costs, and maintenance history for assets.';
     .search-input-group i {
       position: absolute;
       left: 12px;
+      top: 50%;
+      transform: translateY(-50%);
       color: #94A3B8;
       font-size: 0.85rem;
+      pointer-events: none;
+      z-index: 2;
     }
     .autocomplete-results {
       position: absolute;
@@ -585,7 +589,7 @@ $page_subtitle = 'Manage repairs, costs, and maintenance history for assets.';
               <div class="row g-2 align-items-center">
                 <div class="col-md-9">
                   <div class="search-input-group">
-                    <i class="fas fa-barcode"></i>
+                    <i class="fas fa-search"></i>
                     <input type="text" id="serialInput" class="form-control" placeholder="Type Asset Name or Serial Number..." required autocomplete="off">
                     <div id="autocompleteResults" class="autocomplete-results"></div>
                   </div>
