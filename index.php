@@ -4,31 +4,73 @@ include('config.php');
 if(isset($_SESSION['user_id'])){header("Location: dashboard.php");exit();}
 
 // --- Live Stats from DB ---
-$total_assets    = 0;
-$total_companies = 0;
-$total_employees = 0;
+$total_assets     = 0;
+$total_companies  = 0;
+$total_employees  = 0;
 $total_categories = 0;
+$categories_list  = [];
+$companies_list   = [];
 
-$asset_tables = ['server','laptop','desktop_pc','printer','cctv','switch','router_and_ap',
-                 'projector','photocopier','pabx','dvr_nvr','scanner','attendance_device','accessories_and_others'];
-
-foreach($asset_tables as $t){
-    try{
-        $s = $pdo->query("SELECT COUNT(*) FROM `$t` WHERE delete_flag=0 OR delete_flag IS NULL");
-        $total_assets += (int)$s->fetchColumn();
-    }catch(Exception $e){}
+// 1. Fetch active categories dynamically from categories table
+try {
+    $stmt_cat = $pdo->query("SELECT id, name, slug, icon_class, status FROM categories WHERE status = 'active' ORDER BY id ASC");
+    $categories_list = $stmt_cat->fetchAll(PDO::FETCH_ASSOC);
+    $total_categories = count($categories_list);
+} catch(Exception $e) {
+    $categories_list = [];
+    $total_categories = 0;
 }
 
+// 2. Fetch active companies dynamically from companies table
 try {
-    $names = get_factory_names();
-    $total_companies = count($names);
-} catch(Exception $e){ $total_companies = 9; }
+    $stmt_co = $pdo->query("SELECT company_code, company_name FROM companies WHERE is_active = 1 ORDER BY id ASC");
+    $companies_list = $stmt_co->fetchAll(PDO::FETCH_ASSOC);
+    $total_companies = count($companies_list);
+} catch(Exception $e) {
+    $companies_list = [];
+    $total_companies = 0;
+}
 
+// 3. Total active employees from employee_info
 try {
     $total_employees = (int)$pdo->query("SELECT COUNT(*) FROM employee_info")->fetchColumn();
 } catch(Exception $e){ $total_employees = 0; }
 
-$total_categories = count($asset_tables);
+// 4. Total assets across all categories from centralized assets table
+try {
+    $total_assets = (int)$pdo->query("SELECT COUNT(*) FROM assets WHERE delete_flag = 0 OR delete_flag IS NULL")->fetchColumn();
+} catch(Exception $e){ $total_assets = 0; }
+
+// Category icon fallback map for items with default/generic icon
+$category_icon_fallback = [
+    'server'                 => 'fas fa-server',
+    'laptop'                 => 'fas fa-laptop',
+    'desktop_pc'             => 'fas fa-desktop',
+    'desktop-pc'             => 'fas fa-desktop',
+    'printer'                => 'fas fa-print',
+    'scanner'                => 'fas fa-barcode',
+    'router_and_ap'          => 'fas fa-wifi',
+    'router-and-ap'          => 'fas fa-wifi',
+    'switch'                 => 'fas fa-network-wired',
+    'photocopier'            => 'fas fa-copy',
+    'dvr_nvr'                => 'fas fa-hdd',
+    'dvr-nvr'                => 'fas fa-hdd',
+    'cctv'                   => 'fas fa-video',
+    'projector'              => 'fas fa-film',
+    'pabx'                   => 'fas fa-phone',
+    'attendance_device'      => 'fas fa-fingerprint',
+    'attendance-device'      => 'fas fa-fingerprint',
+    'accessories_and_others' => 'fas fa-tools',
+    'accessories-and-others' => 'fas fa-tools',
+    'smart_tv'               => 'fas fa-tv',
+    'smart-tv'               => 'fas fa-tv',
+    'starlink_device'        => 'fas fa-satellite-dish',
+    'starlink-device'        => 'fas fa-satellite-dish',
+    'firewall'               => 'fas fa-shield-alt',
+    'sensor'                 => 'fas fa-microchip',
+    'rf_laptop'              => 'fas fa-laptop',
+    'rf-laptop'              => 'fas fa-laptop',
+];
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -113,8 +155,8 @@ body{font-family:Inter,system-ui,sans-serif;background:var(--bg);color:var(--tx)
 .section-title{font-size:2.2rem;font-weight:800;color:var(--nv);letter-spacing:-.5px;margin-bottom:14px}
 .section-desc{font-size:.98rem;color:var(--mu);line-height:1.65;max-width:600px}
 .section-bar{width:52px;height:4px;background:linear-gradient(90deg,var(--p),var(--ac));border-radius:4px;margin:16px 0 0}
-.categories-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:14px;margin-top:48px}
-.cat-card{background:#fff;border:1px solid var(--bd);border-radius:16px;padding:22px 14px 20px;text-align:center;transition:all .3s;position:relative;overflow:hidden}
+.categories-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:14px;margin-top:48px}
+.cat-card{background:#fff;border:1px solid var(--bd);border-radius:16px;padding:22px 14px 20px;text-align:center;transition:all .3s;position:relative;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center}
 .cat-card::after{content:'';position:absolute;bottom:0;left:0;right:0;height:3px;background:linear-gradient(90deg,var(--p),var(--ac));opacity:0;transition:opacity .3s}
 .cat-card:hover{transform:translateY(-5px);box-shadow:0 16px 36px rgba(0,0,0,.07);border-color:rgba(37,99,235,.15)}
 .cat-card:hover::after{opacity:1}
@@ -133,7 +175,7 @@ body{font-family:Inter,system-ui,sans-serif;background:var(--bg);color:var(--tx)
 .companies-section .section-title{color:#fff}
 .companies-section .section-desc{color:rgba(203,213,225,.75)}
 .companies-section .section-bar{background:linear-gradient(90deg,#60A5FA,#818CF8)}
-.companies-grid{display:grid;grid-template-columns:repeat(9,1fr);gap:12px;margin-top:44px}
+.companies-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:12px;margin-top:44px}
 .company-card{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);border-radius:14px;padding:20px 8px;text-align:center;transition:all .3s}
 .company-card:hover{background:rgba(255,255,255,.1);border-color:rgba(96,165,250,.3);transform:translateY(-3px)}
 .co-abbr{font-size:1.1rem;font-weight:800;color:#fff;margin-bottom:6px}
@@ -253,25 +295,23 @@ body{font-family:Inter,system-ui,sans-serif;background:var(--bg);color:var(--tx)
   <div class="section-inner">
     <div>
       <div class="section-tag">What We Manage</div>
-      <div class="section-title">14 IT Asset Categories</div>
+      <div class="section-title"><?= $total_categories ?> IT Asset Categories</div>
       <div class="section-desc">Every piece of IT equipment across Purbani Group is tracked, assigned, and managed within a single unified system.</div>
       <div class="section-bar"></div>
     </div>
     <div class="categories-grid">
-      <div class="cat-card"><div class="c-icon"><i class="fas fa-server"></i></div><div class="c-name">Server</div></div>
-      <div class="cat-card"><div class="c-icon"><i class="fas fa-laptop"></i></div><div class="c-name">Laptop</div></div>
-      <div class="cat-card"><div class="c-icon"><i class="fas fa-desktop"></i></div><div class="c-name">Desktop PC</div></div>
-      <div class="cat-card"><div class="c-icon"><i class="fas fa-print"></i></div><div class="c-name">Printer</div></div>
-      <div class="cat-card"><div class="c-icon"><i class="fas fa-barcode"></i></div><div class="c-name">Scanner</div></div>
-      <div class="cat-card"><div class="c-icon"><i class="fas fa-network-wired"></i></div><div class="c-name">Switch</div></div>
-      <div class="cat-card"><div class="c-icon"><i class="fas fa-wifi"></i></div><div class="c-name">Router &amp; AP</div></div>
-      <div class="cat-card"><div class="c-icon"><i class="fas fa-video"></i></div><div class="c-name">CCTV</div></div>
-      <div class="cat-card"><div class="c-icon"><i class="fas fa-hdd"></i></div><div class="c-name">DVR / NVR</div></div>
-      <div class="cat-card"><div class="c-icon"><i class="fas fa-phone-volume"></i></div><div class="c-name">PABX</div></div>
-      <div class="cat-card"><div class="c-icon"><i class="fas fa-chalkboard"></i></div><div class="c-name">Projector</div></div>
-      <div class="cat-card"><div class="c-icon"><i class="fas fa-copy"></i></div><div class="c-name">Photocopier</div></div>
-      <div class="cat-card"><div class="c-icon"><i class="fas fa-fingerprint"></i></div><div class="c-name">Attendance Device</div></div>
-      <div class="cat-card"><div class="c-icon"><i class="fas fa-plug"></i></div><div class="c-name">Accessories &amp; Others</div></div>
+      <?php foreach($categories_list as $cat): 
+        $slug = strtolower(trim($cat['slug'] ?? ''));
+        $norm_slug = str_replace('-', '_', $slug);
+        $icon = (!empty($cat['icon_class']) && $cat['icon_class'] !== 'fas fa-tags') 
+                  ? $cat['icon_class'] 
+                  : ($category_icon_fallback[$slug] ?? ($category_icon_fallback[$norm_slug] ?? (!empty($cat['icon_class']) ? $cat['icon_class'] : 'fas fa-tags')));
+      ?>
+      <div class="cat-card">
+        <div class="c-icon"><i class="<?= htmlspecialchars($icon) ?>"></i></div>
+        <div class="c-name"><?= htmlspecialchars($cat['name']) ?></div>
+      </div>
+      <?php endforeach; ?>
     </div>
   </div>
 </section>
@@ -334,11 +374,9 @@ body{font-family:Inter,system-ui,sans-serif;background:var(--bg);color:var(--tx)
       <div class="section-bar" style="margin:16px auto 0"></div>
     </div>
     <div class="companies-grid">
-      <?php
-      $companies = ['HO','STML','KSML','KTL','PFL','PYDL','PRSL','PSSL','PFS'];
-      foreach($companies as $co): ?>
-      <div class="company-card">
-        <div class="co-abbr"><?= $co ?></div>
+      <?php foreach($companies_list as $co): ?>
+      <div class="company-card" title="<?= htmlspecialchars($co['company_name'] ?? $co['company_code']) ?>">
+        <div class="co-abbr"><?= htmlspecialchars($co['company_code']) ?></div>
         <div class="co-dot"></div>
       </div>
       <?php endforeach; ?>
