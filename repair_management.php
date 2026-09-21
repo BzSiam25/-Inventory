@@ -48,7 +48,7 @@ if (isset($_GET['action']) && $_GET['action'] == 'fetch_device') {
 
         if ($device) {
             // Fetch repair history for this device
-            $hist_stmt = $pdo->prepare("SELECT id, repair_date, issue_description, cost, receipt_file, remarks FROM asset_repairs WHERE asset_id = ? ORDER BY repair_date DESC");
+            $hist_stmt = $pdo->prepare("SELECT id, serial_number, repair_date, issue_description, cost, receipt_file, remarks FROM asset_repairs WHERE asset_id = ? ORDER BY repair_date DESC");
             $hist_stmt->execute([$device['id']]);
             $history = $hist_stmt->fetchAll(PDO::FETCH_ASSOC);
 
@@ -123,8 +123,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 
         $receipt_file = null;
 
-        // File upload logic
-        if (isset($_FILES['receipt_file']) && $_FILES['receipt_file']['error'] == UPLOAD_ERR_OK) {
+        // Strict mandatory validation for all fields in add_repair
+        $has_receipt = isset($_FILES['receipt_file']) && $_FILES['receipt_file']['error'] === UPLOAD_ERR_OK && ($_FILES['receipt_file']['size'] ?? 0) > 0;
+        
+        if ($asset_id <= 0 || empty($repair_date) || !isset($_POST['cost']) || trim($_POST['cost']) === '' || empty($issue_description) || empty($remarks) || !$has_receipt) {
+            $error_message = "All fields are mandatory. Please provide Repair Date, Cost, Receipt/Invoice file, Issue Description, and Remarks.";
+            if ($is_ajax) {
+                header('Content-Type: application/json');
+                echo json_encode(['status' => 'error', 'message' => $error_message]);
+                exit;
+            }
+        } else {
+            // File upload logic
             $file_tmp = $_FILES['receipt_file']['tmp_name'];
             $file_name = $_FILES['receipt_file']['name'];
             $file_ext = strtolower(pathinfo($file_name, PATHINFO_EXTENSION));
@@ -141,25 +151,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                 if (move_uploaded_file($file_tmp, $dest_path)) {
                     $receipt_file = $dest_path;
                 } else {
+                    $error_message = "Failed to upload receipt file.";
                     if ($is_ajax) {
                         header('Content-Type: application/json');
-                        echo json_encode(['status' => 'error', 'message' => 'Failed to upload receipt file.']);
+                        echo json_encode(['status' => 'error', 'message' => $error_message]);
                         exit;
                     }
-                    $error_message = "Failed to upload receipt file.";
                 }
             } else {
+                $error_message = "Invalid file extension. Only PDF, JPG, JPEG, and PNG files are allowed.";
                 if ($is_ajax) {
                     header('Content-Type: application/json');
-                    echo json_encode(['status' => 'error', 'message' => 'Invalid file extension. Only PDF, JPG, JPEG, and PNG files are allowed.']);
+                    echo json_encode(['status' => 'error', 'message' => $error_message]);
                     exit;
                 }
-                $error_message = "Invalid file extension. Only PDF, JPG, JPEG, and PNG files are allowed.";
             }
-        }
 
-        if (empty($error_message)) {
-            if ($asset_id > 0 && !empty($repair_date) && !empty($issue_description)) {
+            if (empty($error_message)) {
                 try {
                     $stmt = $pdo->prepare("
                         INSERT INTO asset_repairs (asset_id, serial_number, repair_date, issue_description, cost, receipt_file, remarks)
@@ -177,20 +185,123 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                     header("Location: repair_management.php?serial=" . urlencode($serial_number));
                     exit;
                 } catch (PDOException $e) {
+                    $error_message = 'Failed to save repair record: ' . $e->getMessage();
                     if ($is_ajax) {
                         header('Content-Type: application/json');
-                        echo json_encode(['status' => 'error', 'message' => 'Failed to save repair record: ' . $e->getMessage()]);
+                        echo json_encode(['status' => 'error', 'message' => $error_message]);
                         exit;
                     }
-                    $error_message = 'Failed to save repair record: ' . $e->getMessage();
                 }
-            } else {
+            }
+        }
+    }
+}
+
+// 3. POST UPDATE REPAIR RECORD ACTION
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'update_repair') {
+    $is_ajax = !empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) == 'xmlhttprequest';
+
+    if (!$is_admin) {
+        if ($is_ajax) {
+            header('Content-Type: application/json');
+            echo json_encode(['status' => 'error', 'message' => 'Unauthorized: Only administrators can update repair logs.']);
+            exit;
+        }
+        $error_message = "Unauthorized: Only administrators can update repair logs.";
+    } else {
+        $repair_id = isset($_POST['repair_id']) ? intval($_POST['repair_id']) : 0;
+        $serial_number = isset($_POST['serial_number']) ? trim($_POST['serial_number']) : '';
+        $repair_date = isset($_POST['repair_date']) ? trim($_POST['repair_date']) : '';
+        $issue_description = isset($_POST['issue_description']) ? trim($_POST['issue_description']) : '';
+        $cost = isset($_POST['cost']) ? floatval($_POST['cost']) : 0.0;
+        $remarks = isset($_POST['remarks']) ? trim($_POST['remarks']) : '';
+
+        if ($repair_id <= 0 || empty($repair_date) || !isset($_POST['cost']) || trim($_POST['cost']) === '' || empty($issue_description) || empty($remarks)) {
+            $error_message = 'All fields (Repair Date, Cost, Issue Description, and Remarks) are mandatory.';
+            if ($is_ajax) {
+                header('Content-Type: application/json');
+                echo json_encode(['status' => 'error', 'message' => $error_message]);
+                exit;
+            }
+        } else {
+            try {
+                // Fetch existing record to keep receipt if not replaced
+                $st_cur = $pdo->prepare("SELECT receipt_file FROM asset_repairs WHERE id = ?");
+                $st_cur->execute([$repair_id]);
+                $existing_rec = $st_cur->fetch(PDO::FETCH_ASSOC);
+
+                if (!$existing_rec) {
+                    $error_message = 'Maintenance record not found.';
+                    if ($is_ajax) {
+                        header('Content-Type: application/json');
+                        echo json_encode(['status' => 'error', 'message' => $error_message]);
+                        exit;
+                    }
+                } else {
+                    $receipt_file = $existing_rec['receipt_file'];
+
+                    // If a replacement file was uploaded
+                    if (isset($_FILES['receipt_file']) && $_FILES['receipt_file']['error'] == UPLOAD_ERR_OK && ($_FILES['receipt_file']['size'] ?? 0) > 0) {
+                        $file_tmp = $_FILES['receipt_file']['tmp_name'];
+                        $file_name = $_FILES['receipt_file']['name'];
+                        $file_ext = strtolower(pathinfo($file_name, PATHINFO_EXTENSION));
+                        $allowed_exts = ['pdf', 'jpg', 'jpeg', 'png'];
+
+                        if (in_array($file_ext, $allowed_exts)) {
+                            $upload_dir = 'uploads/receipts/';
+                            if (!is_dir($upload_dir)) {
+                                mkdir($upload_dir, 0777, true);
+                            }
+                            $new_file_name = uniqid('receipt_', true) . '.' . $file_ext;
+                            $dest_path = $upload_dir . $new_file_name;
+                            if (move_uploaded_file($file_tmp, $dest_path)) {
+                                $receipt_file = $dest_path;
+                            }
+                        } else {
+                            $error_message = "Invalid file extension. Only PDF, JPG, JPEG, and PNG files are allowed.";
+                            if ($is_ajax) {
+                                header('Content-Type: application/json');
+                                echo json_encode(['status' => 'error', 'message' => $error_message]);
+                                exit;
+                            }
+                        }
+                    }
+
+                    if (empty($receipt_file)) {
+                        $error_message = "A receipt / invoice file is required.";
+                        if ($is_ajax) {
+                            header('Content-Type: application/json');
+                            echo json_encode(['status' => 'error', 'message' => $error_message]);
+                            exit;
+                        }
+                    }
+
+                    if (empty($error_message)) {
+                        $up_stmt = $pdo->prepare("
+                            UPDATE asset_repairs 
+                            SET repair_date = ?, issue_description = ?, cost = ?, receipt_file = ?, remarks = ? 
+                            WHERE id = ?
+                        ");
+                        $up_stmt->execute([$repair_date, $issue_description, $cost, $receipt_file, $remarks, $repair_id]);
+
+                        if ($is_ajax) {
+                            header('Content-Type: application/json');
+                            echo json_encode(['status' => 'success', 'message' => 'Maintenance record updated successfully!']);
+                            exit;
+                        }
+
+                        $_SESSION['flash_success'] = 'Maintenance record updated successfully!';
+                        header("Location: repair_management.php?serial=" . urlencode($serial_number));
+                        exit;
+                    }
+                }
+            } catch (PDOException $e) {
+                $error_message = 'Failed to update record: ' . $e->getMessage();
                 if ($is_ajax) {
                     header('Content-Type: application/json');
-                    echo json_encode(['status' => 'error', 'message' => 'Please fill out all required fields.']);
+                    echo json_encode(['status' => 'error', 'message' => $error_message]);
                     exit;
                 }
-                $error_message = 'Please fill out all required fields.';
             }
         }
     }
@@ -688,27 +799,27 @@ $page_subtitle = 'Manage repairs, costs, and maintenance history for assets.';
               
               <div class="row g-2">
                 <div class="col-md-4">
-                  <label class="form-label">Repair Date *</label>
+                  <label class="form-label">Repair Date <span class="text-danger">*</span></label>
                   <input type="date" name="repair_date" class="form-control" value="<?php echo date('Y-m-d'); ?>" required>
                 </div>
                 <div class="col-md-4">
-                  <label class="form-label">Cost (Tk) *</label>
+                  <label class="form-label">Cost (Tk) <span class="text-danger">*</span></label>
                   <div class="input-group">
                     <input type="number" step="0.01" name="cost" class="form-control" placeholder="0.00" required>
                     <span class="input-group-text py-0" style="font-size: 0.78rem; font-weight: 600;">Tk</span>
                   </div>
                 </div>
                 <div class="col-md-4">
-                  <label class="form-label">Receipt / Invoice (PDF/Image)</label>
-                  <input type="file" name="receipt_file" class="form-control" accept="image/*,.pdf">
+                  <label class="form-label">Receipt / Invoice (PDF/Image) <span class="text-danger">*</span></label>
+                  <input type="file" name="receipt_file" class="form-control" accept="image/*,.pdf" required>
                 </div>
                 <div class="col-md-6">
-                  <label class="form-label">Issue Description *</label>
+                  <label class="form-label">Issue Description <span class="text-danger">*</span></label>
                   <textarea name="issue_description" class="form-control" rows="2" placeholder="Describe the physical/logical issue..." required></textarea>
                 </div>
                 <div class="col-md-6">
-                  <label class="form-label">Remarks / Actions Taken</label>
-                  <textarea name="remarks" class="form-control" rows="2" placeholder="Any additional notes or contractor details..."></textarea>
+                  <label class="form-label">Remarks / Actions Taken <span class="text-danger">*</span></label>
+                  <textarea name="remarks" class="form-control" rows="2" placeholder="Any additional notes or contractor details..." required></textarea>
                 </div>
                 <div class="col-md-12 text-end pt-1">
                   <button type="submit" class="btn-save-repair">
@@ -734,11 +845,14 @@ $page_subtitle = 'Manage repairs, costs, and maintenance history for assets.';
               <table class="table table-hover align-middle">
                 <thead>
                   <tr>
-                    <th style="width: 14%;">Date</th>
-                    <th style="width: 36%;">Issue Description</th>
+                    <th style="width: 13%;">Date</th>
+                    <th style="width: 31%;">Issue Description</th>
                     <th style="width: 14%;">Cost</th>
                     <th style="width: 14%;">Receipt</th>
-                    <th style="width: 22%;">Remarks</th>
+                    <th style="width: 18%;">Remarks</th>
+                    <?php if ($is_admin): ?>
+                    <th style="width: 10%;" class="text-center no-print">Action</th>
+                    <?php endif; ?>
                   </tr>
                 </thead>
                 <tbody id="historyTableBody">
@@ -747,7 +861,7 @@ $page_subtitle = 'Manage repairs, costs, and maintenance history for assets.';
                 <tfoot>
                   <tr class="table-info fw-bold" style="font-size: 0.8rem;">
                     <td colspan="2" class="text-end text-uppercase" style="letter-spacing: 0.4px;">Cumulative Cost:</td>
-                    <td id="totalCostDisplay" colspan="3" class="fw-bold text-primary">0.00 Tk</td>
+                    <td id="totalCostDisplay" colspan="<?php echo $is_admin ? '4' : '3'; ?>" class="fw-bold text-primary">0.00 Tk</td>
                   </tr>
                 </tfoot>
               </table>
@@ -755,13 +869,77 @@ $page_subtitle = 'Manage repairs, costs, and maintenance history for assets.';
           </div>
         </div>
 
+        <!-- EDIT REPAIR MODAL -->
+        <?php if ($is_admin): ?>
+        <div class="modal fade" id="editRepairModal" tabindex="-1" aria-labelledby="editRepairModalLabel" aria-hidden="true">
+          <div class="modal-dialog modal-dialog-centered modal-lg">
+            <div class="modal-content border-0 shadow-lg" style="border-radius: 12px; overflow: hidden;">
+              <div class="modal-header bg-dark text-white py-2.5 px-3">
+                <h6 class="modal-title fw-bold" id="editRepairModalLabel" style="font-size: 0.9rem;">
+                  <i class="fas fa-edit me-1.5 text-primary"></i> Edit Maintenance Record
+                </h6>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+              </div>
+              <form id="editRepairForm" enctype="multipart/form-data">
+                <input type="hidden" name="action" value="update_repair">
+                <input type="hidden" name="repair_id" id="editRepairId">
+                <input type="hidden" name="serial_number" id="editSerialNumber">
+                <div class="modal-body p-3">
+                  <div class="row g-2">
+                    <div class="col-md-6">
+                      <label class="form-label">Repair Date <span class="text-danger">*</span></label>
+                      <input type="date" name="repair_date" id="editRepairDate" class="form-control" required>
+                    </div>
+                    <div class="col-md-6">
+                      <label class="form-label">Cost (Tk) <span class="text-danger">*</span></label>
+                      <div class="input-group">
+                        <input type="number" step="0.01" name="cost" id="editCost" class="form-control" placeholder="0.00" required>
+                        <span class="input-group-text py-0" style="font-size: 0.78rem; font-weight: 600;">Tk</span>
+                      </div>
+                    </div>
+                    <div class="col-md-12">
+                      <label class="form-label">Receipt / Invoice (PDF/Image) <span class="text-danger">*</span></label>
+                      <input type="file" name="receipt_file" id="editReceiptFile" class="form-control" accept="image/*,.pdf">
+                      <div id="editCurrentReceiptWrapper" class="mt-1" style="font-size: 0.76rem; display: none;">
+                        <span class="text-muted">Current file:</span> 
+                        <a id="editCurrentReceiptLink" href="#" target="_blank" class="fw-semibold text-primary text-decoration-none">
+                          <i class="fas fa-file-invoice me-1"></i> View Attached Receipt
+                        </a>
+                        <span class="text-muted ms-1">(Upload a new file only to replace it)</span>
+                      </div>
+                    </div>
+                    <div class="col-md-6">
+                      <label class="form-label">Issue Description <span class="text-danger">*</span></label>
+                      <textarea name="issue_description" id="editIssueDescription" class="form-control" rows="3" placeholder="Describe the physical/logical issue..." required></textarea>
+                    </div>
+                    <div class="col-md-6">
+                      <label class="form-label">Remarks / Actions Taken <span class="text-danger">*</span></label>
+                      <textarea name="remarks" id="editRemarks" class="form-control" rows="3" placeholder="Any additional notes or contractor details..." required></textarea>
+                    </div>
+                  </div>
+                </div>
+                <div class="modal-footer py-2 px-3 bg-light border-top d-flex justify-content-between">
+                  <button type="button" class="btn btn-sm btn-secondary px-3" data-bs-dismiss="modal">Cancel</button>
+                  <button type="submit" class="btn-save-repair py-1.5 px-3">
+                    <i class="fas fa-save me-1"></i> Update Record
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+        <?php endif; ?>
+
       </div> <!-- end container -->
     </div>
   </div>
 </div>
 
+<div class="toast-container position-fixed bottom-0 end-0 p-3 no-print" style="z-index: 1090;"></div>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/js/bootstrap.bundle.min.js"></script>
 <script>
 document.addEventListener("DOMContentLoaded", () => {
+    const isAdmin = <?php echo $is_admin ? 'true' : 'false'; ?>;
     const searchForm = document.getElementById("searchForm");
     const serialInput = document.getElementById("serialInput");
     const deviceDetailsCard = document.getElementById("deviceDetailsCard");
@@ -877,10 +1055,26 @@ document.addEventListener("DOMContentLoaded", () => {
                             tdRemarks.textContent = item.remarks || '-';
                             tr.appendChild(tdRemarks);
                             
+                            if (isAdmin) {
+                                const tdAction = document.createElement("td");
+                                tdAction.className = "text-center no-print";
+                                const editBtn = document.createElement("button");
+                                editBtn.type = "button";
+                                editBtn.className = "btn btn-sm btn-outline-primary py-0.5 px-2 rounded-2";
+                                editBtn.style.fontSize = "0.76rem";
+                                editBtn.style.fontWeight = "600";
+                                editBtn.innerHTML = '<i class="fas fa-edit me-1"></i> Edit';
+                                editBtn.addEventListener("click", () => {
+                                    openEditRepairModal(item);
+                                });
+                                tdAction.appendChild(editBtn);
+                                tr.appendChild(tdAction);
+                            }
+
                             tbody.appendChild(tr);
                         });
                     } else {
-                        tbody.innerHTML = `<tr><td colspan="5" class="text-center text-muted py-4"><i class="fas fa-wrench fa-2x mb-2 text-secondary" style="opacity: 0.3;"></i><br>No maintenance or repair record registered yet for this asset.</td></tr>`;
+                        tbody.innerHTML = `<tr><td colspan="${isAdmin ? 6 : 5}" class="text-center text-muted py-4"><i class="fas fa-wrench fa-2x mb-2 text-secondary" style="opacity: 0.3;"></i><br>No maintenance or repair record registered yet for this asset.</td></tr>`;
                     }
                     
                     document.getElementById("totalCostDisplay").textContent = totalCost.toLocaleString('en-US', { minimumFractionDigits: 2 }) + " Tk";
@@ -951,6 +1145,97 @@ document.addEventListener("DOMContentLoaded", () => {
         performSearch(serialInput.value.trim());
     });
 
+    // Open Edit Repair Modal
+    let editRepairModalInstance = null;
+    function openEditRepairModal(item) {
+        document.getElementById("editRepairId").value = item.id;
+        document.getElementById("editSerialNumber").value = item.serial_number || document.getElementById("formSerialNumber").value;
+        document.getElementById("editRepairDate").value = item.repair_date || '';
+        document.getElementById("editCost").value = item.cost || '';
+        document.getElementById("editIssueDescription").value = item.issue_description || '';
+        document.getElementById("editRemarks").value = item.remarks || '';
+
+        const editFileInput = document.getElementById("editReceiptFile");
+        if (editFileInput) editFileInput.value = "";
+
+        const wrapper = document.getElementById("editCurrentReceiptWrapper");
+        const link = document.getElementById("editCurrentReceiptLink");
+        if (item.receipt_file) {
+            wrapper.style.display = "block";
+            link.href = item.receipt_file;
+            editFileInput.removeAttribute("required");
+        } else {
+            wrapper.style.display = "none";
+            link.href = "#";
+            editFileInput.setAttribute("required", "required");
+        }
+
+        const modalEl = document.getElementById("editRepairModal");
+        if (modalEl) {
+            if (!editRepairModalInstance) {
+                editRepairModalInstance = new bootstrap.Modal(modalEl);
+            }
+            editRepairModalInstance.show();
+        }
+    }
+
+    // Handle Edit Repair Form Submission via AJAX
+    const editRepairForm = document.getElementById("editRepairForm");
+    if (editRepairForm) {
+        editRepairForm.addEventListener("submit", async (e) => {
+            e.preventDefault();
+
+            const submitBtn = editRepairForm.querySelector('button[type="submit"]');
+            const originalBtnHtml = submitBtn.innerHTML;
+
+            const repairDate = document.getElementById("editRepairDate").value.trim();
+            const costVal = document.getElementById("editCost").value.trim();
+            const issueDesc = document.getElementById("editIssueDescription").value.trim();
+            const remarksVal = document.getElementById("editRemarks").value.trim();
+            const fileInput = document.getElementById("editReceiptFile");
+            const currentReceiptWrapper = document.getElementById("editCurrentReceiptWrapper");
+            const hasExistingReceipt = currentReceiptWrapper && currentReceiptWrapper.style.display !== "none";
+
+            if (!repairDate || costVal === '' || !issueDesc || !remarksVal || (!hasExistingReceipt && (!fileInput.files || fileInput.files.length === 0))) {
+                alert("All fields (Repair Date, Cost, Receipt/Invoice, Issue Description, Remarks) are mandatory.");
+                return;
+            }
+
+            submitBtn.disabled = true;
+            submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span> Updating...';
+
+            const formData = new FormData(editRepairForm);
+
+            try {
+                const response = await fetch('repair_management.php', {
+                    method: 'POST',
+                    body: formData,
+                    headers: {
+                        'X-Requested-With': 'XMLHttpRequest'
+                    }
+                });
+                const result = await response.json();
+
+                if (result.status === 'success') {
+                    showToast(result.message, 'success');
+                    if (editRepairModalInstance) {
+                        editRepairModalInstance.hide();
+                    }
+                    const currentSerial = document.getElementById("formSerialNumber").value;
+                    performSearch(currentSerial);
+                } else {
+                    alert(result.message || "An error occurred while updating the repair record.");
+                }
+            } catch (err) {
+                console.error(err);
+                alert("A network error occurred. Please try again.");
+            } finally {
+                submitBtn.disabled = false;
+                submitBtn.innerHTML = originalBtnHtml;
+            }
+        });
+    }
+
     // Handle Repair Form Submission via AJAX
     const repairForm = document.querySelector('form[action="repair_management.php"][method="POST"]');
     if (repairForm) {
@@ -960,11 +1245,15 @@ document.addEventListener("DOMContentLoaded", () => {
             const submitBtn = repairForm.querySelector('button[type="submit"]');
             const originalBtnHtml = submitBtn.innerHTML;
 
-            // Basic validation
-            const repairDate = repairForm.querySelector('[name="repair_date"]').value;
-            const issueDesc = repairForm.querySelector('[name="issue_description"]').value;
-            if (!repairDate || !issueDesc) {
-                alert("Please fill out all required fields.");
+            // Strict validation: all fields mandatory
+            const repairDate = repairForm.querySelector('[name="repair_date"]').value.trim();
+            const costVal = repairForm.querySelector('[name="cost"]').value.trim();
+            const receiptFileInput = repairForm.querySelector('[name="receipt_file"]');
+            const issueDesc = repairForm.querySelector('[name="issue_description"]').value.trim();
+            const remarksVal = repairForm.querySelector('[name="remarks"]').value.trim();
+
+            if (!repairDate || costVal === '' || !issueDesc || !remarksVal || !receiptFileInput.files || receiptFileInput.files.length === 0) {
+                alert("All fields are mandatory. Please provide Repair Date, Cost, Receipt/Invoice file, Issue Description, and Remarks.");
                 return;
             }
 
@@ -1014,7 +1303,7 @@ document.addEventListener("DOMContentLoaded", () => {
         if (!toastContainer) return;
 
         const bgClass = type === 'success' ? 'bg-success' : (type === 'danger' ? 'bg-danger' : 'bg-primary');
-        const icon = type === 'success' ? 'bi-check-circle-fill' : (type === 'danger' ? 'bi-x-circle-fill' : 'bi-info-circle-fill');
+        const icon = type === 'success' ? 'fas fa-check-circle' : (type === 'danger' ? 'fas fa-exclamation-circle' : 'fas fa-info-circle');
 
         const toastHtml = `
             <div class="toast align-items-center ${bgClass} text-white border-0 shadow-lg fade show" role="alert" aria-live="assertive" aria-atomic="true" data-bs-delay="4000" style="min-width: 300px; max-width: 420px; border-radius: 8px; margin-bottom: 0.5rem;">
