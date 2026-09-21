@@ -469,7 +469,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['submit_stock_in'])) {
             'Stock In',
             $stock_in_id,
             $_SESSION['emp_id'] ?? 'Admin User',
-            'product_list.php'
+            'view_stock_in.php'
         );
 
         $message = "<div class='alert alert-success d-flex align-items-center shadow-sm border-0 mb-4' role='alert'><i class='fas fa-check-circle fs-4 me-3 text-success'></i><div><strong>Success!</strong> Stock In entry recorded successfully for company <b>$company_code</b>.</div><button type='button' class='btn-close ms-auto' data-bs-dismiss='alert'></button></div>";
@@ -903,7 +903,7 @@ try {
             <div class="breadcrumb-nav">
                 <a href="dashboard.php"><i class="fas fa-home me-1"></i> Dashboard</a>
                 <span class="mx-1">/</span>
-                <a href="product_list.php">Inventory</a>
+                <a href="view_stock_in.php">Inventory</a>
                 <span class="mx-1">/</span>
                 <span class="text-slate-600">Stock In</span>
             </div>

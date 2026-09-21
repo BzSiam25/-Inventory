@@ -1108,7 +1108,7 @@ if (!empty($search_query)) $active_filters_count++;
                 <div class="stripe-breadcrumb">
                     <a href="dashboard.php"><i class="fas fa-house me-1"></i> Dashboard</a>
                     <i class="fas fa-chevron-right stripe-bc-sep"></i>
-                    <a href="product_list.php">Inventory</a>
+                    <a href="view_stock_in.php">Inventory</a>
                     <i class="fas fa-chevron-right stripe-bc-sep"></i>
                     <span class="stripe-bc-current">Purchases &amp; Spend</span>
                 </div>

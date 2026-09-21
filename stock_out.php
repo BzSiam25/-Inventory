@@ -555,7 +555,7 @@ $stockHistory = $historyStmt->fetchAll(PDO::FETCH_ASSOC);
             <div class="page-header-banner d-flex justify-content-between align-items-center">
                 <div>
                     <div class="breadcrumb-nav">
-                        <a href="product_list.php"><i class="fas fa-boxes-stacked me-1"></i> Inventory</a> / <span>Stock Out</span>
+                        <a href="view_stock_in.php"><i class="fas fa-boxes-stacked me-1"></i> Inventory</a> / <span>Stock Out</span>
                     </div>
                     <h4 class="page-title">
                         <span class="page-title-icon"><i class="fas fa-truck-loading"></i></span>
@@ -564,8 +564,8 @@ $stockHistory = $historyStmt->fetchAll(PDO::FETCH_ASSOC);
                     <p class="page-subtitle">Allocate and dispatch serialized IT equipment & assets to employees</p>
                 </div>
                 <div>
-                    <a href="product_list.php" class="btn-secondary-outline me-2">
-                        <i class="fas fa-list"></i> Product List
+                    <a href="stock_in.php" class="btn-secondary-outline me-2">
+                        <i class="fas fa-box-open me-1"></i> Stock In
                     </a>
                 </div>
             </div>
