@@ -328,71 +328,10 @@ foreach ($db_categories as $cat) {
     ];
 }
 
-/* ── Asset Summary: condition counts from unified assets table ── */
-$cond_active = 0; $cond_inactive = 0; $cond_maintenance = 0;
-$active_keywords      = ['running','active','ok'];
-$inactive_keywords    = ['stock in hand','idle','inactive','transferred','assigned to user'];
-$maintenance_keywords = ['out of order','under maintenance','repair','recycled'];
-
-try {
-    $stmt = $pdo->prepare("
-        SELECT present_condition, COUNT(*) as cnt 
-        FROM assets
-        WHERE ((company_code = :cc AND delete_flag = 0 AND scrap_flag = 0 AND transfer_flag = 0)
-           OR (location = :cc AND delete_flag = 0 AND scrap_flag = 0))
-        GROUP BY present_condition
-    ");
-    $stmt->execute([':cc' => $short_code]);
-    foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $r) {
-        $c   = strtolower(trim($r['present_condition'] ?? ''));
-        $cnt = (int)$r['cnt'];
-        $matched = false;
-        foreach ($active_keywords as $kw) {
-            if (str_contains($c, $kw)) { $cond_active += $cnt; $matched = true; break; }
-        }
-        if (!$matched) foreach ($maintenance_keywords as $kw) {
-            if (str_contains($c, $kw)) { $cond_maintenance += $cnt; $matched = true; break; }
-        }
-        if (!$matched) foreach ($inactive_keywords as $kw) {
-            if (str_contains($c, $kw)) { $cond_inactive += $cnt; $matched = true; break; }
-        }
-        if (!$matched && $cnt > 0) $cond_inactive += $cnt;
-    }
-} catch (PDOException $e) {}
-$grand_total = $cond_active + $cond_inactive + $cond_maintenance;
-
 $max_count = 0;
 foreach ($stats as $s) {
     if ($s['count'] > $max_count) $max_count = $s['count'];
 }
-
-/* ── Recent Activity: latest records from unified assets table ── */
-$recent_activity = [];
-try {
-    $stmt = $pdo->prepare("
-        SELECT a.purbani_serial_number, a.item_name, a.date_and_time, c.name as cat_name, c.slug as cat_slug
-        FROM assets a
-        JOIN categories c ON a.category_id = c.id
-        WHERE ((a.company_code = :cc AND a.delete_flag = 0 AND a.scrap_flag = 0 AND a.transfer_flag = 0)
-           OR (a.location = :cc AND a.delete_flag = 0 AND a.scrap_flag = 0))
-        ORDER BY a.date_and_time DESC
-        LIMIT 6
-    ");
-    $stmt->execute([':cc' => $short_code]);
-    foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
-        $slug = $row['cat_slug'];
-        $meta = $category_meta[$slug] ?? ['icon' => 'package', 'color' => '#64748b'];
-        $recent_activity[] = [
-            'label'  => $row['cat_name'],
-            'serial' => $row['purbani_serial_number'],
-            'name'   => $row['item_name'],
-            'action' => 'Added',
-            'ts'     => $row['date_and_time'],
-            'icon'   => $meta['icon'],
-            'color'  => $meta['color'],
-        ];
-    }
-} catch (PDOException $e) {}
 
 /* ── Current user display info ──────────────────────────────── */
 $current_user_name = $_SESSION['name'] ?? 'User';
@@ -409,7 +348,6 @@ $user_initials     = strtoupper(substr($current_user_name, 0, 1) . (strpos($curr
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
   <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
   <!-- DataTables Bootstrap 5 CSS -->
   <link rel="stylesheet" href="https://cdn.datatables.net/1.13.6/css/dataTables.bootstrap5.min.css">
   <link rel="stylesheet" href="https://cdn.datatables.net/responsive/2.5.0/css/responsive.bootstrap5.min.css">
@@ -648,94 +586,6 @@ $user_initials     = strtoupper(substr($current_user_name, 0, 1) . (strpos($curr
         </div>
       </div>
 
-      <!-- BOTTOM TWO-COL -->
-      <div class="vd-bottom-grid">
-
-        <!-- Recent Activity -->
-        <div class="vd-panel">
-          <div class="vd-panel-head">
-            <div class="vd-panel-head-left">
-              <div class="vd-panel-icon">
-                <i data-lucide="activity" class="lucide-icon"></i>
-              </div>
-              <span class="vd-panel-title">Recent Activity</span>
-            </div>
-            <a href="all_activity.php" class="vd-panel-link">
-              View All <i data-lucide="arrow-right" class="lucide-icon"></i>
-            </a>
-          </div>
-          <div class="vd-activity">
-            <?php if (!empty($recent_activity)): ?>
-              <?php foreach ($recent_activity as $act): ?>
-                <div class="vd-act-row">
-                  <div class="vd-act-dot" style="background:<?= $act['color'] ?>;"></div>
-                  <div class="vd-act-content">
-                    <div class="vd-act-main">
-                      <span class="vd-act-serial"><?= htmlspecialchars($act['serial']) ?></span>
-                      <span class="vd-act-badge"><?= htmlspecialchars($act['action']) ?></span>
-                    </div>
-                    <span class="vd-act-category"><?= htmlspecialchars($act['label']) ?></span>
-                  </div>
-                  <div class="vd-act-time">
-                    <span><?= date('Y-M-d', strtotime($act['ts'])) ?></span>
-                    <span><?= date('h:i A', strtotime($act['ts'])) ?></span>
-                  </div>
-                </div>
-              <?php endforeach; ?>
-            <?php else: ?>
-              <div class="vd-empty" style="padding:2rem 0;">
-                <div class="vd-empty-box">
-                  <i data-lucide="inbox" class="lucide-icon"></i>
-                </div>
-                <p>No recent activity found for this company.</p>
-              </div>
-            <?php endif; ?>
-          </div>
-        </div>
-
-        <!-- Asset Summary -->
-        <div class="vd-panel">
-          <div class="vd-panel-head">
-            <div class="vd-panel-head-left">
-              <div class="vd-panel-icon vd-panel-icon--chart">
-                <i data-lucide="pie-chart" class="lucide-icon"></i>
-              </div>
-              <span class="vd-panel-title">Asset Summary</span>
-            </div>
-          </div>
-          <div class="vd-summary">
-            <div class="vd-donut-container">
-              <canvas id="assetDonut" width="200" height="200"></canvas>
-              <div class="vd-donut-overlay">
-                <span class="vd-donut-number"><?= number_format($grand_total) ?></span>
-                <span class="vd-donut-text">Total</span>
-              </div>
-            </div>
-            <div class="vd-summary-legend">
-              <div class="vd-legend-row">
-                <span class="vd-legend-dot" style="background:#22c55e;"></span>
-                <span class="vd-legend-label">Active</span>
-                <span class="vd-legend-value"><?= number_format($cond_active) ?></span>
-                <span class="vd-legend-pct"><?= $grand_total ? round($cond_active/$grand_total*100,1).'%' : '0%' ?></span>
-              </div>
-              <div class="vd-legend-row">
-                <span class="vd-legend-dot" style="background:#f59e0b;"></span>
-                <span class="vd-legend-label">Inactive</span>
-                <span class="vd-legend-value"><?= number_format($cond_inactive) ?></span>
-                <span class="vd-legend-pct"><?= $grand_total ? round($cond_inactive/$grand_total*100,1).'%' : '0%' ?></span>
-              </div>
-              <div class="vd-legend-row">
-                <span class="vd-legend-dot" style="background:#ef4444;"></span>
-                <span class="vd-legend-label">Under Maintenance</span>
-                <span class="vd-legend-value"><?= number_format($cond_maintenance) ?></span>
-                <span class="vd-legend-pct"><?= $grand_total ? round($cond_maintenance/$grand_total*100,1).'%' : '0%' ?></span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-      </div>
-
     </main>
   </div>
 </div>
@@ -838,52 +688,6 @@ document.addEventListener('click', () => {
   document.querySelectorAll('.vd-dropdown.open').forEach(d => d.classList.remove('open'));
   document.querySelectorAll('.vd-asset-card.menu-open').forEach(c => c.classList.remove('menu-open'));
 });
-
-document.addEventListener('DOMContentLoaded', () => {
-  lucide.createIcons();
-});
-
-const donutCtx = document.getElementById('assetDonut')?.getContext('2d');
-if (donutCtx) {
-  const active      = <?= (int)$cond_active ?>;
-  const inactive    = <?= (int)$cond_inactive ?>;
-  const maintenance = <?= (int)$cond_maintenance ?>;
-  const grandTotal  = active + inactive + maintenance;
-
-  new Chart(donutCtx, {
-    type: 'doughnut',
-    data: {
-      labels: ['Active', 'Inactive', 'Under Maintenance'],
-      datasets: [{
-        data: [active, inactive, maintenance],
-        backgroundColor: ['#22c55e', '#f59e0b', '#ef4444'],
-        borderColor:     ['#ffffff', '#ffffff', '#ffffff'],
-        borderWidth: 3,
-        hoverOffset: 6,
-      }]
-    },
-    options: {
-      cutout: '72%',
-      responsive: false,
-      plugins: {
-        legend: { display: false },
-        tooltip: {
-          backgroundColor: '#1e293b',
-          titleFont: { family: 'Inter', weight: '600', size: 12 },
-          bodyFont: { family: 'Inter', size: 12 },
-          cornerRadius: 8,
-          padding: 10,
-          callbacks: {
-            label: ctx => {
-              const pct = grandTotal ? ((ctx.parsed / grandTotal) * 100).toFixed(1) : 0;
-              return ` ${ctx.label}: ${ctx.parsed.toLocaleString()} (${pct}%)`;
-            }
-          }
-        }
-      }
-    }
-  });
-}
 </script>
 
 <!-- Quick Add Category Modal -->
