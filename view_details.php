@@ -329,8 +329,10 @@ foreach ($db_categories as $cat) {
 }
 
 $max_count = 0;
+$grand_total = 0;
 foreach ($stats as $s) {
     if ($s['count'] > $max_count) $max_count = $s['count'];
+    $grand_total += (int)$s['count'];
 }
 
 /* ── Current user display info ──────────────────────────────── */
