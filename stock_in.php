@@ -22,12 +22,34 @@ if (isset($_GET['action']) && $_GET['action'] == 'get_employee') {
 
 if (isset($_GET['action']) && $_GET['action'] == 'get_tracking_info') {
     header('Content-Type: application/json');
-    $product_id = (int)$_GET['product_id'];
+    $product_id = (int)($_GET['product_id'] ?? 0);
+    $category_id = (int)($_GET['category_id'] ?? 0);
     $company_code = trim($_GET['company_code'] ?? 'HO');
+    $unique_id = trim($_GET['unique_id'] ?? '');
     
-    $stmt = $pdo->prepare("SELECT tracking_type, category FROM products WHERE id = ?");
-    $stmt->execute([$product_id]);
-    $product = $stmt->fetch(PDO::FETCH_ASSOC);
+    $product = null;
+    if ($product_id > 0) {
+        $stmt = $pdo->prepare("SELECT tracking_type, category FROM products WHERE id = ?");
+        $stmt->execute([$product_id]);
+        $product = $stmt->fetch(PDO::FETCH_ASSOC);
+    }
+
+    if (!$product && ($category_id > 0 || !empty($unique_id))) {
+        if ($category_id > 0) {
+            $cat_stmt = $pdo->prepare("SELECT name, slug, short_name FROM categories WHERE id = ? LIMIT 1");
+            $cat_stmt->execute([$category_id]);
+        } else {
+            $cat_stmt = $pdo->prepare("SELECT name, slug, short_name FROM categories WHERE short_name = ? LIMIT 1");
+            $cat_stmt->execute([$unique_id]);
+        }
+        $c_info = $cat_stmt->fetch(PDO::FETCH_ASSOC);
+        if ($c_info) {
+            $product = [
+                'category' => $c_info['name'],
+                'tracking_type' => 'Serialized Asset'
+            ];
+        }
+    }
     
     if ($product) {
         $category = $product['category'] ?? '';
@@ -74,7 +96,7 @@ if (isset($_GET['action']) && $_GET['action'] == 'get_tracking_info') {
             'next_serial' => $next_serial
         ]);
     } else {
-        echo json_encode(['status' => 'error', 'message' => 'Product not found']);
+        echo json_encode(['status' => 'error', 'message' => 'Product or Category not found']);
     }
     exit;
 }
@@ -166,16 +188,56 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['submit_stock_in'])) {
             throw new Exception("Procurement Document is required. Please upload at least one valid procurement document (e.g. Supplier Challan, Purchase Invoice, or Warranty Card) in Section 5.");
         }
 
-        // Fetch product information
-        $stmt_p = $pdo->prepare("SELECT tracking_type, category, product_name FROM products WHERE id = ?");
-        $stmt_p->execute([$product_id]);
-        $product_info = $stmt_p->fetch(PDO::FETCH_ASSOC);
-        if (!$product_info) {
-            throw new Exception("Master Product not found.");
+        // Resolve Master Product information
+        $product_info = null;
+        if ($product_id > 0) {
+            $stmt_p = $pdo->prepare("SELECT tracking_type, category, product_name FROM products WHERE id = ?");
+            $stmt_p->execute([$product_id]);
+            $product_info = $stmt_p->fetch(PDO::FETCH_ASSOC);
         }
-        $tracking_type = $product_info['tracking_type'] ?? 'Quantity Only';
+
+        if (!$product_info) {
+            $cat_id = (int)($_POST['category_id'] ?? 0);
+            $cat_name = '';
+            if ($cat_id > 0) {
+                $st_c = $pdo->prepare("SELECT name FROM categories WHERE id = ?");
+                $st_c->execute([$cat_id]);
+                $cat_name = $st_c->fetchColumn() ?: '';
+            }
+            if (empty($cat_name) && !empty($_POST['unique_id'])) {
+                $st_c = $pdo->prepare("SELECT name FROM categories WHERE short_name = ? LIMIT 1");
+                $st_c->execute([trim($_POST['unique_id'])]);
+                $cat_name = $st_c->fetchColumn() ?: '';
+            }
+
+            if (!empty($brand_model)) {
+                $st_chk = $pdo->prepare("SELECT id, tracking_type, category, product_name FROM products WHERE LOWER(TRIM(product_name)) = LOWER(TRIM(?)) LIMIT 1");
+                $st_chk->execute([$brand_model]);
+                $product_info = $st_chk->fetch(PDO::FETCH_ASSOC);
+
+                if ($product_info) {
+                    $product_id = (int)$product_info['id'];
+                } else {
+                    $st_ins = $pdo->prepare("INSERT INTO products (product_name, category, current_stock, tracking_type, unit_price) VALUES (?, ?, 0, 'Serialized Asset', ?)");
+                    $st_ins->execute([$brand_model, $cat_name ?: 'General', $unit_price]);
+                    $product_id = (int)$pdo->lastInsertId();
+                    $product_info = [
+                        'id' => $product_id,
+                        'product_name' => $brand_model,
+                        'category' => $cat_name ?: 'General',
+                        'tracking_type' => 'Serialized Asset',
+                        'current_stock' => 0
+                    ];
+                }
+            }
+        }
+
+        if (!$product_info) {
+            throw new Exception("Master Product or Category not found.");
+        }
+        $tracking_type = $product_info['tracking_type'] ?? 'Serialized Asset';
         $category = $product_info['category'] ?? '';
-        $product_name = $product_info['product_name'] ?? '';
+        $product_name = $product_info['product_name'] ?? $brand_model;
 
         if ($tracking_type === 'Serialized Asset') {
             $table_name = get_table_for_category($pdo, $category);
@@ -874,7 +936,7 @@ try {
             </div>
             <div class="section-body">
                 <div class="row g-2">
-                    <div class="col-md-3">
+                    <div class="col-md-2">
                         <?php if($is_super_admin): ?>
                             <label class="form-label required">Company Code</label>
                             <select name="company_code" class="form-select form-select-primary" required>
@@ -890,19 +952,28 @@ try {
                             <input type="hidden" name="company_code" value="<?= htmlspecialchars($user_branch) ?>">
                         <?php endif; ?>
                     </div>
-                    <div class="col-md-4">
-                        <label class="form-label required">Master Product</label>
-                        <select name="product_id" id="product_id" class="form-select form-select-primary" required>
-                            <option value="">Select Product...</option>
+                    <div class="col-md-3">
+                        <label class="form-label required">Category / Master Product</label>
+                        <select name="category_id" id="category_select" class="form-select form-select-primary fw-semibold" required>
+                            <option value="">-- Select Category / Master Product --</option>
                             <?php
-                            $products_stmt = $pdo->query("SELECT id, product_name, current_stock, tracking_type, category FROM products ORDER BY product_name ASC");
-                            while ($row = $products_stmt->fetch(PDO::FETCH_ASSOC)): 
+                            $cat_stmt = $pdo->query("SELECT id, name, slug, short_name FROM categories WHERE status = 'active' OR status IS NULL ORDER BY name ASC");
+                            while ($c_row = $cat_stmt->fetch(PDO::FETCH_ASSOC)): 
                             ?>
-                                <option value="<?= $row['id'] ?>"><?= htmlspecialchars($row['product_name']) ?> (Available Stock: <?= $row['current_stock'] ?>)</option>
+                                <option value="<?= $c_row['id'] ?>" data-slug="<?= htmlspecialchars($c_row['slug']) ?>" data-short="<?= htmlspecialchars($c_row['short_name'] ?? '') ?>"><?= htmlspecialchars($c_row['name']) ?></option>
                             <?php endwhile; ?>
                         </select>
                     </div>
                     <div class="col-md-3">
+                        <label class="form-label required">Model Name</label>
+                        <select name="model_select" id="model_select" class="form-select form-select-primary fw-semibold" required disabled>
+                            <option value="">-- Choose Category First --</option>
+                        </select>
+                        <input type="text" name="custom_model_input" id="custom_model_input" class="form-control form-control-primary mt-1 d-none" placeholder="Type custom model name...">
+                        <input type="hidden" name="product_id" id="product_id" value="">
+                        <input type="hidden" name="brand_model" id="brand_model_hidden" value="">
+                    </div>
+                    <div class="col-md-2">
                         <label class="form-label required">Unique Code (Prefix)</label>
                         <select name="unique_id" id="unique_id" class="form-select form-select-primary fw-semibold" required>
                             <option value="">Select Code...</option>
@@ -1208,12 +1279,31 @@ try {
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 <script>
 $(document).ready(function() {
+    function escapeHtml(text) {
+        if (!text) return '';
+        return String(text)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#039;');
+    }
+
+    function syncBrandModelToSpecs(val) {
+        var $specBm = $('#dynamic-spec-container #brand_model');
+        if ($specBm.length) {
+            $specBm.val(val);
+        }
+    }
+
     function updateSerialFields() {
         var productId = $('#product_id').val();
+        var categoryId = $('#category_select').val();
+        var uniqueId = $('#unique_id').val();
         var quantity = parseInt($('#quantity').val()) || 1;
         var companyCode = $('select[name="company_code"]').val() || $('input[name="company_code"]').val() || 'HO';
         
-        if (!productId) {
+        if (!productId && !categoryId && !uniqueId) {
             $('#serial-section-card').hide();
             return;
         }
@@ -1224,17 +1314,17 @@ $(document).ready(function() {
             data: {
                 action: 'get_tracking_info',
                 product_id: productId,
+                category_id: categoryId,
+                unique_id: uniqueId,
                 company_code: companyCode
             },
             dataType: 'json',
             success: function(response) {
                 if (response.status === 'success') {
                     var shortName = response.short_name || '';
-                    var currentProduct = $('#product_id').val();
-                    if (!$('#unique_id').val() || $('#product_id').data('prev_product') !== currentProduct) {
+                    if (!$('#unique_id').val()) {
                         $('#unique_id').val(shortName);
                     }
-                    $('#product_id').data('prev_product', currentProduct);
                     
                     var activeUniqueCode = $('#unique_id').val() || shortName;
 
@@ -1266,7 +1356,6 @@ $(document).ready(function() {
                         html += '</tbody></table></div></div>';
                         $('#serial-section-body').html(html);
                     } else {
-                        // Quantity Only
                         $('#serial-section-card').hide();
                         $('#serial-section-body').empty();
                     }
@@ -1277,15 +1366,17 @@ $(document).ready(function() {
     
     // Listen for changes
     function updateCategorySpecFields() {
+        var categoryId = $('#category_select').val();
         var productId = $('#product_id').val();
         var uniqueId = $('#unique_id').val();
         
-        if (!productId && !uniqueId) return;
+        if (!categoryId && !productId && !uniqueId) return;
 
         $.ajax({
             url: 'get_category_spec_fields.php',
             type: 'GET',
             data: {
+                category_id: categoryId,
                 product_id: productId,
                 unique_id: uniqueId
             },
@@ -1296,15 +1387,112 @@ $(document).ready(function() {
                     if (response.category) {
                         $('#spec-category-badge').text(response.category.toUpperCase()).removeClass('bg-general').addClass('bg-dynamic');
                     }
+                    var curModel = $('#model_select').val();
+                    if (curModel && curModel !== '__custom__') {
+                        syncBrandModelToSpecs(curModel);
+                    } else if ($('#custom_model_input').val()) {
+                        syncBrandModelToSpecs($('#custom_model_input').val().trim());
+                    }
                 }
             }
         });
     }
 
-    $('#product_id').on('change', function() {
-        updateSerialFields();
+    // Category / Master Product selection -> AJAX fetch models
+    $('#category_select').on('change', function() {
+        var catId = $(this).val();
+        var selectedOpt = $(this).find('option:selected');
+        var catSlug = selectedOpt.data('slug') || '';
+        var shortName = selectedOpt.data('short') || '';
+
+        var $modelSelect = $('#model_select');
+        var $customInput = $('#custom_model_input');
+        $customInput.addClass('d-none').val('');
+        $('#brand_model_hidden').val('');
+        $('#product_id').val('');
+        syncBrandModelToSpecs('');
+
+        if (!catId) {
+            $modelSelect.html('<option value="">-- Choose Category First --</option>').prop('disabled', true);
+            $('#unique_id').val('');
+            $('#serial-section-card').hide();
+            return;
+        }
+
+        // Auto-select Unique Code if available
+        if (shortName) {
+            $('#unique_id').val(shortName);
+        }
+
+        // Fetch models via AJAX
+        $modelSelect.prop('disabled', true).html('<option value="">Loading registered models...</option>');
+
+        $.ajax({
+            url: 'get_category_models.php',
+            type: 'GET',
+            data: { category_id: catId },
+            dataType: 'json',
+            success: function(res) {
+                if (res.status === 'success') {
+                    var opts = '<option value="">-- Select Model Name --</option>';
+                    if (res.models && res.models.length > 0) {
+                        res.models.forEach(function(m) {
+                            var stockInfo = m.current_stock > 0 ? ' (' + m.current_stock + ' in stock)' : '';
+                            opts += '<option value="' + escapeHtml(m.model_name) + '" data-product-id="' + (m.product_id || 0) + '">' + escapeHtml(m.model_name) + stockInfo + '</option>';
+                        });
+                    } else {
+                        opts += '<option value="" disabled>(No pre-registered models found)</option>';
+                    }
+                    opts += '<option value="__custom__">+ Enter New / Custom Model...</option>';
+                    $modelSelect.html(opts).prop('disabled', false);
+
+                    if (res.category && res.category.short_name) {
+                        $('#unique_id').val(res.category.short_name).trigger('change');
+                    }
+                } else {
+                    $modelSelect.html('<option value="">Failed to load models</option><option value="__custom__">+ Enter New / Custom Model...</option>').prop('disabled', false);
+                }
+            },
+            error: function() {
+                $modelSelect.html('<option value="">Error loading models</option><option value="__custom__">+ Enter New / Custom Model...</option>').prop('disabled', false);
+            }
+        });
+
         updateCategorySpecFields();
+        updateSerialFields();
     });
+
+    // Model selection
+    $('#model_select').on('change', function() {
+        var val = $(this).val();
+        var $customInput = $('#custom_model_input');
+        
+        if (val === '__custom__') {
+            $customInput.removeClass('d-none').val('').focus();
+            $('#product_id').val('');
+            $('#brand_model_hidden').val('');
+            syncBrandModelToSpecs('');
+        } else if (val) {
+            $customInput.addClass('d-none').val('');
+            var prodId = $(this).find('option:selected').data('product-id') || 0;
+            $('#product_id').val(prodId);
+            $('#brand_model_hidden').val(val);
+            syncBrandModelToSpecs(val);
+            updateSerialFields();
+        } else {
+            $customInput.addClass('d-none').val('');
+            $('#product_id').val('');
+            $('#brand_model_hidden').val('');
+            syncBrandModelToSpecs('');
+        }
+    });
+
+    $('#custom_model_input').on('input', function() {
+        var val = $(this).val().trim();
+        $('#brand_model_hidden').val(val);
+        syncBrandModelToSpecs(val);
+    });
+
     $('#quantity').on('input change', updateSerialFields);
     $('select[name="company_code"]').on('change', updateSerialFields);
     

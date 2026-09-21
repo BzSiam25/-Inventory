@@ -365,67 +365,86 @@ $card_company = $company_code ?? ($short_code ?? ($_GET['company'] ?? ''));
                 cat = urlParams.get('category') || window.location.pathname.split('/').pop().replace('.php', '') || '';
             }
 
-            fetch('get_stock_in_assets.php?category=' + encodeURIComponent(cat) + '&company=' + encodeURIComponent(comp))
-                .then(function(res) { return res.json(); })
-                .then(function(data) {
-                    if (data.status === 'success' && data.items) {
-                        currentStockInItems = data.items;
+            Promise.all([
+                fetch('get_stock_in_assets.php?category=' + encodeURIComponent(cat) + '&company=' + encodeURIComponent(comp))
+                    .then(function(res) { return res.json(); })
+                    .catch(function() { return { status: 'error', items: [] }; }),
+                fetch('get_category_models.php?category=' + encodeURIComponent(cat))
+                    .then(function(res) { return res.json(); })
+                    .catch(function() { return { status: 'error', models: [] }; })
+            ]).then(function(results) {
+                var stockData = results[0];
+                var modelData = results[1];
 
-                        if (selector) {
-                            selector.innerHTML = '<option value="">-- Choose Stocked-In Item (Auto-fill Specs & Purchase Info) --</option>';
-                        }
-                        if (brandSelect && brandSelect.tagName === 'SELECT') {
-                            brandSelect.innerHTML = '<option value="">-- Select Brand/Model from Stock In --</option>';
-                        }
+                currentStockInItems = (stockData && stockData.status === 'success' && stockData.items) ? stockData.items : [];
+                var registeredModels = (modelData && modelData.status === 'success' && modelData.models) ? modelData.models : [];
 
-                        if (currentStockInItems.length > 0) {
-                            if (badge) {
-                                badge.textContent = currentStockInItems.length + ' Available in Stock';
-                                badge.className = 'badge bg-success px-2 py-1';
-                            }
+                if (selector) {
+                    selector.innerHTML = '<option value="">-- Choose Stocked-In Item (Auto-fill Specs & Purchase Info) --</option>';
+                }
+                if (brandSelect && brandSelect.tagName === 'SELECT') {
+                    brandSelect.innerHTML = '<option value="">-- Select Model Name --</option>';
+                }
 
-                            currentStockInItems.forEach(function(item, idx) {
-                                var tag = item.purbani_serial_number || item.prd_serial_number || ('Item #' + (idx + 1));
-                                var brand = item.brand_model || item.product_name || 'Unspecified Model';
-                                var mfgSn = item.prd_serial_number ? (' [S/N: ' + item.prd_serial_number + ']') : '';
-
-                                if (selector) {
-                                    var opt = document.createElement('option');
-                                    opt.value = idx;
-                                    opt.textContent = tag + ' - ' + brand + mfgSn;
-                                    selector.appendChild(opt);
-                                }
-
-                                if (brandSelect && brandSelect.tagName === 'SELECT') {
-                                    var optBm = document.createElement('option');
-                                    optBm.value = brand;
-                                    optBm.dataset.index = idx;
-                                    optBm.textContent = brand + ' (' + tag + ')';
-                                    brandSelect.appendChild(optBm);
-                                }
-                            });
-
-                            if (brandSelect && brandSelect.tagName === 'SELECT') {
-                                var optManual = document.createElement('option');
-                                optManual.value = '__manual__';
-                                optManual.textContent = '+ Enter Custom Brand/Model (Manual)...';
-                                brandSelect.appendChild(optManual);
-                            }
-                        } else {
-                            if (badge) {
-                                badge.textContent = '0 Available in Stock';
-                                badge.className = 'badge bg-secondary px-2 py-1';
-                            }
-                            if (brandSelect && brandSelect.tagName === 'SELECT') {
-                                var optManual = document.createElement('option');
-                                optManual.value = '__manual__';
-                                optManual.textContent = '+ Enter Custom Brand/Model (Manual)...';
-                                brandSelect.appendChild(optManual);
-                            }
-                        }
+                if (currentStockInItems.length > 0) {
+                    if (badge) {
+                        badge.textContent = currentStockInItems.length + ' Available in Stock';
+                        badge.className = 'badge bg-success px-2 py-1';
                     }
-                })
-                .catch(function(err) { console.error('Error fetching stock in items:', err); });
+
+                    if (brandSelect && brandSelect.tagName === 'SELECT') {
+                        var optGroupStock = document.createElement('optgroup');
+                        optGroupStock.label = 'Available Stocked-In Units (Auto-fill)';
+                        currentStockInItems.forEach(function(item, idx) {
+                            var tag = item.purbani_serial_number || item.prd_serial_number || ('Item #' + (idx + 1));
+                            var brand = item.brand_model || item.product_name || 'Unspecified Model';
+                            var mfgSn = item.prd_serial_number ? (' [S/N: ' + item.prd_serial_number + ']') : '';
+
+                            if (selector) {
+                                var opt = document.createElement('option');
+                                opt.value = idx;
+                                opt.textContent = tag + ' - ' + brand + mfgSn;
+                                selector.appendChild(opt);
+                            }
+
+                            var optBm = document.createElement('option');
+                            optBm.value = brand;
+                            optBm.dataset.index = idx;
+                            optBm.textContent = brand + ' (' + tag + ')';
+                            optGroupStock.appendChild(optBm);
+                        });
+                        brandSelect.appendChild(optGroupStock);
+                    }
+                } else {
+                    if (badge) {
+                        badge.textContent = '0 Available in Stock';
+                        badge.className = 'badge bg-secondary px-2 py-1';
+                    }
+                }
+
+                // Add Registered Models from Master Catalog
+                if (brandSelect && brandSelect.tagName === 'SELECT') {
+                    if (registeredModels.length > 0) {
+                        var optGroupModels = document.createElement('optgroup');
+                        optGroupModels.label = 'Registered Models (Master Catalog)';
+                        registeredModels.forEach(function(m) {
+                            var optM = document.createElement('option');
+                            optM.value = m.model_name;
+                            optM.dataset.isCatalog = '1';
+                            optM.textContent = m.model_name;
+                            optGroupModels.appendChild(optM);
+                        });
+                        brandSelect.appendChild(optGroupModels);
+                    }
+
+                    var optManual = document.createElement('option');
+                    optManual.value = '__manual__';
+                    optManual.textContent = '+ Enter Custom Model (Manual)...';
+                    brandSelect.appendChild(optManual);
+                }
+            }).catch(function(err) {
+                console.error('Error loading stock in and models:', err);
+            });
         }
 
         loadStockInItems(company);

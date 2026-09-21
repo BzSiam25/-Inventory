@@ -2,10 +2,20 @@
 require_once 'config.php';
 
 $category = trim($_GET['category'] ?? '');
+$category_id = intval($_GET['category_id'] ?? 0);
 $product_id = intval($_GET['product_id'] ?? 0);
 $unique_id = trim($_GET['unique_id'] ?? '');
 
-if ($product_id > 0) {
+if ($category_id > 0 && empty($category)) {
+    $stmt = $pdo->prepare("SELECT name FROM categories WHERE id = ?");
+    $stmt->execute([$category_id]);
+    $cat_db = $stmt->fetchColumn();
+    if ($cat_db) {
+        $category = $cat_db;
+    }
+}
+
+if ($product_id > 0 && empty($category)) {
     $stmt = $pdo->prepare("SELECT category FROM products WHERE id = ?");
     $stmt->execute([$product_id]);
     $cat_db = $stmt->fetchColumn();
