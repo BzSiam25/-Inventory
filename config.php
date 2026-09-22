@@ -1026,11 +1026,22 @@ class SQLRewriter {
 }
 }
 
-$host = "127.0.0.1";
-$port = 3306;
-$db_name = "inventory_db";
-$username = "root";
-$password = "pgadmin";
+// Support modular configuration and environment variables
+$db_config_file = __DIR__ . '/config/database.php';
+if (file_exists($db_config_file)) {
+    $custom_db = require $db_config_file;
+    $host = $custom_db['host'] ?? (getenv('DB_HOST') ?: "127.0.0.1");
+    $port = (int)($custom_db['port'] ?? (getenv('DB_PORT') ?: 3306));
+    $db_name = $custom_db['database'] ?? $custom_db['db_name'] ?? (getenv('DB_DATABASE') ?: (getenv('DB_NAME') ?: "inventory_db"));
+    $username = $custom_db['username'] ?? (getenv('DB_USERNAME') ?: (getenv('DB_USER') ?: "root"));
+    $password = isset($custom_db['password']) ? $custom_db['password'] : (getenv('DB_PASSWORD') !== false ? getenv('DB_PASSWORD') : "pgadmin");
+} else {
+    $host = getenv('DB_HOST') ?: "127.0.0.1";
+    $port = (int)(getenv('DB_PORT') ?: 3306);
+    $db_name = getenv('DB_DATABASE') ?: (getenv('DB_NAME') ?: "inventory_db");
+    $username = getenv('DB_USERNAME') ?: (getenv('DB_USER') ?: "root");
+    $password = getenv('DB_PASSWORD') !== false ? getenv('DB_PASSWORD') : "pgadmin";
+}
 
 try {
     $pdo = new CentralizedPDOWrapper("mysql:host=$host;port=$port;dbname=$db_name", $username, $password);
