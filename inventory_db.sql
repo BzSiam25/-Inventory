@@ -827,7 +827,7 @@ CREATE TABLE `stock_in` (
   `unit_price` decimal(12,2) DEFAULT 0.00,
   `total_cost` decimal(12,2) DEFAULT 0.00,
   PRIMARY KEY (`id`)
-) ENGINE=MyISAM AUTO_INCREMENT=67 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=69 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -863,7 +863,8 @@ CREATE TABLE `stock_in_documents` (
   `uploaded_at` timestamp NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`id`),
   KEY `idx_stock_in_id` (`stock_in_id`),
-  KEY `idx_status` (`status`)
+  KEY `idx_status` (`status`),
+  CONSTRAINT `fk_stock_in_documents_stock_in` FOREIGN KEY (`stock_in_id`) REFERENCES `stock_in` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB AUTO_INCREMENT=42 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -873,7 +874,7 @@ CREATE TABLE `stock_in_documents` (
 
 LOCK TABLES `stock_in_documents` WRITE;
 /*!40000 ALTER TABLE `stock_in_documents` DISABLE KEYS */;
-INSERT INTO `stock_in_documents` VALUES (36,60,'Challan','rpcbqtrsgbxm','stockin_60_74558605f94867c3.pdf','pdf','application/pdf',38093,'uploads/stock_in_docs/stockin_60_74558605f94867c3.pdf','18003835','active','','2026-09-17 07:20:34'),(37,61,'Challan','rpcbqtrsgbxm','stockin_60_74558605f94867c3.pdf','pdf','application/pdf',38093,'uploads/stock_in_docs/stockin_60_74558605f94867c3.pdf','18003835','active','','2026-09-17 07:20:34'),(38,62,'Challan','Program_1000000002-1','stockin_62_4fd97cace1079c0a.pdf','pdf','application/pdf',12771658,'uploads/stock_in_docs/stockin_62_4fd97cace1079c0a.pdf','18003835','active','','2026-09-20 08:09:13'),(39,63,'Invoice','Nusrat_Jahan_Marjana','stockin_63_faca1090928537e6.pdf','pdf','application/pdf',4480661,'uploads/stock_in_docs/stockin_63_faca1090928537e6.pdf','18003835','active','ewrewr','2026-09-21 06:34:39'),(40,65,'Invoice','RABBY_s_CV','stockin_65_47171a956cb41cb8.pdf','pdf','application/pdf',222086,'uploads/stock_in_docs/stockin_65_47171a956cb41cb8.pdf','18003835','active','68568','2026-09-21 06:51:52'),(41,66,'Invoice','IT_Req-257','stockin_66_d28aaf0413453fcd.pdf','pdf','application/pdf',314132,'uploads/stock_in_docs/stockin_66_d28aaf0413453fcd.pdf','18003835','active','','2026-09-21 06:55:46');
+INSERT INTO `stock_in_documents` VALUES (36,60,'Challan','rpcbqtrsgbxm','stockin_60_74558605f94867c3.pdf','pdf','application/pdf',38093,'uploads/stock_in_docs/stockin_60_74558605f94867c3.pdf','18003835','active','','2026-09-17 07:20:34');
 /*!40000 ALTER TABLE `stock_in_documents` ENABLE KEYS */;
 UNLOCK TABLES;
 
