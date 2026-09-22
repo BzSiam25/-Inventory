@@ -97,13 +97,9 @@ if ($action == 'entry') {
     $emp_id = $_SESSION['emp_id'];
 
     // Step 1: Query the database to get the last serial number
-    $stmt = $pdo->prepare("SELECT MAX(serial_no) AS last_serial_no FROM scanner");
-    $stmt->execute();
-    $result = $stmt->fetch();
-
-    if ($result['last_serial_no']) {
-      $serialNo = $result['last_serial_no'] + 1;
-    }
+    $serialNo = function_exists('get_next_category_serial_no')
+        ? get_next_category_serial_no($pdo, 'scanner', $company_code)
+        : 1;
 
     // Step 2: Generate the Purbani Serial Number
     $purbani_serial_number = $company_code . '-' . $unique_code . '-' . $serialNo;

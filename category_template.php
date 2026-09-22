@@ -111,20 +111,9 @@ if (empty($item_name)) {
     $emp_id = $_SESSION['emp_id'];
 
     // Step 1: Query the database to get the last serial number
-    $is_laptop = (strtoupper($unique_code) === 'LP' || in_array(strtolower(str_replace(['-', '_', ' '], '', $category)), ['laptop', 'rflaptop']));
-    if ($is_laptop) {
-        $stmt = $pdo->prepare("SELECT MAX(serial_no) AS last_serial_no FROM assets WHERE (unique_code = 'LP' OR category_id IN (SELECT id FROM categories WHERE slug IN ('laptop', 'rf_laptop', 'rf-laptop') OR name IN ('Laptop', 'RF Laptop'))) AND company_code = ?");
-        $stmt->execute([$company_code]);
-    } else {
-        $stmt = $pdo->prepare("SELECT MAX(serial_no) AS last_serial_no FROM `$table_name` WHERE company_code = ?");
-        $stmt->execute([$company_code]);
-    }
-    $result = $stmt->fetch();
-
-    // If there is no existing record, start from 1001
-    if ($result['last_serial_no']) {
-      $serialNo = $result['last_serial_no'] + 1;
-    }
+    $serialNo = function_exists('get_next_category_serial_no')
+        ? get_next_category_serial_no($pdo, $category ?: $table_name, $company_code)
+        : 1;
 
     // Step 2: Generate the Purbani Serial Number
     $purbani_serial_number = $company_code . '-' . $unique_code . '-' . $serialNo;
@@ -572,7 +561,9 @@ if (empty($item_name)) {
     } else {
       $stmt = $pdo->prepare("SELECT * FROM `$table_name` 
             WHERE ((company_code = :company_code AND delete_flag = 0 AND transfer_flag = 0 AND scrap_flag = 0) 
-            OR (location = :company_code AND delete_flag = 0 AND scrap_flag = 0)) ORDER BY serial_no");
+            OR (location = :company_code AND delete_flag = 0 AND scrap_flag = 0))
+            AND (present_condition != 'In Stock' OR (purchase_for IS NOT NULL AND purchase_for != ''))
+            ORDER BY serial_no");
       $stmt->bindValue(':company_code', $company_code, PDO::PARAM_STR);
     }
 
@@ -1041,7 +1032,8 @@ FROM `$table_name`
 WHERE ((company_code = :company_code  
 AND delete_flag = 0 
 AND transfer_flag = 0 AND scrap_flag = 0) 
-OR (location = :company_code AND delete_flag = 0 AND scrap_flag = 0))");
+OR (location = :company_code AND delete_flag = 0 AND scrap_flag = 0))
+AND (present_condition != 'In Stock' OR (purchase_for IS NOT NULL AND purchase_for != ''))");
       $total_items_stmt->bindValue(':company_code', $company_code, PDO::PARAM_STR);
       $total_items_stmt->execute();
       $total_items = $total_items_stmt->fetchColumn();
@@ -1056,7 +1048,8 @@ OR (location = :company_code AND delete_flag = 0 AND scrap_flag = 0))");
 WHERE ((company_code = :company_code  
 AND delete_flag = 0 
 AND transfer_flag = 0 AND scrap_flag = 0) 
-OR (location = :company_code AND delete_flag = 0 AND scrap_flag = 0))";
+OR (location = :company_code AND delete_flag = 0 AND scrap_flag = 0))
+AND (present_condition != 'In Stock' OR (purchase_for IS NOT NULL AND purchase_for != ''))";
 
       $params = [':company_code' => $company_code];
 

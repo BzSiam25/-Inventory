@@ -111,14 +111,9 @@ if ($action == 'entry') {
     $emp_id = $_SESSION['emp_id'];
 
     // Step 1: Query the database to get the last serial number
-    $stmt = $pdo->prepare("SELECT MAX(serial_no) AS last_serial_no FROM desktop_pc");
-    $stmt->execute();
-    $result = $stmt->fetch();
-
-    // If there is no existing record, start from 1001
-    if ($result['last_serial_no']) {
-      $serialNo = $result['last_serial_no'] + 1;
-    }
+    $serialNo = function_exists('get_next_category_serial_no')
+        ? get_next_category_serial_no($pdo, 'desktop_pc', $company_code)
+        : 1;
 
     // Step 2: Generate the Purbani Serial Number
     $purbani_serial_number = $company_code . '-' . $unique_code . '-' . $serialNo;
@@ -1229,7 +1224,8 @@ body, .main-content, .container-fluid {
     WHERE ((company_code = :company_code  
     AND delete_flag = 0 
     AND transfer_flag = 0 AND scrap_flag = 0) 
-    OR (location = :company_code AND delete_flag = 0 AND scrap_flag = 0))");
+    OR (location = :company_code AND delete_flag = 0 AND scrap_flag = 0))
+    AND (present_condition != 'In Stock' OR (existing_user IS NOT NULL AND existing_user != ''))");
       $total_items_stmt->bindValue(':company_code', $company_code, PDO::PARAM_STR);
       $total_items_stmt->execute();
       $total_items = $total_items_stmt->fetchColumn();
@@ -1247,7 +1243,8 @@ body, .main-content, .container-fluid {
               WHERE (purbani_serial_number = :exact_search
                   OR CAST(existing_user_id AS CHAR) = :exact_search
                   OR CAST(purchased_for_user_id AS CHAR) = :exact_search)
-              AND delete_flag = 0 AND (transfer_flag = 0 OR location = :company_code)");
+              AND delete_flag = 0 AND (transfer_flag = 0 OR location = :company_code)
+              AND (present_condition != 'In Stock' OR (existing_user IS NOT NULL AND existing_user != ''))");
 
           $stmt->bindValue(':exact_search', $clean_search, PDO::PARAM_STR);
           $stmt->bindValue(':company_code', $company_code, PDO::PARAM_STR);
@@ -1261,6 +1258,7 @@ body, .main-content, .container-fluid {
               AND delete_flag = 0 
               AND transfer_flag = 0 AND scrap_flag = 0) 
               OR (location = :company_code AND delete_flag = 0 AND scrap_flag = 0))
+              AND (present_condition != 'In Stock' OR (existing_user IS NOT NULL AND existing_user != ''))
               ORDER BY serial_no LIMIT :offset, :limit";
 
           $stmt = $pdo->prepare($query);

@@ -57,35 +57,9 @@ if (isset($_GET['action']) && $_GET['action'] == 'get_tracking_info') {
         $table = get_table_for_category($pdo, $category);
         $short_name = get_shortname_for_category($pdo, $category);
         
-        $next_serial = 1;
-        try {
-            $is_laptop = (strtoupper($short_name) === 'LP' || in_array(strtolower(str_replace(['-', '_', ' '], '', $category)), ['laptop', 'rflaptop']));
-            if ($is_laptop) {
-                $stmt_s = $pdo->prepare("SELECT MAX(serial_no) AS max_s FROM assets WHERE (unique_code = 'LP' OR category_id IN (SELECT id FROM categories WHERE slug IN ('laptop', 'rf_laptop', 'rf-laptop') OR name IN ('Laptop', 'RF Laptop'))) AND company_code = ?");
-                $stmt_s->execute([$company_code]);
-                $res = $stmt_s->fetch(PDO::FETCH_ASSOC);
-                $next_serial = ($res['max_s'] ?? 0) + 1;
-            } else {
-                // Find dynamic category ID
-                $cat_stmt = $pdo->prepare("SELECT id FROM categories WHERE slug = ? OR slug = ? OR name = ?");
-                $cat_stmt->execute([$category, str_replace('_', '-', $category), $category]);
-                $cat_id = $cat_stmt->fetchColumn();
-
-                if ($cat_id) {
-                    $stmt_s = $pdo->prepare("SELECT MAX(serial_no) AS max_s FROM assets WHERE category_id = ? AND company_code = ?");
-                    $stmt_s->execute([$cat_id, $company_code]);
-                    $res = $stmt_s->fetch(PDO::FETCH_ASSOC);
-                    $next_serial = ($res['max_s'] ?? 0) + 1;
-                } elseif ($table) {
-                    $stmt_s = $pdo->prepare("SELECT MAX(serial_no) AS max_s FROM `$table` WHERE company_code = ?");
-                    $stmt_s->execute([$company_code]);
-                    $res = $stmt_s->fetch(PDO::FETCH_ASSOC);
-                    $next_serial = ($res['max_s'] ?? 0) + 1;
-                }
-            }
-        } catch (Exception $e) {
-            $next_serial = 1;
-        }
+        $next_serial = function_exists('get_next_category_serial_no') 
+            ? get_next_category_serial_no($pdo, $category, $company_code) 
+            : 1;
         
         echo json_encode([
             'status' => 'success',
@@ -295,7 +269,9 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['submit_stock_in'])) {
                 $cur_id = (int)$pdo->lastInsertId();
                 $inserted_stock_in_ids[] = $cur_id;
 
-                if (function_exists('insert_asset_record')) {
+                // Only register into active assets table if an employee/user is explicitly assigned in Section 4
+                $is_explicitly_assigned = (!empty($purchase_for_user) || !empty($purchased_for_user_id));
+                if ($is_explicitly_assigned && function_exists('insert_asset_record')) {
                     $asset_data = [
                         'company_code' => $company_code,
                         'unique_code' => $unique_id,
@@ -319,7 +295,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['submit_stock_in'])) {
                         'purchased_user_dept' => $purchased_user_dept,
                         'purchased_user_section' => $purchased_user_section,
                         'existing_user_company' => $existing_user_company,
-                        'present_condition' => 'In Stock',
+                        'present_condition' => 'Assigned',
                         'comments' => $comments,
                         'unit_price' => $unit_price
                     ];

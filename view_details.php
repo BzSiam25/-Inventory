@@ -277,7 +277,7 @@ try {
     $counts_stmt = $pdo->prepare("
         SELECT 
             category_id, 
-            COUNT(*) as cnt,
+            SUM(CASE WHEN LOWER(present_condition) NOT LIKE '%in stock%' AND LOWER(present_condition) != 'idle' AND LOWER(present_condition) != 'available' THEN 1 ELSE 0 END) as cnt,
             SUM(CASE WHEN LOWER(present_condition) LIKE '%in stock%' OR LOWER(present_condition) LIKE '%stock%' OR LOWER(present_condition) = 'idle' OR LOWER(present_condition) = 'available' THEN 1 ELSE 0 END) as in_stock_cnt,
             MAX(date_and_time) as last_updated
         FROM assets

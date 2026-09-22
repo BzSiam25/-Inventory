@@ -1500,6 +1500,53 @@ if (!function_exists('get_shortname_for_category')) {
     }
 }
 
+if (!function_exists('get_next_category_serial_no')) {
+    function get_next_category_serial_no($pdo, $category, $company_code) {
+        $company_code = trim((string)$company_code);
+        $cat_raw = trim((string)$category);
+        if (empty($cat_raw)) return 1;
+
+        $table = get_table_for_category($pdo, $cat_raw);
+        $short_name = get_shortname_for_category($pdo, $cat_raw);
+
+        $is_laptop = (strtoupper((string)$short_name) === 'LP' || in_array(strtolower(str_replace(['-', '_', ' '], '', $cat_raw)), ['laptop', 'rflaptop']));
+
+        $max_s = null;
+        try {
+            if ($is_laptop) {
+                $stmt_s = $pdo->prepare("SELECT MAX(serial_no) AS max_s FROM assets 
+                    WHERE (unique_code = 'LP' OR category_id IN (SELECT id FROM categories WHERE slug IN ('laptop', 'rf_laptop', 'rf-laptop') OR name IN ('Laptop', 'RF Laptop'))) 
+                      AND company_code = ? AND delete_flag = 0 AND scrap_flag = 0");
+                $stmt_s->execute([$company_code]);
+                $res = $stmt_s->fetch(PDO::FETCH_ASSOC);
+                $max_s = $res['max_s'] ?? null;
+            } else {
+                $cat_stmt = $pdo->prepare("SELECT id FROM categories WHERE slug = ? OR slug = ? OR name = ? LIMIT 1");
+                $cat_stmt->execute([$cat_raw, str_replace('_', '-', $cat_raw), $cat_raw]);
+                $cat_id = $cat_stmt->fetchColumn();
+
+                if ($cat_id) {
+                    $stmt_s = $pdo->prepare("SELECT MAX(serial_no) AS max_s FROM assets 
+                        WHERE category_id = ? AND company_code = ? AND delete_flag = 0 AND scrap_flag = 0");
+                    $stmt_s->execute([$cat_id, $company_code]);
+                    $res = $stmt_s->fetch(PDO::FETCH_ASSOC);
+                    $max_s = $res['max_s'] ?? null;
+                } elseif ($table) {
+                    $stmt_s = $pdo->prepare("SELECT MAX(serial_no) AS max_s FROM `$table` 
+                        WHERE company_code = ? AND delete_flag = 0 AND scrap_flag = 0");
+                    $stmt_s->execute([$company_code]);
+                    $res = $stmt_s->fetch(PDO::FETCH_ASSOC);
+                    $max_s = $res['max_s'] ?? null;
+                }
+            }
+        } catch (Exception $e) {
+            $max_s = null;
+        }
+
+        return ($max_s !== null && (int)$max_s > 0) ? (int)$max_s + 1 : 1;
+    }
+}
+
 if (!function_exists('insert_asset_record')) {
     function insert_asset_record($pdo, $table, $data, $emp_id = null) {
         $stmt = $pdo->query("DESCRIBE `$table`");
@@ -1537,16 +1584,7 @@ if (!function_exists('insert_asset_record')) {
         $sl_no = $data['sl_no'] ?? $data['serial_no'] ?? null;
         if ($has('serial_no')) {
             if (empty($sl_no) || !is_numeric($sl_no)) {
-                $is_laptop = (strtoupper($unique_code) === 'LP' || in_array(strtolower(str_replace(['-', '_', ' '], '', $table)), ['laptop', 'rflaptop']));
-                if ($is_laptop) {
-                    $stmt_max = $pdo->prepare("SELECT MAX(serial_no) AS max_s FROM assets WHERE (unique_code = 'LP' OR category_id IN (SELECT id FROM categories WHERE slug IN ('laptop', 'rf_laptop', 'rf-laptop') OR name IN ('Laptop', 'RF Laptop'))) AND company_code = ?");
-                    $stmt_max->execute([$company_code]);
-                } else {
-                    $stmt_max = $pdo->prepare("SELECT MAX(serial_no) AS max_s FROM `$table` WHERE company_code = ?");
-                    $stmt_max->execute([$company_code]);
-                }
-                $res = $stmt_max->fetch(PDO::FETCH_ASSOC);
-                $serial_no = ($res['max_s'] ?? 0) + 1;
+                $serial_no = get_next_category_serial_no($pdo, $table, $company_code);
             } else {
                 $serial_no = (int)$sl_no;
             }

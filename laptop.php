@@ -124,12 +124,9 @@ if ($action == 'entry') {
     $emp_id = $_SESSION['emp_id'];
 
     // Query the database to get the last serial number across all laptop categories
-    $stmt = $pdo->prepare("SELECT MAX(serial_no) AS last_serial_no FROM assets WHERE (unique_code = 'LP' OR category_id IN (SELECT id FROM categories WHERE slug IN ('laptop', 'rf_laptop', 'rf-laptop') OR name IN ('Laptop', 'RF Laptop'))) AND company_code = ?");
-    $stmt->execute([$company_code]);
-    $result = $stmt->fetch();
-
-    // If there is no existing record, start from 1001
-    $serialNo = ($result['last_serial_no']) ? $result['last_serial_no'] + 1 : 1;
+    $serialNo = function_exists('get_next_category_serial_no')
+        ? get_next_category_serial_no($pdo, 'laptop', $company_code)
+        : 1;
 
     // Generate the Purbani Serial Number
     $purbani_serial_number = $company_code . '-' . $unique_code . '-' . $serialNo;
@@ -600,7 +597,9 @@ if ($action == 'entry') {
     } else {
       $stmt = $pdo->prepare("SELECT * FROM `$table_name` 
             WHERE ((company_code = :company_code AND delete_flag = 0 AND transfer_flag = 0 AND scrap_flag = 0) 
-            OR (location = :company_code AND delete_flag = 0 AND scrap_flag = 0)) ORDER BY serial_no");
+            OR (location = :company_code AND delete_flag = 0 AND scrap_flag = 0))
+            AND (present_condition != 'In Stock' OR (existing_user IS NOT NULL AND existing_user != ''))
+            ORDER BY serial_no");
       $stmt->bindValue(':company_code', $company_code, PDO::PARAM_STR);
     }
 
@@ -1210,11 +1209,12 @@ body, .main-content, .container-fluid {
       // Search filter
       $search = isset($_GET['search']) ? trim($_GET['search']) : '';
 
-      // Base query for counting and fetching
+      // Base query for counting and fetching (only assigned/active devices)
       $where_clause = " WHERE ((company_code = :company_code  
     AND delete_flag = 0 
     AND transfer_flag = 0 AND scrap_flag = 0) 
-    OR (location = :company_code AND delete_flag = 0 AND scrap_flag = 0))";
+    OR (location = :company_code AND delete_flag = 0 AND scrap_flag = 0))
+    AND (present_condition != 'In Stock' OR (existing_user IS NOT NULL AND existing_user != ''))";
 
       $params = [':company_code' => $company_code];
 
