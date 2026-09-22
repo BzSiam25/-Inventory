@@ -6,12 +6,7 @@ if (isset($_GET['category']) && isset($_GET['short_code'])) {
     $short_code = htmlspecialchars($_GET['short_code']);
 
     $company_code = $short_code;
-    $table_name = strtolower($category); // Assuming category corresponds to the table name.
-
-    // If category is "Desktop-PC", modify table name
-    if ($category === "Desktop-PC") {
-        $table_name = strtolower(str_replace('-', '_', $category));
-    }
+    $table_name = get_table_for_category($pdo, $category);
 
     try {
         // Check if there's a search term
@@ -48,12 +43,12 @@ if (isset($_GET['category']) && isset($_GET['short_code'])) {
                    AND delete_flag = 0 AND (transfer_flag = 0 OR location = :company_code))";
             }
             
-            $stmt = $pdo->prepare("SELECT * FROM $table_name $where_clause");
+            $stmt = $pdo->prepare("SELECT * FROM `$table_name` $where_clause");
             $stmt->bindValue(':search', $clean_search, PDO::PARAM_STR);
             $stmt->bindValue(':company_code', $company_code, PDO::PARAM_STR);
         } else {
             // Fixed query without search term but considering company_code filter
-            $stmt = $pdo->prepare("SELECT * FROM $table_name 
+            $stmt = $pdo->prepare("SELECT * FROM `$table_name` 
             WHERE ((company_code = :company_code AND delete_flag = 0 AND transfer_flag = 0) 
             OR (location = :company_code AND delete_flag = 0)) ORDER BY serial_no");
             $stmt->bindValue(':company_code', $company_code, PDO::PARAM_STR);

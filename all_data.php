@@ -10,11 +10,12 @@ $user_company = get_user_company();
 $is_admin = is_company_admin() || $is_super_admin;
 
 // Get item (table name)
-$item = isset($_GET['item']) ? $_GET['item'] : '';
-if (!$item) {
+$raw_item = isset($_GET['item']) ? trim($_GET['item']) : '';
+if (!$raw_item) {
   echo "No item selected.";
   exit;
 }
+$item = get_table_for_category($pdo, $raw_item);
 
 // Tracking recent items
 if (!isset($_SESSION['recent_categories'])) {

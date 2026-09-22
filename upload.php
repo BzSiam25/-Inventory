@@ -20,8 +20,7 @@ $user_factory = get_user_company();
 if (isset($_GET['action']) && $_GET['action'] === 'get_columns') {
     header('Content-Type: application/json');
     $category = $_GET['category'] ?? '';
-    
-    $table_name = strtolower(str_replace(['-', ' '], '_', trim($category)));
+    $table_name = get_table_for_category($pdo, $category);
     
     try {
         $stmt = $pdo->prepare("SHOW COLUMNS FROM `$table_name`");

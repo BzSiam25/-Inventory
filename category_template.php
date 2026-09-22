@@ -42,7 +42,7 @@ $action = isset($_GET['action']) ? htmlspecialchars($_GET['action']) : 'entry'; 
 
 $category = isset($_POST['category']) ? htmlspecialchars(trim($_POST['category'])) : (isset($_GET['category']) ? htmlspecialchars(trim($_GET['category'])) : '');
 if (empty($category)) { $category = 'laptop'; }
-$table_name = strtolower(str_replace('-', '_', $category));
+$table_name = get_table_for_category($pdo, $category);
 
 // Dynamically auto-create table in database if it does not exist
 if (function_exists('ensure_category_table_exists')) {
@@ -65,7 +65,7 @@ if ($category) {
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['cc_action'])) {
     $target_comp = !empty($_POST['company']) ? trim($_POST['company']) : $company_code;
     $target_cat = !empty($_POST['category']) ? trim($_POST['category']) : $category;
-    $target_table = strtolower(str_replace('-', '_', $target_cat));
+    $target_table = get_table_for_category($pdo, $target_cat);
     if ($_POST['cc_action'] === 'add_column') {
         $res = add_custom_column($pdo, $target_table, $_POST['cc_label'] ?? '', $_POST['cc_type'] ?? 'text', $target_comp);
         $_SESSION['message'] = $res[1];
@@ -196,7 +196,7 @@ if (empty($item_name)) {
       $purbani_serial_number = $_GET['purbani_serial_number'];
       $company_code = $_GET['company'];
       $category = $_GET['category'];
-      $table_name = strtolower($category);
+      $table_name = get_table_for_category($pdo, $category);
 
       // Step 1: Select the item from the original table (using only serial_no)
       $stmt = $pdo->prepare("SELECT * FROM `$table_name` WHERE purbani_serial_number = :purbani_serial_number");
@@ -231,7 +231,7 @@ if (empty($item_name)) {
     try {
       $company_code = $_GET['company'];
       $category = $_GET['category'];
-      $table_name = strtolower($category);
+      $table_name = get_table_for_category($pdo, $category);
 
       // Select all visible items for this company in this category
       $stmt = $pdo->prepare("SELECT * FROM `$table_name` 
@@ -277,7 +277,7 @@ if (empty($item_name)) {
   } elseif (isset($_POST['transfer']) && $_POST['transfer'] == 'true') {
     $purbani_serial_number = $_POST['purbani_serial_number'];
     $new_company_code = $_POST['new_location'];
-    $table_name = $_GET['category'];
+    $table_name = get_table_for_category($pdo, $_GET['category'] ?? $category);
     $emp_id = $_SESSION['emp_id'];
 
     try {
@@ -370,7 +370,7 @@ if (empty($item_name)) {
       $purbani_serial_number = $_GET['purbani_serial_number'];
       $company_code = $_GET['company'];
       $category = $_GET['category'];
-      $table_name = strtolower($category);
+      $table_name = get_table_for_category($pdo, $category);
 
       // Step 1: Select the item from the original table (using only serial_no)
       $stmt = $pdo->prepare("SELECT * FROM `$table_name` WHERE purbani_serial_number = :purbani_serial_number");
@@ -415,7 +415,7 @@ if (empty($item_name)) {
     try {
       $company_code = $_GET['company'];
       $category = $_GET['category'];
-      $table_name = strtolower($category);
+      $table_name = get_table_for_category($pdo, $category);
 
       // Select all visible items for this company in this category
       $stmt = $pdo->prepare("SELECT * FROM `$table_name` 
@@ -1024,8 +1024,8 @@ body, .main-content, .container-fluid {
       // Ensure company is set
       $company_code = isset($_GET['company']) ? trim($_GET['company']) : '';
       $category = isset($_GET['category']) ? htmlspecialchars($_GET['category']) : '';
-if (empty($category)) { $category = 'laptop'; }
-      $table_name = strtolower($category);
+      if (empty($category)) { $category = 'laptop'; }
+      $table_name = get_table_for_category($pdo, $category);
 
       if (empty($company_code)) {
         die("Error: Company code is required.");
@@ -1037,7 +1037,7 @@ if (empty($category)) { $category = 'laptop'; }
       $offset = ($page - 1) * $records_per_page;
 
       $total_items_stmt = $pdo->prepare("SELECT COUNT(*) AS total 
-FROM $table_name 
+FROM `$table_name` 
 WHERE ((company_code = :company_code  
 AND delete_flag = 0 
 AND transfer_flag = 0 AND scrap_flag = 0) 
@@ -1052,7 +1052,7 @@ OR (location = :company_code AND delete_flag = 0 AND scrap_flag = 0))");
       $search = isset($_GET['search']) ? trim($_GET['search']) : '';
 
       // Base query with proper parentheses to ensure correct filtering
-      $query = "SELECT * FROM $table_name 
+      $query = "SELECT * FROM `$table_name` 
 WHERE ((company_code = :company_code  
 AND delete_flag = 0 
 AND transfer_flag = 0 AND scrap_flag = 0) 
@@ -1200,8 +1200,8 @@ OR (location = :company_code AND delete_flag = 0 AND scrap_flag = 0))";
       // Ensure company is set
       $company_code = isset($_GET['company']) ? trim($_GET['company']) : '';
       $category = isset($_GET['category']) ? htmlspecialchars($_GET['category']) : '';
-if (empty($category)) { $category = 'laptop'; }
-      $table_name = strtolower($category);
+      if (empty($category)) { $category = 'laptop'; }
+      $table_name = get_table_for_category($pdo, $category);
 
       if (empty($company_code)) {
         die("Error: Company code is required.");

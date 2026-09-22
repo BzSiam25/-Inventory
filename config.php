@@ -103,44 +103,59 @@ class CentralizedPDOWrapper extends PDO {
         static $tables = null;
         if ($tables === null) {
             try {
-                $stmt = parent::query("SELECT slug FROM categories");
-                $slugs = $stmt->fetchAll(PDO::FETCH_COLUMN);
+                $stmt = parent::query("SELECT slug, name FROM categories");
+                $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
                 $tables = [];
-                foreach ($slugs as $slug) {
-                    $slug_clean = strtolower(trim($slug));
-                    $tables[] = $slug_clean;
-                    $norm = str_replace('-', '_', $slug_clean);
-                    if ($norm !== $slug_clean) {
-                        $tables[] = $norm;
+                foreach ($rows as $r) {
+                    $slug_clean = strtolower(trim($r['slug'] ?? ''));
+                    $name_clean = strtolower(trim($r['name'] ?? ''));
+                    if ($slug_clean !== '') {
+                        $tables[] = $slug_clean;
+                        $norm_s = str_replace('-', '_', $slug_clean);
+                        $tables[] = $norm_s;
+                        $space_s = str_replace(['-', '_'], ' ', $slug_clean);
+                        $tables[] = $space_s;
+                    }
+                    if ($name_clean !== '') {
+                        $tables[] = $name_clean;
+                        $norm_n = str_replace(['-', ' '], '_', $name_clean);
+                        $tables[] = $norm_n;
+                        $tables[] = str_replace(['_', ' '], '-', $name_clean);
                     }
                 }
             } catch (Exception $e) {
                 $tables = [];
             }
             $defaults = [
-                'server', 'laptop', 'rf_laptop', 'rf-laptop', 'desktop_pc', 'desktop-pc', 'printer', 'scanner', 
-                'router_and_ap', 'router-and-ap', 'switch', 'photocopier', 'dvr_nvr', 
-                'dvr-nvr', 'cctv', 'projector', 'pabx', 'attendance_device', 
-                'attendance-device', 'accessories_and_others', 'accessories-and-others',
-                'smart_tv', 'smart-tv', 'cooling_fan', 'cooling-fan', 'robotic_cat', 
-                'robotic-cat', 'starlink_device', 'starlink-device', 'cat_dog', 'cat-dog', 
-                'firewall'
+                'server', 'laptop', 'rf_laptop', 'rf-laptop', 'rf laptop', 'desktop_pc', 'desktop-pc', 'desktop pc', 'printer', 'scanner', 
+                'router_and_ap', 'router-and-ap', 'router and ap', 'switch', 'photocopier', 'dvr_nvr', 
+                'dvr-nvr', 'dvr nvr', 'cctv', 'cctv camera', 'projector', 'pabx', 'attendance_device', 
+                'attendance-device', 'attendance device', 'accessories_and_others', 'accessories-and-others', 'accessories and others',
+                'smart_tv', 'smart-tv', 'smart tv', 'cooling_fan', 'cooling-fan', 'cooling fan', 'robotic_cat', 
+                'robotic-cat', 'robotic cat', 'starlink_device', 'starlink-device', 'starlink device', 'cat_dog', 'cat-dog', 'cat dog', 
+                'firewall', 'sensor'
             ];
             foreach ($defaults as $d) {
                 if (!in_array($d, $tables)) {
                     $tables[] = $d;
                 }
             }
+            $tables = array_values(array_unique(array_filter($tables)));
+            // Sort by length descending so longer composite names match first
+            usort($tables, function($a, $b) {
+                return strlen($b) - strlen($a);
+            });
         }
         return $tables;
     }
 
     public function prepare($sql, $options = []) {
         $clean_sql = preg_replace('/\s+/', ' ', trim($sql));
-        if (preg_match('/^(?:SHOW\s+(?:FULL\s+)?COLUMNS\s+FROM|SHOW\s+FIELDS\s+FROM|DESCRIBE|DESC|EXPLAIN)\s+[`"\'\s]*([a-zA-Z0-9_-]+)[`"\'\s]*/i', $clean_sql, $matches)) {
-            $table = strtolower($matches[1]);
+        if (preg_match('/^(?:SHOW\s+(?:FULL\s+)?COLUMNS\s+FROM|SHOW\s+FIELDS\s+FROM|DESCRIBE|DESC|EXPLAIN)\s+[`"\'\s]*([^;`"\'\(\)]+|[`"][^`"]+[`"])/i', $clean_sql, $matches)) {
+            $table_raw = strtolower(trim(str_replace(['`', '"', "'"], '', $matches[1])));
+            $table = str_replace(['-', ' '], '_', $table_raw);
             $category_tables = $this->getCategoryTablesList();
-            if (in_array($table, $category_tables)) {
+            if (in_array($table_raw, $category_tables) || in_array($table, $category_tables)) {
                 $rewriter = new SQLRewriter($this, $category_tables);
                 $columns = $rewriter->getTableColumns($table);
                 return new MockStatement($columns);
@@ -158,10 +173,11 @@ class CentralizedPDOWrapper extends PDO {
 
     public function query($sql, $fetchMode = null, ...$fetchModeArgs) {
         $clean_sql = preg_replace('/\s+/', ' ', trim($sql));
-        if (preg_match('/^(?:SHOW\s+(?:FULL\s+)?COLUMNS\s+FROM|SHOW\s+FIELDS\s+FROM|DESCRIBE|DESC|EXPLAIN)\s+[`"\'\s]*([a-zA-Z0-9_-]+)[`"\'\s]*/i', $clean_sql, $matches)) {
-            $table = strtolower($matches[1]);
+        if (preg_match('/^(?:SHOW\s+(?:FULL\s+)?COLUMNS\s+FROM|SHOW\s+FIELDS\s+FROM|DESCRIBE|DESC|EXPLAIN)\s+[`"\'\s]*([^;`"\'\(\)]+|[`"][^`"]+[`"])/i', $clean_sql, $matches)) {
+            $table_raw = strtolower(trim(str_replace(['`', '"', "'"], '', $matches[1])));
+            $table = str_replace(['-', ' '], '_', $table_raw);
             $category_tables = $this->getCategoryTablesList();
-            if (in_array($table, $category_tables)) {
+            if (in_array($table_raw, $category_tables) || in_array($table, $category_tables)) {
                 $rewriter = new SQLRewriter($this, $category_tables);
                 $columns = $rewriter->getTableColumns($table);
                 return new MockStatement($columns);
@@ -178,10 +194,11 @@ class CentralizedPDOWrapper extends PDO {
 
     public function exec($sql) {
         $clean_sql = preg_replace('/\s+/', ' ', trim($sql));
-        if (preg_match('/^ALTER\s+TABLE\s+[`"\'\s]*([a-zA-Z0-9_-]+)[`"\'\s]*/i', $clean_sql, $matches)) {
-            $table = strtolower($matches[1]);
+        if (preg_match('/^ALTER\s+TABLE\s+[`"\'\s]*([^;`"\'\(\)\s]+|[`"][^`"]+[`"])/i', $clean_sql, $matches)) {
+            $table_raw = strtolower(trim(str_replace(['`', '"', "'"], '', $matches[1])));
+            $table = str_replace(['-', ' '], '_', $table_raw);
             $category_tables = $this->getCategoryTablesList();
-            if (in_array($table, $category_tables)) {
+            if (in_array($table_raw, $category_tables) || in_array($table, $category_tables)) {
                 return 1;
             }
         }
@@ -713,17 +730,19 @@ class SQLRewriter {
 
     private function getCategoryId($slug) {
         static $cat_ids = [];
-        if (isset($cat_ids[$slug])) {
-            return $cat_ids[$slug];
+        $slug_clean = strtolower(trim(str_replace(['`', '"', "'"], '', $slug)));
+        $slug_under = str_replace(['-', ' '], '_', $slug_clean);
+        $slug_dash  = str_replace(['_', ' '], '-', $slug_clean);
+        $slug_space = str_replace(['_', '-'], ' ', $slug_clean);
+        
+        if (isset($cat_ids[$slug_under])) {
+            return $cat_ids[$slug_under];
         }
         try {
-            $slug_clean = strtolower(trim($slug));
-            $slug_dash  = str_replace('_', '-', $slug_clean);
-            $slug_under = str_replace('-', '_', $slug_clean);
-            $stmt = $this->pdo->prepare("SELECT id FROM categories WHERE slug = ? OR slug = ? OR slug = ? OR LOWER(REPLACE(REPLACE(name,' ','_'),'-','_')) = ? LIMIT 1");
-            $stmt->execute([$slug_clean, $slug_dash, $slug_under, $slug_under]);
+            $stmt = $this->pdo->prepare("SELECT id FROM categories WHERE slug = ? OR slug = ? OR slug = ? OR LOWER(REPLACE(REPLACE(name,' ','_'),'-','_')) = ? OR LOWER(name) = ? LIMIT 1");
+            $stmt->execute([$slug_clean, $slug_dash, $slug_under, $slug_under, $slug_space]);
             $id = (int)$stmt->fetchColumn();
-            $cat_ids[$slug] = $id;
+            $cat_ids[$slug_under] = $id;
             return $id;
         } catch (Exception $e) {
             return 0;
@@ -746,7 +765,8 @@ class SQLRewriter {
         
         $cols = $this->getTableColumns($table);
         if (empty($cols)) {
-            return "`$table`";
+            $clean_t = str_replace(['-', ' '], '_', strtolower(trim(str_replace(['`', '"', "'"], '', $table))));
+            return "`$clean_t`";
         }
         
         $select_parts = ["a.`id`", "a.`category_id`"];
@@ -762,16 +782,24 @@ class SQLRewriter {
         }
         
         $select_str = implode(', ', $select_parts);
-        return "(SELECT $select_str FROM assets a WHERE a.category_id = (SELECT id FROM categories WHERE slug = '$table'))";
+        $cat_id = $this->getCategoryId($table);
+        $clean_t = str_replace(['-', ' '], '_', strtolower(trim(str_replace(['`', '"', "'"], '', $table))));
+        if ($cat_id > 0) {
+            $cat_cond = "a.category_id = $cat_id";
+        } else {
+            $cat_cond = "a.category_id = (SELECT id FROM categories WHERE slug = '$clean_t' OR slug = REPLACE('$clean_t', '_', '-') OR LOWER(REPLACE(REPLACE(name,' ','_'),'-','_')) = '$clean_t' LIMIT 1)";
+        }
+        return "(SELECT $select_str FROM assets a WHERE $cat_cond)";
     }
 
     public function rewrite($sql) {
         $clean_sql = preg_replace('/\s+/', ' ', trim($sql));
         
         // 1. Rewrite INSERT
-        if (preg_match('/^INSERT\s+INTO\s+[`"\'\s]*([a-zA-Z0-9_-]+)[`"\'\s]*\s*\((.+?)\)\s*VALUES\s*\((.+)\)\s*$/is', $clean_sql, $matches)) {
-            $table = strtolower($matches[1]);
-            if (in_array($table, $this->category_tables)) {
+        if (preg_match('/^INSERT\s+INTO\s+[`"\'\s]*([^`"\'\(\)\s]+|[`"][^`"]+[`"])[`"\'\s]*\s*\((.+?)\)\s*VALUES\s*\((.+)\)\s*$/is', $clean_sql, $matches)) {
+            $table_raw = strtolower(trim(str_replace(['`', '"', "'"], '', $matches[1])));
+            $table = str_replace(['-', ' '], '_', $table_raw);
+            if (in_array($table_raw, $this->category_tables) || in_array($table, $this->category_tables)) {
                 $columns = array_map(function($c) { return trim($c, " \t\n\r\0\x0B`'\""); }, explode(',', $matches[2]));
                 $raw_placeholders = array_map('trim', preg_split('/,(?![^\(\)]*\))/', $matches[3]));
                 
@@ -868,9 +896,10 @@ class SQLRewriter {
         }
 
         // 2. Rewrite UPDATE
-        if (preg_match('/^UPDATE\s+[`"\'\s]*([a-zA-Z0-9_-]+)[`"\'\s]*\s+SET\s+(.+?)\s+WHERE\s+(.+)$/i', $clean_sql, $matches)) {
-            $table = strtolower($matches[1]);
-            if (in_array($table, $this->category_tables)) {
+        if (preg_match('/^UPDATE\s+[`"\'\s]*([^`"\'\s]+|[`"][^`"]+[`"])[`"\'\s]*\s+SET\s+(.+?)\s+WHERE\s+(.+)$/i', $clean_sql, $matches)) {
+            $table_raw = strtolower(trim(str_replace(['`', '"', "'"], '', $matches[1])));
+            $table = str_replace(['-', ' '], '_', $table_raw);
+            if (in_array($table_raw, $this->category_tables) || in_array($table, $this->category_tables)) {
                 $raw_assignments = explode(',', $matches[2]);
                 $where = $matches[3];
                 
@@ -955,9 +984,10 @@ class SQLRewriter {
         }
 
         // 3. Rewrite DELETE
-        if (preg_match('/^DELETE\s+FROM\s+[`"\'\s]*([a-zA-Z0-9_-]+)[`"\'\s]*\s+WHERE\s+(.+)$/i', $clean_sql, $matches)) {
-            $table = strtolower($matches[1]);
-            if (in_array($table, $this->category_tables)) {
+        if (preg_match('/^DELETE\s+FROM\s+[`"\'\s]*([^`"\'\s]+|[`"][^`"]+[`"])[`"\'\s]*\s+WHERE\s+(.+)$/i', $clean_sql, $matches)) {
+            $table_raw = strtolower(trim(str_replace(['`', '"', "'"], '', $matches[1])));
+            $table = str_replace(['-', ' '], '_', $table_raw);
+            if (in_array($table_raw, $this->category_tables) || in_array($table, $this->category_tables)) {
                 $rewritten_sql = "DELETE FROM `assets` WHERE {$matches[2]}";
                 return [
                     'rewritten' => true,
@@ -970,10 +1000,12 @@ class SQLRewriter {
         // 4. Rewrite SELECT
         $rewritten = false;
         foreach ($this->category_tables as $table) {
-            $pattern = '/\b(FROM|JOIN)\s+`?' . $table . '`?(?!\w)/i';
+            $norm_alias = str_replace(['-', ' '], '_', $table);
+            $esc = preg_quote($table, '/');
+            $pattern = '/\b(FROM|JOIN)\s+(?:`' . $esc . '`|' . $esc . ')(?!\w)/i';
             if (preg_match($pattern, $sql)) {
                 $subquery = $this->getCategorySubquery($table);
-                $sql = preg_replace($pattern, "$1 $subquery AS `$table`", $sql);
+                $sql = preg_replace($pattern, "$1 $subquery AS `$norm_alias`", $sql);
                 $rewritten = true;
             }
         }
@@ -1331,48 +1363,91 @@ if (!function_exists('check_sensitive_page_auth')) {
     }
 }
 
+if (!function_exists('sanitize_category_table')) {
+    function sanitize_category_table($category) {
+        $raw = trim((string)$category);
+        if ($raw === '') return '';
+        $clean = strtolower(str_replace(['`', '"', "'"], '', $raw));
+        $normalized = preg_replace('/[^a-z0-9]+/i', '_', $clean);
+        return trim($normalized, '_');
+    }
+}
+
 if (!function_exists('get_table_for_category')) {
     function get_table_for_category($pdo, $category) {
-        $cat = strtolower(trim($category));
+        $raw = trim((string)$category);
+        if ($raw === '') {
+            return '';
+        }
+        $cat = strtolower(str_replace(['`', '"', "'"], '', $raw));
+        $normalized = preg_replace('/[^a-z0-9]+/i', '_', $cat);
+        $normalized = trim($normalized, '_');
+
         $mappings = [
             'desktop' => 'desktop_pc',
-            'desktop-pc' => 'desktop_pc',
             'desktop_pc' => 'desktop_pc',
+            'desktop-pc' => 'desktop_pc',
+            'desktop pc' => 'desktop_pc',
             'rf laptop' => 'rf_laptop',
             'rf-laptop' => 'rf_laptop',
             'rf_laptop' => 'rf_laptop',
             'rflaptop' => 'rf_laptop',
             'accessories' => 'accessories_and_others',
             'accessories_and_others' => 'accessories_and_others',
-            'router-ap' => 'router_and_ap',
-            'router_ap' => 'router_and_ap',
+            'accessories and others' => 'accessories_and_others',
+            'accessories_others' => 'accessories_and_others',
             'router_and_ap' => 'router_and_ap',
+            'router and ap' => 'router_and_ap',
+            'router_ap' => 'router_and_ap',
+            'router-ap' => 'router_and_ap',
+            'router ap' => 'router_and_ap',
+            'router' => 'router_and_ap',
+            'attendance' => 'attendance_device',
+            'attendance_device' => 'attendance_device',
+            'attendance-device' => 'attendance_device',
+            'attendance device' => 'attendance_device',
+            'cctv' => 'cctv',
+            'cctv_camera' => 'cctv',
+            'cctv camera' => 'cctv',
             'dvr-nvr' => 'dvr_nvr',
             'dvr_nvr' => 'dvr_nvr',
+            'dvr nvr' => 'dvr_nvr',
             'dvr/nvr' => 'dvr_nvr',
+            'dvr' => 'dvr_nvr',
+            'nvr' => 'dvr_nvr',
+            'smart_tv' => 'smart_tv',
+            'smart tv' => 'smart_tv',
+            'smart-tv' => 'smart_tv',
+            'starlink_device' => 'starlink_device',
+            'starlink device' => 'starlink_device',
+            'starlink-device' => 'starlink_device',
         ];
+
         if (isset($mappings[$cat])) {
-            $table = $mappings[$cat];
-        } else {
-            $table = str_replace('-', '_', $cat);
+            return $mappings[$cat];
         }
+        if (isset($mappings[$normalized])) {
+            return $mappings[$normalized];
+        }
+
         try {
-            // First check categories table (dynamic categories)
-            $stmt = $pdo->prepare("SELECT slug FROM categories WHERE slug = ? OR slug = ?");
-            $stmt->execute([$cat, str_replace('_', '-', $cat)]);
+            // First check categories table (dynamic categories) by slug or name
+            $stmt = $pdo->prepare("SELECT slug FROM categories WHERE slug = ? OR slug = ? OR slug = ? OR LOWER(REPLACE(REPLACE(name,' ','_'),'-','_')) = ? OR LOWER(name) = ? LIMIT 1");
+            $stmt->execute([$normalized, str_replace('_', '-', $normalized), $cat, $normalized, $cat]);
             $db_slug = $stmt->fetchColumn();
             if ($db_slug) {
-                return str_replace('-', '_', $db_slug);
+                return str_replace('-', '_', strtolower(trim($db_slug)));
             }
             
             // Fallback: check if the table actually exists
             $stmt = $pdo->prepare("SHOW TABLES LIKE ?");
-            $stmt->execute([$table]);
+            $stmt->execute([$normalized]);
             if ($stmt->rowCount() > 0) {
-                return $table;
+                return $normalized;
             }
         } catch (Exception $e) {}
-        return $table;
+
+        return $normalized;
     }
 }
 
