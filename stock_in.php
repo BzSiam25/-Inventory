@@ -75,6 +75,140 @@ if (isset($_GET['action']) && $_GET['action'] == 'get_tracking_info') {
     exit;
 }
 
+if (isset($_GET['action']) && $_GET['action'] == 'get_stock_in_category_details') {
+    header('Content-Type: application/json');
+    $category = trim($_GET['category'] ?? '');
+    if (empty($category)) {
+        echo json_encode(['status' => 'error', 'message' => 'Category parameter is required']);
+        exit;
+    }
+
+    try {
+        // Resolve category metadata
+        $cat_stmt = $pdo->prepare("SELECT id, name, slug, short_name FROM categories WHERE slug = ? OR slug = ? OR LOWER(REPLACE(REPLACE(name,' ','_'),'-','_')) = ? OR short_name = ? LIMIT 1");
+        $norm_cat = strtolower(str_replace(['-', ' '], '_', $category));
+        $cat_stmt->execute([$category, str_replace('_', '-', $category), $norm_cat, strtoupper($category)]);
+        $cat_row = $cat_stmt->fetch(PDO::FETCH_ASSOC);
+
+        $cat_name = $cat_row ? $cat_row['name'] : ucfirst(str_replace('_', ' ', $category));
+        $cat_slug = $cat_row ? $cat_row['slug'] : $norm_cat;
+        $short_name = $cat_row ? $cat_row['short_name'] : get_shortname_for_category($pdo, $category);
+
+        // Fetch matching stock_in records joined with products and active procurement documents
+        $sql = "
+            SELECT 
+                s.id,
+                s.product_id,
+                s.company_code,
+                s.consignee_company,
+                s.unique_id,
+                s.sl_no,
+                s.purbani_serial_number,
+                s.prd_serial_number,
+                s.product_prd_serial_number,
+                s.brand_model,
+                s.specification,
+                s.sr_date,
+                s.challan_no,
+                s.purchase_from,
+                s.unit_price,
+                s.total_cost,
+                s.quantity,
+                s.present_status,
+                s.replacement_warranty,
+                s.service_warranty,
+                s.purchase_for_user,
+                s.purchased_for_user_id,
+                s.purchased_user_dept,
+                s.purchased_user_designation,
+                s.comments,
+                s.created_at,
+                p.product_name,
+                p.category AS product_category,
+                p.current_stock AS product_current_stock,
+                doc.file_path,
+                doc.original_file_name,
+                doc.document_type
+            FROM stock_in s
+            LEFT JOIN products p ON s.product_id = p.id
+            LEFT JOIN (
+                SELECT stock_in_id, file_path, original_file_name, document_type
+                FROM stock_in_documents
+                WHERE status = 'active'
+                GROUP BY stock_in_id
+            ) doc ON s.id = doc.stock_in_id
+            WHERE (
+                LOWER(p.category) = LOWER(:cat_name)
+                OR LOWER(REPLACE(REPLACE(p.category, ' ', '_'), '-', '_')) = LOWER(:cat_slug)
+                OR s.unique_id = :short_name
+                OR s.purbani_serial_number LIKE :serial_prefix
+                OR LOWER(p.category) LIKE LOWER(:cat_like)
+                OR LOWER(p.product_name) LIKE LOWER(:prod_like)
+            )
+            ORDER BY s.id DESC
+        ";
+
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute([
+            ':cat_name'      => $cat_name,
+            ':cat_slug'      => $cat_slug,
+            ':short_name'    => $short_name ?: '__NONE__',
+            ':serial_prefix' => '%-' . ($short_name ?: '__NONE__') . '-%',
+            ':cat_like'      => '%' . $cat_slug . '%',
+            ':prod_like'     => '%' . $cat_slug . '%'
+        ]);
+        $records = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        // Calculate summary metrics
+        $total_in_stock = 0;
+        $total_assigned = 0;
+        $total_items = 0;
+        $total_valuation = 0.0;
+
+        foreach ($records as &$r) {
+            $qty = max(1, (int)($r['quantity'] ?? 1));
+            $total_items += $qty;
+            $price = (float)($r['unit_price'] ?? 0);
+            $total_valuation += ($price * $qty);
+
+            $status = trim($r['present_status'] ?? '');
+            if (empty($status) || strcasecmp($status, 'In Stock') === 0) {
+                $r['status_badge'] = 'In Stock';
+                $total_in_stock += $qty;
+            } elseif (stripos($status, 'assigned') !== false) {
+                $r['status_badge'] = 'Assigned';
+                $total_assigned += $qty;
+            } else {
+                $r['status_badge'] = $status;
+            }
+
+            $r['formatted_date'] = !empty($r['sr_date']) && $r['sr_date'] !== '0000-00-00'
+                ? date('M d, Y', strtotime($r['sr_date']))
+                : (!empty($r['created_at']) ? date('M d, Y', strtotime($r['created_at'])) : '-');
+
+            $r['formatted_price'] = $price > 0 ? number_format($price, 2) : '0.00';
+            $r['model_display'] = !empty($r['brand_model']) ? $r['brand_model'] : (!empty($r['product_name']) ? $r['product_name'] : 'N/A');
+        }
+        unset($r);
+
+        echo json_encode([
+            'status'          => 'success',
+            'category_name'   => $cat_name,
+            'category_slug'   => $cat_slug,
+            'short_name'      => $short_name,
+            'count'           => count($records),
+            'total_items'     => $total_items,
+            'total_in_stock'  => $total_in_stock,
+            'total_assigned'  => $total_assigned,
+            'total_valuation' => number_format($total_valuation, 2),
+            'records'         => $records
+        ]);
+    } catch (Exception $e) {
+        echo json_encode(['status' => 'error', 'message' => $e->getMessage()]);
+    }
+    exit;
+}
+
 $is_super_admin = is_super_admin();
 $is_admin = is_company_admin() || $is_super_admin;
 $user_branch = get_user_company();
@@ -464,14 +598,147 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['submit_stock_in'])) {
 
 $products_result = $pdo->query("SELECT id, product_name, current_stock FROM products ORDER BY product_name ASC");
 
+// Define structured category metadata for bottom dashboard & drill-down modal
+$categories_meta = [
+    'laptop' => [
+        'title' => 'Laptop',
+        'icon' => 'fa-laptop',
+        'class' => 'kpi-laptop',
+        'slug' => 'laptop',
+        'short_name' => 'LP',
+        'aliases' => ['laptop', 'rf_laptop', 'rf-laptop', 'rf laptop']
+    ],
+    'desktop' => [
+        'title' => 'Desktop PC',
+        'icon' => 'fa-desktop',
+        'class' => 'kpi-desktop',
+        'slug' => 'desktop_pc',
+        'short_name' => 'DC',
+        'aliases' => ['desktop_pc', 'desktop-pc', 'desktop pc', 'desktop']
+    ],
+    'server' => [
+        'title' => 'Server',
+        'icon' => 'fa-server',
+        'class' => 'kpi-server',
+        'slug' => 'server',
+        'short_name' => 'SVR',
+        'aliases' => ['server']
+    ],
+    'printer' => [
+        'title' => 'Printer',
+        'icon' => 'fa-print',
+        'class' => 'kpi-printer',
+        'slug' => 'printer',
+        'short_name' => 'PNTR',
+        'aliases' => ['printer']
+    ],
+    'scanner' => [
+        'title' => 'Scanner',
+        'icon' => 'fa-qrcode',
+        'class' => 'kpi-scanner',
+        'slug' => 'scanner',
+        'short_name' => 'SCN',
+        'aliases' => ['scanner']
+    ],
+    'router-ap' => [
+        'title' => 'Router & AP',
+        'icon' => 'fa-wifi',
+        'class' => 'kpi-router',
+        'slug' => 'router_and_ap',
+        'short_name' => 'RT',
+        'aliases' => ['router and ap', 'router_and_ap', 'router-ap', 'router ap', 'router']
+    ],
+    'switch' => [
+        'title' => 'Switch',
+        'icon' => 'fa-network-wired',
+        'class' => 'kpi-switch',
+        'slug' => 'switch',
+        'short_name' => 'SW',
+        'aliases' => ['switch']
+    ],
+    'cctv' => [
+        'title' => 'CCTV Camera',
+        'icon' => 'fa-video',
+        'class' => 'kpi-cctv',
+        'slug' => 'cctv',
+        'short_name' => 'CCTV',
+        'aliases' => ['cctv', 'cctv camera', 'cctv_camera']
+    ],
+    'dvr-nvr' => [
+        'title' => 'DVR / NVR',
+        'icon' => 'fa-hard-drive',
+        'class' => 'kpi-dvr',
+        'slug' => 'dvr_nvr',
+        'short_name' => 'DVR',
+        'aliases' => ['dvr_nvr', 'dvr-nvr', 'dvr nvr', 'dvr', 'nvr']
+    ],
+    'photocopier' => [
+        'title' => 'Photocopier',
+        'icon' => 'fa-copy',
+        'class' => 'kpi-photocopier',
+        'slug' => 'photocopier',
+        'short_name' => 'PHTR',
+        'aliases' => ['photocopier']
+    ],
+    'projector' => [
+        'title' => 'Projector',
+        'icon' => 'fa-film',
+        'class' => 'kpi-projector',
+        'slug' => 'projector',
+        'short_name' => 'PRJ',
+        'aliases' => ['projector']
+    ],
+    'pabx' => [
+        'title' => 'PABX',
+        'icon' => 'fa-phone-volume',
+        'class' => 'kpi-pabx',
+        'slug' => 'pabx',
+        'short_name' => 'PBX',
+        'aliases' => ['pabx']
+    ],
+    'attendance' => [
+        'title' => 'Attendance',
+        'icon' => 'fa-fingerprint',
+        'class' => 'kpi-attendance',
+        'slug' => 'attendance_device',
+        'short_name' => 'ATT',
+        'aliases' => ['attendance_device', 'attendance-device', 'attendance device', 'attendance']
+    ],
+    'accessories' => [
+        'title' => 'Accessories',
+        'icon' => 'fa-boxes-stacked',
+        'class' => 'kpi-accessories',
+        'slug' => 'accessories_and_others',
+        'short_name' => 'OTH',
+        'aliases' => ['accessories_and_others', 'accessories and others', 'accessories']
+    ]
+];
+
 // Fetch dynamic category counts for the bottom dashboard
 $dash_counts = [];
+foreach (array_keys($categories_meta) as $k) {
+    $dash_counts[$k] = 0;
+}
 try {
-    $dash_query = $pdo->query("SELECT category, SUM(current_stock) as total_stock FROM products GROUP BY category");
-    if ($dash_query) {
-        while ($row = $dash_query->fetch(PDO::FETCH_ASSOC)) {
-            $cat = strtoupper(trim($row['category']));
-            $dash_counts[$cat] = $row['total_stock'] ?? 0;
+    $p_stmt = $pdo->query("SELECT category, current_stock FROM products");
+    if ($p_stmt) {
+        while ($p_row = $p_stmt->fetch(PDO::FETCH_ASSOC)) {
+            $p_cat = strtolower(trim($p_row['category'] ?? ''));
+            $p_norm = strtolower(preg_replace('/[^a-z0-9]/i', '', $p_cat));
+            $stock = (int)($p_row['current_stock'] ?? 0);
+            
+            foreach ($categories_meta as $cfg_key => $cfg) {
+                $matched = false;
+                foreach ($cfg['aliases'] as $alias) {
+                    $a_norm = strtolower(preg_replace('/[^a-z0-9]/i', '', $alias));
+                    if ($p_cat === strtolower($alias) || $p_norm === $a_norm) {
+                        $dash_counts[$cfg_key] += $stock;
+                        $matched = true;
+                        break;
+                    }
+                }
+                if ($matched) break;
+            }
         }
     }
 } catch (PDOException $e) {}
@@ -800,19 +1067,25 @@ try {
         .stock-kpi-card {
             background: #ffffff;
             border: 1px solid var(--slate-200);
-            border-radius: 8px;
-            padding: 8px 10px;
+            border-radius: 9px;
+            padding: 9px 11px;
             box-shadow: var(--card-shadow);
-            transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+            transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1);
             height: 100%;
             display: flex;
             flex-direction: column;
             justify-content: space-between;
+            cursor: pointer;
+            position: relative;
+            user-select: none;
         }
         .stock-kpi-card:hover {
-            transform: translateY(-2px);
-            border-color: #cbd5e1;
-            box-shadow: var(--card-hover-shadow);
+            transform: translateY(-3px);
+            border-color: #3b82f6;
+            box-shadow: 0 10px 20px -4px rgba(37, 99, 235, 0.15), 0 4px 6px -2px rgba(37, 99, 235, 0.05);
+        }
+        .stock-kpi-card:active {
+            transform: translateY(-1px);
         }
         .kpi-top-row {
             display: flex;
@@ -821,27 +1094,42 @@ try {
             margin-bottom: 4px;
         }
         .kpi-title {
-            font-size: 0.66rem;
+            font-size: 0.68rem;
             font-weight: 700;
-            color: var(--slate-600);
+            color: var(--slate-700);
             text-transform: uppercase;
-            letter-spacing: 0.2px;
+            letter-spacing: 0.25px;
         }
         .kpi-icon-circle {
-            width: 24px;
-            height: 24px;
+            width: 26px;
+            height: 26px;
             border-radius: 6px;
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            font-size: 0.75rem;
+            font-size: 0.78rem;
         }
         .kpi-count {
-            font-size: 1.15rem;
+            font-size: 1.22rem;
             font-weight: 800;
             color: var(--dark-slate);
             letter-spacing: -0.02em;
             line-height: 1.1;
+        }
+        .kpi-action-hint {
+            font-size: 0.64rem;
+            color: var(--slate-400);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-top: 6px;
+            padding-top: 4px;
+            border-top: 1px dashed #f1f5f9;
+            font-weight: 600;
+            transition: color 0.18s ease;
+        }
+        .stock-kpi-card:hover .kpi-action-hint {
+            color: var(--primary);
         }
 
         /* Palette styling for category tiles */
@@ -854,9 +1142,24 @@ try {
         .kpi-switch { background: #ecfeff; color: #0891b2; }
         .kpi-cctv { background: #faf5ff; color: #7c3aed; }
         .kpi-dvr { background: #fdf4ff; color: #c026d3; }
+        .kpi-photocopier { background: #f0fdf4; color: #16a34a; }
         .kpi-projector { background: #fff1f2; color: #e11d48; }
         .kpi-pabx { background: #fff7ed; color: #ea580c; }
         .kpi-attendance { background: #f5f3ff; color: #6d28d9; }
+        .kpi-accessories { background: #f8fafc; color: #475569; }
+        .kpi-firewall { background: #fef2f2; color: #dc2626; }
+
+        /* Drill-down modal custom styles */
+        .drill-metric-pill {
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 6px;
+            padding: 3px 10px;
+            font-size: 0.74rem;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
 
         /* Custom Scrollbar */
         ::-webkit-scrollbar { width: 6px; height: 6px; }
@@ -1209,39 +1512,156 @@ try {
       </div>
     </div>
 
+    <!-- Real-Time Stock-In Category Drill-Down Modal -->
+    <div class="modal fade" id="stockInDrillDownModal" tabindex="-1" aria-labelledby="stockInDrillDownModalLabel" aria-hidden="true">
+      <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content" style="border-radius: 14px; border: 1px solid #e2e8f0; box-shadow: 0 25px 50px -12px rgba(15, 23, 42, 0.25); overflow: hidden;">
+          
+          <!-- Modal Header -->
+          <div class="modal-header py-3 px-4" style="background: #ffffff; border-bottom: 1px solid #f1f5f9;">
+            <div class="d-flex align-items-center gap-3">
+              <div id="modalCategoryIconCircle" class="kpi-icon-circle kpi-laptop" style="width: 38px; height: 38px; font-size: 1.1rem; border-radius: 10px;">
+                <i id="modalCategoryIcon" class="fas fa-laptop"></i>
+              </div>
+              <div>
+                <div class="d-flex align-items-center gap-2">
+                  <h5 class="modal-title fw-bold text-dark mb-0" id="modalCategoryTitle" style="font-size: 1.15rem; letter-spacing: -0.01em;">Category Stock-In Records</h5>
+                  <span id="modalHeaderBadge" class="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-0.5" style="font-size: 0.72rem; font-weight: 700;">Active Inventory</span>
+                </div>
+                <p class="text-muted mb-0" style="font-size: 0.78rem;">Detailed view of procurement batches, hardware specifications, serial identifiers, and documents.</p>
+              </div>
+            </div>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+
+          <!-- Quick Metrics Bar & Search Controls -->
+          <div class="px-4 py-2.5 d-flex flex-wrap align-items-center justify-content-between gap-3" style="background: #f8fafc; border-bottom: 1px solid #e2e8f0;">
+            <div class="d-flex flex-wrap align-items-center gap-2">
+              <div class="drill-metric-pill">
+                <span class="text-muted">Total Records:</span> <strong id="drillTotalRecords" class="text-dark">0</strong>
+              </div>
+              <div class="drill-metric-pill">
+                <span class="text-muted">In Stock:</span> <strong id="drillInStockCount" class="text-success">0</strong>
+              </div>
+              <div class="drill-metric-pill">
+                <span class="text-muted">Assigned:</span> <strong id="drillAssignedCount" class="text-primary">0</strong>
+              </div>
+              <div class="drill-metric-pill">
+                <span class="text-muted">Total Valuation:</span> <strong id="drillTotalValuation" class="text-dark">৳ 0.00</strong>
+              </div>
+            </div>
+
+            <!-- Filter Controls -->
+            <div class="d-flex align-items-center gap-2">
+              <div class="input-group input-group-sm" style="width: 240px;">
+                <span class="input-group-text bg-white border-end-0 text-muted" style="border-radius: 6px 0 0 6px;"><i class="fas fa-search"></i></span>
+                <input type="text" id="drillSearchInput" class="form-control border-start-0" placeholder="Filter model, serial, challan..." style="border-radius: 0 6px 6px 0; font-size: 0.78rem;">
+              </div>
+              <select id="drillStatusFilter" class="form-select form-select-sm" style="width: 130px; font-size: 0.78rem; border-radius: 6px;">
+                <option value="">All Statuses</option>
+                <option value="In Stock">In Stock</option>
+                <option value="Assigned">Assigned</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Modal Body -->
+          <div class="modal-body p-0" style="min-height: 280px; max-height: calc(80vh - 180px); background: #ffffff;">
+            
+            <!-- Loading State -->
+            <div id="drillLoading" class="text-center py-5">
+              <div class="spinner-border text-primary" role="status" style="width: 2.2rem; height: 2.2rem;">
+                <span class="visually-hidden">Loading...</span>
+              </div>
+              <div class="text-muted mt-2 fw-medium" style="font-size: 0.85rem;">Retrieving stock-in procurement details...</div>
+            </div>
+
+            <!-- Empty State -->
+            <div id="drillEmpty" class="text-center py-5 d-none">
+              <div class="mb-3 text-slate-300">
+                <i class="fas fa-box-open fa-3x" style="color: #cbd5e1;"></i>
+              </div>
+              <h6 class="fw-bold text-dark mb-1" style="font-size: 0.95rem;">No Stock-In Records Found</h6>
+              <p class="text-muted small mb-3">No procurement entries have been recorded yet for this category.</p>
+              <button type="button" class="btn btn-sm btn-primary-action px-3 py-1.5" id="btnDrillStockInNow">
+                <i class="fas fa-plus me-1"></i> Stock In New Asset
+              </button>
+            </div>
+
+            <!-- Data Table Container -->
+            <div id="drillTableContainer" class="d-none">
+              <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0" style="font-size: 0.78rem; border-collapse: separate; border-spacing: 0;">
+                  <thead style="background: #f8fafc; position: sticky; top: 0; z-index: 2; border-bottom: 1px solid #e2e8f0;">
+                    <tr>
+                      <th class="py-2.5 px-3 text-uppercase text-secondary font-monospace" style="font-size: 0.68rem; font-weight: 700; width: 60px;">ID / Co.</th>
+                      <th class="py-2.5 px-3 text-uppercase text-secondary font-monospace" style="font-size: 0.68rem; font-weight: 700;">Serial Identifiers</th>
+                      <th class="py-2.5 px-3 text-uppercase text-secondary font-monospace" style="font-size: 0.68rem; font-weight: 700;">Model & Specifications</th>
+                      <th class="py-2.5 px-3 text-uppercase text-secondary font-monospace" style="font-size: 0.68rem; font-weight: 700;">Vendor & Challan</th>
+                      <th class="py-2.5 px-3 text-uppercase text-secondary font-monospace" style="font-size: 0.68rem; font-weight: 700;">Cost & Pricing</th>
+                      <th class="py-2.5 px-3 text-uppercase text-secondary font-monospace" style="font-size: 0.68rem; font-weight: 700; width: 110px;">Status</th>
+                      <th class="py-2.5 px-3 text-uppercase text-secondary font-monospace text-center" style="font-size: 0.68rem; font-weight: 700; width: 95px;">Document</th>
+                    </tr>
+                  </thead>
+                  <tbody id="drillTableBody">
+                    <!-- Populated dynamically via JS -->
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+          </div>
+
+          <!-- Modal Footer -->
+          <div class="modal-footer py-2.5 px-4 d-flex align-items-center justify-content-between" style="background: #ffffff; border-top: 1px solid #f1f5f9;">
+            <div class="text-muted" style="font-size: 0.75rem;">
+              <span id="drillFooterCount">Showing 0 records</span>
+            </div>
+            <div class="d-flex align-items-center gap-2">
+              <button type="button" class="btn btn-secondary-outline py-1 px-3" data-bs-dismiss="modal" style="font-size: 0.8rem;">
+                <i class="fas fa-times me-1"></i> Close
+              </button>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </div>
+
     <!-- Bottom Real-Time Stock Overview -->
-    <div class="stock-overview-header">
-        <i class="fas fa-chart-pie text-primary me-2"></i> Real-Time Live Stock Overview
+    <div class="stock-overview-header d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <div>
+            <i class="fas fa-chart-pie text-primary me-2"></i> Real-Time Live Stock Overview
+            <span class="badge bg-primary-subtle text-primary border border-primary-subtle ms-2 px-2 py-0.5" style="font-size: 0.66rem; font-weight: 600;">Click card to drill-down</span>
+        </div>
+        <small class="text-muted" style="font-size: 0.72rem;"><i class="fas fa-hand-pointer text-primary me-1"></i> Click any card below to view all stock-in entries & procurement documents</small>
     </div>
     
     <div class="row g-2 mb-3">
     <?php
-    $categories_meta = [
-        'SERVER' => ['icon' => 'fa-server', 'class' => 'kpi-server'],
-        'LAPTOP' => ['icon' => 'fa-laptop', 'class' => 'kpi-laptop'],
-        'DESKTOP' => ['icon' => 'fa-desktop', 'class' => 'kpi-desktop'],
-        'PRINTER' => ['icon' => 'fa-print', 'class' => 'kpi-printer'],
-        'SCANNER' => ['icon' => 'fa-qrcode', 'class' => 'kpi-scanner'],
-        'ROUTER-AP' => ['icon' => 'fa-wifi', 'class' => 'kpi-router'],
-        'SWITCH' => ['icon' => 'fa-network-wired', 'class' => 'kpi-switch'],
-        'CCTV' => ['icon' => 'fa-video', 'class' => 'kpi-cctv'],
-        'DVR-NVR' => ['icon' => 'fa-hard-drive', 'class' => 'kpi-dvr'],
-        'PROJECTOR' => ['icon' => 'fa-film', 'class' => 'kpi-projector'],
-        'PABX' => ['icon' => 'fa-phone-volume', 'class' => 'kpi-pabx'],
-        'ATTENDANCE' => ['icon' => 'fa-fingerprint', 'class' => 'kpi-attendance']
-    ];
-    foreach($categories_meta as $cat_name => $meta):
-        $count = isset($dash_counts[$cat_name]) ? $dash_counts[$cat_name] : 0;
+    foreach($categories_meta as $key => $meta):
+        $count = isset($dash_counts[$key]) ? $dash_counts[$key] : 0;
     ?>
     <div class="col-xl-2 col-lg-3 col-md-4 col-sm-6 col-6">
-        <div class="stock-kpi-card">
+        <div class="stock-kpi-card"
+             data-category="<?= htmlspecialchars($meta['slug']) ?>"
+             data-category-name="<?= htmlspecialchars($meta['title']) ?>"
+             data-category-icon="<?= htmlspecialchars($meta['icon']) ?>"
+             data-category-class="<?= htmlspecialchars($meta['class']) ?>"
+             role="button"
+             tabindex="0"
+             title="Click to view all <?= htmlspecialchars($meta['title']) ?> stock-in records">
             <div class="kpi-top-row">
-                <span class="kpi-title"><?= htmlspecialchars($cat_name) ?></span>
+                <span class="kpi-title"><?= htmlspecialchars($meta['title']) ?></span>
                 <span class="kpi-icon-circle <?= $meta['class'] ?>">
                     <i class="fas <?= $meta['icon'] ?>"></i>
                 </span>
             </div>
             <div class="kpi-count"><?= number_format($count) ?></div>
+            <div class="kpi-action-hint">
+                <span>View Details</span>
+                <i class="fas fa-arrow-right"></i>
+            </div>
         </div>
     </div>
     <?php endforeach; ?>
@@ -1685,6 +2105,263 @@ $(document).ready(function() {
             e.preventDefault();
             e.stopPropagation();
             return false;
+        }
+    });
+
+    // ==========================================
+    // Real-Time Live Stock Overview Drill-Down
+    // ==========================================
+    var drillDownModalEl = document.getElementById('stockInDrillDownModal');
+    var drillDownModal = drillDownModalEl ? bootstrap.Modal.getOrCreateInstance(drillDownModalEl) : null;
+    var cachedDrillRecords = [];
+    var currentDrillCategory = '';
+
+    // Click category card to trigger drill-down
+    $(document).on('click', '.stock-kpi-card', function(e) {
+        var $card = $(this);
+        var categorySlug = $card.data('category');
+        var categoryName = $card.data('category-name') || categorySlug;
+        var categoryIcon = $card.data('category-icon') || 'fa-box';
+        var categoryClass = $card.data('category-class') || 'kpi-laptop';
+
+        if (!categorySlug) return;
+        currentDrillCategory = categorySlug;
+
+        // Reset UI elements
+        $('#modalCategoryTitle').text(categoryName + ' — Stock-In Procurement Records');
+        $('#modalCategoryIcon').attr('class', 'fas ' + categoryIcon);
+        $('#modalCategoryIconCircle').attr('class', 'kpi-icon-circle ' + categoryClass);
+        $('#drillSearchInput').val('');
+        $('#drillStatusFilter').val('');
+        $('#drillLoading').removeClass('d-none');
+        $('#drillEmpty').addClass('d-none');
+        $('#drillTableContainer').addClass('d-none');
+        $('#drillTotalRecords').text('...');
+        $('#drillInStockCount').text('...');
+        $('#drillAssignedCount').text('...');
+        $('#drillTotalValuation').text('...');
+        $('#drillFooterCount').text('Loading...');
+
+        if (drillDownModal) {
+            drillDownModal.show();
+        }
+
+        // Fetch records via AJAX
+        $.ajax({
+            url: 'stock_in.php',
+            type: 'GET',
+            data: {
+                action: 'get_stock_in_category_details',
+                category: categorySlug
+            },
+            dataType: 'json',
+            success: function(res) {
+                $('#drillLoading').addClass('d-none');
+
+                if (res.status === 'success') {
+                    cachedDrillRecords = res.records || [];
+                    $('#drillTotalRecords').text(res.count || 0);
+                    $('#drillInStockCount').text(res.total_in_stock || 0);
+                    $('#drillAssignedCount').text(res.total_assigned || 0);
+                    $('#drillTotalValuation').text('৳ ' + (res.total_valuation || '0.00'));
+
+                    renderDrillDownTable(cachedDrillRecords);
+                } else {
+                    cachedDrillRecords = [];
+                    showDrillEmpty();
+                }
+            },
+            error: function() {
+                $('#drillLoading').addClass('d-none');
+                cachedDrillRecords = [];
+                showDrillEmpty();
+            }
+        });
+    });
+
+    // Also support keyboard Enter / Space on KPI card
+    $(document).on('keydown', '.stock-kpi-card', function(e) {
+        if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            $(this).trigger('click');
+        }
+    });
+
+    function showDrillEmpty() {
+        $('#drillEmpty').removeClass('d-none');
+        $('#drillTableContainer').addClass('d-none');
+        $('#drillFooterCount').text('Showing 0 records');
+    }
+
+    function renderDrillDownTable(records) {
+        if (!records || records.length === 0) {
+            showDrillEmpty();
+            return;
+        }
+
+        $('#drillEmpty').addClass('d-none');
+        $('#drillTableContainer').removeClass('d-none');
+        $('#drillFooterCount').text('Showing ' + records.length + ' of ' + cachedDrillRecords.length + ' records');
+
+        var html = '';
+        records.forEach(function(r) {
+            var coCode = escapeHtml(r.consignee_company || r.company_code || 'HO');
+            var purbaniSn = escapeHtml(r.purbani_serial_number || 'N/A');
+            var prdSn = r.prd_serial_number ? escapeHtml(r.prd_serial_number) : '';
+            var modelName = escapeHtml(r.model_display || 'N/A');
+            var specs = r.specification ? escapeHtml(r.specification) : '';
+            var vendor = escapeHtml(r.purchase_from || 'N/A');
+            var challan = r.challan_no ? escapeHtml(r.challan_no) : '';
+            var date = escapeHtml(r.formatted_date || '-');
+            var price = escapeHtml(r.formatted_price || '0.00');
+            var qty = parseInt(r.quantity) || 1;
+            var status = r.status_badge || 'In Stock';
+            var filePath = r.file_path ? escapeHtml(r.file_path) : '';
+            var repWarr = r.replacement_warranty ? escapeHtml(r.replacement_warranty) : '';
+            var svcWarr = r.service_warranty ? escapeHtml(r.service_warranty) : '';
+            var userAssigned = r.purchase_for_user ? escapeHtml(r.purchase_for_user) : '';
+
+            // Status Badge
+            var statusBadge = '';
+            if (status.toLowerCase() === 'in stock') {
+                statusBadge = '<span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1"><i class="fas fa-warehouse me-1"></i> In Stock</span>';
+            } else if (status.toLowerCase().indexOf('assigned') !== -1) {
+                statusBadge = '<span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-1"><i class="fas fa-user-check me-1"></i> Assigned</span>';
+                if (userAssigned) {
+                    statusBadge += '<div class="text-muted mt-1" style="font-size: 0.69rem;" title="' + userAssigned + '"><i class="fas fa-user-circle me-1"></i>' + userAssigned + '</div>';
+                }
+            } else {
+                statusBadge = '<span class="badge bg-secondary-subtle text-secondary border px-2 py-1">' + escapeHtml(status) + '</span>';
+            }
+
+            // Document Button
+            var docBtn = '<span class="text-muted small" style="font-size: 0.72rem;">None</span>';
+            if (filePath) {
+                docBtn = '<a href="' + filePath + '" target="_blank" class="btn btn-xs btn-outline-primary px-2 py-1 rounded shadow-none" style="font-size: 0.72rem; font-weight: 600;" title="View Attached Challan / Invoice"><i class="fas fa-file-pdf text-danger me-1"></i> View</a>';
+            }
+
+            // Warranty badges
+            var warrHtml = '';
+            if (repWarr || svcWarr) {
+                warrHtml = '<div class="d-flex flex-wrap gap-1 mt-1">';
+                if (repWarr) warrHtml += '<span class="badge bg-light text-secondary border px-1.5 py-0.5" style="font-size: 0.65rem;" title="Replacement Warranty">Rep: ' + repWarr + '</span>';
+                if (svcWarr) warrHtml += '<span class="badge bg-light text-secondary border px-1.5 py-0.5" style="font-size: 0.65rem;" title="Service Warranty">Svc: ' + svcWarr + '</span>';
+                warrHtml += '</div>';
+            }
+
+            html += '<tr>';
+            // Col 1: ID & Company
+            html += '<td class="py-2.5 px-3">';
+            html += '  <div class="fw-bold text-dark font-monospace">#' + r.id + '</div>';
+            html += '  <span class="badge bg-slate-100 text-dark border px-1.5 py-0.5" style="font-size: 0.68rem;">' + coCode + '</span>';
+            html += '</td>';
+
+            // Col 2: Serial Identifiers
+            html += '<td class="py-2.5 px-3">';
+            html += '  <span class="badge font-monospace bg-primary-subtle text-primary border border-primary-subtle px-2 py-1 fw-bold" style="font-size: 0.76rem;"><i class="fas fa-tag me-1"></i>' + purbaniSn + '</span>';
+            if (prdSn) {
+                html += '  <div class="text-muted font-monospace mt-1" style="font-size: 0.7rem;"><i class="fas fa-barcode me-1 text-slate-400"></i>' + prdSn + '</div>';
+            }
+            html += '</td>';
+
+            // Col 3: Model & Hardware Specs
+            html += '<td class="py-2.5 px-3" style="max-width: 260px;">';
+            html += '  <strong class="text-dark d-block" style="font-size: 0.82rem;">' + modelName + '</strong>';
+            if (specs) {
+                html += '  <div class="text-muted small text-truncate" style="max-width: 250px;" title="' + specs + '">' + specs + '</div>';
+            }
+            html += warrHtml;
+            html += '</td>';
+
+            // Col 4: Vendor & Challan
+            html += '<td class="py-2.5 px-3">';
+            html += '  <strong class="text-dark d-block">' + vendor + '</strong>';
+            if (challan) {
+                html += '  <div class="text-muted small" style="font-size: 0.72rem;"><i class="fas fa-file-invoice me-1 text-slate-400"></i>Challan: ' + challan + '</div>';
+            }
+            html += '  <div class="text-muted" style="font-size: 0.7rem;"><i class="far fa-calendar-alt me-1 text-slate-400"></i>' + date + '</div>';
+            html += '</td>';
+
+            // Col 5: Cost & Pricing
+            html += '<td class="py-2.5 px-3">';
+            html += '  <div class="fw-bold text-dark font-monospace" style="font-size: 0.82rem;">৳ ' + price + '</div>';
+            if (qty > 1) {
+                html += '  <div class="text-muted small">Qty: ' + qty + '</div>';
+            }
+            html += '</td>';
+
+            // Col 6: Status
+            html += '<td class="py-2.5 px-3">' + statusBadge + '</td>';
+
+            // Col 7: Document
+            html += '<td class="py-2.5 px-3 text-center">' + docBtn + '</td>';
+
+            html += '</tr>';
+        });
+
+        $('#drillTableBody').html(html);
+    }
+
+    // Client-side instant filter function
+    function applyDrillDownFilter() {
+        var query = ($('#drillSearchInput').val() || '').toLowerCase().trim();
+        var statusFilter = ($('#drillStatusFilter').val() || '').toLowerCase().trim();
+
+        var filtered = cachedDrillRecords.filter(function(r) {
+            // Status match
+            if (statusFilter) {
+                var st = (r.status_badge || '').toLowerCase();
+                if (st !== statusFilter && st.indexOf(statusFilter) === -1) {
+                    return false;
+                }
+            }
+            // Search query match
+            if (query) {
+                var searchTarget = [
+                    r.id,
+                    r.purbani_serial_number,
+                    r.prd_serial_number,
+                    r.brand_model,
+                    r.product_name,
+                    r.specification,
+                    r.purchase_from,
+                    r.challan_no,
+                    r.consignee_company,
+                    r.purchase_for_user
+                ].join(' ').toLowerCase();
+
+                if (searchTarget.indexOf(query) === -1) {
+                    return false;
+                }
+            }
+            return true;
+        });
+
+        renderDrillDownTable(filtered);
+    }
+
+    $('#drillSearchInput').on('input', applyDrillDownFilter);
+    $('#drillStatusFilter').on('change', applyDrillDownFilter);
+
+    // Empty state "Stock In New Asset" button
+    $('#btnDrillStockInNow').on('click', function() {
+        if (drillDownModal) {
+            drillDownModal.hide();
+        }
+        if (currentDrillCategory) {
+            $('#category_select option').each(function() {
+                var slug = $(this).data('slug');
+                if (slug && slug.toLowerCase() === currentDrillCategory.toLowerCase()) {
+                    $('#category_select').val($(this).val()).trigger('change');
+                    return false;
+                }
+            });
+        }
+        var $catSelect = $('#category_select');
+        if ($catSelect.length) {
+            $('html, body').animate({
+                scrollTop: $catSelect.offset().top - 120
+            }, 400);
         }
     });
 });
