@@ -226,7 +226,7 @@ if (isset($_GET['msg']) && $_GET['msg'] == 'deleted') {
                     <span class="text-muted small">Recorded on <?= htmlspecialchars(date('F d, Y \a\t h:i A', strtotime($stock_in['created_at']))) ?></span>
                 </div>
                 <div>
-                    <a href="view_stock_in.php" class="btn btn-outline-secondary btn-sm me-2"><i class="fas fa-arrow-left me-1"></i> Back to Grid</a>
+                    <a href="stock_in.php" class="btn btn-outline-secondary btn-sm me-2"><i class="fas fa-arrow-left me-1"></i> Back to Stock In</a>
                     <a href="print_stock_in.php?id=<?= $stock_in_id ?>" target="_blank" class="btn btn-success btn-sm me-2"><i class="fas fa-print me-1"></i> Print Voucher</a>
                     <a href="stock_in.php" class="btn btn-primary btn-sm"><i class="fas fa-plus me-1"></i> New Stock In</a>
                 </div>

@@ -579,7 +579,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['submit_stock_in'])) {
             'Stock In',
             $stock_in_id,
             $_SESSION['emp_id'] ?? 'Admin User',
-            'view_stock_in.php'
+            'stock_in.php'
         );
 
         $message = "<div class='alert alert-success d-flex align-items-center shadow-sm border-0 mb-4' role='alert'><i class='fas fa-check-circle fs-4 me-3 text-success'></i><div><strong>Success!</strong> Stock In entry recorded successfully for company <b>$company_code</b>.</div><button type='button' class='btn-close ms-auto' data-bs-dismiss='alert'></button></div>";
@@ -1182,7 +1182,7 @@ try {
             <div class="breadcrumb-nav">
                 <a href="dashboard.php"><i class="fas fa-home me-1"></i> Dashboard</a>
                 <span class="mx-1">/</span>
-                <a href="view_stock_in.php">Inventory</a>
+                <span>Inventory</span>
                 <span class="mx-1">/</span>
                 <span class="text-slate-600">Stock In</span>
             </div>
@@ -1195,9 +1195,6 @@ try {
         <div class="d-flex align-items-center gap-2">
             <a href="purchase_history.php" class="btn btn-secondary-outline">
                 <i class="fas fa-chart-line text-primary"></i> Purchase Analytics
-            </a>
-            <a href="view_stock_in.php" class="btn btn-secondary-outline">
-                <i class="fas fa-list-check text-primary"></i> View Stock In Records
             </a>
         </div>
     </div>
@@ -1469,9 +1466,6 @@ try {
         
         <!-- Submit Actions -->
         <div class="d-flex flex-wrap justify-content-end align-items-center gap-2 mt-2 mb-3">
-            <a href="view_stock_in.php" class="btn btn-secondary-outline">
-                <i class="fas fa-table-list"></i> View Stock In
-            </a>
             <button type="submit" name="submit_stock_in" id="btn_submit_stock_in" class="btn btn-primary-action">
                 <i class="fas fa-floppy-disk"></i> Save Stock In Entry
             </button>

@@ -166,7 +166,7 @@ body {
 
 <li class="nav-item">
 <?php
-$trackingPages = ['stock_in.php', 'stock_out.php', 'purchase_history.php', 'view_stock_in.php'];
+$trackingPages = ['stock_in.php', 'stock_out.php', 'purchase_history.php'];
 $isTrackingActive = in_array($currentPage, $trackingPages);
 ?>
 <a class="nav-link sidebar-collapse-toggle <?= $isTrackingActive ? 'active' : '' ?>" href="#trackingMenu" role="button" aria-expanded="<?= $isTrackingActive ? 'true' : 'false' ?>">

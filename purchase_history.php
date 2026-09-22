@@ -1108,7 +1108,7 @@ if (!empty($search_query)) $active_filters_count++;
                 <div class="stripe-breadcrumb">
                     <a href="dashboard.php"><i class="fas fa-house me-1"></i> Dashboard</a>
                     <i class="fas fa-chevron-right stripe-bc-sep"></i>
-                    <a href="view_stock_in.php">Inventory</a>
+                    <a href="stock_in.php">Inventory</a>
                     <i class="fas fa-chevron-right stripe-bc-sep"></i>
                     <span class="stripe-bc-current">Purchases &amp; Spend</span>
                 </div>
@@ -1124,9 +1124,6 @@ if (!empty($search_query)) $active_filters_count++;
             <div class="stripe-header-actions no-print">
                 <a href="stock_in.php" class="btn-stripe-primary">
                     <i class="fas fa-plus"></i> New Stock In
-                </a>
-                <a href="view_stock_in.php" class="btn-stripe-secondary">
-                    <i class="fas fa-boxes-stacked" style="color: var(--stripe-brand);"></i> Stock In Logs
                 </a>
                 <a href="purchase_history.php?export=csv<?= !empty($_SERVER['QUERY_STRING']) ? '&' . htmlspecialchars($_SERVER['QUERY_STRING']) : '' ?>" class="btn-stripe-secondary" title="Export to CSV">
                     <i class="fas fa-file-excel" style="color: #00875a;"></i> Export CSV
