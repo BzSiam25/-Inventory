@@ -93,6 +93,9 @@ foreach ($EDIT_COLUMNS as $_ec) {
               $key = $ec['key'];
               $typ = $ec['type'] ?? 'text';
               $val = $item[$key] ?? '';
+              if ($key === 'purchase_condition' && empty($val)) {
+                $val = 'New Laptop';
+              }
             ?>
             <?php if ($typ === 'date'): ?>
               <td><?= fmt_date($val) ?></td>
@@ -125,7 +128,7 @@ foreach ($EDIT_COLUMNS as $_ec) {
 </div>
 
 <!-- Edit Item Modal -->
-<div class="modal fade" id="editItemModal" tabindex="-1" aria-hidden="true">
+<div class="modal fade" id="editItemModal" tabindex="-1" aria-labelledby="editItemModalLabel" aria-hidden="true">
   <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
     <div class="modal-content">
       <div class="modal-header edit-modal-header">
@@ -151,6 +154,12 @@ foreach ($EDIT_COLUMNS as $_ec) {
                   <input type="date" class="form-control" name="<?= htmlspecialchars($key) ?>" id="<?= htmlspecialchars($fid) ?>">
                 <?php elseif ($typ === 'textarea'): ?>
                   <textarea class="form-control" name="<?= htmlspecialchars($key) ?>" id="<?= htmlspecialchars($fid) ?>" rows="2"></textarea>
+                <?php elseif ($typ === 'select'): ?>
+                  <select class="form-select" name="<?= htmlspecialchars($key) ?>" id="<?= htmlspecialchars($fid) ?>">
+                    <?php foreach (($ec['options'] ?? []) as $opt): ?>
+                      <option value="<?= htmlspecialchars($opt) ?>"><?= htmlspecialchars($opt) ?></option>
+                    <?php endforeach; ?>
+                  </select>
                 <?php else: ?>
                   <input type="<?= ($typ === 'number') ? 'number' : 'text' ?>" class="form-control" name="<?= htmlspecialchars($key) ?>" id="<?= htmlspecialchars($fid) ?>">
                 <?php endif; ?>

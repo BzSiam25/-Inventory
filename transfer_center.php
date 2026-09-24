@@ -112,11 +112,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['transfer']) && $_POST
             }
             $new_purbani_serial = "$new_company_code-$unique_code-$new_serial_no";
 
-            // 3. Update item (company_code, purbani_serial_number, location, transfer_flag)
-            $update = $pdo->prepare("UPDATE `$table_name` SET company_code = :new_company, purbani_serial_number = :new_purbani, location = :new_company, transfer_flag = 1 WHERE purbani_serial_number = :old_purbani");
+            // 3. Update item (company_code, purbani_serial_number, serial_no, location, transfer_flag)
+            $update = $pdo->prepare("UPDATE `$table_name` SET company_code = :new_company, purbani_serial_number = :new_purbani, serial_no = :new_serial_no, location = :new_company, transfer_flag = 1 WHERE purbani_serial_number = :old_purbani");
             $update->execute([
                 ':new_company' => $new_company_code,
                 ':new_purbani' => $new_purbani_serial,
+                ':new_serial_no' => $new_serial_no,
                 ':old_purbani' => $old_purbani_serial
             ]);
 

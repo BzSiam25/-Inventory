@@ -32,6 +32,7 @@ return [
   ['label' => 'Service Warranty', 'key' => 'service_warranty', 'type' => 'text'],
   ['label' => 'Purchased From Vendor', 'key' => 'purchase_from_vendor', 'type' => 'text'],
   ['label' => 'Present Condition', 'key' => 'present_condition', 'type' => 'text'],
+  ['label' => 'Purchase Condition', 'key' => 'purchase_condition', 'type' => 'select', 'options' => ['New Laptop', 'RF Laptop']],
   ['label' => 'Servicing Date', 'key' => 'servicing_date', 'type' => 'date'],
   ['label' => 'H/W Replacement History', 'key' => 'h_w_replace_history', 'type' => 'text'],
   ['label' => 'Comments', 'key' => 'comments', 'type' => 'textarea'],

@@ -82,7 +82,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['cc_action'])) {
         $res = drop_custom_column($pdo, $target_table, $_POST['cc_column'] ?? '', $target_comp);
         $_SESSION['message'] = $res[1];
         $_SESSION['alert_type'] = $res[0] ? 'success' : 'danger';
-        header("Location: laptop.php?company=" . urlencode($target_comp) . "&action=edit&category=" . urlencode($target_cat));
+        $ret_action = (!empty($_POST['return_action']) && $_POST['return_action'] === 'entry') ? 'entry' : 'edit';
+        $redirect_page = basename($_SERVER['PHP_SELF']);
+        header("Location: {$redirect_page}?company=" . urlencode($target_comp) . "&action=" . urlencode($ret_action) . "&category=" . urlencode($target_cat));
         exit();
     }
 }
@@ -119,6 +121,7 @@ if ($action == 'entry') {
     $service_warranty = $_POST['service_warranty'];
     $purchase_from_vendor = $_POST['purchase_from_vendor'];
     $present_condition = $_POST['present_condition'];
+    $purchase_condition = !empty($_POST['purchase_condition']) ? trim($_POST['purchase_condition']) : 'New Laptop';
     $servicing_date = empty($_POST['servicing_date']) ? '0000-00-00' : $_POST['servicing_date'];
     $comments = $_POST['comments'];
     $emp_id = $_SESSION['emp_id'];
@@ -146,12 +149,12 @@ if ($action == 'entry') {
                                      brand_model, processor, ram, nv, ssd, hdd, display_size, existing_user, existing_user_id, 
                                      existing_user_designation, existing_section, existing_dept, existing_company, purchased_for_user, 
                                      purchased_for_user_id, purchased_for_user_section, purchased_for_user_company, purchased_for_dept, purchase_date, replacement_warranty, service_warranty, 
-                                  purchase_from_vendor, present_condition, servicing_date, comments, serial_no, emp_id, date_and_time$extra_cols) 
+                                  purchase_from_vendor, present_condition, purchase_condition, servicing_date, comments, serial_no, emp_id, date_and_time$extra_cols) 
               VALUES (:company_code, :unique_code, :purbani_serial_number, :item_name, :prd_serial_number, 
                       :brand_model, :processor, :ram, :nv, :ssd, :hdd, :display_size, :existing_user, :existing_user_id, 
                       :existing_user_designation, :existing_section, :existing_dept, :existing_company, :purchased_for_user, 
                       :purchased_for_user_id, :purchased_for_user_section, :purchased_for_user_company, :purchased_for_dept, :purchase_date, :replacement_warranty, :service_warranty, 
-                      :purchase_from_vendor,:present_condition,
+                      :purchase_from_vendor, :present_condition, :purchase_condition,
                       :servicing_date, :comments, :serial_no, :emp_id, NOW()$extra_placeholders)";
 
     $stmt = $pdo->prepare($sql);
@@ -183,6 +186,7 @@ if ($action == 'entry') {
     $stmt->bindParam(':service_warranty', $service_warranty);
     $stmt->bindParam(':purchase_from_vendor', $purchase_from_vendor);
     $stmt->bindParam(':present_condition', $present_condition);
+    $stmt->bindParam(':purchase_condition', $purchase_condition);
     $stmt->bindParam(':servicing_date', $servicing_date);
     $stmt->bindParam(':comments', $comments);
     $stmt->bindParam(':serial_no', $serialNo);
@@ -495,6 +499,8 @@ if ($action == 'entry') {
         $extra_binds_u[":$ccol"] = $cval;
       }
 
+      $purchase_condition = !empty($_POST['purchase_condition']) ? trim($_POST['purchase_condition']) : 'New Laptop';
+
       $sql = "UPDATE `$table_name` SET company_code = :company_code,unique_code = :unique_code,
       purbani_serial_number = :purbani_serial_number,item_name = :item_name,prd_serial_number = :prd_serial_number,
       brand_model = :brand_model,processor = :processor,ram = :ram,nv = :nv,ssd = :ssd,hdd = :hdd,display_size = :display_size,
@@ -502,7 +508,7 @@ if ($action == 'entry') {
       existing_section = :existing_section,existing_dept = :existing_dept,existing_company = :existing_company,purchased_for_user = :purchased_for_user,
       purchased_for_user_id = :purchased_for_user_id,purchased_for_user_section = :purchased_for_user_section,purchased_for_user_company = :purchased_for_user_company,purchased_for_dept = :purchased_for_dept, purchase_date = :purchase_date,replacement_warranty = :replacement_warranty,
       service_warranty = :service_warranty,purchase_from_vendor = :purchase_from_vendor,
-      present_condition = :present_condition,servicing_date = :servicing_date,comments = :comments,
+      present_condition = :present_condition,purchase_condition = :purchase_condition,servicing_date = :servicing_date,comments = :comments,
       h_w_replace_history = :final_hw_history$extra_set
 
         WHERE purbani_serial_number = :purbani_serial_number";
@@ -538,6 +544,7 @@ if ($action == 'entry') {
       $stmt->bindParam(':service_warranty', $_POST['service_warranty']);
       $stmt->bindParam(':purchase_from_vendor', $_POST['purchase_from_vendor']);
       $stmt->bindParam(':present_condition', $_POST['present_condition']);
+      $stmt->bindParam(':purchase_condition', $purchase_condition);
       $stmt->bindParam(':servicing_date', $servicing_date);
       $stmt->bindParam(':comments', $_POST['comments']);
       $stmt->bindParam(':final_hw_history', $final_hw_history);
@@ -1163,6 +1170,15 @@ body, .main-content, .container-fluid {
               </div>
               <div class="col-md-4">
                 <div class="form-floating">
+                  <select class="form-select" id="purchase_condition" name="purchase_condition">
+                    <option value="New Laptop" selected>New Laptop</option>
+                    <option value="RF Laptop">RF Laptop</option>
+                  </select>
+                  <label for="purchase_condition">Purchase Condition</label>
+                </div>
+              </div>
+              <div class="col-md-4">
+                <div class="form-floating">
                   <input type="date" class="form-control" id="servicing_date" name="servicing_date" placeholder="Servicing Date">
                   <label for="servicing_date">Servicing Date</label>
                 </div>
@@ -1327,6 +1343,7 @@ body, .main-content, .container-fluid {
               <th>Service Warranty</th>
               <th>Purchased From Vendor</th>
               <th>Present Condition</th>
+              <th>Purchase Condition</th>
               <th>Servicing Date</th>
               <th>H/W Replace History</th>
               <th>Comments</th>
@@ -1366,6 +1383,7 @@ body, .main-content, .container-fluid {
                 <td><?= isset($item['service_warranty']) ? htmlspecialchars($item['service_warranty']) : '' ?></td>
                 <td><?= isset($item['purchase_from_vendor']) ? htmlspecialchars($item['purchase_from_vendor']) : '' ?></td>
                 <td><?= isset($item['present_condition']) ? htmlspecialchars($item['present_condition']) : '' ?></td>
+                <td><span class="badge bg-light text-dark border"><?= htmlspecialchars(!empty($item['purchase_condition']) ? $item['purchase_condition'] : 'New Laptop') ?></span></td>
                 <td><?= isset($item['servicing_date']) ? htmlspecialchars(fmt_date($item['servicing_date'])) : '' ?></td>
                 <td>
                   <button class="btn btn-link" data-bs-toggle="modal" data-bs-target="#historyModal" data-history="<?= !empty($item['h_w_replace_history']) ? str_replace("\n", '<br>', htmlspecialchars($item['h_w_replace_history'])) : '' ?>">

@@ -58,6 +58,9 @@ $plural_category = ucfirst(str_replace(['_', '-'], ' ', $js_category));
 if (substr(strtolower($plural_category), -1) !== 's') {
     $plural_category .= 's';
 }
+
+require_once __DIR__ . '/custom_columns_helper.php';
+$entry_custom_columns = get_custom_columns($pdo, $js_category, $js_company_code);
 ?>
 
 <!-- Load SheetJS for Excel Reading and Writing -->
@@ -566,6 +569,16 @@ body > div {
     color: #047857;
     border-color: #6ee7b7;
 }
+.entry-topbar-actions .btn-column-delete {
+    background: #fef2f2;
+    color: #dc2626;
+    border-color: #fecaca;
+}
+.entry-topbar-actions .btn-column-delete:hover {
+    background: #fee2e2;
+    color: #b91c1c;
+    border-color: #fca5a5;
+}
 .entry-topbar-actions .btn-download {
     background: #f1f5f9;
     color: #475569;
@@ -653,8 +666,27 @@ body > div {
     <div class="erp-header-row d-flex justify-content-end align-items-center mb-2">
         <div class="entry-topbar-actions d-flex gap-2">
             <button type="button" class="btn btn-column" onclick="const m = document.getElementById('ccAddModal'); if(m) m.style.display='flex';"><i class="fas fa-columns"></i> Add Column</button>
+            <?php if (!empty($entry_custom_columns)): ?>
+            <form method="POST" action="<?= htmlspecialchars(file_exists(__DIR__ . '/' . $js_category . '.php') ? $js_category . '.php' : basename($_SERVER['PHP_SELF'])) ?>?action=entry&company=<?= urlencode($js_company_code) ?>&category=<?= urlencode($js_category) ?>" class="d-inline-flex align-items-center gap-1 m-0 p-0" onsubmit="return confirm('Are you sure you want to permanently delete this column and its associated data?');">
+                <input type="hidden" name="cc_action" value="drop_column">
+                <input type="hidden" name="company" value="<?= htmlspecialchars($js_company_code) ?>">
+                <input type="hidden" name="category" value="<?= htmlspecialchars($js_category) ?>">
+                <input type="hidden" name="return_action" value="entry">
+                <select name="cc_column" class="form-select form-select-sm" style="font-size:0.78rem; font-weight:600; padding:4px 8px; border-radius:6px; border:1px solid #fecaca; background:#fff; color:#991b1b; max-width:180px; height:31px;" required>
+                    <option value="" disabled selected>Delete Column...</option>
+                    <?php foreach ($entry_custom_columns as $cce): ?>
+                        <option value="<?= htmlspecialchars($cce['column_name']) ?>">
+                            <?= htmlspecialchars($cce['label']) ?>
+                        </option>
+                    <?php endforeach; ?>
+                </select>
+                <button type="submit" class="btn btn-column-delete" title="Delete selected column" style="height:31px; padding:4px 10px; font-size:0.78rem;">
+                    <i class="fas fa-trash-alt"></i> Delete
+                </button>
+            </form>
+            <?php endif; ?>
             <a href="download_csv.php?category=<?= urlencode($js_category) ?>&short_code=<?= urlencode($js_company_code) ?>" class="btn btn-download" target="_blank"><i class="fa fa-download"></i> Download Template</a>
-            <a href="<?= htmlspecialchars($js_category) ?>.php?action=entry&company=<?= urlencode($js_company_code) ?>&category=<?= urlencode($js_category) ?>" class="btn btn-add"><i class="fa fa-plus"></i> Add New Asset</a>
+            <a href="<?= htmlspecialchars(file_exists(__DIR__ . '/' . $js_category . '.php') ? $js_category . '.php' : basename($_SERVER['PHP_SELF'])) ?>?action=entry&company=<?= urlencode($js_company_code) ?>&category=<?= urlencode($js_category) ?>" class="btn btn-add"><i class="fa fa-plus"></i> Add New Asset</a>
         </div>
     </div>
 

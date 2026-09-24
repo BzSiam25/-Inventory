@@ -55,33 +55,52 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         $factory_post = trim($_POST['factory_name'] ?? '');
         $designation_post = trim($_POST['designation'] ?? '');
         $department_post = trim($_POST['department'] ?? '');
+        $section_post = trim($_POST['section'] ?? '');
         $role_post = (isset($_POST['role']) && $_POST['role'] === 'admin') ? 'admin' : 'moderator';
+        $user_db_id = trim($_POST['user_db_id'] ?? '');
 
         if (!empty($emp_id_post) && !empty($name_post) && !empty($factory_post)) {
             try {
                 // 1. First upsert employee_info to satisfy foreign key constraints
-                $chk_emp = $pdo->prepare("SELECT emp_id FROM employee_info WHERE emp_id = ?");
+                $chk_emp = $pdo->prepare("SELECT emp_id, name, designation, department, section, company FROM employee_info WHERE emp_id = ?");
                 $chk_emp->execute([$emp_id_post]);
-                if ($chk_emp->fetch()) {
-                    $upd_emp = $pdo->prepare("UPDATE employee_info SET name = ?, designation = ?, department = ?, company = ? WHERE emp_id = ?");
-                    $upd_emp->execute([$name_post, $designation_post, $department_post, $factory_post, $emp_id_post]);
+                $emp_row = $chk_emp->fetch(PDO::FETCH_ASSOC);
+
+                if ($emp_row) {
+                    $name_to_save = !empty($name_post) ? $name_post : $emp_row['name'];
+                    $desig_to_save = !empty($designation_post) ? $designation_post : $emp_row['designation'];
+                    $dept_to_save = !empty($department_post) ? $department_post : $emp_row['department'];
+                    $sec_to_save = !empty($section_post) ? $section_post : $emp_row['section'];
+                    $comp_to_save = !empty($emp_row['company']) ? $emp_row['company'] : $factory_post;
+
+                    $upd_emp = $pdo->prepare("UPDATE employee_info SET name = ?, designation = ?, department = ?, section = ?, company = ? WHERE emp_id = ?");
+                    $upd_emp->execute([$name_to_save, $desig_to_save, $dept_to_save, $sec_to_save, $comp_to_save, $emp_id_post]);
                 } else {
-                    $ins_emp = $pdo->prepare("INSERT INTO employee_info (emp_id, name, designation, department, company) VALUES (?, ?, ?, ?, ?)");
-                    $ins_emp->execute([$emp_id_post, $name_post, $designation_post, $department_post, $factory_post]);
+                    $ins_emp = $pdo->prepare("INSERT INTO employee_info (emp_id, name, designation, department, section, company) VALUES (?, ?, ?, ?, ?, ?)");
+                    $ins_emp->execute([$emp_id_post, $name_post, $designation_post, $department_post, $section_post, $factory_post]);
                 }
 
-                // 2. Check if user already exists in users table
-                $chk_stmt = $pdo->prepare("SELECT id FROM users WHERE emp_id = ?");
-                $chk_stmt->execute([$emp_id_post]);
-                $existing_user = $chk_stmt->fetch(PDO::FETCH_ASSOC);
+                // 2. Check if user already exists in users table (by ID or emp_id)
+                $existing_user = null;
+                if (!empty($user_db_id)) {
+                    $chk_stmt = $pdo->prepare("SELECT id FROM users WHERE id = ?");
+                    $chk_stmt->execute([$user_db_id]);
+                    $existing_user = $chk_stmt->fetch(PDO::FETCH_ASSOC);
+                }
+                if (!$existing_user) {
+                    $chk_stmt = $pdo->prepare("SELECT id FROM users WHERE emp_id = ?");
+                    $chk_stmt->execute([$emp_id_post]);
+                    $existing_user = $chk_stmt->fetch(PDO::FETCH_ASSOC);
+                }
 
                 if ($existing_user) {
+                    $target_uid = $existing_user['id'];
                     if (!empty($password_post)) {
-                        $upd_stmt = $pdo->prepare("UPDATE users SET name = ?, designation = ?, department = ?, factory_name = ?, role = ?, password = ?, updated_at = NOW() WHERE emp_id = ?");
-                        $upd_stmt->execute([$name_post, $designation_post, $department_post, $factory_post, $role_post, $password_post, $emp_id_post]);
+                        $upd_stmt = $pdo->prepare("UPDATE users SET emp_id = ?, name = ?, designation = ?, department = ?, factory_name = ?, role = ?, password = ?, updated_at = NOW() WHERE id = ?");
+                        $upd_stmt->execute([$emp_id_post, $name_post, $designation_post, $department_post, $factory_post, $role_post, $password_post, $target_uid]);
                     } else {
-                        $upd_stmt = $pdo->prepare("UPDATE users SET name = ?, designation = ?, department = ?, factory_name = ?, role = ?, updated_at = NOW() WHERE emp_id = ?");
-                        $upd_stmt->execute([$name_post, $designation_post, $department_post, $factory_post, $role_post, $emp_id_post]);
+                        $upd_stmt = $pdo->prepare("UPDATE users SET emp_id = ?, name = ?, designation = ?, department = ?, factory_name = ?, role = ?, updated_at = NOW() WHERE id = ?");
+                        $upd_stmt->execute([$emp_id_post, $name_post, $designation_post, $department_post, $factory_post, $role_post, $target_uid]);
                     }
                 } else {
                     $pwd_to_use = !empty($password_post) ? $password_post : '123456';
@@ -93,9 +112,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 try {
                     $ip = $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
                     $role_title = ($role_post === 'admin') ? 'Company Admin' : 'Company Moderator';
+                    $admin_name = $_SESSION['name'] ?? $_SESSION['user_name'] ?? 'Super Admin';
                     $log_stmt = $pdo->prepare("INSERT INTO user_logs (emp_id, user_name, role, company_code, action_type, description, ip_address) VALUES (?, ?, 'Super Admin', ?, 'Assign User', ?, ?)");
-                    $desc = "Assigned {$name_post} (ID: {$emp_id_post}) as {$role_title} for {$factory_post}";
-                    $log_stmt->execute([$emp_id, 'Admin User', $factory_post, $desc, $ip]);
+                    $sec_info = !empty($section_post) ? ", Section: {$section_post}" : "";
+                    $desc = "Assigned {$name_post} (ID: {$emp_id_post}{$sec_info}) as {$role_title} for {$factory_post}";
+                    $log_stmt->execute([$emp_id, $admin_name, $factory_post, $desc, $ip]);
                 } catch (Exception $e) {}
 
                 $role_title = ($role_post === 'admin') ? 'Company Admin' : 'Company Moderator';
@@ -103,7 +124,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 header("Location: company_admins_logs.php?tab=directory");
                 exit();
             } catch (Exception $e) {
-                $_SESSION['error'] = "Error assigning moderator: " . $e->getMessage();
+                $_SESSION['error'] = "Error assigning user: " . $e->getMessage();
                 header("Location: company_admins_logs.php?tab=directory");
                 exit();
             }
@@ -826,7 +847,7 @@ $total_companies_count = count($factory_names);
               <i class="fas fa-file-csv text-success"></i> Export CSV
             </a>
             <button type="button" class="btn-primary-action" data-bs-toggle="modal" data-bs-target="#assignModeratorModal">
-              <i class="fas fa-user-plus"></i> Assign Moderator
+              <i class="fas fa-user-plus"></i> Add Admin / Moderator
             </button>
           </div>
         </div>
@@ -896,8 +917,9 @@ $total_companies_count = count($factory_names);
                   $comp_name = $data['info']['name'];
                   $users = $data['users'];
                   $assets = (int)$data['asset_count'];
+                  $search_terms = strtolower($code . ' ' . $comp_name . ' ' . implode(' ', array_column($users, 'name')) . ' ' . implode(' ', array_column($users, 'emp_id')) . ' ' . implode(' ', array_filter(array_column($users, 'section'))));
                 ?>
-                <div class="col-sm-6 col-md-4 col-xl-3 company-card-item" data-search="<?= strtolower($code . ' ' . $comp_name . ' ' . implode(' ', array_column($users, 'name'))) ?>">
+                <div class="col-sm-6 col-md-4 col-xl-3 company-card-item" data-search="<?= htmlspecialchars($search_terms) ?>">
                   <div class="company-box">
                     <div class="company-box-header">
                       <div style="overflow: hidden; padding-right: 6px;">
@@ -925,7 +947,7 @@ $total_companies_count = count($factory_names);
                             <div style="overflow: hidden; flex: 1;">
                               <div class="fw-semibold text-dark text-truncate" style="font-size: 0.80rem;" title="<?= htmlspecialchars($u['name']) ?>"><?= htmlspecialchars($u['name']) ?></div>
                               <div class="text-muted text-truncate" style="font-size: 0.72rem;">
-                                ID: <?= htmlspecialchars($u['emp_id']) ?> • <?= htmlspecialchars($u['designation'] ?: ($u_is_ca ? 'Company Admin' : 'Moderator')) ?>
+                                ID: <?= htmlspecialchars($u['emp_id']) ?> • <?= htmlspecialchars($u['designation'] ?: ($u_is_ca ? 'Company Admin' : 'Moderator')) ?><?= !empty($u['section']) ? ' • ' . htmlspecialchars($u['section']) : '' ?>
                               </div>
                             </div>
                             <?php if ($u_is_ca): ?>
@@ -933,24 +955,40 @@ $total_companies_count = count($factory_names);
                             <?php else: ?>
                               <span class="badge bg-light text-secondary border" style="font-size: 0.65rem; padding: 2px 5px;">Mod</span>
                             <?php endif; ?>
-                            <form method="POST" onsubmit="return confirm('Are you sure you want to remove this user from the system?');" style="display:inline;">
-                                <input type="hidden" name="action" value="remove_user">
-                                <input type="hidden" name="user_id" value="<?= $u['id'] ?>">
-                                <button type="submit" class="btn btn-link btn-sm p-0 text-danger" title="Remove User">
-                                    <i class="fas fa-trash-alt" style="font-size: 0.8rem;"></i>
-                                </button>
-                            </form>
+                            <div class="d-flex align-items-center gap-1 ms-1">
+                              <button type="button" class="btn btn-link btn-sm p-0 text-primary edit-user-btn" 
+                                data-bs-toggle="modal" 
+                                data-bs-target="#assignModeratorModal"
+                                data-id="<?= $u['id'] ?>"
+                                data-company="<?= htmlspecialchars($code) ?>"
+                                data-empid="<?= htmlspecialchars($u['emp_id'] ?? '') ?>"
+                                data-name="<?= htmlspecialchars($u['name'] ?? '') ?>"
+                                data-role="<?= htmlspecialchars($u['role'] ?? 'moderator') ?>"
+                                data-desig="<?= htmlspecialchars($u['designation'] ?? '') ?>"
+                                data-dept="<?= htmlspecialchars($u['department'] ?? '') ?>"
+                                data-sec="<?= htmlspecialchars($u['section'] ?? '') ?>"
+                                title="Edit User Assignment">
+                                <i class="fas fa-pen-to-square" style="font-size: 0.8rem;"></i>
+                              </button>
+                              <form method="POST" onsubmit="return confirm('Are you sure you want to remove this user from the system?');" style="display:inline;">
+                                  <input type="hidden" name="action" value="remove_user">
+                                  <input type="hidden" name="user_id" value="<?= $u['id'] ?>">
+                                  <button type="submit" class="btn btn-link btn-sm p-0 text-danger" title="Remove User">
+                                      <i class="fas fa-trash-alt" style="font-size: 0.8rem;"></i>
+                                  </button>
+                              </form>
+                            </div>
                           </div>
                         <?php endforeach; ?>
                         <div class="text-end mt-auto pt-1">
-                          <button type="button" class="btn btn-outline-primary btn-sm px-2 py-0 open-assign-modal-btn" data-company="<?= htmlspecialchars($code) ?>" style="font-size: 0.75rem; border-radius: 4px; height: 24px;">
+                          <button type="button" class="btn btn-outline-primary btn-sm px-2 py-0 open-assign-modal-btn" data-bs-toggle="modal" data-bs-target="#assignModeratorModal" data-company="<?= htmlspecialchars($code) ?>" style="font-size: 0.75rem; border-radius: 4px; height: 24px;">
                             <i class="fas fa-plus me-1"></i> Add
                           </button>
                         </div>
                       <?php else: ?>
                         <div class="text-center py-2 bg-light rounded-2 border border-dashed text-muted my-auto" style="font-size: 0.76rem;">
                           <div class="text-secondary mb-1">No dedicated moderator</div>
-                          <button type="button" class="btn btn-outline-primary btn-sm px-2 py-0 open-assign-modal-btn" data-company="<?= htmlspecialchars($code) ?>" style="font-size: 0.75rem; border-radius: 4px; height: 24px;">
+                          <button type="button" class="btn btn-outline-primary btn-sm px-2 py-0 open-assign-modal-btn" data-bs-toggle="modal" data-bs-target="#assignModeratorModal" data-company="<?= htmlspecialchars($code) ?>" style="font-size: 0.75rem; border-radius: 4px; height: 24px;">
                             <i class="fas fa-user-plus me-1"></i> + Assign
                           </button>
                         </div>
@@ -1125,17 +1163,20 @@ $total_companies_count = count($factory_names);
   </div>
 </div>
 
-<!-- MODAL: ASSIGN COMPANY USER (ADMIN / MODERATOR) -->
+<!-- MODAL: ASSIGN / ADD COMPANY USER (ADMIN / MODERATOR) -->
 <div class="modal fade" id="assignModeratorModal" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered">
     <div class="modal-content" style="border-radius: 10px; border: 1px solid var(--slate-200); box-shadow: 0 10px 25px rgba(0,0,0,0.1);">
       <div class="modal-header py-2 px-3 bg-light border-bottom">
-        <h6 class="modal-title fw-bold text-dark mb-0" style="font-size: 0.95rem;"><i class="fas fa-user-shield text-primary me-2"></i> Assign Company User (Admin / Moderator)</h6>
+        <h6 class="modal-title fw-bold text-dark mb-0" id="assignModalTitle" style="font-size: 0.95rem;">
+          <i class="fas fa-user-shield text-primary me-2"></i> Add Company Admin / Moderator
+        </h6>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
       </div>
 
       <form method="POST" action="company_admins_logs.php" id="assignModeratorForm">
         <input type="hidden" name="action" value="assign_moderator">
+        <input type="hidden" name="user_db_id" id="modal_user_db_id" value="">
         
         <div class="modal-body p-3" style="font-size: 0.85rem;">
           <div class="row g-2">
@@ -1161,15 +1202,15 @@ $total_companies_count = count($factory_names);
 
             <!-- Employee ID with Dynamic Lookup -->
             <div class="col-12">
-              <label class="form-label fw-bold" style="font-size: 0.68rem; text-transform: uppercase; color: var(--slate-700); margin-bottom: 2px;">Employee ID *</label>
+              <label class="form-label fw-bold" style="font-size: 0.68rem; text-transform: uppercase; color: var(--slate-700); margin-bottom: 2px;">Employee ID / User ID *</label>
               <div class="input-group">
                 <span class="input-group-text py-0" style="font-size: 0.80rem;"><i class="fas fa-id-badge"></i></span>
-                <input type="text" name="emp_id" id="modal_emp_id" class="form-control" style="height: 32px; font-size: 0.82rem;" placeholder="e.g. 18003835" required>
+                <input type="text" name="emp_id" id="modal_emp_id" class="form-control" style="height: 32px; font-size: 0.82rem;" placeholder="e.g. 18003835" required autocomplete="off">
                 <button class="btn btn-outline-secondary" type="button" id="btnLookupEmp" style="font-size: 0.78rem; font-weight: 600; padding: 0 10px;">
                   <i class="fas fa-search me-1"></i> Lookup
                 </button>
               </div>
-              <div id="lookupStatus" class="form-text mt-1" style="font-size: 0.72rem;">Type Employee ID to auto-fill.</div>
+              <div id="lookupStatus" class="form-text mt-1" style="font-size: 0.72rem;">Type Employee ID to auto-fetch details from Manage Employees.</div>
             </div>
 
             <!-- Full Name -->
@@ -1178,21 +1219,25 @@ $total_companies_count = count($factory_names);
               <input type="text" name="name" id="modal_name" class="form-control" style="height: 32px; font-size: 0.82rem; border-radius: 6px;" placeholder="e.g. Md. Bayezid Hasan" required>
             </div>
 
-            <!-- Designation & Department -->
-            <div class="col-6">
+            <!-- Designation, Department & Section -->
+            <div class="col-4">
               <label class="form-label fw-bold" style="font-size: 0.68rem; text-transform: uppercase; color: var(--slate-700); margin-bottom: 2px;">Designation</label>
               <input type="text" name="designation" id="modal_designation" class="form-control" style="height: 32px; font-size: 0.82rem; border-radius: 6px;" placeholder="e.g. Officer">
             </div>
-            <div class="col-6">
+            <div class="col-4">
               <label class="form-label fw-bold" style="font-size: 0.68rem; text-transform: uppercase; color: var(--slate-700); margin-bottom: 2px;">Department</label>
               <input type="text" name="department" id="modal_department" class="form-control" style="height: 32px; font-size: 0.82rem; border-radius: 6px;" placeholder="e.g. IT">
+            </div>
+            <div class="col-4">
+              <label class="form-label fw-bold" style="font-size: 0.68rem; text-transform: uppercase; color: var(--slate-700); margin-bottom: 2px;">Section</label>
+              <input type="text" name="section" id="modal_section" class="form-control" style="height: 32px; font-size: 0.82rem; border-radius: 6px;" placeholder="e.g. Software">
             </div>
 
             <!-- Login Password -->
             <div class="col-12">
               <label class="form-label fw-bold" style="font-size: 0.68rem; text-transform: uppercase; color: var(--slate-700); margin-bottom: 2px;">Login Password <span class="text-muted fw-normal">(Default: 123456)</span></label>
               <div class="input-group">
-                <input type="password" name="password" id="modal_password" class="form-control" style="height: 32px; font-size: 0.82rem;" placeholder="Enter password">
+                <input type="password" name="password" id="modal_password" class="form-control" style="height: 32px; font-size: 0.82rem;" placeholder="Leave blank for default (123456)">
                 <button class="btn btn-outline-secondary" type="button" id="togglePasswordBtn" style="padding: 0 10px;">
                   <i class="fas fa-eye" id="togglePasswordIcon" style="font-size: 0.78rem;"></i>
                 </button>
@@ -1214,7 +1259,7 @@ $total_companies_count = count($factory_names);
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/js/bootstrap.bundle.min.js"></script>
 <script>
 document.addEventListener("DOMContentLoaded", () => {
-    // Live Directory Search
+    // 1. Live Directory Search
     const directorySearch = document.getElementById('directorySearchInput');
     const cards = document.querySelectorAll('.company-card-item');
 
@@ -1228,35 +1273,137 @@ document.addEventListener("DOMContentLoaded", () => {
         });
     }
 
-    // Open Modal & Pre-select Company
+    // 2. Elements
     const assignModalEl = document.getElementById('assignModeratorModal');
-    const assignModal = new bootstrap.Modal(assignModalEl);
+    const assignModalTitle = document.getElementById('assignModalTitle');
+    const userDbIdInput = document.getElementById('modal_user_db_id');
     const companySelect = document.getElementById('modal_factory_name');
-
-    document.querySelectorAll('.open-assign-modal-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
-            const compCode = btn.getAttribute('data-company');
-            if (compCode && companySelect) {
-                companySelect.value = compCode;
-            }
-            assignModal.show();
-        });
-    });
-
-    // Dynamic Employee Info Lookup
+    const roleSelect = document.getElementById('modal_role');
     const empInput = document.getElementById('modal_emp_id');
     const nameInput = document.getElementById('modal_name');
     const desigInput = document.getElementById('modal_designation');
     const deptInput = document.getElementById('modal_department');
+    const secInput = document.getElementById('modal_section');
+    const passInput = document.getElementById('modal_password');
     const statusText = document.getElementById('lookupStatus');
     const lookupBtn = document.getElementById('btnLookupEmp');
+    const togglePassBtn = document.getElementById('togglePasswordBtn');
+    const passIcon = document.getElementById('togglePasswordIcon');
 
+    // Helper: Select Company by Code or Name
+    function selectCompanyOption(comp) {
+        if (!comp || !companySelect) return;
+        const cleanComp = comp.trim().toLowerCase();
+        for (let i = 0; i < companySelect.options.length; i++) {
+            const opt = companySelect.options[i];
+            const val = opt.value.trim().toLowerCase();
+            const txt = opt.textContent.trim().toLowerCase();
+            if (val === cleanComp || txt === cleanComp || txt.startsWith(cleanComp + ' ') || txt.includes(cleanComp)) {
+                companySelect.selectedIndex = i;
+                return;
+            }
+        }
+    }
+
+    // Helper: Reset Modal for Add
+    function resetAssignModal(targetCompany = '') {
+        if (assignModalTitle) {
+            assignModalTitle.innerHTML = '<i class="fas fa-user-shield text-primary me-2"></i> Add Company Admin / Moderator';
+        }
+        if (userDbIdInput) userDbIdInput.value = '';
+        if (companySelect) {
+            if (targetCompany) {
+                selectCompanyOption(targetCompany);
+            } else {
+                companySelect.selectedIndex = 0;
+            }
+        }
+        if (roleSelect) roleSelect.value = 'moderator';
+        if (empInput) empInput.value = '';
+        if (nameInput) nameInput.value = '';
+        if (desigInput) desigInput.value = '';
+        if (deptInput) deptInput.value = '';
+        if (secInput) secInput.value = '';
+        if (passInput) {
+            passInput.value = '';
+            passInput.type = 'password';
+        }
+        if (passIcon) passIcon.className = 'fas fa-eye';
+        if (statusText) statusText.innerHTML = '<span class="text-muted">Type Employee ID to auto-fetch details from Manage Employees.</span>';
+    }
+
+    // Helper: Populate Modal for Edit
+    function populateEditModal(btn) {
+        if (assignModalTitle) {
+            assignModalTitle.innerHTML = '<i class="fas fa-pen-to-square text-primary me-2"></i> Edit Company User (Admin / Moderator)';
+        }
+        if (userDbIdInput) userDbIdInput.value = btn.getAttribute('data-id') || '';
+        const comp = btn.getAttribute('data-company') || '';
+        if (companySelect) selectCompanyOption(comp);
+        if (roleSelect) roleSelect.value = btn.getAttribute('data-role') || 'moderator';
+        if (empInput) empInput.value = btn.getAttribute('data-empid') || '';
+        if (nameInput) nameInput.value = btn.getAttribute('data-name') || '';
+        if (desigInput) desigInput.value = btn.getAttribute('data-desig') || '';
+        if (deptInput) deptInput.value = btn.getAttribute('data-dept') || '';
+        if (secInput) secInput.value = btn.getAttribute('data-sec') || '';
+        if (passInput) {
+            passInput.value = '';
+            passInput.type = 'password';
+        }
+        if (passIcon) passIcon.className = 'fas fa-eye';
+        if (statusText) statusText.innerHTML = '<span class="text-info"><i class="fas fa-info-circle me-1"></i> Editing existing user assignment.</span>';
+    }
+
+    // Bootstrap modal show listener
+    if (assignModalEl) {
+        assignModalEl.addEventListener('show.bs.modal', (e) => {
+            const btn = e.relatedTarget;
+            if (btn && btn.classList.contains('edit-user-btn')) {
+                populateEditModal(btn);
+            } else if (btn && btn.classList.contains('open-assign-modal-btn')) {
+                const comp = btn.getAttribute('data-company') || '';
+                resetAssignModal(comp);
+            } else {
+                // Top header button or direct open
+                resetAssignModal('');
+            }
+        });
+
+        assignModalEl.addEventListener('shown.bs.modal', () => {
+            if (empInput && !empInput.value) {
+                empInput.focus();
+            } else if (nameInput && !nameInput.value) {
+                nameInput.focus();
+            }
+        });
+    }
+
+    // Helper: Escape HTML
+    function escapeHtml(str) {
+        if (!str) return '';
+        return String(str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+    }
+
+    // Dynamic Employee Lookup
     function performEmployeeLookup() {
-        const empId = empInput.value.trim();
-        if (!empId) return;
+        const empId = empInput ? empInput.value.trim() : '';
+        if (!empId) {
+            if (statusText) statusText.innerHTML = '<span class="text-muted">Type Employee ID to auto-fetch details from Manage Employees.</span>';
+            return;
+        }
 
-        statusText.innerHTML = '<span class="text-primary"><i class="fas fa-spinner fa-spin me-1"></i> Fetching details...</span>';
-        
+        if (statusText) {
+            statusText.innerHTML = '<span class="text-primary"><i class="fas fa-spinner fa-spin me-1"></i> Searching Manage Employees...</span>';
+        }
+        if (lookupBtn) {
+            lookupBtn.disabled = true;
+            lookupBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
+        }
+
         const formData = new FormData();
         formData.append('emp_id', empId);
 
@@ -1268,30 +1415,88 @@ document.addEventListener("DOMContentLoaded", () => {
         .then(resData => {
             const data = (resData && resData.data) ? resData.data : resData;
             if (data && data.name && data.name !== 'Migrated User') {
-                nameInput.value = data.name || '';
-                if (data.designation) desigInput.value = data.designation;
-                if (data.department) deptInput.value = data.department;
-                if (data.company && (!companySelect.value || companySelect.value === '')) {
-                    companySelect.value = data.company;
+                if (nameInput) nameInput.value = data.name || '';
+                if (desigInput) desigInput.value = data.designation || '';
+                if (deptInput) deptInput.value = data.department || '';
+                if (secInput) secInput.value = data.section || '';
+                
+                // Auto match company if company dropdown is not chosen yet
+                if (data.company && companySelect && (!companySelect.value || companySelect.value === '')) {
+                    selectCompanyOption(data.company);
                 }
-                statusText.innerHTML = '<span class="text-success"><i class="fas fa-check-circle me-1"></i> Employee found: <b>' + data.name + '</b></span>';
+
+                // If user already has an existing role in users table
+                if (data.existing_role && roleSelect) {
+                    roleSelect.value = data.existing_role;
+                }
+
+                let details = [];
+                if (data.designation) details.push(data.designation);
+                if (data.department) details.push(data.department);
+                if (data.section) details.push(data.section);
+                const detailStr = details.length ? ' (' + details.join(' • ') + ')' : '';
+
+                let roleNotice = '';
+                if (data.existing_role) {
+                    const rTitle = data.existing_role === 'admin' ? 'Company Admin' : 'Company Moderator';
+                    const fTitle = data.existing_factory ? ' for ' + data.existing_factory : '';
+                    roleNotice = ' <span class="badge bg-warning text-dark ms-1">Existing ' + rTitle + fTitle + '</span>';
+                }
+
+                if (statusText) {
+                    statusText.innerHTML = '<span class="text-success"><i class="fas fa-check-circle me-1"></i> Fetched from Manage Employees: <b>' + escapeHtml(data.name) + '</b>' + escapeHtml(detailStr) + roleNotice + '</span>';
+                }
             } else {
-                statusText.innerHTML = '<span class="text-muted"><i class="fas fa-info-circle me-1"></i> No matching record. Enter details manually.</span>';
+                if (statusText) {
+                    statusText.innerHTML = '<span class="text-warning"><i class="fas fa-info-circle me-1"></i> ID not found in Manage Employees. You can enter details manually.</span>';
+                }
             }
         })
         .catch(() => {
-            statusText.innerHTML = '<span class="text-muted">Enter employee details manually.</span>';
+            if (statusText) {
+                statusText.innerHTML = '<span class="text-muted"><i class="fas fa-exclamation-circle me-1"></i> Auto-fetch unavailable. Enter details manually.</span>';
+            }
+        })
+        .finally(() => {
+            if (lookupBtn) {
+                lookupBtn.disabled = false;
+                lookupBtn.innerHTML = '<i class="fas fa-search me-1"></i> Lookup';
+            }
         });
     }
 
-    if (empInput) empInput.addEventListener('blur', performEmployeeLookup);
-    if (lookupBtn) lookupBtn.addEventListener('click', performEmployeeLookup);
+    // Auto-fetch event triggers: Typing (debounced), Blur, Change, Paste, Enter key
+    let typingTimer = null;
+    if (empInput) {
+        empInput.addEventListener('input', () => {
+            clearTimeout(typingTimer);
+            const val = empInput.value.trim();
+            if (val.length >= 3) {
+                typingTimer = setTimeout(() => {
+                    performEmployeeLookup();
+                }, 350);
+            }
+        });
+
+        empInput.addEventListener('blur', performEmployeeLookup);
+        empInput.addEventListener('change', performEmployeeLookup);
+        empInput.addEventListener('paste', () => {
+            setTimeout(performEmployeeLookup, 60);
+        });
+
+        empInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.keyCode === 13) {
+                e.preventDefault();
+                performEmployeeLookup();
+            }
+        });
+    }
+
+    if (lookupBtn) {
+        lookupBtn.addEventListener('click', performEmployeeLookup);
+    }
 
     // Toggle Password Visibility
-    const togglePassBtn = document.getElementById('togglePasswordBtn');
-    const passInput = document.getElementById('modal_password');
-    const passIcon = document.getElementById('togglePasswordIcon');
-
     if (togglePassBtn && passInput && passIcon) {
         togglePassBtn.addEventListener('click', () => {
             if (passInput.type === 'password') {

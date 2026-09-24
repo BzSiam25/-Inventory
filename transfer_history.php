@@ -3,7 +3,9 @@
 include('config.php');
 
 // Start the session to retrieve session data
-session_start();
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
 if (!isset($_SESSION['emp_id'])) {
   header("Location: login.php");
   exit();
@@ -11,104 +13,180 @@ if (!isset($_SESSION['emp_id'])) {
 
 $emp_id = $_SESSION['emp_id'];
 
-// Helper function to fetch asset details dynamically from its respective table
-function get_asset_details($pdo, $category, $serial_no) {
-    $category_table = strtolower($category);
-    $category_table = str_replace([' ', '-'], '_', $category_table);
+// Helper function to fetch asset details dynamically from the centralized assets repository
+function get_asset_details($pdo, $category_or_history, $serial_no = null, $purbani_serial_number = null, $from_company_code = null, $to_location = null) {
+    if (is_array($category_or_history)) {
+        $history = $category_or_history;
+        $category = $history['category'] ?? '';
+        $serial_no = $history['serial_no'] ?? null;
+        $purbani_serial_number = $history['purbani_serial_number'] ?? null;
+        $from_company_code = $history['from_company_code'] ?? null;
+        $to_location = $history['to_location'] ?? null;
+        $row_id = $history['id'] ?? 0;
+    } else {
+        $category = (string)$category_or_history;
+        $row_id = 0;
+    }
+
+    $category_norm = strtolower(trim(str_replace([' ', '-'], '_', $category)));
     
-    // Map category aliases to actual database tables
+    // Map category aliases to standard category table/slug names
     $table_map = [
         'desktop' => 'desktop_pc',
         'cctv_camera' => 'cctv',
         'accessories' => 'accessories_and_others',
         'attendance' => 'attendance_device'
     ];
-    if (isset($table_map[$category_table])) {
-        $category_table = $table_map[$category_table];
+    if (isset($table_map[$category_norm])) {
+        $category_norm = $table_map[$category_norm];
     }
-    
-    $allowed_tables = [
-        'laptop', 'server', 'printer', 'scanner', 'cctv', 'desktop_pc', 
-        'accessories_and_others', 'attendance_device', 'dvr_nvr', 
-        'pabx', 'photocopier', 'projector', 'router_and_ap', 'switch'
-    ];
-    
-    if (!in_array($category_table, $allowed_tables)) {
-        return null;
-    }
-    
+    $category_slug = str_replace('_', '-', $category_norm);
+
     static $asset_cache = [];
-    $cache_key = "{$category_table}_{$serial_no}";
+    $cache_key = "{$row_id}_{$category_norm}_{$serial_no}_{$purbani_serial_number}_{$to_location}";
     if (isset($asset_cache[$cache_key])) {
         return $asset_cache[$cache_key];
     }
-    
+
     try {
-        // Query columns dynamically
-        $stmt_cols = $pdo->prepare("SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :table");
-        $stmt_cols->execute([':table' => $category_table]);
-        $columns = $stmt_cols->fetchAll(PDO::FETCH_COLUMN);
-        
-        $selects = [];
-        
-        // item_name
-        if (in_array('item_name', $columns)) {
-            $selects[] = "item_name";
-        } else {
-            $selects[] = "NULL AS item_name";
+        // Resolve category_id if available
+        static $cat_ids = [];
+        if (!array_key_exists($category_norm, $cat_ids)) {
+            $cat_stmt = $pdo->prepare("
+                SELECT id FROM categories 
+                WHERE LOWER(slug) = :slug 
+                   OR REPLACE(LOWER(slug), '-', '_') = :norm
+                   OR LOWER(name) = :name 
+                   OR REPLACE(LOWER(name), ' ', '_') = :norm
+                LIMIT 1
+            ");
+            $cat_stmt->execute([
+                ':slug' => $category_slug,
+                ':norm' => $category_norm,
+                ':name' => str_replace('_', ' ', $category_norm)
+            ]);
+            $cat_ids[$category_norm] = $cat_stmt->fetchColumn() ?: null;
         }
-        
-        // brand_model
-        if (in_array('brand_model', $columns)) {
-            $selects[] = "brand_model";
-        } else {
-            $selects[] = "NULL AS brand_model";
+        $cat_id = $cat_ids[$category_norm];
+
+        // Query assets table directly for the transferred item
+        $sql = "SELECT id, category_id, company_code, unique_code, serial_no, 
+                       purbani_serial_number, prd_serial_number, item_name, 
+                       brand_model, custom_fields, comments, location, transfer_flag
+                FROM assets
+                WHERE 1=1";
+        $params = [];
+
+        if ($cat_id !== null) {
+            $sql .= " AND category_id = :cat_id";
+            $params[':cat_id'] = $cat_id;
         }
-        
-        // prd_serial_number (Product Serial)
-        if (in_array('prd_serial_number', $columns)) {
-            $selects[] = "prd_serial_number";
-        } else {
-            $selects[] = "NULL AS prd_serial_number";
+
+        $conditions = [];
+        if (!empty($purbani_serial_number)) {
+            $conditions[] = "purbani_serial_number = :old_psn";
+            $params[':old_psn'] = $purbani_serial_number;
         }
-        
-        // existing_user
-        if (in_array('existing_user', $columns)) {
-            $selects[] = "existing_user";
-        } elseif (in_array('existing_user_name', $columns)) {
-            $selects[] = "existing_user_name AS existing_user";
-        } elseif (in_array('purchased_for_user', $columns)) {
-            $selects[] = "purchased_for_user AS existing_user";
-        } else {
-            $selects[] = "NULL AS existing_user";
+        if (!empty($to_location) && $serial_no !== null && $serial_no !== '') {
+            $conditions[] = "(company_code = :to_loc AND serial_no = :sn)";
+            $params[':to_loc'] = $to_location;
+            $params[':sn'] = $serial_no;
+
+            $conditions[] = "purbani_serial_number LIKE :target_psn_pattern";
+            $params[':target_psn_pattern'] = "{$to_location}-%-{$serial_no}";
         }
-        
-        // unique_code
-        if (in_array('unique_code', $columns)) {
-            $selects[] = "unique_code";
-        } else {
-            $selects[] = "NULL AS unique_code";
+        if (!empty($from_company_code) && $serial_no !== null && $serial_no !== '') {
+            $conditions[] = "(company_code = :from_code AND serial_no = :sn_from)";
+            $params[':from_code'] = $from_company_code;
+            $params[':sn_from'] = $serial_no;
         }
-        
-        // comments
-        if (in_array('comments', $columns)) {
-            $selects[] = "comments";
-        } else {
-            $selects[] = "NULL AS comments";
+        if (empty($conditions) && $serial_no !== null && $serial_no !== '') {
+            $conditions[] = "serial_no = :sn_only";
+            $params[':sn_only'] = $serial_no;
         }
-        
-        $select_str = implode(', ', $selects);
-        
-        $stmt = $pdo->prepare("SELECT $select_str FROM `$category_table` WHERE serial_no = :serial_no LIMIT 1");
-        $stmt->execute([':serial_no' => $serial_no]);
-        $res = $stmt->fetch(PDO::FETCH_ASSOC);
-        if ($res) {
+
+        if (!empty($conditions)) {
+            $sql .= " AND (" . implode(' OR ', $conditions) . ")";
+        }
+
+        if (!empty($to_location)) {
+            $sql .= " ORDER BY (company_code = :ord_to_loc) DESC, (transfer_flag = 1) DESC, id DESC LIMIT 1";
+            $params[':ord_to_loc'] = $to_location;
+        } else {
+            $sql .= " ORDER BY (transfer_flag = 1) DESC, id DESC LIMIT 1";
+        }
+
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute($params);
+        $asset = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        if ($asset) {
+            $custom = [];
+            if (!empty($asset['custom_fields'])) {
+                $decoded = json_decode($asset['custom_fields'], true);
+                if (is_array($decoded)) {
+                    $custom = $decoded;
+                }
+            }
+
+            // Extract user
+            $user = 'N/A';
+            if (!empty($custom['existing_user'])) {
+                $user = $custom['existing_user'];
+            } elseif (!empty($custom['existing_user_name'])) {
+                $user = $custom['existing_user_name'];
+            } elseif (!empty($custom['purchased_for_user'])) {
+                $user = $custom['purchased_for_user'];
+            } elseif (!empty($custom['user'])) {
+                $user = $custom['user'];
+            }
+
+            // Extract product serial number
+            $prd_sn = $asset['prd_serial_number'];
+            if (empty($prd_sn) || strtolower($prd_sn) === 'null' || strtolower($prd_sn) === 'n/a') {
+                if (!empty($custom['prd_serial_number'])) {
+                    $prd_sn = $custom['prd_serial_number'];
+                } elseif (!empty($custom['serial_number'])) {
+                    $prd_sn = $custom['serial_number'];
+                } elseif (!empty($custom['machine_serial'])) {
+                    $prd_sn = $custom['machine_serial'];
+                } else {
+                    $prd_sn = 'N/A';
+                }
+            }
+
+            // Extract item name
+            $fallback_item = ucwords(str_replace('_', ' ', $category));
+            $item_name = !empty($asset['item_name']) ? $asset['item_name'] : $fallback_item;
+
+            // Extract brand_model
+            $brand_model = !empty($asset['brand_model']) ? $asset['brand_model'] : 'N/A';
+
+            // New purbani serial
+            $new_psn = $asset['purbani_serial_number'];
+            if (!empty($to_location) && (empty($new_psn) || strpos($new_psn, $to_location) !== 0)) {
+                $code_part = !empty($asset['unique_code']) ? $asset['unique_code'] . '-' : '';
+                $sn_part = $serial_no ?? $asset['serial_no'];
+                $new_psn = "{$to_location}-{$code_part}{$sn_part}";
+            }
+
+            $res = [
+                'item_name' => $item_name,
+                'brand_model' => $brand_model,
+                'prd_serial_number' => $prd_sn,
+                'existing_user' => $user,
+                'comments' => $asset['comments'] ?? '',
+                'new_purbani_serial' => $new_psn,
+                'unique_code' => $asset['unique_code'] ?? ''
+            ];
+
             $asset_cache[$cache_key] = $res;
             return $res;
         }
     } catch (Exception $e) {
         // Safe fallback
     }
+
     return null;
 }
 
@@ -238,14 +316,14 @@ $all_records = $data_stmt->fetchAll(PDO::FETCH_ASSOC);
 // Resolve dynamic metadata for each transfer row
 $transfer_history = [];
 foreach ($all_records as $history) {
-    $details = get_asset_details($pdo, $history['category'], $history['serial_no']);
+    $details = get_asset_details($pdo, $history);
     if ($details) {
-        $history['item_name'] = $details['item_name'] ?: 'Unknown ' . ucfirst($history['category']);
-        $history['brand_model'] = $details['brand_model'] ?: 'N/A';
-        $history['prd_serial_number'] = $details['prd_serial_number'] ?: 'N/A';
-        $history['existing_user'] = $details['existing_user'] ?: 'N/A';
-        $history['comments'] = $details['comments'] ?: '';
-        $history['new_purbani_serial'] = $history['to_location'] . '-' . ($details['unique_code'] ? $details['unique_code'] . '-' : '') . $history['serial_no'];
+        $history['item_name'] = !empty($details['item_name']) ? $details['item_name'] : 'Unknown ' . ucfirst($history['category']);
+        $history['brand_model'] = !empty($details['brand_model']) ? $details['brand_model'] : 'N/A';
+        $history['prd_serial_number'] = !empty($details['prd_serial_number']) ? $details['prd_serial_number'] : 'N/A';
+        $history['existing_user'] = !empty($details['existing_user']) ? $details['existing_user'] : 'N/A';
+        $history['comments'] = !empty($details['comments']) ? $details['comments'] : '';
+        $history['new_purbani_serial'] = !empty($details['new_purbani_serial']) ? $details['new_purbani_serial'] : ($history['to_location'] . '-' . ($details['unique_code'] ? $details['unique_code'] . '-' : '') . $history['serial_no']);
     } else {
         $history['item_name'] = 'Unknown ' . ucfirst($history['category']);
         $history['brand_model'] = 'N/A';
@@ -302,7 +380,7 @@ $paginated_history = array_slice($transfer_history, $offset, $records_per_page);
 // -----------------------------
 // AJAX CSV Export Handler
 // -----------------------------
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_SERVER['HTTP_X_REQUESTED_WITH'])) {
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_SERVER['HTTP_X_REQUESTED_WITH'])) {
     header('Content-Type: text/csv');
     header('Content-Disposition: attachment;filename="transfer_history.csv"');
     

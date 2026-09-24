@@ -5,6 +5,8 @@ if (!isset($_SESSION['logged_in']) || !$_SESSION['logged_in']) {
   exit;
 }
 require 'config.php';
+require_once __DIR__ . '/requisition_receiving_helper.php';
+ensure_requisition_receiving_schema($pdo);
 
 if (!isset($_GET['req_id'])) {
     die("Requisition ID is missing.");
@@ -122,25 +124,59 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                 ]);
             }
 
-            // 3. Replace item records
+            // 3. Preserve existing received quantities before updating items
+            $existing_items_stmt = $pdo->prepare("SELECT item_name, received_qty FROM requisition_items WHERE requisition_id = ?");
+            $existing_items_stmt->execute([$req_id]);
+            $existing_received_by_name = [];
+            while ($ex = $existing_items_stmt->fetch(PDO::FETCH_ASSOC)) {
+                $existing_received_by_name[strtolower(trim($ex['item_name']))] = (int)$ex['received_qty'];
+            }
+
+            // Replace item records with accurate quantity & due calculations
             $pdo->prepare("DELETE FROM requisition_items WHERE requisition_id=?")->execute([$req_id]);
 
             if (!empty($_POST['item_name']) && is_array($_POST['item_name'])) {
-                $stmt_item = $pdo->prepare("INSERT INTO requisition_items (requisition_id, item_name, specification, quantity, company_name, required_for, purpose_reason, product_status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+                $stmt_item = $pdo->prepare("INSERT INTO requisition_items (
+                    requisition_id, item_name, specification, quantity, 
+                    company_name, required_for, purpose_reason, product_status,
+                    requested_qty, received_qty, due_qty, receiving_status
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+
+                $total_new_due = 0;
+                $total_new_recv = 0;
+
                 for ($i = 0; $i < count($_POST['item_name']); $i++) {
                     if (!empty($_POST['item_name'][$i])) {
+                        $item_name = trim($_POST['item_name'][$i]);
+                        $qty = max(1, (int)($_POST['quantity'][$i] ?? 1));
+                        $recv = $existing_received_by_name[strtolower($item_name)] ?? 0;
+                        $recv = min($recv, $qty);
+                        $due = max(0, $qty - $recv);
+                        $item_status = ($due == 0) ? 'Completed' : (($recv > 0) ? 'Partial' : 'Pending');
+
+                        $total_new_due += $due;
+                        $total_new_recv += $recv;
+
                         $stmt_item->execute([
                             $req_id,
-                            $_POST['item_name'][$i],
+                            $item_name,
                             $_POST['specification'][$i] ?? '',
-                            $_POST['quantity'][$i] ?? 1,
+                            $qty,
                             $_POST['company_name'][$i] ?? '',
                             $_POST['required_for'][$i] ?? '',
                             $_POST['purpose_reason'][$i] ?? '',
-                            $_POST['product_status'][$i] ?? 'New'
+                            $_POST['product_status'][$i] ?? 'New',
+                            $qty,
+                            $recv,
+                            $due,
+                            $item_status
                         ]);
                     }
                 }
+
+                // Update parent receiving_status
+                $parent_status = ($total_new_due == 0 && ($total_new_due + $total_new_recv) > 0) ? 'Completed' : (($total_new_recv > 0) ? 'Partial' : 'Pending');
+                $pdo->prepare("UPDATE product_requisition SET receiving_status = ? WHERE requisition_id = ?")->execute([$parent_status, $req_id]);
             }
 
             $pdo->commit();

@@ -5,6 +5,8 @@ if (!isset($_SESSION['logged_in']) || !$_SESSION['logged_in']) {
   exit;
 }
 require 'config.php';
+require_once __DIR__ . '/requisition_receiving_helper.php';
+ensure_requisition_receiving_schema($pdo);
 try {
     // Dynamically create tables if they don't exist
     $pdo->exec("CREATE TABLE IF NOT EXISTS product_requisition (
@@ -148,8 +150,8 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                 requisition_id, req_date, emp_join_date, emp_status, requested_by, 
                 designation, dept, section, emp_id, beneficiary_name, 
                 beneficiary_emp_id, beneficiary_designation, beneficiary_dept, beneficiary_section, 
-                required_type, others_type
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+                required_type, others_type, receiving_status
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Pending')");
 
             $stmt->execute([
                 $requisition_id, $req_date, $first_b['join_date'], $first_b['status'], $requested_by, 
@@ -177,20 +179,28 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                 ]);
             }
 
-            // 3. Array-based insert logic for dynamic items
+            // 3. Array-based insert logic for dynamic items with quantity tracking
             if (!empty($_POST['item_name']) && is_array($_POST['item_name'])) {
-                $stmt_item = $pdo->prepare("INSERT INTO requisition_items (requisition_id, item_name, specification, quantity, company_name, required_for, purpose_reason, product_status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+                $stmt_item = $pdo->prepare("INSERT INTO requisition_items (
+                    requisition_id, item_name, specification, quantity, 
+                    company_name, required_for, purpose_reason, product_status,
+                    requested_qty, received_qty, due_qty, receiving_status
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 'Pending')");
+
                 for ($i = 0; $i < count($_POST['item_name']); $i++) {
                     if (!empty($_POST['item_name'][$i])) {
+                        $item_qty = max(1, (int)($_POST['quantity'][$i] ?? 1));
                         $stmt_item->execute([
                             $requisition_id,
                             $_POST['item_name'][$i],
                             $_POST['specification'][$i] ?? '',
-                            $_POST['quantity'][$i] ?? 1,
+                            $item_qty,
                             $_POST['company_name'][$i] ?? '',
                             $_POST['required_for'][$i] ?? '',
                             $_POST['purpose_reason'][$i] ?? '',
-                            $_POST['product_status'][$i] ?? 'New'
+                            $_POST['product_status'][$i] ?? 'New',
+                            $item_qty, // requested_qty
+                            $item_qty  // due_qty (initially = requested_qty)
                         ]);
                     }
                 }

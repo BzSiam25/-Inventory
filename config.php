@@ -127,7 +127,7 @@ class CentralizedPDOWrapper extends PDO {
                 $tables = [];
             }
             $defaults = [
-                'server', 'laptop', 'rf_laptop', 'rf-laptop', 'rf laptop', 'desktop_pc', 'desktop-pc', 'desktop pc', 'printer', 'scanner', 
+                'server', 'laptop', 'desktop_pc', 'desktop-pc', 'desktop pc', 'printer', 'scanner', 
                 'router_and_ap', 'router-and-ap', 'router and ap', 'switch', 'photocopier', 'dvr_nvr', 
                 'dvr-nvr', 'dvr nvr', 'cctv', 'cctv camera', 'projector', 'pabx', 'attendance_device', 
                 'attendance-device', 'attendance device', 'accessories_and_others', 'accessories-and-others', 'accessories and others',
@@ -558,6 +558,7 @@ class SQLRewriter {
                 'existing_company', 'purchased_for_user', 'purchased_for_user_id', 'purchased_for_user_designation', 'purchased_for_dept',
                 'purchase_date', 'replacement_warranty', 'service_warranty', 'purchase_from_vendor',
                 'present_condition', 'servicing_date', 'comments', 'emp_id', 'h_w_replace_history',
+                'purchase_condition',
                 'delete_flag', 'transfer_flag', 'scrap_flag', 'location', 'date_and_time',
                 'existing_section', 'purchased_for_user_section', 'purchased_for_user_company',
                 'return_status', 'item_condition', 'old_user'

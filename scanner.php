@@ -71,7 +71,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['cc_action'])) {
         $res = drop_custom_column($pdo, $target_table, $_POST['cc_column'] ?? '', $target_comp);
         $_SESSION['message'] = $res[1];
         $_SESSION['alert_type'] = $res[0] ? 'success' : 'danger';
-        header("Location: scanner.php?company=" . urlencode($target_comp) . "&action=edit&category=" . urlencode($target_cat));
+        $ret_action = (!empty($_POST['return_action']) && $_POST['return_action'] === 'entry') ? 'entry' : 'edit';
+        $redirect_page = basename($_SERVER['PHP_SELF']);
+        header("Location: {$redirect_page}?company=" . urlencode($target_comp) . "&action=" . urlencode($ret_action) . "&category=" . urlencode($target_cat));
         exit();
     }
 }

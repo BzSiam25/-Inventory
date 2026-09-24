@@ -93,6 +93,16 @@ if ($emp_id !== '') {
 
         if ($user) {
             try {
+                $chk_u = $pdo->prepare("SELECT role, factory_name FROM users WHERE emp_id = ? LIMIT 1");
+                $chk_u->execute([$emp_id]);
+                $u_info = $chk_u->fetch(PDO::FETCH_ASSOC);
+                if ($u_info) {
+                    $user['existing_role'] = $u_info['role'];
+                    $user['existing_factory'] = $u_info['factory_name'];
+                }
+            } catch (Exception $e) {}
+
+            try {
                 $insert = $pdo->prepare("INSERT INTO employee_info (emp_id, name, section, designation, department, company) 
                                          VALUES (:emp_id, :name, :section, :designation, :department, :company)
                                          ON DUPLICATE KEY UPDATE 

@@ -143,7 +143,7 @@ if (!function_exists('get_custom_columns')) {
             $params = [$table, $slug];
             $comp_clause = "";
             if (!empty($company_code)) {
-                $comp_clause = " AND company_code = ?";
+                $comp_clause = " AND (company_code = ? OR company_code IS NULL OR company_code = '')";
                 $params[] = trim($company_code);
             }
             $stmt = $pdo->prepare("
@@ -307,7 +307,7 @@ if (!function_exists('get_custom_columns')) {
                 $stmt_del = $pdo->prepare("
                     DELETE FROM custom_columns 
                     WHERE (category_slug = ? OR category_slug = ?) AND column_name = ? 
-                      AND company_code = ?
+                      AND (company_code = ? OR company_code IS NULL OR company_code = '')
                 ");
                 $stmt_del->execute([$table, $slug, $col, $company_code]);
             } else {
@@ -437,3 +437,38 @@ if (!function_exists('get_custom_columns')) {
         return $html;
     }
 }
+
+if (!function_exists('handle_custom_column_post_action')) {
+    /**
+     * Unified handler for Add / Drop column POST actions.
+     * Can be invoked from category controllers or centrally.
+     */
+    function handle_custom_column_post_action($pdo, $default_category = '', $default_company = 'HO') {
+        if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['cc_action'])) {
+            if (session_status() === PHP_SESSION_NONE) {
+                session_start();
+            }
+            $target_comp  = !empty($_POST['company']) ? trim($_POST['company']) : $default_company;
+            $target_cat   = !empty($_POST['category']) ? trim($_POST['category']) : $default_category;
+            $target_table = strtolower(str_replace(['-', ' '], '_', $target_cat));
+            $ret_action   = (!empty($_POST['return_action']) && $_POST['return_action'] === 'entry') ? 'entry' : 'edit';
+            $redirect_page = basename($_SERVER['PHP_SELF']);
+
+            if ($_POST['cc_action'] === 'add_column') {
+                $res = add_custom_column($pdo, $target_table, $_POST['cc_label'] ?? '', $_POST['cc_type'] ?? 'text', $target_comp);
+                $_SESSION['message'] = $res[1];
+                $_SESSION['alert_type'] = $res[0] ? 'success' : 'danger';
+                header("Location: {$redirect_page}?company=" . urlencode($target_comp) . "&action=entry&category=" . urlencode($target_cat));
+                exit();
+            }
+            if ($_POST['cc_action'] === 'drop_column') {
+                $res = drop_custom_column($pdo, $target_table, $_POST['cc_column'] ?? '', $target_comp);
+                $_SESSION['message'] = $res[1];
+                $_SESSION['alert_type'] = $res[0] ? 'success' : 'danger';
+                header("Location: {$redirect_page}?company=" . urlencode($target_comp) . "&action=" . urlencode($ret_action) . "&category=" . urlencode($target_cat));
+                exit();
+            }
+        }
+    }
+}
+

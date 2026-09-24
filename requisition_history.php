@@ -1,15 +1,63 @@
 <?php
 // requisition_history.php
 // Clean, Compact, Human-Centric Enterprise Requisition Ledger with Tab Filtering & Server-Side Pagination
-session_start();
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
 if (!isset($_SESSION['logged_in']) || !$_SESSION['logged_in']) {
     header("Location: login.php");
     exit;
 }
 require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/requisition_receiving_helper.php';
+ensure_requisition_receiving_schema($pdo);
 
 // --------------------------------------------------------------------
-// 0. HANDLE REQUISITION DELETION
+// 0A. AJAX: GET REQUISITION RECEIVING DATA
+// --------------------------------------------------------------------
+if (isset($_GET['action']) && $_GET['action'] === 'get_req_receive_data') {
+    header('Content-Type: application/json');
+    $req_id = trim($_GET['req_id'] ?? '');
+    $data = get_product_requisition_receiving_data($pdo, $req_id);
+    if ($data) {
+        echo json_encode(['status' => 'success', 'data' => $data]);
+    } else {
+        echo json_encode(['status' => 'error', 'message' => 'Requisition not found or has no product items.']);
+    }
+    exit;
+}
+
+// --------------------------------------------------------------------
+// 0B. POST: PROCESS PARTIAL / FULL RECEIVE & STOCK-IN HOOK
+// --------------------------------------------------------------------
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['action']) && $_POST['action'] === 'process_receive') {
+    $req_id = trim($_POST['requisition_id'] ?? '');
+    $recv_qtys = $_POST['receiving_now'] ?? [];
+    $metadata = [
+        'challan_no' => trim($_POST['challan_no'] ?? ''),
+        'sr_date' => trim($_POST['sr_date'] ?? date('Y-m-d')),
+        'purchase_from' => trim($_POST['purchase_from'] ?? ''),
+        'company_code' => trim($_POST['company_code'] ?? 'HO'),
+        'comments' => trim($_POST['comments'] ?? ''),
+        'unit_price' => $_POST['unit_price'] ?? []
+    ];
+
+    try {
+        $res = process_requisition_partial_receiving($pdo, $req_id, $recv_qtys, $metadata);
+        $_SESSION['flash_success'] = $res['message'];
+    } catch (Exception $e) {
+        $_SESSION['flash_error'] = "Failed to process receipt: " . $e->getMessage();
+    }
+
+    $redirect_params = $_GET;
+    unset($redirect_params['action'], $redirect_params['req_id']);
+    $url = 'requisition_history.php' . (!empty($redirect_params) ? '?' . http_build_query($redirect_params) : '');
+    header("Location: " . $url);
+    exit;
+}
+
+// --------------------------------------------------------------------
+// 0C. HANDLE REQUISITION DELETION
 // --------------------------------------------------------------------
 if (isset($_GET['delete_all']) && $_GET['delete_all'] === '1') {
     if (!is_super_admin()) {
@@ -117,99 +165,181 @@ $per_page     = isset($_GET['per_page']) ? max(5, min(100, (int)$_GET['per_page'
 $filter_q     = isset($_GET['q']) ? trim($_GET['q']) : '';
 
 // --------------------------------------------------------------------
-// 2. CATEGORY CLASSIFICATION HELPER
+// 2. CATEGORY CLASSIFICATION & BADGE DEFINITIONS
 // --------------------------------------------------------------------
-function classify_requisition_category($items, $req_type = '', $is_email = false) {
-    if ($is_email) {
-        return [
-            'key' => 'email',
-            'name' => 'Email Requisition',
-            'short_name' => 'Email',
-            'icon' => 'fas fa-envelope',
-            'color' => '#7c3aed',
-            'badge_class' => 'badge-cat-email'
-        ];
-    }
-    
-    $item_names = [];
-    $specs = [];
-    if (is_array($items)) {
-        foreach ($items as $it) {
-            if (!empty($it['item_name'])) $item_names[] = $it['item_name'];
-            if (!empty($it['specification'])) $specs[] = $it['specification'];
-        }
-    }
-    $text = strtolower(trim((string)$req_type) . ' ' . implode(' ', $item_names) . ' ' . implode(' ', $specs));
+if (!function_exists('get_category_badge_definition')) {
+    function get_category_badge_definition($category_name_or_key) {
+        $raw = strtolower(trim((string)$category_name_or_key));
+        $norm = str_replace(['_', '-'], ' ', $raw);
+        $norm = preg_replace('/\s+/', ' ', $norm);
 
-    if (preg_match('/\b(laptop|notebook|macbook|thinkpad|elitebook|probook)\b/i', $text)) {
+        if (preg_match('/\b(laptop|notebook|macbook|thinkpad|elitebook|probook|zenbook|pavilion|latitude|inspiron|vostro|tuf)\b/i', $norm)) {
+            return ['key' => 'laptop', 'name' => 'Laptop', 'icon' => 'fas fa-laptop', 'badge_class' => 'badge-cat-laptop'];
+        }
+        if (preg_match('/\b(desktop|desktop pc|workstation|all in one|optiplex|tower|\bpc\b|\bcpu\b|imac)\b/i', $norm)) {
+            return ['key' => 'desktop', 'name' => 'Desktop-PC', 'icon' => 'fas fa-desktop', 'badge_class' => 'badge-cat-desktop'];
+        }
+        if (preg_match('/\b(printer|laserjet|inkjet|toner|cartridge|plotter)\b/i', $norm)) {
+            return ['key' => 'printer_scanner', 'name' => 'Printer', 'icon' => 'fas fa-print', 'badge_class' => 'badge-cat-printer'];
+        }
+        if (preg_match('/\b(scanner)\b/i', $norm)) {
+            return ['key' => 'printer_scanner', 'name' => 'Scanner', 'icon' => 'fas fa-print', 'badge_class' => 'badge-cat-scanner'];
+        }
+        if (preg_match('/\b(photocopier|copier)\b/i', $norm)) {
+            return ['key' => 'printer_scanner', 'name' => 'Photocopier', 'icon' => 'fas fa-copy', 'badge_class' => 'badge-cat-photocopier'];
+        }
+        if (preg_match('/\b(server|poweredge|proliant|rack|\bnas\b|\bsan\b|storage)\b/i', $norm)) {
+            return ['key' => 'server', 'name' => 'Server', 'icon' => 'fas fa-server', 'badge_class' => 'badge-cat-server'];
+        }
+        if (preg_match('/\b(switch|catalyst)\b/i', $norm)) {
+            return ['key' => 'network', 'name' => 'Switch', 'icon' => 'fas fa-network-wired', 'badge_class' => 'badge-cat-switch'];
+        }
+        if (preg_match('/\b(router|access point|\bap\b|wifi)\b/i', $norm)) {
+            return ['key' => 'network', 'name' => 'Router & AP', 'icon' => 'fas fa-wifi', 'badge_class' => 'badge-cat-network'];
+        }
+        if (preg_match('/\b(cctv|camera|dahua|hikvision|bullet|dome)\b/i', $norm)) {
+            return ['key' => 'network', 'name' => 'CCTV Camera', 'icon' => 'fas fa-video', 'badge_class' => 'badge-cat-cctv'];
+        }
+        if (preg_match('/\b(dvr|nvr)\b/i', $norm)) {
+            return ['key' => 'network', 'name' => 'DVR-NVR', 'icon' => 'fas fa-hdd', 'badge_class' => 'badge-cat-dvr'];
+        }
+        if (preg_match('/\b(projector)\b/i', $norm)) {
+            return ['key' => 'accessories', 'name' => 'Projector', 'icon' => 'fas fa-film', 'badge_class' => 'badge-cat-projector'];
+        }
+        if (preg_match('/\b(pabx|ip phone|telephone|phone|intercom)\b/i', $norm)) {
+            return ['key' => 'network', 'name' => 'PABX', 'icon' => 'fas fa-phone-alt', 'badge_class' => 'badge-cat-pabx'];
+        }
+        if (preg_match('/\b(attendance|biometric|zkteco)\b/i', $norm)) {
+            return ['key' => 'network', 'name' => 'Attendance Device', 'icon' => 'fas fa-fingerprint', 'badge_class' => 'badge-cat-attendance'];
+        }
+        if (preg_match('/\b(smart tv|television|\btv\b)\b/i', $norm)) {
+            return ['key' => 'accessories', 'name' => 'Smart TV', 'icon' => 'fas fa-tv', 'badge_class' => 'badge-cat-tv'];
+        }
+        if (preg_match('/\b(firewall|fortigate|sophos)\b/i', $norm)) {
+            return ['key' => 'network', 'name' => 'Firewall', 'icon' => 'fas fa-shield-alt', 'badge_class' => 'badge-cat-firewall'];
+        }
+        if (preg_match('/\b(sensor)\b/i', $norm)) {
+            return ['key' => 'accessories', 'name' => 'Sensor', 'icon' => 'fas fa-microchip', 'badge_class' => 'badge-cat-sensor'];
+        }
+        if (preg_match('/\b(starlink)\b/i', $norm)) {
+            return ['key' => 'network', 'name' => 'Starlink Device', 'icon' => 'fas fa-satellite-dish', 'badge_class' => 'badge-cat-starlink'];
+        }
+        if (preg_match('/\b(accessories|ram|ssd|hdd|hard disk|memory|mouse|keyboard|monitor|display|ups|cable|adapter|headphone|parts)\b/i', $norm)) {
+            return ['key' => 'accessories', 'name' => 'Accessories', 'icon' => 'fas fa-tools', 'badge_class' => 'badge-cat-accessories'];
+        }
+        if ($raw === 'email' || $norm === 'email requisition') {
+            return ['key' => 'email', 'name' => 'Email Requisition', 'icon' => 'fas fa-envelope', 'badge_class' => 'badge-cat-email'];
+        }
+
         return [
-            'key' => 'laptop',
-            'name' => 'Laptop / Notebook',
-            'short_name' => 'Laptop',
-            'icon' => 'fas fa-laptop',
-            'color' => '#2563eb',
-            'badge_class' => 'badge-cat-laptop'
+            'key' => 'others',
+            'name' => (!empty($category_name_or_key) && strtolower($category_name_or_key) !== 'general hardware') ? ucwords($norm) : 'General Hardware',
+            'icon' => 'fas fa-box',
+            'badge_class' => 'badge-cat-others'
         ];
     }
-    if (preg_match('/\b(desktop|desktop-pc|desktop_pc|workstation|all-in-one|optiplex|tower|cpu)\b/i', $text)) {
+}
+
+if (!function_exists('match_category_keywords')) {
+    function match_category_keywords($text, $categories_master = []) {
+        if (!empty($categories_master)) {
+            foreach ($categories_master as $cm) {
+                $c_clean = strtolower(trim($cm['name']));
+                if ($c_clean === '' || $c_clean === 'others' || $c_clean === 'accessories and others') continue;
+                if (preg_match('/(^|[^a-z0-9])' . preg_quote($c_clean, '/') . '([^a-z0-9]|$)/i', $text)) {
+                    return $cm['name'];
+                }
+            }
+        }
+        return null;
+    }
+}
+
+if (!function_exists('resolve_requisition_categories')) {
+    function resolve_requisition_categories($items, $req_type = '', $is_email = false, $products_cat_map = [], $categories_master = []) {
+        if ($is_email) {
+            $badge = get_category_badge_definition('email');
+            return [
+                'badges' => [$badge],
+                'keys' => ['email'],
+                'primary' => $badge
+            ];
+        }
+
+        $detected_categories = [];
+
+        if (!empty($items) && is_array($items)) {
+            foreach ($items as $it) {
+                $name_clean = strtolower(trim((string)($it['item_name'] ?? '')));
+                $spec_clean = strtolower(trim((string)($it['specification'] ?? '')));
+                $resolved_cat = null;
+
+                // 1. Direct catalog lookup in products table
+                if (!empty($name_clean) && isset($products_cat_map[$name_clean])) {
+                    $resolved_cat = $products_cat_map[$name_clean];
+                }
+
+                // 2. Direct match in categories table
+                if (empty($resolved_cat) && !empty($categories_master)) {
+                    foreach ($categories_master as $cm) {
+                        $c_name = strtolower(trim($cm['name']));
+                        $c_slug = strtolower(trim($cm['slug']));
+                        if ($name_clean === $c_name || $name_clean === $c_slug) {
+                            $resolved_cat = $cm['name'];
+                            break;
+                        }
+                    }
+                }
+
+                // 3. Keyword / alias detection on item name & specification
+                if (empty($resolved_cat)) {
+                    $combined = $name_clean . ' ' . $spec_clean;
+                    $resolved_cat = match_category_keywords($combined, $categories_master);
+                    if (empty($resolved_cat)) {
+                        $b_test = get_category_badge_definition($combined);
+                        if ($b_test['key'] !== 'others') {
+                            $resolved_cat = $b_test['name'];
+                        }
+                    }
+                }
+
+                if (!empty($resolved_cat)) {
+                    $badge = get_category_badge_definition($resolved_cat);
+                    $detected_categories[$badge['name']] = $badge;
+                }
+            }
+        }
+
+        // 4. Fallback to req_type / others_type
+        if (empty($detected_categories) && !empty($req_type) && strtolower($req_type) !== 'it product' && strtolower($req_type) !== 'general hardware') {
+            $badge = get_category_badge_definition($req_type);
+            $detected_categories[$badge['name']] = $badge;
+        }
+
+        // 5. Default fallback
+        if (empty($detected_categories)) {
+            $badge = get_category_badge_definition('General Hardware');
+            $detected_categories[$badge['name']] = $badge;
+        }
+
+        $badges = array_values($detected_categories);
+        $keys = array_values(array_unique(array_column($badges, 'key')));
+        $primary = $badges[0];
+
         return [
-            'key' => 'desktop',
-            'name' => 'Desktop PC',
-            'short_name' => 'Desktop',
-            'icon' => 'fas fa-desktop',
-            'color' => '#16a34a',
-            'badge_class' => 'badge-cat-desktop'
+            'badges' => $badges,
+            'keys' => $keys,
+            'primary' => $primary
         ];
     }
-    if (preg_match('/\b(printer|scanner|photocopier|copier|toner|cartridge|plotter)\b/i', $text)) {
-        return [
-            'key' => 'printer_scanner',
-            'name' => 'Printer & Scanner',
-            'short_name' => 'Printer/Scanner',
-            'icon' => 'fas fa-print',
-            'color' => '#d97706',
-            'badge_class' => 'badge-cat-printer'
-        ];
+}
+
+if (!function_exists('classify_requisition_category')) {
+    function classify_requisition_category($items, $req_type = '', $is_email = false) {
+        global $products_cat_map, $categories_master;
+        $res = resolve_requisition_categories($items, $req_type, $is_email, $products_cat_map ?? [], $categories_master ?? []);
+        return $res['primary'];
     }
-    if (preg_match('/\b(server|storage|nas|san|rack)\b/i', $text)) {
-        return [
-            'key' => 'server',
-            'name' => 'Server & Storage',
-            'short_name' => 'Server',
-            'icon' => 'fas fa-server',
-            'color' => '#9333ea',
-            'badge_class' => 'badge-cat-server'
-        ];
-    }
-    if (preg_match('/\b(switch|router|access point|ap|firewall|wifi|pabx|ip phone|telephone|phone|cctv|camera|dvr|nvr)\b/i', $text)) {
-        return [
-            'key' => 'network',
-            'name' => 'Network & Security',
-            'short_name' => 'Network',
-            'icon' => 'fas fa-network-wired',
-            'color' => '#0284c7',
-            'badge_class' => 'badge-cat-network'
-        ];
-    }
-    if (preg_match('/\b(ram|ssd|hdd|hard disk|m\.2|nvme|memory|mouse|keyboard|monitor|display|ups|cable|adapter|headphone|accessories)\b/i', $text)) {
-        return [
-            'key' => 'accessories',
-            'name' => 'Peripherals & Accessories',
-            'short_name' => 'Accessories',
-            'icon' => 'fas fa-tools',
-            'color' => '#475569',
-            'badge_class' => 'badge-cat-accessories'
-        ];
-    }
-    
-    return [
-        'key' => 'others',
-        'name' => 'General Hardware',
-        'short_name' => 'General HW',
-        'icon' => 'fas fa-box',
-        'color' => '#64748b',
-        'badge_class' => 'badge-cat-others'
-    ];
 }
 
 // --------------------------------------------------------------------
@@ -226,6 +356,21 @@ if ($is_search_mode) {
         $beneficiary_profile = $stmt_emp->fetch(PDO::FETCH_ASSOC);
     } catch (Exception $e) {}
 }
+
+// Preload Master Categories & Product Catalog for Dynamic Category Resolution
+$categories_master = [];
+try {
+    $stmt_cats = $pdo->query("SELECT id, name, slug, short_name FROM categories ORDER BY CHAR_LENGTH(name) DESC");
+    $categories_master = $stmt_cats->fetchAll(PDO::FETCH_ASSOC);
+} catch (Exception $e) {}
+
+$products_cat_map = [];
+try {
+    $stmt_prods = $pdo->query("SELECT LOWER(TRIM(product_name)) as p_name, category FROM products WHERE category IS NOT NULL AND category != ''");
+    while ($pr = $stmt_prods->fetch(PDO::FETCH_ASSOC)) {
+        $products_cat_map[$pr['p_name']] = trim($pr['category']);
+    }
+} catch (Exception $e) {}
 
 // Preload child table items for optimal performance
 $all_items_by_req = [];
@@ -345,12 +490,50 @@ foreach ($product_raw_records as $p) {
     $primary_b_dept = !empty($b_rows[0]['beneficiary_dept']) ? $b_rows[0]['beneficiary_dept'] : (!empty($p['beneficiary_dept']) ? $p['beneficiary_dept'] : ($p['dept'] ?? ''));
     $primary_b_sec = !empty($b_rows[0]['beneficiary_section']) ? $b_rows[0]['beneficiary_section'] : (!empty($p['beneficiary_section']) ? $p['beneficiary_section'] : ($p['section'] ?? ''));
 
-    $cat_meta = classify_requisition_category($items, $p['required_type'] ?? '', false);
+    $cat_resolution = resolve_requisition_categories($items, $p['required_type'] ?? '', false, $products_cat_map, $categories_master);
+    $cat_meta = $cat_resolution['primary'];
+    $cat_badges = $cat_resolution['badges'];
+    $cat_keys = $cat_resolution['keys'];
+
+    // Calculate receiving metrics for this product requisition
+    $sum_req = 0;
+    $sum_recv = 0;
+    $sum_due = 0;
+    $normalized_items = [];
+    if (!empty($items)) {
+        foreach ($items as $it_chk) {
+            $r_q = (int)($it_chk['requested_qty'] > 0 ? $it_chk['requested_qty'] : $it_chk['quantity']);
+            $rc_q = (int)($it_chk['received_qty'] ?? 0);
+            $d_q = max(0, $r_q - $rc_q);
+            $it_status = ($d_q <= 0 && $r_q > 0) ? 'Completed' : (($rc_q > 0) ? 'Partial' : 'Pending');
+
+            $it_chk['requested_qty'] = $r_q;
+            $it_chk['received_qty'] = $rc_q;
+            $it_chk['due_qty'] = $d_q;
+            $it_chk['receiving_status'] = $it_status;
+
+            $sum_req += $r_q;
+            $sum_recv += $rc_q;
+            $sum_due += $d_q;
+            $normalized_items[] = $it_chk;
+        }
+    }
+
+    // Ground truth receiving status
+    if ($sum_due <= 0 && $sum_req > 0) {
+        $rec_status = 'Completed';
+    } elseif ($sum_recv > 0) {
+        $rec_status = 'Partial';
+    } else {
+        $rec_status = 'Pending';
+    }
 
     $all_requisitions[] = [
         'type' => 'Product Requisition',
         'is_email' => false,
         'category_meta' => $cat_meta,
+        'category_badges' => $cat_badges,
+        'category_keys' => $cat_keys,
         'requisition_id' => $p['requisition_id'],
         'req_date' => $p['req_date'],
         'beneficiary_name' => $primary_b_name,
@@ -359,10 +542,14 @@ foreach ($product_raw_records as $p) {
         'beneficiary_dept' => $primary_b_dept,
         'beneficiary_section' => $primary_b_sec,
         'beneficiaries_list' => $b_summary,
-        'items_list' => $items,
+        'items_list' => $normalized_items,
         'details' => !empty($p['items_summary']) ? $p['items_summary'] : ($p['required_type'] ?? 'N/A'),
         'print_url' => 'print_product_req.php?req_id=' . urlencode($p['requisition_id']),
         'edit_url' => 'edit_product_req.php?req_id=' . urlencode($p['requisition_id']),
+        'receiving_status' => $rec_status,
+        'sum_requested' => $sum_req,
+        'sum_received' => $sum_recv,
+        'sum_due' => $sum_due,
         'created_at' => $p['created_at'] ?? $p['req_date']
     ];
 }
@@ -416,12 +603,17 @@ foreach ($email_raw_records as $e) {
         $details_parts[] = "Justification: " . $e['justification'];
     }
 
-    $cat_meta = classify_requisition_category([], '', true);
+    $cat_resolution = resolve_requisition_categories([], '', true);
+    $cat_meta = $cat_resolution['primary'];
+    $cat_badges = $cat_resolution['badges'];
+    $cat_keys = $cat_resolution['keys'];
 
     $all_requisitions[] = [
         'type' => 'Email Requisition',
         'is_email' => true,
         'category_meta' => $cat_meta,
+        'category_badges' => $cat_badges,
+        'category_keys' => $cat_keys,
         'requisition_id' => $e['requisition_id'],
         'req_date' => $e['req_date'],
         'beneficiary_name' => $primary_b_name,
@@ -434,6 +626,10 @@ foreach ($email_raw_records as $e) {
         'details' => !empty($details_parts) ? implode("\n", $details_parts) : 'N/A',
         'print_url' => 'print_email_req.php?req_id=' . urlencode($e['requisition_id']),
         'edit_url' => 'edit_email_req.php?req_id=' . urlencode($e['requisition_id']),
+        'receiving_status' => 'N/A',
+        'sum_requested' => 0,
+        'sum_received' => 0,
+        'sum_due' => 0,
         'created_at' => $e['created_at'] ?? $e['req_date']
     ];
 }
@@ -472,18 +668,40 @@ $tab_counts = [
 
 $product_count_total = 0;
 $email_count_total = 0;
+$pending_count_total = 0;
+$partial_count_total = 0;
+$completed_count_total = 0;
 
 foreach ($all_requisitions as $req) {
     if ($req['is_email']) {
         $email_count_total++;
+        $tab_counts['email']++;
     } else {
         $product_count_total++;
-    }
-    $k = $req['category_meta']['key'];
-    if (isset($tab_counts[$k])) {
-        $tab_counts[$k]++;
-    } else {
-        $tab_counts['others']++;
+        if ($req['receiving_status'] === 'Completed') {
+            $completed_count_total++;
+        } elseif ($req['receiving_status'] === 'Partial') {
+            $partial_count_total++;
+        } else {
+            $pending_count_total++;
+        }
+
+        $seen_tab_keys = [];
+        if (!empty($req['category_badges'])) {
+            foreach ($req['category_badges'] as $b) {
+                $k = $b['key'];
+                if (!isset($seen_tab_keys[$k])) {
+                    $seen_tab_keys[$k] = true;
+                    if (isset($tab_counts[$k])) {
+                        $tab_counts[$k]++;
+                    } else {
+                        $tab_counts['others']++;
+                    }
+                }
+            }
+        } else {
+            $tab_counts['others']++;
+        }
     }
 }
 
@@ -547,19 +765,27 @@ if (!isset($category_tabs[$selected_cat])) {
 $filtered_requisitions = [];
 foreach ($all_requisitions as $req) {
     // 1. Category Tab Filter
-    if ($selected_cat !== 'all' && $req['category_meta']['key'] !== $selected_cat) {
-        continue;
+    if ($selected_cat !== 'all') {
+        if ($selected_cat === 'email') {
+            if (!$req['is_email']) continue;
+        } else {
+            $keys = $req['category_keys'] ?? [$req['category_meta']['key'] ?? 'others'];
+            if ($req['is_email'] || !in_array($selected_cat, $keys)) {
+                continue;
+            }
+        }
     }
 
     // 2. Keyword Filter (if any)
     if ($filter_q !== '') {
+        $cat_names = !empty($req['category_badges']) ? implode(' ', array_column($req['category_badges'], 'name')) : ($req['category_meta']['name'] ?? '');
         $haystack = strtolower(
             $req['requisition_id'] . ' ' .
             $req['beneficiary_name'] . ' ' .
             $req['beneficiary_emp_id'] . ' ' .
             $req['beneficiary_designation'] . ' ' .
             $req['details'] . ' ' .
-            $req['category_meta']['name']
+            $cat_names
         );
         if (strpos($haystack, strtolower($filter_q)) === false) {
             continue;
@@ -979,8 +1205,20 @@ function build_req_url($new_params = []) {
     .badge-cat-laptop { background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; }
     .badge-cat-desktop { background: #f0fdf4; color: #15803d; border: 1px solid #bbf7d0; }
     .badge-cat-printer { background: #fffbeb; color: #b45309; border: 1px solid #fde68a; }
+    .badge-cat-scanner { background: #fff7ed; color: #c2410c; border: 1px solid #fed7aa; }
+    .badge-cat-photocopier { background: #fefce8; color: #a16207; border: 1px solid #fef08a; }
     .badge-cat-server { background: #faf5ff; color: #7e22ce; border: 1px solid #e9d5ff; }
     .badge-cat-network { background: #f0f9ff; color: #0369a1; border: 1px solid #bae6fd; }
+    .badge-cat-switch { background: #ecfeff; color: #0e7490; border: 1px solid #a5f3fc; }
+    .badge-cat-cctv { background: #fff1f2; color: #be123c; border: 1px solid #fecdd3; }
+    .badge-cat-dvr { background: #eef2ff; color: #4338ca; border: 1px solid #c7d2fe; }
+    .badge-cat-projector { background: #fdf4ff; color: #a21caf; border: 1px solid #f5d0fe; }
+    .badge-cat-pabx { background: #f0fdfa; color: #0f766e; border: 1px solid #99f6e4; }
+    .badge-cat-attendance { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; }
+    .badge-cat-tv { background: #f5f3ff; color: #6d28d9; border: 1px solid #ddd6fe; }
+    .badge-cat-firewall { background: #fff1f2; color: #9f1239; border: 1px solid #fda4af; }
+    .badge-cat-sensor { background: #f0fdf4; color: #166534; border: 1px solid #bbf7d0; }
+    .badge-cat-starlink { background: #e0f2fe; color: #0369a1; border: 1px solid #7dd3fc; }
     .badge-cat-accessories { background: #f1f5f9; color: #334155; border: 1px solid #cbd5e1; }
     .badge-cat-email { background: #faf5ff; color: #6b21a8; border: 1px solid #e9d5ff; }
     .badge-cat-others { background: #f8fafc; color: #475569; border: 1px solid #e2e8f0; }
@@ -1099,6 +1337,61 @@ function build_req_url($new_params = []) {
     .btn-act-delete:hover {
       background: #ffe4e6;
       color: #be123c;
+    }
+    .btn-act-receive {
+      background: #ecfdf5;
+      color: #059669;
+      border: 1px solid #a7f3d0;
+      cursor: pointer;
+    }
+    .btn-act-receive:hover {
+      background: #d1fae5;
+      color: #047857;
+      border-color: #6ee7b7;
+    }
+    .btn-act-completed {
+      background: #f1f5f9;
+      color: #059669;
+      border: 1px solid #e2e8f0;
+      cursor: default;
+    }
+
+    /* Receiving Status Badges */
+    .badge-status-pending {
+      background: #fef3c7;
+      color: #92400e;
+      border: 1px solid #fde68a;
+      font-size: 0.68rem;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 4px;
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+    }
+    .badge-status-partial {
+      background: #eff6ff;
+      color: #1e40af;
+      border: 1px solid #bfdbfe;
+      font-size: 0.68rem;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 4px;
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+    }
+    .badge-status-completed {
+      background: #ecfdf5;
+      color: #065f46;
+      border: 1px solid #a7f3d0;
+      font-size: 0.68rem;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 4px;
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
     }
 
     /* Pagination Bar */
@@ -1300,6 +1593,21 @@ function build_req_url($new_params = []) {
       <span>Beneficiaries:</span>
       <span class="val"><?= count($distinct_beneficiary_ids) ?></span>
     </div>
+    <div class="kpi-pill" style="border-color:#fde68a; background:#fefce8; color:#92400e;">
+      <i class="fas fa-clock" style="color:#d97706;"></i>
+      <span>Pending:</span>
+      <span class="val" style="color:#92400e;"><?= $pending_count_total ?></span>
+    </div>
+    <div class="kpi-pill" style="border-color:#bfdbfe; background:#eff6ff; color:#1e40af;">
+      <i class="fas fa-boxes-packing" style="color:#2563eb;"></i>
+      <span>Partial:</span>
+      <span class="val" style="color:#1e40af;"><?= $partial_count_total ?></span>
+    </div>
+    <div class="kpi-pill" style="border-color:#bbf7d0; background:#f0fdf4; color:#065f46;">
+      <i class="fas fa-check-circle" style="color:#16a34a;"></i>
+      <span>Completed:</span>
+      <span class="val" style="color:#065f46;"><?= $completed_count_total ?></span>
+    </div>
     <?php if ($selected_cat !== 'all'): ?>
       <div class="kpi-pill" style="border-color: #cbd5e1; background: #f1f5f9;">
         <i class="fas fa-filter text-primary"></i>
@@ -1373,16 +1681,17 @@ function build_req_url($new_params = []) {
           <tr>
             <th width="3%" class="text-center">#</th>
             <th width="14%">Req ID &amp; Date</th>
-            <th width="13%">Category</th>
-            <th width="23%">Beneficiary / User</th>
-            <th width="31%">Requisition Details</th>
-            <th width="16%" class="text-end">Actions</th>
+            <th width="12%">Category</th>
+            <th width="19%">Beneficiary / User</th>
+            <th width="24%">Requisition Details</th>
+            <th width="13%">Fulfillment</th>
+            <th width="15%" class="text-end">Actions</th>
           </tr>
         </thead>
         <tbody>
           <?php if (empty($paged_records)): ?>
             <tr>
-              <td colspan="6">
+              <td colspan="7">
                 <div class="empty-state">
                   <i class="fas fa-inbox"></i>
                   <div class="empty-state-title">No Requisitions Found</div>
@@ -1419,9 +1728,19 @@ function build_req_url($new_params = []) {
                   </div>
                 </td>
                 <td>
-                  <span class="badge-cat <?= $cat['badge_class'] ?>">
-                    <i class="<?= $cat['icon'] ?>"></i> <?= htmlspecialchars($cat['name']) ?>
-                  </span>
+                  <div class="d-flex flex-wrap gap-1 align-items-center">
+                    <?php if (!empty($req['category_badges'])): ?>
+                      <?php foreach ($req['category_badges'] as $c_badge): ?>
+                        <span class="badge-cat <?= $c_badge['badge_class'] ?>" title="<?= htmlspecialchars($c_badge['name']) ?>">
+                          <i class="<?= $c_badge['icon'] ?>"></i> <?= htmlspecialchars($c_badge['name']) ?>
+                        </span>
+                      <?php endforeach; ?>
+                    <?php else: ?>
+                      <span class="badge-cat <?= $cat['badge_class'] ?>">
+                        <i class="<?= $cat['icon'] ?>"></i> <?= htmlspecialchars($cat['name']) ?>
+                      </span>
+                    <?php endif; ?>
+                  </div>
                 </td>
                 <td>
                   <div class="b-cell-item" id="b_stack_<?= $idx ?>">
@@ -1454,11 +1773,67 @@ function build_req_url($new_params = []) {
                 </td>
                 <td>
                   <div class="details-snippet">
-                    <?= nl2br(htmlspecialchars($req['details'])) ?>
+                    <?php if (!$req['is_email'] && !empty($req['items_list'])): ?>
+                      <?php foreach ($req['items_list'] as $it): 
+                          $it_req = (int)($it['requested_qty'] > 0 ? $it['requested_qty'] : $it['quantity']);
+                          $it_recv = (int)($it['received_qty'] ?? 0);
+                          $it_due = max(0, $it_req - $it_recv);
+                      ?>
+                        <div class="mb-1 pb-1 border-bottom border-light">
+                          <div class="fw-semibold text-dark"><?= htmlspecialchars($it['item_name']) ?></div>
+                          <?php if (!empty($it['specification'])): ?>
+                            <div class="text-muted" style="font-size: 0.68rem;"><?= htmlspecialchars($it['specification']) ?></div>
+                          <?php endif; ?>
+                          <div class="d-flex align-items-center gap-1 mt-1 flex-wrap" style="font-size: 0.69rem;">
+                            <span class="badge bg-light text-secondary border px-1 py-0">Req: <?= $it_req ?></span>
+                            <span class="badge bg-light text-primary border px-1 py-0">Recv: <?= $it_recv ?></span>
+                            <?php if ($it_due > 0): ?>
+                              <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-1 py-0 fw-bold">Due: <?= $it_due ?></span>
+                            <?php else: ?>
+                              <span class="badge bg-success-subtle text-success border border-success-subtle px-1 py-0"><i class="fas fa-check"></i> Fulfilled</span>
+                            <?php endif; ?>
+                          </div>
+                        </div>
+                      <?php endforeach; ?>
+                    <?php else: ?>
+                      <?= nl2br(htmlspecialchars($req['details'])) ?>
+                    <?php endif; ?>
                   </div>
+                </td>
+                <td>
+                  <?php if (!$req['is_email']): 
+                      $st = $req['receiving_status'];
+                      $st_class = ($st === 'Completed') ? 'badge-status-completed' : (($st === 'Partial') ? 'badge-status-partial' : 'badge-status-pending');
+                      $st_icon = ($st === 'Completed') ? 'fas fa-check-circle' : (($st === 'Partial') ? 'fas fa-boxes-packing' : 'fas fa-clock');
+                  ?>
+                    <div>
+                      <span class="<?= $st_class ?>">
+                        <i class="<?= $st_icon ?>"></i> <?= htmlspecialchars($st) ?>
+                      </span>
+                    </div>
+                    <div class="mt-1" style="font-size: 0.71rem; color: #475569; font-weight: 500;">
+                      Recv: <strong><?= $req['sum_received'] ?></strong> / <?= $req['sum_requested'] ?>
+                      <?php if ($req['sum_due'] > 0): ?>
+                        <span class="text-danger fw-bold ms-1" title="Remaining Due Balance">(Due: <?= $req['sum_due'] ?>)</span>
+                      <?php endif; ?>
+                    </div>
+                  <?php else: ?>
+                    <span class="text-muted" style="font-size: 0.75rem;">—</span>
+                  <?php endif; ?>
                 </td>
                 <td class="text-end">
                   <div class="d-inline-flex gap-1 justify-content-end flex-nowrap">
+                    <?php if (!$req['is_email']): ?>
+                      <?php if ($req['receiving_status'] !== 'Completed'): ?>
+                        <button type="button" class="btn-act btn-act-receive" onclick="openReceiveModal('<?= htmlspecialchars($req['requisition_id'], ENT_QUOTES) ?>')" title="Receive shipment &amp; push to inventory">
+                          <i class="fas fa-dolly"></i> Receive
+                        </button>
+                      <?php else: ?>
+                        <span class="btn-act btn-act-completed" title="Requisition completely fulfilled">
+                          <i class="fas fa-check-double text-success"></i> Full
+                        </span>
+                      <?php endif; ?>
+                    <?php endif; ?>
                     <a href="<?= $req['print_url'] ?>" target="_blank" class="btn-act btn-act-print" title="Print Requisition">
                       <i class="fas fa-print"></i> Print
                     </a>
@@ -1555,6 +1930,142 @@ function build_req_url($new_params = []) {
 </div>
 </div>
 
+<!-- PARTIAL RECEIVING & STOCK-IN MODAL -->
+<div class="modal fade" id="receiveModal" tabindex="-1" aria-labelledby="receiveModalLabel" aria-hidden="true" data-bs-backdrop="static">
+  <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content border-0 shadow">
+      
+      <!-- Modal Header -->
+      <div class="modal-header bg-light py-2 px-3 border-bottom">
+        <div class="d-flex align-items-center gap-2">
+          <div class="bg-primary text-white rounded p-1.5 d-inline-flex align-items-center justify-content-center" style="width:28px; height:28px; font-size:0.85rem;">
+            <i class="fas fa-dolly"></i>
+          </div>
+          <div>
+            <h6 class="modal-title fw-bold text-dark mb-0" id="receiveModalLabel" style="font-size: 0.92rem;">
+              Receive Requisition Items &amp; Stock-In
+            </h6>
+            <span class="text-muted" style="font-size: 0.72rem;">Log arriving shipments, manage remaining due balances, and auto-push items to stock</span>
+          </div>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+
+      <!-- Modal Body -->
+      <div class="modal-body p-3">
+        
+        <!-- Loading State -->
+        <div id="recv_modal_loading" class="text-center py-4">
+          <div class="spinner-border text-primary" role="status" style="width: 2rem; height: 2rem;">
+            <span class="visually-hidden">Loading...</span>
+          </div>
+          <div class="text-muted mt-2" style="font-size: 0.8rem;">Loading requisition items and due balance...</div>
+        </div>
+
+        <!-- Error State -->
+        <div id="recv_modal_error" class="alert alert-danger d-none py-2 px-3" style="font-size: 0.82rem;">
+          <i class="fas fa-exclamation-triangle me-1"></i> <span id="recv_modal_error_text"></span>
+        </div>
+
+        <!-- Loaded Content / Form -->
+        <form id="receiveItemForm" method="POST" action="requisition_history.php<?= !empty($_SERVER['QUERY_STRING']) ? '?' . htmlspecialchars($_SERVER['QUERY_STRING']) : '' ?>" class="d-none" onsubmit="return validateReceiveSubmission();">
+          <input type="hidden" name="action" value="process_receive">
+          <input type="hidden" name="requisition_id" id="recv_form_req_id" value="">
+
+          <!-- Requisition Summary Banner -->
+          <div class="p-2 mb-3 rounded bg-light border d-flex align-items-center justify-content-between flex-wrap gap-2" style="font-size: 0.78rem;">
+            <div>
+              <span class="text-muted">Requisition ID:</span>
+              <strong id="recv_summary_req_id" class="text-primary font-monospace"></strong>
+            </div>
+            <div>
+              <span class="text-muted">Beneficiary:</span>
+              <strong id="recv_summary_beneficiary" class="text-dark"></strong>
+            </div>
+            <div>
+              <span class="text-muted">Dept / Sec:</span>
+              <strong id="recv_summary_dept" class="text-dark"></strong>
+            </div>
+            <div>
+              <span class="text-muted">Status:</span>
+              <span id="recv_summary_status" class="badge"></span>
+            </div>
+          </div>
+
+          <!-- Shipment Info Inputs -->
+          <div class="row g-2 mb-3">
+            <div class="col-md-3">
+              <label class="form-label mb-1 fw-bold text-secondary" style="font-size: 0.73rem;">Receiving Date <span class="text-danger">*</span></label>
+              <input type="date" name="sr_date" value="<?= date('Y-m-d') ?>" class="form-control form-control-sm" required style="font-size: 0.78rem;">
+            </div>
+            <div class="col-md-3">
+              <label class="form-label mb-1 fw-bold text-secondary" style="font-size: 0.73rem;">Challan / Invoice No</label>
+              <input type="text" name="challan_no" placeholder="e.g. CH-2026-091" class="form-control form-control-sm" style="font-size: 0.78rem;">
+            </div>
+            <div class="col-md-3">
+              <label class="form-label mb-1 fw-bold text-secondary" style="font-size: 0.73rem;">Supplier / Vendor</label>
+              <input type="text" name="purchase_from" placeholder="e.g. Star Tech / Global Brand" class="form-control form-control-sm" style="font-size: 0.78rem;">
+            </div>
+            <div class="col-md-3">
+              <label class="form-label mb-1 fw-bold text-secondary" style="font-size: 0.73rem;">Target Branch</label>
+              <select name="company_code" id="recv_company_code" class="form-select form-select-sm" style="font-size: 0.78rem;">
+                <option value="HO" selected>HO (Head Office)</option>
+                <option value="PCL">PCL</option>
+                <option value="PFL">PFL</option>
+                <option value="PML">PML</option>
+                <option value="PDL">PDL</option>
+                <option value="PNTL">PNTL</option>
+                <option value="PKL">PKL</option>
+                <option value="KTL">KTL</option>
+                <option value="DML">DML</option>
+                <option value="OTHER">OTHER</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Items Table -->
+          <div class="table-responsive border rounded mb-2" style="max-height: 260px; overflow-y: auto;">
+            <table class="table table-sm table-hover align-middle mb-0" style="font-size: 0.75rem;">
+              <thead class="table-light sticky-top">
+                <tr>
+                  <th width="35%">Item &amp; Specification</th>
+                  <th width="12%" class="text-center">Requested</th>
+                  <th width="12%" class="text-center">Received</th>
+                  <th width="12%" class="text-center">Due Qty</th>
+                  <th width="15%" class="text-center text-primary">Receive Now</th>
+                  <th width="14%" class="text-end">Unit Price</th>
+                </tr>
+              </thead>
+              <tbody id="recv_items_tbody">
+                <!-- Populated via JS -->
+              </tbody>
+            </table>
+          </div>
+
+          <!-- Remarks / Comments -->
+          <div class="mb-2">
+            <label class="form-label mb-1 fw-bold text-secondary" style="font-size: 0.73rem;">Remarks / Shipment Notes</label>
+            <input type="text" name="comments" placeholder="Optional notes about this shipment (e.g., partial batch 1 of 2)..." class="form-control form-control-sm" style="font-size: 0.78rem;">
+          </div>
+
+          <div class="modal-footer border-top px-0 pb-0 pt-2 mt-3 d-flex justify-content-between align-items-center">
+            <div style="font-size: 0.74rem;" class="text-muted">
+              Total Receiving Now: <strong id="recv_total_now_pill" class="text-primary fs-6">0</strong> unit(s)
+            </div>
+            <div class="d-flex gap-2">
+              <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal" style="font-size:0.75rem;">Cancel</button>
+              <button type="submit" id="btn_confirm_receive" class="btn btn-sm btn-success d-inline-flex align-items-center gap-1" style="font-size:0.75rem; font-weight:600;">
+                <i class="fas fa-check-circle"></i> Confirm &amp; Push to Stock-In
+              </button>
+            </div>
+          </div>
+        </form>
+
+      </div>
+    </div>
+  </div>
+</div>
+
 <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/js/bootstrap.bundle.min.js"></script>
 <script>
@@ -1586,6 +2097,163 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 });
+
+let currentReceiveData = null;
+
+function openReceiveModal(reqId) {
+    const modalEl = document.getElementById('receiveModal');
+    if (!modalEl) return;
+    const bsModal = bootstrap.Modal.getOrCreateInstance(modalEl);
+    
+    document.getElementById('recv_modal_loading').classList.remove('d-none');
+    document.getElementById('receiveItemForm').classList.add('d-none');
+    document.getElementById('recv_modal_error').classList.add('d-none');
+    document.getElementById('recv_form_req_id').value = reqId;
+
+    bsModal.show();
+
+    fetch('requisition_history.php?action=get_req_receive_data&req_id=' + encodeURIComponent(reqId))
+        .then(res => res.json())
+        .then(res => {
+            document.getElementById('recv_modal_loading').classList.add('d-none');
+            if (res.status === 'success' && res.data) {
+                currentReceiveData = res.data;
+                renderReceiveModalData(res.data);
+                document.getElementById('receiveItemForm').classList.remove('d-none');
+            } else {
+                document.getElementById('recv_modal_error_text').textContent = res.message || 'Failed to load requisition items.';
+                document.getElementById('recv_modal_error').classList.remove('d-none');
+            }
+        })
+        .catch(err => {
+            document.getElementById('recv_modal_loading').classList.add('d-none');
+            document.getElementById('recv_modal_error_text').textContent = 'Network or server error while loading requisition data.';
+            document.getElementById('recv_modal_error').classList.remove('d-none');
+        });
+}
+
+function renderReceiveModalData(data) {
+    const p = data.requisition || {};
+    const b = (data.beneficiaries && data.beneficiaries.length > 0) ? data.beneficiaries[0] : {};
+    
+    document.getElementById('recv_summary_req_id').textContent = p.requisition_id || '';
+    const bName = b.beneficiary_name || p.beneficiary_name || p.requested_by || 'N/A';
+    const bEmp = b.beneficiary_emp_id || p.beneficiary_emp_id || p.emp_id || '';
+    document.getElementById('recv_summary_beneficiary').textContent = bName + (bEmp ? ' (' + bEmp + ')' : '');
+    
+    const bDept = b.beneficiary_dept || p.beneficiary_dept || p.dept || 'N/A';
+    const bSec = b.beneficiary_section || p.beneficiary_section || p.section || '';
+    document.getElementById('recv_summary_dept').textContent = bDept + (bSec ? ' / ' + bSec : '');
+
+    const statusBadge = document.getElementById('recv_summary_status');
+    const st = data.overall_status || 'Pending';
+    statusBadge.textContent = st;
+    statusBadge.className = 'badge ' + (st === 'Completed' ? 'bg-success' : (st === 'Partial' ? 'bg-primary' : 'bg-warning text-dark'));
+
+    const tbody = document.getElementById('recv_items_tbody');
+    tbody.innerHTML = '';
+
+    const items = data.items || [];
+    items.forEach(it => {
+        const tr = document.createElement('tr');
+        const req = parseInt(it.requested_qty || it.quantity || 0);
+        const recv = parseInt(it.received_qty || 0);
+        const due = (it.due_qty !== undefined && it.due_qty !== null) ? parseInt(it.due_qty) : Math.max(0, req - recv);
+        const isFull = (due <= 0);
+
+        tr.innerHTML = `
+            <td>
+                <div class="fw-bold text-dark">${escapeHtml(it.item_name || '')}</div>
+                ${it.specification ? `<div class="text-muted" style="font-size:0.7rem;">${escapeHtml(it.specification)}</div>` : ''}
+            </td>
+            <td class="text-center font-monospace">${req}</td>
+            <td class="text-center font-monospace text-secondary">${recv}</td>
+            <td class="text-center font-monospace ${due > 0 ? 'text-danger fw-bold' : 'text-success'}">
+                ${due > 0 ? due : '<i class="fas fa-check"></i> Full'}
+            </td>
+            <td class="text-center">
+                ${isFull ? `
+                    <span class="badge bg-light text-muted border" style="font-size:0.7rem;">Completed</span>
+                    <input type="hidden" name="receiving_now[${it.id}]" value="0">
+                ` : `
+                    <input type="number" 
+                           name="receiving_now[${it.id}]" 
+                           class="form-control form-control-sm text-center fw-bold text-primary recv-qty-input" 
+                           value="${due}" 
+                           min="0" 
+                           max="${due}" 
+                           style="height:26px; font-size:0.76rem;" 
+                           oninput="updateTotalReceivingSum()">
+                `}
+            </td>
+            <td class="text-end">
+                <input type="number" 
+                       step="0.01" 
+                       name="unit_price[${it.id}]" 
+                       class="form-control form-control-sm text-end" 
+                       placeholder="0.00" 
+                       min="0" 
+                       style="height:26px; font-size:0.76rem;">
+            </td>
+        `;
+        tbody.appendChild(tr);
+    });
+
+    updateTotalReceivingSum();
+}
+
+function updateTotalReceivingSum() {
+    let total = 0;
+    document.querySelectorAll('.recv-qty-input').forEach(input => {
+        const val = parseInt(input.value || 0);
+        if (!isNaN(val) && val > 0) {
+            total += val;
+        }
+    });
+    const pill = document.getElementById('recv_total_now_pill');
+    if (pill) pill.textContent = total;
+    const btn = document.getElementById('btn_confirm_receive');
+    if (btn) btn.disabled = (total <= 0);
+}
+
+function validateReceiveSubmission() {
+    let total = 0;
+    let hasOver = false;
+    let overMsg = '';
+
+    document.querySelectorAll('.recv-qty-input').forEach(input => {
+        const val = parseInt(input.value || 0);
+        const max = parseInt(input.getAttribute('max') || 0);
+        if (val < 0) {
+            overMsg = 'Quantity cannot be negative.';
+            hasOver = true;
+        } else if (val > max) {
+            overMsg = `Quantity ${val} exceeds remaining due balance (${max}).`;
+            hasOver = true;
+        }
+        if (!isNaN(val) && val > 0) {
+            total += val;
+        }
+    });
+
+    if (hasOver) {
+        alert('Validation Error: ' + overMsg);
+        return false;
+    }
+
+    if (total <= 0) {
+        alert('Please specify at least 1 item to receive.');
+        return false;
+    }
+
+    return confirm(`Are you sure you want to receive ${total} item(s) and automatically update inventory stock?`);
+}
+
+function escapeHtml(text) {
+    const div = document.createElement('div');
+    div.textContent = text || '';
+    return div.innerHTML;
+}
 </script>
 </body>
 </html>
