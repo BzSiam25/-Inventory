@@ -31,6 +31,66 @@ if (!function_exists('ensure_requisition_receiving_schema')) {
             try {
                 $pdo->exec("ALTER TABLE product_requisition ADD COLUMN IF NOT EXISTS receiving_status VARCHAR(50) NOT NULL DEFAULT 'Pending'");
             } catch (Exception $e) {}
+            try {
+                $pdo->exec("ALTER TABLE product_requisition ADD COLUMN IF NOT EXISTS payment_slip_path VARCHAR(255) NULL DEFAULT NULL");
+            } catch (Exception $e) {}
+
+            // 2B. Ensure stock_in_documents table exists for document tracking
+            try {
+                $pdo->exec("
+                    CREATE TABLE IF NOT EXISTS stock_in_documents (
+                        id INT AUTO_INCREMENT PRIMARY KEY,
+                        stock_in_id INT NOT NULL DEFAULT 0,
+                        document_type VARCHAR(100) NOT NULL DEFAULT 'Other',
+                        original_file_name VARCHAR(255) NOT NULL,
+                        stored_file_name VARCHAR(255) NOT NULL,
+                        file_extension VARCHAR(20) NOT NULL,
+                        mime_type VARCHAR(100) NOT NULL,
+                        file_size INT NOT NULL DEFAULT 0,
+                        file_path VARCHAR(255) NOT NULL,
+                        uploaded_by VARCHAR(100) DEFAULT NULL,
+                        uploaded_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                        status VARCHAR(50) DEFAULT 'active',
+                        remarks TEXT,
+                        INDEX idx_stock_in_id (stock_in_id),
+                        INDEX idx_status (status)
+                    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+                ");
+            } catch (Exception $e) {}
+
+            // 2C. Columns for stock_in table to support multi-unit requisition tracking
+            $stock_in_cols = [
+                'requisition_id' => "VARCHAR(100) NULL DEFAULT NULL",
+                'requisition_item_id' => "INT NULL DEFAULT NULL",
+                'assigned_employee_id' => "VARCHAR(100) NULL DEFAULT NULL",
+                'details_status' => "VARCHAR(50) NOT NULL DEFAULT 'completed'"
+            ];
+            try {
+                $existing_stock_in_cols = $pdo->query("SHOW COLUMNS FROM stock_in")->fetchAll(PDO::FETCH_COLUMN);
+                foreach ($stock_in_cols as $col_name => $col_def) {
+                    if (!in_array($col_name, $existing_stock_in_cols)) {
+                        $pdo->exec("ALTER TABLE stock_in ADD COLUMN $col_name $col_def");
+                    }
+                }
+            } catch (Exception $e) {}
+
+            // Add indexes on requisition_item_id, details_status, requisition_id, and assigned_employee_id
+            try {
+                $existing_indexes = $pdo->query("SHOW INDEX FROM stock_in")->fetchAll(PDO::FETCH_ASSOC);
+                $index_names = array_column($existing_indexes, 'Key_name');
+                if (!in_array('idx_stock_in_req_item', $index_names)) {
+                    $pdo->exec("CREATE INDEX idx_stock_in_req_item ON stock_in (requisition_item_id)");
+                }
+                if (!in_array('idx_stock_in_details_status', $index_names)) {
+                    $pdo->exec("CREATE INDEX idx_stock_in_details_status ON stock_in (details_status)");
+                }
+                if (!in_array('idx_stock_in_req', $index_names)) {
+                    $pdo->exec("CREATE INDEX idx_stock_in_req ON stock_in (requisition_id)");
+                }
+                if (!in_array('idx_stock_in_assigned_emp', $index_names)) {
+                    $pdo->exec("CREATE INDEX idx_stock_in_assigned_emp ON stock_in (assigned_employee_id)");
+                }
+            } catch (Exception $e) {}
 
             // 3. Safe Backfill for items (only uninitialized rows)
             $pdo->exec("
@@ -64,6 +124,18 @@ if (!function_exists('ensure_requisition_receiving_schema')) {
                 END
                 WHERE p.receiving_status IS NULL OR p.receiving_status = ''
             ");
+
+            // 5. Safe migration for legacy single-item product_requisition rows not yet in requisition_items
+            try {
+                $pdo->exec("
+                    INSERT INTO requisition_items (requisition_id, item_name, specification, quantity, requested_qty, received_qty, due_qty, receiving_status, company_name)
+                    SELECT pr.requisition_id, pr.item_name, pr.specification, pr.quantity, 
+                           COALESCE(NULLIF(pr.quantity, 0), 1), 0, COALESCE(NULLIF(pr.quantity, 0), 1), 'Pending', pr.company_name
+                    FROM product_requisition pr
+                    WHERE (pr.item_name IS NOT NULL AND TRIM(pr.item_name) != '')
+                      AND NOT EXISTS (SELECT 1 FROM requisition_items ri WHERE ri.requisition_id = pr.requisition_id)
+                ");
+            } catch (Exception $e) {}
 
             $migrated = true;
         } catch (Exception $e) {
@@ -119,6 +191,42 @@ if (!function_exists('get_product_requisition_receiving_data')) {
 
         $overall_status = ($total_due <= 0 && $total_requested > 0) ? 'Completed' : (($total_received > 0) ? 'Partial' : 'Pending');
 
+        // Fetch existing payment slip or associated documents for this requisition
+        $existing_docs = [];
+        if (!empty($parent['payment_slip_path'])) {
+            $existing_docs[] = [
+                'file_path' => $parent['payment_slip_path'],
+                'document_type' => 'Payment Slip',
+                'file_name' => basename($parent['payment_slip_path'])
+            ];
+        }
+        try {
+            $st_docs = $pdo->prepare("
+                SELECT d.id, d.document_type, d.original_file_name, d.file_path 
+                FROM stock_in_documents d 
+                JOIN stock_in s ON d.stock_in_id = s.id 
+                WHERE s.comments LIKE ? AND d.status = 'active'
+                ORDER BY d.id DESC
+            ");
+            $st_docs->execute(["%Requisition #{$requisition_id}%"]);
+            while ($row_d = $st_docs->fetch(PDO::FETCH_ASSOC)) {
+                $already = false;
+                foreach ($existing_docs as $ed) {
+                    if ($ed['file_path'] === $row_d['file_path']) {
+                        $already = true;
+                        break;
+                    }
+                }
+                if (!$already) {
+                    $existing_docs[] = [
+                        'file_path' => $row_d['file_path'],
+                        'document_type' => $row_d['document_type'],
+                        'file_name' => $row_d['original_file_name'] ?: basename($row_d['file_path'])
+                    ];
+                }
+            }
+        } catch (Exception $e) {}
+
         return [
             'requisition' => $parent,
             'beneficiaries' => $beneficiaries,
@@ -126,7 +234,9 @@ if (!function_exists('get_product_requisition_receiving_data')) {
             'total_requested' => $total_requested,
             'total_received' => $total_received,
             'total_due' => $total_due,
-            'overall_status' => $overall_status
+            'overall_status' => $overall_status,
+            'existing_documents' => $existing_docs,
+            'payment_slip_path' => $parent['payment_slip_path'] ?? ''
         ];
     }
 }
@@ -370,7 +480,15 @@ if (!function_exists('process_requisition_partial_receiving')) {
             throw new Exception("Requisition not found: " . htmlspecialchars($requisition_id));
         }
 
+        $parent = $data['requisition'];
         $items = $data['items'];
+
+        // Enforce Company RBAC Isolation on Shipment Receiving FIRST
+        $req_company = !empty($parent['company_name']) ? $parent['company_name'] : (!empty($items[0]['company_name']) ? $items[0]['company_name'] : 'HO');
+        if (function_exists('check_company_access') && !check_company_access($req_company)) {
+            throw new Exception("Access Denied: You do not have permission to receive shipments for " . htmlspecialchars($req_company) . ".");
+        }
+
         $items_by_id = [];
         foreach ($items as $it) {
             $items_by_id[$it['id']] = $it;
@@ -418,6 +536,9 @@ if (!function_exists('process_requisition_partial_receiving')) {
 
         // Beneficiary info from requisition
         $parent = $data['requisition'];
+
+
+
         $first_b = !empty($data['beneficiaries']) ? $data['beneficiaries'][0] : [];
         $beneficiary_name = !empty($first_b['beneficiary_name']) ? $first_b['beneficiary_name'] : (!empty($parent['beneficiary_name']) ? $parent['beneficiary_name'] : ($parent['requested_by'] ?? ''));
         $beneficiary_emp_id = !empty($first_b['beneficiary_emp_id']) ? $first_b['beneficiary_emp_id'] : (!empty($parent['beneficiary_emp_id']) ? $parent['beneficiary_emp_id'] : ($parent['emp_id'] ?? ''));
@@ -448,20 +569,23 @@ if (!function_exists('process_requisition_partial_receiving')) {
                     challan_no, purchase_from, replacement_warranty, service_warranty,
                     purchase_for_user, purchased_for_user_id, purchased_user_designation,
                     purchased_user_dept, purchased_user_section, existing_user_company,
-                    present_status, comments, unit_price, total_cost
+                    present_status, comments, unit_price, total_cost,
+                    requisition_id, requisition_item_id, assigned_employee_id, details_status
                 ) VALUES (
-                    ?, ?, ?, ?, NULL, '', '',
+                    ?, 1, ?, '', NULL, '', '',
                     ?, ?, '', ?, ?,
                     ?, ?, '', '',
                     ?, ?, ?,
                     ?, ?, ?,
-                    'In Stock', ?, ?, ?
+                    'In Stock', ?, ?, ?,
+                    ?, ?, ?, 'pending'
                 )
             ");
 
             $stmt_update_product_stock = $pdo->prepare("UPDATE products SET current_stock = current_stock + ? WHERE id = ?");
             $stmt_update_branch_stock = $pdo->prepare("INSERT INTO branch_stocks (product_id, company_name, current_stock) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE current_stock = current_stock + ?");
 
+            $created_stock_in_ids = [];
             foreach ($items_to_process as $entry) {
                 $item = $entry['item'];
                 $recv_qty = $entry['receiving_qty'];
@@ -495,51 +619,251 @@ if (!function_exists('process_requisition_partial_receiving')) {
                     $category_name = $resolved_cat;
                 }
 
-                // 3. Resolve item-specific beneficiary if specified in required_for
-                $row_b_name = $beneficiary_name;
-                $row_b_emp = $beneficiary_emp_id;
-                if (!empty($item['required_for'])) {
-                    if (preg_match('/^(.*?)\s*\((.*?)\)$/', trim($item['required_for']), $b_matches)) {
-                        $row_b_name = trim($b_matches[1]);
-                        $row_b_emp = trim($b_matches[2]);
-                    } else {
-                        $row_b_name = trim($item['required_for']);
+                // 3. Determine candidate beneficiaries for this specific requisition line
+                $raw_required_for = trim($item['required_for'] ?? '');
+                $extracted_emp_ids = [];
+                if (!empty($raw_required_for)) {
+                    if (preg_match_all('/\(([^)]+)\)/', $raw_required_for, $id_matches)) {
+                        foreach ($id_matches[1] as $m_val) {
+                            $m_clean = trim($m_val);
+                            if ($m_clean !== '') {
+                                $extracted_emp_ids[] = $m_clean;
+                            }
+                        }
                     }
+                }
+
+                $beneficiaries_master = !empty($data['beneficiaries']) ? $data['beneficiaries'] : [];
+                $line_candidates = [];
+
+                if (!empty($extracted_emp_ids)) {
+                    foreach ($beneficiaries_master as $bm) {
+                        $b_emp = trim($bm['beneficiary_emp_id'] ?? '');
+                        if ($b_emp !== '' && in_array($b_emp, $extracted_emp_ids, true)) {
+                            $line_candidates[] = $bm;
+                        }
+                    }
+                }
+
+                if (empty($line_candidates) && !empty($beneficiaries_master)) {
+                    if (!empty($raw_required_for)) {
+                        foreach ($beneficiaries_master as $bm) {
+                            $b_name = trim($bm['beneficiary_name'] ?? '');
+                            if ($b_name !== '' && stripos($raw_required_for, $b_name) !== false) {
+                                $line_candidates[] = $bm;
+                            }
+                        }
+                    }
+                    if (empty($line_candidates)) {
+                        $line_candidates = $beneficiaries_master;
+                    }
+                }
+
+                if (empty($line_candidates)) {
+                    $fb_name = '';
+                    $fb_emp = '';
+                    if (!empty($raw_required_for)) {
+                        if (preg_match('/^(.*?)\s*\((.*?)\)$/', $raw_required_for, $b_matches)) {
+                            $fb_name = trim($b_matches[1]);
+                            $fb_emp = trim($b_matches[2]);
+                        } else {
+                            $fb_name = $raw_required_for;
+                        }
+                    } elseif (!empty($parent['beneficiary_name']) || !empty($parent['beneficiary_emp_id'])) {
+                        $fb_name = trim($parent['beneficiary_name'] ?? '');
+                        $fb_emp = trim($parent['beneficiary_emp_id'] ?? '');
+                    } elseif (!empty($parent['requested_by']) || !empty($parent['emp_id'])) {
+                        $fb_name = trim($parent['requested_by'] ?? '');
+                        $fb_emp = trim($parent['emp_id'] ?? '');
+                    }
+
+                    if ($fb_name !== '' || $fb_emp !== '') {
+                        $line_candidates[] = [
+                            'beneficiary_name' => $fb_name,
+                            'beneficiary_emp_id' => $fb_emp,
+                            'beneficiary_designation' => $parent['beneficiary_designation'] ?? ($parent['designation'] ?? ''),
+                            'beneficiary_dept' => $parent['beneficiary_dept'] ?? ($parent['dept'] ?? ''),
+                            'beneficiary_section' => $parent['beneficiary_section'] ?? ($parent['section'] ?? '')
+                        ];
+                    }
+                }
+
+                // Query beneficiaries already assigned to this requisition item to prevent duplicates on partial receivings
+                $st_already = $pdo->prepare("
+                    SELECT assigned_employee_id, purchase_for_user 
+                    FROM stock_in 
+                    WHERE requisition_id = ? 
+                      AND requisition_item_id = ?
+                ");
+                $st_already->execute([$requisition_id, $item['id']]);
+                $already_rows = $st_already->fetchAll(PDO::FETCH_ASSOC);
+
+                $already_emp_ids = [];
+                $already_names = [];
+                foreach ($already_rows as $ar) {
+                    $e = trim($ar['assigned_employee_id'] ?? '');
+                    if ($e !== '') {
+                        $already_emp_ids[$e] = true;
+                    }
+                    $n = trim($ar['purchase_for_user'] ?? '');
+                    if ($n !== '') {
+                        $already_names[$n] = true;
+                    }
+                }
+                $already_count = count($already_rows);
+
+                // Filter candidates in stable order, skipping already assigned
+                $unassigned_beneficiaries = [];
+                $skipped_count = 0;
+                foreach ($line_candidates as $cand) {
+                    $c_emp = trim($cand['beneficiary_emp_id'] ?? '');
+                    $c_name = trim($cand['beneficiary_name'] ?? '');
+
+                    if ($c_emp !== '' && isset($already_emp_ids[$c_emp])) {
+                        continue;
+                    }
+                    if ($c_emp === '' && $c_name !== '' && isset($already_names[$c_name])) {
+                        continue;
+                    }
+                    if ($c_emp === '' && $c_name === '' && $skipped_count < $already_count) {
+                        $skipped_count++;
+                        continue;
+                    }
+                    $unassigned_beneficiaries[] = $cand;
                 }
 
                 $row_company = !empty($item['company_name']) ? trim($item['company_name']) : $company_code;
 
-                // 4. Insert exact received quantity into stock_in table
+                // 4. Insert each received unit as an individual row (quantity = 1 each)
                 $auto_comment = "Auto-received from Requisition #" . $requisition_id;
                 if (!empty($user_comments)) {
                     $auto_comment .= " | " . $user_comments;
                 }
 
-                $stock_in_stmt->execute([
-                    $product_id,
-                    $recv_qty,
-                    $row_company,
-                    '', // unique_id
-                    $item_name_clean,
-                    $item['specification'] ?? '',
-                    $sr_date,
-                    $row_company,
-                    $challan_no,
-                    $purchase_from,
-                    $row_b_name,
-                    $row_b_emp,
-                    $beneficiary_desig,
-                    $beneficiary_dept,
-                    $beneficiary_sec,
-                    $row_company,
-                    $auto_comment,
-                    $unit_price,
-                    $total_calc_cost
-                ]);
+                for ($u = 0; $u < $recv_qty; $u++) {
+                    $assigned_b = null;
+                    if (!empty($unassigned_beneficiaries)) {
+                        $assigned_b = array_shift($unassigned_beneficiaries);
+                        $c_emp = trim($assigned_b['beneficiary_emp_id'] ?? '');
+                        if ($c_emp !== '') {
+                            $already_emp_ids[$c_emp] = true;
+                        }
+                        $c_name = trim($assigned_b['beneficiary_name'] ?? '');
+                        if ($c_name !== '') {
+                            $already_names[$c_name] = true;
+                        }
+                    }
+
+                    if ($assigned_b) {
+                        $unit_b_name  = trim($assigned_b['beneficiary_name'] ?? '');
+                        $unit_b_emp   = trim($assigned_b['beneficiary_emp_id'] ?? '');
+                        $unit_b_desig = trim($assigned_b['beneficiary_designation'] ?? '');
+                        $unit_b_dept  = trim($assigned_b['beneficiary_dept'] ?? '');
+                        $unit_b_sec   = trim($assigned_b['beneficiary_section'] ?? '');
+
+                        // If beneficiary_emp_id is empty but name is provided, attempt resolution from employee_info
+                        if ($unit_b_emp === '' && $unit_b_name !== '') {
+                            try {
+                                $st_f_emp = $pdo->prepare("SELECT emp_id, designation, department, section FROM employee_info WHERE LOWER(TRIM(name)) = LOWER(TRIM(?)) LIMIT 1");
+                                $st_f_emp->execute([$unit_b_name]);
+                                $f_emp = $st_f_emp->fetch(PDO::FETCH_ASSOC);
+                                if ($f_emp && !empty($f_emp['emp_id'])) {
+                                    $unit_b_emp = (string)$f_emp['emp_id'];
+                                    if (empty($unit_b_desig)) $unit_b_desig = $f_emp['designation'] ?? '';
+                                    if (empty($unit_b_dept))  $unit_b_dept  = $f_emp['department'] ?? '';
+                                    if (empty($unit_b_sec))   $unit_b_sec   = $f_emp['section'] ?? '';
+                                }
+                            } catch (Exception $e) {}
+                        }
+
+                        $assigned_emp_id = $unit_b_emp !== '' ? $unit_b_emp : null;
+                    } else {
+                        // If beneficiaries are fewer than received units, leave employee info empty
+                        $unit_b_name  = '';
+                        $unit_b_emp   = '';
+                        $unit_b_desig = '';
+                        $unit_b_dept  = '';
+                        $unit_b_sec   = '';
+                        $assigned_emp_id = null;
+                    }
+
+                    $stock_in_stmt->execute([
+                        $product_id,
+                        $row_company,
+                        $item_name_clean,
+                        $item['specification'] ?? '',
+                        $sr_date,
+                        $row_company,
+                        $challan_no,
+                        $purchase_from,
+                        $unit_b_name,
+                        $unit_b_emp,
+                        $unit_b_desig,
+                        $unit_b_dept,
+                        $unit_b_sec,
+                        $row_company,
+                        $auto_comment,
+                        $unit_price,
+                        $unit_price,
+                        $requisition_id,
+                        $item['id'],
+                        $assigned_emp_id
+                    ]);
+                    $created_stock_in_ids[] = (int)$pdo->lastInsertId();
+                }
 
                 // 5. Update products & respective branch inventory counts
                 $stmt_update_product_stock->execute([$recv_qty, $product_id]);
                 $stmt_update_branch_stock->execute([$product_id, $row_company, $recv_qty, $recv_qty]);
+            }
+
+            // 5B. Attach Payment Slip / Document to Requisition & Stock-In records
+            if (!empty($metadata['payment_slip_path'])) {
+                $slip_path   = trim($metadata['payment_slip_path']);
+                $orig_name   = !empty($metadata['payment_slip_original_name']) ? $metadata['payment_slip_original_name'] : pathinfo($slip_path, PATHINFO_FILENAME);
+                $stored_name = basename($slip_path);
+                $ext         = !empty($metadata['payment_slip_ext']) ? $metadata['payment_slip_ext'] : strtolower(pathinfo($slip_path, PATHINFO_EXTENSION));
+                $mime        = !empty($metadata['payment_slip_mime']) ? $metadata['payment_slip_mime'] : 'application/octet-stream';
+                $size        = (int)($metadata['payment_slip_size'] ?? 0);
+                $uploaded_by = $_SESSION['emp_id'] ?? ($_SESSION['username'] ?? 'system');
+
+                // Update product_requisition parent table
+                try {
+                    $stmt_up_req = $pdo->prepare("UPDATE product_requisition SET payment_slip_path = ? WHERE requisition_id = ?");
+                    $stmt_up_req->execute([$slip_path, $requisition_id]);
+                } catch (Exception $e) {}
+
+                // Insert into stock_in_documents for each generated stock_in record
+                try {
+                    $stmt_doc = $pdo->prepare("
+                        INSERT INTO stock_in_documents (
+                            stock_in_id, document_type, original_file_name, stored_file_name,
+                            file_extension, mime_type, file_size, file_path,
+                            uploaded_by, status, remarks
+                        ) VALUES (
+                            ?, 'Payment Slip', ?, ?,
+                            ?, ?, ?, ?,
+                            ?, 'active', ?
+                        )
+                    ");
+                    foreach ($created_stock_in_ids as $sid) {
+                        if ($sid > 0) {
+                            $stmt_doc->execute([
+                                $sid,
+                                $orig_name,
+                                $stored_name,
+                                $ext,
+                                $mime,
+                                $size,
+                                $slip_path,
+                                $uploaded_by,
+                                "Payment slip / invoice document uploaded during Requisition #{$requisition_id} receipt."
+                            ]);
+                        }
+                    }
+                } catch (Exception $e) {
+                    error_log("Failed to insert stock_in_documents for requisition #{$requisition_id}: " . $e->getMessage());
+                }
             }
 
             // 6. Evaluate Requisition Overall Status (Partial vs Completed)
@@ -599,6 +923,284 @@ if (!function_exists('process_requisition_partial_receiving')) {
                 $pdo->rollBack();
             }
             throw $e;
+        }
+    }
+}
+
+if (!function_exists('get_system_due_metrics')) {
+    /**
+     * Compute comprehensive system-wide or company-scoped due requisition metrics.
+     */
+    function get_system_due_metrics($pdo, $enforced_company = null) {
+        ensure_requisition_receiving_schema($pdo);
+        if (!$pdo) {
+            return [
+                'total_due_qty' => 0,
+                'total_due_items' => 0,
+                'total_due_requisitions' => 0,
+                'total_requested_qty' => 0,
+                'total_received_qty' => 0,
+                'total_completed_items' => 0
+            ];
+        }
+
+        // Automatic company context resolution if not explicitly passed
+        if ($enforced_company === null && function_exists('is_super_admin') && !is_super_admin()) {
+            $enforced_company = function_exists('get_user_company') ? get_user_company() : '';
+        }
+
+        try {
+            $where_clause = "";
+            $params = [];
+            if (!empty($enforced_company) && $enforced_company !== 'all') {
+                $where_clause = "WHERE (COALESCE(NULLIF(ri.company_name, ''), NULLIF(pr.company_name, ''), 'HO') = :enforced_comp)";
+                $params[':enforced_comp'] = $enforced_company;
+            }
+
+            $sql = "
+                SELECT 
+                    COALESCE(SUM(CASE WHEN ri.due_qty > 0 THEN ri.due_qty ELSE GREATEST(0, (CASE WHEN ri.requested_qty > 0 THEN ri.requested_qty ELSE (CASE WHEN ri.quantity > 0 THEN ri.quantity ELSE 0 END) END) - COALESCE(ri.received_qty, 0)) END), 0) AS total_due_qty,
+                    COUNT(DISTINCT CASE WHEN ri.due_qty > 0 OR ((CASE WHEN ri.requested_qty > 0 THEN ri.requested_qty ELSE (CASE WHEN ri.quantity > 0 THEN ri.quantity ELSE 0 END) END) - COALESCE(ri.received_qty, 0)) > 0 THEN ri.id END) AS total_due_items,
+                    COUNT(DISTINCT CASE WHEN ri.due_qty > 0 OR ((CASE WHEN ri.requested_qty > 0 THEN ri.requested_qty ELSE (CASE WHEN ri.quantity > 0 THEN ri.quantity ELSE 0 END) END) - COALESCE(ri.received_qty, 0)) > 0 THEN ri.requisition_id END) AS total_due_requisitions,
+                    COALESCE(SUM(CASE WHEN ri.requested_qty > 0 THEN ri.requested_qty ELSE (CASE WHEN ri.quantity > 0 THEN ri.quantity ELSE 0 END) END), 0) AS total_requested_qty,
+                    COALESCE(SUM(ri.received_qty), 0) AS total_received_qty,
+                    COUNT(DISTINCT CASE WHEN ri.receiving_status = 'Completed' OR (ri.received_qty > 0 AND (CASE WHEN ri.requested_qty > 0 THEN ri.requested_qty ELSE ri.quantity END) <= ri.received_qty) THEN ri.id END) AS total_completed_items
+                FROM requisition_items ri
+                INNER JOIN product_requisition pr ON ri.requisition_id = pr.requisition_id
+                $where_clause
+            ";
+            $stmt = $pdo->prepare($sql);
+            $stmt->execute($params);
+            $res = $stmt->fetch(PDO::FETCH_ASSOC);
+            if ($res) {
+                return [
+                    'total_due_qty' => (int)$res['total_due_qty'],
+                    'total_due_items' => (int)$res['total_due_items'],
+                    'total_due_requisitions' => (int)$res['total_due_requisitions'],
+                    'total_requested_qty' => (int)$res['total_requested_qty'],
+                    'total_received_qty' => (int)$res['total_received_qty'],
+                    'total_completed_items' => (int)$res['total_completed_items']
+                ];
+            }
+        } catch (Exception $e) {
+            error_log("Failed to fetch system due metrics: " . $e->getMessage());
+        }
+
+        return [
+            'total_due_qty' => 0,
+            'total_due_items' => 0,
+            'total_due_requisitions' => 0,
+            'total_requested_qty' => 0,
+            'total_received_qty' => 0,
+            'total_completed_items' => 0
+        ];
+    }
+}
+
+if (!function_exists('get_all_due_requisition_items')) {
+    /**
+     * Retrieve all items with due_qty > 0 across past and present requisitions,
+     * fully normalized with requisition headers, primary beneficiaries, and resolved categories.
+     * Supports strict company isolation for non-super-admins.
+     */
+    function get_all_due_requisition_items($pdo, $filters = [], $enforced_company = null) {
+        ensure_requisition_receiving_schema($pdo);
+        if (!$pdo) return [];
+
+        // Automatic company context resolution if not explicitly passed
+        if ($enforced_company === null && function_exists('is_super_admin') && !is_super_admin()) {
+            $enforced_company = function_exists('get_user_company') ? get_user_company() : '';
+        }
+
+        try {
+            // Preload master categories and product catalog for dynamic badge resolution
+            $categories_master = [];
+            try {
+                $stmt_cats = $pdo->query("SELECT id, name, slug, short_name FROM categories ORDER BY CHAR_LENGTH(name) DESC");
+                $categories_master = $stmt_cats->fetchAll(PDO::FETCH_ASSOC);
+            } catch (Exception $e) {}
+
+            $products_cat_map = [];
+            try {
+                $stmt_prods = $pdo->query("SELECT LOWER(TRIM(product_name)) as p_name, category FROM products WHERE category IS NOT NULL AND category != ''");
+                while ($pr = $stmt_prods->fetch(PDO::FETCH_ASSOC)) {
+                    $products_cat_map[$pr['p_name']] = trim($pr['category']);
+                }
+            } catch (Exception $e) {}
+
+            // Preload beneficiaries indexed by requisition_id
+            $beneficiaries_by_req = [];
+            try {
+                $stmt_b = $pdo->query("SELECT * FROM requisition_beneficiaries ORDER BY id ASC");
+                while ($b = $stmt_b->fetch(PDO::FETCH_ASSOC)) {
+                    $beneficiaries_by_req[$b['requisition_id']][] = $b;
+                }
+            } catch (Exception $e) {}
+
+            // Query requisition_items joined with product_requisition
+            $where_clauses = [];
+            $params = [];
+            if (!empty($enforced_company) && $enforced_company !== 'all') {
+                $where_clauses[] = "(COALESCE(NULLIF(ri.company_name, ''), NULLIF(pr.company_name, ''), 'HO') = :enforced_comp)";
+                $params[':enforced_comp'] = $enforced_company;
+            }
+
+            $sql = "
+                SELECT 
+                    ri.id AS item_id,
+                    ri.requisition_id,
+                    ri.item_name,
+                    ri.specification,
+                    ri.quantity AS raw_quantity,
+                    ri.requested_qty,
+                    ri.received_qty,
+                    ri.due_qty,
+                    ri.receiving_status,
+                    ri.company_name AS item_company,
+                    ri.required_for,
+                    pr.id AS pr_id,
+                    pr.req_date,
+                    pr.requested_by,
+                    pr.designation AS req_designation,
+                    pr.dept AS req_dept,
+                    pr.section AS req_section,
+                    pr.emp_id AS req_emp_id,
+                    pr.beneficiary_name AS pr_beneficiary_name,
+                    pr.beneficiary_emp_id AS pr_beneficiary_emp_id,
+                    pr.beneficiary_designation AS pr_beneficiary_designation,
+                    pr.beneficiary_dept AS pr_beneficiary_dept,
+                    pr.beneficiary_section AS pr_beneficiary_section,
+                    pr.company_name AS pr_company_name,
+                    pr.required_type,
+                    pr.created_at AS req_created_at
+                FROM requisition_items ri
+                INNER JOIN product_requisition pr ON ri.requisition_id = pr.requisition_id
+                " . (!empty($where_clauses) ? "WHERE " . implode(" AND ", $where_clauses) : "") . "
+                ORDER BY pr.id DESC, ri.id ASC
+            ";
+            $stmt = $pdo->prepare($sql);
+            $stmt->execute($params);
+            $raw_items = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+            $due_items = [];
+            $search_term = !empty($filters['q']) ? strtolower(trim($filters['q'])) : '';
+            $cat_filter = !empty($filters['category']) ? strtolower(trim($filters['category'])) : '';
+            $company_filter = (!empty($enforced_company) && $enforced_company !== 'all') ? $enforced_company : (!empty($filters['company']) ? trim($filters['company']) : '');
+
+            foreach ($raw_items as $row) {
+                $req_qty = (int)($row['requested_qty'] > 0 ? $row['requested_qty'] : (int)$row['raw_quantity']);
+                if ($req_qty <= 0) $req_qty = 1;
+                $recv_qty = (int)($row['received_qty'] ?? 0);
+                $calc_due = max(0, $req_qty - $recv_qty);
+
+                // Strictly filter for due_qty > 0
+                if ($calc_due <= 0) {
+                    continue;
+                }
+
+                // Resolve Beneficiary
+                $req_id = $row['requisition_id'];
+                $b_list = $beneficiaries_by_req[$req_id] ?? [];
+                
+                $b_name = '';
+                $b_emp_id = '';
+                $b_desig = '';
+                $b_dept = '';
+                $b_sec = '';
+
+                // If item has specific required_for beneficiary
+                if (!empty($row['required_for'])) {
+                    if (preg_match('/^(.*?)\s*\((.*?)\)$/', trim($row['required_for']), $bm)) {
+                        $b_name = trim($bm[1]);
+                        $b_emp_id = trim($bm[2]);
+                    } else {
+                        $b_name = trim($row['required_for']);
+                    }
+                }
+
+                if (empty($b_name) && !empty($b_list)) {
+                    $b_name = $b_list[0]['beneficiary_name'] ?? '';
+                    $b_emp_id = $b_list[0]['beneficiary_emp_id'] ?? '';
+                    $b_desig = $b_list[0]['beneficiary_designation'] ?? '';
+                    $b_dept = $b_list[0]['beneficiary_dept'] ?? '';
+                    $b_sec = $b_list[0]['beneficiary_section'] ?? '';
+                }
+
+                if (empty($b_name)) {
+                    $b_name = !empty($row['pr_beneficiary_name']) ? $row['pr_beneficiary_name'] : ($row['requested_by'] ?? 'N/A');
+                    $b_emp_id = !empty($row['pr_beneficiary_emp_id']) ? $row['pr_beneficiary_emp_id'] : ($row['req_emp_id'] ?? '');
+                    $b_desig = !empty($row['pr_beneficiary_designation']) ? $row['pr_beneficiary_designation'] : ($row['req_designation'] ?? '');
+                    $b_dept = !empty($row['pr_beneficiary_dept']) ? $row['pr_beneficiary_dept'] : ($row['req_dept'] ?? '');
+                    $b_sec = !empty($row['pr_beneficiary_section']) ? $row['pr_beneficiary_section'] : ($row['req_section'] ?? '');
+                }
+
+                // Resolve Category
+                $item_clean = trim((string)$row['item_name']);
+                $spec_clean = trim((string)$row['specification']);
+                $cat_res = resolve_category_for_requisition_item($pdo, $item_clean, $spec_clean, $row['required_type'] ?? 'General Hardware');
+                $cat_badge = get_category_badge_definition($cat_res);
+
+                $company_code = !empty($row['item_company']) ? $row['item_company'] : (!empty($row['pr_company_name']) ? $row['pr_company_name'] : 'HO');
+
+                // Filter by company
+                if (!empty($company_filter) && $company_filter !== 'all' && strcasecmp($company_code, $company_filter) !== 0) {
+                    continue;
+                }
+
+                // Filter by category
+                if (!empty($cat_filter) && $cat_filter !== 'all') {
+                    if ($cat_badge['key'] !== $cat_filter && strcasecmp($cat_badge['name'], $cat_filter) !== 0) {
+                        continue;
+                    }
+                }
+
+                // Search query
+                if (!empty($search_term)) {
+                    $haystack = strtolower(implode(' ', [
+                        $row['requisition_id'],
+                        $item_clean,
+                        $spec_clean,
+                        $b_name,
+                        $b_emp_id,
+                        $b_desig,
+                        $b_dept,
+                        $company_code,
+                        $row['requested_by'] ?? ''
+                    ]));
+                    if (strpos($haystack, $search_term) === false) {
+                        continue;
+                    }
+                }
+
+                $due_items[] = [
+                    'item_id' => (int)$row['item_id'],
+                    'requisition_id' => $row['requisition_id'],
+                    'item_name' => $item_clean,
+                    'specification' => $spec_clean,
+                    'requested_qty' => $req_qty,
+                    'received_qty' => $recv_qty,
+                    'due_qty' => $calc_due,
+                    'receiving_status' => $row['receiving_status'] ?: 'Pending',
+                    'req_date' => $row['req_date'],
+                    'company_code' => $company_code,
+                    'beneficiary_name' => $b_name,
+                    'beneficiary_emp_id' => $b_emp_id,
+                    'beneficiary_designation' => $b_desig,
+                    'beneficiary_dept' => $b_dept,
+                    'beneficiary_section' => $b_sec,
+                    'requested_by' => $row['requested_by'],
+                    'category_name' => $cat_res,
+                    'category_meta' => $cat_badge,
+                    'created_at' => $row['req_created_at'] ?: $row['req_date'],
+                    'print_url' => 'print_product_req.php?req_id=' . urlencode($row['requisition_id']),
+                    'edit_url' => 'edit_product_req.php?req_id=' . urlencode($row['requisition_id'])
+                ];
+            }
+
+            return $due_items;
+        } catch (Exception $e) {
+            error_log("Failed to fetch due requisition items: " . $e->getMessage());
+            return [];
         }
     }
 }

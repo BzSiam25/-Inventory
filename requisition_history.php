@@ -20,6 +20,11 @@ if (isset($_GET['action']) && $_GET['action'] === 'get_req_receive_data') {
     $req_id = trim($_GET['req_id'] ?? '');
     $data = get_product_requisition_receiving_data($pdo, $req_id);
     if ($data) {
+        $req_comp = $data['requisition']['company_name'] ?? 'HO';
+        if (function_exists('check_company_access') && !check_company_access($req_comp)) {
+            echo json_encode(['status' => 'error', 'message' => 'Access denied: You do not have permission to view requisitions belonging to ' . $req_comp]);
+            exit;
+        }
         echo json_encode(['status' => 'success', 'data' => $data]);
     } else {
         echo json_encode(['status' => 'error', 'message' => 'Requisition not found or has no product items.']);
@@ -31,30 +36,125 @@ if (isset($_GET['action']) && $_GET['action'] === 'get_req_receive_data') {
 // 0B. POST: PROCESS PARTIAL / FULL RECEIVE & STOCK-IN HOOK
 // --------------------------------------------------------------------
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['action']) && $_POST['action'] === 'process_receive') {
-    $req_id = trim($_POST['requisition_id'] ?? '');
+    $is_super = function_exists('is_super_admin') && is_super_admin();
+    $user_comp = function_exists('get_user_company') ? get_user_company() : 'HO';
+    $target_comp = $is_super ? trim($_POST['company_code'] ?? 'HO') : $user_comp;
+
+    $req_id    = trim($_POST['requisition_id'] ?? '');
     $recv_qtys = $_POST['receiving_now'] ?? [];
-    $metadata = [
-        'challan_no' => trim($_POST['challan_no'] ?? ''),
-        'sr_date' => trim($_POST['sr_date'] ?? date('Y-m-d')),
+    $metadata  = [
+        'challan_no'    => trim($_POST['challan_no'] ?? ''),
+        'sr_date'       => trim($_POST['sr_date'] ?? date('Y-m-d')),
         'purchase_from' => trim($_POST['purchase_from'] ?? ''),
-        'company_code' => trim($_POST['company_code'] ?? 'HO'),
-        'comments' => trim($_POST['comments'] ?? ''),
-        'unit_price' => $_POST['unit_price'] ?? []
+        'company_code'  => $target_comp,
+        'comments'      => trim($_POST['comments'] ?? ''),
+        'unit_price'    => $_POST['unit_price'] ?? [],
+        'payment_slip_path'          => '',
+        'payment_slip_original_name' => '',
+        'payment_slip_mime'          => '',
+        'payment_slip_size'          => 0,
+        'payment_slip_ext'           => '',
     ];
+
+    // ── Payment Slip / Invoice Document Upload ────────────────────────────────
+    // Optional file — validated and stored before the DB transaction opens.
+    if (
+        isset($_FILES['payment_slip_file']) &&
+        $_FILES['payment_slip_file']['error'] !== UPLOAD_ERR_NO_FILE
+    ) {
+        $slip_file = $_FILES['payment_slip_file'];
+
+        if ($slip_file['error'] !== UPLOAD_ERR_OK) {
+            $_SESSION['flash_error'] = 'Payment slip upload failed (PHP upload error code: ' . (int)$slip_file['error'] . ').';
+            $redirect_params = $_GET;
+            unset($redirect_params['action'], $redirect_params['req_id']);
+            header('Location: requisition_history.php' . (!empty($redirect_params) ? '?' . http_build_query($redirect_params) : ''));
+            exit;
+        }
+
+        $slip_allowed_exts  = ['pdf', 'jpg', 'jpeg', 'png'];
+        $slip_allowed_mimes = ['application/pdf', 'image/jpeg', 'image/png', 'image/pjpeg', 'image/x-png'];
+        $slip_max_size      = 20 * 1024 * 1024; // 20 MB
+
+        $slip_orig_name = $slip_file['name'];
+        $slip_tmp       = $slip_file['tmp_name'];
+        $slip_size      = (int)$slip_file['size'];
+        $slip_ext       = strtolower(pathinfo($slip_orig_name, PATHINFO_EXTENSION));
+
+        $slip_error = '';
+        if (!in_array($slip_ext, $slip_allowed_exts)) {
+            $slip_error = "Payment slip: file type '.$slip_ext' is not allowed. Only PDF, JPG, JPEG, and PNG are accepted.";
+        } elseif ($slip_size > $slip_max_size) {
+            $slip_error = 'Payment slip: file size exceeds the 20 MB maximum.';
+        } elseif ($slip_size === 0) {
+            $slip_error = 'Payment slip: the uploaded file is empty.';
+        } else {
+            // MIME-type verification via file magic bytes
+            $finfo     = finfo_open(FILEINFO_MIME_TYPE);
+            $slip_mime = finfo_file($finfo, $slip_tmp);
+            finfo_close($finfo);
+            if (!in_array($slip_mime, $slip_allowed_mimes)) {
+                $slip_error = "Payment slip: MIME type validation failed ('$slip_mime').";
+            }
+        }
+
+        if ($slip_error !== '') {
+            $_SESSION['flash_error'] = $slip_error;
+            $redirect_params = $_GET;
+            unset($redirect_params['action'], $redirect_params['req_id']);
+            header('Location: requisition_history.php' . (!empty($redirect_params) ? '?' . http_build_query($redirect_params) : ''));
+            exit;
+        }
+
+        // Store the file
+        $slip_upload_dir = __DIR__ . '/uploads/requisition_docs/';
+        if (!is_dir($slip_upload_dir)) {
+            mkdir($slip_upload_dir, 0755, true);
+        }
+        // Protect directory from direct browsing and PHP execution
+        if (!file_exists($slip_upload_dir . 'index.html')) {
+            file_put_contents($slip_upload_dir . 'index.html', '');
+        }
+        if (!file_exists($slip_upload_dir . '.htaccess')) {
+            file_put_contents($slip_upload_dir . '.htaccess',
+                "Options -Indexes\n<FilesMatch \"\.(php|phtml|php3|php4|php5|phps|exe|sh|pl|cgi)$\">\nOrder Allow,Deny\nDeny from all\n</FilesMatch>");
+        }
+
+        $slip_stored_name = 'payslip_' . preg_replace('/[^a-z0-9]/i', '', $req_id) . '_' . date('Ymd_His') . '_' . bin2hex(random_bytes(6)) . '.' . $slip_ext;
+        $slip_dest        = $slip_upload_dir . $slip_stored_name;
+
+        if (!move_uploaded_file($slip_tmp, $slip_dest)) {
+            $_SESSION['flash_error'] = 'Failed to save the payment slip file. Please check server write permissions.';
+            $redirect_params = $_GET;
+            unset($redirect_params['action'], $redirect_params['req_id']);
+            header('Location: requisition_history.php' . (!empty($redirect_params) ? '?' . http_build_query($redirect_params) : ''));
+            exit;
+        }
+
+        $metadata['payment_slip_path']          = 'uploads/requisition_docs/' . $slip_stored_name;
+        $metadata['payment_slip_original_name'] = pathinfo($slip_orig_name, PATHINFO_FILENAME);
+        $metadata['payment_slip_mime']          = $slip_mime;
+        $metadata['payment_slip_size']          = $slip_size;
+        $metadata['payment_slip_ext']           = $slip_ext;
+    }
+    // ─────────────────────────────────────────────────────────────────────────
 
     try {
         $res = process_requisition_partial_receiving($pdo, $req_id, $recv_qtys, $metadata);
         $_SESSION['flash_success'] = $res['message'];
     } catch (Exception $e) {
-        $_SESSION['flash_error'] = "Failed to process receipt: " . $e->getMessage();
+        // If DB processing fails after file was saved, report error but don't leave orphan
+        // (the file can be cleaned up by admin; the DB never committed, so no dangling ref)
+        $_SESSION['flash_error'] = 'Failed to process receipt: ' . $e->getMessage();
     }
 
     $redirect_params = $_GET;
     unset($redirect_params['action'], $redirect_params['req_id']);
     $url = 'requisition_history.php' . (!empty($redirect_params) ? '?' . http_build_query($redirect_params) : '');
-    header("Location: " . $url);
+    header('Location: ' . $url);
     exit;
 }
+
 
 // --------------------------------------------------------------------
 // 0C. HANDLE REQUISITION DELETION
@@ -101,6 +201,29 @@ if (isset($_GET['delete_req_id'])) {
     $del_type = isset($_GET['req_type']) ? trim($_GET['req_type']) : '';
 
     if (!empty($del_id)) {
+        // Enforce RBAC company ownership before allowing deletion
+        if (function_exists('is_super_admin') && !is_super_admin()) {
+            $chk_comp = $pdo->prepare("
+                SELECT pr.company_name, ri.company_name AS item_company 
+                FROM product_requisition pr 
+                LEFT JOIN requisition_items ri ON pr.requisition_id = ri.requisition_id 
+                WHERE pr.requisition_id = ? 
+                UNION 
+                SELECT er.company_name, NULL AS item_company 
+                FROM email_requisition er 
+                WHERE er.requisition_id = ? 
+                LIMIT 1
+            ");
+            $chk_comp->execute([$del_id, $del_id]);
+            $comp_row = $chk_comp->fetch(PDO::FETCH_ASSOC);
+            $req_comp = !empty($comp_row['company_name']) ? $comp_row['company_name'] : (!empty($comp_row['item_company']) ? $comp_row['item_company'] : 'HO');
+            if (function_exists('check_company_access') && !check_company_access($req_comp)) {
+                $_SESSION['flash_error'] = "Permission denied: You do not have permission to delete requisitions belonging to " . htmlspecialchars($req_comp) . ".";
+                header("Location: requisition_history.php");
+                exit;
+            }
+        }
+
         try {
             $pdo->beginTransaction();
 
@@ -158,6 +281,10 @@ unset($_SESSION['flash_success'], $_SESSION['flash_error']);
 // --------------------------------------------------------------------
 // 1. INPUT PARAMETERS & SANITIZATION
 // --------------------------------------------------------------------
+$is_super_admin = is_super_admin();
+$is_admin       = is_company_admin() || $is_super_admin;
+$user_company   = get_user_company();
+
 $search_id   = isset($_GET['search_id']) ? trim($_GET['search_id']) : '';
 $selected_cat = isset($_GET['category']) ? trim($_GET['category']) : 'all';
 $page         = isset($_GET['page']) ? max(1, (int)$_GET['page']) : 1;
@@ -400,49 +527,76 @@ try {
 // Fetch Product Requisitions
 $product_raw_records = [];
 try {
+    $comp_sql_filter = "";
+    $comp_params = [];
+    if (!$is_super_admin) {
+        $comp_sql_filter = " AND (COALESCE(NULLIF(pr.company_name, ''), (SELECT ri_sub.company_name FROM requisition_items ri_sub WHERE ri_sub.requisition_id = pr.requisition_id AND ri_sub.company_name IS NOT NULL AND ri_sub.company_name != '' LIMIT 1), 'HO') = :user_company)";
+        $comp_params[':user_company'] = !empty($user_company) ? $user_company : 'HO';
+    }
+
     if ($is_search_mode) {
         $sql_p = "SELECT pr.*, 
                   (SELECT GROUP_CONCAT(CONCAT(ri.item_name, ' (Qty: ', ri.quantity, IF(ri.specification != '' AND ri.specification IS NOT NULL, CONCAT(', ', ri.specification), ''), ')') SEPARATOR '\n') 
                    FROM requisition_items ri WHERE ri.requisition_id = pr.requisition_id) as items_summary
                   FROM product_requisition pr 
-                  WHERE EXISTS (
-                     SELECT 1 FROM requisition_beneficiaries rb 
-                     WHERE rb.requisition_id = pr.requisition_id AND rb.beneficiary_emp_id = :id
-                  ) 
-                  OR pr.beneficiary_emp_id = :id 
-                  OR (COALESCE(pr.beneficiary_emp_id, '') = '' AND pr.emp_id = :id)
+                  WHERE (
+                     EXISTS (
+                        SELECT 1 FROM requisition_beneficiaries rb 
+                        WHERE rb.requisition_id = pr.requisition_id AND rb.beneficiary_emp_id = :id
+                     ) 
+                     OR pr.beneficiary_emp_id = :id 
+                     OR (COALESCE(pr.beneficiary_emp_id, '') = '' AND pr.emp_id = :id)
+                  )
+                  {$comp_sql_filter}
                   ORDER BY pr.id DESC";
         $stmt_p = $pdo->prepare($sql_p);
-        $stmt_p->execute([':id' => $search_id]);
+        $exec_params = array_merge([':id' => $search_id], $comp_params);
+        $stmt_p->execute($exec_params);
         $product_raw_records = $stmt_p->fetchAll(PDO::FETCH_ASSOC);
     } else {
         $sql_p = "SELECT pr.*, 
                   (SELECT GROUP_CONCAT(CONCAT(ri.item_name, ' (Qty: ', ri.quantity, IF(ri.specification != '' AND ri.specification IS NOT NULL, CONCAT(', ', ri.specification), ''), ')') SEPARATOR '\n') 
                    FROM requisition_items ri WHERE ri.requisition_id = pr.requisition_id) as items_summary
                   FROM product_requisition pr 
+                  WHERE 1=1 {$comp_sql_filter}
                   ORDER BY pr.id DESC";
-        $product_raw_records = $pdo->query($sql_p)->fetchAll(PDO::FETCH_ASSOC);
+        $stmt_p = $pdo->prepare($sql_p);
+        $stmt_p->execute($comp_params);
+        $product_raw_records = $stmt_p->fetchAll(PDO::FETCH_ASSOC);
     }
 } catch (Exception $e) {}
 
 // Fetch Email Requisitions
 $email_raw_records = [];
 try {
+    $e_comp_filter = "";
+    $e_comp_params = [];
+    if (!$is_super_admin) {
+        $e_comp_filter = " AND (COALESCE(NULLIF(er.company_name, ''), 'HO') = :user_company)";
+        $e_comp_params[':user_company'] = !empty($user_company) ? $user_company : 'HO';
+    }
+
     if ($is_search_mode) {
         $sql_e = "SELECT er.* FROM email_requisition er 
-                  WHERE EXISTS (
-                     SELECT 1 FROM email_requisition_beneficiaries erb 
-                     WHERE erb.requisition_id = er.requisition_id AND erb.beneficiary_emp_id = :id
-                  ) 
-                  OR er.beneficiary_emp_id = :id 
-                  OR (COALESCE(er.beneficiary_emp_id, '') = '' AND er.emp_id = :id)
+                  WHERE (
+                     EXISTS (
+                        SELECT 1 FROM email_requisition_beneficiaries erb 
+                        WHERE erb.requisition_id = er.requisition_id AND erb.beneficiary_emp_id = :id
+                     ) 
+                     OR er.beneficiary_emp_id = :id 
+                     OR (COALESCE(er.beneficiary_emp_id, '') = '' AND er.emp_id = :id)
+                  )
+                  {$e_comp_filter}
                   ORDER BY er.id DESC";
         $stmt_e = $pdo->prepare($sql_e);
-        $stmt_e->execute([':id' => $search_id]);
+        $exec_e_params = array_merge([':id' => $search_id], $e_comp_params);
+        $stmt_e->execute($exec_e_params);
         $email_raw_records = $stmt_e->fetchAll(PDO::FETCH_ASSOC);
     } else {
-        $sql_e = "SELECT er.* FROM email_requisition er ORDER BY er.id DESC";
-        $email_raw_records = $pdo->query($sql_e)->fetchAll(PDO::FETCH_ASSOC);
+        $sql_e = "SELECT er.* FROM email_requisition er WHERE 1=1 {$e_comp_filter} ORDER BY er.id DESC";
+        $stmt_e = $pdo->prepare($sql_e);
+        $stmt_e->execute($e_comp_params);
+        $email_raw_records = $stmt_e->fetchAll(PDO::FETCH_ASSOC);
     }
 } catch (Exception $e) {}
 
@@ -550,6 +704,7 @@ foreach ($product_raw_records as $p) {
         'sum_requested' => $sum_req,
         'sum_received' => $sum_recv,
         'sum_due' => $sum_due,
+        'payment_slip_path' => !empty($p['payment_slip_path']) ? $p['payment_slip_path'] : null,
         'created_at' => $p['created_at'] ?? $p['req_date']
     ];
 }
@@ -652,10 +807,12 @@ usort($all_requisitions, function($a, $b) {
 });
 
 // --------------------------------------------------------------------
+// --------------------------------------------------------------------
 // 5. CATEGORY COUNTS & TAB DEFINITION
 // --------------------------------------------------------------------
 $tab_counts = [
     'all' => count($all_requisitions),
+    'due' => 0,
     'laptop' => 0,
     'desktop' => 0,
     'printer_scanner' => 0,
@@ -671,6 +828,7 @@ $email_count_total = 0;
 $pending_count_total = 0;
 $partial_count_total = 0;
 $completed_count_total = 0;
+$total_due_qty_all = 0;
 
 foreach ($all_requisitions as $req) {
     if ($req['is_email']) {
@@ -678,6 +836,12 @@ foreach ($all_requisitions as $req) {
         $tab_counts['email']++;
     } else {
         $product_count_total++;
+        $sum_d = (int)($req['sum_due'] ?? 0);
+        $total_due_qty_all += $sum_d;
+        if ($sum_d > 0) {
+            $tab_counts['due']++;
+        }
+
         if ($req['receiving_status'] === 'Completed') {
             $completed_count_total++;
         } elseif ($req['receiving_status'] === 'Partial') {
@@ -711,6 +875,11 @@ $category_tabs = [
         'label' => 'All Categories',
         'icon' => 'fas fa-layer-group',
         'count' => $tab_counts['all']
+    ],
+    'due' => [
+        'label' => 'Due Items',
+        'icon' => 'fas fa-exclamation-circle text-danger',
+        'count' => $tab_counts['due']
     ],
     'laptop' => [
         'label' => 'Laptops',
@@ -766,7 +935,9 @@ $filtered_requisitions = [];
 foreach ($all_requisitions as $req) {
     // 1. Category Tab Filter
     if ($selected_cat !== 'all') {
-        if ($selected_cat === 'email') {
+        if ($selected_cat === 'due') {
+            if ($req['is_email'] || ($req['sum_due'] ?? 0) <= 0) continue;
+        } elseif ($selected_cat === 'email') {
             if (!$req['is_email']) continue;
         } else {
             $keys = $req['category_keys'] ?? [$req['category_meta']['key'] ?? 'others'];
@@ -1608,6 +1779,12 @@ function build_req_url($new_params = []) {
       <span>Completed:</span>
       <span class="val" style="color:#065f46;"><?= $completed_count_total ?></span>
     </div>
+    <a href="due_products.php" class="kpi-pill text-decoration-none" style="border-color:#fca5a5; background:#fef2f2; color:#b91c1c;" title="View comprehensive Due Products Ledger">
+      <i class="fas fa-exclamation-triangle" style="color:#dc2626;"></i>
+      <span>Total Due:</span>
+      <span class="val" style="color:#b91c1c;"><?= $total_due_qty_all ?> Units</span>
+      <span class="badge bg-danger ms-1" style="font-size:0.65rem; padding:1px 5px;">Ledger &rarr;</span>
+    </a>
     <?php if ($selected_cat !== 'all'): ?>
       <div class="kpi-pill" style="border-color: #cbd5e1; background: #f1f5f9;">
         <i class="fas fa-filter text-primary"></i>
@@ -1726,6 +1903,13 @@ function build_req_url($new_params = []) {
                   <div class="text-muted mt-1" style="font-size: 0.72rem;">
                     <i class="far fa-calendar-alt me-1"></i><?= !empty($req['req_date']) ? date('M d, Y', strtotime($req['req_date'])) : 'N/A' ?>
                   </div>
+                  <?php if (!empty($req['payment_slip_path'])): ?>
+                    <div class="mt-1">
+                      <a href="<?= htmlspecialchars($req['payment_slip_path']) ?>" target="_blank" class="badge bg-success-subtle text-success border border-success-subtle px-1.5 py-0.5 text-decoration-none" style="font-size:0.67rem; font-weight:600;" title="View Attached Payment Slip / Invoice Document">
+                        <i class="fas fa-file-invoice me-1"></i>Slip Attached
+                      </a>
+                    </div>
+                  <?php endif; ?>
                 </td>
                 <td>
                   <div class="d-flex flex-wrap gap-1 align-items-center">
@@ -1837,6 +2021,11 @@ function build_req_url($new_params = []) {
                     <a href="<?= $req['print_url'] ?>" target="_blank" class="btn-act btn-act-print" title="Print Requisition">
                       <i class="fas fa-print"></i> Print
                     </a>
+                    <?php if (!empty($req['payment_slip_path'])): ?>
+                      <a href="<?= htmlspecialchars($req['payment_slip_path']) ?>" target="_blank" class="btn-act" style="color:#0f766e; background:#f0fdfa; border-color:#ccfbf1;" title="View Attached Payment Slip / Invoice">
+                        <i class="fas fa-file-invoice"></i> Slip
+                      </a>
+                    <?php endif; ?>
                     <a href="<?= $req['edit_url'] ?>" class="btn-act btn-act-edit" title="Edit Requisition">
                       <i class="fas fa-edit"></i> Edit
                     </a>
@@ -1968,7 +2157,7 @@ function build_req_url($new_params = []) {
         </div>
 
         <!-- Loaded Content / Form -->
-        <form id="receiveItemForm" method="POST" action="requisition_history.php<?= !empty($_SERVER['QUERY_STRING']) ? '?' . htmlspecialchars($_SERVER['QUERY_STRING']) : '' ?>" class="d-none" onsubmit="return validateReceiveSubmission();">
+        <form id="receiveItemForm" method="POST" action="requisition_history.php<?= !empty($_SERVER['QUERY_STRING']) ? '?' . htmlspecialchars($_SERVER['QUERY_STRING']) : '' ?>" class="d-none" onsubmit="return validateReceiveSubmission();" enctype="multipart/form-data">
           <input type="hidden" name="action" value="process_receive">
           <input type="hidden" name="requisition_id" id="recv_form_req_id" value="">
 
@@ -1992,8 +2181,8 @@ function build_req_url($new_params = []) {
             </div>
           </div>
 
-          <!-- Shipment Info Inputs -->
-          <div class="row g-2 mb-3">
+          <!-- Shipment Info & Procurement Details Inputs -->
+          <div class="row g-2 mb-2">
             <div class="col-md-3">
               <label class="form-label mb-1 fw-bold text-secondary" style="font-size: 0.73rem;">Receiving Date <span class="text-danger">*</span></label>
               <input type="date" name="sr_date" value="<?= date('Y-m-d') ?>" class="form-control form-control-sm" required style="font-size: 0.78rem;">
@@ -2002,7 +2191,30 @@ function build_req_url($new_params = []) {
               <label class="form-label mb-1 fw-bold text-secondary" style="font-size: 0.73rem;">Challan / Invoice No</label>
               <input type="text" name="challan_no" placeholder="e.g. CH-2026-091" class="form-control form-control-sm" style="font-size: 0.78rem;">
             </div>
-            <div class="col-md-3">
+            <!-- Positioned directly alongside Challan / Invoice details -->
+            <div class="col-md-6">
+              <div class="d-flex align-items-center justify-content-between mb-1">
+                <label class="form-label mb-0 fw-bold text-secondary" style="font-size: 0.73rem;">
+                  <i class="fas fa-file-invoice text-primary me-1"></i> Payment Slip / Invoice Document
+                  <span class="badge bg-secondary-subtle text-secondary border ms-1 px-1" style="font-size: 0.62rem; font-weight: 500;">Optional</span>
+                </label>
+                <div id="recv_existing_doc_link" class="d-none"></div>
+              </div>
+              <input type="file"
+                     name="payment_slip_file"
+                     id="recv_payment_slip_file"
+                     class="form-control form-control-sm"
+                     accept=".pdf,.jpg,.jpeg,.png"
+                     style="font-size: 0.75rem;">
+              <div class="d-flex align-items-center justify-content-between mt-1" style="font-size: 0.68rem;">
+                <span class="text-muted"><i class="fas fa-info-circle text-primary me-1"></i>PDF, JPG, PNG &le; 20 MB</span>
+                <span id="recv_slip_feedback" class="d-none"></span>
+              </div>
+            </div>
+          </div>
+
+          <div class="row g-2 mb-3">
+            <div class="col-md-4">
               <label class="form-label mb-1 fw-bold text-secondary" style="font-size: 0.73rem;">Supplier / Vendor</label>
               <input type="text" name="purchase_from" placeholder="e.g. Star Tech / Global Brand" class="form-control form-control-sm" style="font-size: 0.78rem;">
             </div>
@@ -2020,6 +2232,10 @@ function build_req_url($new_params = []) {
                 <option value="DML">DML</option>
                 <option value="OTHER">OTHER</option>
               </select>
+            </div>
+            <div class="col-md-5">
+              <label class="form-label mb-1 fw-bold text-secondary" style="font-size: 0.73rem;">Remarks / Shipment Notes</label>
+              <input type="text" name="comments" placeholder="Optional notes about this shipment (e.g., partial batch 1 of 2)..." class="form-control form-control-sm" style="font-size: 0.78rem;">
             </div>
           </div>
 
@@ -2042,12 +2258,6 @@ function build_req_url($new_params = []) {
             </table>
           </div>
 
-          <!-- Remarks / Comments -->
-          <div class="mb-2">
-            <label class="form-label mb-1 fw-bold text-secondary" style="font-size: 0.73rem;">Remarks / Shipment Notes</label>
-            <input type="text" name="comments" placeholder="Optional notes about this shipment (e.g., partial batch 1 of 2)..." class="form-control form-control-sm" style="font-size: 0.78rem;">
-          </div>
-
           <div class="modal-footer border-top px-0 pb-0 pt-2 mt-3 d-flex justify-content-between align-items-center">
             <div style="font-size: 0.74rem;" class="text-muted">
               Total Receiving Now: <strong id="recv_total_now_pill" class="text-primary fs-6">0</strong> unit(s)
@@ -2060,6 +2270,7 @@ function build_req_url($new_params = []) {
             </div>
           </div>
         </form>
+
 
       </div>
     </div>
@@ -2110,6 +2321,20 @@ function openReceiveModal(reqId) {
     document.getElementById('recv_modal_error').classList.add('d-none');
     document.getElementById('recv_form_req_id').value = reqId;
 
+    // Reset file input & feedback
+    const fileInput = document.getElementById('recv_payment_slip_file');
+    if (fileInput) fileInput.value = '';
+    const feedback = document.getElementById('recv_slip_feedback');
+    if (feedback) {
+        feedback.className = 'd-none';
+        feedback.textContent = '';
+    }
+    const docLink = document.getElementById('recv_existing_doc_link');
+    if (docLink) {
+        docLink.innerHTML = '';
+        docLink.classList.add('d-none');
+    }
+
     bsModal.show();
 
     fetch('requisition_history.php?action=get_req_receive_data&req_id=' + encodeURIComponent(reqId))
@@ -2149,6 +2374,22 @@ function renderReceiveModalData(data) {
     const st = data.overall_status || 'Pending';
     statusBadge.textContent = st;
     statusBadge.className = 'badge ' + (st === 'Completed' ? 'bg-success' : (st === 'Partial' ? 'bg-primary' : 'bg-warning text-dark'));
+
+    // Display existing document if one was attached in previous sessions
+    const docLink = document.getElementById('recv_existing_doc_link');
+    if (docLink) {
+        if (data.existing_documents && data.existing_documents.length > 0) {
+            const firstDoc = data.existing_documents[0];
+            docLink.innerHTML = `<a href="${escapeHtml(firstDoc.file_path)}" target="_blank" class="badge bg-success-subtle text-success border border-success-subtle px-1.5 py-0.5 text-decoration-none" style="font-size:0.67rem;" title="View previously attached document"><i class="fas fa-file-invoice me-1"></i>View Current Slip</a>`;
+            docLink.classList.remove('d-none');
+        } else if (data.payment_slip_path) {
+            docLink.innerHTML = `<a href="${escapeHtml(data.payment_slip_path)}" target="_blank" class="badge bg-success-subtle text-success border border-success-subtle px-1.5 py-0.5 text-decoration-none" style="font-size:0.67rem;" title="View previously attached document"><i class="fas fa-file-invoice me-1"></i>View Current Slip</a>`;
+            docLink.classList.remove('d-none');
+        } else {
+            docLink.innerHTML = '';
+            docLink.classList.add('d-none');
+        }
+    }
 
     const tbody = document.getElementById('recv_items_tbody');
     tbody.innerHTML = '';
@@ -2254,6 +2495,53 @@ function escapeHtml(text) {
     div.textContent = text || '';
     return div.innerHTML;
 }
+
+// ── Payment Slip File Validation ──────────────────────────────────────────────
+(function () {
+    const allowedExts = ['pdf', 'jpg', 'jpeg', 'png'];
+    const maxBytes    = 20 * 1024 * 1024; // 20 MB
+
+    document.addEventListener('change', function (e) {
+        if (e.target && e.target.id === 'recv_payment_slip_file') {
+            const input    = e.target;
+            const feedback = document.getElementById('recv_slip_feedback');
+            if (!feedback) return;
+
+            if (!input.files || input.files.length === 0) {
+                feedback.className = 'mt-1 d-none';
+                feedback.textContent = '';
+                return;
+            }
+
+            const file = input.files[0];
+            const ext  = file.name.split('.').pop().toLowerCase();
+
+            if (!allowedExts.includes(ext)) {
+                input.value = '';
+                feedback.className = 'mt-1 text-danger';
+                feedback.textContent = '✗ Invalid format ".' + ext + '". Only PDF, JPG, JPEG, and PNG are accepted.';
+                return;
+            }
+            if (file.size > maxBytes) {
+                input.value = '';
+                feedback.className = 'mt-1 text-danger';
+                feedback.textContent = '✗ File exceeds the 20 MB maximum allowed size.';
+                return;
+            }
+            if (file.size === 0) {
+                input.value = '';
+                feedback.className = 'mt-1 text-danger';
+                feedback.textContent = '✗ The selected file appears to be empty.';
+                return;
+            }
+
+            const sizeMB = (file.size / (1024 * 1024)).toFixed(2);
+            feedback.className = 'mt-1 text-success';
+            feedback.textContent = '✓ ' + escapeHtml(file.name) + ' (' + sizeMB + ' MB) — ready to upload.';
+        }
+    });
+})();
+
 </script>
 </body>
 </html>

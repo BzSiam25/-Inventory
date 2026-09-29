@@ -6,10 +6,16 @@ if (!isset($_SESSION['logged_in']) || !$_SESSION['logged_in']) {
 }
 require 'config.php';
 
+$is_super_admin = is_super_admin();
+$is_admin       = is_company_admin() || $is_super_admin;
+$user_branch    = get_user_company();
+$factory_names  = get_factory_names();
+
 try {
     $pdo->exec("CREATE TABLE IF NOT EXISTS email_requisition (
         id INT AUTO_INCREMENT PRIMARY KEY,
         requisition_id VARCHAR(50) NOT NULL,
+        company_name VARCHAR(100) NULL,
         req_date DATE NULL,
         emp_join_date DATE NULL,
         emp_status VARCHAR(50) NULL,
@@ -59,11 +65,15 @@ try {
 $message = '';
 
 if ($_SERVER['REQUEST_METHOD'] == 'POST') {
-    $prefix = "HO-Email-";
-    $sql_last = "SELECT requisition_id FROM email_requisition WHERE requisition_id LIKE '$prefix%' ORDER BY id DESC LIMIT 1";
-    $result_last = $pdo->query($sql_last);
-    if ($result_last && $result_last->rowCount() > 0) {
-        $row_last = $result_last->fetch(PDO::FETCH_ASSOC);
+    $target_company = $is_super_admin 
+        ? (!empty($_POST['company_code']) ? trim($_POST['company_code']) : 'HO') 
+        : (!empty($user_branch) ? $user_branch : 'HO');
+
+    $prefix = $target_company . "-Email-";
+    $stmt_last = $pdo->prepare("SELECT requisition_id FROM email_requisition WHERE requisition_id LIKE ? ORDER BY id DESC LIMIT 1");
+    $stmt_last->execute([$prefix . '%']);
+    $row_last = $stmt_last->fetch(PDO::FETCH_ASSOC);
+    if ($row_last) {
         $last_number = (int) str_replace($prefix, '', $row_last['requisition_id']);
         $new_number = $last_number + 1;
     } else {
@@ -172,14 +182,14 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
 
             // 1. Insert parent email requisition record (saves primary account for backward compatibility)
             $stmt = $pdo->prepare("INSERT INTO email_requisition (
-                requisition_id, req_date, emp_join_date, emp_status, requested_by, 
+                requisition_id, company_name, req_date, emp_join_date, emp_status, requested_by, 
                 designation, dept, section, emp_id, beneficiary_name, 
                 beneficiary_emp_id, beneficiary_designation, beneficiary_dept, beneficiary_section, 
                 suggested_email, group_access, justification
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
 
             $stmt->execute([
-                $requisition_id, $req_date, $first_b['join_date'], $first_b['status'], $requested_by, 
+                $requisition_id, $target_company, $req_date, $first_b['join_date'], $first_b['status'], $requested_by, 
                 $designation, $dept, $section, $emp_id, $first_b['name'], 
                 $first_b['emp_id'], $first_b['designation'], $first_b['dept'], $first_b['section'], 
                 $first_email['suggested_email'], $first_email['group_access'], $first_email['justification']
@@ -538,6 +548,19 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     <div class="col-md-4">
         <label class="form-label">Designation</label>
         <input type="text" name="designation" id="designation" class="form-control" placeholder="Designation" required>
+    </div>
+    <div class="col-md-4">
+        <label class="form-label">Company</label>
+        <?php if ($is_super_admin): ?>
+            <select name="company_code" class="form-select" required>
+                <?php foreach ($factory_names as $code => $name): ?>
+                    <option value="<?= htmlspecialchars($code) ?>"><?= htmlspecialchars($code) ?> (<?= htmlspecialchars($name) ?>)</option>
+                <?php endforeach; ?>
+            </select>
+        <?php else: ?>
+            <input type="text" class="form-control" style="background-color: #f1f5f9;" value="<?= htmlspecialchars($user_branch) ?>" readonly>
+            <input type="hidden" name="company_code" value="<?= htmlspecialchars($user_branch) ?>">
+        <?php endif; ?>
     </div>
 </div>
 

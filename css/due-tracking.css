@@ -1,0 +1,1010 @@
+/* ==========================================================================
+   Due Product Tracking & Management - Modern Front-End Stylesheet
+   Design System: Plus Jakarta Sans, #eef1f5 canvas, #1c2733 dark panels
+   ========================================================================== */
+
+:root {
+  --bg-page: #eef1f5;
+  --bg-surface: #ffffff;
+  --bg-dark-panel: #1c2733;
+  --border-color: #dde3ea;
+  --border-subtle: #f1f5f9;
+  --color-ink: #1c2733;
+  --color-muted: #64748b;
+  --color-brand: #1d4ed8;
+  --color-brand-light: #eff6ff;
+  --color-teal: #0f766e;
+  --color-teal-light: #f0fdfa;
+  --color-amber: #b45309;
+  --color-amber-bright: #f59e0b;
+  --color-amber-light: #fef3c7;
+  --color-danger: #b91c1c;
+  --color-danger-light: #fef2f2;
+  
+  --radius-container: 14px;
+  --radius-control: 8px;
+  --radius-pill: 20px;
+  
+  --font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+
+/* Base resets & typography */
+body {
+  font-family: var(--font-family);
+  background-color: var(--bg-page);
+  color: var(--color-ink);
+  font-size: 14px;
+  line-height: 1.5;
+  margin: 0;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Keyboard accessibility */
+:focus-visible {
+  outline: 2px solid var(--color-brand) !important;
+  outline-offset: 2px !important;
+}
+
+/* Reduced motion support */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* App container */
+.due-app-container {
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 20px 24px 48px;
+}
+
+/* ==========================================================================
+   1. Page Header
+   ========================================================================== */
+.due-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.due-header-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.due-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.due-title {
+  font-size: 24px;
+  font-weight: 800;
+  color: var(--color-ink);
+  letter-spacing: -0.02em;
+  margin: 0;
+  line-height: 1.2;
+}
+
+.due-badge-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: var(--radius-pill);
+  background-color: var(--color-danger-light);
+  color: var(--color-danger);
+  border: 1px solid #fecaca;
+}
+
+.due-badge-pulse-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: var(--color-danger);
+  display: inline-block;
+}
+
+.due-subtitle {
+  font-size: 13px;
+  color: var(--color-muted);
+  margin: 0;
+}
+
+.due-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.due-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 38px;
+  padding: 0 14px;
+  font-size: 13px;
+  font-weight: 600;
+  font-family: inherit;
+  border-radius: var(--radius-control);
+  border: 1px solid transparent;
+  cursor: pointer;
+  text-decoration: none;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  white-space: nowrap;
+}
+
+.due-btn-secondary {
+  background-color: var(--bg-surface);
+  color: var(--color-ink);
+  border-color: var(--border-color);
+}
+.due-btn-secondary:hover {
+  background-color: #f8fafc;
+  border-color: #cbd5e1;
+  color: var(--color-ink);
+}
+
+.due-btn-primary {
+  background-color: var(--color-brand);
+  color: #ffffff;
+}
+.due-btn-primary:hover {
+  background-color: #1e40af;
+  color: #ffffff;
+}
+
+/* ==========================================================================
+   2. Dark Summary Band (One Panel #1c2733)
+   ========================================================================== */
+.due-summary-panel {
+  background-color: var(--bg-dark-panel);
+  color: #ffffff;
+  border-radius: var(--radius-container);
+  padding: 24px 28px;
+  margin-bottom: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 32px;
+  box-shadow: 0 4px 12px rgba(28, 39, 51, 0.08);
+}
+
+.due-summary-hero {
+  flex: 1 1 45%;
+  min-width: 280px;
+}
+
+.due-hero-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #94a3b8;
+  margin-bottom: 6px;
+  text-transform: none;
+}
+
+.due-hero-stat {
+  font-size: 20px;
+  font-weight: 700;
+  color: #ffffff;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+  letter-spacing: -0.01em;
+}
+
+.due-hero-received {
+  font-size: 26px;
+  font-weight: 800;
+  color: #38bdf8;
+}
+
+.due-hero-pct {
+  font-size: 14px;
+  font-weight: 700;
+  color: #a7f3d0;
+  background-color: rgba(16, 185, 129, 0.15);
+  border: 1px solid rgba(16, 185, 129, 0.3);
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+}
+
+.due-progress-track {
+  width: 100%;
+  height: 10px;
+  background-color: rgba(255, 255, 255, 0.12);
+  border-radius: var(--radius-pill);
+  overflow: hidden;
+}
+
+.due-progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #0284c7 0%, #10b981 100%);
+  border-radius: var(--radius-pill);
+  transition: width 0.4s ease;
+}
+
+.due-summary-stats {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  flex-wrap: wrap;
+}
+
+.due-stat-box {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 110px;
+}
+
+.due-stat-val {
+  font-size: 26px;
+  font-weight: 800;
+  color: #ffffff;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+
+.due-stat-val.text-amber {
+  color: #fbbf24;
+}
+
+.due-stat-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: #94a3b8;
+}
+
+/* ==========================================================================
+   3. Category Pill Chips
+   ========================================================================== */
+.due-chips-nav {
+  margin-bottom: 16px;
+  overflow-x: auto;
+  white-space: nowrap;
+  scrollbar-width: thin;
+  padding-bottom: 4px;
+}
+
+.due-chips-nav::-webkit-scrollbar {
+  height: 4px;
+}
+.due-chips-nav::-webkit-scrollbar-thumb {
+  background-color: #cbd5e1;
+  border-radius: 4px;
+}
+
+.due-chips-list {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.due-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-ink);
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-pill);
+  text-decoration: none;
+  transition: all 0.15s ease;
+  user-select: none;
+}
+
+.due-chip:hover {
+  background-color: #f1f5f9;
+  border-color: #cbd5e1;
+  color: var(--color-ink);
+}
+
+.due-chip.is-active {
+  background-color: var(--color-ink);
+  color: #ffffff;
+  border-color: var(--color-ink);
+}
+
+.due-chip.is-empty {
+  opacity: 0.5;
+}
+
+.due-chip-count {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  background-color: #e2e8f0;
+  color: #334155;
+}
+
+.due-chip.is-active .due-chip-count {
+  background-color: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+}
+
+/* ==========================================================================
+   4. Toolbar & Controls
+   ========================================================================== */
+.due-toolbar {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-container);
+  padding: 12px 16px;
+  margin-bottom: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.due-toolbar-left {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  flex: 1 1 600px;
+}
+
+.due-search-wrapper {
+  position: relative;
+  flex: 1 1 280px;
+  min-width: 220px;
+}
+
+.due-search-wrapper i {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--color-muted);
+  font-size: 13px;
+  pointer-events: none;
+}
+
+.due-search-input {
+  width: 100%;
+  height: 38px;
+  padding: 0 12px 0 34px;
+  font-size: 13px;
+  font-family: inherit;
+  color: var(--color-ink);
+  background-color: #f8fafc;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-control);
+  box-sizing: border-box;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.due-search-input:focus {
+  background-color: #ffffff;
+  border-color: var(--color-brand);
+  outline: none;
+}
+
+.due-select {
+  height: 38px;
+  padding: 0 28px 0 10px;
+  font-size: 13px;
+  font-family: inherit;
+  color: var(--color-ink);
+  background-color: #f8fafc;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+  box-sizing: border-box;
+}
+
+.due-select:focus {
+  background-color: #ffffff;
+  border-color: var(--color-brand);
+  outline: none;
+}
+
+.due-toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.due-btn-clear {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-muted);
+  text-decoration: none;
+  padding: 6px 10px;
+  border-radius: var(--radius-control);
+  background-color: #f1f5f9;
+}
+.due-btn-clear:hover {
+  color: var(--color-ink);
+  background-color: #e2e8f0;
+}
+
+/* ==========================================================================
+   5. Main Row-Based List Container
+   ========================================================================== */
+.due-list-container {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-container);
+  overflow: hidden;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
+}
+
+.due-list-header {
+  padding: 14px 20px;
+  background-color: #fafbfc;
+  border-bottom: 1px solid var(--border-color);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.due-showing-text {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-muted);
+}
+
+.due-showing-text strong {
+  color: var(--color-ink);
+  font-weight: 700;
+}
+
+.due-sum-badge {
+  color: var(--color-amber);
+  font-weight: 800;
+}
+
+.due-rows-wrapper {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Grid Row */
+.due-row-card {
+  display: grid;
+  grid-template-columns: 190px 220px 1fr 190px 140px;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--border-subtle);
+  transition: background-color 0.12s ease;
+}
+
+.due-row-card:last-child {
+  border-bottom: none;
+}
+
+.due-row-card:hover {
+  background-color: #f8fafc;
+}
+
+/* Col 1: Requisition */
+.due-col-req {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.due-req-link {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--color-brand);
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.due-req-link:hover {
+  text-decoration: underline;
+  color: #1e40af;
+}
+
+.due-req-date {
+  font-size: 12px;
+  color: var(--color-muted);
+}
+
+.due-branch-tag {
+  display: inline-flex;
+  align-items: center;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background-color: #f1f5f9;
+  color: #475569;
+  border: 1px solid #cbd5e1;
+  width: fit-content;
+  margin-top: 2px;
+}
+
+/* Col 2: Requester */
+.due-col-requester {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.due-requester-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--color-ink);
+}
+
+.due-requester-meta {
+  font-size: 12px;
+  color: var(--color-muted);
+  line-height: 1.35;
+}
+
+.due-emp-id-pill {
+  font-size: 11px;
+  font-weight: 600;
+  background-color: #f1f5f9;
+  color: #334155;
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+
+/* Col 3: Product & Specs */
+.due-col-product {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.due-cat-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  width: fit-content;
+  background-color: #f1f5f9;
+  color: #475569;
+  border: 1px solid #e2e8f0;
+}
+
+.due-product-name {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--color-ink);
+  line-height: 1.3;
+}
+
+.due-product-spec {
+  font-size: 12px;
+  color: var(--color-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Col 4: Quantity Block */
+.due-col-qty {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 150px;
+}
+
+.due-qty-progress-text {
+  font-size: 12px;
+  color: var(--color-muted);
+  font-weight: 500;
+}
+
+.due-qty-meter {
+  width: 100%;
+  height: 6px;
+  background-color: #e2e8f0;
+  border-radius: var(--radius-pill);
+  overflow: hidden;
+}
+
+.due-qty-meter-fill {
+  height: 100%;
+  background-color: var(--color-teal);
+  border-radius: var(--radius-pill);
+}
+
+.due-qty-remaining-text {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--color-amber);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* Col 5: Action Block */
+.due-col-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.due-btn-action-recv {
+  height: 32px;
+  padding: 0 12px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #ffffff;
+  background-color: var(--color-teal);
+  border: 1px solid var(--color-teal);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  text-decoration: none;
+  transition: background-color 0.15s ease;
+}
+.due-btn-action-recv:hover {
+  background-color: #115e59;
+  color: #ffffff;
+}
+
+.due-btn-action-print {
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-muted);
+  background-color: #f8fafc;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-control);
+  text-decoration: none;
+  font-size: 12px;
+  transition: all 0.15s ease;
+}
+.due-btn-action-print:hover {
+  color: var(--color-ink);
+  background-color: #e2e8f0;
+}
+
+/* Empty State */
+.due-empty-state {
+  padding: 60px 24px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.due-empty-icon {
+  font-size: 36px;
+  color: #94a3b8;
+  margin-bottom: 4px;
+}
+
+.due-empty-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--color-ink);
+  margin: 0;
+}
+
+.due-empty-desc {
+  font-size: 13px;
+  color: var(--color-muted);
+  margin: 0;
+  max-width: 440px;
+}
+
+/* ==========================================================================
+   6. Pagination Bar
+   ========================================================================== */
+.due-pagination-bar {
+  padding: 14px 20px;
+  background-color: #fafbfc;
+  border-top: 1px solid var(--border-color);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.due-page-info {
+  font-size: 12px;
+  color: var(--color-muted);
+}
+
+.due-page-buttons {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.due-page-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 32px;
+  height: 32px;
+  padding: 0 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-ink);
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-control);
+  text-decoration: none;
+  transition: all 0.15s ease;
+}
+
+.due-page-link:hover:not(.is-disabled):not(.is-current) {
+  background-color: #f1f5f9;
+  border-color: #cbd5e1;
+}
+
+.due-page-link.is-current {
+  background-color: var(--color-ink);
+  color: #ffffff;
+  border-color: var(--color-ink);
+}
+
+.due-page-link.is-disabled {
+  opacity: 0.4;
+  pointer-events: none;
+}
+
+/* ==========================================================================
+   7. Native <dialog> Modal
+   ========================================================================== */
+.due-dialog {
+  border: none;
+  border-radius: var(--radius-container);
+  padding: 0;
+  max-width: 680px;
+  width: 92%;
+  box-shadow: 0 20px 48px rgba(15, 23, 42, 0.24);
+  background-color: #ffffff;
+  color: var(--color-ink);
+  box-sizing: border-box;
+}
+
+.due-dialog::backdrop {
+  background-color: rgba(15, 23, 42, 0.65);
+  backdrop-filter: blur(3px);
+}
+
+.due-dialog-header {
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--border-color);
+  background-color: #fafbfc;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.due-dialog-title {
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--color-ink);
+  margin: 0;
+}
+
+.due-dialog-close {
+  background: transparent;
+  border: none;
+  font-size: 18px;
+  cursor: pointer;
+  color: var(--color-muted);
+  width: 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  transition: background-color 0.15s;
+}
+.due-dialog-close:hover {
+  background-color: #e2e8f0;
+  color: var(--color-ink);
+}
+
+.due-dialog-body {
+  padding: 20px;
+  max-height: 70vh;
+  overflow-y: auto;
+}
+
+.due-dialog-item-box {
+  background-color: #f8fafc;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-control);
+  padding: 14px 16px;
+  margin-bottom: 16px;
+}
+
+.due-dialog-item-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--color-ink);
+  margin-bottom: 2px;
+}
+
+.due-dialog-item-meta {
+  font-size: 12px;
+  color: var(--color-muted);
+}
+
+.due-form-group {
+  margin-bottom: 14px;
+}
+
+.due-form-label {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  color: #334155;
+  margin-bottom: 5px;
+}
+
+.due-form-control {
+  width: 100%;
+  height: 38px;
+  padding: 0 12px;
+  font-size: 13px;
+  font-family: inherit;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-control);
+  box-sizing: border-box;
+}
+.due-form-control:focus {
+  border-color: var(--color-brand);
+  outline: none;
+}
+
+.due-form-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.due-dialog-footer {
+  padding: 14px 20px;
+  border-top: 1px solid var(--border-color);
+  background-color: #fafbfc;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* ==========================================================================
+   8. Toast System
+   ========================================================================== */
+.due-toast-container {
+  position: fixed;
+  top: 24px;
+  right: 24px;
+  z-index: 10000;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.due-toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 18px;
+  border-radius: var(--radius-control);
+  font-size: 13px;
+  font-weight: 600;
+  color: #ffffff;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+  opacity: 0;
+  transform: translateY(-8px);
+  animation: dueToastIn 0.25s forwards ease;
+  min-width: 260px;
+  max-width: 400px;
+}
+
+.due-toast-success {
+  background-color: var(--color-teal);
+}
+
+.due-toast-error {
+  background-color: var(--color-danger);
+}
+
+@keyframes dueToastIn {
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* ==========================================================================
+   9. Mobile Responsiveness (<900px)
+   ========================================================================== */
+@media (max-width: 900px) {
+  .due-summary-panel {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 20px;
+    gap: 20px;
+  }
+  
+  .due-summary-hero {
+    min-width: 100%;
+  }
+
+  .due-summary-stats {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 16px;
+  }
+
+  .due-row-card {
+    grid-template-columns: 1fr;
+    gap: 12px;
+    padding: 16px;
+  }
+
+  .due-col-actions {
+    justify-content: flex-start;
+    padding-top: 8px;
+    border-top: 1px solid var(--border-subtle);
+  }
+
+  .due-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .due-toolbar-left, .due-toolbar-right {
+    width: 100%;
+  }
+
+  .due-search-wrapper {
+    width: 100%;
+  }
+
+  .due-form-row {
+    grid-template-columns: 1fr;
+  }
+}

@@ -7,11 +7,18 @@ if (!isset($_SESSION['logged_in']) || !$_SESSION['logged_in']) {
 require 'config.php';
 require_once __DIR__ . '/requisition_receiving_helper.php';
 ensure_requisition_receiving_schema($pdo);
+
+$is_super_admin = is_super_admin();
+$is_admin       = is_company_admin() || $is_super_admin;
+$user_branch    = get_user_company();
+$factory_names  = get_factory_names();
+
 try {
     // Dynamically create tables if they don't exist
     $pdo->exec("CREATE TABLE IF NOT EXISTS product_requisition (
         id INT AUTO_INCREMENT PRIMARY KEY,
         requisition_id VARCHAR(50) NOT NULL,
+        company_name VARCHAR(100) NULL,
         req_date DATE NULL,
         emp_join_date DATE NULL,
         emp_status VARCHAR(50) NULL,
@@ -61,11 +68,15 @@ try {
 
 $message = '';
 if ($_SERVER['REQUEST_METHOD'] == 'POST') {
-    $prefix = "HO-Requisition-";
-    $sql_last = "SELECT requisition_id FROM product_requisition WHERE requisition_id LIKE '$prefix%' ORDER BY id DESC LIMIT 1";
-    $result_last = $pdo->query($sql_last);
-    if ($result_last && $result_last->rowCount() > 0) {
-        $row_last = $result_last->fetch(PDO::FETCH_ASSOC);
+    $target_company = $is_super_admin 
+        ? (!empty($_POST['company_name'][0]) ? trim($_POST['company_name'][0]) : 'HO') 
+        : (!empty($user_branch) ? $user_branch : 'HO');
+
+    $prefix = $target_company . "-Requisition-";
+    $stmt_last = $pdo->prepare("SELECT requisition_id FROM product_requisition WHERE requisition_id LIKE ? ORDER BY id DESC LIMIT 1");
+    $stmt_last->execute([$prefix . '%']);
+    $row_last = $stmt_last->fetch(PDO::FETCH_ASSOC);
+    if ($row_last) {
         $last_number = (int) str_replace($prefix, '', $row_last['requisition_id']);
         $new_number = $last_number + 1;
     } else {
@@ -147,14 +158,14 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
 
             // 1. Insert parent requisition header
             $stmt = $pdo->prepare("INSERT INTO product_requisition (
-                requisition_id, req_date, emp_join_date, emp_status, requested_by, 
+                requisition_id, company_name, req_date, emp_join_date, emp_status, requested_by, 
                 designation, dept, section, emp_id, beneficiary_name, 
                 beneficiary_emp_id, beneficiary_designation, beneficiary_dept, beneficiary_section, 
                 required_type, others_type, receiving_status
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Pending')");
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Pending')");
 
             $stmt->execute([
-                $requisition_id, $req_date, $first_b['join_date'], $first_b['status'], $requested_by, 
+                $requisition_id, $target_company, $req_date, $first_b['join_date'], $first_b['status'], $requested_by, 
                 $designation, $dept, $section, $emp_id, $first_b['name'], 
                 $first_b['emp_id'], $first_b['designation'], $first_b['dept'], $first_b['section'], 
                 $required_type, $others_type
@@ -190,12 +201,16 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                 for ($i = 0; $i < count($_POST['item_name']); $i++) {
                     if (!empty($_POST['item_name'][$i])) {
                         $item_qty = max(1, (int)($_POST['quantity'][$i] ?? 1));
+                        $row_company = $is_super_admin 
+                            ? (!empty($_POST['company_name'][$i]) ? trim($_POST['company_name'][$i]) : $target_company) 
+                            : $target_company;
+
                         $stmt_item->execute([
                             $requisition_id,
                             $_POST['item_name'][$i],
                             $_POST['specification'][$i] ?? '',
                             $item_qty,
-                            $_POST['company_name'][$i] ?? '',
+                            $row_company,
                             $_POST['required_for'][$i] ?? '',
                             $_POST['purpose_reason'][$i] ?? '',
                             $_POST['product_status'][$i] ?? 'New',
@@ -622,12 +637,17 @@ $factory_names = get_factory_names();
             <div class="col-md-2"><label class="form-label">Quantity</label><input type="number" name="quantity[]" class="form-control" value="1" min="1" required></div>
             <div class="col-md-3">
                 <label class="form-label">Company</label>
-                <select name="company_name[]" class="form-select" required>
-                    <option value="">-- Select Company --</option>
-                    <?php foreach ($factory_names as $code => $name): ?>
-                        <option value="<?= htmlspecialchars($code) ?>"><?= htmlspecialchars($code) ?> (<?= htmlspecialchars($name) ?>)</option>
-                    <?php endforeach; ?>
-                </select>
+                <?php if ($is_super_admin): ?>
+                    <select name="company_name[]" class="form-select" required>
+                        <option value="">-- Select Company --</option>
+                        <?php foreach ($factory_names as $code => $name): ?>
+                            <option value="<?= htmlspecialchars($code) ?>"><?= htmlspecialchars($code) ?> (<?= htmlspecialchars($name) ?>)</option>
+                        <?php endforeach; ?>
+                    </select>
+                <?php else: ?>
+                    <input type="text" class="form-control" style="background-color: #f1f5f9;" value="<?= htmlspecialchars($user_branch) ?>" readonly>
+                    <input type="hidden" name="company_name[]" value="<?= htmlspecialchars($user_branch) ?>">
+                <?php endif; ?>
             </div>
             <div class="col-md-3"><label class="form-label">User / Required for</label><input type="text" name="required_for[]" class="form-control" placeholder="Target user"></div>
             <div class="col-md-5"><label class="form-label">Specification</label><input type="text" name="specification[]" class="form-control" placeholder="e.g. 16GB RAM, Intel i7..."></div>
@@ -850,6 +870,8 @@ $factory_names = get_factory_names();
         });
     }
 
+    const isSuperAdmin = <?= $is_super_admin ? 'true' : 'false' ?>;
+    const userBranch = <?= json_encode($user_branch) ?>;
     const companySelectOptionsHtml = `
         <option value="">-- Select Company --</option>
         <?php foreach ($factory_names as $code => $name): ?>
@@ -859,6 +881,10 @@ $factory_names = get_factory_names();
 
     function addItemRow() {
         let count = $('#dynamic_items .item-row').length + 1;
+        let companyFieldHtml = isSuperAdmin
+            ? `<select name="company_name[]" class="form-select" required>${companySelectOptionsHtml}</select>`
+            : `<input type="text" class="form-control" style="background-color: #f1f5f9;" value="${userBranch}" readonly><input type="hidden" name="company_name[]" value="${userBranch}">`;
+
         let rowHtml = `
         <div class="item-row mb-2" data-item-index="${count}">
             <div class="item-card-header">
@@ -872,9 +898,7 @@ $factory_names = get_factory_names();
                 <div class="col-md-2"><label class="form-label">Quantity</label><input type="number" name="quantity[]" class="form-control" value="1" min="1" required></div>
                 <div class="col-md-3">
                     <label class="form-label">Company</label>
-                    <select name="company_name[]" class="form-select" required>
-                        ${companySelectOptionsHtml}
-                    </select>
+                    ${companyFieldHtml}
                 </div>
                 <div class="col-md-3"><label class="form-label">User / Required for</label><input type="text" name="required_for[]" class="form-control" placeholder="Target user"></div>
                 <div class="col-md-5"><label class="form-label">Specification</label><input type="text" name="specification[]" class="form-control" placeholder="e.g. 16GB RAM, Intel i7..."></div>

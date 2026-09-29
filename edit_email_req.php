@@ -9,7 +9,28 @@ require 'config.php';
 if (!isset($_GET['req_id'])) {
     die("Requisition ID is missing.");
 }
-$req_id = $_GET['req_id'];
+$req_id = trim($_GET['req_id']);
+
+$is_super_admin = is_super_admin();
+$is_admin       = is_company_admin() || $is_super_admin;
+$user_company   = get_user_company();
+$factory_names  = function_exists('get_factory_names') ? get_factory_names() : ['HO' => 'Head Office'];
+
+// RBAC Company Authorization Check
+$stmt_auth = $pdo->prepare("SELECT company_name FROM email_requisition WHERE requisition_id = ? LIMIT 1");
+$stmt_auth->execute([$req_id]);
+$req_company = $stmt_auth->fetchColumn();
+if ($req_company === false) {
+    die("Requisition not found.");
+}
+$req_company = !empty($req_company) ? $req_company : 'HO';
+if (!check_company_access($req_company)) {
+    die("<div style='padding:25px; margin:20px; font-family:system-ui,sans-serif; background:#fef2f2; border:1px solid #fecaca; border-radius:10px; color:#991b1b;'>
+        <h4 style='margin:0 0 8px;'><i class='fas fa-shield-alt'></i> 403 Forbidden - Access Denied</h4>
+        <p style='margin:0 0 12px; font-size:14px;'>You do not have permission to view or edit requisitions belonging to <strong>" . htmlspecialchars($req_company) . "</strong>.</p>
+        <a href='requisition_history.php' style='color:#2563eb; font-weight:600; text-decoration:none;'>&larr; Return to Requisition History</a>
+    </div>");
+}
 
 $message = '';
 
@@ -87,16 +108,20 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
         try {
             $pdo->beginTransaction();
 
+            $target_company = $is_super_admin 
+                ? (!empty($_POST['company_code']) ? trim($_POST['company_code']) : $req_company) 
+                : $req_company;
+
             // 1. Update parent email requisition record
             $stmt = $pdo->prepare("UPDATE email_requisition SET 
-                req_date=?, emp_join_date=?, emp_status=?, requested_by=?, designation=?, 
+                company_name=?, req_date=?, emp_join_date=?, emp_status=?, requested_by=?, designation=?, 
                 dept=?, section=?, emp_id=?, beneficiary_name=?, beneficiary_emp_id=?, 
                 beneficiary_designation=?, beneficiary_dept=?, beneficiary_section=?, 
                 suggested_email=?, group_access=?, justification=? 
                 WHERE requisition_id=?");
 
             $stmt->execute([
-                $req_date, $first_b['join_date'], $first_b['status'], $requested_by, $designation, 
+                $target_company, $req_date, $first_b['join_date'], $first_b['status'], $requested_by, $designation, 
                 $dept, $section, $emp_id, $first_b['name'], $first_b['emp_id'], 
                 $first_b['designation'], $first_b['dept'], $first_b['section'], 
                 $suggested_email, $group_access, $justification, $req_id
@@ -256,6 +281,19 @@ if (empty($beneficiaries)) {
     <div class="col-md-4">
         <label class="form-label">Designation</label>
         <input type="text" name="designation" id="designation" class="form-control" value="<?= htmlspecialchars($req['designation'] ?? '') ?>" required>
+    </div>
+    <div class="col-md-4">
+        <label class="form-label">Company</label>
+        <?php if ($is_super_admin): ?>
+            <select name="company_code" class="form-select" required>
+                <?php foreach ($factory_names as $code => $name): ?>
+                    <option value="<?= htmlspecialchars($code) ?>" <?= ($req_company === $code) ? 'selected' : '' ?>><?= htmlspecialchars($code) ?> (<?= htmlspecialchars($name) ?>)</option>
+                <?php endforeach; ?>
+            </select>
+        <?php else: ?>
+            <input type="text" class="form-control" style="background-color: #f1f5f9;" value="<?= htmlspecialchars($req_company) ?>" readonly>
+            <input type="hidden" name="company_code" value="<?= htmlspecialchars($req_company) ?>">
+        <?php endif; ?>
     </div>
 </div>
 

@@ -47,6 +47,19 @@ if (!empty($_SESSION['emp_id']) && isset($pdo)) {
         } catch (Exception $e) {}
     }
 }
+
+$sidebar_due_count = 0;
+if (isset($pdo)) {
+    try {
+        if (!function_exists('get_system_due_metrics')) {
+            require_once __DIR__ . '/requisition_receiving_helper.php';
+        }
+        $side_is_super = function_exists('is_super_admin') ? is_super_admin() : (!empty($_SESSION['role']) && $_SESSION['role'] === 'super_admin');
+        $side_company = function_exists('get_user_company') ? get_user_company() : (!empty($_SESSION['factory_name']) ? $_SESSION['factory_name'] : '');
+        $m_side = get_system_due_metrics($pdo, $side_is_super ? null : $side_company);
+        $sidebar_due_count = $m_side['total_due_items'] ?? 0;
+    } catch (Exception $e) {}
+}
 ?>
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
@@ -176,6 +189,7 @@ $isTrackingActive = in_array($currentPage, $trackingPages);
 <div class="collapse <?= $isTrackingActive ? 'show' : '' ?>" id="trackingMenu">
 <ul class="nav flex-column">
 <li class="nav-item"><a href="stock_in.php" class="nav-link <?= $currentPage == 'stock_in.php' ? 'active' : '' ?>" style="padding-left: 35px !important; font-size: 13.5px !important;"><i class="fas fa-box-open"></i> <span>Stock In</span></a></li>
+
 <li class="nav-item"><a href="stock_out.php" class="nav-link <?= $currentPage == 'stock_out.php' ? 'active' : '' ?>" style="padding-left: 35px !important; font-size: 13.5px !important;"><i class="fas fa-box"></i> <span>Stock Out</span></a></li>
 <li class="nav-item"><a href="purchase_history.php" class="nav-link <?= $currentPage == 'purchase_history.php' ? 'active' : '' ?>" style="padding-left: 35px !important; font-size: 13.5px !important;"><i class="fas fa-chart-pie"></i> <span>Purchase History</span></a></li>
 </ul>
@@ -184,7 +198,7 @@ $isTrackingActive = in_array($currentPage, $trackingPages);
 
 <li class="nav-item">
 <?php
-$requisitionPages = ['product_requisition.php', 'email_requisition.php', 'requisition_history.php'];
+$requisitionPages = ['product_requisition.php', 'email_requisition.php', 'requisition_history.php', 'due_products.php'];
 $isRequisitionActive = in_array($currentPage, $requisitionPages);
 ?>
 <a class="nav-link sidebar-collapse-toggle <?= $isRequisitionActive ? 'active' : '' ?>" href="#requisitionMenu" role="button" aria-expanded="<?= $isRequisitionActive ? 'true' : 'false' ?>">
@@ -196,6 +210,7 @@ $isRequisitionActive = in_array($currentPage, $requisitionPages);
 <li class="nav-item"><a href="product_requisition.php" class="nav-link <?= $currentPage == 'product_requisition.php' ? 'active' : '' ?>" style="padding-left: 35px !important; font-size: 13.5px !important;"><i class="fas fa-laptop"></i> <span>Product Requisition</span></a></li>
 <li class="nav-item"><a href="email_requisition.php" class="nav-link <?= $currentPage == 'email_requisition.php' ? 'active' : '' ?>" style="padding-left: 35px !important; font-size: 13.5px !important;"><i class="fas fa-envelope-open-text"></i> <span>Email Requisition</span></a></li>
 <li class="nav-item"><a href="requisition_history.php" class="nav-link <?= $currentPage == 'requisition_history.php' ? 'active' : '' ?>" style="padding-left: 35px !important; font-size: 13.5px !important;"><i class="fas fa-history"></i> <span>Requisition History</span></a></li>
+<li class="nav-item"><a href="due_products.php" class="nav-link <?= $currentPage == 'due_products.php' ? 'active' : '' ?>" style="padding-left: 35px !important; font-size: 13.5px !important;"><i class="fas fa-clock text-danger"></i> <span>Requisition Due Items</span></a></li>
 </ul>
 </div>
 </li>

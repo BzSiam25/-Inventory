@@ -1,6 +1,10 @@
 <?php
 require_once 'config.php';
-session_start();
+require_once __DIR__ . '/requisition_receiving_helper.php';
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+ensure_requisition_receiving_schema($pdo);
 
 if (isset($_GET['action']) && $_GET['action'] == 'get_employee') {
     header('Content-Type: application/json');
@@ -24,7 +28,11 @@ if (isset($_GET['action']) && $_GET['action'] == 'get_tracking_info') {
     header('Content-Type: application/json');
     $product_id = (int)($_GET['product_id'] ?? 0);
     $category_id = (int)($_GET['category_id'] ?? 0);
-    $company_code = trim($_GET['company_code'] ?? 'HO');
+    if (function_exists('is_super_admin') && !is_super_admin()) {
+        $company_code = function_exists('get_user_company') ? get_user_company() : 'HO';
+    } else {
+        $company_code = trim($_GET['company_code'] ?? 'HO');
+    }
     $unique_id = trim($_GET['unique_id'] ?? '');
     
     $product = null;
@@ -94,9 +102,51 @@ if (isset($_GET['action']) && $_GET['action'] == 'get_stock_in_category_details'
         $cat_slug = $cat_row ? $cat_row['slug'] : $norm_cat;
         $short_name = $cat_row ? $cat_row['short_name'] : get_shortname_for_category($pdo, $category);
 
-        // Fetch matching stock_in records joined with products and active procurement documents
+        $comp_condition  = "";
+        $exec_params = [
+            ':cat_name'      => $cat_name,
+            ':cat_slug'      => $cat_slug,
+            ':short_name'    => $short_name ?: '__NONE__',
+            ':serial_prefix' => '%-' . ($short_name ?: '__NONE__') . '-%',
+            ':cat_like'      => '%' . $cat_slug . '%',
+            ':prod_like'     => '%' . $cat_slug . '%'
+        ];
+
+        // ── STRICT COMPANY ISOLATION ──────────────────────────────────────────────
+        // Resolve the authenticated user's company from helpers or session directly.
+        // Default assumption: NOT a super-admin (safe fallback).
+        $is_sa_check     = function_exists('is_super_admin') ? is_super_admin() : false;
+        $resolved_company = '';
+
+        if (!$is_sa_check) {
+            if (function_exists('get_user_company')) {
+                $resolved_company = trim((string) get_user_company());
+            }
+            // Belt-and-braces: fall back to raw session if helper returned empty
+            if ($resolved_company === '' && !empty($_SESSION['company'])) {
+                $resolved_company = trim((string) $_SESSION['company']);
+            }
+
+            if ($resolved_company !== '') {
+                // PRIMARY filter: company_code must match exactly.
+                // SECONDARY fallback: consignee_company matches when company_code is
+                // NULL or '' — covers legacy rows inserted before the column existed.
+                // This is a strict AND around the whole category group, so STML/KSML
+                // records can never appear in an HO user's modal regardless of serial tags.
+                $comp_condition = "
+                    AND (
+                        s.company_code = :user_comp
+                        OR (
+                            (s.company_code IS NULL OR TRIM(s.company_code) = '')
+                            AND s.consignee_company = :user_comp
+                        )
+                    )";
+                $exec_params[':user_comp'] = $resolved_company;
+            }
+        }
+
         $sql = "
-            SELECT 
+            SELECT
                 s.id,
                 s.product_id,
                 s.company_code,
@@ -123,6 +173,9 @@ if (isset($_GET['action']) && $_GET['action'] == 'get_stock_in_category_details'
                 s.purchased_user_designation,
                 s.comments,
                 s.created_at,
+                s.requisition_id,
+                s.requisition_item_id,
+                s.details_status,
                 p.product_name,
                 p.category AS product_category,
                 p.current_stock AS product_current_stock,
@@ -144,19 +197,13 @@ if (isset($_GET['action']) && $_GET['action'] == 'get_stock_in_category_details'
                 OR s.purbani_serial_number LIKE :serial_prefix
                 OR LOWER(p.category) LIKE LOWER(:cat_like)
                 OR LOWER(p.product_name) LIKE LOWER(:prod_like)
-            )
+            ) {$comp_condition}
             ORDER BY s.id DESC
         ";
 
+
         $stmt = $pdo->prepare($sql);
-        $stmt->execute([
-            ':cat_name'      => $cat_name,
-            ':cat_slug'      => $cat_slug,
-            ':short_name'    => $short_name ?: '__NONE__',
-            ':serial_prefix' => '%-' . ($short_name ?: '__NONE__') . '-%',
-            ':cat_like'      => '%' . $cat_slug . '%',
-            ':prod_like'     => '%' . $cat_slug . '%'
-        ]);
+        $stmt->execute($exec_params);
         $records = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
         // Calculate summary metrics
@@ -172,7 +219,10 @@ if (isset($_GET['action']) && $_GET['action'] == 'get_stock_in_category_details'
             $total_valuation += ($price * $qty);
 
             $status = trim($r['present_status'] ?? '');
-            if (empty($status) || strcasecmp($status, 'In Stock') === 0) {
+            if (($r['details_status'] ?? '') === 'pending') {
+                $r['status_badge'] = 'Pending Details';
+                $total_in_stock += $qty;
+            } elseif (empty($status) || strcasecmp($status, 'In Stock') === 0) {
                 $r['status_badge'] = 'In Stock';
                 $total_in_stock += $qty;
             } elseif (stripos($status, 'assigned') !== false) {
@@ -223,7 +273,10 @@ $new_columns = [
     "service_warranty VARCHAR(100)", "purchase_for_user VARCHAR(150)", "purchased_for_user_id VARCHAR(100)",
     "purchased_user_designation VARCHAR(150)", "purchased_user_dept VARCHAR(150)",
     "existing_user_company VARCHAR(150)", "present_status VARCHAR(100)", "comments TEXT",
-    "unit_price DECIMAL(12,2) DEFAULT 0.00", "total_cost DECIMAL(12,2) DEFAULT 0.00"
+    "unit_price DECIMAL(12,2) DEFAULT 0.00", "total_cost DECIMAL(12,2) DEFAULT 0.00",
+    "requisition_id VARCHAR(100) NULL DEFAULT NULL", "requisition_item_id INT NULL DEFAULT NULL",
+    "assigned_employee_id VARCHAR(100) NULL DEFAULT NULL",
+    "details_status VARCHAR(50) NOT NULL DEFAULT 'completed'"
 ];
 
 foreach ($new_columns as $col) {
@@ -238,6 +291,322 @@ foreach ($old_columns as $old_col) {
     try {
         $pdo->exec("ALTER TABLE stock_in DROP COLUMN IF EXISTS $old_col");
     } catch (PDOException $e) { }
+}
+
+// Ensure centralized requisition receiving schema & indexes exist
+require_once __DIR__ . '/requisition_receiving_helper.php';
+ensure_requisition_receiving_schema($pdo);
+
+// ── REQUISITION PENDING DETAILS AJAX ENDPOINTS ──────────────────────────────
+if (isset($_GET['action']) && $_GET['action'] == 'get_pending_requisitions') {
+    header('Content-Type: application/json');
+    try {
+        $comp_filter = "";
+        $params = [];
+        if (!$is_super_admin) {
+            $user_comp = function_exists('get_user_company') ? get_user_company() : ($_SESSION['company'] ?? 'HO');
+            if (!empty($user_comp)) {
+                $comp_filter = " AND (s.company_code = :user_comp OR ((s.company_code IS NULL OR TRIM(s.company_code) = '') AND s.consignee_company = :user_comp))";
+                $params[':user_comp'] = $user_comp;
+            }
+        }
+
+        $sql = "
+            SELECT 
+                s.requisition_id,
+                s.requisition_item_id,
+                s.brand_model,
+                s.specification,
+                s.product_id,
+                s.company_code,
+                p.category,
+                COUNT(*) as total_units,
+                SUM(CASE WHEN s.details_status = 'pending' THEN 1 ELSE 0 END) as pending_units,
+                MIN(s.sr_date) as min_date,
+                MIN(s.challan_no) as challan_no,
+                MIN(s.purchase_from) as purchase_from
+            FROM stock_in s
+            LEFT JOIN products p ON s.product_id = p.id
+            WHERE (s.requisition_id IS NOT NULL AND s.requisition_id != '')
+              {$comp_filter}
+            GROUP BY s.requisition_id, s.requisition_item_id, s.brand_model, s.specification, s.product_id, s.company_code, p.category
+            HAVING pending_units > 0
+            ORDER BY s.id DESC
+        ";
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute($params);
+        $groups = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        foreach ($groups as &$g) {
+            $u_sql = "
+                SELECT 
+                    id, product_id, company_code, unique_id, sl_no,
+                    purbani_serial_number, prd_serial_number,
+                    replacement_warranty, service_warranty,
+                    purchase_for_user, purchased_for_user_id, assigned_employee_id,
+                    purchased_user_designation, purchased_user_dept, purchased_user_section,
+                    details_status
+                FROM stock_in
+                WHERE requisition_id = :req_id
+                  AND details_status = 'pending'
+                  " . ($g['requisition_item_id'] ? "AND requisition_item_id = :item_id" : "AND brand_model = :brand") . "
+                ORDER BY id ASC
+            ";
+            $u_params = [':req_id' => $g['requisition_id']];
+            if ($g['requisition_item_id']) {
+                $u_params[':item_id'] = $g['requisition_item_id'];
+            } else {
+                $u_params[':brand'] = $g['brand_model'];
+            }
+            $u_stmt = $pdo->prepare($u_sql);
+            $u_stmt->execute($u_params);
+            $g['units'] = $u_stmt->fetchAll(PDO::FETCH_ASSOC);
+
+            $cat_name = $g['category'] ?: 'General';
+            $g['category_name'] = $cat_name;
+            $g['category_short'] = get_shortname_for_category($pdo, $cat_name);
+            $g['next_serial'] = function_exists('get_next_category_serial_no') 
+                ? get_next_category_serial_no($pdo, $cat_name, $g['company_code']) 
+                : 1;
+        }
+        unset($g);
+
+        echo json_encode(['status' => 'success', 'groups' => $groups]);
+    } catch (Exception $e) {
+        echo json_encode(['status' => 'error', 'message' => $e->getMessage()]);
+    }
+    exit;
+}
+
+if (isset($_GET['action']) && $_GET['action'] == 'save_pending_units' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    header('Content-Type: application/json');
+    if (session_status() === PHP_SESSION_NONE) {
+        session_start();
+    }
+    if (empty($_SESSION['user_id']) && empty($_SESSION['username'])) {
+        echo json_encode(['status' => 'error', 'message' => 'Unauthorized: Please log in to perform this action.']);
+        exit;
+    }
+
+    $raw_input = file_get_contents('php://input');
+    $input = json_decode($raw_input, true);
+    if (!$input || empty($input['units']) || !is_array($input['units'])) {
+        echo json_encode(['status' => 'error', 'message' => 'Invalid or missing unit data.']);
+        exit;
+    }
+
+    $units = $input['units'];
+    $count = count($units);
+    if ($count === 0) {
+        echo json_encode(['status' => 'error', 'message' => 'No units submitted for update.']);
+        exit;
+    }
+
+    // 1. Validate inputs and gather IDs/serials
+    $unit_ids = [];
+    $submitted_serials = [];
+    $submitted_tags = [];
+    foreach ($units as $idx => $u) {
+        $uid = (int)($u['id'] ?? 0);
+        $sn = trim($u['prd_serial_number'] ?? '');
+        $tag = trim($u['purbani_serial_number'] ?? '');
+        if ($uid <= 0) {
+            echo json_encode(['status' => 'error', 'message' => 'Invalid record ID at unit #' . ($idx + 1)]);
+            exit;
+        }
+        if (empty($sn)) {
+            echo json_encode(['status' => 'error', 'message' => 'Hardware serial number is required for unit #' . ($idx + 1)]);
+            exit;
+        }
+        $unit_ids[] = $uid;
+        $submitted_serials[] = $sn;
+        if (!empty($tag)) {
+            $submitted_tags[] = $tag;
+        }
+    }
+
+    // 2. Validate internal batch uniqueness with row references
+    $seen_serials = [];
+    foreach ($submitted_serials as $idx => $s) {
+        $s_lower = strtolower($s);
+        if (isset($seen_serials[$s_lower])) {
+            echo json_encode(['status' => 'error', 'message' => "Duplicate serial number '" . htmlspecialchars($s) . "' on Row #" . ($idx + 1) . " (matches Row #" . ($seen_serials[$s_lower] + 1) . ")."]);
+            exit;
+        }
+        $seen_serials[$s_lower] = $idx;
+    }
+    $lower_serials = array_keys($seen_serials);
+
+    // 3. Check existing rows & enforce company isolation & pending status
+    $placeholders = implode(',', array_fill(0, count($unit_ids), '?'));
+    $chk_stmt = $pdo->prepare("SELECT id, company_code, consignee_company, brand_model, product_id, details_status FROM stock_in WHERE id IN ($placeholders)");
+    $chk_stmt->execute($unit_ids);
+    $existing_rows = $chk_stmt->fetchAll(PDO::FETCH_ASSOC);
+
+    if (count($existing_rows) !== count($unit_ids)) {
+        echo json_encode(['status' => 'error', 'message' => 'Some submitted units do not exist in stock.']);
+        exit;
+    }
+
+    foreach ($existing_rows as $er) {
+        if (strtolower(trim($er['details_status'] ?? '')) !== 'pending') {
+            echo json_encode(['status' => 'error', 'message' => "Unit #{$er['id']} is no longer pending details or has already been saved."]);
+            exit;
+        }
+    }
+
+    if (!$is_super_admin) {
+        $user_comp = function_exists('get_user_company') ? get_user_company() : '';
+        if (empty($user_comp) && !empty($_SESSION['company'])) {
+            $user_comp = $_SESSION['company'];
+        }
+        foreach ($existing_rows as $er) {
+            $row_c = !empty($er['company_code']) ? $er['company_code'] : $er['consignee_company'];
+            $has_access = function_exists('check_company_access') ? check_company_access($row_c) : false;
+            if (!$has_access && !empty($user_comp) && strtoupper(trim($row_c)) === strtoupper(trim($user_comp))) {
+                $has_access = true;
+            }
+            if (!$has_access) {
+                echo json_encode(['status' => 'error', 'message' => 'Access Denied: You cannot update assets belonging to ' . htmlspecialchars($row_c)]);
+                exit;
+            }
+        }
+    }
+
+    // 4. Validate serials against existing stock_in (excluding these row IDs)
+    $sn_placeholders = implode(',', array_fill(0, count($lower_serials), '?'));
+    $dup_stmt = $pdo->prepare("
+        SELECT prd_serial_number 
+        FROM stock_in 
+        WHERE LOWER(TRIM(prd_serial_number)) IN ($sn_placeholders) 
+          AND id NOT IN ($placeholders)
+        LIMIT 1
+    ");
+    $dup_params = array_merge($lower_serials, $unit_ids);
+    $dup_stmt->execute($dup_params);
+    $dup_row = $dup_stmt->fetch(PDO::FETCH_ASSOC);
+    if ($dup_row) {
+        $dup_sn = strtolower(trim($dup_row['prd_serial_number']));
+        $dup_idx = isset($seen_serials[$dup_sn]) ? ($seen_serials[$dup_sn] + 1) : null;
+        $row_info = $dup_idx ? " on Row #{$dup_idx}" : "";
+        echo json_encode(['status' => 'error', 'message' => 'Hardware serial number already exists in stock: ' . htmlspecialchars($dup_row['prd_serial_number']) . $row_info]);
+        exit;
+    }
+
+    // Check against assets table
+    try {
+        $dup_asset = $pdo->prepare("
+            SELECT prd_serial_number 
+            FROM assets 
+            WHERE LOWER(TRIM(prd_serial_number)) IN ($sn_placeholders) 
+              AND delete_flag = 0 
+            LIMIT 1
+        ");
+        $dup_asset->execute($lower_serials);
+        $dup_a_row = $dup_asset->fetch(PDO::FETCH_ASSOC);
+        if ($dup_a_row) {
+            $dup_sn = strtolower(trim($dup_a_row['prd_serial_number']));
+            $dup_idx = isset($seen_serials[$dup_sn]) ? ($seen_serials[$dup_sn] + 1) : null;
+            $row_info = $dup_idx ? " on Row #{$dup_idx}" : "";
+            echo json_encode(['status' => 'error', 'message' => 'Hardware serial number already exists in active assets: ' . htmlspecialchars($dup_a_row['prd_serial_number']) . $row_info]);
+            exit;
+        }
+    } catch (Exception $e) {}
+
+    // 5. Wrap in transaction and update
+    $pdo->beginTransaction();
+    try {
+        $up_stmt = $pdo->prepare("
+            UPDATE stock_in SET
+                prd_serial_number = ?,
+                purbani_serial_number = ?,
+                unique_id = ?,
+                sl_no = ?,
+                replacement_warranty = ?,
+                service_warranty = ?,
+                purchase_for_user = ?,
+                purchased_for_user_id = ?,
+                assigned_employee_id = ?,
+                purchased_user_designation = ?,
+                purchased_user_dept = ?,
+                purchased_user_section = ?,
+                details_status = 'completed'
+            WHERE id = ?
+        ");
+
+        foreach ($units as $u) {
+            $uid = (int)$u['id'];
+            $mfg_sn = trim($u['prd_serial_number']);
+            $comp_tag = trim($u['purbani_serial_number'] ?? '');
+            $uniq_code = trim($u['unique_id'] ?? '');
+            $sl_num = !empty($u['sl_no']) ? (int)$u['sl_no'] : null;
+            $rep_war = trim($u['replacement_warranty'] ?? '');
+            $ser_war = trim($u['service_warranty'] ?? '');
+            $emp_name = trim($u['purchase_for_user'] ?? '');
+            $emp_id = trim($u['purchased_for_user_id'] ?? ($u['assigned_employee_id'] ?? ''));
+            $assigned_emp = !empty($emp_id) ? $emp_id : null;
+            $emp_desig = trim($u['purchased_user_designation'] ?? '');
+            $emp_dept = trim($u['purchased_user_dept'] ?? '');
+            $emp_sec = trim($u['purchased_user_section'] ?? '');
+
+            // Enrich designation and department from employee_info if missing
+            if (!empty($emp_id) && (empty($emp_desig) || empty($emp_dept))) {
+                try {
+                    $st_emp_lookup = $pdo->prepare("SELECT name, designation, department, section FROM employee_info WHERE emp_id = ? LIMIT 1");
+                    $st_emp_lookup->execute([$emp_id]);
+                    $emp_info_row = $st_emp_lookup->fetch(PDO::FETCH_ASSOC);
+                    if ($emp_info_row) {
+                        if (empty($emp_name)) $emp_name = $emp_info_row['name'];
+                        if (empty($emp_desig)) $emp_desig = $emp_info_row['designation'];
+                        if (empty($emp_dept)) $emp_dept = $emp_info_row['department'];
+                        if (empty($emp_sec)) $emp_sec = $emp_info_row['section'];
+                    }
+                } catch (Exception $e) {}
+            }
+
+            $up_stmt->execute([
+                $mfg_sn,
+                $comp_tag,
+                $uniq_code,
+                $sl_num,
+                $rep_war,
+                $ser_war,
+                $emp_name,
+                $emp_id,
+                $assigned_emp,
+                $emp_desig,
+                $emp_dept,
+                $emp_sec,
+                $uid
+            ]);
+        }
+
+        $pdo->commit();
+        echo json_encode(['status' => 'success', 'message' => "Successfully updated and completed details for {$count} units."]);
+    } catch (Exception $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        echo json_encode(['status' => 'error', 'message' => 'Database error: ' . $e->getMessage()]);
+    }
+    exit;
+}
+
+if (isset($_GET['action']) && $_GET['action'] == 'get_employees_list') {
+    header('Content-Type: application/json');
+    try {
+        if (!$is_super_admin) {
+            $u_comp = function_exists('get_user_company') ? get_user_company() : ($_SESSION['company'] ?? 'HO');
+            $st_emp = $pdo->prepare("SELECT emp_id, name, designation, department, section, company FROM employee_info WHERE company = ? OR company = 'HO' OR company IS NULL OR TRIM(company) = '' ORDER BY name ASC");
+            $st_emp->execute([$u_comp]);
+        } else {
+            $st_emp = $pdo->query("SELECT emp_id, name, designation, department, section, company FROM employee_info ORDER BY name ASC");
+        }
+        echo json_encode(['status' => 'success', 'employees' => $st_emp->fetchAll(PDO::FETCH_ASSOC)]);
+    } catch (Exception $e) {
+        echo json_encode(['status' => 'error', 'message' => $e->getMessage()]);
+    }
+    exit;
 }
 
 $message = '';
@@ -390,21 +759,28 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['submit_stock_in'])) {
                 // If specific per-item specs exist, assemble them
                 $item_spec = $specification;
 
+                // Per-unit employee if specified in repeater row, else fallback to top section employee
+                $row_emp_name = !empty($_POST['serial_purchase_for_user'][$i]) ? trim($_POST['serial_purchase_for_user'][$i]) : $purchase_for_user;
+                $row_emp_id = !empty($_POST['serial_purchased_for_user_id'][$i]) ? trim($_POST['serial_purchased_for_user_id'][$i]) : $purchased_for_user_id;
+                $row_emp_desig = !empty($_POST['serial_purchased_user_designation'][$i]) ? trim($_POST['serial_purchased_user_designation'][$i]) : $purchased_user_designation;
+                $row_emp_dept = !empty($_POST['serial_purchased_user_dept'][$i]) ? trim($_POST['serial_purchased_user_dept'][$i]) : $purchased_user_dept;
+                $row_emp_sec = !empty($_POST['serial_purchased_user_section'][$i]) ? trim($_POST['serial_purchased_user_section'][$i]) : $purchased_user_section;
+
                 $stmt_in->execute([
                     $product_id, $company_code, $unique_id, $sl_no,
                     $product_prd_serial_number, $product_prd_serial_number,
                     $brand_model, $item_spec, $mfg_serial,
                     $sr_date, $consignee_company, $challan_no, $purchase_from,
                     $replacement_warranty, $service_warranty,
-                    $purchase_for_user, $purchased_for_user_id, $purchased_user_designation,
-                    $purchased_user_dept, $purchased_user_section, $existing_user_company,
+                    $row_emp_name, $row_emp_id, $row_emp_desig,
+                    $row_emp_dept, $row_emp_sec, $existing_user_company,
                     $comments, $unit_price, $unit_price
                 ]);
                 $cur_id = (int)$pdo->lastInsertId();
                 $inserted_stock_in_ids[] = $cur_id;
 
-                // Only register into active assets table if an employee/user is explicitly assigned in Section 4
-                $is_explicitly_assigned = (!empty($purchase_for_user) || !empty($purchased_for_user_id));
+                // Only register into active assets table if an employee/user is explicitly assigned
+                $is_explicitly_assigned = (!empty($row_emp_name) || !empty($row_emp_id));
                 if ($is_explicitly_assigned && function_exists('insert_asset_record')) {
                     $asset_data = [
                         'company_code' => $company_code,
@@ -423,11 +799,11 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['submit_stock_in'])) {
                         'replacement_warranty' => $replacement_warranty,
                         'service_warranty' => $service_warranty,
                         'warranty_period' => (!empty($replacement_warranty) ? $replacement_warranty : $service_warranty),
-                        'purchased_for_user' => $purchase_for_user,
-                        'purchased_for_user_id' => $purchased_for_user_id,
-                        'purchased_user_designation' => $purchased_user_designation,
-                        'purchased_user_dept' => $purchased_user_dept,
-                        'purchased_user_section' => $purchased_user_section,
+                        'purchased_for_user' => $row_emp_name,
+                        'purchased_for_user_id' => $row_emp_id,
+                        'purchased_user_designation' => $row_emp_desig,
+                        'purchased_user_dept' => $row_emp_dept,
+                        'purchased_user_section' => $row_emp_sec,
                         'existing_user_company' => $existing_user_company,
                         'present_condition' => 'Assigned',
                         'comments' => $comments,
@@ -714,31 +1090,73 @@ $categories_meta = [
     ]
 ];
 
-// Fetch dynamic category counts for the bottom dashboard
+// Fetch dynamic category counts for the bottom dashboard.
+// Counts are sourced directly from stock_in SUM(quantity) per category,
+// using the IDENTICAL company filter and category matching as the drill-down modal
+// to guarantee KPI card numbers perfectly align with modal popup totals.
 $dash_counts = [];
 foreach (array_keys($categories_meta) as $k) {
     $dash_counts[$k] = 0;
 }
 try {
-    $p_stmt = $pdo->query("SELECT category, current_stock FROM products");
-    if ($p_stmt) {
-        while ($p_row = $p_stmt->fetch(PDO::FETCH_ASSOC)) {
-            $p_cat = strtolower(trim($p_row['category'] ?? ''));
-            $p_norm = strtolower(preg_replace('/[^a-z0-9]/i', '', $p_cat));
-            $stock = (int)($p_row['current_stock'] ?? 0);
-            
-            foreach ($categories_meta as $cfg_key => $cfg) {
-                $matched = false;
-                foreach ($cfg['aliases'] as $alias) {
-                    $a_norm = strtolower(preg_replace('/[^a-z0-9]/i', '', $alias));
-                    if ($p_cat === strtolower($alias) || $p_norm === $a_norm) {
-                        $dash_counts[$cfg_key] += $stock;
-                        $matched = true;
-                        break;
-                    }
+    // Resolve user company — mirrors the exact same logic in the AJAX endpoint above.
+    $dash_resolved_company = '';
+    if (!$is_super_admin) {
+        $dash_resolved_company = trim((string) $user_branch);
+        if ($dash_resolved_company === '' && !empty($_SESSION['company'])) {
+            $dash_resolved_company = trim((string) $_SESSION['company']);
+        }
+    }
+
+    // Build the company isolation clause.
+    // PRIMARY: company_code must match exactly.
+    // SECONDARY: consignee_company only when company_code IS NULL or '' (legacy rows).
+    // This is the byte-for-byte equivalent of $comp_condition in the modal endpoint.
+    $dash_comp_clause  = '';
+    $dash_comp_params  = [];
+    if (!$is_super_admin && $dash_resolved_company !== '') {
+        $dash_comp_clause = "
+            AND (
+                s.company_code = :dash_user_comp
+                OR (
+                    (s.company_code IS NULL OR TRIM(s.company_code) = '')
+                    AND s.consignee_company = :dash_user_comp
+                )
+            )";
+        $dash_comp_params[':dash_user_comp'] = $dash_resolved_company;
+    }
+
+    // Aggregate SUM(quantity) from stock_in grouped by product category.
+    // Using stock_in as the single source of truth — no branch_stocks divergence.
+    $dash_sql = "
+        SELECT
+            p.category,
+            COALESCE(SUM(s.quantity), 0) AS total_qty
+        FROM stock_in s
+        LEFT JOIN products p ON s.product_id = p.id
+        WHERE 1=1
+        {$dash_comp_clause}
+        GROUP BY p.category
+    ";
+    $dash_stmt = $pdo->prepare($dash_sql);
+    $dash_stmt->execute($dash_comp_params);
+
+    while ($d_row = $dash_stmt->fetch(PDO::FETCH_ASSOC)) {
+        $p_cat  = strtolower(trim($d_row['category'] ?? ''));
+        $p_norm = strtolower(preg_replace('/[^a-z0-9]/i', '', $p_cat));
+        $qty    = (int)($d_row['total_qty'] ?? 0);
+
+        foreach ($categories_meta as $cfg_key => $cfg) {
+            $matched = false;
+            foreach ($cfg['aliases'] as $alias) {
+                $a_norm = strtolower(preg_replace('/[^a-z0-9]/i', '', $alias));
+                if ($p_cat === strtolower($alias) || $p_norm === $a_norm) {
+                    $dash_counts[$cfg_key] += $qty;
+                    $matched = true;
+                    break;
                 }
-                if ($matched) break;
             }
+            if ($matched) break;
         }
     }
 } catch (PDOException $e) {}
@@ -1200,7 +1618,119 @@ try {
     </div>
 
     <?= $message ?>
+
+
     
+    <?php
+    // Fetch Pending Requisition Groups for Section B
+    $pending_groups = [];
+    $pending_units_total = 0;
+    try {
+        $p_comp_filter = "";
+        $p_params = [];
+        if (!$is_super_admin && !empty($user_branch)) {
+            $p_comp_filter = " AND (s.company_code = :u_comp OR ((s.company_code IS NULL OR TRIM(s.company_code) = '') AND s.consignee_company = :u_comp))";
+            $p_params[':u_comp'] = $user_branch;
+        }
+
+        $p_sql = "
+            SELECT 
+                s.requisition_id,
+                s.requisition_item_id,
+                s.brand_model,
+                s.specification,
+                s.product_id,
+                s.company_code,
+                p.category,
+                COUNT(*) as total_units,
+                SUM(CASE WHEN s.details_status = 'pending' THEN 1 ELSE 0 END) as pending_units,
+                MIN(s.sr_date) as min_date,
+                MIN(s.challan_no) as challan_no,
+                MIN(s.purchase_from) as purchase_from
+            FROM stock_in s
+            LEFT JOIN products p ON s.product_id = p.id
+            WHERE (s.requisition_id IS NOT NULL AND s.requisition_id != '')
+              {$p_comp_filter}
+            GROUP BY s.requisition_id, s.requisition_item_id, s.brand_model, s.specification, s.product_id, s.company_code, p.category
+            HAVING pending_units > 0
+            ORDER BY s.id DESC
+        ";
+        $p_stmt = $pdo->prepare($p_sql);
+        $p_stmt->execute($p_params);
+        $pending_groups = $p_stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        foreach ($pending_groups as &$pg) {
+            $pending_units_total += (int)$pg['pending_units'];
+
+            $u_sql = "
+                SELECT 
+                    id, product_id, company_code, unique_id, sl_no,
+                    purbani_serial_number, prd_serial_number,
+                    replacement_warranty, service_warranty,
+                    purchase_for_user, purchased_for_user_id,
+                    purchased_user_designation, purchased_user_dept, purchased_user_section,
+                    details_status
+                FROM stock_in
+                WHERE requisition_id = :req_id
+                  AND details_status = 'pending'
+                  " . ($pg['requisition_item_id'] ? "AND requisition_item_id = :item_id" : "AND brand_model = :brand") . "
+                ORDER BY id ASC
+            ";
+            $u_p = [':req_id' => $pg['requisition_id']];
+            if ($pg['requisition_item_id']) {
+                $u_p[':item_id'] = $pg['requisition_item_id'];
+            } else {
+                $u_p[':brand'] = $pg['brand_model'];
+            }
+            $u_st = $pdo->prepare($u_sql);
+            $u_st->execute($u_p);
+            $pg['units'] = $u_st->fetchAll(PDO::FETCH_ASSOC);
+
+            $cat_name = $pg['category'] ?: 'General';
+            $pg['category_name'] = $cat_name;
+            $pg['category_short'] = get_shortname_for_category($pdo, $cat_name);
+            $pg['next_serial'] = function_exists('get_next_category_serial_no') 
+                ? get_next_category_serial_no($pdo, $cat_name, $pg['company_code']) 
+                : 1;
+        }
+        unset($pg);
+    } catch (Exception $e) {}
+
+    $employees_cache = [];
+    try {
+        if (!$is_super_admin && !empty($user_branch)) {
+            $st_emp = $pdo->prepare("SELECT emp_id, name, designation, department, section, company FROM employee_info WHERE company = ? OR company = 'HO' OR company IS NULL OR TRIM(company) = '' ORDER BY name ASC");
+            $st_emp->execute([$user_branch]);
+            $employees_cache = $st_emp->fetchAll(PDO::FETCH_ASSOC);
+        } else {
+            $st_emp = $pdo->query("SELECT emp_id, name, designation, department, section, company FROM employee_info ORDER BY name ASC");
+            $employees_cache = $st_emp->fetchAll(PDO::FETCH_ASSOC);
+        }
+    } catch (Exception $e) {}
+    ?>
+
+    <!-- SECTION B: FROM REQUISITION, DETAILS PENDING — now on its own page -->
+    <?php if ($pending_units_total > 0): ?>
+    <div class="alert d-flex align-items-center justify-content-between p-2 px-3 mb-3 border rounded-3 shadow-xs"
+         style="background: linear-gradient(90deg,#fffbeb 0%,#fef3c7 100%); border-color:#fcd34d !important;">
+        <div class="d-flex align-items-center gap-2">
+            <span style="width:32px;height:32px;border-radius:8px;background:rgba(217,119,6,.15);color:#d97706;display:flex;align-items:center;justify-content:center;font-size:.95rem;flex-shrink:0;">
+                <i class="fas fa-boxes-packing"></i>
+            </span>
+            <div>
+                <strong style="color:#92400e;font-size:.84rem;">Requisition Units Pending Serial / Employee Details</strong>
+                <div style="font-size:.73rem;color:#b45309;">
+                    <strong><?= $pending_units_total ?></strong> unit<?= $pending_units_total === 1 ? '' : 's' ?> across
+                    <strong><?= count($pending_groups) ?></strong> line<?= count($pending_groups) === 1 ? '' : 's' ?> are waiting for hardware serial numbers and employee assignments.
+                </div>
+            </div>
+        </div>
+        <a href="pending_details.php" class="btn btn-sm btn-warning text-dark fw-bold shadow-sm d-inline-flex align-items-center gap-1" style="font-size:.75rem;padding:4px 12px;">
+            <i class="fas fa-boxes-packing"></i> Fill in Pending Details &rarr;
+        </a>
+    </div>
+    <?php endif; ?>
+
     <form method="POST" action="" enctype="multipart/form-data">
         <!-- Section 1: Basic & Identity Information -->
         <div class="section-card">
@@ -1532,7 +2062,7 @@ try {
           <div class="px-4 py-2.5 d-flex flex-wrap align-items-center justify-content-between gap-3" style="background: #f8fafc; border-bottom: 1px solid #e2e8f0;">
             <div class="d-flex flex-wrap align-items-center gap-2">
               <div class="drill-metric-pill">
-                <span class="text-muted">Total Records:</span> <strong id="drillTotalRecords" class="text-dark">0</strong>
+                <span class="text-muted">Total Units:</span> <strong id="drillTotalRecords" class="text-dark">0</strong>
               </div>
               <div class="drill-metric-pill">
                 <span class="text-muted">In Stock:</span> <strong id="drillInStockCount" class="text-success">0</strong>
@@ -1679,6 +2209,33 @@ $(document).ready(function() {
             .replace(/'/g, '&#039;');
     }
 
+    function showToast(message, type) {
+        type = type || 'success';
+        var bgClass = type === 'success' ? 'bg-success text-white' : (type === 'danger' || type === 'error' ? 'bg-danger text-white' : 'bg-primary text-white');
+        var iconClass = type === 'success' ? 'fa-check-circle' : 'fa-exclamation-triangle';
+        var $container = $('.toast-container');
+        if ($container.length === 0) {
+            $('body').append('<div class="toast-container position-fixed top-0 end-0 p-3" style="z-index: 9999; margin-top: 15px; margin-right: 15px;"></div>');
+            $container = $('.toast-container');
+        }
+        var toastId = 'toast-' + Date.now();
+        var toastHtml = '<div id="' + toastId + '" class="toast align-items-center ' + bgClass + ' border-0 shadow-lg fade show" role="alert" aria-live="assertive" aria-atomic="true" data-bs-delay="4000">' +
+            '<div class="d-flex align-items-center py-2 px-3">' +
+                '<i class="fas ' + iconClass + ' me-2 fs-5"></i>' +
+                '<div class="flex-grow-1" style="font-size: 0.88rem; font-weight: 500;">' + escapeHtml(message) + '</div>' +
+                '<button type="button" class="btn-close btn-close-white ms-2" data-bs-dismiss="toast" aria-label="Close"></button>' +
+            '</div>' +
+        '</div>';
+        $container.append(toastHtml);
+        var el = document.getElementById(toastId);
+        if (typeof bootstrap !== 'undefined' && bootstrap.Toast) {
+            var bsToast = new bootstrap.Toast(el, { delay: 4000, autohide: true });
+            bsToast.show();
+        } else {
+            setTimeout(function() { $('#' + toastId).fadeOut(400, function() { $(this).remove(); }); }, 4000);
+        }
+    }
+
     function syncBrandModelToSpecs(val) {
         var $specBm = $('#dynamic-spec-container #brand_model');
         if ($specBm.length) {
@@ -1720,13 +2277,23 @@ $(document).ready(function() {
 
                     if (response.tracking_type === 'Serialized Asset') {
                         $('#serial-section-card').show();
-                        var html = '<div class="table-custom-wrapper"><div class="table-responsive"><table class="table align-middle text-center">' +
+                        var html = '<div class="table-custom-wrapper">';
+                        if (quantity > 1) {
+                            html += '<div class="p-2.5 mb-2 bg-light rounded-2 border d-flex align-items-center justify-content-between gap-2">' +
+                                '<div class="flex-grow-1">' +
+                                '<textarea id="manual_paste_serials" class="form-control form-control-sm font-monospace" rows="1" style="font-size: 0.8rem;" placeholder="Paste hardware serial numbers in bulk (one per line)..."></textarea>' +
+                                '</div>' +
+                                '<button type="button" class="btn btn-sm btn-primary text-nowrap py-1 px-2.5" id="btn_apply_manual_paste" style="font-size: 0.75rem; font-weight: 600;"><i class="fas fa-arrow-down me-1"></i>Distribute Serials</button>' +
+                                '</div>';
+                        }
+                        html += '<div class="table-responsive"><table class="table align-middle text-center">' +
                             '<thead><tr>' +
-                            '<th width="6%">#</th>' +
-                            '<th width="20%">Unique ID (Code)</th>' +
-                            '<th width="15%">SL No</th>' +
-                            '<th width="29%">Company Tag (Auto)</th>' +
-                            '<th width="30%">Hardware Serial Number (S/N) *</th>' +
+                            '<th width="4%">#</th>' +
+                            '<th width="12%">Unique ID</th>' +
+                            '<th width="10%">SL No</th>' +
+                            '<th width="18%">Company Tag (Auto)</th>' +
+                            '<th width="28%">Hardware Serial Number (S/N) *</th>' +
+                            '<th width="28%">Assigned Employee (Optional)</th>' +
                             '</tr></thead><tbody>';
                         
                         var nextSerial = parseInt(response.next_serial);
@@ -1739,7 +2306,8 @@ $(document).ready(function() {
                                 '<td><input type="text" name="serial_unique_id[]" class="form-control form-control-sm text-center unique-id-input fw-semibold" value="' + activeUniqueCode + '" required></td>' +
                                 '<td><input type="number" name="serial_sl_no[]" class="form-control form-control-sm text-center sl-no-input fw-semibold" value="' + slNo + '" required></td>' +
                                 '<td><input type="text" name="serial_purbani_serial_number[]" class="form-control form-control-sm text-center prod-serial-input fw-bold" style="background-color: var(--slate-100);" value="' + prodSerial + '" readonly required></td>' +
-                                '<td><input type="text" name="prd_serial_number[]" class="form-control form-control-sm mfg-serial-input" placeholder="Enter hardware S/N" required></td>' +
+                                '<td><input type="text" name="prd_serial_number[]" class="form-control form-control-sm mfg-serial-input font-monospace fw-semibold" placeholder="Enter hardware S/N *" required></td>' +
+                                '<td><input type="text" name="serial_purchase_for_user[]" list="employees-datalist" class="form-control form-control-sm text-start" placeholder="Select / Type Employee..."></td>' +
                                 '</tr>';
                         }
                         
@@ -1825,6 +2393,24 @@ $(document).ready(function() {
             success: function(res) {
                 if (res.status === 'success') {
                     var opts = '<option value="">-- Select Model Name --</option>';
+
+                    if (res.pending_models && res.pending_models.length > 0) {
+                        opts += '<optgroup label="📋 From Requisitions (Details Pending)">';
+                        res.pending_models.forEach(function(pm) {
+                            opts += '<option value="__pending_req__' + pm.requisition_id + '_' + pm.requisition_item_id + '" ' +
+                                'data-is-pending="1" ' +
+                                'data-req-id="' + escapeHtml(pm.requisition_id) + '" ' +
+                                'data-req-item-id="' + pm.requisition_item_id + '" ' +
+                                'data-brand="' + escapeHtml(pm.brand_model) + '" ' +
+                                'data-spec="' + escapeHtml(pm.specification) + '" ' +
+                                'data-product-id="' + (pm.product_id || 0) + '">' +
+                                escapeHtml(pm.display_label) +
+                                '</option>';
+                        });
+                        opts += '</optgroup>';
+                    }
+
+                    opts += '<optgroup label="📦 Catalog / Master Products">';
                     if (res.models && res.models.length > 0) {
                         res.models.forEach(function(m) {
                             var stockInfo = m.current_stock > 0 ? ' (' + m.current_stock + ' in stock)' : '';
@@ -1833,6 +2419,7 @@ $(document).ready(function() {
                     } else {
                         opts += '<option value="" disabled>(No pre-registered models found)</option>';
                     }
+                    opts += '</optgroup>';
                     opts += '<option value="__custom__">+ Enter New / Custom Model...</option>';
                     $modelSelect.html(opts).prop('disabled', false);
 
@@ -1852,11 +2439,57 @@ $(document).ready(function() {
         updateSerialFields();
     });
 
+    // Highlight and scroll to pending group in Section B
+    function highlightAndScrollToPendingGroup(reqId, reqItemId) {
+        var safeId = (reqId || '').replace(/[^a-zA-Z0-9_\-]/g, '_');
+        var targetId = 'pending-group-' + safeId + '-' + reqItemId;
+        var $group = $('#' + targetId);
+        if ($group.length) {
+            $('html, body').animate({
+                scrollTop: $group.offset().top - 90
+            }, 500);
+            $group.css({
+                'box-shadow': '0 0 0 4px rgba(245, 158, 11, 0.4)',
+                'border-color': '#f59e0b',
+                'transition': 'all 0.3s ease'
+            });
+            setTimeout(function() {
+                $group.css({
+                    'box-shadow': '',
+                    'border-color': ''
+                });
+            }, 3000);
+        }
+    }
+
     // Model selection
     $('#model_select').on('change', function() {
         var val = $(this).val();
+        var selectedOpt = $(this).find('option:selected');
         var $customInput = $('#custom_model_input');
-        
+        var isPending = selectedOpt.data('is-pending') == '1';
+
+        if (isPending) {
+            var reqId = selectedOpt.data('req-id');
+            var reqItemId = selectedOpt.data('req-item-id');
+            var brand = selectedOpt.data('brand');
+            var spec = selectedOpt.data('spec');
+            var prodId = selectedOpt.data('product-id');
+
+            $('#brand_model_hidden').val(brand);
+            $('#brand_model').val(brand);
+            $('#product_id').val(prodId);
+            $customInput.addClass('d-none');
+
+            if ($('input[name="specification"]').length) {
+                $('input[name="specification"]').val(spec);
+            }
+            syncBrandModelToSpecs(brand);
+
+            highlightAndScrollToPendingGroup(reqId, reqItemId);
+            return;
+        }
+
         if (val === '__custom__') {
             $customInput.removeClass('d-none').val('').focus();
             $('#product_id').val('');
@@ -1864,7 +2497,7 @@ $(document).ready(function() {
             syncBrandModelToSpecs('');
         } else if (val) {
             $customInput.addClass('d-none').val('');
-            var prodId = $(this).find('option:selected').data('product-id') || 0;
+            var prodId = selectedOpt.data('product-id') || 0;
             $('#product_id').val(prodId);
             $('#brand_model_hidden').val(val);
             syncBrandModelToSpecs(val);
@@ -1875,6 +2508,183 @@ $(document).ready(function() {
             $('#brand_model_hidden').val('');
             syncBrandModelToSpecs('');
         }
+    });
+
+    // Manual Stock In: Distribute bulk pasted serials
+    $(document).on('click', '#btn_apply_manual_paste', function() {
+        var rawText = $('#manual_paste_serials').val();
+        if (!rawText || !rawText.trim()) return;
+        var lines = rawText.split(/\r?\n/).map(function(s) { return s.trim(); }).filter(function(s) { return s.length > 0; });
+        var $inputs = $('#serial-section-body .mfg-serial-input');
+        lines.forEach(function(sn, i) {
+            if (i < $inputs.length) {
+                $($inputs[i]).val(sn);
+            }
+        });
+    });
+
+    // Section B: Distribute bulk pasted serials
+    $(document).on('click', '.btn-apply-paste', function() {
+        var $card = $(this).closest('.pending-group-card');
+        var rawText = $card.find('.paste-serials-input').val();
+        if (!rawText || !rawText.trim()) {
+            alert('Please paste hardware serial numbers into the textarea first.');
+            return;
+        }
+        var lines = rawText.split(/\r?\n/).map(function(s) { return s.trim(); }).filter(function(s) { return s.length > 0; });
+        var $inputs = $card.find('.unit-hardware-serial');
+        if (lines.length === 0) {
+            alert('No serial numbers detected in pasted text.');
+            return;
+        }
+        lines.forEach(function(sn, i) {
+            if (i < $inputs.length) {
+                $($inputs[i]).val(sn).removeClass('is-invalid');
+            }
+        });
+        if (lines.length < $inputs.length) {
+            $card.find('.group-msg-box').html('<span class="text-warning fw-semibold"><i class="fas fa-info-circle me-1"></i>Pasted ' + lines.length + ' serials for ' + $inputs.length + ' units (' + ($inputs.length - lines.length) + ' remaining).</span>');
+        } else {
+            $card.find('.group-msg-box').html('<span class="text-success fw-semibold"><i class="fas fa-check-circle me-1"></i>Applied ' + $inputs.length + ' serial numbers.</span>');
+        }
+    });
+
+    // Section B: Quick employee dropdown item click
+    $(document).on('click', '.employee-quick-dropdown a', function(e) {
+        e.preventDefault();
+        var $a = $(this);
+        var $tr = $a.closest('tr');
+        $tr.find('.unit-emp-name').val($a.data('name'));
+        $tr.find('.unit-emp-id').val($a.data('id'));
+        $tr.find('.unit-emp-desig').val($a.data('desig') || '');
+        $tr.find('.unit-emp-dept').val($a.data('dept') || '');
+        $tr.find('.unit-emp-sec').val($a.data('sec') || '');
+    });
+
+    // Section B: Employee Name input change from datalist
+    $(document).on('input change', '.unit-emp-name', function() {
+        var val = $(this).val().trim();
+        var $tr = $(this).closest('tr');
+        var $opt = $('#employees-datalist option').filter(function() {
+            return $(this).val().toLowerCase() === val.toLowerCase();
+        });
+        if ($opt.length > 0) {
+            $tr.find('.unit-emp-id').val($opt.data('id') || '');
+            $tr.find('.unit-emp-desig').val($opt.data('desig') || '');
+            $tr.find('.unit-emp-dept').val($opt.data('dept') || '');
+            $tr.find('.unit-emp-sec').val($opt.data('sec') || '');
+        }
+    });
+
+    // Section B: Save All Units for Group
+    $(document).on('click', '.btn-save-group', function() {
+        var $btn = $(this);
+        var $card = $btn.closest('.pending-group-card');
+        var $msgBox = $card.find('.group-msg-box');
+
+        var units = [];
+        var hasError = false;
+        var serialsList = [];
+
+        $card.find('.pending-units-tbody tr').each(function(idx) {
+            var $tr = $(this);
+            var unitId = $tr.data('unit-id');
+            var sn = $tr.find('.unit-hardware-serial').val().trim();
+            var empName = $tr.find('.unit-emp-name').val().trim();
+            var empId = $tr.find('.unit-emp-id').val().trim();
+            var empDesig = $tr.find('.unit-emp-desig').val().trim();
+            var empDept = $tr.find('.unit-emp-dept').val().trim();
+            var empSec = $tr.find('.unit-emp-sec').val().trim();
+            var compTag = $tr.find('.unit-company-tag').val().trim();
+            var uniqCode = $tr.find('.unit-unique-code').val().trim();
+            var slNo = $tr.find('.unit-sl-no').val().trim();
+            var repWar = $tr.find('.unit-rep-warranty').val().trim();
+            var serWar = $tr.find('.unit-ser-warranty').val().trim();
+
+            if (!sn) {
+                $tr.find('.unit-hardware-serial').addClass('is-invalid').focus();
+                $msgBox.html('<span class="text-danger fw-semibold"><i class="fas fa-exclamation-triangle me-1"></i>Hardware Serial Number is required on unit #' + (idx + 1) + '</span>');
+                hasError = true;
+                return false;
+            } else {
+                $tr.find('.unit-hardware-serial').removeClass('is-invalid');
+            }
+
+            if (serialsList.indexOf(sn.toLowerCase()) !== -1) {
+                $tr.find('.unit-hardware-serial').addClass('is-invalid').focus();
+                $msgBox.html('<span class="text-danger fw-semibold"><i class="fas fa-exclamation-triangle me-1"></i>Duplicate serial number "' + escapeHtml(sn) + '" in unit #' + (idx + 1) + '</span>');
+                hasError = true;
+                return false;
+            }
+            serialsList.push(sn.toLowerCase());
+
+            units.push({
+                id: unitId,
+                prd_serial_number: sn,
+                purbani_serial_number: compTag,
+                unique_id: uniqCode,
+                sl_no: slNo,
+                replacement_warranty: repWar,
+                service_warranty: serWar,
+                purchase_for_user: empName,
+                purchased_for_user_id: empId,
+                purchased_user_designation: empDesig,
+                purchased_user_dept: empDept,
+                purchased_user_section: empSec
+            });
+        });
+
+        if (hasError || units.length === 0) return;
+
+        $btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin me-1"></i>Saving...');
+        $msgBox.html('<span class="text-muted"><i class="fas fa-spinner fa-spin me-1"></i>Validating and updating...</span>');
+
+        $.ajax({
+            url: 'stock_in.php?action=save_pending_units',
+            type: 'POST',
+            contentType: 'application/json',
+            data: JSON.stringify({ units: units }),
+            dataType: 'json',
+            success: function(resp) {
+                $btn.prop('disabled', false).html('<i class="fas fa-check-circle me-1"></i>Save All Units for this Line');
+                if (resp.status === 'success') {
+                    showToast(resp.message, 'success');
+                    $msgBox.html('<span class="text-success fw-bold"><i class="fas fa-check-circle me-1"></i>' + escapeHtml(resp.message) + '</span>');
+                    $card.find('.group-status-badge').removeClass('bg-warning text-dark').addClass('bg-success text-white').html('<i class="fas fa-check me-1"></i>' + units.length + ' units completed');
+                    $card.addClass('border-success').css('background', '#f0fdf4');
+                    setTimeout(function() {
+                        $card.slideUp(500, function() {
+                            $(this).remove();
+                            if ($('#pending-groups-container .pending-group-card').length === 0) {
+                                $('#pending-groups-container').html('<div class="p-4 text-center text-muted" id="pending-empty-state"><i class="fas fa-circle-check text-success fa-2x mb-2 d-block"></i>All requisition shipments are fully serialized and assigned. No units are currently pending details.</div>');
+                                $('#pending-header-badge').text('0 lines · 0 units pending');
+                            }
+                        });
+                    }, 1500);
+                } else {
+                    $msgBox.html('<span class="text-danger fw-bold"><i class="fas fa-exclamation-triangle me-1"></i>' + escapeHtml(resp.message) + '</span>');
+                    var rowMatch = (resp.message || '').match(/Row #(\d+)/i);
+                    if (rowMatch && rowMatch[1]) {
+                        var rNum = parseInt(rowMatch[1], 10);
+                        var $targetTr = $card.find('.pending-units-tbody tr').eq(rNum - 1);
+                        if ($targetTr.length) {
+                            $targetTr.find('.unit-hardware-serial').addClass('is-invalid').focus();
+                        }
+                    }
+                }
+            },
+            error: function(xhr) {
+                $btn.prop('disabled', false).html('<i class="fas fa-check-circle me-1"></i>Save All Units for this Line');
+                $msgBox.html('<span class="text-danger fw-bold"><i class="fas fa-exclamation-triangle me-1"></i>Failed to save units. Please check network or try again.</span>');
+            }
+        });
+    });
+
+    // Refresh pending groups button
+    $('#btn-refresh-pending').on('click', function() {
+        var $btn = $(this);
+        $btn.find('i').addClass('fa-spin');
+        window.location.reload();
     });
 
     $('#custom_model_input').on('input', function() {
@@ -2154,7 +2964,8 @@ $(document).ready(function() {
 
                 if (res.status === 'success') {
                     cachedDrillRecords = res.records || [];
-                    $('#drillTotalRecords').text(res.count || 0);
+                    // Use total_items (SUM of quantities) so this matches the KPI card count
+                    $('#drillTotalRecords').text(res.total_items || 0);
                     $('#drillInStockCount').text(res.total_in_stock || 0);
                     $('#drillAssignedCount').text(res.total_assigned || 0);
                     $('#drillTotalValuation').text('৳ ' + (res.total_valuation || '0.00'));

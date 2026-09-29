@@ -1,6 +1,8 @@
 <?php
 require_once 'config.php';
-session_start();
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
 
 // Check if the user is logged in
 if (!isset($_SESSION['logged_in']) || !$_SESSION['logged_in']) {
@@ -85,6 +87,19 @@ try {
     // Skip if error
 }
 
+// 4B. Due Products Metrics
+$due_metrics = [
+    'total_due_qty' => 0,
+    'total_due_items' => 0,
+    'total_due_requisitions' => 0
+];
+try {
+    if (!function_exists('get_system_due_metrics')) {
+        require_once __DIR__ . '/requisition_receiving_helper.php';
+    }
+    $due_metrics = get_system_due_metrics($pdo, $is_super_admin ? null : $user_factory);
+} catch (Exception $e) {}
+
 // 5. Dynamic User Info
 $current_user_name = "User";
 $current_user_role = $is_super_admin ? "Super Admin" : ($is_admin ? "Company Admin ({$user_factory})" : "Company Moderator ({$user_factory})");
@@ -143,6 +158,7 @@ try {
     .icon-green { background: #f0fdf4; color: #22c55e; }
     .icon-orange { background: #fff7ed; color: #f97316; }
     .icon-purple { background: #faf5ff; color: #a855f7; }
+    .icon-red { background: #fef2f2; color: #ef4444; }
     .summary-details h4 { font-size: 0.8rem; color: #64748b; margin: 0 0 5px 0; font-weight: 500; text-transform: none; border: none; padding: 0;}
     .summary-details h2 { font-size: 1.5rem; font-weight: 700; color: #1e293b; margin: 0 0 5px 0; border: none; padding: 0; }
     .summary-details h2::after { display: none; }

@@ -14,6 +14,23 @@ $result = $pdo->query($sql);
 if ($result->rowCount() == 0) { die("Requisition not found!"); }
 $row = $result->fetch(PDO::FETCH_ASSOC);
 
+// Check Company Authorization
+$req_company = !empty($row['company_name']) ? $row['company_name'] : 'HO';
+if (empty($row['company_name'])) {
+    $chk_item = $pdo->prepare("SELECT company_name FROM requisition_items WHERE requisition_id = ? AND company_name IS NOT NULL AND company_name != '' LIMIT 1");
+    $chk_item->execute([$req_id]);
+    $item_comp = $chk_item->fetchColumn();
+    if (!empty($item_comp)) $req_company = $item_comp;
+}
+
+if (function_exists('check_company_access') && !check_company_access($req_company)) {
+    die("<div style='padding:25px; margin:20px; font-family:system-ui,sans-serif; background:#fef2f2; border:1px solid #fecaca; border-radius:10px; color:#991b1b;'>
+        <h4 style='margin:0 0 8px;'><i class='fas fa-shield-alt'></i> 403 Forbidden - Access Denied</h4>
+        <p style='margin:0 0 12px; font-size:14px;'>You do not have permission to print or view requisitions belonging to <strong>" . htmlspecialchars($req_company) . "</strong>.</p>
+        <a href='requisition_history.php' style='color:#2563eb; font-weight:600; text-decoration:none;'>&larr; Return to Requisition History</a>
+    </div>");
+}
+
 // Fetch Beneficiaries from requisition_beneficiaries
 $b_sql = "SELECT * FROM requisition_beneficiaries WHERE requisition_id = " . $pdo->quote($req_id) . " ORDER BY id ASC";
 $b_result = $pdo->query($b_sql);

@@ -11,7 +11,34 @@ ensure_requisition_receiving_schema($pdo);
 if (!isset($_GET['req_id'])) {
     die("Requisition ID is missing.");
 }
-$req_id = $_GET['req_id'];
+$req_id = trim($_GET['req_id']);
+
+$is_super_admin = is_super_admin();
+$is_admin       = is_company_admin() || $is_super_admin;
+$user_company   = get_user_company();
+$factory_names  = get_factory_names();
+
+// Enforce RBAC Company Access Control
+$stmt_auth = $pdo->prepare("
+    SELECT pr.company_name, 
+           (SELECT ri.company_name FROM requisition_items ri WHERE ri.requisition_id = pr.requisition_id AND ri.company_name IS NOT NULL AND ri.company_name != '' LIMIT 1) AS item_company 
+    FROM product_requisition pr 
+    WHERE pr.requisition_id = ? 
+    LIMIT 1
+");
+$stmt_auth->execute([$req_id]);
+$auth_row = $stmt_auth->fetch(PDO::FETCH_ASSOC);
+if (!$auth_row) {
+    die("Requisition not found.");
+}
+$req_company = !empty($auth_row['company_name']) ? $auth_row['company_name'] : (!empty($auth_row['item_company']) ? $auth_row['item_company'] : 'HO');
+if (!check_company_access($req_company)) {
+    die("<div style='padding:25px; margin:20px; font-family:system-ui,sans-serif; background:#fef2f2; border:1px solid #fecaca; border-radius:10px; color:#991b1b;'>
+        <h4 style='margin:0 0 8px;'><i class='fas fa-shield-alt'></i> 403 Forbidden - Access Denied</h4>
+        <p style='margin:0 0 12px; font-size:14px;'>You do not have permission to view or edit requisitions belonging to <strong>" . htmlspecialchars($req_company) . "</strong>.</p>
+        <a href='requisition_history.php' style='color:#2563eb; font-weight:600; text-decoration:none;'>&larr; Return to Requisition History</a>
+    </div>");
+}
 
 $message = '';
 
@@ -157,12 +184,16 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                         $total_new_due += $due;
                         $total_new_recv += $recv;
 
+                        $row_comp = $is_super_admin 
+                            ? (!empty($_POST['company_name'][$i]) ? trim($_POST['company_name'][$i]) : $req_company) 
+                            : $req_company;
+
                         $stmt_item->execute([
                             $req_id,
                             $item_name,
                             $_POST['specification'][$i] ?? '',
                             $qty,
-                            $_POST['company_name'][$i] ?? '',
+                            $row_comp,
                             $_POST['required_for'][$i] ?? '',
                             $_POST['purpose_reason'][$i] ?? '',
                             $_POST['product_status'][$i] ?? 'New',
@@ -174,9 +205,9 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                     }
                 }
 
-                // Update parent receiving_status
+                // Update parent receiving_status and ensure company_name is persisted
                 $parent_status = ($total_new_due == 0 && ($total_new_due + $total_new_recv) > 0) ? 'Completed' : (($total_new_recv > 0) ? 'Partial' : 'Pending');
-                $pdo->prepare("UPDATE product_requisition SET receiving_status = ? WHERE requisition_id = ?")->execute([$parent_status, $req_id]);
+                $pdo->prepare("UPDATE product_requisition SET company_name = ?, receiving_status = ? WHERE requisition_id = ?")->execute([$req_company, $parent_status, $req_id]);
             }
 
             $pdo->commit();
@@ -434,24 +465,29 @@ $factory_names = get_factory_names();
             <div class="col-md-2"><label class="form-label">Quantity</label><input type="number" name="quantity[]" class="form-control" value="<?= htmlspecialchars($item['quantity'] ?? '1') ?>" min="1" required></div>
             <div class="col-md-3">
                 <label class="form-label">Company</label>
-                <select name="company_name[]" class="form-select" required>
-                    <option value="">-- Select Company --</option>
-                    <?php 
-                    $found_saved_company = false;
-                    foreach ($factory_names as $code => $name): 
-                        $is_sel = (trim($item['company_name'] ?? '') === $code);
-                        if ($is_sel) $found_saved_company = true;
-                    ?>
-                        <option value="<?= htmlspecialchars($code) ?>" <?= $is_sel ? 'selected' : '' ?>>
-                            <?= htmlspecialchars($code) ?> (<?= htmlspecialchars($name) ?>)
-                        </option>
-                    <?php endforeach; ?>
-                    <?php if (!$found_saved_company && !empty($item['company_name'])): ?>
-                        <option value="<?= htmlspecialchars($item['company_name']) ?>" selected>
-                            <?= htmlspecialchars($item['company_name']) ?> (Legacy)
-                        </option>
-                    <?php endif; ?>
-                </select>
+                <?php if ($is_super_admin): ?>
+                    <select name="company_name[]" class="form-select" required>
+                        <option value="">-- Select Company --</option>
+                        <?php 
+                        $found_saved_company = false;
+                        foreach ($factory_names as $code => $name): 
+                            $is_sel = (trim($item['company_name'] ?? '') === $code);
+                            if ($is_sel) $found_saved_company = true;
+                        ?>
+                            <option value="<?= htmlspecialchars($code) ?>" <?= $is_sel ? 'selected' : '' ?>>
+                                <?= htmlspecialchars($code) ?> (<?= htmlspecialchars($name) ?>)
+                            </option>
+                        <?php endforeach; ?>
+                        <?php if (!$found_saved_company && !empty($item['company_name'])): ?>
+                            <option value="<?= htmlspecialchars($item['company_name']) ?>" selected>
+                                <?= htmlspecialchars($item['company_name']) ?> (Legacy)
+                            </option>
+                        <?php endif; ?>
+                    </select>
+                <?php else: ?>
+                    <input type="text" class="form-control" style="background-color: #f1f5f9;" value="<?= htmlspecialchars($req_company) ?>" readonly>
+                    <input type="hidden" name="company_name[]" value="<?= htmlspecialchars($req_company) ?>">
+                <?php endif; ?>
             </div>
             <div class="col-md-3"><label class="form-label">User / Required for</label><input type="text" name="required_for[]" class="form-control" value="<?= htmlspecialchars($item['required_for'] ?? '') ?>" placeholder="Target user"></div>
             <div class="col-md-5"><label class="form-label">Specification</label><input type="text" name="specification[]" class="form-control" value="<?= htmlspecialchars($item['specification'] ?? '') ?>" placeholder="e.g. 16GB RAM, Intel i7..."></div>
@@ -676,6 +712,8 @@ $factory_names = get_factory_names();
         });
     }
 
+    const isSuperAdmin = <?= $is_super_admin ? 'true' : 'false' ?>;
+    const reqCompany = <?= json_encode($req_company) ?>;
     const companySelectOptionsHtml = `
         <option value="">-- Select Company --</option>
         <?php foreach ($factory_names as $code => $name): ?>
@@ -685,6 +723,10 @@ $factory_names = get_factory_names();
 
     function addItemRow() {
         let count = $('#dynamic_items .item-row').length + 1;
+        let companyFieldHtml = isSuperAdmin 
+            ? `<select name="company_name[]" class="form-select" required>${companySelectOptionsHtml}</select>`
+            : `<input type="text" class="form-control" style="background-color: #f1f5f9;" value="${reqCompany}" readonly><input type="hidden" name="company_name[]" value="${reqCompany}">`;
+
         let rowHtml = `
         <div class="item-row mb-3" data-item-index="${count}">
             <div class="item-card-header">
@@ -698,9 +740,7 @@ $factory_names = get_factory_names();
                 <div class="col-md-2"><label class="form-label">Quantity</label><input type="number" name="quantity[]" class="form-control" value="1" min="1" required></div>
                 <div class="col-md-3">
                     <label class="form-label">Company</label>
-                    <select name="company_name[]" class="form-select" required>
-                        ${companySelectOptionsHtml}
-                    </select>
+                    ${companyFieldHtml}
                 </div>
                 <div class="col-md-3"><label class="form-label">User / Required for</label><input type="text" name="required_for[]" class="form-control" placeholder="Target user"></div>
                 <div class="col-md-5"><label class="form-label">Specification</label><input type="text" name="specification[]" class="form-control" placeholder="e.g. 16GB RAM, Intel i7..."></div>

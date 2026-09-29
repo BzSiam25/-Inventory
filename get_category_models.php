@@ -137,6 +137,71 @@ try {
         return strcasecmp($a['model_name'], $b['model_name']);
     });
 
+    // 4. Fetch pending requisition models for this category
+    $pending_requisition_models = [];
+    try {
+        $is_sa = function_exists('is_super_admin') ? is_super_admin() : false;
+        $comp_clause = "";
+        $p_params = [
+            ':c_name' => $c_name,
+            ':c_slug' => $c_slug,
+            ':c_short' => $c_short ?: '__NONE__'
+        ];
+        if (!$is_sa) {
+            $user_comp = function_exists('get_user_company') ? get_user_company() : ($_SESSION['company'] ?? 'HO');
+            if (!empty($user_comp)) {
+                $comp_clause = " AND (s.company_code = :user_comp OR ((s.company_code IS NULL OR TRIM(s.company_code) = '') AND s.consignee_company = :user_comp))";
+                $p_params[':user_comp'] = $user_comp;
+            }
+        }
+
+        $p_req_stmt = $pdo->prepare("
+            SELECT 
+                s.requisition_id,
+                s.requisition_item_id,
+                s.brand_model,
+                s.specification,
+                s.product_id,
+                COUNT(*) as total_units,
+                SUM(CASE WHEN s.details_status = 'pending' THEN 1 ELSE 0 END) as pending_units
+            FROM stock_in s
+            LEFT JOIN products p ON s.product_id = p.id
+            WHERE (s.requisition_id IS NOT NULL AND s.requisition_id != '')
+              AND (
+                  LOWER(TRIM(p.category)) = LOWER(:c_name) 
+                  OR LOWER(TRIM(p.category)) = LOWER(:c_slug)
+                  OR LOWER(REPLACE(REPLACE(p.category, '_', ' '), '-', ' ')) = LOWER(REPLACE(REPLACE(:c_name, '_', ' '), '-', ' '))
+                  OR (p.category IS NOT NULL AND LOWER(p.category) = LOWER(:c_short))
+              )
+              {$comp_clause}
+            GROUP BY s.requisition_id, s.requisition_item_id, s.brand_model, s.specification, s.product_id
+            HAVING pending_units > 0
+            ORDER BY s.id DESC
+        ");
+        $p_req_stmt->execute($p_params);
+        $pending_raw = $p_req_stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        foreach ($pending_raw as $pr) {
+            $label = trim($pr['brand_model']);
+            if (!empty($pr['specification'])) {
+                $short_spec = mb_strimwidth(strip_tags($pr['specification']), 0, 30, '...');
+                $label .= ', ' . $short_spec;
+            }
+            $label .= ' (' . $pr['requisition_id'] . ') · ' . $pr['total_units'] . ' units, ' . $pr['pending_units'] . ' pending';
+
+            $pending_requisition_models[] = [
+                'requisition_id' => $pr['requisition_id'],
+                'requisition_item_id' => (int)$pr['requisition_item_id'],
+                'brand_model' => $pr['brand_model'],
+                'specification' => $pr['specification'] ?? '',
+                'product_id' => (int)$pr['product_id'],
+                'total_units' => (int)$pr['total_units'],
+                'pending_units' => (int)$pr['pending_units'],
+                'display_label' => $label
+            ];
+        }
+    } catch (Exception $e) {}
+
     echo json_encode([
         'status' => 'success',
         'category' => [
@@ -147,7 +212,8 @@ try {
             'icon_class' => $category_info['icon_class'] ?? 'fas fa-box'
         ],
         'total_models' => count($models_list),
-        'models' => $models_list
+        'models' => $models_list,
+        'pending_models' => $pending_requisition_models
     ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     exit;
 
