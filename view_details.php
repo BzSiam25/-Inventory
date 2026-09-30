@@ -270,16 +270,123 @@ $page             = max(1, min((int)($_GET['page'] ?? 1), $total_pages));
 $start_row        = ($page - 1) * $results_per_page;
 $paginated_data   = array_slice($table_data, $start_row, $results_per_page);
 
-/* ── Asset counts (stat cards) from unified assets table ───── */
+/* ── Real-Time Activity & Metric Calculation Across All Sources ───── */
+if (!function_exists('format_realtime_activity')) {
+    function format_realtime_activity($datetime) {
+        if (!$datetime || $datetime === '0000-00-00 00:00:00' || $datetime === '1970-01-01 00:00:00') {
+            return [
+                'timestamp' => 0,
+                'html' => '<span class="text-muted fst-italic" style="font-size: 0.78rem;"><i class="far fa-clock text-secondary opacity-50 me-1"></i>No activity yet</span>'
+            ];
+        }
+
+        $time = strtotime($datetime);
+        if ($time === false || $time <= 0) {
+            return [
+                'timestamp' => 0,
+                'html' => '<span class="text-muted fst-italic" style="font-size: 0.78rem;"><i class="far fa-clock text-secondary opacity-50 me-1"></i>No activity yet</span>'
+            ];
+        }
+
+        $now = time();
+        $diff = max(0, $now - $time);
+        $date_ymd = date('Y-m-d', $time);
+        $today_ymd = date('Y-m-d', $now);
+        $yesterday_ymd = date('Y-m-d', strtotime('-1 day', $now));
+
+        $exact_iso = htmlspecialchars(date('Y-m-d h:i:s A', $time));
+
+        if ($diff < 60) {
+            $rel = 'Just now';
+        } elseif ($diff < 3600) {
+            $mins = max(1, floor($diff / 60));
+            $rel = $mins . ' min' . ($mins > 1 ? 's' : '') . ' ago';
+        } elseif ($diff < 86400 && $date_ymd === $today_ymd) {
+            $hrs = max(1, floor($diff / 3600));
+            $rel = $hrs . ' hr' . ($hrs > 1 ? 's' : '') . ' ago';
+        } elseif ($date_ymd === $yesterday_ymd) {
+            $rel = 'Yesterday';
+        } else {
+            $days = floor($diff / 86400);
+            $rel = $days > 1 ? ($days . ' days ago') : ($days === 1 ? 'Yesterday' : date('M d, Y', $time));
+        }
+
+        if ($date_ymd === $today_ymd) {
+            $html = '<div class="d-flex flex-column" title="Activity: ' . $exact_iso . '">
+                <div class="d-flex align-items-center gap-1.5">
+                    <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 px-1.5 py-0.5 fw-bold" style="font-size: 0.68rem; letter-spacing: 0.02em;">
+                        <i class="fas fa-circle text-success me-1" style="font-size: 0.42rem; vertical-align: middle;"></i>TODAY
+                    </span>
+                    <span class="fw-bold text-dark" style="font-size: 0.80rem;">' . date('h:i A', $time) . '</span>
+                </div>
+                <div class="text-muted small mt-0.5 ps-0.5 d-flex align-items-center gap-1" style="font-size: 0.70rem;">
+                    <i class="far fa-clock text-success opacity-75" style="font-size: 0.68rem;"></i>
+                    <span>' . $rel . '</span>
+                </div>
+            </div>';
+        } elseif ($date_ymd === $yesterday_ymd) {
+            $html = '<div class="d-flex flex-column" title="Activity: ' . $exact_iso . '">
+                <div class="d-flex align-items-center gap-1.5">
+                    <span class="badge bg-secondary bg-opacity-10 text-secondary border border-secondary border-opacity-25 px-1.5 py-0.5 fw-semibold" style="font-size: 0.68rem;">
+                        YESTERDAY
+                    </span>
+                    <span class="fw-semibold text-dark" style="font-size: 0.79rem;">' . date('h:i A', $time) . '</span>
+                </div>
+                <div class="text-muted small mt-0.5 ps-0.5 d-flex align-items-center gap-1" style="font-size: 0.70rem;">
+                    <i class="far fa-clock text-secondary opacity-75" style="font-size: 0.68rem;"></i>
+                    <span>' . $rel . '</span>
+                </div>
+            </div>';
+        } else {
+            $html = '<div class="d-flex flex-column" title="Activity: ' . $exact_iso . '">
+                <div class="d-flex align-items-center gap-1.5 text-dark" style="font-size: 0.79rem; font-weight: 500;">
+                    <i class="far fa-calendar-alt text-secondary opacity-75" style="font-size: 0.72rem;"></i>
+                    <span>' . date('d M Y', $time) . '</span>
+                    <span class="text-muted small" style="font-size: 0.72rem;">' . date('h:i A', $time) . '</span>
+                </div>
+                <div class="text-muted small mt-0.5 ps-3" style="font-size: 0.70rem;">
+                    ' . $rel . '
+                </div>
+            </div>';
+        }
+
+        return [
+            'timestamp' => $time,
+            'html' => $html
+        ];
+    }
+}
+
 $stats = [];
+$cat_activities = [];
+$stock_in_in_stock = [];
+
+foreach ($db_categories as $cat) {
+    $cat_activities[$cat['id']] = null;
+    $stock_in_in_stock[$cat['id']] = 0;
+}
+
+$update_cat_act = function($cat_id, $ts) use (&$cat_activities) {
+    if (!$ts || $ts === '0000-00-00 00:00:00' || $ts === '1970-01-01 00:00:00') return;
+    if ($cat_activities[$cat_id] === null || $ts > $cat_activities[$cat_id]) {
+        $cat_activities[$cat_id] = $ts;
+    }
+};
+
 try {
-    // Fetch counts and metrics grouped by category_id for this company
+    // 1. Assets metrics and activity (including any update, creation, or state change)
     $counts_stmt = $pdo->prepare("
         SELECT 
             category_id, 
+            COUNT(*) as total_registered,
             SUM(CASE WHEN LOWER(present_condition) NOT LIKE '%in stock%' AND LOWER(present_condition) != 'idle' AND LOWER(present_condition) != 'available' THEN 1 ELSE 0 END) as cnt,
             SUM(CASE WHEN LOWER(present_condition) LIKE '%in stock%' OR LOWER(present_condition) LIKE '%stock%' OR LOWER(present_condition) = 'idle' OR LOWER(present_condition) = 'available' THEN 1 ELSE 0 END) as in_stock_cnt,
-            MAX(date_and_time) as last_updated
+            MAX(date_and_time) as last_updated,
+            MAX(GREATEST(
+                COALESCE(updated_at, '1970-01-01 00:00:00'),
+                COALESCE(date_and_time, '1970-01-01 00:00:00'),
+                COALESCE(created_at, '1970-01-01 00:00:00')
+            )) as latest_asset_act
         FROM assets
         WHERE ((company_code = :cc AND delete_flag = 0 AND scrap_flag = 0 AND transfer_flag = 0)
            OR (location = :cc AND delete_flag = 0 AND scrap_flag = 0))
@@ -289,10 +396,199 @@ try {
     $category_metrics = [];
     while ($row = $counts_stmt->fetch(PDO::FETCH_ASSOC)) {
         $category_metrics[$row['category_id']] = [
+            'total'        => (int)$row['total_registered'],
             'count'        => (int)$row['cnt'],
             'in_stock'     => (int)$row['in_stock_cnt'],
             'last_updated' => $row['last_updated']
         ];
+        if (!empty($row['latest_asset_act'])) {
+            $update_cat_act($row['category_id'], $row['latest_asset_act']);
+        }
+    }
+
+    // Also check assets for any recent activity even if moved/transferred
+    $all_assets_act_stmt = $pdo->prepare("
+        SELECT 
+            category_id,
+            MAX(GREATEST(
+                COALESCE(updated_at, '1970-01-01 00:00:00'),
+                COALESCE(date_and_time, '1970-01-01 00:00:00'),
+                COALESCE(created_at, '1970-01-01 00:00:00')
+            )) as latest_act
+        FROM assets
+        WHERE (company_code = :cc OR location = :cc)
+        GROUP BY category_id
+    ");
+    $all_assets_act_stmt->execute([':cc' => $short_code]);
+    while ($ar = $all_assets_act_stmt->fetch(PDO::FETCH_ASSOC)) {
+        if (!empty($ar['latest_act']) && isset($cat_activities[$ar['category_id']])) {
+            $update_cat_act($ar['category_id'], $ar['latest_act']);
+        }
+    }
+
+    // 2. Stock_in activity & in-stock counts for this company
+    $si_stmt = $pdo->prepare("
+        SELECT 
+            s.unique_id,
+            s.purbani_serial_number,
+            s.brand_model,
+            s.present_status,
+            s.created_at,
+            s.sr_date,
+            p.category as prod_category,
+            p.product_name as prod_name
+        FROM stock_in s
+        LEFT JOIN products p ON s.product_id = p.id
+        WHERE s.company_code = :cc OR s.consignee_company = :cc
+    ");
+    $si_stmt->execute([':cc' => $short_code]);
+    $si_rows = $si_stmt->fetchAll(PDO::FETCH_ASSOC);
+
+    foreach ($si_rows as $si) {
+        $ts = !empty($si['created_at']) ? $si['created_at'] : (!empty($si['sr_date']) ? $si['sr_date'] . ' 00:00:00' : null);
+        $is_in_stock = (strcasecmp(trim($si['present_status'] ?? ''), 'in stock') === 0);
+
+        foreach ($db_categories as $cat) {
+            $matched = false;
+            if (!empty($cat['short_name']) && (
+                strcasecmp($si['unique_id'] ?? '', $cat['short_name']) === 0 ||
+                strpos($si['purbani_serial_number'] ?? '', '-' . $cat['short_name'] . '-') !== false
+            )) {
+                $matched = true;
+            } elseif (!empty($si['brand_model']) && strcasecmp($si['brand_model'], $cat['name']) === 0) {
+                $matched = true;
+            } elseif (!empty($si['prod_category']) && (
+                strcasecmp($si['prod_category'], $cat['name']) === 0 ||
+                strcasecmp($si['prod_category'], $cat['slug']) === 0
+            )) {
+                $matched = true;
+            } elseif (!empty($si['prod_name']) && strcasecmp($si['prod_name'], $cat['name']) === 0) {
+                $matched = true;
+            }
+
+            if ($matched) {
+                if ($ts) $update_cat_act($cat['id'], $ts);
+                if ($is_in_stock) $stock_in_in_stock[$cat['id']] = ($stock_in_in_stock[$cat['id']] ?? 0) + 1;
+                break;
+            }
+        }
+    }
+
+    // 3. Stock_out activity
+    $so_stmt = $pdo->prepare("
+        SELECT 
+            s.created_at,
+            s.out_date,
+            p.category as prod_category,
+            p.product_name as prod_name
+        FROM stock_out s
+        LEFT JOIN products p ON s.product_id = p.id
+        WHERE s.company_code = :cc
+    ");
+    $so_stmt->execute([':cc' => $short_code]);
+    $so_rows = $so_stmt->fetchAll(PDO::FETCH_ASSOC);
+
+    foreach ($so_rows as $so) {
+        $ts = !empty($so['created_at']) ? $so['created_at'] : (!empty($so['out_date']) ? $so['out_date'] . ' 00:00:00' : null);
+        if (!$ts) continue;
+
+        foreach ($db_categories as $cat) {
+            $matched = false;
+            if (!empty($so['prod_category']) && (
+                strcasecmp($so['prod_category'], $cat['name']) === 0 ||
+                strcasecmp($so['prod_category'], $cat['slug']) === 0
+            )) {
+                $matched = true;
+            } elseif (!empty($so['prod_name']) && strcasecmp($so['prod_name'], $cat['name']) === 0) {
+                $matched = true;
+            }
+
+            if ($matched) {
+                $update_cat_act($cat['id'], $ts);
+                break;
+            }
+        }
+    }
+
+    // 4. Transfer history activity
+    $th_stmt = $pdo->prepare("
+        SELECT 
+            category,
+            purbani_serial_number,
+            COALESCE(transfer_datetime, transfer_date) as t_time
+        FROM transfer_history
+        WHERE from_company_code = :cc OR to_location = :cc
+    ");
+    $th_stmt->execute([':cc' => $short_code]);
+    $th_rows = $th_stmt->fetchAll(PDO::FETCH_ASSOC);
+
+    foreach ($th_rows as $tr) {
+        $ts = $tr['t_time'];
+        if (!$ts) continue;
+
+        foreach ($db_categories as $cat) {
+            $matched = false;
+            if (!empty($tr['category']) && (
+                strcasecmp($tr['category'], $cat['slug']) === 0 ||
+                strcasecmp($tr['category'], $cat['name']) === 0 ||
+                strcasecmp($tr['category'], str_replace(' ', '_', strtolower($cat['name']))) === 0
+            )) {
+                $matched = true;
+            } elseif (!empty($cat['short_name']) && !empty($tr['purbani_serial_number']) &&
+                strpos($tr['purbani_serial_number'], '-' . $cat['short_name'] . '-') !== false
+            ) {
+                $matched = true;
+            }
+
+            if ($matched) {
+                $update_cat_act($cat['id'], $ts);
+                break;
+            }
+        }
+    }
+
+    // 5. Edit history activity
+    $eh_stmt = $pdo->prepare("SELECT table_name, edited_at FROM edit_history WHERE company_code = :cc");
+    $eh_stmt->execute([':cc' => $short_code]);
+    while ($er = $eh_stmt->fetch(PDO::FETCH_ASSOC)) {
+        foreach ($db_categories as $cat) {
+            if (strcasecmp($er['table_name'], $cat['slug']) === 0 || strcasecmp($er['table_name'], $cat['name']) === 0) {
+                $update_cat_act($cat['id'], $er['edited_at']);
+                break;
+            }
+        }
+    }
+
+    // 6. Recycle bin activity
+    $rb_stmt = $pdo->prepare("
+        SELECT 
+            unique_code,
+            purbani_serial_number,
+            item_name,
+            COALESCE(updated_at, date_and_time, created_at) as rb_time
+        FROM recycle_bin
+        WHERE company_code = :cc
+    ");
+    $rb_stmt->execute([':cc' => $short_code]);
+    while ($rb = $rb_stmt->fetch(PDO::FETCH_ASSOC)) {
+        $ts = $rb['rb_time'];
+        if (!$ts) continue;
+        foreach ($db_categories as $cat) {
+            $matched = false;
+            if (!empty($cat['short_name']) && (
+                strcasecmp($rb['unique_code'] ?? '', $cat['short_name']) === 0 ||
+                strpos($rb['purbani_serial_number'] ?? '', '-' . $cat['short_name'] . '-') !== false
+            )) {
+                $matched = true;
+            } elseif (!empty($rb['item_name']) && strcasecmp($rb['item_name'], $cat['name']) === 0) {
+                $matched = true;
+            }
+
+            if ($matched) {
+                $update_cat_act($cat['id'], $ts);
+                break;
+            }
+        }
     }
 
     // Fetch counts across all companies for global deletion safety check
@@ -312,8 +608,13 @@ foreach ($db_categories as $cat) {
     $slug = $cat['slug'];
     $cat_id = $cat['id'];
     $meta = $category_meta[$slug] ?? ['icon' => 'package', 'color' => '#64748b'];
-    $m = $category_metrics[$cat_id] ?? ['count' => 0, 'in_stock' => 0, 'last_updated' => null];
+    $m = $category_metrics[$cat_id] ?? ['total' => 0, 'count' => 0, 'in_stock' => 0, 'last_updated' => null];
     
+    $cat_stock_in = (int)($stock_in_in_stock[$cat_id] ?? 0);
+    $in_stock_cnt = (int)$m['in_stock'] + $cat_stock_in;
+    $registered_total = (int)($m['total'] ?? ($m['count'] + $m['in_stock'])) + $cat_stock_in;
+    $last_act_ts = $cat_activities[$cat_id] ?? $m['last_updated'];
+
     $stats[$cat['name']] = [
         'id'           => $cat_id,
         'table'        => $slug,
@@ -321,12 +622,13 @@ foreach ($db_categories as $cat) {
         'name'         => $cat['name'],
         'icon'         => $meta['icon'],
         'color'        => $meta['color'],
-        'count'        => $m['count'],
-        'in_stock'     => $m['in_stock'],
-        'last_updated' => $m['last_updated'],
+        'count'        => $registered_total,
+        'in_stock'     => $in_stock_cnt,
+        'last_updated' => $last_act_ts,
         'total_count'  => (int)($all_category_counts[$cat_id] ?? 0)
     ];
 }
+
 
 $max_count = 0;
 $grand_total = 0;
@@ -526,15 +828,9 @@ $user_initials     = strtoupper(substr($current_user_name, 0, 1) . (strpos($curr
                       <span class="text-muted small" style="font-size: 0.78rem;">—</span>
                     <?php endif; ?>
                   </td>
-                  <td>
-                    <?php if (!empty($last_upd)): ?>
-                      <div class="d-flex align-items-center gap-1.5 text-muted" style="font-size: 0.78rem;">
-                        <i class="far fa-clock text-secondary" style="font-size: 0.75rem;"></i>
-                        <span title="<?= htmlspecialchars($last_upd) ?>"><?= date('Y-M-d h:i A', strtotime($last_upd)) ?></span>
-                      </div>
-                    <?php else: ?>
-                      <span class="text-muted fst-italic" style="font-size: 0.78rem;">No activity yet</span>
-                    <?php endif; ?>
+                  <?php $act_info = format_realtime_activity($last_upd); ?>
+                  <td data-order="<?= $act_info['timestamp'] ?>">
+                    <?= $act_info['html'] ?>
                   </td>
                   <td class="pe-3 text-end">
                     <div class="d-inline-flex align-items-center gap-1">

@@ -1276,11 +1276,15 @@ function build_req_url($new_params = []) {
       border: 1px solid var(--border);
       border-radius: 8px;
       box-shadow: 0 1px 3px rgba(0,0,0,0.02);
-      overflow: hidden;
+      /* overflow:clip preserves rounded-corner clipping visually
+         WITHOUT creating a scroll container — so position:sticky works */
+      overflow: clip;
     }
     .table-card .table-responsive {
       max-height: 480px;
       overflow-y: auto;
+      overflow-x: auto;
+      /* Must NOT have overflow:hidden — that kills sticky */
     }
 
     /* Table Toolbar */
@@ -1333,24 +1337,40 @@ function build_req_url($new_params = []) {
     .compact-table {
       width: 100%;
       margin-bottom: 0;
-      border-collapse: separate;
-      border-spacing: 0;
+      border-collapse: collapse;   /* collapse needed for sticky border to render cleanly */
       font-size: 0.78rem;
     }
+    /* ── Table Column Header – Highlighted & Sticky ── */
+    .compact-table thead tr {
+      /* Solid gradient — not transparent — so rows scrolling underneath are hidden */
+      background: linear-gradient(135deg, #0f172a 0%, #1e3a5f 100%);
+    }
     .compact-table th {
-      background: #f8fafc;
-      color: #475569;
-      font-size: 0.70rem;
+      /* Opaque background: rows scrolling under the header MUST be hidden */
+      background: linear-gradient(135deg, #0f172a 0%, #1e3a5f 100%);
+      color: #e2e8f0;
+      font-size: 0.69rem;
       font-weight: 700;
       text-transform: uppercase;
-      letter-spacing: 0.4px;
-      padding: 6px 10px;
-      border-bottom: 1.5px solid var(--border);
+      letter-spacing: 0.7px;
+      padding: 9px 10px;
+      border-bottom: 2px solid #3b82f6;
+      border-right: 1px solid rgba(255,255,255,0.07);
       white-space: nowrap;
+      /* ── STICKY FIX ── */
       position: sticky;
       top: 0;
-      z-index: 2;
-      box-shadow: inset 0 -1px 0 var(--border);
+      z-index: 10;   /* high enough to sit above all td / badge / button content */
+      box-shadow: 0 2px 8px rgba(15,23,42,0.28);
+      transition: color 0.15s;
+    }
+    .compact-table th:last-child {
+      border-right: none;
+    }
+    .compact-table th i {
+      opacity: 0.75;
+      margin-right: 4px;
+      font-size: 0.68rem;
     }
     .compact-table td {
       padding: 5px 10px;
@@ -1465,8 +1485,6 @@ function build_req_url($new_params = []) {
       padding: 2px 6px;
       border-radius: 4px;
       border: 1px solid #f1f5f9;
-      max-height: 38px;
-      overflow-y: auto;
     }
 
     /* Action Buttons */
@@ -1856,13 +1874,13 @@ function build_req_url($new_params = []) {
       <table class="table compact-table" id="requisitionTable">
         <thead>
           <tr>
-            <th width="3%" class="text-center">#</th>
-            <th width="14%">Req ID &amp; Date</th>
-            <th width="12%">Category</th>
-            <th width="19%">Beneficiary / User</th>
-            <th width="24%">Requisition Details</th>
-            <th width="13%">Fulfillment</th>
-            <th width="15%" class="text-end">Actions</th>
+            <th width="3%"  class="text-center"><i class="fas fa-hashtag"></i>#</th>
+            <th width="14%"><i class="fas fa-file-alt"></i>Req ID &amp; Date</th>
+            <th width="12%"><i class="fas fa-tag"></i>Category</th>
+            <th width="19%"><i class="fas fa-user"></i>Beneficiary / User</th>
+            <th width="24%"><i class="fas fa-list-ul"></i>Requisition Details</th>
+            <th width="13%"><i class="fas fa-tasks"></i>Fulfillment</th>
+            <th width="15%" class="text-end"><i class="fas fa-bolt"></i>Actions</th>
           </tr>
         </thead>
         <tbody>

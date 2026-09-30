@@ -47,13 +47,34 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['action']) && 
     $recv_qtys = $_POST['receiving_now'] ?? [];
     $target_company = $is_sa_post ? trim($_POST['company_code'] ?? 'HO') : $user_comp_post;
 
+    // Handle payment invoice file upload
+    $invoice_path = '';
+    if (!empty($_FILES['payment_invoice']['name']) && $_FILES['payment_invoice']['error'] === UPLOAD_ERR_OK) {
+        $upload_dir = __DIR__ . '/uploads/receipts/';
+        if (!is_dir($upload_dir)) {
+            mkdir($upload_dir, 0755, true);
+        }
+        $original_name = basename($_FILES['payment_invoice']['name']);
+        $ext = strtolower(pathinfo($original_name, PATHINFO_EXTENSION));
+        $allowed_exts = ['pdf', 'jpg', 'jpeg', 'png', 'webp'];
+        if (in_array($ext, $allowed_exts)) {
+            $safe_name = 'inv_' . preg_replace('/[^a-z0-9]/i', '_', pathinfo($original_name, PATHINFO_FILENAME));
+            $filename = $safe_name . '_' . date('Ymd_His') . '_' . substr(md5(uniqid()), 0, 6) . '.' . $ext;
+            $dest = $upload_dir . $filename;
+            if (move_uploaded_file($_FILES['payment_invoice']['tmp_name'], $dest)) {
+                $invoice_path = 'uploads/receipts/' . $filename;
+            }
+        }
+    }
+
     $metadata = [
         'challan_no' => trim($_POST['challan_no'] ?? ''),
         'sr_date' => trim($_POST['sr_date'] ?? date('Y-m-d')),
         'purchase_from' => trim($_POST['purchase_from'] ?? ''),
         'company_code' => $target_company,
         'comments' => trim($_POST['comments'] ?? ''),
-        'unit_price' => $_POST['unit_price'] ?? []
+        'unit_price' => $_POST['unit_price'] ?? [],
+        'payment_invoice' => $invoice_path
     ];
 
     try {
@@ -515,7 +536,7 @@ function build_due_url($params = []) {
 <!-- 7. NATIVE <dialog> MODAL FOR QUICK / PARTIAL RECEIVING -->
 <!-- ====================================================================== -->
 <dialog id="receiveDialog" class="due-dialog" aria-labelledby="dialogTitle">
-  <form id="receiveDialogForm" method="POST" action="due_products.php">
+  <form id="receiveDialogForm" method="POST" action="due_products.php" enctype="multipart/form-data">
     <input type="hidden" name="action" value="process_receive">
     <input type="hidden" name="requisition_id" id="dialog_req_id" value="">
 
@@ -582,6 +603,28 @@ function build_due_url($params = []) {
       <!-- Dynamic Item Inputs (Quantity & Unit Price) -->
       <div id="dialog_items_container">
         <!-- Rendered by JS on row button click -->
+      </div>
+
+      <!-- Payment Invoice Upload -->
+      <div class="due-form-group">
+        <label class="due-form-label">
+          <i class="fas fa-file-invoice" style="color:var(--color-brand);"></i> Payment invoice
+          <span style="color:var(--color-muted); font-weight:400;"> (PDF, JPG, PNG — optional)</span>
+        </label>
+        <label class="due-invoice-upload-wrap" id="invoiceUploadLabel" for="payment_invoice">
+          <input type="file" name="payment_invoice" id="payment_invoice" accept=".pdf,.jpg,.jpeg,.png,.webp">
+          <div class="due-invoice-upload-icon">
+            <i class="fas fa-cloud-upload-alt"></i>
+          </div>
+          <div class="due-invoice-upload-text">
+            <strong>Click to upload invoice</strong>
+            <span>PDF, JPG or PNG · Max 5 MB</span>
+          </div>
+        </label>
+        <div class="due-invoice-file-name" id="invoiceFileName">
+          <i class="fas fa-paperclip"></i>
+          <span id="invoiceFileNameText"></span>
+        </div>
       </div>
 
       <!-- Remarks -->

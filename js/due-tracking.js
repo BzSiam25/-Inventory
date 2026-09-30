@@ -231,6 +231,34 @@ function initReceiveDialog() {
 
         dialog.showModal();
 
+        // Reset invoice upload field and filename display
+        const invoiceInput = document.getElementById('payment_invoice');
+        const invoiceFileName = document.getElementById('invoiceFileName');
+        const invoiceFileNameText = document.getElementById('invoiceFileNameText');
+        if (invoiceInput) {
+            invoiceInput.value = '';
+        }
+        if (invoiceFileName) {
+            invoiceFileName.classList.remove('is-visible');
+        }
+        if (invoiceFileNameText) {
+            invoiceFileNameText.textContent = '';
+        }
+
+        // Show selected filename on change
+        if (invoiceInput && invoiceFileName && invoiceFileNameText) {
+            invoiceInput.onchange = () => {
+                const file = invoiceInput.files[0];
+                if (file) {
+                    invoiceFileNameText.textContent = file.name;
+                    invoiceFileName.classList.add('is-visible');
+                } else {
+                    invoiceFileName.classList.remove('is-visible');
+                    invoiceFileNameText.textContent = '';
+                }
+            };
+        }
+
         // Focus & select quantity input for quick editing
         setTimeout(() => {
             const qtyInput = document.getElementById('dialog_recv_qty');

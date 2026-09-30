@@ -4,6 +4,11 @@ error_reporting(E_ALL & ~E_DEPRECATED & ~E_USER_DEPRECATED);
 
 // Centralized configuration for Production & LAN deployment
 
+if (!defined('APP_TIMEZONE')) {
+    define('APP_TIMEZONE', getenv('APP_TIMEZONE') ?: 'Asia/Dhaka');
+}
+date_default_timezone_set(APP_TIMEZONE);
+
 if (!defined('APP_NAME')) {
     define('APP_NAME', getenv('APP_NAME') ?: 'Inventory Management System');
 }
