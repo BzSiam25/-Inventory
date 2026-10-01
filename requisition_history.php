@@ -49,6 +49,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['action']) && 
         'company_code'  => $target_comp,
         'comments'      => trim($_POST['comments'] ?? ''),
         'unit_price'    => $_POST['unit_price'] ?? [],
+        'serial_no'     => $_POST['serial_no'] ?? [],
         'payment_slip_path'          => '',
         'payment_slip_original_name' => '',
         'payment_slip_mime'          => '',
@@ -1342,35 +1343,39 @@ function build_req_url($new_params = []) {
     }
     /* ── Table Column Header – Highlighted & Sticky ── */
     .compact-table thead tr {
-      /* Solid gradient — not transparent — so rows scrolling underneath are hidden */
-      background: linear-gradient(135deg, #0f172a 0%, #1e3a5f 100%);
+      background-color: #1e293b !important;
     }
-    .compact-table th {
-      /* Opaque background: rows scrolling under the header MUST be hidden */
-      background: linear-gradient(135deg, #0f172a 0%, #1e3a5f 100%);
-      color: #e2e8f0;
-      font-size: 0.69rem;
+    .compact-table th,
+    .compact-table thead th {
+      /* Solid opaque dark slate background: rows scrolling under the header MUST be hidden */
+      background-color: #1e293b !important;
+      background-image: none !important;
+      color: #f8fafc !important;
+      font-size: 0.70rem;
       font-weight: 700;
       text-transform: uppercase;
-      letter-spacing: 0.7px;
-      padding: 9px 10px;
-      border-bottom: 2px solid #3b82f6;
-      border-right: 1px solid rgba(255,255,255,0.07);
+      letter-spacing: 0.75px;
+      padding: 10px 12px;
+      border-bottom: 2px solid #2563eb !important;
+      border-right: 1px solid rgba(255, 255, 255, 0.08) !important;
       white-space: nowrap;
-      /* ── STICKY FIX ── */
+      /* ── STICKY HEADER FIX ── */
       position: sticky;
       top: 0;
       z-index: 10;   /* high enough to sit above all td / badge / button content */
-      box-shadow: 0 2px 8px rgba(15,23,42,0.28);
-      transition: color 0.15s;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.18);
+      transition: background-color 0.15s, color 0.15s;
     }
-    .compact-table th:last-child {
-      border-right: none;
+    .compact-table th:last-child,
+    .compact-table thead th:last-child {
+      border-right: none !important;
     }
-    .compact-table th i {
-      opacity: 0.75;
-      margin-right: 4px;
-      font-size: 0.68rem;
+    .compact-table th i,
+    .compact-table thead th i {
+      color: #60a5fa !important;
+      opacity: 1 !important;
+      margin-right: 5px;
+      font-size: 0.72rem;
     }
     .compact-table td {
       padding: 5px 10px;
@@ -2262,12 +2267,13 @@ function build_req_url($new_params = []) {
             <table class="table table-sm table-hover align-middle mb-0" style="font-size: 0.75rem;">
               <thead class="table-light sticky-top">
                 <tr>
-                  <th width="35%">Item &amp; Specification</th>
-                  <th width="12%" class="text-center">Requested</th>
-                  <th width="12%" class="text-center">Received</th>
-                  <th width="12%" class="text-center">Due Qty</th>
-                  <th width="15%" class="text-center text-primary">Receive Now</th>
-                  <th width="14%" class="text-end">Unit Price</th>
+                  <th width="30%">Item &amp; Specification</th>
+                  <th width="10%" class="text-center">Requested</th>
+                  <th width="10%" class="text-center">Received</th>
+                  <th width="10%" class="text-center">Due Qty</th>
+                  <th width="14%" class="text-center text-primary">Receive Now</th>
+                  <th width="16%">Serial No (S/N)</th>
+                  <th width="10%" class="text-end">Unit Price</th>
                 </tr>
               </thead>
               <tbody id="recv_items_tbody">
@@ -2444,6 +2450,14 @@ function renderReceiveModalData(data) {
                            style="height:26px; font-size:0.76rem;" 
                            oninput="updateTotalReceivingSum()">
                 `}
+            </td>
+            <td>
+                <input type="text" 
+                       name="serial_no[${it.id}]" 
+                       class="form-control form-control-sm" 
+                       value="${escapeHtml(it.serial_no || '')}" 
+                       placeholder="S/N (e.g. SN-12345)" 
+                       style="height:26px; font-size:0.74rem;">
             </td>
             <td class="text-end">
                 <input type="number" 

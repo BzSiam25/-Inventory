@@ -61,6 +61,8 @@ try {
 $all_companies = ['HO', 'STML', 'KSML', 'KTL', 'PFL', 'PYDL', 'PRSL', 'PSSL', 'PFS', 'BH'];
 
 // 2. Extract and Sanitize Filters
+$filter_start_date = isset($_GET['filter_start_date']) ? trim($_GET['filter_start_date']) : '';
+$filter_end_date = isset($_GET['filter_end_date']) ? trim($_GET['filter_end_date']) : '';
 $filter_year = isset($_GET['filter_year']) ? trim($_GET['filter_year']) : '';
 $filter_month = isset($_GET['filter_month']) ? trim($_GET['filter_month']) : '';
 $filter_category = isset($_GET['filter_category']) ? trim($_GET['filter_category']) : '';
@@ -70,6 +72,19 @@ $search_query = isset($_GET['search']) ? trim($_GET['search']) : '';
 $per_page_param = isset($_GET['per_page']) ? trim($_GET['per_page']) : '10';
 $per_page = ($per_page_param === 'all') ? 999999 : max(5, min(500, (int)$per_page_param));
 $page = max(1, (int)(isset($_GET['page']) ? $_GET['page'] : 1));
+
+// Fallback for legacy year/month filter URL parameters
+if (empty($filter_start_date) && empty($filter_end_date)) {
+    if (!empty($filter_year) && is_numeric($filter_year)) {
+        if (!empty($filter_month) && is_numeric($filter_month) && $filter_month >= 1 && $filter_month <= 12) {
+            $filter_start_date = sprintf('%04d-%02d-01', (int)$filter_year, (int)$filter_month);
+            $filter_end_date = date('Y-m-t', strtotime($filter_start_date));
+        } else {
+            $filter_start_date = sprintf('%04d-01-01', (int)$filter_year);
+            $filter_end_date = sprintf('%04d-12-31', (int)$filter_year);
+        }
+    }
+}
 
 // 3. Build Unified Dynamic Subquery & Filter Conditions
 $where_clauses = ["1=1"];
@@ -83,14 +98,14 @@ if (!$is_super_admin) {
     $params[':filter_company'] = $filter_company;
 }
 
-if (!empty($filter_year) && is_numeric($filter_year)) {
-    $where_clauses[] = "YEAR(purchase_date) = :filter_year";
-    $params[':filter_year'] = (int)$filter_year;
+if (!empty($filter_start_date)) {
+    $where_clauses[] = "DATE(purchase_date) >= :filter_start_date";
+    $params[':filter_start_date'] = $filter_start_date;
 }
 
-if (!empty($filter_month) && is_numeric($filter_month) && $filter_month >= 1 && $filter_month <= 12) {
-    $where_clauses[] = "MONTH(purchase_date) = :filter_month";
-    $params[':filter_month'] = (int)$filter_month;
+if (!empty($filter_end_date)) {
+    $where_clauses[] = "DATE(purchase_date) <= :filter_end_date";
+    $params[':filter_end_date'] = $filter_end_date;
 }
 
 if (!empty($filter_category)) {
@@ -279,8 +294,8 @@ $month_names = [
 ];
 
 $active_filters_count = 0;
-if (!empty($filter_year)) $active_filters_count++;
-if (!empty($filter_month)) $active_filters_count++;
+if (!empty($filter_start_date)) $active_filters_count++;
+if (!empty($filter_end_date)) $active_filters_count++;
 if (!empty($filter_category)) $active_filters_count++;
 if (!empty($filter_vendor)) $active_filters_count++;
 if (!empty($filter_company) && $is_super_admin) $active_filters_count++;
@@ -294,6 +309,7 @@ if (!empty($search_query)) $active_filters_count++;
     <title>Procurement & Purchases — Financial Dashboard</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
     <style>
         /* ── Project Design System Palette (Corporate Blue & Slate) ── */
@@ -1223,30 +1239,16 @@ if (!empty($search_query)) $active_filters_count++;
 
             <form method="GET" action="purchase_history.php">
                 <div class="row g-2 align-items-end">
-                    <!-- Year Filter -->
+                    <!-- From Date Filter -->
                     <div class="col-6 col-md-2">
-                        <label class="stripe-ctrl-label">Year</label>
-                        <select name="filter_year" class="stripe-pill-select">
-                            <option value="">All Years (<?= count($available_years) ?>)</option>
-                            <?php foreach ($available_years as $yr): ?>
-                                <option value="<?= htmlspecialchars($yr) ?>" <?= (string)$filter_year === (string)$yr ? 'selected' : '' ?>>
-                                    Year <?= htmlspecialchars($yr) ?>
-                                </option>
-                            <?php endforeach; ?>
-                        </select>
+                        <label class="stripe-ctrl-label"><i class="far fa-calendar-alt me-1"></i>From Date</label>
+                        <input type="text" id="filter_start_date" name="filter_start_date" class="stripe-pill-select date-picker" placeholder="YYYY-MM-DD" value="<?= htmlspecialchars($filter_start_date) ?>" autocomplete="off">
                     </div>
 
-                    <!-- Month Filter -->
+                    <!-- To Date Filter -->
                     <div class="col-6 col-md-2">
-                        <label class="stripe-ctrl-label">Month</label>
-                        <select name="filter_month" class="stripe-pill-select">
-                            <option value="">All Months</option>
-                            <?php foreach ($month_names as $m_num => $m_name): ?>
-                                <option value="<?= $m_num ?>" <?= (string)$filter_month === (string)$m_num ? 'selected' : '' ?>>
-                                    <?= $m_name ?>
-                                </option>
-                            <?php endforeach; ?>
-                        </select>
+                        <label class="stripe-ctrl-label"><i class="far fa-calendar-alt me-1"></i>To Date</label>
+                        <input type="text" id="filter_end_date" name="filter_end_date" class="stripe-pill-select date-picker" placeholder="YYYY-MM-DD" value="<?= htmlspecialchars($filter_end_date) ?>" autocomplete="off">
                     </div>
 
                     <!-- Category Filter -->
@@ -1315,16 +1317,11 @@ if (!empty($search_query)) $active_filters_count++;
             <?php if ($active_filters_count > 0): ?>
                 <div class="stripe-pill-tray">
                     <span style="font-size: 12px; color: var(--stripe-text-secondary); font-weight: 500;">Filtered by:</span>
-                    <?php if (!empty($filter_year)): ?>
+                    <?php if (!empty($filter_start_date) || !empty($filter_end_date)): ?>
                         <span class="stripe-filter-tag">
-                            Year: <?= htmlspecialchars($filter_year) ?>
-                            <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['filter_year' => '', 'page' => 1])) ?>" class="stripe-tag-close">×</a>
-                        </span>
-                    <?php endif; ?>
-                    <?php if (!empty($filter_month)): ?>
-                        <span class="stripe-filter-tag">
-                            Month: <?= $month_names[(int)$filter_month] ?? $filter_month ?>
-                            <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['filter_month' => '', 'page' => 1])) ?>" class="stripe-tag-close">×</a>
+                            <i class="far fa-calendar-alt me-1"></i>
+                            Date: <?= htmlspecialchars($filter_start_date ?: 'Start') ?> to <?= htmlspecialchars($filter_end_date ?: 'Present') ?>
+                            <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['filter_start_date' => '', 'filter_end_date' => '', 'filter_year' => '', 'filter_month' => '', 'page' => 1])) ?>" class="stripe-tag-close">×</a>
                         </span>
                     <?php endif; ?>
                     <?php if (!empty($filter_category)): ?>
@@ -1812,8 +1809,39 @@ if (!empty($search_query)) $active_filters_count++;
 
 <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
 <script>
 $(document).ready(function() {
+    // Initialize Flatpickr Calendar Pickers
+    if (typeof flatpickr !== 'undefined') {
+        var fpEnd, fpStart;
+
+        fpStart = flatpickr("#filter_start_date", {
+            dateFormat: "Y-m-d",
+            altInput: true,
+            altFormat: "M j, Y",
+            allowInput: true,
+            defaultDate: "<?= htmlspecialchars($filter_start_date) ?>" || null,
+            onChange: function(selectedDates, dateStr) {
+                if (fpEnd) {
+                    fpEnd.set('minDate', dateStr);
+                }
+            }
+        });
+
+        fpEnd = flatpickr("#filter_end_date", {
+            dateFormat: "Y-m-d",
+            altInput: true,
+            altFormat: "M j, Y",
+            allowInput: true,
+            defaultDate: "<?= htmlspecialchars($filter_end_date) ?>" || null,
+            onChange: function(selectedDates, dateStr) {
+                if (fpStart) {
+                    fpStart.set('maxDate', dateStr);
+                }
+            }
+        });
+    }
     $('.btn-view-purchase-details').on('click', function() {
         var btn = $(this);
         $('#modal-product').text(btn.data('product') || '—');

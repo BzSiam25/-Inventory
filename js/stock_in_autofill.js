@@ -251,7 +251,15 @@ document.addEventListener('DOMContentLoaded', function() {
                 setVal('purchased_for_user_company', uComp);
             }
 
-            setVal('present_condition', item.present_condition || 'In Stock');
+            var targetCondition = (item.present_condition && item.present_condition.toLowerCase() !== 'in stock') ? item.present_condition : 'Running';
+            setVal('present_condition', targetCondition);
+
+            if (action === 'entry') {
+                var pcInputs = document.querySelectorAll('#present_condition, [name="present_condition"]');
+                pcInputs.forEach(function(el) {
+                    if (!el.value || el.value.toLowerCase() === 'in stock') el.value = 'Running';
+                });
+            }
 
         } catch (e) {
             console.error("Error auto-filling stock item:", e);

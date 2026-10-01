@@ -156,19 +156,38 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
         try {
             $pdo->beginTransaction();
 
-            // 1. Insert parent requisition header
+            // Aggregate all beneficiaries' details into summary fields for parent product_requisition table
+            $agg_b_names   = implode(', ', array_unique(array_filter(array_column($beneficiaries_data, 'name'))));
+            $agg_b_emp_ids = implode(', ', array_unique(array_filter(array_column($beneficiaries_data, 'emp_id'))));
+            $agg_b_desigs  = implode(', ', array_unique(array_filter(array_column($beneficiaries_data, 'designation'))));
+            $agg_b_depts   = implode(', ', array_unique(array_filter(array_column($beneficiaries_data, 'dept'))));
+            $agg_b_secs    = implode(', ', array_unique(array_filter(array_column($beneficiaries_data, 'section'))));
+
+            // Aggregate all items' details into summary fields for parent product_requisition table
+            $agg_item_names = implode(', ', array_unique(array_filter(array_map('trim', $_POST['item_name'] ?? []))));
+            $agg_specs      = implode('; ', array_filter(array_map('trim', $_POST['specification'] ?? [])));
+            $agg_req_fors   = implode(', ', array_filter(array_map('trim', $_POST['required_for'] ?? [])));
+            $agg_purposes   = implode('; ', array_filter(array_map('trim', $_POST['purpose_reason'] ?? [])));
+            $agg_prod_stats = implode(', ', array_unique(array_filter(array_map('trim', $_POST['product_status'] ?? []))));
+            $agg_serials    = implode(', ', array_filter(array_map('trim', $_POST['serial_no'] ?? [])));
+            $total_qty      = array_sum(array_map('intval', $_POST['quantity'] ?? []));
+            if ($total_qty <= 0) $total_qty = 1;
+
+            // 1. Insert parent requisition header (storing all beneficiaries and item summaries)
             $stmt = $pdo->prepare("INSERT INTO product_requisition (
                 requisition_id, company_name, req_date, emp_join_date, emp_status, requested_by, 
                 designation, dept, section, emp_id, beneficiary_name, 
                 beneficiary_emp_id, beneficiary_designation, beneficiary_dept, beneficiary_section, 
-                required_type, others_type, receiving_status
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Pending')");
+                required_type, others_type, receiving_status,
+                item_name, specification, quantity, required_for, purpose_reason, product_status, serial_no
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Pending', ?, ?, ?, ?, ?, ?, ?)");
 
             $stmt->execute([
                 $requisition_id, $target_company, $req_date, $first_b['join_date'], $first_b['status'], $requested_by, 
-                $designation, $dept, $section, $emp_id, $first_b['name'], 
-                $first_b['emp_id'], $first_b['designation'], $first_b['dept'], $first_b['section'], 
-                $required_type, $others_type
+                $designation, $dept, $section, $emp_id, $agg_b_names, 
+                $agg_b_emp_ids, $agg_b_desigs, $agg_b_depts, $agg_b_secs, 
+                $required_type, $others_type,
+                $agg_item_names, $agg_specs, $total_qty, $agg_req_fors, $agg_purposes, $agg_prod_stats, $agg_serials
             ]);
 
             // 2. Insert all beneficiaries into requisition_beneficiaries
@@ -190,13 +209,13 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                 ]);
             }
 
-            // 3. Array-based insert logic for dynamic items with quantity tracking
+            // 3. Array-based insert logic for dynamic items with quantity & serial number tracking
             if (!empty($_POST['item_name']) && is_array($_POST['item_name'])) {
                 $stmt_item = $pdo->prepare("INSERT INTO requisition_items (
                     requisition_id, item_name, specification, quantity, 
-                    company_name, required_for, purpose_reason, product_status,
+                    company_name, required_for, purpose_reason, product_status, serial_no,
                     requested_qty, received_qty, due_qty, receiving_status
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 'Pending')");
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 'Pending')");
 
                 for ($i = 0; $i < count($_POST['item_name']); $i++) {
                     if (!empty($_POST['item_name'][$i])) {
@@ -204,6 +223,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                         $row_company = $is_super_admin 
                             ? (!empty($_POST['company_name'][$i]) ? trim($_POST['company_name'][$i]) : $target_company) 
                             : $target_company;
+                        $item_sn = !empty($_POST['serial_no'][$i]) ? trim($_POST['serial_no'][$i]) : '';
 
                         $stmt_item->execute([
                             $requisition_id,
@@ -214,6 +234,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                             $_POST['required_for'][$i] ?? '',
                             $_POST['purpose_reason'][$i] ?? '',
                             $_POST['product_status'][$i] ?? 'New',
+                            $item_sn,
                             $item_qty, // requested_qty
                             $item_qty  // due_qty (initially = requested_qty)
                         ]);
@@ -384,45 +405,140 @@ $factory_names = get_factory_names();
         border-radius: 6px 0 0 6px !important;
     }
     
-    .section-label {
-        background: #F8FAFC;
-        padding: 6px 12px;
-        border-left: 3px solid #3B82F6;
-        font-weight: 700;
-        margin-bottom: 12px;
-        font-size: 0.8rem;
-        color: #0F172A;
-        border-radius: 4px;
+    /* Module Card Architecture & Visual Separation */
+    .module-card {
+        background: #FFFFFF;
+        border: 1px solid #E2E8F0;
+        border-radius: 12px;
+        padding: 1.25rem;
+        box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+        transition: all 0.2s ease-in-out;
+        position: relative;
+    }
+    
+    .module-card:hover {
+        box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
+    }
+    
+    .module-card.module-blue {
+        border-top: 4px solid #2563EB !important;
+    }
+    
+    .module-card.module-purple {
+        border-top: 4px solid #8B5CF6 !important;
+    }
+    
+    .module-card.module-emerald {
+        border-top: 4px solid #10B981 !important;
+    }
+    
+    .module-header {
         display: flex;
         align-items: center;
-        gap: 6px;
+        justify-content: space-between;
+        margin-bottom: 1.1rem;
+        padding-bottom: 0.75rem;
+        border-bottom: 1px dashed #E2E8F0;
+        flex-wrap: wrap;
+        gap: 10px;
     }
     
-    .subsection-label {
-        background: #FAFBFD;
-        padding: 5px 10px;
-        border-left: 3px solid #8B5CF6;
-        border-bottom: 1px solid #E2E8F0;
+    .module-header-title-group {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+    }
+    
+    .module-icon {
+        width: 38px;
+        height: 38px;
+        border-radius: 10px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.05rem;
         font-weight: 700;
-        color: #334155;
-        margin-bottom: 10px;
-        font-size: 0.78rem;
-        border-radius: 4px;
+        flex-shrink: 0;
     }
     
-    /* Compact Beneficiary Card */
+    .bg-blue-light { background-color: #EFF6FF; color: #2563EB; }
+    .bg-purple-light { background-color: #F5F3FF; color: #7C3AED; }
+    .bg-emerald-light { background-color: #ECFDF5; color: #059669; }
+
+    .module-title {
+        font-size: 0.95rem;
+        font-weight: 700;
+        margin: 0;
+        letter-spacing: -0.01em;
+    }
+
+    .text-blue-dark { color: #1E40AF; }
+    .text-purple-dark { color: #5B21B6; }
+    .text-emerald-dark { color: #065F46; }
+
+    .module-subtitle {
+        font-size: 0.76rem;
+        color: #64748B;
+        margin: 2px 0 0 0;
+    }
+
+    .step-badge {
+        font-size: 0.7rem;
+        font-weight: 700;
+        padding: 0.25rem 0.65rem;
+        border-radius: 20px;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+    }
+
+    .bg-blue-subtle-pill { background: #DBEAFE; color: #1E40AF; }
+    .bg-purple-subtle-pill { background: #EDE9FE; color: #5B21B6; }
+    .bg-emerald-subtle-pill { background: #D1FAE5; color: #065F46; }
+
+    .btn-purple {
+        background-color: #7C3AED !important;
+        color: #FFFFFF !important;
+        font-weight: 600 !important;
+        border: none !important;
+        box-shadow: 0 2px 6px rgba(124, 58, 237, 0.25) !important;
+        transition: all 0.2s !important;
+    }
+    .btn-purple:hover {
+        background-color: #6D28D9 !important;
+        color: #FFFFFF !important;
+        transform: translateY(-1px);
+        box-shadow: 0 4px 10px rgba(124, 58, 237, 0.35) !important;
+    }
+
+    .btn-emerald {
+        background-color: #059669 !important;
+        color: #FFFFFF !important;
+        font-weight: 600 !important;
+        border: none !important;
+        box-shadow: 0 2px 6px rgba(5, 150, 105, 0.25) !important;
+        transition: all 0.2s !important;
+    }
+    .btn-emerald:hover {
+        background-color: #047857 !important;
+        color: #FFFFFF !important;
+        transform: translateY(-1px);
+        box-shadow: 0 4px 10px rgba(5, 150, 105, 0.35) !important;
+    }
+
+    /* Subcard Styles */
     .beneficiary-card {
         background: #FAFBFD;
         border: 1px solid #E2E8F0;
+        border-left: 4px solid #8B5CF6 !important;
         border-radius: 8px;
-        padding: 12px;
-        margin-bottom: 10px;
+        padding: 1rem;
+        margin-bottom: 0.85rem;
         transition: all 0.2s ease-in-out;
     }
     
     .beneficiary-card:hover {
         border-color: #CBD5E1;
-        box-shadow: 0 2px 8px rgba(0,0,0,0.03);
+        box-shadow: 0 3px 10px rgba(124, 58, 237, 0.06);
     }
     
     .beneficiary-card-header {
@@ -443,19 +559,19 @@ $factory_names = get_factory_names();
         gap: 6px;
     }
     
-    /* Compact Item Row */
     .item-row {
         background: #FAFBFD;
         border: 1px solid #E2E8F0;
+        border-left: 4px solid #10B981 !important;
         border-radius: 8px;
-        padding: 12px;
-        margin-bottom: 10px;
+        padding: 1rem;
+        margin-bottom: 0.85rem;
         transition: all 0.2s ease-in-out;
     }
     
     .item-row:hover {
         border-color: #CBD5E1;
-        box-shadow: 0 2px 8px rgba(0,0,0,0.03);
+        box-shadow: 0 3px 10px rgba(16, 185, 129, 0.06);
     }
     
     .item-card-header {
@@ -477,13 +593,13 @@ $factory_names = get_factory_names();
     }
     
     .btn-submit-req {
-        background: linear-gradient(135deg, #3B82F6, #1D4ED8);
+        background: linear-gradient(135deg, #2563EB, #1D4ED8);
         border: none;
-        padding: 8px 20px;
+        padding: 8px 24px;
         border-radius: 6px;
         color: #ffffff;
         font-weight: 600;
-        font-size: 0.84rem;
+        font-size: 0.85rem;
         transition: all 0.2s ease;
         box-shadow: 0 3px 8px rgba(37, 99, 235, 0.25);
         display: inline-flex;
@@ -495,6 +611,19 @@ $factory_names = get_factory_names();
         transform: translateY(-1px);
         box-shadow: 0 5px 12px rgba(37, 99, 235, 0.35);
         color: #ffffff;
+    }
+
+    .form-action-bar {
+        background: #FFFFFF;
+        border: 1px solid #E2E8F0;
+        border-radius: 12px;
+        padding: 0.9rem 1.25rem;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        box-shadow: 0 2px 8px rgba(0,0,0,0.03);
+        flex-wrap: wrap;
+        gap: 12px;
     }
   </style>
 </head>
@@ -525,143 +654,198 @@ $factory_names = get_factory_names();
 
 <?= $message ?>
 
-<div class="form-card-compact">
+<div>
 <form method="POST" action="" id="reqForm">
 
-<!-- Section 1 – Requester Details -->
-<div class="section-label"><i class="fas fa-user-circle text-primary"></i> SECTION 1 – Requester Details</div>
-<div class="row g-2 mb-3">
-    <div class="col-md-4">
-        <label class="form-label">Requisition Date</label>
-        <input type="date" name="req_date" class="form-control" value="<?= date('Y-m-d') ?>" required>
-    </div>
-    <div class="col-md-4">
-        <label class="form-label">Requester ID</label>
-        <div class="d-flex">
-            <input type="text" name="emp_id" id="emp_id" class="form-control input-with-fetch" placeholder="e.g. 2026" required>
-            <button type="button" class="fetch-btn" id="fetchRequester" title="Search Requester"><i class="fas fa-search"></i></button>
-        </div>
-    </div>
-    <div class="col-md-4">
-        <label class="form-label">Requested User Name</label>
-        <input type="text" name="requested_by" id="requested_by" class="form-control" placeholder="Requester Name" required>
-    </div>
-    <div class="col-md-4">
-        <label class="form-label">Department</label>
-        <input type="text" name="dept" id="dept" class="form-control" placeholder="Department" required>
-    </div>
-    <div class="col-md-4">
-        <label class="form-label">Section</label>
-        <input type="text" name="section" id="section" class="form-control" placeholder="Section">
-    </div>
-    <div class="col-md-4">
-        <label class="form-label">Designation</label>
-        <input type="text" name="designation" id="designation" class="form-control" placeholder="Designation" required>
-    </div>
-</div>
-
-<!-- Section 2 – Beneficiary & Requisition Details -->
-<div class="section-label mb-2">
-    <i class="fas fa-users-gear text-primary"></i> SECTION 2 – Beneficiary & Requisition Details
-</div>
-
-<!-- Subsection: Beneficiary Details -->
-<div class="subsection-label d-flex justify-content-between align-items-center mb-2">
-    <span><i class="fas fa-id-card text-purple me-1"></i> Beneficiary Details</span>
-    <button type="button" class="btn btn-sm btn-primary py-0.5 px-2 rounded-2" style="font-size: 0.74rem; font-weight: 600;" onclick="addBeneficiaryBlock()"><i class="fas fa-plus me-1"></i> Add Beneficiary</button>
-</div>
-
-<div id="beneficiaries_container">
-    <div class="beneficiary-card" data-b-index="1">
-        <div class="beneficiary-card-header">
-            <span class="beneficiary-title"><i class="fas fa-user-tag text-primary"></i> Beneficiary #1</span>
-            <div class="remove-b-wrapper" style="display: none;">
-                <button type="button" class="btn btn-sm btn-outline-danger py-0.5 px-2 rounded-2" style="font-size: 0.72rem;" onclick="removeBeneficiaryBlock(this)"><i class="fas fa-trash me-1"></i> Remove</button>
+<!-- Module 1: Requester Details (Section 1) -->
+<div class="module-card module-blue mb-3.5">
+    <div class="module-header">
+        <div class="module-header-title-group">
+            <div class="module-icon bg-blue-light">
+                <i class="fas fa-user-circle"></i>
+            </div>
+            <div>
+                <h3 class="module-title text-blue-dark">SECTION 1 – Requester Details</h3>
+                <p class="module-subtitle">Information of the employee creating and authorizing this requisition request</p>
             </div>
         </div>
-        <div class="row g-2">
-            <div class="col-md-3">
-                <label class="form-label">Employee Status</label>
-                <select name="emp_status[]" class="form-select">
-                    <option value="New">New</option>
-                    <option value="Old">Old</option>
-                </select>
+    </div>
+    
+    <div class="row g-2.5">
+        <div class="col-md-4">
+            <label class="form-label">Requisition Date</label>
+            <input type="date" name="req_date" class="form-control" value="<?= date('Y-m-d') ?>" required>
+        </div>
+        <div class="col-md-4">
+            <label class="form-label">Requester ID</label>
+            <div class="d-flex">
+                <input type="text" name="emp_id" id="emp_id" class="form-control input-with-fetch" placeholder="e.g. 2026" required>
+                <button type="button" class="fetch-btn" id="fetchRequester" title="Search Requester"><i class="fas fa-search"></i></button>
             </div>
-            <div class="col-md-3">
-                <label class="form-label">Joining Date</label>
-                <input type="date" name="emp_join_date[]" class="form-control b-join-date">
+        </div>
+        <div class="col-md-4">
+            <label class="form-label">Requested User Name</label>
+            <input type="text" name="requested_by" id="requested_by" class="form-control" placeholder="Requester Name" required>
+        </div>
+        <div class="col-md-4">
+            <label class="form-label">Department</label>
+            <input type="text" name="dept" id="dept" class="form-control" placeholder="Department" required>
+        </div>
+        <div class="col-md-4">
+            <label class="form-label">Section</label>
+            <input type="text" name="section" id="section" class="form-control" placeholder="Section">
+        </div>
+        <div class="col-md-4">
+            <label class="form-label">Designation</label>
+            <input type="text" name="designation" id="designation" class="form-control" placeholder="Designation" required>
+        </div>
+    </div>
+</div>
+
+<!-- Module 2: Beneficiary Details (Section 2 - Part A) -->
+<div class="module-card module-purple mb-3.5">
+    <div class="module-header">
+        <div class="module-header-title-group">
+            <div class="module-icon bg-purple-light">
+                <i class="fas fa-users-gear"></i>
             </div>
-            <div class="col-md-3">
-                <label class="form-label">Beneficiary ID</label>
-                <div class="d-flex">
-                    <input type="text" name="beneficiary_emp_id[]" class="form-control b-emp-id input-with-fetch" placeholder="Beneficiary ID" required>
-                    <button type="button" class="fetch-btn search-b-btn" title="Search Beneficiary"><i class="fas fa-search"></i></button>
+            <div>
+                <h3 class="module-title text-purple-dark">SECTION 2 – Beneficiary Details</h3>
+                <p class="module-subtitle">Specify employee(s) who will receive and use the requested products</p>
+            </div>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+            <button type="button" class="btn btn-sm btn-purple rounded-2 px-3 py-1" style="font-size: 0.76rem;" onclick="addBeneficiaryBlock()">
+                <i class="fas fa-user-plus me-1"></i> Add Beneficiary
+            </button>
+        </div>
+    </div>
+
+    <div id="beneficiaries_container">
+        <div class="beneficiary-card" data-b-index="1">
+            <div class="beneficiary-card-header">
+                <span class="beneficiary-title"><i class="fas fa-user-tag text-primary"></i> Beneficiary #1</span>
+                <div class="remove-b-wrapper" style="display: none;">
+                    <button type="button" class="btn btn-sm btn-outline-danger py-0.5 px-2 rounded-2" style="font-size: 0.72rem;" onclick="removeBeneficiaryBlock(this)"><i class="fas fa-trash me-1"></i> Remove</button>
                 </div>
             </div>
-            <div class="col-md-3">
-                <label class="form-label">Beneficiary Name</label>
-                <input type="text" name="beneficiary_name[]" class="form-control b-name" placeholder="Beneficiary Name" required>
-            </div>
-            <div class="col-md-4">
-                <label class="form-label">Designation</label>
-                <input type="text" name="beneficiary_designation[]" class="form-control b-desig" placeholder="Designation">
-            </div>
-            <div class="col-md-4">
-                <label class="form-label">Department</label>
-                <input type="text" name="beneficiary_dept[]" class="form-control b-dept" placeholder="Department">
-            </div>
-            <div class="col-md-4">
-                <label class="form-label">Section</label>
-                <input type="text" name="beneficiary_section[]" class="form-control b-sec" placeholder="Section">
-            </div>
-        </div>
-    </div>
-</div>
-
-<!-- Subsection: Requisition Details -->
-<div class="subsection-label d-flex justify-content-between align-items-center mt-3 mb-2">
-    <span><i class="fas fa-boxes-stacked text-success me-1"></i> Requisition Items</span>
-    <button type="button" class="btn btn-sm btn-success py-0.5 px-2 rounded-2" style="font-size: 0.74rem; font-weight: 600;" onclick="addItemRow()"><i class="fas fa-plus me-1"></i> Add Item</button>
-</div>
-
-<div id="dynamic_items">
-    <div class="item-row mb-2" data-item-index="1">
-        <div class="item-card-header">
-            <span class="item-tagline"><i class="fas fa-boxes-stacked text-success"></i> Item for Beneficiary 1</span>
-            <div class="remove-item-wrapper" style="display: none;">
-                <button type="button" class="btn btn-sm btn-outline-danger py-0.5 px-2 rounded-2" style="font-size: 0.72rem;" onclick="removeItemRow(this)"><i class="fas fa-trash me-1"></i> Remove</button>
-            </div>
-        </div>
-        <div class="row g-2">
-            <div class="col-md-4"><label class="form-label">Item Name</label><input type="text" name="item_name[]" class="form-control" placeholder="e.g. Laptop, Monitor" required></div>
-            <div class="col-md-2"><label class="form-label">Quantity</label><input type="number" name="quantity[]" class="form-control" value="1" min="1" required></div>
-            <div class="col-md-3">
-                <label class="form-label">Company</label>
-                <?php if ($is_super_admin): ?>
-                    <select name="company_name[]" class="form-select" required>
-                        <option value="">-- Select Company --</option>
-                        <?php foreach ($factory_names as $code => $name): ?>
-                            <option value="<?= htmlspecialchars($code) ?>"><?= htmlspecialchars($code) ?> (<?= htmlspecialchars($name) ?>)</option>
-                        <?php endforeach; ?>
+            <div class="row g-2">
+                <div class="col-md-3">
+                    <label class="form-label">Employee Status</label>
+                    <select name="emp_status[]" class="form-select">
+                        <option value="New">New</option>
+                        <option value="Old">Old</option>
                     </select>
-                <?php else: ?>
-                    <input type="text" class="form-control" style="background-color: #f1f5f9;" value="<?= htmlspecialchars($user_branch) ?>" readonly>
-                    <input type="hidden" name="company_name[]" value="<?= htmlspecialchars($user_branch) ?>">
-                <?php endif; ?>
-            </div>
-            <div class="col-md-3"><label class="form-label">User / Required for</label><input type="text" name="required_for[]" class="form-control" placeholder="Target user"></div>
-            <div class="col-md-5"><label class="form-label">Specification</label><input type="text" name="specification[]" class="form-control" placeholder="e.g. 16GB RAM, Intel i7..."></div>
-            <div class="col-md-5"><label class="form-label">Purpose / Reason</label><input type="text" name="purpose_reason[]" class="form-control" placeholder="Reason for requisition"></div>
-            <div class="col-md-2"><label class="form-label">Status</label>
-                <select name="product_status[]" class="form-select"><option value="New">New</option><option value="Replacement">Replacement</option></select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Joining Date</label>
+                    <input type="date" name="emp_join_date[]" class="form-control b-join-date">
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Beneficiary ID</label>
+                    <div class="d-flex">
+                        <input type="text" name="beneficiary_emp_id[]" class="form-control b-emp-id input-with-fetch" placeholder="Beneficiary ID" required>
+                        <button type="button" class="fetch-btn search-b-btn" title="Search Beneficiary"><i class="fas fa-search"></i></button>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Beneficiary Name</label>
+                    <input type="text" name="beneficiary_name[]" class="form-control b-name" placeholder="Beneficiary Name" required>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label">Designation</label>
+                    <input type="text" name="beneficiary_designation[]" class="form-control b-desig" placeholder="Designation">
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label">Department</label>
+                    <input type="text" name="beneficiary_dept[]" class="form-control b-dept" placeholder="Department">
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label">Section</label>
+                    <input type="text" name="beneficiary_section[]" class="form-control b-sec" placeholder="Section">
+                </div>
             </div>
         </div>
     </div>
 </div>
 
-<div class="mt-3 text-end pt-2 border-top">
-    <button type="submit" class="btn-submit-req"><i class="fas fa-print"></i> Generate Standard Print Form</button>
+<!-- Module 3: Requisition Items & Allocation (Section 2 - Part B) -->
+<div class="module-card module-emerald mb-3.5">
+    <div class="module-header">
+        <div class="module-header-title-group">
+            <div class="module-icon bg-emerald-light">
+                <i class="fas fa-boxes-stacked"></i>
+            </div>
+            <div>
+                <h3 class="module-title text-emerald-dark">SECTION 3 – Requisition Items & Allocation</h3>
+                <p class="module-subtitle">Specify items, quantities, specifications, and target beneficiary assignments</p>
+            </div>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+            <button type="button" class="btn btn-sm btn-emerald rounded-2 px-3 py-1" style="font-size: 0.76rem;" onclick="addItemRow()">
+                <i class="fas fa-plus me-1"></i> Add Item Row
+            </button>
+        </div>
+    </div>
+
+    <div id="dynamic_items">
+        <div class="item-row mb-2" data-item-index="1">
+            <div class="item-card-header">
+                <span class="item-tagline"><i class="fas fa-boxes-stacked text-success"></i> Item for Beneficiary 1</span>
+                <div class="remove-item-wrapper" style="display: none;">
+                    <button type="button" class="btn btn-sm btn-outline-danger py-0.5 px-2 rounded-2" style="font-size: 0.72rem;" onclick="removeItemRow(this)"><i class="fas fa-trash me-1"></i> Remove</button>
+                </div>
+            </div>
+            <div class="row g-2">
+                <div class="col-md-4"><label class="form-label">Item Name</label><input type="text" name="item_name[]" class="form-control" placeholder="e.g. Laptop, Monitor" required></div>
+                <div class="col-md-2"><label class="form-label">Quantity</label><input type="number" name="quantity[]" class="form-control" value="1" min="1" required></div>
+                <div class="col-md-3">
+                    <label class="form-label">Company</label>
+                    <?php if ($is_super_admin): ?>
+                        <select name="company_name[]" class="form-select" required>
+                            <option value="">-- Select Company --</option>
+                            <?php foreach ($factory_names as $code => $name): ?>
+                                <option value="<?= htmlspecialchars($code) ?>"><?= htmlspecialchars($code) ?> (<?= htmlspecialchars($name) ?>)</option>
+                            <?php endforeach; ?>
+                        </select>
+                    <?php else: ?>
+                        <input type="text" class="form-control" style="background-color: #f1f5f9;" value="<?= htmlspecialchars($user_branch) ?>" readonly>
+                        <input type="hidden" name="company_name[]" value="<?= htmlspecialchars($user_branch) ?>">
+                    <?php endif; ?>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">User / Required for</label>
+                    <select name="required_for[]" class="form-select b-required-for-select" required>
+                        <option value="">-- Select Beneficiary --</option>
+                    </select>
+                    <div class="invalid-feedback-custom text-danger small mt-1 b-select-warning" style="display:none; font-size:0.72rem;"><i class="fas fa-exclamation-circle me-1"></i>Assigned beneficiary was removed.</div>
+                </div>
+                <div class="col-md-4"><label class="form-label">Specification</label><input type="text" name="specification[]" class="form-control" placeholder="e.g. 16GB RAM, Intel i7..."></div>
+                <div class="col-md-3"><label class="form-label">Serial No / S/N (Optional)</label><input type="text" name="serial_no[]" class="form-control" placeholder="e.g. SN-98765432"></div>
+                <div class="col-md-3"><label class="form-label">Purpose / Reason</label><input type="text" name="purpose_reason[]" class="form-control" placeholder="Reason for requisition"></div>
+                <div class="col-md-2"><label class="form-label">Status</label>
+                    <select name="product_status[]" class="form-select"><option value="New">New</option><option value="Replacement">Replacement</option></select>
+                </div>
+            </div>
+        </div>
+    </div>
 </div>
+
+<!-- Form Footer Action Bar -->
+<div class="form-action-bar mb-4">
+    <div class="d-flex align-items-center gap-2">
+        <span class="badge bg-purple-subtle-pill px-2.5 py-1 rounded-pill" id="badge-summary-beneficiaries">
+            <i class="fas fa-user-tag me-1"></i> 1 Beneficiary
+        </span>
+        <span class="badge bg-emerald-subtle-pill px-2.5 py-1 rounded-pill" id="badge-summary-items">
+            <i class="fas fa-box me-1"></i> 1 Item
+        </span>
+    </div>
+    <div>
+        <button type="submit" class="btn-submit-req"><i class="fas fa-print me-1"></i> Generate Standard Print Form</button>
+    </div>
+</div>
+
 </form>
 </div>
 </div>
@@ -750,6 +934,7 @@ $factory_names = get_factory_names();
                 $(this).find('.remove-b-wrapper').hide();
             }
         });
+        $('#badge-summary-beneficiaries').html('<i class="fas fa-user-tag me-1"></i> ' + $cards.length + ($cards.length === 1 ? ' Beneficiary' : ' Beneficiaries'));
         updateItemNumbers();
     }
 
@@ -814,54 +999,113 @@ $factory_names = get_factory_names();
     function updateItemNumbers() {
         let $items = $('#dynamic_items .item-row');
         let $beneficiaries = $('#beneficiaries_container .beneficiary-card');
+        $('#badge-summary-items').html('<i class="fas fa-box me-1"></i> ' + $items.length + ($items.length === 1 ? ' Item' : ' Items'));
 
-        let allBList = [];
-        $beneficiaries.each(function() {
-            let n = ($(this).find('.b-name').val() || '').trim();
-            let id = ($(this).find('.b-emp-id').val() || '').trim();
-            if (n || id) {
-                allBList.push(n ? (id ? `${n} (${id})` : n) : `ID: ${id}`);
+        let bOptionsList = []; // Array of { val: string, text: string, cardIndex: number }
+        let allBList = [];     // Array of beneficiary label strings for "All beneficiaries"
+
+        $beneficiaries.each(function(cardIdx) {
+            let cardNum = cardIdx + 1;
+            let empId = ($(this).find('.b-emp-id').val() || '').trim();
+            let name = ($(this).find('.b-name').val() || '').trim();
+
+            // Requirement 2: Only listed if ID exists.
+            if (empId) {
+                let formattedStr = name ? `${name} (${empId})` : `Beneficiary ${cardNum} (${empId})`;
+                bOptionsList.push({
+                    val: formattedStr,
+                    text: formattedStr,
+                    cardIndex: cardIdx
+                });
+                allBList.push(formattedStr);
             }
         });
-        let allBStr = allBList.join(', ');
 
-        $items.each(function(index) {
-            let num = index + 1;
-            $(this).attr('data-item-index', num);
+        // Combined value string for "All beneficiaries" option
+        let allBVal = allBList.join(', ');
 
-            let bInfo = '';
-            let $userField = $(this).find('input[name="required_for[]"]');
-            let currentVal = $userField.val().trim();
-            let prevAuto = $userField.data('auto-val') || '';
+        $items.each(function(itemIdx) {
+            let itemNum = itemIdx + 1;
+            $(this).attr('data-item-index', itemNum);
 
-            if ($items.length === 1 && allBList.length > 1) {
-                bInfo = ` (All ${allBList.length} Beneficiaries)`;
-                if (!currentVal || currentVal === prevAuto) {
-                    $userField.val(allBStr);
-                    $userField.data('auto-val', allBStr);
-                }
-            } else if (index < $beneficiaries.length) {
-                let $bCard = $($beneficiaries[index]);
-                let nameVal = ($bCard.find('.b-name').val() || '').trim();
-                let empIdVal = ($bCard.find('.b-emp-id').val() || '').trim();
-                if (nameVal) {
-                    bInfo = ` (${nameVal})`;
-                } else if (empIdVal) {
-                    bInfo = ` (ID: ${empIdVal})`;
-                }
+            let $select = $(this).find('.b-required-for-select');
+            let $warning = $(this).find('.b-select-warning');
+            let currentVal = $select.val();
+            let isUserTouched = $select.data('user-touched') === true;
 
-                let autoVal = nameVal ? (empIdVal ? `${nameVal} (${empIdVal})` : nameVal) : (empIdVal ? `ID: ${empIdVal}` : '');
-                if (autoVal && (!currentVal || currentVal === prevAuto)) {
-                    $userField.val(autoVal);
-                    $userField.data('auto-val', autoVal);
+            // Clear and rebuild options
+            $select.empty();
+
+            // 1. Placeholder option
+            let placeholderOpt = document.createElement('option');
+            placeholderOpt.value = '';
+            placeholderOpt.textContent = '-- Select Beneficiary --';
+            $select.append(placeholderOpt);
+
+            // 2. "All beneficiaries" option (Requirement 5)
+            if (allBList.length > 0) {
+                let allOpt = document.createElement('option');
+                allOpt.value = allBVal;
+                allOpt.textContent = 'All beneficiaries';
+                $select.append(allOpt);
+            }
+
+            // 3. Individual beneficiary options (Requirement 1 & 2)
+            bOptionsList.forEach(function(bOpt) {
+                let opt = document.createElement('option');
+                opt.value = bOpt.val;
+                opt.textContent = bOpt.text;
+                $select.append(opt);
+            });
+
+            // Check if current selection is still valid among the newly appended options
+            let valStillExists = false;
+            if (currentVal) {
+                $select.find('option').each(function() {
+                    if ($(this).val() === currentVal) {
+                        valStillExists = true;
+                    }
+                });
+            }
+
+            if (currentVal && valStillExists) {
+                // Keep existing selection (Requirement 4)
+                $select.val(currentVal);
+                $warning.hide();
+            } else if (currentVal && !valStillExists) {
+                // Beneficiary removed -> Reset to placeholder and show inline warning (Requirement 4)
+                $select.val('');
+                $warning.show();
+            } else {
+                // Default selection logic for untouched / new item rows (Requirement 6)
+                $warning.hide();
+                if (!isUserTouched) {
+                    if ($items.length === 1 && allBList.length > 1) {
+                        $select.val(allBVal);
+                    } else if (itemIdx < bOptionsList.length) {
+                        $select.val(bOptionsList[itemIdx].val);
+                    } else if (bOptionsList.length > 0) {
+                        $select.val(bOptionsList[0].val);
+                    }
                 }
             }
 
-            let taglineText = ($items.length === 1 && allBList.length > 1)
-                ? `Item for All Beneficiaries${bInfo}`
-                : `Item for Beneficiary ${num}${bInfo}`;
+            // Sync tagline text (Requirement 7)
+            let selectedVal = $select.val();
+            let selectedText = $select.find('option:selected').text();
+            let taglineText = '';
+
+            if (selectedVal && selectedText === 'All beneficiaries') {
+                taglineText = `Item for All Beneficiaries`;
+            } else if (selectedVal && selectedVal !== '') {
+                taglineText = `Item for ${selectedText}`;
+            } else {
+                taglineText = `Item for Beneficiary ${itemNum}`;
+            }
+
             $(this).find('.item-tagline').html(`<i class="fas fa-boxes-stacked text-success"></i> ${taglineText}`);
 
+            // Show/hide remove button
             if ($items.length > 1) {
                 $(this).find('.remove-item-wrapper').show();
             } else {
@@ -900,9 +1144,16 @@ $factory_names = get_factory_names();
                     <label class="form-label">Company</label>
                     ${companyFieldHtml}
                 </div>
-                <div class="col-md-3"><label class="form-label">User / Required for</label><input type="text" name="required_for[]" class="form-control" placeholder="Target user"></div>
-                <div class="col-md-5"><label class="form-label">Specification</label><input type="text" name="specification[]" class="form-control" placeholder="e.g. 16GB RAM, Intel i7..."></div>
-                <div class="col-md-5"><label class="form-label">Purpose / Reason</label><input type="text" name="purpose_reason[]" class="form-control" placeholder="Reason for requisition"></div>
+                <div class="col-md-3">
+                    <label class="form-label">User / Required for</label>
+                    <select name="required_for[]" class="form-select b-required-for-select" required>
+                        <option value="">-- Select Beneficiary --</option>
+                    </select>
+                    <div class="invalid-feedback-custom text-danger small mt-1 b-select-warning" style="display:none; font-size:0.72rem;"><i class="fas fa-exclamation-circle me-1"></i>Assigned beneficiary was removed.</div>
+                </div>
+                <div class="col-md-4"><label class="form-label">Specification</label><input type="text" name="specification[]" class="form-control" placeholder="e.g. 16GB RAM, Intel i7..."></div>
+                <div class="col-md-3"><label class="form-label">Serial No / S/N (Optional)</label><input type="text" name="serial_no[]" class="form-control" placeholder="e.g. SN-98765432"></div>
+                <div class="col-md-3"><label class="form-label">Purpose / Reason</label><input type="text" name="purpose_reason[]" class="form-control" placeholder="Reason for requisition"></div>
                 <div class="col-md-2"><label class="form-label">Status</label>
                     <select name="product_status[]" class="form-select"><option value="New">New</option><option value="Replacement">Replacement</option></select>
                 </div>
@@ -918,43 +1169,52 @@ $factory_names = get_factory_names();
         updateItemNumbers();
     }
 
-    // Auto-resolve Employee IDs entered directly in User / Required for field
-    $(document).on('change blur', 'input[name="required_for[]"]', function() {
-        let $input = $(this);
-        let rawVal = $input.val().trim();
-        if (!rawVal) return;
+    // Event listener when user changes dropdown selection manually
+    $(document).on('change', '.b-required-for-select', function() {
+        $(this).data('user-touched', true);
+        $(this).removeClass('is-invalid');
+        $(this).closest('.item-row').removeClass('border-danger');
+        $(this).siblings('.b-select-warning').hide();
 
-        let tokens = rawVal.split(/[,;\n]+/).map(t => t.trim()).filter(Boolean);
-        let needsFetch = false;
-        tokens.forEach(function(tok) {
-            if (/^\d{3,10}$/.test(tok)) {
-                needsFetch = true;
+        let itemNum = $(this).closest('.item-row').attr('data-item-index') || 1;
+        let selectedVal = $(this).val();
+        let selectedText = $(this).find('option:selected').text();
+        let taglineText = '';
+
+        if (selectedVal && selectedText === 'All beneficiaries') {
+            taglineText = `Item for All Beneficiaries`;
+        } else if (selectedVal && selectedVal !== '') {
+            taglineText = `Item for ${selectedText}`;
+        } else {
+            taglineText = `Item for Beneficiary ${itemNum}`;
+        }
+        $(this).closest('.item-row').find('.item-tagline').html(`<i class="fas fa-boxes-stacked text-success"></i> ${taglineText}`);
+    });
+
+    // Form submit validation to ensure every item row has a beneficiary selected (Requirement 8)
+    $('#reqForm').on('submit', function(e) {
+        let hasUnselected = false;
+        let $firstInvalid = null;
+
+        $('.b-required-for-select').each(function() {
+            let val = ($(this).val() || '').trim();
+            if (!val) {
+                hasUnselected = true;
+                $(this).addClass('is-invalid');
+                if (!$firstInvalid) $firstInvalid = $(this);
+            } else {
+                $(this).removeClass('is-invalid');
             }
         });
 
-        if (needsFetch) {
-            let promises = tokens.map(function(tok) {
-                if (/^\d{3,10}$/.test(tok)) {
-                    return $.post('fetch_employee.php', { emp_id: tok }).then(function(res) {
-                        try {
-                            let data = typeof res === 'object' ? res : JSON.parse(res);
-                            if (data.status === 'success' && data.data && data.data.name) {
-                                return `${data.data.name} (${tok})`;
-                            }
-                        } catch(e) {}
-                        return tok;
-                    });
-                } else {
-                    return $.Deferred().resolve(tok).promise();
-                }
-            });
-
-            $.when.apply($, promises).done(function() {
-                let resolvedTokens = Array.prototype.slice.call(arguments);
-                let newVal = resolvedTokens.join(', ');
-                $input.val(newVal);
-                $input.data('auto-val', newVal);
-            });
+        if (hasUnselected) {
+            e.preventDefault();
+            e.stopPropagation();
+            alert('Please select a target beneficiary for every item row.');
+            if ($firstInvalid) {
+                $firstInvalid.focus();
+            }
+            return false;
         }
     });
 

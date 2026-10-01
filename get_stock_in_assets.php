@@ -92,7 +92,7 @@ try {
             'purchased_for_user_section' => $row['purchased_user_section'] ?? '',
             'existing_user_company' => $row['existing_user_company'] ?? '',
             'purchased_for_user_company' => $row['existing_user_company'] ?? '',
-            'present_condition' => 'In Stock',
+            'present_condition' => 'Running',
             'comments' => $row['comments'] ?? ''
         ];
     }

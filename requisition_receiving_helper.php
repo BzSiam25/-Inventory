@@ -137,6 +137,56 @@ if (!function_exists('ensure_requisition_receiving_schema')) {
                 ");
             } catch (Exception $e) {}
 
+            // 6. Safe backfill/sync for product_requisition summary columns from requisition_items
+            try {
+                $pdo->exec("
+                    UPDATE product_requisition p
+                    JOIN (
+                        SELECT 
+                            requisition_id,
+                            GROUP_CONCAT(DISTINCT NULLIF(item_name, '') SEPARATOR ', ') AS agg_item_name,
+                            GROUP_CONCAT(DISTINCT NULLIF(specification, '') SEPARATOR '; ') AS agg_spec,
+                            SUM(COALESCE(NULLIF(requested_qty, 0), quantity, 1)) AS agg_qty,
+                            GROUP_CONCAT(DISTINCT NULLIF(required_for, '') SEPARATOR ', ') AS agg_req_for,
+                            GROUP_CONCAT(DISTINCT NULLIF(purpose_reason, '') SEPARATOR '; ') AS agg_purpose,
+                            MIN(NULLIF(product_status, '')) AS agg_status,
+                            GROUP_CONCAT(DISTINCT NULLIF(serial_no, '') SEPARATOR ', ') AS agg_serial
+                        FROM requisition_items
+                        GROUP BY requisition_id
+                    ) ri ON p.requisition_id = ri.requisition_id
+                    SET p.item_name = COALESCE(ri.agg_item_name, p.item_name),
+                        p.specification = COALESCE(ri.agg_spec, p.specification),
+                        p.quantity = CASE WHEN ri.agg_qty > 0 THEN ri.agg_qty ELSE p.quantity END,
+                        p.required_for = COALESCE(ri.agg_req_for, p.required_for),
+                        p.purpose_reason = COALESCE(ri.agg_purpose, p.purpose_reason),
+                        p.product_status = COALESCE(ri.agg_status, p.product_status),
+                        p.serial_no = COALESCE(ri.agg_serial, p.serial_no)
+                ");
+            } catch (Exception $e) {}
+
+            // 7. Safe backfill/sync for multi-beneficiary details into product_requisition summary fields
+            try {
+                $pdo->exec("
+                    UPDATE product_requisition p
+                    JOIN (
+                        SELECT 
+                            requisition_id,
+                            GROUP_CONCAT(DISTINCT NULLIF(beneficiary_name, '') SEPARATOR ', ') AS agg_b_name,
+                            GROUP_CONCAT(DISTINCT NULLIF(beneficiary_emp_id, '') SEPARATOR ', ') AS agg_b_emp_id,
+                            GROUP_CONCAT(DISTINCT NULLIF(beneficiary_designation, '') SEPARATOR ', ') AS agg_b_desig,
+                            GROUP_CONCAT(DISTINCT NULLIF(beneficiary_dept, '') SEPARATOR ', ') AS agg_b_dept,
+                            GROUP_CONCAT(DISTINCT NULLIF(beneficiary_section, '') SEPARATOR ', ') AS agg_b_sec
+                        FROM requisition_beneficiaries
+                        GROUP BY requisition_id
+                    ) rb ON p.requisition_id = rb.requisition_id
+                    SET p.beneficiary_name = COALESCE(rb.agg_b_name, p.beneficiary_name),
+                        p.beneficiary_emp_id = COALESCE(rb.agg_b_emp_id, p.beneficiary_emp_id),
+                        p.beneficiary_designation = COALESCE(rb.agg_b_desig, p.beneficiary_designation),
+                        p.beneficiary_dept = COALESCE(rb.agg_b_dept, p.beneficiary_dept),
+                        p.beneficiary_section = COALESCE(rb.agg_b_sec, p.beneficiary_section)
+                ");
+            } catch (Exception $e) {}
+
             $migrated = true;
         } catch (Exception $e) {
             error_log("Requisition receiving schema migration failed: " . $e->getMessage());
@@ -572,8 +622,8 @@ if (!function_exists('process_requisition_partial_receiving')) {
                     present_status, comments, unit_price, total_cost,
                     requisition_id, requisition_item_id, assigned_employee_id, details_status
                 ) VALUES (
-                    ?, 1, ?, '', NULL, '', '',
-                    ?, ?, '', ?, ?,
+                    ?, 1, ?, '', ?, ?, ?,
+                    ?, ?, ?, ?, ?,
                     ?, ?, '', '',
                     ?, ?, ?,
                     ?, ?, ?,
@@ -598,6 +648,21 @@ if (!function_exists('process_requisition_partial_receiving')) {
 
                 // 1. Update requisition item
                 $stmt_update_item->execute([$req_qty, $new_received, $new_due, $item_status, $item['id']]);
+
+                // 1B. Extract & Sync Serial Number (if provided in metadata or item record)
+                $input_serial = isset($metadata['serial_no'][$item['id']]) ? trim($metadata['serial_no'][$item['id']]) : (!empty($item['serial_no']) ? trim($item['serial_no']) : '');
+                if ($input_serial !== '') {
+                    try {
+                        $st_sn_up = $pdo->prepare("UPDATE requisition_items SET serial_no = ? WHERE id = ?");
+                        $st_sn_up->execute([$input_serial, $item['id']]);
+                    } catch (Exception $e) {}
+
+                    try {
+                        $st_parent_sn = $pdo->prepare("UPDATE product_requisition SET serial_no = ? WHERE requisition_id = ? AND (serial_no IS NULL OR serial_no = '')");
+                        $st_parent_sn->execute([$input_serial, $requisition_id]);
+                    } catch (Exception $e) {}
+                }
+                $serial_parts = array_values(array_filter(array_map('trim', explode(',', $input_serial))));
 
                 // 2. Resolve Master Product Catalog & Respective Category
                 $item_name_clean = trim($item['item_name']);
@@ -787,11 +852,17 @@ if (!function_exists('process_requisition_partial_receiving')) {
                         $assigned_emp_id = null;
                     }
 
+                    $unit_serial = isset($serial_parts[$u]) ? $serial_parts[$u] : ($input_serial !== '' ? $input_serial : '');
+
                     $stock_in_stmt->execute([
                         $product_id,
                         $row_company,
+                        $unit_serial,
+                        $unit_serial,
+                        $unit_serial,
                         $item_name_clean,
                         $item['specification'] ?? '',
+                        $unit_serial,
                         $sr_date,
                         $row_company,
                         $challan_no,

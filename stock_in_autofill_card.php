@@ -341,8 +341,9 @@ $card_company = $company_code ?? ($short_code ?? ($_GET['company'] ?? ''));
                     setVal('existing_company', userComp);
                 }
 
-                // 7. Present Condition & Comments
-                setVal('present_condition', item.present_condition || 'In Stock');
+                // 7. Present Condition & Comments (Default to 'Running' when assigning on entry form)
+                var targetCondition = (item.present_condition && item.present_condition.toLowerCase() !== 'in stock') ? item.present_condition : 'Running';
+                setVal('present_condition', targetCondition);
                 if (item.installed_location) setVal('installed_location', item.installed_location);
                 if (item.used_for) setVal('used_for', item.used_for);
                 if (item.comments) setVal('comments', item.comments);
@@ -516,9 +517,19 @@ $card_company = $company_code ?? ($short_code ?? ($_GET['company'] ?? ''));
     }
 
     if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', initStockInAutofill);
+        document.addEventListener('DOMContentLoaded', function() {
+            initStockInAutofill();
+            var pcInputs = document.querySelectorAll('#present_condition, [name="present_condition"]');
+            pcInputs.forEach(function(el) {
+                if (!el.value || el.value.toLowerCase() === 'in stock') el.value = 'Running';
+            });
+        });
     } else {
         initStockInAutofill();
+        var pcInputs = document.querySelectorAll('#present_condition, [name="present_condition"]');
+        pcInputs.forEach(function(el) {
+            if (!el.value || el.value.toLowerCase() === 'in stock') el.value = 'Running';
+        });
     }
 })();
 </script>
