@@ -470,103 +470,232 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" rel="stylesheet" />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <style>
-    /* CSS matching the Notion / MS 365 Admin Center style */
     body {
-        font-family: 'Inter', sans-serif;
-        background-color: #F5F7FA;
-        color: #1f2937;
+        font-family: 'Inter', system-ui, -apple-system, sans-serif;
+        background-color: #f8fafc;
+        color: #1e293b;
         margin: 0;
         padding: 0;
         min-height: 100vh;
     }
-    /* Modern Scrollbar */
+    /* Modern Scrollbars */
     ::-webkit-scrollbar { width: 6px; height: 6px; }
     ::-webkit-scrollbar-track { background: #f1f5f9; }
-    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
     ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
 
-    .main-wrapper { padding: 20px; height: 100vh; overflow-y: auto; }
+    .main-wrapper { padding: 16px 20px; height: 100vh; overflow-y: auto; }
 
-    .header-section { margin-bottom: 20px; display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 12px; }
-    .header-title { font-size: 1.5rem; font-weight: 700; color: #111827; margin: 0; letter-spacing: -0.025em; display: flex; align-items: center; gap: 10px; }
-    .header-subtitle { color: #6b7280; font-size: 0.85rem; margin-top: 2px; }
+    /* Page Header */
+    .page-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 12px;
+        margin-bottom: 12px;
+        padding-bottom: 10px;
+        border-bottom: 1px solid #e2e8f0;
+    }
+    .page-title {
+        font-size: 1.2rem;
+        font-weight: 700;
+        color: #0f172a;
+        margin: 0;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        letter-spacing: -0.01em;
+    }
+    .page-subtitle {
+        color: #64748b;
+        font-size: 0.78rem;
+        margin: 1px 0 0 0;
+    }
 
-    .btn-primary-modern { background-color: #2563EB; color: white; border: none; border-radius: 6px; padding: 8px 14px; font-weight: 500; font-size: 0.85rem; transition: all 0.2s; box-shadow: 0 2px 4px rgba(37, 99, 235, 0.1); display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
-    .btn-primary-modern:hover { background-color: #1d4ed8; color: white; transform: translateY(-1px); box-shadow: 0 4px 6px rgba(37, 99, 235, 0.2); }
-    .btn-secondary-modern { background-color: white; color: #374151; border: 1px solid #d1d5db; border-radius: 6px; padding: 8px 14px; font-weight: 500; font-size: 0.85rem; transition: all 0.2s; display: inline-flex; align-items: center; gap: 6px; box-shadow: 0 1px 2px rgba(0,0,0,0.05); text-decoration: none; }
-    .btn-secondary-modern:hover { background-color: #f9fafb; border-color: #9ca3af; color: #111827; }
+    /* Buttons */
+    .btn-custom {
+        font-size: 0.78rem;
+        font-weight: 600;
+        padding: 5px 12px;
+        border-radius: 6px;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        transition: all 0.15s ease-in-out;
+        text-decoration: none;
+        cursor: pointer;
+        line-height: 1.4;
+    }
+    .btn-custom-primary { background-color: #2563eb; color: #ffffff; border: 1px solid #2563eb; }
+    .btn-custom-primary:hover { background-color: #1d4ed8; color: #ffffff; box-shadow: 0 2px 5px rgba(37,99,235,0.2); }
+    .btn-custom-secondary { background-color: #ffffff; color: #334155; border: 1px solid #cbd5e1; }
+    .btn-custom-secondary:hover { background-color: #f1f5f9; color: #0f172a; border-color: #94a3b8; }
+    .btn-custom-success { background-color: #059669; color: #ffffff; border: 1px solid #059669; }
+    .btn-custom-success:hover { background-color: #047857; color: #ffffff; box-shadow: 0 2px 5px rgba(5,150,105,0.2); }
+    .btn-custom-danger { background-color: #dc2626; color: #ffffff; border: 1px solid #dc2626; }
+    .btn-custom-danger:hover { background-color: #b91c1c; color: #ffffff; }
 
-    /* Summary Cards */
-    .stat-card { background: white; border-radius: 12px; padding: 16px; box-shadow: 0 2px 4px -1px rgba(0, 0, 0, 0.02); border: 1px solid #f3f4f6; display: flex; align-items: center; gap: 12px; transition: transform 0.2s; }
-    .stat-card:hover { transform: translateY(-2px); box-shadow: 0 6px 12px -3px rgba(0, 0, 0, 0.05); }
-    .stat-icon { width: 38px; height: 38px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 1.1rem; flex-shrink: 0; }
-    .stat-info h4 { font-size: 0.75rem; color: #6b7280; font-weight: 600; margin: 0 0 2px 0; text-transform: uppercase; letter-spacing: 0.5px; }
-    .stat-info p { font-size: 1.25rem; color: #111827; font-weight: 700; margin: 0; }
+    /* Compact KPI Summary Bar */
+    .kpi-card {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 8px;
+        padding: 8px 12px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        box-shadow: 0 1px 2px rgba(15,23,42,0.02);
+        transition: all 0.15s ease-in-out;
+    }
+    .kpi-card:hover {
+        border-color: #cbd5e1;
+        box-shadow: 0 2px 6px rgba(15,23,42,0.04);
+    }
+    .kpi-icon {
+        width: 32px;
+        height: 32px;
+        border-radius: 6px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 0.9rem;
+        flex-shrink: 0;
+    }
+    .kpi-label { font-size: 0.68rem; color: #64748b; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; margin: 0; }
+    .kpi-value { font-size: 1.1rem; color: #0f172a; font-weight: 700; margin: 0; line-height: 1.2; }
 
-    /* Modern Cards */
-    .modern-card { background: white; border-radius: 12px; box-shadow: 0 2px 4px -1px rgba(0, 0, 0, 0.02); border: 1px solid #f3f4f6; padding: 20px; margin-bottom: 20px; }
-    .modern-card-title { font-size: 1rem; font-weight: 600; color: #111827; margin-bottom: 16px; display: flex; align-items: center; gap: 8px; }
+    /* App Cards */
+    .app-card {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 8px;
+        box-shadow: 0 1px 3px rgba(15,23,42,0.03);
+        margin-bottom: 12px;
+    }
+    .app-card-header {
+        padding: 8px 14px;
+        border-bottom: 1px solid #f1f5f9;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        background-color: #ffffff;
+        border-radius: 8px 8px 0 0;
+    }
+    .app-card-title {
+        font-size: 0.85rem;
+        font-weight: 700;
+        color: #0f172a;
+        margin: 0;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+    }
 
     /* Forms */
-    .form-label { font-weight: 500; color: #374151; font-size: 0.8rem; margin-bottom: 4px; }
-    .form-control, .form-select { border-radius: 6px; border: 1px solid #d1d5db; padding: 8px 12px; font-size: 0.85rem; color: #111827; transition: all 0.2s; background-color: #f9fafb; }
-    .form-control:focus, .form-select:focus { background-color: white; border-color: #2563EB; box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1); outline: none; }
-    .input-icon-wrapper { position: relative; }
-    .input-icon-wrapper i { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: #9ca3af; font-size: 0.85rem; pointer-events: none; z-index: 2; }
-    .input-icon-wrapper .form-control, .input-icon-wrapper .form-select { padding-left: 32px; }
+    .form-label-sm { font-size: 0.74rem; font-weight: 600; color: #475569; margin-bottom: 2px; }
+    .form-control-sm-custom, .form-select-sm-custom {
+        font-size: 0.8rem;
+        padding: 5px 9px;
+        border-radius: 6px;
+        border: 1px solid #cbd5e1;
+        background-color: #f8fafc;
+        color: #0f172a;
+        transition: all 0.15s ease-in-out;
+    }
+    .form-control-sm-custom:focus, .form-select-sm-custom:focus {
+        background-color: #ffffff;
+        border-color: #2563eb;
+        box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+        outline: none;
+    }
+    .input-icon-group { position: relative; }
+    .input-icon-group i {
+        position: absolute;
+        left: 10px;
+        top: 50%;
+        transform: translateY(-50%);
+        color: #94a3b8;
+        font-size: 0.78rem;
+        pointer-events: none;
+        z-index: 2;
+    }
+    .input-icon-group .form-control-sm-custom, .input-icon-group .form-select-sm-custom { padding-left: 28px; }
 
-    /* Tables */
-    .table-container { overflow-x: auto; overflow-y: auto; max-height: 380px; margin-top: 8px; border-radius: 8px; border: 1px solid #e5e7eb; }
-    .enterprise-table { width: 100%; border-collapse: separate; border-spacing: 0; margin: 0; }
-    .enterprise-table th { background: linear-gradient(180deg, #1e293b 0%, #0f172a 100%); color: #ffffff; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 700; padding: 10px 12px; border-bottom: 2px solid #0f172a; position: sticky; top: 0; z-index: 10; white-space: nowrap; box-shadow: 0 2px 4px rgba(0, 0, 0, 0.08); }
-    .enterprise-table td { padding: 6px 10px; font-size: 0.78rem; color: #334155; border-bottom: 1px solid #f1f5f9; vertical-align: middle; }
-    .enterprise-table tbody tr:nth-child(even) { background-color: #fafaf9; }
+    /* Filter Toolbar */
+    .filter-toolbar {
+        background-color: #ffffff;
+        padding: 10px 14px;
+        border-bottom: 1px solid #e2e8f0;
+        border-radius: 8px 8px 0 0;
+    }
+
+    /* Enterprise Data Table */
+    .table-scroll-container {
+        overflow-x: auto;
+        overflow-y: auto;
+        max-height: calc(100vh - 290px);
+        min-height: 280px;
+    }
+    .enterprise-table {
+        width: 100%;
+        border-collapse: separate;
+        border-spacing: 0;
+        margin: 0;
+    }
+    .enterprise-table th {
+        background: #0f172a;
+        color: #f8fafc;
+        font-size: 0.72rem;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        font-weight: 700;
+        padding: 8px 10px;
+        border-bottom: 2px solid #0284c7;
+        position: sticky;
+        top: 0;
+        z-index: 10;
+        white-space: nowrap;
+    }
+    .enterprise-table td {
+        padding: 6px 10px;
+        font-size: 0.78rem;
+        color: #334155;
+        border-bottom: 1px solid #f1f5f9;
+        vertical-align: middle;
+    }
+    .enterprise-table tbody tr:nth-child(even) { background-color: #f8fafc; }
     .enterprise-table tbody tr:hover { background-color: #f1f5f9; }
-    .enterprise-table tbody tr:last-child td { border-bottom: none; }
 
-    /* Badges & Icons */
-    .status-badge { padding: 4px 8px; border-radius: 9999px; font-size: 0.7rem; font-weight: 600; display: inline-flex; align-items: center; gap: 4px; }
-    .status-active { background-color: #d1fae5; color: #065f46; }
+    /* Action Buttons in Table */
+    .tbl-btn {
+        width: 26px;
+        height: 26px;
+        border-radius: 5px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border: none;
+        background: transparent;
+        transition: all 0.15s;
+        cursor: pointer;
+        color: #64748b;
+        font-size: 0.78rem;
+        text-decoration: none;
+    }
+    .tbl-btn:hover { background-color: #e2e8f0; color: #0f172a; }
+    .tbl-btn.edit:hover { background-color: #dbeafe; color: #2563eb; }
+    .tbl-btn.delete:hover { background-color: #fee2e2; color: #dc2626; }
 
-    .action-btn { width: 28px; height: 28px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; border: none; background: transparent; transition: all 0.2s; cursor: pointer; color: #64748b; text-decoration: none; font-size: 0.85rem; }
-    .action-btn:hover { background-color: #e2e8f0; color: #0f172a; }
-    .action-btn.delete:hover { background-color: #fee2e2; color: #ef4444; }
-    .action-btn.edit:hover { background-color: #dbeafe; color: #2563EB; }
-
-    /* Filters */
-    .filter-bar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
-    .search-box { position: relative; }
-
-    /* Empty State */
-    .empty-state { text-align: center; padding: 40px 20px; }
-    .empty-icon { font-size: 3rem; color: #cbd5e1; margin-bottom: 12px; }
-    .empty-state h3 { font-size: 1.1rem; font-weight: 600; color: #1e293b; margin-bottom: 6px; }
-    .empty-state p { font-size: 0.85rem; color: #64748b; max-width: 350px; margin: 0 auto; }
-
-    /* Modals */
-    .modal-content { border-radius: 12px; border: none; box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1); }
-    .modal-header { border-bottom: 1px solid #f3f4f6; padding: 16px 20px; border-radius: 12px 12px 0 0; }
-    .modal-body { padding: 20px; }
-    .modal-footer { border-top: 1px solid #f3f4f6; padding: 16px 20px; }
+    /* Badges */
+    .badge-status { padding: 3px 8px; border-radius: 12px; font-size: 0.7rem; font-weight: 600; display: inline-flex; align-items: center; gap: 4px; }
+    .badge-active { background-color: #d1fae5; color: #065f46; }
 
     /* Alerts */
-    .modern-alert { border-radius: 8px; padding: 12px 16px; margin-bottom: 20px; display: flex; align-items: center; gap: 10px; border: none; font-weight: 500; font-size: 0.85rem; }
-    .modern-alert.info { background-color: #eff6ff; color: #1e40af; border: 1px solid #bfdbfe; }
+    .app-alert { border-radius: 6px; padding: 8px 12px; margin-bottom: 12px; font-size: 0.8rem; display: flex; align-items: center; gap: 8px; font-weight: 500; }
+    .app-alert-info { background-color: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; }
 
-    /* Lists */
-    .activity-list { list-style: none; padding: 0; margin: 0; }
-    .activity-list li { padding: 10px 0; border-bottom: 1px solid #f1f5f9; display: flex; align-items: flex-start; gap: 10px; }
-    .activity-list li:last-child { border-bottom: none; padding-bottom: 0; }
-    .activity-icon { width: 28px; height: 28px; border-radius: 50%; background: #f1f5f9; display: flex; align-items: center; justify-content: center; color: #64748b; font-size: 0.75rem; flex-shrink: 0; }
-    .activity-text { font-size: 0.8rem; color: #475569; }
-    .activity-text strong { color: #1e293b; font-weight: 500; }
-    .activity-time { font-size: 0.7rem; color: #94a3b8; margin-top: 2px; }
-
-    .rules-list { padding-left: 16px; margin: 0; color: #475569; font-size: 0.8rem; }
-    .rules-list li { margin-bottom: 6px; }
-
-    /* Bulk actions checkbox */
-    .bulk-checkbox { width: 16px; height: 16px; border-radius: 4px; cursor: pointer; }
+    .bulk-checkbox { width: 15px; height: 15px; cursor: pointer; }
   </style>
 </head>
 <body>
@@ -577,298 +706,278 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
 <!-- MAIN CONTENT MUST BE SECOND -->
 <div class="col-md-9 col-lg-10 main-wrapper">
 
-    <!-- Top Header -->
-    <div class="header-section">
+    <!-- Top Page Header -->
+    <div class="page-header">
         <div>
-            <h1 class="header-title"><i class="fas fa-envelope text-primary"></i> Email Management</h1>
-            <p class="header-subtitle">Manage employee email accounts across all companies.</p>
+            <h1 class="page-title"><i class="fas fa-envelope text-primary"></i> Email Directory</h1>
+            <p class="page-subtitle">Centralized corporate email accounts & access management across all companies.</p>
         </div>
-        <div class="d-flex gap-2 flex-wrap">
-            <a href="?relock=1" class="btn-secondary-modern" title="Lock Page">
+        <div class="d-flex gap-2 flex-wrap align-items-center">
+            <a href="?relock=1" class="btn-custom btn-custom-secondary" title="Lock Page">
                 <i class="fas fa-lock text-danger"></i> Lock Page
             </a>
-            <a href="?export=csv" class="btn-secondary-modern" style="background-color: #16a34a; border-color: #16a34a; color: #ffffff;">
+            <a href="?export=csv" class="btn-custom btn-custom-success">
                 <i class="fas fa-file-csv"></i> Export CSV
             </a>
             <?php if ($is_admin): ?>
-            <button type="button" class="btn-secondary-modern" style="background-color: #2563EB; border-color: #2563EB; color: #ffffff;" data-bs-toggle="modal" data-bs-target="#uploadXlsxModal">
-                <i class="fas fa-upload"></i> Upload XLSX
+            <button type="button" class="btn-custom btn-custom-primary" data-bs-toggle="modal" data-bs-target="#uploadXlsxModal">
+                <i class="fas fa-file-excel"></i> Import XLSX
             </button>
             <?php endif; ?>
         </div>
     </div>
 
-    <!-- Alert -->
+    <!-- Alert Notification -->
     <?php if (!empty($message)): ?>
-        <div id="messageAlert" class="modern-alert info">
-            <i class="fas fa-info-circle fs-5"></i>
+        <div id="messageAlert" class="app-alert app-alert-info">
+            <i class="fas fa-info-circle fs-6"></i>
             <div><?= htmlspecialchars($message) ?></div>
         </div>
     <?php endif; ?>
 
-    <!-- Summary Section -->
-    <div class="row g-4 mb-4">
-        <div class="col-sm-6 col-xl-3">
-            <div class="stat-card">
-                <div class="stat-icon" style="background-color: #eff6ff; color: #2563EB;">
+    <!-- Compact KPI Summary Bar -->
+    <div class="row g-2 mb-3">
+        <div class="col-6 col-md-3">
+            <div class="kpi-card">
+                <div class="kpi-icon" style="background-color: #eff6ff; color: #2563eb;">
                     <i class="fas fa-envelope"></i>
                 </div>
-                <div class="stat-info">
-                    <h4>Total Emails</h4>
-                    <p><?= $total_emails ?></p>
+                <div>
+                    <h6 class="kpi-label">Total Emails</h6>
+                    <p class="kpi-value"><?= $total_emails ?></p>
                 </div>
             </div>
         </div>
-        <div class="col-sm-6 col-xl-3">
-            <div class="stat-card">
-                <div class="stat-icon" style="background-color: #f0fdf4; color: #10B981;">
+        <div class="col-6 col-md-3">
+            <div class="kpi-card">
+                <div class="kpi-icon" style="background-color: #ecfdf5; color: #059669;">
                     <i class="fas fa-building"></i>
                 </div>
-                <div class="stat-info">
-                    <h4>Companies</h4>
-                    <p><?= $companies ?></p>
+                <div>
+                    <h6 class="kpi-label">Companies</h6>
+                    <p class="kpi-value"><?= $companies ?></p>
                 </div>
             </div>
         </div>
-        <div class="col-sm-6 col-xl-3">
-            <div class="stat-card">
-                <div class="stat-icon" style="background-color: #fef2f2; color: #EF4444;">
-                    <i class="fas fa-network-wired"></i>
+        <div class="col-6 col-md-3">
+            <div class="kpi-card">
+                <div class="kpi-icon" style="background-color: #fef2f2; color: #dc2626;">
+                    <i class="fas fa-sitemap"></i>
                 </div>
-                <div class="stat-info">
-                    <h4>Departments</h4>
-                    <p><?= $departments ?></p>
+                <div>
+                    <h6 class="kpi-label">Departments</h6>
+                    <p class="kpi-value"><?= $departments ?></p>
                 </div>
             </div>
         </div>
-        <div class="col-sm-6 col-xl-3">
-            <div class="stat-card">
-                <div class="stat-icon" style="background-color: #fff7ed; color: #f59e0b;">
+        <div class="col-6 col-md-3">
+            <div class="kpi-card">
+                <div class="kpi-icon" style="background-color: #fff7ed; color: #d97706;">
                     <i class="fas fa-chart-line"></i>
                 </div>
-                <div class="stat-info">
-                    <h4>New This Month</h4>
-                    <p><?= $new_this_month ?></p>
+                <div>
+                    <h6 class="kpi-label">New This Month</h6>
+                    <p class="kpi-value"><?= $new_this_month ?></p>
                 </div>
             </div>
         </div>
     </div>
 
-    <!-- Main Content -->
-    <div class="row g-4 mb-4">
-        <!-- FORM SECTION -->
-        <div class="col-lg-12">
-            <div class="modern-card">
-                <div class="d-flex justify-content-between align-items-center mb-0" style="cursor: pointer;" onclick="toggleEmailForm()">
-                    <div class="modern-card-title mb-0">
-                        <i class="fas fa-envelope-open-text text-primary"></i> Add / Edit Email Record
-                    </div>
-                    <button class="btn btn-sm btn-outline-primary rounded-pill px-3" id="toggleFormBtn">
-                        <i class="fas fa-chevron-down me-1"></i> Show Form
-                    </button>
-                </div>
-
-                <div id="emailFormContainer" class="collapse mt-3">
-                    <div id="emailForm" class="p-3 border-top">
-                        <form method="POST" class="row g-3">
-                            <input type="hidden" name="id" id="id" />
-
-                            <div class="col-md-4">
-                                <label class="form-label">Company <span class="text-danger">*</span></label>
-                                <div class="input-icon-wrapper">
-                                    <i class="fas fa-building"></i>
-                                    <select class="form-select" name="company" id="company" required>
-                                        <option value="" disabled <?= empty($factory_name) ? 'selected' : '' ?>>-- Select Company --</option>
-                                        <?php foreach ($master_companies as $code => $name): ?>
-                                        <?php if ($is_ho_user || $factory_name === $code): ?>
-                                        <option value="<?= htmlspecialchars($code) ?>" <?= ((!$is_ho_user && $factory_name === $code) || ($is_ho_user && $factory_name === $code)) ? 'selected' : '' ?>><?= htmlspecialchars($name) ?> (<?= htmlspecialchars($code) ?>)</option>
-                                        <?php endif; ?>
-                                        <?php endforeach; ?>
-                                    </select>
-                                </div>
-                            </div>
-
-                            <div class="col-md-4">
-                                <label class="form-label">Employee Name</label>
-                                <div class="input-icon-wrapper">
-                                    <i class="fas fa-user"></i>
-                                    <input type="text" class="form-control" name="name" id="name" placeholder="John Doe" />
-                                </div>
-                            </div>
-
-                            <div class="col-md-4">
-                                <label class="form-label">Employee ID</label>
-                                <div class="input-icon-wrapper">
-                                    <i class="fas fa-id-badge"></i>
-                                    <input type="text" class="form-control" name="emp_id" id="emp_id" placeholder="e.g. EMP123" title="Enter the Employee ID for this email" />
-                                </div>
-                            </div>
-
-                            <div class="col-md-6">
-                                <label class="form-label">Corporate Email <span class="text-danger">*</span></label>
-                                <div class="input-icon-wrapper">
-                                    <i class="fas fa-at"></i>
-                                    <input type="email" class="form-control" name="email" id="email" required placeholder="john@company.com" />
-                                </div>
-                            </div>
-
-                            <div class="col-md-6">
-                                <label class="form-label d-flex justify-content-between align-items-center">
-                                    <span>Password</span>
-                                    <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2 rounded-2 fw-medium" style="font-size: 0.72rem; height: 22px;" onclick="generatePassword()">
-                                        <i class="fas fa-magic me-1"></i> Generate
-                                    </button>
-                                </label>
-                                <div class="input-icon-wrapper">
-                                    <i class="fas fa-key"></i>
-                                    <input type="text" class="form-control" name="password" id="password" placeholder="e.g. XabC4829%" autocomplete="off" />
-                                </div>
-                            </div>
-
-                            <div class="col-md-4">
-                                <label class="form-label">Department</label>
-                                <div class="input-icon-wrapper">
-                                    <i class="fas fa-sitemap"></i>
-                                    <input type="text" class="form-control" name="department" id="department" placeholder="IT" />
-                                </div>
-                            </div>
-
-                            <div class="col-md-4">
-                                <label class="form-label">Section</label>
-                                <div class="input-icon-wrapper">
-                                    <i class="fas fa-layer-group"></i>
-                                    <input type="text" class="form-control" name="section" id="section" placeholder="e.g. Sales" />
-                                </div>
-                            </div>
-
-                            <div class="col-md-4">
-                                <label class="form-label">Designation</label>
-                                <div class="input-icon-wrapper">
-                                    <i class="fas fa-briefcase"></i>
-                                    <input type="text" class="form-control" name="designation" id="designation" placeholder="Manager" />
-                                </div>
-                            </div>
-
-                            <div class="col-md-4">
-                                <label class="form-label">Created By</label>
-                                <div class="input-icon-wrapper">
-                                    <i class="fas fa-user-edit"></i>
-                                    <input type="text" class="form-control" name="created_by" id="created_by" placeholder="e.g. <?= htmlspecialchars($emp_id ?: 'Admin') ?>" value="<?= htmlspecialchars($emp_id ?: 'Admin') ?>" />
-                                </div>
-                            </div>
-
-                            <div class="col-12 mt-4 text-end">
-                                <button type="reset" class="btn-secondary-modern me-2" onclick="document.getElementById('id').value='';">
-                                    Cancel
-                                </button>
-                                <button type="submit" class="btn-primary-modern">
-                                    <i class="fas fa-save"></i> Save Record
-                                </button>
-                            </div>
-                        </form>
-                    </div>
-                </div>
-            </div>
+    <!-- Collapsible Add / Edit Form -->
+    <div class="app-card">
+        <div class="app-card-header" style="cursor: pointer;" onclick="toggleEmailForm()">
+            <h2 class="app-card-title">
+                <i class="fas fa-user-edit text-primary"></i> Add / Edit Email Record
+            </h2>
+            <button class="btn btn-sm btn-outline-primary rounded-pill py-0.5 px-3" style="font-size: 0.75rem;" id="toggleFormBtn">
+                <i class="fas fa-chevron-down me-1"></i> Show Form
+            </button>
         </div>
-    </div>
 
-    <!-- TABLE SECTION -->
-    <div class="modern-card p-0 overflow-hidden">
-        <!-- Table Header & Filters -->
-        <div class="p-4 border-bottom" style="border-color: #f1f5f9 !important; background-color: #ffffff;">
-            <div class="d-flex justify-content-between align-items-center mb-4">
-                <h3 class="modern-card-title mb-0"><i class="fas fa-list-ul text-primary"></i> Email Directory</h3>
-                <div class="d-flex gap-2 align-items-center">
-                    <?php if ($passwords_unlocked): ?>
-                        <button type="button" class="btn btn-sm btn-outline-danger d-flex align-items-center gap-1" onclick="togglePasswordLock(false)" title="Lock Passwords">
-                            <i class="fas fa-lock"></i> Lock Passwords
-                        </button>
-                    <?php else: ?>
-                        <button type="button" class="btn btn-sm btn-outline-primary d-flex align-items-center gap-1" data-bs-toggle="modal" data-bs-target="#unlockPasswordModal" title="Super Admin Password Unlock">
-                            <i class="fas fa-key"></i> Reveal Passwords
-                        </button>
-                    <?php endif; ?>
-                    <button class="btn-secondary-modern p-2" title="Reset Filters" onclick="document.getElementById('searchInput').value=''; document.getElementById('companyFilter').value=''; document.getElementById('departmentFilter').value=''; filterTable();">
-                        <i class="fas fa-undo text-muted"></i>
-                    </button>
-                    <button class="btn-secondary-modern p-2" title="Refresh Data" onclick="window.location.reload();">
-                        <i class="fas fa-sync-alt text-muted"></i>
-                    </button>
-                </div>
-            </div>
+        <div id="emailFormContainer" class="collapse">
+            <div id="emailForm" class="p-3 border-top" style="border-color: #f1f5f9 !important;">
+                <form method="POST" class="row g-2">
+                    <input type="hidden" name="id" id="id" />
 
-            <div class="row g-3">
-                <!-- Search Box -->
-                <div class="col-12 col-xl-4">
-                    <div class="search-box w-100">
-                        <i class="fas fa-search position-absolute" style="left: 14px; top: 50%; transform: translateY(-50%); color: #9ca3af;"></i>
-                        <input type="text" class="form-control" id="searchInput" placeholder="Search by name, email, or employee ID..." style="padding-left: 40px; border-radius: 8px;">
-                    </div>
-                </div>
-
-                <!-- Dropdown Filters -->
-                <div class="col-12 col-xl-8">
-                    <div class="row g-2">
-                        <div class="col-12 col-md-4">
-                            <select class="form-select w-100" id="companyFilter">
-                                <?php if ($is_ho_user): ?>
-                                <option value="">All Companies</option>
+                    <div class="col-md-3">
+                        <label class="form-label-sm">Company <span class="text-danger">*</span></label>
+                        <div class="input-icon-group">
+                            <i class="fas fa-building"></i>
+                            <select class="form-select-sm-custom w-100" name="company" id="company" required>
+                                <option value="" disabled <?= empty($factory_name) ? 'selected' : '' ?>>-- Select Company --</option>
                                 <?php foreach ($master_companies as $code => $name): ?>
-                                <option value="<?= htmlspecialchars($code) ?>"><?= htmlspecialchars($name) ?> (<?= htmlspecialchars($code) ?>)</option>
-                                <?php endforeach; ?>
-                                <?php else: ?>
-                                <option value="<?= htmlspecialchars($factory_name) ?>"><?= htmlspecialchars($master_companies[$factory_name] ?? $factory_name) ?> (<?= htmlspecialchars($factory_name) ?>)</option>
+                                <?php if ($is_ho_user || $factory_name === $code): ?>
+                                <option value="<?= htmlspecialchars($code) ?>" <?= ((!$is_ho_user && $factory_name === $code) || ($is_ho_user && $factory_name === $code)) ? 'selected' : '' ?>><?= htmlspecialchars($name) ?> (<?= htmlspecialchars($code) ?>)</option>
                                 <?php endif; ?>
-                            </select>
-                        </div>
-                        <div class="col-12 col-md-4">
-                            <select class="form-select w-100" id="departmentFilter">
-                                <option value="">All Departments</option>
-                                <?php
-                                $deps_list = array_unique(array_filter(array_column($records, 'department')));
-                                sort($deps_list);
-                                foreach($deps_list as $d): ?>
-                                <option value="<?= htmlspecialchars($d) ?>"><?= htmlspecialchars($d) ?></option>
                                 <?php endforeach; ?>
-                            </select>
-                        </div>
-                        <div class="col-12 col-md-4">
-                            <select class="form-select w-100">
-                                <option value="">All Statuses</option>
-                                <option value="Active">Active</option>
                             </select>
                         </div>
                     </div>
-                </div>
-            </div>
-        </div>
 
-        <?php if ($is_admin): ?>
-        <div class="d-flex gap-2 align-items-center bg-light px-4 py-3 border-bottom" style="background-color: #f8fafc !important; border-color: #f1f5f9 !important;">
-            <div class="form-check ms-2 mb-0">
-                <input class="form-check-input bulk-checkbox" type="checkbox" id="selectAll">
-                <label class="form-check-label ms-1 fw-medium" for="selectAll" style="font-size: 0.875rem;">Select All</label>
-            </div>
-            <div class="ms-auto d-flex gap-2">
-                <button class="btn btn-sm btn-outline-secondary d-flex align-items-center gap-1 bg-white" disabled><i class="fas fa-file-export"></i> Export Selected</button>
-                <form method="POST" onsubmit="return confirm('Are you sure to delete ALL records?');" class="m-0">
-                    <input type="hidden" name="delete_all" value="1" />
-                    <button type="submit" class="btn btn-sm btn-outline-danger d-flex align-items-center gap-1 bg-white"><i class="fas fa-trash-alt"></i> Delete Selected</button>
+                    <div class="col-md-3">
+                        <label class="form-label-sm">Employee ID</label>
+                        <div class="input-icon-group">
+                            <i class="fas fa-id-badge"></i>
+                            <input type="text" class="form-control-sm-custom w-100" name="emp_id" id="emp_id" placeholder="e.g. EMP123" />
+                        </div>
+                    </div>
+
+                    <div class="col-md-3">
+                        <label class="form-label-sm">Employee Name</label>
+                        <div class="input-icon-group">
+                            <i class="fas fa-user"></i>
+                            <input type="text" class="form-control-sm-custom w-100" name="name" id="name" placeholder="John Doe" />
+                        </div>
+                    </div>
+
+                    <div class="col-md-3">
+                        <label class="form-label-sm">Corporate Email <span class="text-danger">*</span></label>
+                        <div class="input-icon-group">
+                            <i class="fas fa-at"></i>
+                            <input type="email" class="form-control-sm-custom w-100" name="email" id="email" required placeholder="john@company.com" />
+                        </div>
+                    </div>
+
+                    <div class="col-md-3">
+                        <label class="form-label-sm d-flex justify-content-between align-items-center">
+                            <span>Password</span>
+                            <button type="button" class="btn btn-sm btn-link p-0 text-primary fw-semibold" style="font-size: 0.7rem; text-decoration: none;" onclick="generatePassword()">
+                                <i class="fas fa-magic me-0.5"></i> Auto
+                            </button>
+                        </label>
+                        <div class="input-icon-group">
+                            <i class="fas fa-key"></i>
+                            <input type="text" class="form-control-sm-custom w-100" name="password" id="password" placeholder="e.g. XabC4829%" autocomplete="off" />
+                        </div>
+                    </div>
+
+                    <div class="col-md-3">
+                        <label class="form-label-sm">Department</label>
+                        <div class="input-icon-group">
+                            <i class="fas fa-sitemap"></i>
+                            <input type="text" class="form-control-sm-custom w-100" name="department" id="department" placeholder="IT" />
+                        </div>
+                    </div>
+
+                    <div class="col-md-2">
+                        <label class="form-label-sm">Section</label>
+                        <div class="input-icon-group">
+                            <i class="fas fa-layer-group"></i>
+                            <input type="text" class="form-control-sm-custom w-100" name="section" id="section" placeholder="Sales" />
+                        </div>
+                    </div>
+
+                    <div class="col-md-2">
+                        <label class="form-label-sm">Designation</label>
+                        <div class="input-icon-group">
+                            <i class="fas fa-briefcase"></i>
+                            <input type="text" class="form-control-sm-custom w-100" name="designation" id="designation" placeholder="Manager" />
+                        </div>
+                    </div>
+
+                    <div class="col-md-2">
+                        <label class="form-label-sm">Created By</label>
+                        <div class="input-icon-group">
+                            <i class="fas fa-user-edit"></i>
+                            <input type="text" class="form-control-sm-custom w-100" name="created_by" id="created_by" placeholder="<?= htmlspecialchars($emp_id ?: 'Admin') ?>" value="<?= htmlspecialchars($emp_id ?: 'Admin') ?>" />
+                        </div>
+                    </div>
+
+                    <div class="col-12 mt-2 text-end">
+                        <button type="reset" class="btn-custom btn-custom-secondary me-1" onclick="document.getElementById('id').value='';">
+                            Cancel
+                        </button>
+                        <button type="submit" class="btn-custom btn-custom-primary">
+                            <i class="fas fa-save"></i> Save Record
+                        </button>
+                    </div>
                 </form>
             </div>
         </div>
-        <?php endif; ?>
+    </div>
+
+    <!-- Main Directory Table & Filter Toolbar -->
+    <div class="app-card overflow-hidden">
+        <div class="filter-toolbar">
+            <div class="row g-2 align-items-center">
+                <!-- Search Box -->
+                <div class="col-12 col-md-5 col-lg-4">
+                    <div class="input-icon-group">
+                        <i class="fas fa-search"></i>
+                        <input type="text" class="form-control-sm-custom w-100" id="searchInput" placeholder="Search name, email, or employee ID..." />
+                    </div>
+                </div>
+
+                <!-- Dropdown Filters & Actions -->
+                <div class="col-12 col-md-7 col-lg-8">
+                    <div class="d-flex gap-2 justify-content-md-end flex-wrap align-items-center">
+                        <select class="form-select-sm-custom" id="companyFilter" style="max-width: 170px;">
+                            <?php if ($is_ho_user): ?>
+                            <option value="">All Companies</option>
+                            <?php foreach ($master_companies as $code => $name): ?>
+                            <option value="<?= htmlspecialchars($code) ?>"><?= htmlspecialchars($code) ?> - <?= htmlspecialchars($name) ?></option>
+                            <?php endforeach; ?>
+                            <?php else: ?>
+                            <option value="<?= htmlspecialchars($factory_name) ?>"><?= htmlspecialchars($factory_name) ?></option>
+                            <?php endif; ?>
+                        </select>
+
+                        <select class="form-select-sm-custom" id="departmentFilter" style="max-width: 160px;">
+                            <option value="">All Departments</option>
+                            <?php
+                            $deps_list = array_unique(array_filter(array_column($records, 'department')));
+                            sort($deps_list);
+                            foreach($deps_list as $d): ?>
+                            <option value="<?= htmlspecialchars($d) ?>"><?= htmlspecialchars($d) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+
+                        <?php if ($passwords_unlocked): ?>
+                            <button type="button" class="btn-custom btn-custom-danger" onclick="togglePasswordLock(false)" title="Lock Passwords">
+                                <i class="fas fa-lock"></i> Lock Passwords
+                            </button>
+                        <?php else: ?>
+                            <button type="button" class="btn-custom btn-custom-primary" data-bs-toggle="modal" data-bs-target="#unlockPasswordModal" title="Reveal Passwords">
+                                <i class="fas fa-key"></i> Reveal Passwords
+                            </button>
+                        <?php endif; ?>
+
+                        <button class="btn-custom btn-custom-secondary px-2" title="Reset Filters" onclick="document.getElementById('searchInput').value=''; document.getElementById('companyFilter').value=''; document.getElementById('departmentFilter').value=''; filterTable();">
+                            <i class="fas fa-undo text-muted"></i>
+                        </button>
+                        <button class="btn-custom btn-custom-secondary px-2" title="Refresh Page" onclick="window.location.reload();">
+                            <i class="fas fa-sync-alt text-muted"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <?php if ($is_admin): ?>
+            <div class="d-flex align-items-center justify-content-between mt-2 pt-2 border-top" style="border-color: #f1f5f9 !important;">
+                <div class="form-check mb-0 ms-1">
+                    <input class="form-check-input bulk-checkbox" type="checkbox" id="selectAll">
+                    <label class="form-check-label ms-1 fw-semibold text-secondary" for="selectAll" style="font-size: 0.76rem;">Select All Visible Rows</label>
+                </div>
+                <div class="d-flex gap-2">
+                    <form method="POST" onsubmit="return confirm('Are you sure you want to delete ALL records?');" class="m-0">
+                        <input type="hidden" name="delete_all" value="1" />
+                        <button type="submit" class="btn btn-sm btn-outline-danger py-0.5 px-2" style="font-size: 0.74rem;"><i class="fas fa-trash-alt me-1"></i> Delete Selected</button>
+                    </form>
+                </div>
+            </div>
+            <?php endif; ?>
+        </div>
 
         <?php if (count($page_records) > 0): ?>
-        <div class="table-container">
+        <div class="table-scroll-container">
             <table class="enterprise-table" id="dataTable">
                 <thead>
                     <tr>
-                        <?php if ($is_admin): ?><th style="width: 40px; text-align: center;">#</th><?php endif; ?>
-                        <th>Serial No</th>
+                        <?php if ($is_admin): ?><th style="width: 30px; text-align: center;">#</th><?php endif; ?>
+                        <th style="width: 45px;">SL</th>
                         <th>Company</th>
                         <th>Employee Name</th>
-                        <th>Email</th>
+                        <th>Corporate Email</th>
                         <th>Password</th>
                         <th>Department</th>
                         <th>Section</th>
