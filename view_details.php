@@ -52,21 +52,95 @@ if (isset($_GET['ajax_category_info'])) {
         exit();
     }
     
-    // 1. Current company counts
+    // 1. Current company counts across assets, specific category table, and stock_in
+    $cat_slug = strtolower(str_replace('-', '_', $cat['slug']));
+    
+    // Assets table
     $stmt_comp = $pdo->prepare("
         SELECT 
             COUNT(*) as total,
-            SUM(CASE WHEN (LOWER(present_condition) LIKE '%running%' OR LOWER(present_condition) LIKE '%active%' OR LOWER(present_condition) LIKE '%ok%') THEN 1 ELSE 0 END) as active_cnt,
-            SUM(CASE WHEN (LOWER(present_condition) LIKE '%repair%' OR LOWER(present_condition) LIKE '%maintenance%' OR LOWER(present_condition) LIKE '%out of order%') THEN 1 ELSE 0 END) as maint_cnt,
-            SUM(CASE WHEN (LOWER(present_condition) LIKE '%stock%' OR LOWER(present_condition) LIKE '%idle%' OR LOWER(present_condition) LIKE '%inactive%' OR LOWER(present_condition) LIKE '%transferred%') THEN 1 ELSE 0 END) as inact_cnt
+            SUM(CASE WHEN (LOWER(COALESCE(present_condition, '')) LIKE '%running%' OR LOWER(COALESCE(present_condition, '')) LIKE '%active%' OR LOWER(COALESCE(present_condition, '')) LIKE '%ok%' OR LOWER(COALESCE(present_condition, '')) LIKE '%assigned%') THEN 1 ELSE 0 END) as active_cnt,
+            SUM(CASE WHEN (LOWER(COALESCE(present_condition, '')) LIKE '%repair%' OR LOWER(COALESCE(present_condition, '')) LIKE '%maintenance%' OR LOWER(COALESCE(present_condition, '')) LIKE '%out of order%') THEN 1 ELSE 0 END) as maint_cnt,
+            SUM(CASE WHEN (LOWER(COALESCE(present_condition, '')) LIKE '%stock%' OR LOWER(COALESCE(present_condition, '')) LIKE '%idle%' OR LOWER(COALESCE(present_condition, '')) LIKE '%inactive%' OR LOWER(COALESCE(present_condition, '')) LIKE '%available%') THEN 1 ELSE 0 END) as inact_cnt
         FROM assets
         WHERE category_id = :cat_id
-          AND ((company_code = :cc AND delete_flag = 0 AND scrap_flag = 0 AND transfer_flag = 0)
-            OR (location = :cc AND delete_flag = 0 AND scrap_flag = 0))
+          AND (delete_flag = 0 OR delete_flag IS NULL)
+          AND (scrap_flag = 0 OR scrap_flag IS NULL)
+          AND (company_code = :cc OR location = :cc)
     ");
     $stmt_comp->execute([':cat_id' => $cat_id, ':cc' => $req_company]);
     $comp_stats = $stmt_comp->fetch(PDO::FETCH_ASSOC);
-    
+
+    // Specific category table fallback/combine
+    $table_total = 0; $table_active = 0; $table_maint = 0; $table_inact = 0;
+    try {
+        $cols = $pdo->query("SHOW COLUMNS FROM `$cat_slug`")->fetchAll(PDO::FETCH_COLUMN);
+        $w = ["(delete_flag = 0 OR delete_flag IS NULL)", "(scrap_flag = 0 OR scrap_flag IS NULL)"];
+        if (in_array('company_code', $cols) && in_array('location', $cols)) {
+            $w[] = "(company_code = '$req_company' OR location = '$req_company')";
+        } elseif (in_array('company_code', $cols)) {
+            $w[] = "company_code = '$req_company'";
+        } elseif (in_array('location', $cols)) {
+            $w[] = "location = '$req_company'";
+        }
+
+        $cond_col = in_array('present_condition', $cols) ? "present_condition" : "NULL";
+        $t_sql = "
+            SELECT 
+                COUNT(*) as total,
+                SUM(CASE WHEN (LOWER(COALESCE($cond_col, '')) LIKE '%running%' OR LOWER(COALESCE($cond_col, '')) LIKE '%active%' OR LOWER(COALESCE($cond_col, '')) LIKE '%ok%' OR LOWER(COALESCE($cond_col, '')) LIKE '%assigned%') THEN 1 ELSE 0 END) as active_cnt,
+                SUM(CASE WHEN (LOWER(COALESCE($cond_col, '')) LIKE '%repair%' OR LOWER(COALESCE($cond_col, '')) LIKE '%maintenance%' OR LOWER(COALESCE($cond_col, '')) LIKE '%out of order%') THEN 1 ELSE 0 END) as maint_cnt,
+                SUM(CASE WHEN (LOWER(COALESCE($cond_col, '')) LIKE '%stock%' OR LOWER(COALESCE($cond_col, '')) LIKE '%idle%' OR LOWER(COALESCE($cond_col, '')) LIKE '%inactive%' OR LOWER(COALESCE($cond_col, '')) LIKE '%available%') THEN 1 ELSE 0 END) as inact_cnt
+            FROM `$cat_slug` WHERE " . implode(" AND ", $w);
+        $t_res = $pdo->query($t_sql)->fetch(PDO::FETCH_ASSOC);
+        if ($t_res) {
+            $table_total = (int)($t_res['total'] ?? 0);
+            $table_active = (int)($t_res['active_cnt'] ?? 0);
+            $table_maint = (int)($t_res['maint_cnt'] ?? 0);
+            $table_inact = (int)($t_res['inact_cnt'] ?? 0);
+        }
+    } catch (Exception $e) {}
+
+    // Stock_in counts
+    $si_total = 0; $si_inact = 0;
+    try {
+        $si_stmt = $pdo->prepare("
+            SELECT s.unique_id, s.purbani_serial_number, s.brand_model, s.present_status, p.category as prod_category, p.product_name
+            FROM stock_in s
+            LEFT JOIN products p ON s.product_id = p.id
+            WHERE (s.company_code = :cc OR s.consignee_company = :cc)
+        ");
+        $si_stmt->execute([':cc' => $req_company]);
+        while ($si = $si_stmt->fetch(PDO::FETCH_ASSOC)) {
+            $matched = false;
+            $cat_short = $cat['short_name'] ?? '';
+            if (!empty($cat_short) && (
+                strcasecmp($si['unique_id'] ?? '', $cat_short) === 0 ||
+                strpos($si['purbani_serial_number'] ?? '', '-' . $cat_short . '-') !== false
+            )) {
+                $matched = true;
+            } elseif (!empty($si['brand_model']) && (strcasecmp($si['brand_model'], $cat['name']) === 0 || strcasecmp($si['brand_model'], $cat['slug']) === 0)) {
+                $matched = true;
+            } elseif (!empty($si['prod_category']) && (strcasecmp($si['prod_category'], $cat['name']) === 0 || strcasecmp($si['prod_category'], $cat['slug']) === 0)) {
+                $matched = true;
+            } elseif (!empty($si['product_name']) && strcasecmp($si['product_name'], $cat['name']) === 0) {
+                $matched = true;
+            }
+
+            if ($matched) {
+                $si_total++;
+                if (strcasecmp(trim($si['present_status'] ?? ''), 'in stock') === 0) {
+                    $si_inact++;
+                }
+            }
+        }
+    } catch (Exception $e) {}
+
+    $final_total = max((int)($comp_stats['total'] ?? 0), $table_total, $si_total);
+    $final_active = max((int)($comp_stats['active_cnt'] ?? 0), $table_active);
+    $final_maint = max((int)($comp_stats['maint_cnt'] ?? 0), $table_maint);
+    $final_inact = max((int)($comp_stats['inact_cnt'] ?? 0), $table_inact, $si_inact);
+
     // 2. Company breakdown across all companies
     $stmt_dist = $pdo->prepare("
         SELECT 
@@ -76,8 +150,8 @@ if (isset($_GET['ajax_category_info'])) {
         FROM assets a
         LEFT JOIN companies c ON a.company_code = c.company_code
         WHERE a.category_id = :cat_id 
-          AND a.delete_flag = 0 
-          AND a.scrap_flag = 0
+          AND (a.delete_flag = 0 OR a.delete_flag IS NULL)
+          AND (a.scrap_flag = 0 OR a.scrap_flag IS NULL)
         GROUP BY a.company_code, c.company_name
         ORDER BY cnt DESC
     ");
@@ -100,14 +174,15 @@ if (isset($_GET['ajax_category_info'])) {
         'current_company' => [
             'code' => $req_company,
             'name' => $factory_names[$req_company] ?? $req_company,
-            'total' => (int)($comp_stats['total'] ?? 0),
-            'active' => (int)($comp_stats['active_cnt'] ?? 0),
-            'maintenance' => (int)($comp_stats['maint_cnt'] ?? 0),
-            'inactive' => (int)($comp_stats['inact_cnt'] ?? 0)
+            'total' => $final_total,
+            'active' => $final_active,
+            'maintenance' => $final_maint,
+            'inactive' => $final_inact
         ],
-        'system_total' => $total_system,
+        'system_total' => max($total_system, $final_total),
         'distribution' => $distribution
     ]);
+    exit();
     exit();
 }
 
@@ -379,8 +454,8 @@ try {
         SELECT 
             category_id, 
             COUNT(*) as total_registered,
-            SUM(CASE WHEN LOWER(present_condition) NOT LIKE '%in stock%' AND LOWER(present_condition) != 'idle' AND LOWER(present_condition) != 'available' THEN 1 ELSE 0 END) as cnt,
-            SUM(CASE WHEN LOWER(present_condition) LIKE '%in stock%' OR LOWER(present_condition) LIKE '%stock%' OR LOWER(present_condition) = 'idle' OR LOWER(present_condition) = 'available' THEN 1 ELSE 0 END) as in_stock_cnt,
+            SUM(CASE WHEN LOWER(COALESCE(present_condition, '')) NOT LIKE '%in stock%' AND LOWER(COALESCE(present_condition, '')) != 'idle' AND LOWER(COALESCE(present_condition, '')) != 'available' THEN 1 ELSE 0 END) as cnt,
+            SUM(CASE WHEN LOWER(COALESCE(present_condition, '')) LIKE '%in stock%' OR LOWER(COALESCE(present_condition, '')) LIKE '%stock%' OR LOWER(COALESCE(present_condition, '')) = 'idle' OR LOWER(COALESCE(present_condition, '')) = 'available' THEN 1 ELSE 0 END) as in_stock_cnt,
             MAX(date_and_time) as last_updated,
             MAX(GREATEST(
                 COALESCE(updated_at, '1970-01-01 00:00:00'),
@@ -388,8 +463,9 @@ try {
                 COALESCE(created_at, '1970-01-01 00:00:00')
             )) as latest_asset_act
         FROM assets
-        WHERE ((company_code = :cc AND delete_flag = 0 AND scrap_flag = 0 AND transfer_flag = 0)
-           OR (location = :cc AND delete_flag = 0 AND scrap_flag = 0))
+        WHERE (company_code = :cc OR location = :cc)
+          AND (delete_flag = 0 OR delete_flag IS NULL)
+          AND (scrap_flag = 0 OR scrap_flag IS NULL)
         GROUP BY category_id
     ");
     $counts_stmt->execute([':cc' => $short_code]);
@@ -404,6 +480,46 @@ try {
         if (!empty($row['latest_asset_act'])) {
             $update_cat_act($row['category_id'], $row['latest_asset_act']);
         }
+    }
+
+    // 1B. Individual category tables count
+    $table_metrics = [];
+    foreach ($db_categories as $cat) {
+        $slug = strtolower(str_replace('-', '_', $cat['slug']));
+        $c_id = $cat['id'];
+        try {
+            $cols = $pdo->query("SHOW COLUMNS FROM `$slug`")->fetchAll(PDO::FETCH_COLUMN);
+            $w = ["(delete_flag = 0 OR delete_flag IS NULL)", "(scrap_flag = 0 OR scrap_flag IS NULL)"];
+            if (in_array('company_code', $cols) && in_array('location', $cols)) {
+                $w[] = "(company_code = '$short_code' OR location = '$short_code')";
+            } elseif (in_array('company_code', $cols)) {
+                $w[] = "company_code = '$short_code'";
+            } elseif (in_array('location', $cols)) {
+                $w[] = "location = '$short_code'";
+            }
+
+            $cond_col = in_array('present_condition', $cols) ? "present_condition" : "NULL";
+            $emp_col  = in_array('emp_id', $cols) ? "emp_id" : (in_array('existing_user_id', $cols) ? "existing_user_id" : "NULL");
+            $user_col = in_array('existing_user', $cols) ? "existing_user" : (in_array('purchased_for_user', $cols) ? "purchased_for_user" : "NULL");
+            $t_sql = "
+                SELECT 
+                    COUNT(*) as total_cnt,
+                    SUM(CASE WHEN (
+                        (LOWER(COALESCE($cond_col, '')) NOT LIKE '%in stock%' AND LOWER(COALESCE($cond_col, '')) != 'idle' AND LOWER(COALESCE($cond_col, '')) != 'available' AND LOWER(COALESCE($cond_col, '')) != 'scrap' AND LOWER(COALESCE($cond_col, '')) != 'inactive')
+                        OR ($emp_col IS NOT NULL AND $emp_col != '' AND $emp_col != 'N/A' AND $emp_col != '0')
+                        OR ($user_col IS NOT NULL AND $user_col != '' AND $user_col != 'N/A')
+                    ) THEN 1 ELSE 0 END) as assigned_cnt,
+                    SUM(CASE WHEN (LOWER(COALESCE($cond_col, '')) LIKE '%in stock%' OR LOWER(COALESCE($cond_col, '')) LIKE '%stock%' OR LOWER(COALESCE($cond_col, '')) = 'idle' OR LOWER(COALESCE($cond_col, '')) = 'available') THEN 1 ELSE 0 END) as in_stock_cnt
+                FROM `$slug` WHERE " . implode(" AND ", $w);
+            $t_res = $pdo->query($t_sql)->fetch(PDO::FETCH_ASSOC);
+            if ($t_res) {
+                $table_metrics[$c_id] = [
+                    'total'    => (int)($t_res['total_cnt'] ?? 0),
+                    'assigned' => (int)($t_res['assigned_cnt'] ?? 0),
+                    'in_stock' => (int)($t_res['in_stock_cnt'] ?? 0)
+                ];
+            }
+        } catch (Exception $e) {}
     }
 
     // Also check assets for any recent activity even if moved/transferred
@@ -450,12 +566,13 @@ try {
 
         foreach ($db_categories as $cat) {
             $matched = false;
-            if (!empty($cat['short_name']) && (
-                strcasecmp($si['unique_id'] ?? '', $cat['short_name']) === 0 ||
-                strpos($si['purbani_serial_number'] ?? '', '-' . $cat['short_name'] . '-') !== false
+            $cat_short = $cat['short_name'] ?? '';
+            if (!empty($cat_short) && (
+                strcasecmp($si['unique_id'] ?? '', $cat_short) === 0 ||
+                strpos($si['purbani_serial_number'] ?? '', '-' . $cat_short . '-') !== false
             )) {
                 $matched = true;
-            } elseif (!empty($si['brand_model']) && strcasecmp($si['brand_model'], $cat['name']) === 0) {
+            } elseif (!empty($si['brand_model']) && (strcasecmp($si['brand_model'], $cat['name']) === 0 || strcasecmp($si['brand_model'], $cat['slug']) === 0)) {
                 $matched = true;
             } elseif (!empty($si['prod_category']) && (
                 strcasecmp($si['prod_category'], $cat['name']) === 0 ||
@@ -595,12 +712,13 @@ try {
     $all_counts_stmt = $pdo->query("
         SELECT category_id, COUNT(*) as cnt 
         FROM assets 
-        WHERE delete_flag = 0 AND scrap_flag = 0 
+        WHERE (delete_flag = 0 OR delete_flag IS NULL) AND (scrap_flag = 0 OR scrap_flag IS NULL)
         GROUP BY category_id
     ");
     $all_category_counts = $all_counts_stmt ? $all_counts_stmt->fetchAll(PDO::FETCH_KEY_PAIR) : [];
 } catch (PDOException $e) {
     $category_metrics = [];
+    $table_metrics = [];
     $all_category_counts = [];
 }
 
@@ -608,11 +726,15 @@ foreach ($db_categories as $cat) {
     $slug = $cat['slug'];
     $cat_id = $cat['id'];
     $meta = $category_meta[$slug] ?? ['icon' => 'package', 'color' => '#64748b'];
-    $m = $category_metrics[$cat_id] ?? ['total' => 0, 'count' => 0, 'in_stock' => 0, 'last_updated' => null];
     
+    $m = $category_metrics[$cat_id] ?? ['total' => 0, 'count' => 0, 'in_stock' => 0, 'last_updated' => null];
+    $tm = $table_metrics[$cat_id] ?? ['total' => 0, 'in_stock' => 0];
     $cat_stock_in = (int)($stock_in_in_stock[$cat_id] ?? 0);
-    $in_stock_cnt = (int)$m['in_stock'] + $cat_stock_in;
-    $registered_total = (int)($m['total'] ?? ($m['count'] + $m['in_stock'])) + $cat_stock_in;
+
+    // Calculate real-time dynamic assigned, registered & in-stock totals across all data sources
+    $assigned_cnt = max((int)($m['count'] ?? 0), (int)($tm['assigned'] ?? 0));
+    $registered_total = max((int)$m['total'], (int)$tm['total'], $cat_stock_in);
+    $in_stock_cnt = max((int)$m['in_stock'], (int)$tm['in_stock'], $cat_stock_in);
     $last_act_ts = $cat_activities[$cat_id] ?? $m['last_updated'];
 
     $stats[$cat['name']] = [
@@ -622,7 +744,8 @@ foreach ($db_categories as $cat) {
         'name'         => $cat['name'],
         'icon'         => $meta['icon'],
         'color'        => $meta['color'],
-        'count'        => $registered_total,
+        'count'        => $assigned_cnt,
+        'registered'   => $registered_total,
         'in_stock'     => $in_stock_cnt,
         'last_updated' => $last_act_ts,
         'total_count'  => (int)($all_category_counts[$cat_id] ?? 0)
@@ -747,7 +870,7 @@ $user_initials     = strtoupper(substr($current_user_name, 0, 1) . (strpos($curr
                 <i class="fas fa-layer-group text-primary me-1"></i> <?= count($stats) ?> Categories
               </span>
               <span class="badge bg-light text-secondary border px-2.5 py-1.5" style="font-size: 0.74rem; font-weight: 600;">
-                <i class="fas fa-boxes-stacked text-success me-1"></i> <?= number_format($grand_total) ?> Total Assets
+                <i class="fas fa-user-check text-primary me-1"></i> <?= number_format($grand_total) ?> Total Assigned Devices
               </span>
             </div>
           </div>
@@ -768,7 +891,7 @@ $user_initials     = strtoupper(substr($current_user_name, 0, 1) . (strpos($curr
                 <tr>
                   <th class="ps-3 py-2.5" style="width: 50px;">#</th>
                   <th class="py-2.5">Category Name</th>
-                  <th class="py-2.5 text-center" style="width: 170px;">Total Registered</th>
+                  <th class="py-2.5 text-center" style="width: 170px;">Total Assigned</th>
                   <th class="py-2.5 text-center" style="width: 160px;">In Stock</th>
                   <th class="py-2.5" style="width: 190px;">Last Activity</th>
                   <th class="pe-3 py-2.5 text-end" style="width: 220px;">Quick Actions</th>
@@ -805,8 +928,8 @@ $user_initials     = strtoupper(substr($current_user_name, 0, 1) . (strpos($curr
                   </td>
                   <td class="text-center">
                     <div class="d-inline-flex flex-column align-items-center">
-                      <span class="badge <?= $count > 0 ? 'bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25' : 'bg-light text-muted border' ?> px-2 py-1 fw-bold" style="font-size: 0.82rem; min-width: 48px;">
-                        <?= number_format($count) ?>
+                      <span class="badge <?= $count > 0 ? 'bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25' : 'bg-light text-muted border' ?> px-2 py-1 fw-bold" style="font-size: 0.82rem; min-width: 48px;" title="Assigned to users">
+                        <i class="fas fa-user-check me-1" style="font-size: 0.68rem;"></i><?= number_format($count) ?> Assigned
                       </span>
                       <?php if ($count > 0 && $max_count > 0): ?>
                       <div class="progress mt-1" style="height: 3px; width: 60px; background-color: #e2e8f0;" title="<?= $pct ?>% of highest category">

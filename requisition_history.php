@@ -1028,6 +1028,23 @@ function build_req_url($new_params = []) {
       line-height: 1.45;
     }
 
+    /* Blurred background backdrop when receiveModal is open */
+    body.modal-open .modal-backdrop.show {
+      backdrop-filter: blur(8px) !important;
+      -webkit-backdrop-filter: blur(8px) !important;
+      background-color: rgba(15, 23, 42, 0.6) !important;
+    }
+
+    /* Draggable Modal Header Styling */
+    #receiveModal .modal-header {
+      cursor: move !important;
+      user-select: none !important;
+      -webkit-user-select: none !important;
+    }
+    #receiveModal .modal-header:hover {
+      background-color: #f1f5f9 !important;
+    }
+
     /* Container Spacing */
     .app-container {
       max-width: 1440px;
@@ -2144,26 +2161,31 @@ function build_req_url($new_params = []) {
 
 <!-- PARTIAL RECEIVING & STOCK-IN MODAL -->
 <div class="modal fade" id="receiveModal" tabindex="-1" aria-labelledby="receiveModalLabel" aria-hidden="true" data-bs-backdrop="static">
-  <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+  <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable" style="max-width: 90vw; width: 1150px;">
     <div class="modal-content border-0 shadow">
       
-      <!-- Modal Header -->
-      <div class="modal-header bg-light py-2 px-3 border-bottom">
+      <!-- Modal Header (Draggable) -->
+      <div class="modal-header bg-light py-2 px-3 border-bottom d-flex align-items-center justify-content-between">
         <div class="d-flex align-items-center gap-2">
-          <div class="bg-primary text-white rounded p-1.5 d-inline-flex align-items-center justify-content-center" style="width:28px; height:28px; font-size:0.85rem;">
+          <div class="bg-primary text-white rounded p-1.5 d-inline-flex align-items-center justify-content-center" style="width:30px; height:30px; font-size:0.85rem;">
             <i class="fas fa-dolly"></i>
           </div>
           <div>
-            <h6 class="modal-title fw-bold text-dark mb-0" id="receiveModalLabel" style="font-size: 0.92rem;">
+            <h6 class="modal-title fw-bold text-dark mb-0" id="receiveModalLabel" style="font-size: 0.95rem;">
               Receive Requisition Items &amp; Stock-In
             </h6>
             <span class="text-muted" style="font-size: 0.72rem;">Log arriving shipments, manage remaining due balances, and auto-push items to stock</span>
           </div>
         </div>
-        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        <div class="d-flex align-items-center gap-2">
+          <span class="badge bg-white text-secondary border px-2 py-1 me-1 shadow-sm" style="font-size:0.68rem; font-weight:500;" title="Click &amp; drag header to move popup">
+            <i class="fas fa-arrows-alt me-1 text-primary"></i> Draggable
+          </span>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
       </div>
 
-      <!-- Modal Body -->
+      <!-- Modal Body (Compact Height) -->
       <div class="modal-body p-3">
         
         <!-- Loading State -->
@@ -2185,41 +2207,40 @@ function build_req_url($new_params = []) {
           <input type="hidden" name="requisition_id" id="recv_form_req_id" value="">
 
           <!-- Requisition Summary Banner -->
-          <div class="p-2 mb-3 rounded bg-light border d-flex align-items-center justify-content-between flex-wrap gap-2" style="font-size: 0.78rem;">
+          <div class="p-2 mb-2.5 rounded bg-light border d-flex align-items-center justify-content-between flex-wrap gap-2" style="font-size: 0.8rem;">
             <div>
               <span class="text-muted">Requisition ID:</span>
-              <strong id="recv_summary_req_id" class="text-primary font-monospace"></strong>
+              <strong id="recv_summary_req_id" class="text-primary font-monospace ms-1"></strong>
             </div>
             <div>
               <span class="text-muted">Beneficiary:</span>
-              <strong id="recv_summary_beneficiary" class="text-dark"></strong>
+              <strong id="recv_summary_beneficiary" class="text-dark ms-1"></strong>
             </div>
             <div>
               <span class="text-muted">Dept / Sec:</span>
-              <strong id="recv_summary_dept" class="text-dark"></strong>
+              <strong id="recv_summary_dept" class="text-dark ms-1"></strong>
             </div>
             <div>
               <span class="text-muted">Status:</span>
-              <span id="recv_summary_status" class="badge"></span>
+              <span id="recv_summary_status" class="badge ms-1"></span>
             </div>
           </div>
 
-          <!-- Shipment Info & Procurement Details Inputs -->
+          <!-- Shipment Info & Procurement Details Inputs (ALL 6 FIELDS MANDATORY) -->
           <div class="row g-2 mb-2">
             <div class="col-md-3">
-              <label class="form-label mb-1 fw-bold text-secondary" style="font-size: 0.73rem;">Receiving Date <span class="text-danger">*</span></label>
+              <label class="form-label mb-1 fw-bold text-secondary" style="font-size: 0.75rem;">Receiving Date <span class="text-danger">*</span></label>
               <input type="date" name="sr_date" value="<?= date('Y-m-d') ?>" class="form-control form-control-sm" required style="font-size: 0.78rem;">
             </div>
             <div class="col-md-3">
-              <label class="form-label mb-1 fw-bold text-secondary" style="font-size: 0.73rem;">Challan / Invoice No</label>
-              <input type="text" name="challan_no" placeholder="e.g. CH-2026-091" class="form-control form-control-sm" style="font-size: 0.78rem;">
+              <label class="form-label mb-1 fw-bold text-secondary" style="font-size: 0.75rem;">Challan / Invoice No <span class="text-danger">*</span></label>
+              <input type="text" name="challan_no" placeholder="e.g. CH-2026-091" class="form-control form-control-sm" required style="font-size: 0.78rem;">
             </div>
             <!-- Positioned directly alongside Challan / Invoice details -->
             <div class="col-md-6">
               <div class="d-flex align-items-center justify-content-between mb-1">
-                <label class="form-label mb-0 fw-bold text-secondary" style="font-size: 0.73rem;">
-                  <i class="fas fa-file-invoice text-primary me-1"></i> Payment Slip / Invoice Document
-                  <span class="badge bg-secondary-subtle text-secondary border ms-1 px-1" style="font-size: 0.62rem; font-weight: 500;">Optional</span>
+                <label class="form-label mb-0 fw-bold text-secondary" style="font-size: 0.75rem;">
+                  <i class="fas fa-file-invoice text-primary me-1"></i> Payment Slip / Invoice Document <span class="text-danger">*</span>
                 </label>
                 <div id="recv_existing_doc_link" class="d-none"></div>
               </div>
@@ -2236,14 +2257,14 @@ function build_req_url($new_params = []) {
             </div>
           </div>
 
-          <div class="row g-2 mb-3">
+          <div class="row g-2 mb-2">
             <div class="col-md-4">
-              <label class="form-label mb-1 fw-bold text-secondary" style="font-size: 0.73rem;">Supplier / Vendor</label>
-              <input type="text" name="purchase_from" placeholder="e.g. Star Tech / Global Brand" class="form-control form-control-sm" style="font-size: 0.78rem;">
+              <label class="form-label mb-1 fw-bold text-secondary" style="font-size: 0.75rem;">Supplier / Vendor <span class="text-danger">*</span></label>
+              <input type="text" name="purchase_from" placeholder="e.g. Star Tech / Global Brand" class="form-control form-control-sm" required style="font-size: 0.78rem;">
             </div>
             <div class="col-md-3">
-              <label class="form-label mb-1 fw-bold text-secondary" style="font-size: 0.73rem;">Target Branch</label>
-              <select name="company_code" id="recv_company_code" class="form-select form-select-sm" style="font-size: 0.78rem;">
+              <label class="form-label mb-1 fw-bold text-secondary" style="font-size: 0.75rem;">Target Branch <span class="text-danger">*</span></label>
+              <select name="company_code" id="recv_company_code" class="form-select form-select-sm" required style="font-size: 0.78rem;">
                 <option value="HO" selected>HO (Head Office)</option>
                 <option value="PCL">PCL</option>
                 <option value="PFL">PFL</option>
@@ -2257,23 +2278,23 @@ function build_req_url($new_params = []) {
               </select>
             </div>
             <div class="col-md-5">
-              <label class="form-label mb-1 fw-bold text-secondary" style="font-size: 0.73rem;">Remarks / Shipment Notes</label>
-              <input type="text" name="comments" placeholder="Optional notes about this shipment (e.g., partial batch 1 of 2)..." class="form-control form-control-sm" style="font-size: 0.78rem;">
+              <label class="form-label mb-1 fw-bold text-secondary" style="font-size: 0.75rem;">Remarks / Shipment Notes <span class="text-danger">*</span></label>
+              <input type="text" name="comments" placeholder="Notes about this shipment (e.g., partial batch 1 of 2)..." class="form-control form-control-sm" required style="font-size: 0.78rem;">
             </div>
           </div>
 
-          <!-- Items Table -->
-          <div class="table-responsive border rounded mb-2" style="max-height: 260px; overflow-y: auto;">
-            <table class="table table-sm table-hover align-middle mb-0" style="font-size: 0.75rem;">
-              <thead class="table-light sticky-top">
+          <!-- Items Table (Compact Controlled Height) -->
+          <div class="table-responsive border rounded mb-2" style="max-height: 210px; min-height: 140px; overflow-y: auto;">
+            <table class="table table-sm table-hover align-middle mb-0" style="font-size: 0.78rem;">
+              <thead class="table-light sticky-top" style="z-index: 10;">
                 <tr>
-                  <th width="30%">Item &amp; Specification</th>
+                  <th width="28%">Item &amp; Specification</th>
                   <th width="10%" class="text-center">Requested</th>
                   <th width="10%" class="text-center">Received</th>
                   <th width="10%" class="text-center">Due Qty</th>
                   <th width="14%" class="text-center text-primary">Receive Now</th>
                   <th width="16%">Serial No (S/N)</th>
-                  <th width="10%" class="text-end">Unit Price</th>
+                  <th width="12%" class="text-end">Unit Price</th>
                 </tr>
               </thead>
               <tbody id="recv_items_tbody">
@@ -2282,19 +2303,18 @@ function build_req_url($new_params = []) {
             </table>
           </div>
 
-          <div class="modal-footer border-top px-0 pb-0 pt-2 mt-3 d-flex justify-content-between align-items-center">
-            <div style="font-size: 0.74rem;" class="text-muted">
+          <div class="modal-footer border-top px-0 pb-0 pt-2 mt-2 d-flex justify-content-between align-items-center">
+            <div style="font-size: 0.76rem;" class="text-muted">
               Total Receiving Now: <strong id="recv_total_now_pill" class="text-primary fs-6">0</strong> unit(s)
             </div>
             <div class="d-flex gap-2">
-              <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal" style="font-size:0.75rem;">Cancel</button>
-              <button type="submit" id="btn_confirm_receive" class="btn btn-sm btn-success d-inline-flex align-items-center gap-1" style="font-size:0.75rem; font-weight:600;">
+              <button type="button" class="btn btn-sm btn-outline-secondary px-3" data-bs-dismiss="modal" style="font-size:0.76rem;">Cancel</button>
+              <button type="submit" id="btn_confirm_receive" class="btn btn-sm btn-success d-inline-flex align-items-center gap-1 px-3" style="font-size:0.76rem; font-weight:600;">
                 <i class="fas fa-check-circle"></i> Confirm &amp; Push to Stock-In
               </button>
             </div>
           </div>
         </form>
-
 
       </div>
     </div>
@@ -2490,6 +2510,39 @@ function updateTotalReceivingSum() {
 }
 
 function validateReceiveSubmission() {
+    const srDate = (document.querySelector('#receiveItemForm input[name="sr_date"]')?.value || '').trim();
+    const challanNo = (document.querySelector('#receiveItemForm input[name="challan_no"]')?.value || '').trim();
+    const purchaseFrom = (document.querySelector('#receiveItemForm input[name="purchase_from"]')?.value || '').trim();
+    const companyCode = (document.querySelector('#receiveItemForm select[name="company_code"]')?.value || '').trim();
+    const comments = (document.querySelector('#receiveItemForm input[name="comments"]')?.value || '').trim();
+    const fileInput = document.getElementById('recv_payment_slip_file');
+    const hasExistingDoc = $('#recv_existing_doc_link a').length > 0;
+
+    if (!srDate) {
+        alert('Validation Error: Receiving Date is mandatory.');
+        return false;
+    }
+    if (!challanNo) {
+        alert('Validation Error: Challan / Invoice No is mandatory.');
+        return false;
+    }
+    if ((!fileInput || !fileInput.files || fileInput.files.length === 0) && !hasExistingDoc) {
+        alert('Validation Error: Payment Slip / Invoice Document is mandatory.');
+        return false;
+    }
+    if (!purchaseFrom) {
+        alert('Validation Error: Supplier / Vendor is mandatory.');
+        return false;
+    }
+    if (!companyCode) {
+        alert('Validation Error: Target Branch is mandatory.');
+        return false;
+    }
+    if (!comments) {
+        alert('Validation Error: Remarks / Shipment Notes are mandatory.');
+        return false;
+    }
+
     let total = 0;
     let hasOver = false;
     let overMsg = '';
@@ -2571,6 +2624,60 @@ function escapeHtml(text) {
             feedback.className = 'mt-1 text-success';
             feedback.textContent = '✓ ' + escapeHtml(file.name) + ' (' + sizeMB + ' MB) — ready to upload.';
         }
+    });
+})();
+
+// ── Make receiveModal Draggable via Header ──────────────────────────────────────
+(function initDraggableModal() {
+    let isDragging = false;
+    let startX = 0, startY = 0;
+    let initialLeft = 0, initialTop = 0;
+
+    $(document).on('mousedown', '#receiveModal .modal-header', function(e) {
+        if ($(e.target).closest('button, a, input, select, textarea, .btn-close').length) return;
+
+        const $dialog = $('#receiveModal .modal-dialog');
+        isDragging = true;
+
+        const offset = $dialog.offset();
+        startX = e.clientX;
+        startY = e.clientY;
+        initialLeft = offset.left - $(window).scrollLeft();
+        initialTop = offset.top - $(window).scrollTop();
+
+        $dialog.css({
+            'margin': '0',
+            'position': 'fixed',
+            'top': initialTop + 'px',
+            'left': initialLeft + 'px',
+            'transform': 'none'
+        });
+
+        $(document).on('mousemove.dragModal', function(e) {
+            if (!isDragging) return;
+            const dx = e.clientX - startX;
+            const dy = e.clientY - startY;
+            $dialog.css({
+                'top': Math.max(10, initialTop + dy) + 'px',
+                'left': Math.max(10, Math.min($(window).width() - $dialog.outerWidth() - 10, initialLeft + dx)) + 'px'
+            });
+        });
+
+        $(document).on('mouseup.dragModal', function() {
+            isDragging = false;
+            $(document).off('.dragModal');
+        });
+    });
+
+    $('#receiveModal').on('show.bs.modal', function() {
+        const $dialog = $(this).find('.modal-dialog');
+        $dialog.css({
+            'margin': '',
+            'position': '',
+            'top': '',
+            'left': '',
+            'transform': ''
+        });
     });
 })();
 

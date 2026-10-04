@@ -218,13 +218,61 @@ if (isset($_GET['action']) && $_GET['action'] == 'get_stock_in_category_details'
             $price = (float)($r['unit_price'] ?? 0);
             $total_valuation += ($price * $qty);
 
+            // Dynamic User Info Enrichment across any product / category / company
+            $emp_id_target = trim((string)($r['purchased_for_user_id'] ?? ($r['assigned_employee_id'] ?? '')));
+            $user_name = trim((string)($r['purchase_for_user'] ?? ''));
+
+            if (empty($user_name) && !empty($emp_id_target)) {
+                try {
+                    $e_stmt = $pdo->prepare("SELECT name, designation, department FROM employee_info WHERE emp_id = ? OR CAST(emp_id AS CHAR) = ? LIMIT 1");
+                    $e_stmt->execute([$emp_id_target, $emp_id_target]);
+                    $emp_row = $e_stmt->fetch(PDO::FETCH_ASSOC);
+                    if ($emp_row) {
+                        $r['purchase_for_user'] = $emp_row['name'];
+                        if (empty($r['purchased_user_designation'])) $r['purchased_user_designation'] = $emp_row['designation'];
+                        if (empty($r['purchased_user_dept'])) $r['purchased_user_dept'] = $emp_row['department'];
+                    }
+                } catch (Exception $e) {}
+            }
+
+            if (empty($r['purchase_for_user'])) {
+                $p_sn = trim((string)($r['purbani_serial_number'] ?? ''));
+                $m_sn = trim((string)($r['prd_serial_number'] ?? ''));
+                if (!empty($p_sn) || !empty($m_sn)) {
+                    try {
+                        $a_stmt = $pdo->prepare("
+                            SELECT 
+                                COALESCE(NULLIF(TRIM(user_name),''), NULLIF(TRIM(emp_id),'')) as assigned_usr
+                            FROM assets
+                            WHERE (
+                                (purbani_serial_number IS NOT NULL AND purbani_serial_number = :psn)
+                                OR (serial_no IS NOT NULL AND serial_no = :msn)
+                            ) AND (delete_flag = 0 OR delete_flag IS NULL)
+                            LIMIT 1
+                        ");
+                        $a_stmt->execute([':psn' => $p_sn, ':msn' => $m_sn]);
+                        $a_usr = $a_stmt->fetchColumn();
+                        if ($a_usr) {
+                            $r['purchase_for_user'] = $a_usr;
+                        }
+                    } catch (Exception $e) {}
+                }
+            }
+
+            $user_name_final = trim((string)($r['purchase_for_user'] ?? ''));
+
             $status = trim($r['present_status'] ?? '');
             if (($r['details_status'] ?? '') === 'pending') {
                 $r['status_badge'] = 'Pending Details';
                 $total_in_stock += $qty;
             } elseif (empty($status) || strcasecmp($status, 'In Stock') === 0) {
-                $r['status_badge'] = 'In Stock';
-                $total_in_stock += $qty;
+                if (!empty($user_name_final)) {
+                    $r['status_badge'] = 'Assigned';
+                    $total_assigned += $qty;
+                } else {
+                    $r['status_badge'] = 'In Stock';
+                    $total_in_stock += $qty;
+                }
             } elseif (stripos($status, 'assigned') !== false) {
                 $r['status_badge'] = 'Assigned';
                 $total_assigned += $qty;
@@ -2230,6 +2278,7 @@ try {
                       <th class="py-2.5 px-3 text-uppercase text-secondary font-monospace" style="font-size: 0.68rem; font-weight: 700; width: 60px;">ID / Co.</th>
                       <th class="py-2.5 px-3 text-uppercase text-secondary font-monospace" style="font-size: 0.68rem; font-weight: 700;">Serial Identifiers</th>
                       <th class="py-2.5 px-3 text-uppercase text-secondary font-monospace" style="font-size: 0.68rem; font-weight: 700;">Model & Specifications</th>
+                      <th class="py-2.5 px-3 text-uppercase text-secondary font-monospace" style="font-size: 0.68rem; font-weight: 700;">Assigned User / Employee</th>
                       <th class="py-2.5 px-3 text-uppercase text-secondary font-monospace" style="font-size: 0.68rem; font-weight: 700;">Vendor & Challan</th>
                       <th class="py-2.5 px-3 text-uppercase text-secondary font-monospace" style="font-size: 0.68rem; font-weight: 700;">Cost & Pricing</th>
                       <th class="py-2.5 px-3 text-uppercase text-secondary font-monospace" style="font-size: 0.68rem; font-weight: 700; width: 110px;">Status</th>
@@ -3339,12 +3388,31 @@ $(document).ready(function() {
             html += '</td>';
 
             // Col 3: Model & Hardware Specs
-            html += '<td class="py-2.5 px-3" style="max-width: 260px;">';
+            html += '<td class="py-2.5 px-3" style="max-width: 240px;">';
             html += '  <strong class="text-dark d-block" style="font-size: 0.82rem;">' + modelName + '</strong>';
             if (specs) {
-                html += '  <div class="text-muted small text-truncate" style="max-width: 250px;" title="' + specs + '">' + specs + '</div>';
+                html += '  <div class="text-muted small text-truncate" style="max-width: 230px;" title="' + specs + '">' + specs + '</div>';
             }
             html += warrHtml;
+            html += '</td>';
+
+            // Col 4: Assigned User / Employee
+            html += '<td class="py-2.5 px-3" style="min-width: 170px;">';
+            if (userAssigned) {
+                html += '  <div class="fw-bold text-dark d-flex align-items-center gap-1" style="font-size: 0.82rem;"><i class="fas fa-user-circle text-primary me-1"></i>' + userAssigned + '</div>';
+                var userSubParts = [];
+                if (r.purchased_user_designation) userSubParts.push(escapeHtml(r.purchased_user_designation));
+                if (r.purchased_user_dept) userSubParts.push(escapeHtml(r.purchased_user_dept));
+                if (userSubParts.length > 0) {
+                    html += '  <div class="text-muted small mt-0.5" style="font-size: 0.71rem;">' + userSubParts.join(' · ') + '</div>';
+                }
+                var empIdVal = escapeHtml(r.purchased_for_user_id || r.assigned_employee_id || '');
+                if (empIdVal) {
+                    html += '  <div class="text-muted font-monospace mt-0.5" style="font-size: 0.68rem;"><i class="fas fa-id-badge me-1 opacity-75"></i>ID: ' + empIdVal + '</div>';
+                }
+            } else {
+                html += '  <span class="badge bg-light text-muted border px-2 py-1 fw-normal" style="font-size: 0.72rem;"><i class="fas fa-warehouse me-1 text-secondary"></i>Unassigned (In Stock)</span>';
+            }
             html += '</td>';
 
             // Col 4: Vendor & Challan
@@ -3439,7 +3507,11 @@ $(document).ready(function() {
                     r.purchase_from,
                     r.challan_no,
                     r.consignee_company,
-                    r.purchase_for_user
+                    r.purchase_for_user,
+                    r.purchased_for_user_id,
+                    r.assigned_employee_id,
+                    r.purchased_user_designation,
+                    r.purchased_user_dept
                 ].join(' ').toLowerCase();
 
                 if (searchTarget.indexOf(query) === -1) {

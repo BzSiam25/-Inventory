@@ -407,47 +407,7 @@ try {
                         </div>
                     </div>
 
-                    <!-- Line-Level Tools: Bulk Paste Serials & Quick Employee Assignment -->
-                    <div class="row g-2 mb-3">
-                        <div class="col-md-7">
-                            <div class="bulk-paste-bar p-2.5 bg-light rounded-2 border h-100">
-                                <div class="d-flex justify-content-between align-items-center mb-1">
-                                    <span class="fw-semibold text-secondary" style="font-size:0.78rem;">
-                                        <i class="fas fa-barcode text-primary me-1"></i> Paste Hardware Serials (one per line):
-                                    </span>
-                                    <button type="button" class="btn btn-sm btn-primary py-0 px-2 btn-apply-paste" style="font-size:0.75rem;font-weight:600;">
-                                        <i class="fas fa-arrow-down me-1"></i> Distribute into Rows
-                                    </button>
-                                </div>
-                                <textarea class="form-control form-control-sm paste-serials-input font-monospace" rows="2" style="font-size:0.8rem;" placeholder="Paste serial numbers here:
-SN100234
-SN100235"></textarea>
-                            </div>
-                        </div>
-                        <div class="col-md-5">
-                            <div class="p-2.5 bg-light rounded-2 border h-100 d-flex flex-column justify-content-between">
-                                <div>
-                                    <div class="d-flex justify-content-between align-items-center mb-1">
-                                        <span class="fw-semibold text-secondary" style="font-size:0.78rem;">
-                                            <i class="fas fa-user-plus text-success me-1"></i> Quick Assign Employee (All Units in Line):
-                                        </span>
-                                    </div>
-                                    <div class="input-group input-group-sm mb-1">
-                                        <span class="input-group-text bg-white text-muted px-2" style="font-size:0.75rem;"><i class="fas fa-id-badge"></i></span>
-                                        <input type="text" class="form-control form-control-sm group-emp-assign-input font-monospace"
-                                               list="employees-id-datalist"
-                                               placeholder="Type Emp ID or Name..." style="font-size:0.8rem;">
-                                        <button type="button" class="btn btn-sm btn-success px-2.5 btn-apply-group-emp fw-semibold" style="font-size:0.75rem;">
-                                            <i class="fas fa-users me-1"></i> Apply to All
-                                        </button>
-                                    </div>
-                                </div>
-                                <div class="text-muted small" style="font-size:0.72rem;">
-                                    <i class="fas fa-info-circle me-1 text-primary"></i> Applies Emp ID, Name, Designation &amp; Dept across all units of this line dynamically.
-                                </div>
-                            </div>
-                        </div>
-                    </div>
+
 
                     <!-- Editable Units Table -->
                     <div class="table-responsive mb-3">

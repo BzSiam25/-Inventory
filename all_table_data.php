@@ -913,7 +913,7 @@ $(document).ready(function() {
         var originalHtml = $btn.html();
         $btn.prop('disabled', true).html('<span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span> Deleting...');
 
-        $.post('all_data.php?ajax=1', {
+        $.post('all_data.php?ajax=1&item=' + encodeURIComponent(item), {
             delete_all: 'true',
             item: item,
             target_company: targetCompany
@@ -925,7 +925,7 @@ $(document).ready(function() {
                 modalInstance.hide();
             }
 
-            if (res.success) {
+            if (res && res.success) {
                 // Reload current category view
                 loadCategoryData('all_data.php?item=' + encodeURIComponent(item));
 
@@ -948,11 +948,20 @@ $(document).ready(function() {
                     }
                 }
             } else {
-                alert(res.message || 'An error occurred while deleting records.');
+                alert((res && res.message) ? res.message : 'An error occurred while deleting records.');
             }
         }, 'json').fail(function(xhr, status, error) {
             $btn.prop('disabled', false).html(originalHtml);
-            alert('Request failed: ' + error);
+            var errMessage = 'Request failed: ' + error;
+            if (xhr.responseJSON && xhr.responseJSON.message) {
+                errMessage = xhr.responseJSON.message;
+            } else if (xhr.responseText) {
+                try {
+                    var parsed = JSON.parse(xhr.responseText);
+                    if (parsed.message) errMessage = parsed.message;
+                } catch(e) {}
+            }
+            alert(errMessage);
         });
     });
 

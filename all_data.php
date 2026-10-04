@@ -10,12 +10,26 @@ $user_company = get_user_company();
 $is_admin = is_company_admin() || $is_super_admin;
 
 // Get item (table name)
-$raw_item = isset($_GET['item']) ? trim($_GET['item']) : '';
+$raw_item = isset($_REQUEST['item']) ? trim($_REQUEST['item']) : '';
 if (!$raw_item) {
+  if ($is_ajax) {
+    header('Content-Type: application/json');
+    echo json_encode(['success' => false, 'message' => 'No item selected.']);
+    exit;
+  }
   echo "No item selected.";
   exit;
 }
 $item = get_table_for_category($pdo, $raw_item);
+if (!$item) {
+  if ($is_ajax) {
+    header('Content-Type: application/json');
+    echo json_encode(['success' => false, 'message' => 'Invalid category selected.']);
+    exit;
+  }
+  echo "Invalid category selected.";
+  exit;
+}
 
 // Tracking recent items
 if (!isset($_SESSION['recent_categories'])) {
@@ -217,6 +231,11 @@ try {
   $data_stmt->execute();
   $data = $data_stmt->fetchAll(PDO::FETCH_ASSOC);
 } catch (PDOException $e) {
+  if ($is_ajax) {
+      header('Content-Type: application/json');
+      echo json_encode(['success' => false, 'message' => 'Error: ' . $e->getMessage()]);
+      exit;
+  }
   echo "Error: " . $e->getMessage();
   exit;
 }
