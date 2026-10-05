@@ -120,6 +120,39 @@ if (isset($_GET['action']) && $_GET['action'] === 'get_upload_history') {
     exit;
 }
 
+// Backend handler: Delete individual upload history item
+if (isset($_GET['action']) && $_GET['action'] === 'delete_upload_history_item') {
+    header('Content-Type: application/json');
+    $raw = file_get_contents('php://input');
+    $data = json_decode($raw, true) ?: [];
+    $id = intval($data['id'] ?? ($_GET['id'] ?? 0));
+
+    if ($id > 0) {
+        try {
+            $stmt = $pdo->prepare("DELETE FROM upload_history WHERE id = ?");
+            $stmt->execute([$id]);
+            echo json_encode(['status' => 'success']);
+        } catch (Exception $e) {
+            echo json_encode(['status' => 'error', 'message' => $e->getMessage()]);
+        }
+    } else {
+        echo json_encode(['status' => 'error', 'message' => 'Invalid history ID.']);
+    }
+    exit;
+}
+
+// Backend handler: Clear all upload history
+if (isset($_GET['action']) && $_GET['action'] === 'clear_upload_history') {
+    header('Content-Type: application/json');
+    try {
+        $pdo->exec("DELETE FROM upload_history");
+        echo json_encode(['status' => 'success']);
+    } catch (Exception $e) {
+        echo json_encode(['status' => 'error', 'message' => $e->getMessage()]);
+    }
+    exit;
+}
+
 // Fetch all active categories from DB for JS auto-detection
 $db_categories_json = [];
 try {
@@ -625,14 +658,17 @@ try {
               <div class="upload-main-card p-3" id="uploadHistoryContainer">
                   <div class="d-flex justify-content-between align-items-center mb-2">
                       <h6 class="fw-bold mb-0" style="font-size: .82rem; color: #475569;"><i class="fas fa-history text-secondary me-1"></i>Recent Upload History</h6>
-                      <span class="badge bg-light text-secondary border" id="uploadHistoryBadge"><?= count($upload_history_logs) ?> recorded</span>
+                      <div class="d-flex align-items-center">
+                          <span class="badge bg-light text-secondary border" id="uploadHistoryBadge"><?= count($upload_history_logs) ?> recorded</span>
+                          <button class="btn btn-outline-danger btn-sm py-0 px-2 ms-2" id="clearAllHistoryBtn" style="font-size: .72rem; <?= empty($upload_history_logs) ? 'display: none;' : '' ?>" onclick="clearAllUploadHistory()" title="Delete all history entries"><i class="fas fa-trash-alt me-1"></i>Clear History</button>
+                      </div>
                   </div>
                   <div style="overflow-x: auto;">
                       <table class="table history-table mb-0">
-                          <thead><tr><th>File</th><th>Category</th><th>User</th><th>Time</th><th>Total</th><th>Inserted</th><th>Skipped</th><th>Failed</th></tr></thead>
+                          <thead><tr><th>File</th><th>Category</th><th>User</th><th>Time</th><th>Total</th><th>Inserted</th><th>Skipped</th><th>Failed</th><th class="text-end">Action</th></tr></thead>
                           <tbody id="uploadHistoryTableBody">
                               <?php if (empty($upload_history_logs)): ?>
-                              <tr id="emptyHistoryRow"><td colspan="8" class="text-center text-secondary py-3" style="font-size: .78rem;">No recent upload history found.</td></tr>
+                              <tr id="emptyHistoryRow"><td colspan="9" class="text-center text-secondary py-3" style="font-size: .78rem;">No recent upload history found.</td></tr>
                               <?php else: ?>
                                   <?php foreach ($upload_history_logs as $log): ?>
                                   <tr>
@@ -644,6 +680,9 @@ try {
                                       <td class="text-success fw-bold"><?= (int)$log['inserted_rows'] ?></td>
                                       <td class="text-warning"><?= (int)$log['skipped_rows'] ?></td>
                                       <td class="<?= (int)$log['failed_rows'] > 0 ? 'text-danger fw-bold' : 'text-secondary' ?>"><?= (int)$log['failed_rows'] ?></td>
+                                      <td class="text-end">
+                                          <button class="btn btn-link text-danger p-0 border-0 btn-delete-history" onclick="deleteUploadHistoryItem(<?= (int)$log['id'] ?>)" title="Delete entry" style="font-size: .78rem;"><i class="fas fa-trash-alt"></i></button>
+                                      </td>
                                   </tr>
                                   <?php endforeach; ?>
                               <?php endif; ?>
@@ -699,10 +738,12 @@ document.addEventListener('DOMContentLoaded', () => {
             if (data.status === 'success' && Array.isArray(data.history)) {
                 const tbody = $('uploadHistoryTableBody');
                 const badge = $('uploadHistoryBadge');
+                const clearBtn = $('clearAllHistoryBtn');
                 if (badge) badge.textContent = `${data.history.length} recorded`;
+                if (clearBtn) clearBtn.style.display = data.history.length > 0 ? 'inline-block' : 'none';
                 if (!tbody) return;
                 if (data.history.length === 0) {
-                    tbody.innerHTML = '<tr id="emptyHistoryRow"><td colspan="8" class="text-center text-secondary py-3" style="font-size: .78rem;">No recent upload history found.</td></tr>';
+                    tbody.innerHTML = '<tr id="emptyHistoryRow"><td colspan="9" class="text-center text-secondary py-3" style="font-size: .78rem;">No recent upload history found.</td></tr>';
                 } else {
                     tbody.innerHTML = data.history.map(log => `
                         <tr>
@@ -714,6 +755,9 @@ document.addEventListener('DOMContentLoaded', () => {
                             <td class="text-success fw-bold">${parseInt(log.inserted_rows) || 0}</td>
                             <td class="text-warning">${parseInt(log.skipped_rows) || 0}</td>
                             <td class="${(parseInt(log.failed_rows) || 0) > 0 ? 'text-danger fw-bold' : 'text-secondary'}">${parseInt(log.failed_rows) || 0}</td>
+                            <td class="text-end">
+                                <button class="btn btn-link text-danger p-0 border-0 btn-delete-history" onclick="deleteUploadHistoryItem(${log.id})" title="Delete entry" style="font-size: .78rem;"><i class="fas fa-trash-alt"></i></button>
+                            </td>
                         </tr>
                     `).join('');
                 }
@@ -722,6 +766,44 @@ document.addEventListener('DOMContentLoaded', () => {
             console.error('Failed to refresh upload history:', e);
         }
     }
+
+    window.deleteUploadHistoryItem = async function(id) {
+        if (!confirm('Are you sure you want to delete this history entry?')) return;
+        try {
+            const res = await fetch('upload.php?action=delete_upload_history_item', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ id: id })
+            });
+            const data = await res.json();
+            if (data.status === 'success') {
+                refreshUploadHistoryTable();
+            } else {
+                alert('Failed to delete entry: ' + (data.message || 'Unknown error'));
+            }
+        } catch (e) {
+            console.error('Error deleting history item:', e);
+            alert('An error occurred while deleting the history entry.');
+        }
+    };
+
+    window.clearAllUploadHistory = async function() {
+        if (!confirm('Are you sure you want to delete ALL upload history entries?')) return;
+        try {
+            const res = await fetch('upload.php?action=clear_upload_history', {
+                method: 'POST'
+            });
+            const data = await res.json();
+            if (data.status === 'success') {
+                refreshUploadHistoryTable();
+            } else {
+                alert('Failed to clear history: ' + (data.message || 'Unknown error'));
+            }
+        } catch (e) {
+            console.error('Error clearing upload history:', e);
+            alert('An error occurred while clearing upload history.');
+        }
+    };
 
     function showSuccessModal(config) {
         const modalEl = document.getElementById('uploadSuccessModal');
