@@ -158,7 +158,7 @@ body {
     left: 0;
     right: 0;
     bottom: 0;
-    background: rgba(15, 23, 42, 0.65);
+    background: rgba(0, 0, 0, 0.5);
     backdrop-filter: blur(4px);
     -webkit-backdrop-filter: blur(4px);
     z-index: 1040;
@@ -166,7 +166,8 @@ body {
     pointer-events: none;
     transition: opacity 0.3s ease;
 }
-.sidebar-backdrop.show-mobile {
+.sidebar-backdrop.show-mobile,
+.sidebar-backdrop.show {
     opacity: 1;
     pointer-events: auto;
 }
@@ -175,16 +176,29 @@ body {
     .sidebar-column {
         position: fixed !important;
         top: 0;
-        left: -285px;
-        width: 285px !important;
+        left: 0 !important;
+        width: 280px !important;
         height: 100vh !important;
+        transform: translateX(-100%) !important;
+        transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1) !important;
         z-index: 1050 !important;
-        transition: left 0.3s cubic-bezier(0.4, 0, 0.2, 1);
         box-shadow: 4px 0 25px rgba(0,0,0,0.35);
     }
-    .sidebar-column.show-mobile {
-        left: 0 !important;
+    .sidebar-column.show-mobile,
+    .sidebar-column.show {
+        transform: translateX(0) !important;
     }
+
+    /* Reset main content container so page content renders immediately at top on mobile */
+    .col-md-9, .col-lg-10, .main-content, .content-wrapper, .main-content-req, .pw {
+        margin-left: 0 !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        flex: 0 0 100% !important;
+        padding: 15px !important;
+        position: relative !important;
+    }
+
     /* Touch target optimizations for mobile controls */
     .form-control, .form-select, .btn, .action-btn {
         min-height: 44px;
@@ -354,19 +368,31 @@ document.addEventListener('DOMContentLoaded', function() {
     var closeBtn = document.getElementById('closeSidebarBtn');
 
     function closeMobileSidebar() {
-        if (sidebar) sidebar.classList.remove('show-mobile');
-        if (backdrop) backdrop.classList.remove('show-mobile');
+        if (sidebar) {
+            sidebar.classList.remove('show-mobile');
+            sidebar.classList.remove('show');
+        }
+        if (backdrop) {
+            backdrop.classList.remove('show-mobile');
+            backdrop.classList.remove('show');
+        }
         document.body.style.overflow = '';
     }
 
     function openMobileSidebar() {
-        if (sidebar) sidebar.classList.add('show-mobile');
-        if (backdrop) backdrop.classList.add('show-mobile');
+        if (sidebar) {
+            sidebar.classList.add('show-mobile');
+            sidebar.classList.add('show');
+        }
+        if (backdrop) {
+            backdrop.classList.add('show-mobile');
+            backdrop.classList.add('show');
+        }
         document.body.style.overflow = 'hidden';
     }
 
     function toggleMobileSidebar() {
-        if (sidebar && sidebar.classList.contains('show-mobile')) {
+        if (sidebar && (sidebar.classList.contains('show-mobile') || sidebar.classList.contains('show'))) {
             closeMobileSidebar();
         } else {
             openMobileSidebar();
