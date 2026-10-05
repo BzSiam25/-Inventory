@@ -286,8 +286,8 @@ $factory_names = get_factory_names();
     @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap');
     
     html, body {
-        height: 100vh !important;
-        overflow: hidden !important;
+        height: 100vh;
+        overflow: hidden;
         font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
         background-color: #F8FAFC;
         font-size: 0.85rem;
@@ -298,9 +298,27 @@ $factory_names = get_factory_names();
     .main-content-req {
         padding: 1rem 1.25rem !important;
         background-color: #F8FAFC;
-        height: 100vh !important;
+        height: 100vh;
         overflow-y: auto !important;
         overflow-x: hidden !important;
+    }
+
+    @media (max-width: 768px) {
+        html, body {
+            height: auto !important;
+            overflow: auto !important;
+            overflow-x: hidden !important;
+        }
+        .main-content-req {
+            height: auto !important;
+            padding: 0.75rem !important;
+        }
+        .form-control, .form-select, .btn {
+            min-height: 42px;
+        }
+        .item-row {
+            padding: 10px !important;
+        }
     }
     
     /* Compact Dashboard Header */

@@ -148,10 +148,68 @@ body {
 }
 .sidebar-column .btn-danger i { width: 22px !important; text-align: center; margin-right: 10px; font-size: 13px !important; }
 .sidebar-column .btn-danger:hover { background: rgba(220, 38, 38, 0.3) !important; color: #FCA5A5 !important; border-color: rgba(220, 38, 38, 0.4) !important; transform: none !important; box-shadow: none !important; }
-.sidebar-logo-container { position: sticky; top: 0; z-index: 20; margin: 0 0 12px; text-align: center; padding: 0 0 12px; border-bottom: 1px solid rgba(255, 255, 255, 0.06); background: #0F172A; left: 0; right: 0; box-shadow: 0 1px 6px rgba(0,0,0,0.35); }
-.sidebar-logo-container img { max-width: 130px; padding: 4px 0 0; display: inline-block; }
+.sidebar-logo-container { position: sticky; top: 0; z-index: 20; margin: 0 0 12px; text-align: center; padding: 12px 14px; border-bottom: 1px solid rgba(255, 255, 255, 0.06); background: #0F172A; left: 0; right: 0; box-shadow: 0 1px 6px rgba(0,0,0,0.35); display: flex; align-items: center; justify-content: space-between; }
+.sidebar-logo-container img { max-width: 130px; display: inline-block; }
 
+/* Mobile Off-Canvas Drawer & Global Touch/Table/Modal Responsiveness */
+.sidebar-backdrop {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(15, 23, 42, 0.65);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+    z-index: 1040;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.3s ease;
+}
+.sidebar-backdrop.show-mobile {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+@media (max-width: 768px) {
+    .sidebar-column {
+        position: fixed !important;
+        top: 0;
+        left: -285px;
+        width: 285px !important;
+        height: 100vh !important;
+        z-index: 1050 !important;
+        transition: left 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        box-shadow: 4px 0 25px rgba(0,0,0,0.35);
+    }
+    .sidebar-column.show-mobile {
+        left: 0 !important;
+    }
+    /* Touch target optimizations for mobile controls */
+    .form-control, .form-select, .btn, .action-btn {
+        min-height: 44px;
+    }
+    .btn-sm, .form-control-sm, .form-select-sm {
+        min-height: 38px;
+    }
+    /* Global Mobile Table Wrapper Overflow */
+    .table-responsive {
+        width: 100%;
+        overflow-x: auto !important;
+        -webkit-overflow-scrolling: touch;
+    }
+    /* Global Mobile Modal Scaling */
+    .modal-dialog {
+        max-width: 95vw !important;
+        margin: 10px auto !important;
+    }
+    .modal-content {
+        max-height: 90vh !important;
+        overflow-y: auto !important;
+    }
+}
 </style>
+<div class="sidebar-backdrop" id="sidebarBackdrop"></div>
 <div class="col-md-3 col-lg-2 sidebar-column d-flex flex-column" id="mainSidebar">
 <script>
 // Instant scroll restoration before DOM rendering to prevent visual jump
@@ -167,6 +225,7 @@ body {
 </script>
 <div class="sidebar-logo-container">
 <img src="img/logo.png" alt="Purbani Logo">
+<button type="button" class="btn-close btn-close-white d-md-none ms-auto me-1" id="closeSidebarBtn" aria-label="Close menu"></button>
 </div>
 <ul class="nav flex-column mb-auto">
 <?php $currentPage = basename($_SERVER['PHP_SELF']); ?>
@@ -289,5 +348,56 @@ document.addEventListener('DOMContentLoaded', function() {
             }
         });
     });
+
+    // Mobile Off-Canvas Drawer Logic
+    var backdrop = document.getElementById('sidebarBackdrop');
+    var closeBtn = document.getElementById('closeSidebarBtn');
+
+    function closeMobileSidebar() {
+        if (sidebar) sidebar.classList.remove('show-mobile');
+        if (backdrop) backdrop.classList.remove('show-mobile');
+        document.body.style.overflow = '';
+    }
+
+    function openMobileSidebar() {
+        if (sidebar) sidebar.classList.add('show-mobile');
+        if (backdrop) backdrop.classList.add('show-mobile');
+        document.body.style.overflow = 'hidden';
+    }
+
+    function toggleMobileSidebar() {
+        if (sidebar && sidebar.classList.contains('show-mobile')) {
+            closeMobileSidebar();
+        } else {
+            openMobileSidebar();
+        }
+    }
+
+    // Attach listener to any sidebar toggle buttons (#sidebarToggle or .mobile-sidebar-toggle)
+    document.addEventListener('click', function(e) {
+        var toggleTrigger = e.target.closest('#sidebarToggle, .mobile-sidebar-toggle');
+        if (toggleTrigger) {
+            e.preventDefault();
+            toggleMobileSidebar();
+        }
+    });
+
+    if (backdrop) {
+        backdrop.addEventListener('click', closeMobileSidebar);
+    }
+    if (closeBtn) {
+        closeBtn.addEventListener('click', closeMobileSidebar);
+    }
+
+    // Auto-close mobile drawer when navigating links on small screens
+    if (sidebar) {
+        sidebar.querySelectorAll('a.nav-link:not(.sidebar-collapse-toggle), .btn-danger').forEach(function(link) {
+            link.addEventListener('click', function() {
+                if (window.innerWidth <= 768) {
+                    closeMobileSidebar();
+                }
+            });
+        });
+    }
 });
 </script>

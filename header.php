@@ -312,6 +312,30 @@ if ($is_admin && isset($pdo)) {
 .user-name { font-size: 0.82rem; font-weight: 600; color: #111827; line-height: 1.15; }
 .user-role { font-size: 0.70rem; color: #6b7280; line-height: 1.1; }
 
+@media (max-width: 768px) {
+  .dashboard-header {
+    padding: 8px 12px !important;
+  }
+  .header-title h2 {
+    font-size: 1.02rem !important;
+  }
+  .header-title p {
+    display: none !important;
+  }
+  .header-actions {
+    gap: 8px !important;
+  }
+  .search-bar {
+    width: 120px !important;
+  }
+  .date-pill {
+    display: none !important;
+  }
+  .user-info {
+    display: none !important;
+  }
+}
+
 .user-chevron {
   font-size: 0.68rem; 
   color: #9ca3af; 
@@ -431,9 +455,14 @@ if ($is_admin && isset($pdo)) {
 </style>
 
 <div class="dashboard-header">
-  <div class="header-title">
-    <h2><?php if (!empty($page_icon)): ?><i class="<?= htmlspecialchars($page_icon) ?>"></i><?php endif; ?><?php echo isset($page_title) ? htmlspecialchars($page_title) : 'Company Dashboard'; ?></h2>
-    <p><?php echo isset($page_subtitle) ? htmlspecialchars($page_subtitle) : 'Manage and monitor all company inventories from one place.'; ?></p>
+  <div class="d-flex align-items-center">
+    <button class="btn border-0 text-dark p-0 me-2.5 d-md-none mobile-sidebar-toggle" id="sidebarToggle" type="button" aria-label="Toggle navigation" style="font-size: 1.25rem; min-height: 38px; min-width: 38px;">
+      <i class="fas fa-bars"></i>
+    </button>
+    <div class="header-title">
+      <h2><?php if (!empty($page_icon)): ?><i class="<?= htmlspecialchars($page_icon) ?>"></i><?php endif; ?><?php echo isset($page_title) ? htmlspecialchars($page_title) : 'Company Dashboard'; ?></h2>
+      <p><?php echo isset($page_subtitle) ? htmlspecialchars($page_subtitle) : 'Manage and monitor all company inventories from one place.'; ?></p>
+    </div>
   </div>
   <div class="header-actions">
     <?php if (empty($hide_header_search)): ?>

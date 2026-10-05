@@ -138,8 +138,7 @@ try {
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Dashboard</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/css/bootstrap.min.css" rel="stylesheet">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
@@ -148,8 +147,16 @@ try {
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
   
   <style>
-    /* Exact UI Matching from Image */
-    body { font-family: 'Outfit', sans-serif; background-color: #f8fafc !important; color: #0f172a; overflow: hidden; }
+    /* Exact UI Matching & Mobile Responsiveness */
+    body { font-family: 'Outfit', sans-serif; background-color: #f8fafc !important; color: #0f172a; overflow-x: hidden; }
+    
+    @media (max-width: 768px) {
+      .main-grid { padding: 12px !important; }
+      .quick-actions { position: static !important; margin-bottom: 20px; }
+      .summary-card { padding: 14px !important; gap: 10px !important; }
+      .summary-icon { width: 42px !important; height: 42px !important; font-size: 1.2rem !important; }
+      .summary-details h2 { font-size: 1.25rem !important; }
+    }
     
     /* Summary Cards */
     .summary-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 20px; display: flex; align-items: center; gap: 15px; height: 100%; box-shadow: 0 2px 4px rgba(0,0,0,0.02); }
