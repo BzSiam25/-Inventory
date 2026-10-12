@@ -1,5 +1,7 @@
 <?php
-session_start();
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
 require_once 'config.php';
 require_once 'notification_helper.php';
 
@@ -25,13 +27,91 @@ $count_email_reqs = (int)$pdo->query("SELECT COUNT(*) FROM notifications WHERE t
 $count_transfers = (int)$pdo->query("SELECT COUNT(*) FROM notifications WHERE type LIKE '%Transfer%'")->fetchColumn();
 $count_employees = (int)$pdo->query("SELECT COUNT(*) FROM notifications WHERE type LIKE '%Employee%'")->fetchColumn();
 
+// Interactive Category Filter Definitions
+$category_items = [
+    [
+        'key' => '',
+        'label' => 'All Notifications',
+        'short_label' => 'All Alerts',
+        'count' => $count_all,
+        'icon' => 'fas fa-layer-group',
+        'icon_bg' => '#eff6ff',
+        'icon_color' => '#2563eb',
+        'border_color' => '#2563eb'
+    ],
+    [
+        'key' => 'Stock In',
+        'label' => 'Stock In',
+        'short_label' => 'Stock In',
+        'count' => $count_stock_in,
+        'icon' => 'fas fa-box-archive',
+        'icon_bg' => '#ecfdf5',
+        'icon_color' => '#059669',
+        'border_color' => '#10b981'
+    ],
+    [
+        'key' => 'Product Requisition',
+        'label' => 'Product Requisitions',
+        'short_label' => 'Product Reqs',
+        'count' => $count_prod_reqs,
+        'icon' => 'fas fa-laptop',
+        'icon_bg' => '#ecfeff',
+        'icon_color' => '#0891b2',
+        'border_color' => '#06b6d4'
+    ],
+    [
+        'key' => 'Transfer',
+        'label' => 'Asset Transfers',
+        'short_label' => 'Transfers',
+        'count' => $count_transfers,
+        'icon' => 'fas fa-exchange-alt',
+        'icon_bg' => '#eef2ff',
+        'icon_color' => '#4f46e5',
+        'border_color' => '#6366f1'
+    ],
+    [
+        'key' => 'Employee',
+        'label' => 'Employees',
+        'short_label' => 'Employees',
+        'count' => $count_employees,
+        'icon' => 'fas fa-user-tie',
+        'icon_bg' => '#fff1f2',
+        'icon_color' => '#e11d48',
+        'border_color' => '#f43f5e'
+    ],
+    [
+        'key' => 'Stock Out',
+        'label' => 'Dispatches',
+        'short_label' => 'Dispatches',
+        'count' => $count_dispatches,
+        'icon' => 'fas fa-box-open',
+        'icon_bg' => '#fffbeb',
+        'icon_color' => '#d97706',
+        'border_color' => '#f59e0b'
+    ],
+    [
+        'key' => 'Email Requisition',
+        'label' => 'Email Requisitions',
+        'short_label' => 'Email Reqs',
+        'count' => $count_email_reqs,
+        'icon' => 'fas fa-envelope',
+        'icon_bg' => '#faf5ff',
+        'icon_color' => '#9333ea',
+        'border_color' => '#a855f7'
+    ]
+];
+
 // Build Dynamic SQL Query
 $where_clauses = [];
 $params = [];
 
 if (!empty($type_filter)) {
-    $where_clauses[] = "type = :type_filter";
-    $params[':type_filter'] = $type_filter;
+    if ($type_filter === 'Stock Out' || $type_filter === 'Dispatch') {
+        $where_clauses[] = "(type LIKE '%Stock Out%' OR type LIKE '%Dispatch%')";
+    } else {
+        $where_clauses[] = "type LIKE :type_filter";
+        $params[':type_filter'] = '%' . $type_filter . '%';
+    }
 }
 
 if (!empty($search_query)) {
@@ -61,6 +141,7 @@ $paged_notifications = $stmt->fetchAll(PDO::FETCH_ASSOC);
 $page_title = "Notification History";
 $page_subtitle = "Complete archive and search log of all system notifications and alerts.";
 $page_icon = "fas fa-bell";
+$hide_header_search = true;
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -75,95 +156,85 @@ $page_icon = "fas fa-bell";
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
     body { font-family: 'Inter', system-ui, -apple-system, sans-serif; background-color: #f8fafc; color: #0f172a; font-size: 13px; }
     
-    /* Header Banner */
-    .page-header-banner {
+    /* Interactive KPI Filter Cards */
+    .kpi-filter-card {
         background: #ffffff;
         border: 1px solid #e2e8f0;
         border-radius: 8px;
-        padding: 8px 14px;
-        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
-    }
-    .badge-icon-header {
-        width: 28px;
-        height: 28px;
-        border-radius: 6px;
-        background: #eff6ff;
-        color: #2563eb;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        font-size: 0.85rem;
-    }
-
-    /* Mini KPI Metric Cards */
-    .kpi-mini-card {
-        background: #ffffff;
-        border: 1px solid #e2e8f0;
-        border-radius: 8px;
-        padding: 8px 12px;
+        padding: 8px 10px;
         display: flex;
         align-items: center;
-        gap: 10px;
+        gap: 9px;
+        text-decoration: none;
+        color: #0f172a;
         box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
-        transition: transform 0.15s ease;
+        transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+        position: relative;
+        min-height: 54px;
+        cursor: pointer;
     }
-    .kpi-mini-card:hover { transform: translateY(-1px); }
-    .kpi-mini-icon {
-        width: 34px;
-        height: 34px;
+    .kpi-filter-card:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 4px 10px rgba(15, 23, 42, 0.08);
+        border-color: #cbd5e1;
+        color: #0f172a;
+    }
+    .kpi-filter-card.active {
+        background: #f8faff;
+        border-color: #2563eb !important;
+        box-shadow: 0 2px 8px rgba(37, 99, 235, 0.14);
+    }
+    .kpi-filter-icon {
+        width: 32px;
+        height: 32px;
         border-radius: 7px;
         display: flex;
         align-items: center;
         justify-content: center;
-        font-size: 0.95rem;
+        font-size: 0.90rem;
         flex-shrink: 0;
     }
-    .kpi-blue { background: #eff6ff; color: #2563eb; }
-    .kpi-amber { background: #fffbeb; color: #d97706; }
-    .kpi-cyan { background: #ecfeff; color: #0891b2; }
-    .kpi-purple { background: #faf5ff; color: #9333ea; }
-    .kpi-mini-val {
-        font-size: 1.12rem;
+    .kpi-filter-body {
+        min-width: 0;
+        flex: 1;
+    }
+    .kpi-filter-val {
+        font-size: 1.15rem;
         font-weight: 700;
         color: #0f172a;
         line-height: 1.1;
     }
-    .kpi-mini-lbl {
-        font-size: 0.68rem;
+    .kpi-filter-card.active .kpi-filter-val {
+        color: #1d4ed8;
+    }
+    .kpi-filter-lbl {
+        font-size: 0.67rem;
         font-weight: 600;
         color: #64748b;
         text-transform: uppercase;
         letter-spacing: 0.3px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .kpi-filter-card.active .kpi-filter-lbl {
+        color: #2563eb;
+    }
+    .kpi-active-badge {
+        position: absolute;
+        top: 4px;
+        right: 6px;
+        font-size: 0.68rem;
+        color: #2563eb;
     }
 
-    /* Combined Search & Filter Toolbar */
-    .filter-toolbar-card {
+    /* Filter Action Card */
+    .filter-action-card {
         background: #ffffff;
         border: 1px solid #e2e8f0;
         border-radius: 8px;
         padding: 6px 12px;
         box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
-    }
-    .category-pill {
-        padding: 3px 9px;
-        border-radius: 16px;
-        font-size: 0.74rem;
-        font-weight: 600;
-        border: 1px solid #cbd5e1;
-        background: #ffffff;
-        color: #475569;
-        text-decoration: none;
-        display: inline-flex;
-        align-items: center;
-        gap: 4px;
-        transition: all 0.15s ease;
-    }
-    .category-pill:hover { background: #f1f5f9; color: #0f172a; border-color: #94a3b8; }
-    .category-pill.active {
-        background: #2563eb;
-        color: #ffffff;
-        border-color: #2563eb;
-        box-shadow: 0 2px 5px rgba(37, 99, 235, 0.22);
     }
 
     /* High-Density Notification Table */
@@ -266,106 +337,92 @@ $page_icon = "fas fa-bell";
 <div class="p-2.5 px-3">
 <div style="max-width: 1400px; margin: 0 auto;">
 
-<!-- 1. COMPACT PAGE HEADER BANNER -->
-<div class="page-header-banner d-flex justify-content-between align-items-center mb-2">
-    <div>
-        <div class="breadcrumb-nav mb-0" style="font-size: 0.72rem; color: #64748b;">
-            <a href="dashboard.php" class="text-decoration-none text-muted"><i class="fas fa-home me-1"></i> Dashboard</a> / <span>Notifications</span>
-        </div>
-        <h5 class="fw-bold text-dark mb-0 d-flex align-items-center gap-2" style="font-size: 1.05rem;">
-            <span class="badge-icon-header"><i class="fas fa-bell"></i></span>
-            Notification History
-        </h5>
-    </div>
-    <div class="d-flex gap-1.5 align-items-center">
-        <a href="#" id="historyMarkAllBtn" class="btn btn-sm btn-outline-success fw-semibold py-1 px-2.5" style="font-size: 0.76rem;">
-            <i class="fas fa-check-double me-1"></i> Mark All as Read
-        </a>
-        <?php if (!empty($search_query) || !empty($type_filter)): ?>
-            <a href="notification_history.php" class="btn btn-sm btn-outline-secondary py-1 px-2.5" style="font-size: 0.76rem;">
-                <i class="fas fa-rotate-right me-1"></i> Reset Filters
-            </a>
-        <?php endif; ?>
-    </div>
-</div>
-
-<!-- 2. MINI 4-KPI SUMMARY ROW -->
+<!-- 1. INTERACTIVE CATEGORY METRIC FILTER CARDS (7 Categories) -->
 <div class="row g-2 mb-2">
-    <div class="col-6 col-md-3">
-        <div class="kpi-mini-card">
-            <div class="kpi-mini-icon kpi-blue"><i class="fas fa-bell"></i></div>
-            <div>
-                <div class="kpi-mini-val"><?= number_format($count_all) ?></div>
-                <div class="kpi-mini-lbl">Total Notifications</div>
+    <?php foreach ($category_items as $cat): ?>
+    <?php 
+        $is_active = (empty($cat['key']) && empty($type_filter)) || (!empty($cat['key']) && $type_filter === $cat['key']);
+        $link_params = [];
+        if (!empty($cat['key'])) {
+            $link_params['type'] = $cat['key'];
+        }
+        if (!empty($search_query)) {
+            $link_params['search'] = $search_query;
+        }
+        $cat_href = 'notification_history.php' . (!empty($link_params) ? '?' . http_build_query($link_params) : '');
+    ?>
+    <div class="col-6 col-sm-4 col-md-3 col-xl">
+        <a href="<?= $cat_href ?>" class="kpi-filter-card <?= $is_active ? 'active' : '' ?>" style="border-left: 3px solid <?= $cat['border_color'] ?>;" title="Filter by <?= htmlspecialchars($cat['label']) ?>">
+            <div class="kpi-filter-icon" style="background-color: <?= $cat['icon_bg'] ?>; color: <?= $cat['icon_color'] ?>;">
+                <i class="<?= $cat['icon'] ?>"></i>
             </div>
-        </div>
-    </div>
-    <div class="col-6 col-md-3">
-        <div class="kpi-mini-card">
-            <div class="kpi-mini-icon kpi-amber"><i class="fas fa-box-open"></i></div>
-            <div>
-                <div class="kpi-mini-val"><?= number_format($count_dispatches) ?></div>
-                <div class="kpi-mini-lbl">Dispatches</div>
+            <div class="kpi-filter-body">
+                <div class="kpi-filter-val"><?= number_format($cat['count']) ?></div>
+                <div class="kpi-filter-lbl"><?= htmlspecialchars($cat['short_label']) ?></div>
             </div>
-        </div>
+            <?php if ($is_active): ?>
+                <span class="kpi-active-badge" title="Active Filter"><i class="fas fa-check-circle"></i></span>
+            <?php endif; ?>
+        </a>
     </div>
-    <div class="col-6 col-md-3">
-        <div class="kpi-mini-card">
-            <div class="kpi-mini-icon kpi-cyan"><i class="fas fa-laptop"></i></div>
-            <div>
-                <div class="kpi-mini-val"><?= number_format($count_prod_reqs) ?></div>
-                <div class="kpi-mini-lbl">Product Requisitions</div>
-            </div>
-        </div>
-    </div>
-    <div class="col-6 col-md-3">
-        <div class="kpi-mini-card">
-            <div class="kpi-mini-icon kpi-purple"><i class="fas fa-envelope"></i></div>
-            <div>
-                <div class="kpi-mini-val"><?= number_format($count_email_reqs) ?></div>
-                <div class="kpi-mini-lbl">Email Requisitions</div>
-            </div>
-        </div>
-    </div>
+    <?php endforeach; ?>
 </div>
 
-<!-- 3. COMBINED SEARCH & CATEGORY FILTER TOOLBAR -->
-<div class="filter-toolbar-card mb-2">
-    <form method="GET" action="" class="row g-2 align-items-center">
-        <div class="col-12 col-md-4 col-lg-3">
-            <div class="input-group input-group-sm">
-                <span class="input-group-text bg-white border-end-0 text-muted ps-2.5"><i class="fas fa-magnifying-glass"></i></span>
-                <input type="text" name="search" class="form-control border-start-0 ps-1" style="height: 30px; font-size: 0.78rem;" placeholder="Search title, ref, person..." value="<?= htmlspecialchars($search_query) ?>">
+<!-- 2. COMBINED SEARCH & ACTION TOOLBAR -->
+<div class="filter-action-card mb-2">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <!-- Notification Search Bar -->
+        <form method="GET" action="" class="d-flex align-items-center flex-grow-1" style="max-width: 480px;">
+            <div class="input-group input-group-sm w-100">
+                <span class="input-group-text bg-white border-end-0 text-muted ps-2.5">
+                    <i class="fas fa-magnifying-glass"></i>
+                </span>
+                <input type="text" name="search" class="form-control border-start-0 border-end-0 ps-1" 
+                       style="height: 32px; font-size: 0.78rem;" 
+                       placeholder="Search title, reference #, person, message..." 
+                       value="<?= htmlspecialchars($search_query) ?>">
                 <?php if (!empty($type_filter)): ?>
                     <input type="hidden" name="type" value="<?= htmlspecialchars($type_filter) ?>">
                 <?php endif; ?>
-                <button type="submit" class="btn btn-primary btn-sm px-2.5 fw-semibold" style="height: 30px; font-size: 0.76rem;">Search</button>
+                <?php if (!empty($search_query)): ?>
+                    <a href="notification_history.php<?= !empty($type_filter) ? '?type=' . urlencode($type_filter) : '' ?>" 
+                       class="btn btn-outline-secondary border-start-0 border-end-0 d-flex align-items-center px-2 text-muted" 
+                       style="height: 32px; font-size: 0.75rem;" title="Clear Search">
+                        <i class="fas fa-times"></i>
+                    </a>
+                <?php endif; ?>
+                <button type="submit" class="btn btn-primary px-3 fw-semibold" style="height: 32px; font-size: 0.76rem;">Search</button>
             </div>
+        </form>
+
+        <!-- Active Filter Indicator & Actions -->
+        <div class="d-flex flex-wrap align-items-center gap-1.5 ms-auto">
+            <?php if (!empty($type_filter) || !empty($search_query)): ?>
+                <div class="d-none d-lg-flex align-items-center gap-1 me-1">
+                    <span class="text-muted" style="font-size: 0.72rem; font-weight: 600;">Active:</span>
+                    <?php if (!empty($type_filter)): ?>
+                        <span class="badge bg-light text-primary border d-inline-flex align-items-center gap-1" style="font-size: 0.72rem; padding: 4px 7px;">
+                            <i class="fas fa-filter"></i> <?= htmlspecialchars($type_filter) ?>
+                            <a href="notification_history.php<?= !empty($search_query) ? '?search=' . urlencode($search_query) : '' ?>" class="text-secondary text-decoration-none ms-1" title="Clear category">&times;</a>
+                        </span>
+                    <?php endif; ?>
+                    <?php if (!empty($search_query)): ?>
+                        <span class="badge bg-light text-dark border d-inline-flex align-items-center gap-1" style="font-size: 0.72rem; padding: 4px 7px;">
+                            <i class="fas fa-search"></i> "<?= htmlspecialchars($search_query) ?>"
+                            <a href="notification_history.php<?= !empty($type_filter) ? '?type=' . urlencode($type_filter) : '' ?>" class="text-secondary text-decoration-none ms-1" title="Clear search text">&times;</a>
+                        </span>
+                    <?php endif; ?>
+                </div>
+                <a href="notification_history.php" class="btn btn-sm btn-outline-secondary py-1 px-2.5 fw-semibold d-inline-flex align-items-center gap-1" style="font-size: 0.76rem; height: 32px;">
+                    <i class="fas fa-rotate-right"></i> Reset
+                </a>
+            <?php endif; ?>
+
+            <a href="#" id="historyMarkAllBtn" class="btn btn-sm btn-outline-success fw-semibold py-1 px-2.5 d-inline-flex align-items-center gap-1" style="font-size: 0.76rem; height: 32px;">
+                <i class="fas fa-check-double"></i> Mark All as Read
+            </a>
         </div>
-        <div class="col-12 col-md-8 col-lg-9 d-flex flex-wrap gap-1 justify-content-md-end align-items-center">
-            <a href="notification_history.php<?= !empty($search_query) ? '?search=' . urlencode($search_query) : '' ?>" class="category-pill <?= empty($type_filter) ? 'active' : '' ?>">
-                <i class="fas fa-layer-group"></i> All (<?= $count_all ?>)
-            </a>
-            <a href="notification_history.php?type=Stock+Out<?= !empty($search_query) ? '&search=' . urlencode($search_query) : '' ?>" class="category-pill <?= $type_filter == 'Stock Out' ? 'active' : '' ?>">
-                <i class="fas fa-box-open"></i> Dispatches (<?= $count_dispatches ?>)
-            </a>
-            <a href="notification_history.php?type=Stock+In<?= !empty($search_query) ? '&search=' . urlencode($search_query) : '' ?>" class="category-pill <?= $type_filter == 'Stock In' ? 'active' : '' ?>">
-                <i class="fas fa-box"></i> Stock In (<?= $count_stock_in ?>)
-            </a>
-            <a href="notification_history.php?type=Product+Requisition<?= !empty($search_query) ? '&search=' . urlencode($search_query) : '' ?>" class="category-pill <?= $type_filter == 'Product Requisition' ? 'active' : '' ?>">
-                <i class="fas fa-laptop"></i> Product Reqs (<?= $count_prod_reqs ?>)
-            </a>
-            <a href="notification_history.php?type=Email+Requisition<?= !empty($search_query) ? '&search=' . urlencode($search_query) : '' ?>" class="category-pill <?= $type_filter == 'Email Requisition' ? 'active' : '' ?>">
-                <i class="fas fa-envelope"></i> Email Reqs (<?= $count_email_reqs ?>)
-            </a>
-            <a href="notification_history.php?type=Transfer<?= !empty($search_query) ? '&search=' . urlencode($search_query) : '' ?>" class="category-pill <?= $type_filter == 'Transfer' ? 'active' : '' ?>">
-                <i class="fas fa-exchange-alt"></i> Transfers (<?= $count_transfers ?>)
-            </a>
-            <a href="notification_history.php?type=Employee<?= !empty($search_query) ? '&search=' . urlencode($search_query) : '' ?>" class="category-pill <?= $type_filter == 'Employee' ? 'active' : '' ?>">
-                <i class="fas fa-user-tie"></i> Employees (<?= $count_employees ?>)
-            </a>
-        </div>
-    </form>
+    </div>
 </div>
 
 <!-- 4. HIGH-DENSITY NOTIFICATION TABLE CARD -->
