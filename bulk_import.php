@@ -295,6 +295,113 @@ body > div {
     background-color: #ffffff;
 }
 
+/* ── Field fill status: empty vs filled vs required-missing ── */
+.erp-field-group.is-empty .erp-input,
+.erp-field-group.is-empty .erp-select,
+.erp-field-group.is-empty .erp-textarea {
+    background-color: #f8fafc;
+    border-style: dashed;
+    border-color: #cbd5e1;
+}
+.erp-field-group.is-filled .erp-input,
+.erp-field-group.is-filled .erp-select,
+.erp-field-group.is-filled .erp-textarea {
+    background-color: #f0fdf4;
+    border-color: #4ade80;
+    border-style: solid;
+}
+.erp-field-group.is-filled label { color: #166534; }
+.erp-field-group.is-required.is-empty .erp-input,
+.erp-field-group.is-required.is-empty .erp-select,
+.erp-field-group.is-required.is-empty .erp-textarea {
+    background-color: #fffbeb;
+    border-color: #f59e0b;
+    border-style: solid;
+}
+.erp-show-errors .erp-field-group.is-required.is-empty .erp-input,
+.erp-show-errors .erp-field-group.is-required.is-empty .erp-select,
+.erp-show-errors .erp-field-group.is-required.is-empty .erp-textarea {
+    background-color: #fef2f2;
+    border-color: #ef4444;
+    box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.12);
+}
+.erp-field-group .erp-input:focus,
+.erp-field-group .erp-select:focus,
+.erp-field-group .erp-textarea:focus {
+    background-color: #ffffff;
+    border-color: #3b82f6;
+    border-style: solid;
+}
+.erp-field-status {
+    margin-left: auto;
+    font-size: 0.66rem;
+    font-weight: 700;
+    display: none;
+    align-items: center;
+    gap: 3px;
+}
+.erp-field-group.is-filled .erp-field-status.ok { display: inline-flex; color: #16a34a; }
+.erp-field-group.is-required.is-empty .erp-field-status.req {
+    display: inline-flex;
+    color: #b45309;
+    background: #fef3c7;
+    border-radius: 999px;
+    padding: 0 6px;
+    text-transform: uppercase;
+    letter-spacing: 0.3px;
+}
+.erp-show-errors .erp-field-group.is-required.is-empty .erp-field-status.req { color: #b91c1c; background: #fee2e2; }
+
+.erp-section-count {
+    margin-left: auto;
+    font-size: 0.68rem;
+    font-weight: 700;
+    color: #64748b;
+    background: #f1f5f9;
+    border: 1px solid #e2e8f0;
+    border-radius: 999px;
+    padding: 1px 8px;
+    text-transform: none;
+    letter-spacing: 0;
+}
+.erp-section-count.complete { color: #166534; background: #dcfce7; border-color: #86efac; }
+.erp-section-count.missing { color: #b45309; background: #fef3c7; border-color: #fcd34d; }
+
+.erp-progress {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 8px 12px;
+    margin-bottom: 10px;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    background: #ffffff;
+    font-size: 0.75rem;
+    color: #475569;
+}
+.erp-progress-bar {
+    flex: 1 1 200px;
+    height: 8px;
+    background: #e2e8f0;
+    border-radius: 999px;
+    overflow: hidden;
+}
+.erp-progress-bar > span {
+    display: block;
+    height: 100%;
+    width: 0;
+    background: linear-gradient(90deg, #22c55e, #16a34a);
+    border-radius: 999px;
+    transition: width 0.25s ease;
+}
+.erp-progress-legend { display: flex; gap: 10px; flex-wrap: wrap; }
+.erp-progress-legend span { display: inline-flex; align-items: center; gap: 4px; }
+.erp-progress-legend i.dot { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+.erp-footer-status { font-size: 0.75rem; font-weight: 600; align-self: center; }
+.erp-footer-status.ok { color: #16a34a; }
+.erp-footer-status.missing { color: #b45309; }
+
 .erp-sticky-footer {
     position: sticky;
     bottom: 0;
@@ -1042,9 +1149,112 @@ document.addEventListener("DOMContentLoaded", () => {
     submitBtn.className = 'erp-btn erp-btn-primary';
     submitBtn.innerHTML = '<i class="fas fa-save"></i> Save Item';
 
+    const footerStatus = document.createElement('span');
+    footerStatus.className = 'erp-footer-status';
+
+    stickyFooter.appendChild(footerStatus);
     stickyFooter.appendChild(resetBtn);
     stickyFooter.appendChild(submitBtn);
     formElement.appendChild(stickyFooter);
+
+    // ----------------------------------------------------
+    // 5. Fill status: highlight filled / empty / required-missing fields
+    // ----------------------------------------------------
+    const progress = document.createElement('div');
+    progress.className = 'erp-progress';
+    progress.innerHTML =
+        '<strong class="erp-progress-text"></strong>' +
+        '<div class="erp-progress-bar"><span></span></div>' +
+        '<div class="erp-progress-legend">' +
+            '<span><i class="dot" style="background:#dcfce7;border:1px solid #4ade80"></i>Filled</span>' +
+            '<span><i class="dot" style="background:#f8fafc;border:1px dashed #94a3b8"></i>Empty</span>' +
+            '<span><i class="dot" style="background:#fffbeb;border:1px solid #f59e0b"></i>Required</span>' +
+        '</div>';
+    const firstSection = formGridWrapper.querySelector('.erp-form-section');
+    formGridWrapper.insertBefore(progress, firstSection);
+
+    const statusGroups = Array.from(formGridWrapper.querySelectorAll('.erp-field-group'));
+    statusGroups.forEach(group => {
+        const label = group.querySelector('label');
+        if (label && !label.querySelector('.erp-field-status')) {
+            label.insertAdjacentHTML('beforeend',
+                '<span class="erp-field-status ok"><i class="fas fa-check-circle"></i></span>' +
+                '<span class="erp-field-status req">Required</span>');
+        }
+        const controls = group.querySelectorAll('input, select, textarea');
+        if (Array.from(controls).some(c => c.required)) group.classList.add('is-required');
+    });
+
+    const sectionCounters = Array.from(formGridWrapper.querySelectorAll('.erp-form-section')).map(section => {
+        const badge = document.createElement('span');
+        badge.className = 'erp-section-count';
+        const title = section.querySelector('.erp-section-title');
+        if (title) title.appendChild(badge);
+        return { section, badge };
+    });
+
+    function groupIsFilled(group) {
+        return Array.from(group.querySelectorAll('input, select, textarea')).some(el => {
+            if (el.type === 'hidden' || el.disabled || el.classList.contains('d-none')) return false;
+            if (el.type === 'checkbox' || el.type === 'radio') return el.checked;
+            const v = (el.value || '').trim();
+            return v !== '' && v !== 'Other';
+        });
+    }
+
+    let lastSignature = '';
+    function refreshFillStatus() {
+        const states = statusGroups.map(g => groupIsFilled(g));
+        const signature = states.join('');
+        if (signature === lastSignature) return;
+        lastSignature = signature;
+
+        let filled = 0, required = 0, requiredFilled = 0;
+        statusGroups.forEach((g, i) => {
+            g.classList.toggle('is-filled', states[i]);
+            g.classList.toggle('is-empty', !states[i]);
+            if (states[i]) filled++;
+            if (g.classList.contains('is-required')) {
+                required++;
+                if (states[i]) requiredFilled++;
+            }
+        });
+
+        sectionCounters.forEach(({ section, badge }) => {
+            const groups = statusGroups.filter(g => section.contains(g));
+            const done = groups.filter(g => g.classList.contains('is-filled')).length;
+            const missingReq = groups.some(g => g.classList.contains('is-required') && g.classList.contains('is-empty'));
+            badge.textContent = done + '/' + groups.length + ' filled';
+            badge.classList.toggle('complete', groups.length > 0 && done === groups.length);
+            badge.classList.toggle('missing', missingReq);
+        });
+
+        const missing = required - requiredFilled;
+        progress.querySelector('.erp-progress-text').textContent =
+            filled + ' of ' + statusGroups.length + ' fields filled · Required ' + requiredFilled + '/' + required;
+        progress.querySelector('.erp-progress-bar > span').style.width =
+            (statusGroups.length ? Math.round(filled * 100 / statusGroups.length) : 0) + '%';
+        footerStatus.className = 'erp-footer-status ' + (missing ? 'missing' : 'ok');
+        footerStatus.innerHTML = missing
+            ? '<i class="fas fa-exclamation-triangle"></i> ' + missing + ' required field' + (missing > 1 ? 's' : '') + ' missing'
+            : '<i class="fas fa-check-circle"></i> All required fields filled';
+        if (!missing) formGridWrapper.classList.remove('erp-show-errors');
+    }
+
+    formElement.addEventListener('input', refreshFillStatus);
+    formElement.addEventListener('change', refreshFillStatus);
+    formElement.addEventListener('reset', () => {
+        formGridWrapper.classList.remove('erp-show-errors');
+        setTimeout(() => { lastSignature = ''; refreshFillStatus(); }, 0);
+    });
+    // On a failed Save, mark missing required fields red
+    formElement.addEventListener('invalid', () => {
+        formGridWrapper.classList.add('erp-show-errors');
+        refreshFillStatus();
+    }, true);
+    // Stock In / employee autofill set values from script without input events
+    setInterval(refreshFillStatus, 700);
+    refreshFillStatus();
 
 });
 </script>
