@@ -77,6 +77,13 @@ if (!function_exists('ensure_custom_columns_table')) {
                 try { $pdo->exec("ALTER TABLE custom_columns DROP INDEX idx_category_column"); } catch (Exception $e) {}
                 try { $pdo->exec("ALTER TABLE custom_columns ADD UNIQUE KEY idx_category_company_column (category_slug, company_code, column_name)"); } catch (Exception $e) {}
             }
+
+            // Display position: the field/column name this custom column is shown after
+            // ('__first__' = at the beginning, NULL/'' = at the end)
+            $pos_check = $pdo->query("SHOW COLUMNS FROM custom_columns LIKE 'position_after'");
+            if ($pos_check && !$pos_check->fetch()) {
+                $pdo->exec("ALTER TABLE custom_columns ADD COLUMN position_after VARCHAR(100) NULL DEFAULT NULL AFTER data_type");
+            }
             $ensured = true;
         } catch (Exception $e) {}
     }
@@ -147,8 +154,8 @@ if (!function_exists('get_custom_columns')) {
                 $params[] = trim($company_code);
             }
             $stmt = $pdo->prepare("
-                SELECT id, category_slug, company_code, column_name, label, data_type 
-                FROM custom_columns 
+                SELECT id, category_slug, company_code, column_name, label, data_type, position_after
+                FROM custom_columns
                 WHERE (category_slug = ? OR category_slug = ?) $comp_clause
                 ORDER BY id ASC
             ");
@@ -166,7 +173,8 @@ if (!function_exists('get_custom_columns')) {
                     'column_name' => $col,
                     'label'       => $r['label'] ?: ucwords(str_replace(['_', '-'], ' ', $col)),
                     'data_type'   => $r['data_type'] ?: 'text',
-                    'company_code'=> $r['company_code'] ?? null
+                    'company_code'=> $r['company_code'] ?? null,
+                    'position_after' => $r['position_after'] ?? ''
                 ];
             }
         } catch (Exception $e) {
@@ -184,8 +192,12 @@ if (!function_exists('get_custom_columns')) {
      *
      * @return array [success(bool), message(string)]
      */
-    function add_custom_column($pdo, $table_name, $label, $data_type = 'text', $company_code = null) {
+    function add_custom_column($pdo, $table_name, $label, $data_type = 'text', $company_code = null, $position_after = '') {
         $label = trim($label);
+        $position_after = strtolower(trim((string)$position_after));
+        if ($position_after !== '__first__') {
+            $position_after = preg_replace('/[^a-z0-9_]/', '', $position_after);
+        }
         if ($label === '') {
             return [false, 'Field label cannot be empty.'];
         }
@@ -231,11 +243,11 @@ if (!function_exists('get_custom_columns')) {
             // ── OTHER CATEGORIES: explicit registry in custom_columns table ────────
             ensure_custom_columns_table($pdo);
             $stmt_ins = $pdo->prepare("
-                INSERT INTO custom_columns (category_slug, company_code, column_name, label, data_type)
-                VALUES (?, ?, ?, ?, ?)
-                ON DUPLICATE KEY UPDATE label = VALUES(label), data_type = VALUES(data_type)
+                INSERT INTO custom_columns (category_slug, company_code, column_name, label, data_type, position_after)
+                VALUES (?, ?, ?, ?, ?, ?)
+                ON DUPLICATE KEY UPDATE label = VALUES(label), data_type = VALUES(data_type), position_after = VALUES(position_after)
             ");
-            $stmt_ins->execute([$table, $company_code, $base, $label, $data_type]);
+            $stmt_ins->execute([$table, $company_code, $base, $label, $data_type, $position_after !== '' ? $position_after : null]);
 
             // Also ensure category assets have this JSON key initialized for this company
             $stmt_cat = $pdo->prepare("SELECT id FROM categories WHERE slug = ? OR slug = ? LIMIT 1");
@@ -369,12 +381,13 @@ if (!function_exists('get_custom_columns')) {
             $col   = htmlspecialchars($cc['column_name']);
             $label = htmlspecialchars($cc['label']);
             $type  = $cc['data_type'];
+            $after = ' data-cc-after="' . htmlspecialchars($cc['position_after'] ?? '') . '"';
             if ($type === 'date') {
-                $input = '<input type="date" class="form-control" id="' . $col . '" name="' . $col . '" placeholder="' . $label . '">';
+                $input = '<input type="date" class="form-control" id="' . $col . '" name="' . $col . '" placeholder="' . $label . '"' . $after . '>';
             } elseif ($type === 'number') {
-                $input = '<input type="number" class="form-control" id="' . $col . '" name="' . $col . '" placeholder="' . $label . '">';
+                $input = '<input type="number" class="form-control" id="' . $col . '" name="' . $col . '" placeholder="' . $label . '"' . $after . '>';
             } else {
-                $input = '<input type="text" class="form-control" id="' . $col . '" name="' . $col . '" placeholder="' . $label . '">';
+                $input = '<input type="text" class="form-control" id="' . $col . '" name="' . $col . '" placeholder="' . $label . '"' . $after . '>';
             }
             $html .= '<div class="col-md-4 custom-field-item" data-custom="' . $col . '">'
                    . '<div class="form-floating">'
@@ -390,10 +403,30 @@ if (!function_exists('get_custom_columns')) {
      */
     function render_custom_edit_th($pdo, $table_name, $company_code = null) {
         $html = '';
+        $has_position = false;
         foreach (get_custom_columns($pdo, $table_name, $company_code) as $cc) {
-            $html .= '<th>' . htmlspecialchars($cc['label']) . '</th>';
+            $after = $cc['position_after'] ?? '';
+            if ($after !== '') $has_position = true;
+            $html .= '<th data-cc-col="' . htmlspecialchars($cc['column_name']) . '" data-cc-after="' . htmlspecialchars($after) . '">'
+                   . htmlspecialchars($cc['label']) . '</th>';
+        }
+        if ($has_position) {
+            $html .= custom_column_position_script_tag();
         }
         return $html;
+    }
+
+    /**
+     * <script> include for js/custom_column_position.js, emitted at most once per page.
+     * A <script> inside a table row is valid HTML and runs in place.
+     */
+    function custom_column_position_script_tag() {
+        static $emitted = false;
+        if ($emitted) return '';
+        $emitted = true;
+        $file = __DIR__ . '/js/custom_column_position.js';
+        $ver  = file_exists($file) ? filemtime($file) : '1';
+        return '<script src="js/custom_column_position.js?v=' . $ver . '"></script>';
     }
 
     /**
@@ -419,7 +452,7 @@ if (!function_exists('get_custom_columns')) {
             } else {
                 $input = '<input type="text" name="' . $col . '" value="' . htmlspecialchars($val) . '" class="form-control form-control-sm">';
             }
-            $html .= '<td>' . $input . '</td>';
+            $html .= '<td data-cc-col="' . htmlspecialchars($col) . '">' . $input . '</td>';
         }
         return $html;
     }
@@ -432,9 +465,38 @@ if (!function_exists('get_custom_columns')) {
         foreach (get_custom_columns($pdo, $table_name, $company_code) as $cc) {
             $col = $cc['column_name'];
             $val = isset($row[$col]) ? $row[$col] : '';
-            $html .= '<td>' . htmlspecialchars($val) . '</td>';
+            $html .= '<td data-cc-col="' . htmlspecialchars($col) . '">' . htmlspecialchars($val ?? '') . '</td>';
         }
         return $html;
+    }
+}
+
+if (!function_exists('apply_custom_column_positions')) {
+    /**
+     * Reorder a list of column names so each custom column sits where "Add Column" placed it.
+     *
+     * @param string[] $columns     column names in their natural order
+     * @param array    $custom_cols result of get_custom_columns()
+     * @return string[]
+     */
+    function apply_custom_column_positions(array $columns, array $custom_cols) {
+        foreach ($custom_cols as $cc) {
+            $col   = $cc['column_name'];
+            $after = $cc['position_after'] ?? '';
+            $pos   = array_search($col, $columns, true);
+            if ($after === '' || $pos === false) continue;
+            if ($after === '__first__') {
+                array_splice($columns, $pos, 1);
+                array_unshift($columns, $col);
+                continue;
+            }
+            $target = array_search($after, $columns, true);
+            if ($target === false || $after === $col) continue;
+            array_splice($columns, $pos, 1);
+            $target = array_search($after, $columns, true);
+            array_splice($columns, $target + 1, 0, [$col]);
+        }
+        return $columns;
     }
 }
 
@@ -455,7 +517,7 @@ if (!function_exists('handle_custom_column_post_action')) {
             $redirect_page = basename($_SERVER['PHP_SELF']);
 
             if ($_POST['cc_action'] === 'add_column') {
-                $res = add_custom_column($pdo, $target_table, $_POST['cc_label'] ?? '', $_POST['cc_type'] ?? 'text', $target_comp);
+                $res = add_custom_column($pdo, $target_table, $_POST['cc_label'] ?? '', $_POST['cc_type'] ?? 'text', $target_comp, $_POST['cc_after'] ?? '');
                 $_SESSION['message'] = $res[1];
                 $_SESSION['alert_type'] = $res[0] ? 'success' : 'danger';
                 header("Location: {$redirect_page}?company=" . urlencode($target_comp) . "&action=entry&category=" . urlencode($target_cat));

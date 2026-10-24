@@ -549,6 +549,8 @@ try {
             s.purbani_serial_number,
             s.brand_model,
             s.present_status,
+            s.quantity,
+            s.company_code,
             s.created_at,
             s.sr_date,
             p.category as prod_category,
@@ -562,7 +564,12 @@ try {
 
     foreach ($si_rows as $si) {
         $ts = !empty($si['created_at']) ? $si['created_at'] : (!empty($si['sr_date']) ? $si['sr_date'] . ' 00:00:00' : null);
-        $is_in_stock = (strcasecmp(trim($si['present_status'] ?? ''), 'in stock') === 0);
+        // Same rules as stock_in.php: owned by this company (consignee only when company_code is empty)
+        // and status 'In Stock' or blank, counted by quantity.
+        $si_status = trim($si['present_status'] ?? '');
+        $si_owned = trim($si['company_code'] ?? '') === '' || strcasecmp(trim($si['company_code']), $short_code) === 0;
+        $is_in_stock = $si_owned && ($si_status === '' || strcasecmp($si_status, 'in stock') === 0);
+        $si_qty = max(1, (int)($si['quantity'] ?? 1));
 
         foreach ($db_categories as $cat) {
             $matched = false;
@@ -585,7 +592,7 @@ try {
 
             if ($matched) {
                 if ($ts) $update_cat_act($cat['id'], $ts);
-                if ($is_in_stock) $stock_in_in_stock[$cat['id']] = ($stock_in_in_stock[$cat['id']] ?? 0) + 1;
+                if ($is_in_stock) $stock_in_in_stock[$cat['id']] = ($stock_in_in_stock[$cat['id']] ?? 0) + $si_qty;
                 break;
             }
         }
@@ -734,7 +741,9 @@ foreach ($db_categories as $cat) {
     // Calculate real-time dynamic assigned, registered & in-stock totals across all data sources
     $assigned_cnt = max((int)($m['count'] ?? 0), (int)($tm['assigned'] ?? 0));
     $registered_total = max((int)$m['total'], (int)$tm['total'], $cat_stock_in);
-    $in_stock_cnt = max((int)$m['in_stock'], (int)$tm['in_stock'], $cat_stock_in);
+    // In Stock comes only from the stock_in table (requisition receive / manual Stock In).
+    // Ledger uploads into assets/category tables are not stock, even if their condition says "In Stock".
+    $in_stock_cnt = $cat_stock_in;
     $last_act_ts = $cat_activities[$cat_id] ?? $m['last_updated'];
 
     $stats[$cat['name']] = [

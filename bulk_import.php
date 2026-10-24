@@ -890,7 +890,7 @@ document.addEventListener("DOMContentLoaded", () => {
         }
 
         fieldGroup.appendChild(input);
-        formControls.push({ name, element: fieldGroup });
+        formControls.push({ name, element: fieldGroup, after: input.dataset.ccAfter || '' });
         parentDiv.style.display = 'none';
     });
 
@@ -970,9 +970,52 @@ document.addEventListener("DOMContentLoaded", () => {
         } else {
             formGridWrapper.appendChild(section);
         }
+
+        // Move custom fields to the position chosen in "Add Column" (after a given field / at the beginning)
+        leftoverControls.forEach(ctrl => {
+            if (!ctrl.after) return;
+            if (ctrl.after === '__first__') {
+                const firstGrid = formGridWrapper.querySelector('.erp-form-section .erp-input-grid');
+                if (firstGrid) firstGrid.insertBefore(ctrl.element, firstGrid.firstChild);
+                return;
+            }
+            const target = formControls.find(c => c.name === ctrl.after && c !== ctrl);
+            if (target && target.element.parentNode) {
+                target.element.after(ctrl.element);
+            }
+        });
+        if (!grid.children.length) {
+            section.remove();
+        }
     }
 
     formElement.insertBefore(formGridWrapper, formElement.firstChild);
+
+    // "Add Column" modal: let the user choose where the new column is placed
+    const ccAddForm = document.querySelector('#ccAddModal form');
+    if (ccAddForm && !ccAddForm.querySelector('[name="cc_after"]')) {
+        const posWrap = document.createElement('div');
+        posWrap.className = 'mb-3';
+        const posLabel = document.createElement('label');
+        posLabel.className = 'form-label';
+        posLabel.textContent = 'Position';
+        const posSelect = document.createElement('select');
+        posSelect.name = 'cc_after';
+        posSelect.className = 'form-select';
+        posSelect.add(new Option('At the end (default)', ''));
+        posSelect.add(new Option('At the beginning', '__first__'));
+        formGridWrapper.querySelectorAll('.erp-field-group').forEach(group => {
+            const ctrl = formControls.find(c => c.element === group);
+            if (!ctrl) return;
+            const lbl = group.querySelector('label');
+            const text = (lbl ? lbl.textContent : ctrl.name).replace('*', '').trim();
+            posSelect.add(new Option('After: ' + text, ctrl.name));
+        });
+        posWrap.appendChild(posLabel);
+        posWrap.appendChild(posSelect);
+        const btnRow = ccAddForm.querySelector('.d-flex.justify-content-end');
+        ccAddForm.insertBefore(posWrap, btnRow || null);
+    }
 
     // Hide original empty grid wrapper
     const oldGrid = formElement.querySelector('.entry-form-grid');
