@@ -186,14 +186,25 @@ try {
           $where_clauses[] = "`company_name` = :user_comp";
           $params[':user_comp'] = $user_company;
       }
-  } elseif ($company !== '' && $company !== 'All Companies') {
-      if (in_array('company_name', $all_columns)) {
-          $where_clauses[] = "`company_name` LIKE :company";
-      } elseif (in_array('company_code', $all_columns)) {
-          $where_clauses[] = "`company_code` LIKE :company";
+  } elseif ($company !== '' && $company !== 'All Companies' && $company !== '__ALL__') {
+      // Exact company match; transferred-in items (location) belong to the receiving company too
+      if (in_array('company_code', $all_columns)) {
+          $where_clauses[] = in_array('location', $all_columns)
+              ? "(`company_code` = :company OR `location` = :company_loc)"
+              : "`company_code` = :company";
+          if (in_array('location', $all_columns)) {
+              $params[':company_loc'] = $company;
+          }
+      } elseif (in_array('company_name', $all_columns)) {
+          $where_clauses[] = "`company_name` = :company";
       }
-      $params[':company'] = "%$company%";
+      $params[':company'] = $company;
   }
+  $active_company = !$is_super_admin ? $user_company : (($company === 'All Companies' || $company === '__ALL__') ? '' : $company);
+
+  // Show custom columns where "Add Column" placed them
+  require_once __DIR__ . '/custom_columns_helper.php';
+  $columns = apply_custom_column_positions($columns, get_custom_columns($pdo, $item, $active_company !== '' ? $active_company : null));
 
   if ($item_name_filter !== '') {
       if (in_array('item_name', $all_columns)) {
@@ -217,17 +228,16 @@ try {
       $count_stmt->bindValue($key, $val);
   }
   $count_stmt->execute();
-  $total_rows = $count_stmt->fetchColumn();
-  $total_pages = max(1, ceil($total_rows / $items_per_page));
+  $total_rows = (int)$count_stmt->fetchColumn();
 
-  // Fetch data
+  // Fetch all matching rows: paging, search and row selection happen client-side so a
+  // selection survives page changes and can be exported in one go.
   $placeholders = implode(', ', array_map(fn($col) => "`$col`", $columns));
-  $data_stmt = $pdo->prepare("SELECT $placeholders FROM `$item` $where_sql LIMIT :offset, :limit");
+  $order_sql = in_array('serial_no', $columns) ? " ORDER BY `serial_no` + 0, `serial_no`" : "";
+  $data_stmt = $pdo->prepare("SELECT $placeholders FROM `$item` $where_sql$order_sql");
   foreach ($params as $key => $val) {
       $data_stmt->bindValue($key, $val);
   }
-  $data_stmt->bindValue(':offset', $offset, PDO::PARAM_INT);
-  $data_stmt->bindValue(':limit', $items_per_page, PDO::PARAM_INT);
   $data_stmt->execute();
   $data = $data_stmt->fetchAll(PDO::FETCH_ASSOC);
 } catch (PDOException $e) {
@@ -442,7 +452,7 @@ body, .main-content, .container-fluid {
                   <i class="fas fa-inbox"></i>
               </div>
               <h5 class="fw-bold text-dark mb-1">There is no data in this table.</h5>
-              <p class="text-muted small mb-0">No records have been added to the <strong><?= str_replace('_', ' ', htmlspecialchars($item)) ?></strong> master table yet.</p>
+              <p class="text-muted small mb-0">No records have been added to the <strong><?= str_replace('_', ' ', htmlspecialchars($item)) ?></strong> master table<?= $active_company !== '' ? ' for <strong>' . htmlspecialchars($active_company) . '</strong>' : '' ?> yet.</p>
           </div>
       </div>
       <?php else: ?>
@@ -458,29 +468,52 @@ body, .main-content, .container-fluid {
           }
       }
       ?>
+      <?php
+      $item_title = ucwords(str_replace(['_', '-'], ' ', $item));
+      $col_labels = [];
+      foreach ($columns as $col) {
+          $col_labels[$col] = ucwords(str_replace(['_', '-'], ' ', $col));
+      }
+      ?>
       <!-- Table Section -->
-      <div class="card shadow-sm border-0 rounded-3 mb-4">
+      <div class="card shadow-sm border-0 rounded-3 mb-4" id="allDataCard">
           <!-- Table Controls -->
-          <div class="card-header bg-white border-bottom p-3 d-flex justify-content-between align-items-center">
-              <div class="d-flex align-items-center gap-3">
-                  <h6 class="mb-0 fw-bold text-capitalize" style="color: #0f172a;"><i class="fas fa-table text-primary me-2"></i><?= str_replace('_', ' ', htmlspecialchars($item)) ?> Data</h6>
-                  <span class="badge bg-secondary bg-opacity-10 text-secondary rounded-pill border" style="font-size: 0.75rem;"><?= $total_rows ?> entries</span>
+          <div class="card-header bg-white border-bottom p-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+              <div class="d-flex align-items-center gap-2 flex-wrap">
+                  <h6 class="mb-0 fw-bold" style="color: #0f172a;"><i class="fas fa-table text-primary me-2"></i><?= htmlspecialchars($item_title) ?> Data</h6>
+                  <span class="badge bg-secondary bg-opacity-10 text-secondary rounded-pill border" style="font-size: 0.75rem;"><?= number_format($total_rows) ?> entries</span>
+                  <span class="badge bg-primary bg-opacity-10 text-primary rounded-pill border border-primary-subtle" style="font-size: 0.75rem;">
+                      <i class="fas fa-building me-1"></i><?= $active_company !== '' ? htmlspecialchars($active_company) : 'All Companies' ?>
+                  </span>
+                  <span class="badge bg-success rounded-pill d-none" id="ad-selected-badge" style="font-size: 0.75rem;">
+                      <span id="ad-selected-count">0</span> selected
+                      <a href="#" id="ad-clear-selection" class="text-white ms-1" title="Clear selection"><i class="fas fa-times"></i></a>
+                  </span>
               </div>
-              <div class="d-flex gap-2 align-items-center">
+              <div class="d-flex gap-2 align-items-center flex-wrap">
+                  <div class="position-relative">
+                      <i class="fas fa-search position-absolute text-muted" style="left: 9px; top: 50%; transform: translateY(-50%); font-size: 0.72rem;"></i>
+                      <input type="search" id="ad-search" class="form-control form-control-sm" placeholder="Search rows..." style="padding-left: 26px; font-size: 0.8rem; width: 180px;">
+                  </div>
                   <span class="text-muted" style="font-size: 0.8rem;">Show:</span>
                   <select id="dt-length" class="form-select form-select-sm" style="width: auto; font-size: 0.8rem; padding: 0.25rem 1.5rem 0.25rem 0.5rem;">
                       <option value="10">10</option>
                       <option value="20" selected>20</option>
                       <option value="50">50</option>
+                      <option value="100">100</option>
+                      <option value="-1">All</option>
                   </select>
-                  <button id="btn-colvis" class="btn btn-sm btn-outline-secondary ms-2" style="font-size: 0.8rem;"><i class="fas fa-columns me-1"></i> Columns</button>
-                  <button id="btn-export" class="btn btn-sm btn-outline-success" style="font-size: 0.8rem;"><i class="fas fa-file-export me-1"></i> Export</button>
-                  <button id="btn-refresh" class="btn btn-sm btn-outline-primary" style="font-size: 0.8rem;"><i class="fas fa-sync-alt"></i></button>
+                  <div class="dropdown">
+                      <button id="btn-colvis" class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" style="font-size: 0.8rem;"><i class="fas fa-columns me-1"></i> Columns</button>
+                      <div class="dropdown-menu dropdown-menu-end p-2 shadow-sm" id="ad-colvis-menu" style="max-height: 320px; overflow-y: auto; min-width: 220px; font-size: 0.8rem;"></div>
+                  </div>
+                  <button id="btn-export" class="btn btn-sm btn-outline-success" type="button" style="font-size: 0.8rem;"><i class="fas fa-file-export me-1"></i> Export</button>
+                  <button id="btn-refresh" class="btn btn-sm btn-outline-primary" type="button" style="font-size: 0.8rem;"><i class="fas fa-sync-alt"></i></button>
                   <?php if ($total_rows > 0 && ($is_admin || $is_super_admin)): ?>
                   <button type="button" class="btn btn-sm btn-danger ms-1" id="btn-delete-all"
                           data-item="<?= htmlspecialchars($item) ?>"
-                          data-item-title="<?= ucwords(str_replace('_', ' ', htmlspecialchars($item))) ?>"
-                          data-companies='<?= json_encode(array_values($distinct_companies)) ?>'
+                          data-item-title="<?= htmlspecialchars($item_title) ?>"
+                          data-companies='<?= htmlspecialchars(json_encode(array_values($distinct_companies)), ENT_QUOTES) ?>'
                           style="font-size: 0.8rem;">
                       <i class="fa fa-trash-alt me-1"></i> Delete All
                   </button>
@@ -494,20 +527,20 @@ body, .main-content, .container-fluid {
                       <thead class="table-light sticky-top" style="z-index: 10;">
                           <tr>
                               <th class="ps-3 py-2" style="width: 40px; background-color: #f8fafc;">
-                                  <input class="form-check-input" type="checkbox" style="transform: scale(0.85);">
+                                  <input class="form-check-input" type="checkbox" id="ad-check-all" title="Select all rows matching the search" style="transform: scale(0.85);">
                               </th>
                               <?php foreach ($columns as $col): ?>
-                                  <th class="py-2" style="background-color: #f8fafc; font-weight: 600; font-size: 0.75rem; color: #475569; text-transform: uppercase; white-space: nowrap;">
-                                      <?= htmlspecialchars($col) ?> <i class="fas fa-sort text-muted ms-1" style="font-size: 0.7rem;"></i>
+                                  <th class="py-2" data-col="<?= htmlspecialchars($col) ?>" style="background-color: #f8fafc; font-weight: 600; font-size: 0.75rem; color: #475569; text-transform: uppercase; white-space: nowrap;">
+                                      <?= htmlspecialchars($col) ?>
                                   </th>
                               <?php endforeach; ?>
                           </tr>
                       </thead>
                       <tbody>
-                          <?php foreach ($data as $row): ?>
+                          <?php foreach ($data as $idx => $row): ?>
                               <tr>
                                   <td class="ps-3 py-1">
-                                      <input class="form-check-input" type="checkbox" style="transform: scale(0.85);">
+                                      <input class="form-check-input ad-row-check" type="checkbox" data-idx="<?= $idx ?>" style="transform: scale(0.85);">
                                   </td>
                                   <?php foreach ($columns as $col): ?>
                                       <td class="py-1" style="font-size: 0.8rem; color: #334155; white-space: nowrap;">
@@ -521,45 +554,74 @@ body, .main-content, .container-fluid {
               </div>
           </div>
 
-          <!-- Pagination Footer -->
-          <div class="card-footer bg-white border-top p-2 px-3 d-flex justify-content-between align-items-center">
-              <span class="text-muted" style="font-size: 0.85rem;">Showing <?= $total_rows > 0 ? $offset + 1 : 0 ?> to <?= min($offset + $items_per_page, $total_rows) ?> of <?= $total_rows ?> entries</span>
+          <!-- Pagination Footer (client-side) -->
+          <div class="card-footer bg-white border-top p-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+              <span class="text-muted" style="font-size: 0.85rem;" id="ad-page-info"></span>
               <nav aria-label="Page navigation">
-                  <ul class="pagination pagination-sm mb-0">
-                      <?php 
-                      function buildPageUrl($p) {
-                          $params = $_GET;
-                          $params['page'] = $p;
-                          return 'all_data.php?' . http_build_query($params);
-                      }
-                      ?>
-                      <li class="page-item <?= ($page <= 1) ? 'disabled' : '' ?>">
-                          <a class="page-link" href="<?= buildPageUrl($page - 1) ?>">Previous</a>
-                      </li>
-                      <?php
-                      $visible_pages = 3;
-                      $start = max(1, $page - 1);
-                      $end = min($total_pages, $start + $visible_pages - 1);
-                      if ($start > 1) {
-                          echo '<li class="page-item"><a class="page-link" href="'.buildPageUrl(1).'">1</a></li>';
-                          if ($start > 2) echo '<li class="page-item disabled"><span class="page-link">...</span></li>';
-                      }
-                      for ($i = $start; $i <= $end; $i++): ?>
-                          <li class="page-item <?= ($i == $page) ? 'active' : '' ?>">
-                              <a class="page-link" href="<?= buildPageUrl($i) ?>"><?= $i ?></a>
-                          </li>
-                      <?php endfor; 
-                      if ($end < $total_pages) {
-                          if ($end < $total_pages - 1) echo '<li class="page-item disabled"><span class="page-link">...</span></li>';
-                          echo '<li class="page-item"><a class="page-link" href="'.buildPageUrl($total_pages).'">'.$total_pages.'</a></li>';
-                      }
-                      ?>
-                      <li class="page-item <?= ($page >= $total_pages) ? 'disabled' : '' ?>">
-                          <a class="page-link" href="<?= buildPageUrl($page + 1) ?>">Next</a>
-                      </li>
+                  <ul class="pagination pagination-sm mb-0" id="ad-pager"></ul>
               </nav>
           </div>
       </div>
+
+      <!-- Export Modal -->
+      <div class="modal fade" id="adExportModal" tabindex="-1" aria-labelledby="adExportModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
+          <div class="modal-content border-0 shadow">
+            <div class="modal-header py-2 px-3" style="background: #0f172a; color: #fff;">
+              <h5 class="modal-title fs-6 fw-bold" id="adExportModalLabel"><i class="fas fa-file-export me-2"></i>Export <?= htmlspecialchars($item_title) ?> Data</h5>
+              <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-3" style="font-size: 0.85rem;">
+              <div class="mb-3">
+                <div class="fw-semibold small text-muted text-uppercase mb-2">Rows to export</div>
+                <div class="d-flex flex-column gap-1">
+                  <label class="form-check-label"><input class="form-check-input me-2" type="radio" name="ad_export_scope" value="selected"> Selected rows (<span class="ad-count-selected">0</span>)</label>
+                  <label class="form-check-label"><input class="form-check-input me-2" type="radio" name="ad_export_scope" value="filtered"> Rows matching current search (<span class="ad-count-filtered">0</span>)</label>
+                  <label class="form-check-label"><input class="form-check-input me-2" type="radio" name="ad_export_scope" value="all"> All rows (<span class="ad-count-all">0</span>)</label>
+                </div>
+              </div>
+              <div class="mb-3">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                  <div class="fw-semibold small text-muted text-uppercase">Columns to export</div>
+                  <div class="d-flex gap-2">
+                    <a href="#" class="small" id="ad-cols-all">Select all</a>
+                    <a href="#" class="small" id="ad-cols-none">Clear</a>
+                    <a href="#" class="small" id="ad-cols-visible">Visible only</a>
+                  </div>
+                </div>
+                <div class="row g-1" id="ad-export-cols"></div>
+              </div>
+              <div class="row g-2">
+                <div class="col-sm-4">
+                  <label class="form-label fw-semibold small text-muted text-uppercase mb-1" for="ad-export-format">Format</label>
+                  <select class="form-select form-select-sm" id="ad-export-format">
+                    <option value="xlsx">Excel (.xlsx)</option>
+                    <option value="csv">CSV (.csv)</option>
+                  </select>
+                </div>
+                <div class="col-sm-8">
+                  <label class="form-label fw-semibold small text-muted text-uppercase mb-1" for="ad-export-filename">File name</label>
+                  <input type="text" class="form-control form-control-sm" id="ad-export-filename">
+                </div>
+              </div>
+              <div class="text-danger small mt-2 d-none" id="ad-export-error"></div>
+            </div>
+            <div class="modal-footer bg-light py-2 px-3">
+              <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+              <button type="button" class="btn btn-success btn-sm" id="ad-export-go"><i class="fas fa-download me-1"></i> Export</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <script>
+      window.__allDataConfig = <?= json_encode([
+          'item'     => $item,
+          'title'    => $item_title,
+          'company'  => $active_company,
+          'columns'  => array_map(fn($c) => ['key' => $c, 'label' => $col_labels[$c]], $columns),
+          'rows'     => array_map(fn($r) => array_map(fn($c) => $r[$c] ?? '', $columns), $data),
+      ], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE) ?>;
+      </script>
       <?php endif; ?>
   </div>
   <style>
@@ -641,90 +703,24 @@ body, .main-content, .container-fluid {
 <script src="https://cdn.datatables.net/buttons/2.4.2/js/buttons.print.min.js"></script>
 <script src="https://cdn.datatables.net/buttons/2.4.2/js/buttons.colVis.min.js"></script>
 
+<script src="js/xlsx.full.min.js"></script>
+<script src="js/all_data_table.js?v=<?= filemtime(__DIR__ . '/js/all_data_table.js') ?>"></script>
 <script>
-$(document).ready(function() {
-    if ($('#myTable').length) {
-        var table = $('#myTable').DataTable({
-            dom: "<'d-none'B>rt",
-            paging: false,
-            info: false,
-            buttons: ['copy', 'csv', 'excel', 'pdf', 'print', 'colvis'],
-            pageLength: 20,
-            ordering: true,
-            order: [],
-            language: {
-                emptyTable: "There is no data in this table.",
-                zeroRecords: "There is no data in this table."
-            }
-        });
-
-        // Map custom buttons to DataTables API
-        $('#btn-export').on('click', function(e) {
-            e.preventDefault();
-            table.button('.buttons-excel').trigger();
-        });
-
-        $('#btn-colvis').on('click', function(e) {
-            e.preventDefault();
-            table.button('.buttons-colvis').trigger();
-        });
-
-        $('#dt-length').on('change', function() {
-            table.page.len($(this).val()).draw();
-        });
-
-        $('#btn-refresh').on('click', function(e) {
-            e.preventDefault();
-            location.reload();
-        });
-
-        $('#btn-delete-all').on('click', function(e) {
-            e.preventDefault();
-            var delModal = new bootstrap.Modal(document.getElementById('deleteAllModalDirect'));
-            delModal.show();
-        });
-    }
+$(function() {
+    initAllDataTable({
+        onRefresh: function() { location.reload(); },
+        onDeleteAll: function() { new bootstrap.Modal(document.getElementById('deleteAllModalDirect')).show(); }
+    });
 });
 </script>
 </body>
 </html>
 <?php else: ?>
 <script>
-$(document).ready(function() {
-    if ($('#myTable').length) {
-        var table = $('#myTable').DataTable({
-            dom: "<'d-none'B>rt",
-            paging: false,
-            info: false,
-            buttons: ['copy', 'csv', 'excel', 'pdf', 'print', 'colvis'],
-            pageLength: 20,
-            ordering: true,
-            order: [],
-            language: {
-                emptyTable: "There is no data in this table.",
-                zeroRecords: "There is no data in this table."
-            }
-        });
-
-        // Map custom buttons to DataTables API
-        $('#btn-export').off('click').on('click', function(e) {
-            e.preventDefault();
-            table.button('.buttons-excel').trigger();
-        });
-
-        $('#btn-colvis').off('click').on('click', function(e) {
-            e.preventDefault();
-            table.button('.buttons-colvis').trigger();
-        });
-
-        $('#dt-length').off('change').on('change', function() {
-            table.page.len($(this).val()).draw();
-        });
-
-        $('#btn-refresh').off('click').on('click', function(e) {
-            e.preventDefault();
-            var itemVal = '<?= htmlspecialchars($item) ?>';
-            loadCategoryData('all_data.php?item=' + itemVal);
+$(function() {
+    if (typeof initAllDataTable === 'function') {
+        initAllDataTable({
+            onRefresh: function() { loadCategoryData('all_data.php?item=' + encodeURIComponent(window.__allDataConfig.item)); }
         });
     }
 });

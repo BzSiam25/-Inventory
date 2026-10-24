@@ -14,6 +14,19 @@ $is_super_admin = is_super_admin();
 $user_company = get_user_company();
 $is_admin = is_company_admin() || $is_super_admin;
 
+// Company scope: super admin can pick any company (or all); everyone else is locked to their own
+$factory_names = get_factory_names();
+if ($is_super_admin) {
+    $selected_company = isset($_GET['company']) ? trim($_GET['company']) : '';
+    if ($selected_company !== '' && !isset($factory_names[$selected_company])) {
+        $selected_company = '';
+    }
+} else {
+    $selected_company = $user_company;
+}
+$comp_sql = $selected_company !== '' ? " AND (company_code = ? OR location = ?)" : "";
+$comp_args = $selected_company !== '' ? [$selected_company, $selected_company] : [];
+
 // Fetch all active categories dynamically
 $categories_list = [];
 try {
@@ -32,36 +45,24 @@ $categories_list[] = [
 // Fetch dynamic live record counts
 $asset_counts = [];
 try {
-    if (!$is_super_admin) {
-        $stmt = $pdo->prepare("SELECT category_id, COUNT(*) as cnt FROM assets WHERE delete_flag = 0 AND scrap_flag = 0 AND company_code = ? GROUP BY category_id");
-        $stmt->execute([$user_company]);
-    } else {
-        $stmt = $pdo->query("SELECT category_id, COUNT(*) as cnt FROM assets WHERE delete_flag = 0 AND scrap_flag = 0 GROUP BY category_id");
-    }
+    $stmt = $pdo->prepare("SELECT category_id, COUNT(*) as cnt FROM assets WHERE delete_flag = 0 AND scrap_flag = 0$comp_sql GROUP BY category_id");
+    $stmt->execute($comp_args);
     while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
         $asset_counts[$row['category_id']] = $row['cnt'];
     }
     // Scrap count
-    if (!$is_super_admin) {
-        $s_stmt = $pdo->prepare("SELECT COUNT(*) FROM assets WHERE scrap_flag = 1 AND delete_flag = 0 AND company_code = ?");
-        $s_stmt->execute([$user_company]);
-        $asset_counts['scrap'] = $s_stmt->fetchColumn();
-    } else {
-        $asset_counts['scrap'] = $pdo->query("SELECT COUNT(*) FROM assets WHERE scrap_flag = 1 AND delete_flag = 0")->fetchColumn();
-    }
+    $s_stmt = $pdo->prepare("SELECT COUNT(*) FROM assets WHERE scrap_flag = 1 AND delete_flag = 0$comp_sql");
+    $s_stmt->execute($comp_args);
+    $asset_counts['scrap'] = $s_stmt->fetchColumn();
 } catch (Exception $e) {}
 
 // Fetch dynamic top stats
 try {
     $total_tables_count = count($categories_list);
     $active_categories_count = count($categories_list) - 1; // Exclude Scrap
-    if (!$is_super_admin) {
-        $t_stmt = $pdo->prepare("SELECT COUNT(*) FROM assets WHERE delete_flag = 0 AND company_code = ?");
-        $t_stmt->execute([$user_company]);
-        $total_records_count = $t_stmt->fetchColumn();
-    } else {
-        $total_records_count = $pdo->query("SELECT COUNT(*) FROM assets WHERE delete_flag = 0")->fetchColumn();
-    }
+    $t_stmt = $pdo->prepare("SELECT COUNT(*) FROM assets WHERE delete_flag = 0$comp_sql");
+    $t_stmt->execute($comp_args);
+    $total_records_count = $t_stmt->fetchColumn();
 } catch (Exception $e) {
     $total_tables_count = 15;
     $active_categories_count = 15;
@@ -522,6 +523,35 @@ $icon_map = [
           color: var(--primary-dark);
       }
 
+      /* Company picker */
+      .company-picker {
+          position: relative;
+          display: flex;
+          align-items: center;
+      }
+      .company-picker i {
+          position: absolute;
+          left: 10px;
+          color: var(--primary);
+          font-size: 0.75rem;
+          pointer-events: none;
+      }
+      .company-picker select {
+          padding-left: 28px;
+          font-size: 0.78rem;
+          font-weight: 600;
+          min-width: 220px;
+          height: 31px;
+          border-radius: 8px;
+          border-color: #CBD5E1;
+      }
+      .company-picker select:disabled {
+          background-color: #F8FAFC;
+      }
+      #myTable tbody tr.table-primary > td {
+          --bs-table-bg-state: #EFF6FF;
+      }
+
       /* Loader */
       .loading-state-compact {
           display: flex;
@@ -562,7 +592,19 @@ $icon_map = [
                   <p>Browse and explore live master records across all hardware & IT categories</p>
               </div>
           </div>
-          <div class="d-flex align-items-center gap-2">
+          <div class="d-flex align-items-center gap-2 flex-wrap">
+              <div class="company-picker">
+                  <i class="fas fa-building"></i>
+                  <select id="companyFilter" class="form-select form-select-sm" <?= !$is_super_admin ? 'disabled' : '' ?> title="Company">
+                      <?php if ($is_super_admin): ?>
+                      <option value="" <?= $selected_company === '' ? 'selected' : '' ?>>All Companies</option>
+                      <?php endif; ?>
+                      <?php foreach ($factory_names as $code => $name): ?>
+                          <?php if (!$is_super_admin && $code !== $selected_company) continue; ?>
+                          <option value="<?= htmlspecialchars($code) ?>" <?= $code === $selected_company ? 'selected' : '' ?>><?= htmlspecialchars($code) ?> — <?= htmlspecialchars($name) ?></option>
+                      <?php endforeach; ?>
+                  </select>
+              </div>
               <span class="badge bg-white text-secondary border px-2.5 py-1.5" style="font-size: 0.75rem; font-weight: 600;">
                   <i class="fas fa-layer-group text-primary me-1"></i> <?= $total_tables_count ?> Categories
               </span>
@@ -759,8 +801,17 @@ $icon_map = [
 <script src="https://cdn.datatables.net/buttons/2.4.2/js/buttons.html5.min.js"></script>
 <script src="https://cdn.datatables.net/buttons/2.4.2/js/buttons.print.min.js"></script>
 <script src="https://cdn.datatables.net/buttons/2.4.2/js/buttons.colVis.min.js"></script>
+<script src="js/xlsx.full.min.js"></script>
+<script src="js/all_data_table.js?v=<?= filemtime(__DIR__ . '/js/all_data_table.js') ?>"></script>
 
 <script>
+var selectedCompany = <?= json_encode($selected_company) ?>;
+
+function withCompany(url) {
+    if (!selectedCompany || /[?&]company=/.test(url)) return url;
+    return url + (url.indexOf('?') !== -1 ? '&' : '?') + 'company=' + encodeURIComponent(selectedCompany);
+}
+
 function getUrlParameter(url, name) {
     name = name.replace(/[\[]/, '\\[').replace(/[\]]/, '\\]');
     var regex = new RegExp('[\\?&]' + name + '=([^&#]*)');
@@ -773,6 +824,7 @@ function loadCategoryData(url) {
         '<div class="content-card-compact h-100"><div class="loading-state-compact"><div class="spinner-border text-primary" role="status" style="width: 2.5rem; height: 2.5rem; border-width: 3px;"><span class="visually-hidden">Loading...</span></div><h6 class="mt-3 fw-bold text-dark">Loading Category Records...</h6><p class="text-muted small mb-0">Fetching live inventory details from master tables</p></div></div>'
     );
     
+    url = withCompany(url);
     var separator = url.indexOf('?') !== -1 ? '&' : '?';
     var ajaxUrl = url;
     if (url.indexOf('ajax=1') === -1) {
@@ -814,6 +866,17 @@ function loadCategoryData(url) {
 }
 
 $(document).ready(function() {
+    // Company switch: reload with the new scope, keeping the open category
+    $('#companyFilter').on('change', function() {
+        var params = new URLSearchParams();
+        if (this.value) params.set('company', this.value);
+        var activeHref = $('#categoryList .category-item.active-category').attr('href');
+        var activeItem = activeHref ? getUrlParameter(activeHref, 'item') : '';
+        if (activeItem) params.set('item', activeItem);
+        var qs = params.toString();
+        window.location.href = 'all_table_data.php' + (qs ? '?' + qs : '');
+    });
+
     // Real-time category search
     $('#categorySearch').on('input', function() {
         var term = $(this).val().toLowerCase().trim();
@@ -887,6 +950,9 @@ $(document).ready(function() {
                     select.append($('<option>', { value: comp, text: comp }));
                 }
             });
+        }
+        if (selectedCompany && select.find('option[value="' + selectedCompany + '"]').length) {
+            select.val(selectedCompany);
         }
         <?php else: ?>
         select.append($('<option>', { value: '<?= htmlspecialchars($user_company) ?>', text: '<?= htmlspecialchars($user_company) ?> (Your Company)' }));
