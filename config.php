@@ -1045,7 +1045,17 @@ if (file_exists($db_config_file)) {
 }
 
 try {
-    $pdo = new CentralizedPDOWrapper("mysql:host=$host;port=$port;dbname=$db_name", $username, $password);
+    $pdo_options = [
+        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+    ];
+    if (getenv('DB_SSL') === 'true' || (int)$port === 4000) {
+        $pdo_options[PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT] = false;
+        if (file_exists('/etc/ssl/certs/ca-certificates.crt')) {
+            $pdo_options[PDO::MYSQL_ATTR_SSL_CA] = '/etc/ssl/certs/ca-certificates.crt';
+        }
+    }
+    $pdo = new CentralizedPDOWrapper("mysql:host=$host;port=$port;dbname=$db_name", $username, $password, $pdo_options);
 } catch (PDOException $e) {
     $is_json_request = (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) == 'xmlhttprequest') ||
                        (isset($_SERVER['HTTP_ACCEPT']) && strpos($_SERVER['HTTP_ACCEPT'], 'application/json') !== false) ||

@@ -1,7 +1,48 @@
-vendor/
+# ===================================================
+# Inventory Management System - .gitignore
+# ===================================================
+
+# Environment & Secrets
 .env
+.env.local
+.env.*.local
+*.key
+*.pem
+
+# Dependencies
+/vendor/
+node_modules/
+
+# Third-party / Sub-tools (managed via Docker)
+/phpmyadmin/
+
+# Runtime Uploads & Generated Documents
+/uploads/*
+!/uploads/.gitkeep
+/tmp/
+/temp/
+
+# Logs & Cache
 *.log
-*.tmp
+/logs/
+/cache/
+
+# Editor & OS Artifacts
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
+*.sublime-workspace
+*.sublime-project
+
+# Backup & Scratch Files
 *.bak
-uploads/
-phpmyadmin/
+*.tmp
+*.swp
+*~
+*.orig
+
+# Database Backups (preserve schema/migrations, ignore raw backups)
+/database/backups/*.sql
+!/database/backups/.gitkeep
