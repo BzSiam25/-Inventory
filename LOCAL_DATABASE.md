@@ -3,7 +3,8 @@
 The current application uses the XAMPP database at `::1:3306`, database
 `inventory_db`, stored in `C:\xampp\mysql\data`. Connection settings are in
 `config/database.php`. This computer's IPv6 host is set in the Git-ignored
-`config/database.local.php` (`return ['host' => '::1'];`). On another machine,
+`config/database.local.php` (`return ['host' => '[::1]'];`). Brackets are required
+by XAMPP's PHP 8.0 PDO driver and also work with newer PHP versions. On another machine,
 set `DB_HOST` or create that local file for its database. Environment variables
 take precedence; shared configuration keeps the portable `127.0.0.1` default.
 
