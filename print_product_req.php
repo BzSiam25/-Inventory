@@ -93,6 +93,31 @@ $has_dept_allocation = (!empty($row['location_room'])
     || $req_mode === 'department'
     || $req_mode === 'hybrid');
 
+// Shared target is a single department or the whole office / company
+$is_office_scope = strtolower(trim($row['allocation_scope'] ?? '')) === 'office';
+if ($is_office_scope && preg_match('/Whole Office(?: \([^)]*\))?/', $dept_target_name, $m_office)) {
+    $dept_target_name = $m_office[0];
+}
+$shared_kind_label = $is_office_scope ? 'Whole Office' : 'Department';
+$shared_target_html = $is_office_scope
+    ? htmlspecialchars($dept_target_name) . ' (Shared Asset)'
+    : 'Department: ' . htmlspecialchars($dept_target_name) . ' (Shared Asset)';
+
+// Shared-asset custodian: dedicated columns; older department-only requisitions kept it in the beneficiary fields.
+// Never fall back to beneficiary fields for hybrid requisitions — those hold the Part A employees.
+$custodian_id = trim($row['custodian_emp_id'] ?? '');
+$custodian_nm = trim($row['custodian_name'] ?? '');
+if ($custodian_id === '' && $custodian_nm === '' && $req_mode === 'department') {
+    $legacy_id = trim($row['beneficiary_emp_id'] ?? '');
+    if ($legacy_id !== '' && !in_array(strtoupper($legacy_id), ['DEPT', 'SHARED'])) {
+        $custodian_id = $legacy_id;
+        if (preg_match('/Custodian:\s*([^)]+)\)/', $row['beneficiary_name'] ?? '', $m_cust)) {
+            $custodian_nm = trim($m_cust[1]);
+        }
+    }
+}
+$custodian_text = trim($custodian_nm . ($custodian_id !== '' ? " (ID: {$custodian_id})" : ''));
+
 $is_hybrid_req = ($req_mode === 'hybrid') || ($has_real_employees && $has_dept_allocation && $req_mode !== 'department');
 $is_dept_req = ($req_mode === 'department') || (!$has_real_employees && $has_dept_allocation);
 ?>
@@ -439,9 +464,9 @@ $is_dept_req = ($req_mode === 'department') || (!$has_real_employees && $has_dep
     <div class="section-header hide-on-print" style="margin-top: 10px;">
         SECTION 2 – <?php 
             if ($is_hybrid_req) {
-                echo 'Allocation Targets (Employees & Department Shared)';
+                echo 'Allocation Targets (Employees & ' . $shared_kind_label . ' Shared)';
             } elseif ($is_dept_req) {
-                echo 'Department & Shared Allocation Details';
+                echo $shared_kind_label . ' & Shared Allocation Details';
             } else {
                 echo 'Beneficiary Details';
             }
@@ -482,24 +507,24 @@ $is_dept_req = ($req_mode === 'department') || (!$has_real_employees && $has_dep
         <!-- Department Shared Asset Box for Hybrid Requisition -->
         <table class="items-table hide-on-print" style="margin-top: 4px !important;">
             <tr>
-                <td style="width: 20%; font-weight: 700; background-color: #f8fafc;"><i class="fas fa-building text-primary me-1"></i> Department Shared Target</td>
-                <td style="width: 30%; font-weight: 700;">Department: <?= htmlspecialchars($dept_target_name) ?> (Shared Asset)</td>
+                <td style="width: 20%; font-weight: 700; background-color: #f8fafc;"><i class="fas fa-building text-primary me-1"></i> <?= $shared_kind_label ?> Shared Target</td>
+                <td style="width: 30%; font-weight: 700;"><?= $shared_target_html ?></td>
                 <td style="width: 20%; font-weight: 700; background-color: #f8fafc;">Section / Location</td>
                 <td style="width: 30%;">
                     <?= htmlspecialchars($row['beneficiary_section'] ?? '') ?>
                     <?= !empty($row['location_room']) ? (!empty($row['beneficiary_section']) ? ' / ' : '') . htmlspecialchars($row['location_room']) : '' ?>
                 </td>
             </tr>
-            <?php if (!empty($row['location_room']) || !empty($row['beneficiary_emp_id'])): ?>
+            <?php if (!empty($row['location_room']) || $custodian_text !== ''): ?>
             <tr>
                 <td style="font-weight: 700; background-color: #f8fafc;">Usage Room / Facility</td>
                 <td><?= !empty($row['location_room']) ? htmlspecialchars($row['location_room']) : 'General Shared Pool' ?></td>
                 <td style="font-weight: 700; background-color: #f8fafc;">Asset Custodian / In-Charge</td>
                 <td>
-                    <?php if (!empty($row['beneficiary_emp_id']) && !in_array(strtoupper($row['beneficiary_emp_id']), ['DEPT', 'SHARED'])): ?>
-                        <?= htmlspecialchars($row['beneficiary_name']) ?> (ID: <?= htmlspecialchars($row['beneficiary_emp_id']) ?>)
+                    <?php if ($custodian_text !== ''): ?>
+                        <?= htmlspecialchars($custodian_text) ?>
                     <?php else: ?>
-                        <span class="text-muted"><?= htmlspecialchars($row['beneficiary_name'] ?? 'Shared Pool') ?></span>
+                        <span class="text-muted">Not assigned</span>
                     <?php endif; ?>
                 </td>
             </tr>
@@ -512,7 +537,7 @@ $is_dept_req = ($req_mode === 'department') || (!$has_real_employees && $has_dep
                 <tr>
                     <th style="width: 5%;">Sl. No.</th>
                     <th style="width: 15%;">Allocation Type</th>
-                    <th style="width: 25%;">Target Department</th>
+                    <th style="width: 25%;"><?= $is_office_scope ? 'Target Office' : 'Target Department' ?></th>
                     <th style="width: 20%;">Section / Location</th>
                     <th style="width: 23%;">Asset Custodian / In-Charge</th>
                     <th style="width: 12%;">Status</th>
@@ -521,17 +546,17 @@ $is_dept_req = ($req_mode === 'department') || (!$has_real_employees && $has_dep
             <tbody>
                 <tr>
                     <td style="font-weight: 700;">1</td>
-                    <td><span class="badge bg-primary px-2 py-1"><i class="fas fa-building me-1"></i> Department Shared</span></td>
-                    <td style="text-align: left; font-weight: 700;">Department: <?= htmlspecialchars($dept_target_name) ?> (Shared Asset)</td>
+                    <td><span class="badge bg-primary px-2 py-1"><i class="fas fa-building me-1"></i> <?= $shared_kind_label ?> Shared</span></td>
+                    <td style="text-align: left; font-weight: 700;"><?= $shared_target_html ?></td>
                     <td style="text-align: left;">
                         <?= htmlspecialchars($row['beneficiary_section'] ?? '') ?>
                         <?= !empty($row['location_room']) ? (!empty($row['beneficiary_section']) ? ' / ' : '') . htmlspecialchars($row['location_room']) : '' ?>
                     </td>
                     <td style="text-align: left;">
-                        <?php if (!empty($row['beneficiary_emp_id']) && !in_array($row['beneficiary_emp_id'], ['DEPT', 'SHARED'])): ?>
-                            <strong><?= htmlspecialchars($row['beneficiary_name']) ?></strong> (ID: <?= htmlspecialchars($row['beneficiary_emp_id']) ?>)
+                        <?php if ($custodian_text !== ''): ?>
+                            <strong><?= htmlspecialchars($custodian_text) ?></strong>
                         <?php else: ?>
-                            <span class="text-muted"><?= htmlspecialchars($row['beneficiary_name']) ?></span>
+                            <span class="text-muted">Not assigned</span>
                         <?php endif; ?>
                     </td>
                     <td><span class="badge bg-success-subtle text-success">Shared Asset</span></td>
@@ -621,6 +646,11 @@ $is_dept_req = ($req_mode === 'department') || (!$has_real_employees && $has_dep
 
                     // Determine allocation category for this specific item
                     $is_item_all_shared = (stripos($user_req_for, 'All Beneficiaries') !== false || stripos($user_req_for, 'Shared Pool') !== false);
+                    // "All Beneficiaries" means every Part A employee; without employees it falls back to the shared target
+                    if ($is_item_all_shared && empty($real_employee_beneficiaries) && $has_dept_allocation) {
+                        $is_item_all_shared = false;
+                        $user_req_for = $dept_target_name . ' (Shared Asset)';
+                    }
                     $is_item_dept = (!$is_item_all_shared && (
                         stripos($user_req_for, '(Shared') !== false 
                         || ($is_dept_req && empty($target_beneficiaries))
@@ -702,15 +732,21 @@ $is_dept_req = ($req_mode === 'department') || (!$has_real_employees && $has_dep
                 <td style="text-align: left; vertical-align: top;">
                     <?php if ($is_item_all_shared): ?>
                         <div class="user-req-card">
-                            <div class="user-req-name"><i class="fas fa-layer-group me-1 text-primary"></i> All Beneficiaries / Shared Pool</div>
-                            <div class="user-req-row">
-                                <span class="user-req-label">Allocation:</span>
-                                <span class="user-req-val">Shared across all beneficiaries & department pool</span>
-                            </div>
+                            <div class="user-req-name"><i class="fas fa-users me-1 text-primary"></i> All Beneficiaries (<?= count($real_employee_beneficiaries) ?> employees)</div>
+                            <?php foreach ($real_employee_beneficiaries as $ab_idx => $ab): ?>
+                                <div class="user-req-row">
+                                    <span class="user-req-label"><?= $ab_idx + 1 ?>.</span>
+                                    <span class="user-req-val">
+                                        <?= htmlspecialchars($ab['beneficiary_name'] ?? '') ?>
+                                        <?php if (!empty($ab['beneficiary_emp_id'])): ?>(<?= htmlspecialchars($ab['beneficiary_emp_id']) ?>)<?php endif; ?>
+                                        <?php if (!empty($ab['beneficiary_designation'])): ?> – <?= htmlspecialchars($ab['beneficiary_designation']) ?><?php endif; ?>
+                                    </span>
+                                </div>
+                            <?php endforeach; ?>
                         </div>
                     <?php elseif ($is_item_dept): ?>
                         <div class="user-req-card">
-                            <div class="user-req-name"><i class="fas fa-building me-1 text-primary"></i> Department: <?= htmlspecialchars($dept_target_name) ?> (Shared Asset)</div>
+                            <div class="user-req-name"><i class="fas fa-building me-1 text-primary"></i> <?= $shared_target_html ?></div>
                             <?php 
                             $loc_sec_display = trim(($row['beneficiary_section'] ?? '') . (!empty($row['location_room']) ? ' / ' . $row['location_room'] : ''));
                             if (!empty($loc_sec_display)): 
@@ -731,10 +767,10 @@ $is_dept_req = ($req_mode === 'department') || (!$has_real_employees && $has_dep
                                     <span class="user-req-val"><?= htmlspecialchars($item['required_for']) ?></span>
                                 </div>
                             <?php endif; ?>
-                            <?php if (!empty($row['beneficiary_emp_id']) && !in_array(strtoupper($row['beneficiary_emp_id']), ['DEPT', 'SHARED'])): ?>
+                            <?php if ($custodian_text !== ''): ?>
                                 <div class="user-req-row">
                                     <span class="user-req-label">Custodian:</span>
-                                    <span class="user-req-val"><?= htmlspecialchars($row['beneficiary_name']) ?> (<?= htmlspecialchars($row['beneficiary_emp_id']) ?>)</span>
+                                    <span class="user-req-val"><?= htmlspecialchars($custodian_text) ?></span>
                                 </div>
                             <?php endif; ?>
                         </div>

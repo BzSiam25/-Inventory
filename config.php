@@ -89,6 +89,10 @@ class MockStatement {
 }
 }
 
+if (!class_exists('InventorySchemaException')) {
+    class InventorySchemaException extends RuntimeException {}
+}
+
 if (!class_exists('CentralizedPDOWrapper')) {
 class CentralizedPDOWrapper extends PDO {
     private $category_tables = [];
@@ -96,6 +100,22 @@ class CentralizedPDOWrapper extends PDO {
     public function __construct($dsn, $username, $password, $options = []) {
         parent::__construct($dsn, $username, $password, $options);
         $this->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+        // Validate the current centralized schema before any page can write to
+        // a different/legacy database with the same name. LIMIT 0 reads no data.
+        try {
+            parent::query("SELECT c.id, c.slug, c.short_name, a.id, a.category_id,
+                co.company_code, u.role
+                FROM categories c, assets a, companies co, users u LIMIT 0");
+        } catch (PDOException $e) {
+            if (in_array($e->errorInfo[0] ?? '', ['42S02', '42S22'], true)) {
+                throw new InventorySchemaException(
+                    'The selected database is missing the current inventory tables or columns. '
+                    . 'Check config/database.php and select the existing current database. '
+                    . 'Do not overwrite it with an older SQL dump.', 0, $e
+                );
+            }
+            throw $e;
+        }
         $this->category_tables = $this->getCategoryTablesList();
     }
 
@@ -1056,21 +1076,26 @@ try {
         }
     }
     $pdo = new CentralizedPDOWrapper("mysql:host=$host;port=$port;dbname=$db_name", $username, $password, $pdo_options);
-} catch (PDOException $e) {
+} catch (PDOException | InventorySchemaException $e) {
+    http_response_code(503);
+    $database_error_title = $e instanceof InventorySchemaException ? 'Database Schema Mismatch' : 'Database Connection Error';
+    $database_error_hint = $e instanceof InventorySchemaException
+        ? 'The configured database does not match this version of the application.'
+        : 'Check that the configured database service is running and its host and port are correct.';
     $is_json_request = (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) == 'xmlhttprequest') ||
                        (isset($_SERVER['HTTP_ACCEPT']) && strpos($_SERVER['HTTP_ACCEPT'], 'application/json') !== false) ||
-                       preg_match('/(process|fetch|get)_.*\.php$/', $_SERVER['PHP_SELF']);
+                       preg_match('/(process|fetch|get)_.*\.php$/', $_SERVER['PHP_SELF'] ?? '');
 
     if ($is_json_request) {
         if (!headers_sent()) {
             header('Content-Type: application/json');
         }
-        echo json_encode(['status' => 'error', 'message' => 'Database connection failed: ' . $e->getMessage()]);
+        echo json_encode(['status' => 'error', 'message' => $database_error_title . ': ' . $e->getMessage()]);
         exit;
     } else {
         die("<html><body style='font-family: sans-serif; padding: 20px; text-align: center;'>
-            <h2 style='color: #d9534f;'>Database Connection Error</h2>
-            <p>Could not connect to the database. Please ensure the MySQL service is running on port 3306.</p>
+            <h2 style='color: #d9534f;'>" . $database_error_title . "</h2>
+            <p>" . $database_error_hint . "</p>
             <p style='color: #777; font-size: 0.9em;'>Error: " . htmlspecialchars($e->getMessage()) . "</p>
             <button onclick='location.reload()' style='padding: 10px 20px; cursor: pointer;'>Retry</button>
         </body></html>");

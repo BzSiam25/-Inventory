@@ -3,8 +3,12 @@
  * Production Database Configuration
  */
 
+// Machine-specific settings stay outside Git; environment variables take precedence.
+$local_file = __DIR__ . '/database.local.php';
+$local = file_exists($local_file) ? require $local_file : [];
+
 return [
-    'host'     => getenv('DB_HOST') ?: '127.0.0.1',
+    'host'     => getenv('DB_HOST') ?: ($local['host'] ?? '127.0.0.1'),
     'port'     => (int)(getenv('DB_PORT') ?: 3306),
     'database' => getenv('DB_DATABASE') ?: (getenv('DB_NAME') ?: 'inventory_db'),
     'username' => getenv('DB_USERNAME') ?: (getenv('DB_USER') ?: 'root'),

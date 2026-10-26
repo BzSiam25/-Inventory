@@ -18,6 +18,18 @@ try {
     $departments_list = $pdo->query("SELECT DISTINCT department FROM employee_info WHERE department IS NOT NULL AND TRIM(department) != '' ORDER BY department ASC")->fetchAll(PDO::FETCH_COLUMN);
 } catch (Exception $e) {}
 
+// Product name suggestions for the shared (department / whole office) product list
+$product_suggestions = [];
+try {
+    $product_suggestions = $pdo->query("
+        SELECT name FROM (
+            SELECT product_name AS name FROM products WHERE product_name IS NOT NULL AND TRIM(product_name) != ''
+            UNION
+            SELECT name FROM categories WHERE status = 'active'
+        ) t ORDER BY name ASC
+    ")->fetchAll(PDO::FETCH_COLUMN);
+} catch (Exception $e) {}
+
 try {
     // Dynamically create tables if they don't exist
     $pdo->exec("CREATE TABLE IF NOT EXISTS product_requisition (
@@ -53,6 +65,19 @@ try {
         $check_loc = $pdo->query("SHOW COLUMNS FROM product_requisition LIKE 'location_room'");
         if ($check_loc->rowCount() == 0) {
             $pdo->exec("ALTER TABLE product_requisition ADD COLUMN location_room VARCHAR(150) NULL");
+        }
+        // Shared allocation scope: 'department' (one department) or 'office' (whole office / company)
+        $check_scope = $pdo->query("SHOW COLUMNS FROM product_requisition LIKE 'allocation_scope'");
+        if ($check_scope->rowCount() == 0) {
+            $pdo->exec("ALTER TABLE product_requisition ADD COLUMN allocation_scope VARCHAR(20) NULL DEFAULT NULL AFTER location_room");
+        }
+        // Shared-asset custodian kept apart from beneficiary columns (hybrid requisitions fill those with employees)
+        $check_cust = $pdo->query("SHOW COLUMNS FROM product_requisition LIKE 'custodian_emp_id'");
+        if ($check_cust->rowCount() == 0) {
+            $pdo->exec("ALTER TABLE product_requisition
+                ADD COLUMN custodian_emp_id VARCHAR(50) NULL DEFAULT NULL AFTER allocation_scope,
+                ADD COLUMN custodian_name VARCHAR(150) NULL DEFAULT NULL AFTER custodian_emp_id,
+                ADD COLUMN custodian_designation VARCHAR(100) NULL DEFAULT NULL AFTER custodian_name");
         }
     } catch (Exception $ex) {}
     
@@ -177,11 +202,17 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     $enable_dept = !empty($_POST['enable_dept_allocation']) 
         || (isset($_POST['requisition_mode']) && $_POST['requisition_mode'] === 'department')
         || !empty($_POST['dept_name']);
+    $dept_scope = (($_POST['dept_scope'] ?? '') === 'office') ? 'office' : 'department';
     $dept_name = trim($_POST['dept_name'] ?? '');
     if ($dept_name === '__other__' && !empty($_POST['dept_name_custom'])) {
         $dept_name = trim($_POST['dept_name_custom']);
     }
     $dept_company = trim($_POST['dept_company'] ?? '');
+    if ($dept_scope === 'office' && !empty($_POST['enable_dept_allocation'])) {
+        // Whole office / company: no single department, target is the entire office
+        $dept_name = 'Whole Office (' . (!empty($dept_company) ? $dept_company : $target_company) . ')';
+    }
+    $shared_kind = $dept_scope === 'office' ? 'Whole Office' : 'Department';
     $dept_section = trim($_POST['dept_section'] ?? '');
     $dept_location = trim($_POST['dept_location'] ?? '');
     $custodian_emp_id = trim($_POST['custodian_emp_id'] ?? '');
@@ -228,7 +259,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
             if ($requisition_mode === 'department') {
                 $agg_b_names   = $dept_name . (!empty($custodian_name) ? " (Shared / Custodian: {$custodian_name})" : " (Shared Asset)");
                 $agg_b_emp_ids = !empty($custodian_emp_id) ? $custodian_emp_id : 'DEPT';
-                $agg_b_desigs  = !empty($custodian_designation) ? $custodian_designation : 'Department Shared';
+                $agg_b_desigs  = !empty($custodian_designation) ? $custodian_designation : "{$shared_kind} Shared";
                 $agg_b_depts   = $dept_name;
                 $agg_b_secs    = $dept_section;
                 $header_status = 'Existing';
@@ -270,8 +301,9 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                 beneficiary_emp_id, beneficiary_designation, beneficiary_dept, beneficiary_section, 
                 required_type, others_type, receiving_status,
                 item_name, specification, quantity, required_for, purpose_reason, product_status, serial_no,
-                requisition_mode, location_room
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Pending', ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+                requisition_mode, location_room, allocation_scope,
+                custodian_emp_id, custodian_name, custodian_designation
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
 
             $stmt->execute([
                 $requisition_id, $target_company, $req_date, $header_join, $header_status, $requested_by, 
@@ -279,7 +311,10 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                 $agg_b_emp_ids, $agg_b_desigs, $agg_b_depts, $agg_b_secs, 
                 $required_type, $others_type,
                 $agg_item_names, $agg_specs, $total_qty, $agg_req_fors, $agg_purposes, $agg_prod_stats, $agg_serials,
-                $requisition_mode, $location_room
+                $requisition_mode, $location_room, $has_dept ? $dept_scope : null,
+                ($has_dept && $custodian_emp_id !== '') ? $custodian_emp_id : null,
+                ($has_dept && $custodian_name !== '') ? $custodian_name : null,
+                ($has_dept && $custodian_designation !== '') ? $custodian_designation : null
             ]);
 
             // 2. Insert into requisition_beneficiaries
@@ -309,7 +344,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                     null,
                     !empty($custodian_emp_id) ? $custodian_emp_id : 'DEPT',
                     $dept_name . (!empty($custodian_name) ? " (Shared / Custodian: {$custodian_name})" : " (Shared Asset)"),
-                    !empty($custodian_designation) ? $custodian_designation : 'Department Shared',
+                    !empty($custodian_designation) ? $custodian_designation : "{$shared_kind} Shared",
                     $dept_name,
                     $dept_section
                 ]);
@@ -357,8 +392,10 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                 $notification_msg = "Hybrid Req #{$requisition_id} issued for {$b_count} employee(s) & {$dept_name} (Shared)";
                 $person_target = "{$beneficiaries_data[0]['name']} & {$dept_name}";
             } elseif ($requisition_mode === 'department') {
-                $notification_msg = "Req #{$requisition_id} issued for Department: {$dept_name} (Shared Asset)";
-                $person_target = "{$dept_name} (Department Shared)";
+                $notification_msg = $dept_scope === 'office'
+                    ? "Req #{$requisition_id} issued for {$dept_name} (Shared Asset)"
+                    : "Req #{$requisition_id} issued for Department: {$dept_name} (Shared Asset)";
+                $person_target = "{$dept_name} ({$shared_kind} Shared)";
             } else {
                 $b_count = count($beneficiaries_data);
                 $person_target = $beneficiaries_data[0]['name'] ?? 'Staff';
@@ -810,6 +847,76 @@ $factory_names = get_factory_names();
         background-color: #2563EB !important;
         border-color: #2563EB !important;
     }
+    .scope-option {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-width: 230px;
+        padding: 8px 12px;
+        border: 1.5px solid #cbd5e1;
+        border-radius: 8px;
+        background: #ffffff;
+        cursor: pointer;
+        transition: all 0.15s ease;
+    }
+    .scope-option i {
+        font-size: 1rem;
+        color: #64748b;
+        width: 20px;
+        text-align: center;
+    }
+    .scope-option span { display: flex; flex-direction: column; line-height: 1.25; }
+    .scope-option strong { font-size: 0.8rem; color: #0f172a; }
+    .scope-option small { font-size: 0.7rem; color: #64748b; }
+    .scope-option:hover { border-color: #93c5fd; }
+    .btn-check:checked + .scope-option {
+        border-color: #2563eb;
+        background: #eff6ff;
+        box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+    }
+    .btn-check:checked + .scope-option i { color: #2563eb; }
+    .btn-check:focus-visible + .scope-option { outline: 2px solid #2563eb; outline-offset: 2px; }
+
+    .shared-products {
+        border-top: 1px dashed #cbd5e1;
+        padding-top: 10px;
+    }
+    .shared-product-row {
+        display: grid;
+        grid-template-columns: 28px 1fr 130px 36px;
+        gap: 8px;
+        align-items: center;
+        margin-bottom: 6px;
+    }
+    .shared-product-row .sp-num {
+        width: 26px;
+        height: 26px;
+        border-radius: 50%;
+        background: #dbeafe;
+        color: #1d4ed8;
+        font-size: 0.72rem;
+        font-weight: 700;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+    .shared-product-row .input-group-text { font-size: 0.72rem; background: #f8fafc; }
+    .shared-products-total { font-size: 0.74rem; font-weight: 600; color: #1d4ed8; }
+    @media (max-width: 576px) {
+        .shared-product-row { grid-template-columns: 26px 1fr 36px; }
+        .shared-product-row .sp-qty-wrap { grid-column: 2 / 3; }
+    }
+    .item-row[data-sp-link] { border-left: 3px solid #3b82f6 !important; }
+    .sp-badge {
+        font-size: 0.66rem;
+        font-weight: 700;
+        background: #dbeafe;
+        color: #1d4ed8;
+        border-radius: 999px;
+        padding: 2px 8px;
+        margin-left: 6px;
+    }
+
     .department-card {
         background: #FAFBFD;
         border: 1px solid #E2E8F0;
@@ -1006,20 +1113,35 @@ $factory_names = get_factory_names();
                     <i class="fas fa-building"></i>
                 </span>
                 <div>
-                    <h4 class="panel-title">PART B – Department / Shared Usage</h4>
-                    <p class="panel-subtitle">Assign items to common department pool, office room, or shared facility</p>
+                    <h4 class="panel-title">PART B – Department / Whole Office Shared Usage</h4>
+                    <p class="panel-subtitle">Buy items in bulk for a whole department or the entire office (shared pool, office room, or common facility)</p>
                 </div>
             </div>
             <div class="form-check form-switch m-0 d-flex align-items-center gap-2">
                 <input class="form-check-input" type="checkbox" role="switch" id="enable_dept_allocation" name="enable_dept_allocation" value="1" style="cursor: pointer; width: 2.2em; height: 1.15em;">
                 <label class="form-check-label fw-bold text-primary" for="enable_dept_allocation" style="font-size: 0.78rem; cursor: pointer;">
-                    Include Department / Shared
+                    Include Department / Office Shared
                 </label>
             </div>
         </div>
 
         <div class="allocation-panel-body" id="department_mode_wrapper" style="display: none;">
             <div class="department-card mt-1 mb-0 border-0 p-0" style="background: transparent;">
+                <div class="scope-picker mb-2">
+                    <label class="form-label d-block mb-1">Allocate To <span class="text-danger">*</span></label>
+                    <div class="d-flex flex-wrap gap-2">
+                        <input type="radio" class="btn-check" name="dept_scope" id="dept_scope_department" value="department" autocomplete="off" checked>
+                        <label class="scope-option" for="dept_scope_department">
+                            <i class="fas fa-sitemap"></i>
+                            <span><strong>Specific Department</strong><small>Whole department shares the items</small></span>
+                        </label>
+                        <input type="radio" class="btn-check" name="dept_scope" id="dept_scope_office" value="office" autocomplete="off">
+                        <label class="scope-option" for="dept_scope_office">
+                            <i class="fas fa-building"></i>
+                            <span><strong>Whole Office / Company</strong><small>Entire office shares the items</small></span>
+                        </label>
+                    </div>
+                </div>
                 <div class="row g-2.5">
                     <div class="col-md-3">
                         <label class="form-label">Target Company / Branch <span class="text-danger">*</span></label>
@@ -1035,7 +1157,7 @@ $factory_names = get_factory_names();
                             <input type="hidden" name="dept_company" id="dept_company" value="<?= htmlspecialchars($user_branch) ?>">
                         <?php endif; ?>
                     </div>
-                    <div class="col-md-4">
+                    <div class="col-md-4 dept-scope-only">
                         <label class="form-label">Target Department <span class="text-danger">*</span></label>
                         <select name="dept_name" id="dept_name" class="form-select">
                             <option value="">-- Select Department --</option>
@@ -1046,7 +1168,7 @@ $factory_names = get_factory_names();
                         </select>
                         <input type="text" name="dept_name_custom" id="dept_name_custom" class="form-control mt-1" placeholder="Type custom department name..." style="display: none;">
                     </div>
-                    <div class="col-md-5">
+                    <div class="col-md-5 dept-scope-only">
                         <label class="form-label">Section / Sub-department</label>
                         <input type="text" name="dept_section" id="dept_section" class="form-control" placeholder="e.g. Accounts, Billing, Quality...">
                     </div>
@@ -1072,6 +1194,26 @@ $factory_names = get_factory_names();
                             </div>
                         </div>
                     </div>
+                </div>
+
+                <!-- Products & Quantity for the shared target (each row becomes an item in Section 3) -->
+                <div class="shared-products mt-2">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
+                        <div>
+                            <label class="form-label mb-0">Products &amp; Quantity</label>
+                            <div class="text-muted" style="font-size: 0.7rem;">Type the product and how many are needed. Each row is added to Section 3 automatically.</div>
+                        </div>
+                        <button type="button" class="btn btn-sm btn-outline-primary rounded-2 px-3 py-1" style="font-size: 0.76rem;" onclick="addSharedProductRow()">
+                            <i class="fas fa-plus me-1"></i> Add Product
+                        </button>
+                    </div>
+                    <div id="shared_products_list"></div>
+                    <div class="shared-products-total" id="shared_products_total"></div>
+                    <datalist id="shared_product_suggestions">
+                        <?php foreach ($product_suggestions as $ps): ?>
+                            <option value="<?= htmlspecialchars($ps) ?>">
+                        <?php endforeach; ?>
+                    </datalist>
                 </div>
             </div>
         </div>
@@ -1232,7 +1374,21 @@ $factory_names = get_factory_names();
         return $('#enable_dept_allocation').is(':checked');
     }
 
+    function isWholeOfficeScope() {
+        return $('input[name="dept_scope"]:checked').val() === 'office';
+    }
+
+    function getSharedCompany() {
+        return ($('#dept_company').val() || '').trim()
+            || ($('#dynamic_items [name="company_name[]"]').first().val() || '').trim()
+            || userBranch || '';
+    }
+
     function getEffectiveDepartmentName() {
+        if (isWholeOfficeScope()) {
+            let comp = getSharedCompany();
+            return comp ? `Whole Office (${comp})` : 'Whole Office';
+        }
         let val = $('#dept_name').val();
         if (val === '__other__') {
             return ($('#dept_name_custom').val() || '').trim();
@@ -1251,6 +1407,10 @@ $factory_names = get_factory_names();
         } else {
             $('#department_mode_wrapper').slideUp(180);
         }
+        if ($(this).is(':checked') && !$('#shared_products_list .shared-product-row').length) {
+            addSharedProductRow();
+        }
+        syncAllSharedProducts(); // adds linked items when on, removes them when off
         refreshBeneficiaryDropdowns();
     });
 
@@ -1269,6 +1429,139 @@ $factory_names = get_factory_names();
         refreshBeneficiaryDropdowns();
     });
 
+    // Department vs Whole Office scope
+    function applyDeptScope() {
+        let office = isWholeOfficeScope();
+        $('.dept-scope-only').toggle(!office);
+        if (office) {
+            $('#dept_section').val('');
+            $('#dept_name_custom').prop('required', false);
+        } else if ($('#dept_name').val() === '__other__') {
+            $('#dept_name_custom').prop('required', true);
+        }
+        refreshBeneficiaryDropdowns();
+    }
+    $('input[name="dept_scope"]').on('change', applyDeptScope);
+
+    // ── Part B: Products & Quantity (each row drives one linked item row in Section 3) ──
+    let sharedProductSeq = 0;
+
+    function addSharedProductRow(name, qty) {
+        let id = 'sp' + (++sharedProductSeq);
+        let $row = $(`
+            <div class="shared-product-row" data-sp-id="${id}">
+                <span class="sp-num"></span>
+                <input type="text" class="form-control sp-name" list="shared_product_suggestions" placeholder="Product name, e.g. Desktop PC, Monitor, UPS">
+                <div class="input-group sp-qty-wrap">
+                    <span class="input-group-text">Qty</span>
+                    <input type="number" class="form-control sp-qty" min="1" value="1">
+                </div>
+                <button type="button" class="btn btn-sm btn-outline-danger sp-remove" title="Remove product"><i class="fas fa-trash"></i></button>
+            </div>`);
+        $row.find('.sp-name').val(name || '');
+        $row.find('.sp-qty').val(qty || 1);
+        $('#shared_products_list').append($row);
+        renumberSharedProducts();
+        syncSharedProduct($row);
+        return $row;
+    }
+
+    function renumberSharedProducts() {
+        let $rows = $('#shared_products_list .shared-product-row');
+        let units = 0, products = 0;
+        $rows.each(function(i) {
+            $(this).find('.sp-num').text(i + 1);
+            if (($(this).find('.sp-name').val() || '').trim()) {
+                products++;
+                units += Math.max(1, parseInt($(this).find('.sp-qty').val(), 10) || 1);
+            }
+        });
+        $('#shared_products_total').html(products
+            ? `<i class="fas fa-boxes-stacked me-1"></i>${products} product${products > 1 ? 's' : ''} · ${units} unit${units > 1 ? 's' : ''} for ${getEffectiveDepartmentName() || 'the shared target'}`
+            : '');
+    }
+
+    function linkedItemRow(id) {
+        return $('#dynamic_items .item-row[data-sp-link="' + id + '"]');
+    }
+
+    function unlinkItemRow($item) {
+        $item.removeAttr('data-sp-link');
+        $item.find('.sp-badge').remove();
+        $item.find('[name="item_name[]"], [name="quantity[]"]').prop('readonly', false).css('background-color', '');
+        $item.find('.b-required-for-select').data('user-touched', false).val('');
+    }
+
+    function dropLinkedItem(id) {
+        let $item = linkedItemRow(id);
+        if (!$item.length) return;
+        if ($('#dynamic_items .item-row').length > 1) {
+            $item.remove();
+        } else {
+            unlinkItemRow($item);
+            $item.find('[name="item_name[]"]').val('');
+            $item.find('[name="quantity[]"]').val(1);
+        }
+    }
+
+    function syncSharedProduct($row) {
+        let id = $row.attr('data-sp-id');
+        let name = ($row.find('.sp-name').val() || '').trim();
+        let qty = Math.max(1, parseInt($row.find('.sp-qty').val(), 10) || 1);
+        let $item = linkedItemRow(id);
+
+        if (!name || !isDepartmentAllocationActive()) {
+            dropLinkedItem(id);
+            refreshBeneficiaryDropdowns();
+            renumberSharedProducts();
+            return;
+        }
+
+        if (!$item.length) {
+            // Reuse an untouched empty item row, otherwise add a new one
+            $item = $('#dynamic_items .item-row').filter(function() {
+                return !$(this).attr('data-sp-link') && !($(this).find('[name="item_name[]"]').val() || '').trim();
+            }).first();
+            if (!$item.length) {
+                addItemRow();
+                $item = $('#dynamic_items .item-row').last();
+            }
+            $item.attr('data-sp-link', id);
+            $item.find('.item-tagline').after('<span class="sp-badge"><i class="fas fa-link me-1"></i>From Part B</span>');
+            $item.find('[name="item_name[]"], [name="quantity[]"]').prop('readonly', true).css('background-color', '#f1f5f9');
+            $item.find('.b-required-for-select').data('user-touched', true);
+        }
+
+        $item.find('[name="item_name[]"]').val(name);
+        $item.find('[name="quantity[]"]').val(qty);
+        let $comp = $item.find('select[name="company_name[]"]');
+        if ($comp.length && !$comp.val() && $('#dept_company').val()) {
+            $comp.val($('#dept_company').val());
+        }
+        refreshBeneficiaryDropdowns();
+        renumberSharedProducts();
+    }
+
+    function syncAllSharedProducts() {
+        $('#shared_products_list .shared-product-row').each(function() { syncSharedProduct($(this)); });
+    }
+
+    $(document).on('input change', '#shared_products_list .sp-name, #shared_products_list .sp-qty', function() {
+        syncSharedProduct($(this).closest('.shared-product-row'));
+    });
+
+    $(document).on('click', '#shared_products_list .sp-remove', function() {
+        let $row = $(this).closest('.shared-product-row');
+        dropLinkedItem($row.attr('data-sp-id'));
+        $row.remove();
+        if (!$('#shared_products_list .shared-product-row').length) addSharedProductRow();
+        refreshBeneficiaryDropdowns();
+        renumberSharedProducts();
+    });
+    $(document).on('input change', '#dynamic_items [name="quantity[]"], #dynamic_items [name="company_name[]"]', function() {
+        refreshBeneficiaryDropdowns();
+    });
+
     // Custodian search
     function fetchCustodianDetails() {
         let empId = $('#custodian_emp_id').val().trim();
@@ -1284,7 +1577,7 @@ $factory_names = get_factory_names();
                 if (res.status === 'success') {
                     if (res.data.name) $('#custodian_name').val(res.data.name);
                     if (res.data.designation) $('#custodian_designation').val(res.data.designation);
-                    if (res.data.department && !$('#dept_name').val()) {
+                    if (res.data.department && !$('#dept_name').val() && !isWholeOfficeScope()) {
                         $('#dept_name').val(res.data.department);
                     }
                     if (res.data.section && !$('#dept_section').val()) {
@@ -1315,6 +1608,7 @@ $factory_names = get_factory_names();
                 }
             });
         }
+        refreshBeneficiaryDropdowns();
     });
 
     // Dynamic Beneficiary Cards Management
@@ -1470,8 +1764,11 @@ $factory_names = get_factory_names();
             $('#badge-dual-mode').html('<i class="fas fa-layer-group me-1"></i> Hybrid Requisition Mode').removeClass('bg-purple-subtle-pill bg-blue-subtle-pill text-primary text-purple-dark').addClass('bg-success-subtle text-success border border-success-subtle');
             $('#badge-summary-beneficiaries').html(`<i class="fas fa-layer-group me-1"></i> ${empOptions.length} Beneficiar${empOptions.length === 1 ? 'y' : 'ies'} + Dept Shared`);
         } else if (mode === 'department') {
-            $('#badge-dual-mode').html('<i class="fas fa-building me-1"></i> Department Shared Mode').removeClass('bg-purple-subtle-pill text-purple-dark bg-success-subtle text-success border-success-subtle').addClass('bg-blue-subtle-pill text-primary');
-            $('#badge-summary-beneficiaries').html(`<i class="fas fa-building me-1"></i> Department Shared (${deptName})`);
+            let sharedMode = isWholeOfficeScope() ? 'Whole Office Shared Mode' : 'Department Shared Mode';
+            $('#badge-dual-mode').html(`<i class="fas fa-building me-1"></i> ${sharedMode}`).removeClass('bg-purple-subtle-pill text-purple-dark bg-success-subtle text-success border-success-subtle').addClass('bg-blue-subtle-pill text-primary');
+            $('#badge-summary-beneficiaries').html(isWholeOfficeScope()
+                ? `<i class="fas fa-building me-1"></i> ${deptName} Shared`
+                : `<i class="fas fa-building me-1"></i> Department Shared (${deptName})`);
         } else {
             $('#badge-dual-mode').html('<i class="fas fa-user me-1"></i> Individual Employee Mode').removeClass('bg-blue-subtle-pill text-primary bg-success-subtle text-success border-success-subtle').addClass('bg-purple-subtle-pill text-purple-dark');
             $('#badge-summary-beneficiaries').html(`<i class="fas fa-user-tag me-1"></i> ${empOptions.length} Beneficiar${empOptions.length === 1 ? 'y' : 'ies'}`);
@@ -1479,7 +1776,9 @@ $factory_names = get_factory_names();
         $('#badge-summary-items').html(`<i class="fas fa-box me-1"></i> ${$items.length} ${$items.length === 1 ? 'Item' : 'Items'}`);
 
         // Set of all valid values
-        let validVals = ['All Beneficiaries / Shared Pool'];
+        // "All Beneficiaries" = every employee added in Part A (not the department / office pool)
+        const ALL_BENEFICIARIES = 'All Beneficiaries';
+        let validVals = empOptions.length > 1 ? [ALL_BENEFICIARIES] : [];
         empOptions.forEach(o => validVals.push(o.val));
         deptOptions.forEach(o => validVals.push(o.val));
 
@@ -1502,11 +1801,11 @@ $factory_names = get_factory_names();
             placeholderOpt.textContent = '-- Select Allocation Target --';
             $select.append(placeholderOpt);
 
-            // Global / Default Shared Pool option
-            if (empOptions.length > 0 || deptOptions.length > 0) {
+            // One item for all Part A employees (e.g. same laptop model for several people)
+            if (empOptions.length > 1) {
                 let globalOpt = document.createElement('option');
-                globalOpt.value = 'All Beneficiaries / Shared Pool';
-                globalOpt.textContent = 'All Beneficiaries / Shared Pool';
+                globalOpt.value = ALL_BENEFICIARIES;
+                globalOpt.textContent = `👥 All Beneficiaries (${empOptions.length} employees)`;
                 $select.append(globalOpt);
             }
 
@@ -1526,7 +1825,7 @@ $factory_names = get_factory_names();
             // Optgroup 2: Department / Shared Asset
             if (deptOptions.length > 0) {
                 let deptGroup = document.createElement('optgroup');
-                deptGroup.label = '🏢 Department / Shared Asset';
+                deptGroup.label = isWholeOfficeScope() ? '🏢 Whole Office / Shared Asset' : '🏢 Department / Shared Asset';
                 deptOptions.forEach(function(o) {
                     let opt = document.createElement('option');
                     opt.value = o.val;
@@ -1534,6 +1833,12 @@ $factory_names = get_factory_names();
                     deptGroup.appendChild(opt);
                 });
                 $select.append(deptGroup);
+            }
+
+            // Items linked to a Part B product always go to the shared department / office target
+            if ($(this).attr('data-sp-link') && deptOptions.length > 0) {
+                let baseShared = deptOptions.find(o => o.val === `${deptName} (Shared Asset)`) || deptOptions[0];
+                currentVal = deptOptions.some(o => o.val === currentVal) ? currentVal : baseShared.val;
             }
 
             // Selection retention or assignment
@@ -1560,11 +1865,15 @@ $factory_names = get_factory_names();
             let selectedVal = $select.val();
             let selectedText = $select.find('option:selected').text();
             let taglineText = '';
+            let qty = Math.max(1, parseInt($(this).find('[name="quantity[]"]').val(), 10) || 1);
 
-            if (selectedVal === 'All Beneficiaries / Shared Pool') {
-                taglineText = `<i class="fas fa-layer-group text-success"></i> Item #${itemNum} for All Beneficiaries / Shared Pool`;
+            if (selectedVal === ALL_BENEFICIARIES) {
+                let names = empOptions.map(e => e.name || e.empId).join(', ');
+                let short = qty < empOptions.length
+                    ? ` <span class="text-danger">(Qty ${qty} &lt; ${empOptions.length} employees)</span>` : '';
+                taglineText = `<i class="fas fa-users text-success"></i> Item #${itemNum} · ${qty} unit${qty > 1 ? 's' : ''} for All Beneficiaries: ${$('<div>').text(names).html()}${short}`;
             } else if (deptOptions.some(d => d.val === selectedVal)) {
-                taglineText = `<i class="fas fa-building-circle-check text-primary"></i> Department Shared Item #${itemNum} (${selectedText})`;
+                taglineText = `<i class="fas fa-building-circle-check text-primary"></i> ${isWholeOfficeScope() ? 'Whole Office' : 'Department'} Shared Item #${itemNum} · ${qty} unit${qty > 1 ? 's' : ''} (${selectedText})`;
             } else if (empOptions.some(e => e.val === selectedVal)) {
                 taglineText = `<i class="fas fa-user-check text-purple"></i> Item #${itemNum} for ${selectedText}`;
             } else if (selectedVal) {
@@ -1575,12 +1884,14 @@ $factory_names = get_factory_names();
 
             $(this).find('.item-tagline').html(taglineText);
 
-            if ($items.length > 1) {
+            if ($items.length > 1 && !$(this).attr('data-sp-link')) {
                 $(this).find('.remove-item-wrapper').show();
             } else {
-                $(this).find('.remove-item-wrapper').hide();
+                $(this).find('.remove-item-wrapper').hide(); // linked items are removed from Part B
             }
         });
+
+        if (typeof renumberSharedProducts === 'function') renumberSharedProducts();
     }
 
     const isSuperAdmin = <?= $is_super_admin ? 'true' : 'false' ?>;
@@ -1651,22 +1962,13 @@ $factory_names = get_factory_names();
         $(this).removeClass('is-invalid');
         $(this).closest('.item-row').removeClass('border-danger');
         $(this).siblings('.b-select-warning').hide();
-
-        let itemNum = $(this).closest('.item-row').attr('data-item-index') || 1;
-        let selectedVal = $(this).val();
-        let selectedText = $(this).find('option:selected').text();
-        let taglineText = '';
-
-        if (selectedVal === 'All Beneficiaries / Shared Pool') {
-            taglineText = `<i class="fas fa-layer-group text-success"></i> Item #${itemNum} for All Beneficiaries / Shared Pool`;
-        } else if (selectedVal && selectedVal.indexOf('(Shared') !== -1) {
-            taglineText = `<i class="fas fa-building-circle-check text-primary"></i> Department Shared Item #${itemNum} (${selectedText})`;
-        } else if (selectedVal && selectedVal !== '') {
-            taglineText = `<i class="fas fa-user-check text-purple"></i> Item #${itemNum} for ${selectedText}`;
-        } else {
-            taglineText = `<i class="fas fa-boxes-stacked text-secondary"></i> Item #${itemNum}`;
+        // One unit per employee by default when an item is for all beneficiaries
+        if ($(this).val() === 'All Beneficiaries') {
+            let empCount = $('#beneficiaries_container .b-emp-id').filter(function() { return ($(this).val() || '').trim() !== ''; }).length;
+            let $qty = $(this).closest('.item-row').find('[name="quantity[]"]');
+            if (empCount > 1 && (parseInt($qty.val(), 10) || 1) === 1) $qty.val(empCount);
         }
-        $(this).closest('.item-row').find('.item-tagline').html(taglineText);
+        refreshBeneficiaryDropdowns(); // keeps the selection, updates the item tagline
     });
 
     // Form submit validation
@@ -1683,7 +1985,9 @@ $factory_names = get_factory_names();
             }
             if (isSuperAdmin && !$('#dept_company').val()) {
                 e.preventDefault();
-                alert('Please select the Target Company / Branch in Part B.');
+                alert(isWholeOfficeScope()
+                    ? 'Please select which Company / Office the items are for in Part B.'
+                    : 'Please select the Target Company / Branch in Part B.');
                 $('#dept_company').focus();
                 return false;
             }
