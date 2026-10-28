@@ -1,0 +1,42 @@
+/* Curved photographic split, retaining the existing login form and handlers. */
+body{background:#f4f3f7;color:#30334e}
+.split{display:flex;position:relative;min-height:100vh;min-height:100dvh;background:#fff;border-radius:20px;overflow:hidden}
+.login-photo-panel{position:relative;flex:0 0 53%;min-height:100vh;min-height:100dvh;overflow:hidden;background:#454575;isolation:isolate}
+.login-photo-panel img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:44% center;filter:grayscale(1);opacity:.72}
+.login-photo-panel::before{content:'';position:absolute;inset:0;background:#7270a5;mix-blend-mode:color;z-index:1;pointer-events:none}
+.login-photo-panel::after{content:'';position:absolute;top:-8%;right:-76px;width:130px;height:118%;background:#fff;border-radius:49% 0 0 51% / 62% 0 0 38%;z-index:2;transform:rotate(3deg);pointer-events:none}
+.right{flex:1;min-width:0;margin:0!important;padding:36px 40px;background:#fff;justify-content:center;overflow:visible}
+.right::before,.right::after{display:none}
+.card-wrapper{max-width:340px;width:100%}
+.card-glass,.card-glass:hover{padding:0;background:transparent;border:0;box-shadow:none;border-radius:0}
+.card-header{text-align:center;background:transparent;border:0;margin-bottom:24px}
+.card-header h2{font-size:29px;letter-spacing:-.055em;font-weight:700;color:#45418d;margin-bottom:4px}
+.card-header p{font-size:10px;color:#777396}
+.segmented{display:flex;background:#f4f3f9;border:1px solid #eeecf5;border-radius:7px;padding:3px;gap:4px;margin-bottom:20px}
+.segmented .seg-option{flex:1;padding:7px;font-size:11px;border-radius:5px;color:#817d9a}
+.segmented .seg-option.active{color:#45418d;background:#fff;box-shadow:0 1px 4px #45418d12}
+.form-group{margin-bottom:16px}.form-group label{font-size:10px;font-weight:500;color:#4f4d60;margin-bottom:6px}
+.input-wrap .field,.input-wrap .select-field{height:38px;font-size:11px;border:1px solid #e4e2eb;border-radius:3px;background:#fff;color:#343247;padding-left:32px}
+.input-wrap .field:focus,.input-wrap .select-field:focus{background:#fff;border-color:#9993c5;box-shadow:0 0 0 3px #6860b410}
+.input-wrap .input-icon{left:11px;font-size:11px;color:#9a96ac}
+.input-wrap .toggle-pw{font-size:11px;color:#9a96ac}
+.options-row{font-size:10px;margin:5px 0 22px;gap:10px}
+.options-row .checkbox-label{font-size:10px;color:#777387;font-weight:400}
+.options-row .checkbox-label input{accent-color:#45418d}
+.options-row a{font-size:10px;font-weight:500;color:#756ab5}
+.btn-gradient{width:160px;margin:0 auto;height:36px;background:#45418d;border-radius:24px;font-size:11px;font-weight:600;letter-spacing:0;box-shadow:none}
+.btn-gradient:hover{background:#363271;box-shadow:0 4px 12px #45418d1a;transform:translateY(-1px)}
+.btn-outlined{width:auto;border:0;padding:5px;font-size:10px;color:#8b879d;margin:16px auto 0;border-radius:4px}
+.btn-outlined:hover{background:#f6f5fa;color:#45418d;border:0}
+.links-row{font-size:10px;margin-top:12px;padding-top:13px;border-top:1px solid #f0eef5}
+.links-row a{color:#756ab5;text-decoration:underline;text-underline-offset:3px}
+.alert-box{font-size:11px;padding:9px 11px;line-height:1.6}
+:is(button,a,input,select):focus-visible{outline:2px solid #9289ca;outline-offset:3px}
+.modal-content{border:1px solid #e4e2eb!important;box-shadow:0 20px 60px #34324725}
+.modal .btn-gradient{width:100%;border-radius:7px}
+@keyframes login-enter{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:no-preference){.card-wrapper{animation:login-enter .35s ease-out}}
+@media(max-width:1000px){.login-photo-panel{flex-basis:48%}.right{padding:30px}.card-header h2{font-size:26px}}
+@media(max-width:768px){.split{flex-direction:column;border-radius:0}.login-photo-panel{flex:none;min-height:0;height:180px;width:100%}.login-photo-panel img{object-position:center 45%}.login-photo-panel::after{top:auto;right:-5%;bottom:-27px;width:110%;height:50px;border-radius:50% 50% 0 0;transform:rotate(-3deg)}.right{margin:0;padding:25px 24px 30px}.card-wrapper{max-width:360px}.card-glass{padding:0}.card-header{margin-bottom:20px}.options-row{flex-direction:row;align-items:center}}
+@media(max-width:480px){.login-photo-panel{height:140px}.right{padding:24px}.card-glass{padding:0;border-radius:0}.options-row{flex-direction:row;align-items:center}.card-header h2{font-size:25px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}

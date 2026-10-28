@@ -1732,6 +1732,7 @@ try {
         ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
         ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
     </style>
+    <link rel="stylesheet" href="css/stock_in_page.css?v=20261027">
 </head>
 <body>
 <div class="container-fluid p-0">
@@ -1739,7 +1740,7 @@ try {
 
 <?php include 'sidebar.php'; ?>
 
-<div class="col-md-9 col-lg-10 p-3" style="height: 100vh; overflow-y: auto;">
+<div class="col-md-9 col-lg-10 p-3 stock-page-workspace" style="height: 100vh; overflow-y: auto;">
     
     <!-- Hero Header & Breadcrumb -->
     <div class="page-header-banner d-flex flex-wrap justify-content-between align-items-center gap-2">

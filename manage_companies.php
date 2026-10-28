@@ -465,8 +465,9 @@ try {
         .btn-action-sm.btn-toggle:hover { background: #F1F5F9; color: #0F172A; }
         .btn-action-sm.btn-delete:hover { background: #FEF2F2; color: #DC2626; border-color: #FEE2E2; }
     </style>
+    <link rel="stylesheet" href="css/admin_workspace_premium.css?v=20261028-3">
 </head>
-<body>
+<body class="premium-admin-page">
 <div class="container-fluid p-0">
   <div class="row g-0">
       <?php include 'sidebar.php'; ?>

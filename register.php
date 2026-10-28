@@ -193,21 +193,20 @@ body{font-family:Inter,system-ui,sans-serif;background:var(--bg);-webkit-font-sm
 .form-row{grid-template-columns:1fr;gap:0}
 }
 </style>
+<link rel="stylesheet" href="css/login_premium.css?v=20261028-4">
+<link rel="stylesheet" href="css/register_premium.css?v=20261028-1">
 </head>
-<body>
+<body class="register-premium-page">
 <div class="split">
-<div class="left">
-<img src="img/it_asset_hero.jpg" alt="IT Asset Management" class="left-img">
-</div>
+<aside class="login-photo-panel" aria-label="IT infrastructure">
+<img src="img/server-room.png.png" alt="Server racks and an IT inventory dashboard">
+</aside>
 <div class="right">
 <div class="card-wrapper">
 <div class="card-glass">
 <div class="card-header">
-  <div class="card-logo-wrap">
-    <img src="img/logo_purbani.png" alt="Purbani Group">
-  </div>
   <h2>Create Account</h2>
-  <p>IT Asset Management Portal</p>
+  <p>Purbani Group · Asset Management</p>
 </div>
 
 <?php if(!empty($_SESSION['success'])): ?>

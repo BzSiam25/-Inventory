@@ -1,161 +1,39 @@
-@import url('https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&display=swap');
-
-/* General Reset */
-body, html {
-  margin: 0;
-  padding: 0;
-  height: 100%;
-  font-family: 'Roboto', sans-serif;
+/* Simple landing page, using the existing navy / blue / white palette. */
+*,*::before,*::after{box-sizing:border-box}
+:root{--p:#2563eb;--pd:#1d4ed8;--nv:#0f172a;--ac:#4f46e5;--bg:#f8fafc;--bd:#e2e8f0;--mu:#64748b;--tx:#111827}
+html{scroll-behavior:smooth;scroll-padding-top:90px}
+body{margin:0;font-family:Inter,system-ui,sans-serif;background:var(--bg);color:var(--tx);line-height:1.6}
+a{transition:color .15s,background .15s}
+a:focus-visible,button:focus-visible{outline:3px solid #60a5fa;outline-offset:4px}
+.nav{position:sticky;top:0;z-index:100;display:flex;align-items:center;justify-content:space-between;gap:24px;min-height:76px;padding:12px max(24px,calc((100% - 1120px)/2));background:#fff;border-bottom:1px solid var(--bd);flex-wrap:nowrap}
+.brand{display:flex;align-items:center;flex-shrink:0}.brand img{width:auto;height:34px;max-width:200px;object-fit:contain}
+.nav-links{display:flex;align-items:center;gap:22px;list-style:none;margin:0;padding:0}.nav-links a{font-size:13px;font-weight:500;text-decoration:none;color:var(--mu)}.nav-links a:hover,.nav-links a.active{color:var(--p)}
+.nav-actions{display:flex;align-items:center;gap:12px;flex-shrink:0}.btn-ghost,.btn-primary-nav{font-size:13px;font-weight:600;text-decoration:none;white-space:nowrap}.btn-ghost{color:var(--mu)}.btn-primary-nav{padding:9px 16px;background:var(--p);color:#fff;border-radius:6px}.btn-primary-nav:hover{background:var(--pd);color:#fff}.nav-toggle{display:none;border:0;background:transparent;color:var(--nv);padding:8px;font-size:20px}
+.hero{background:#0f1f3d;color:#fff;padding:72px 24px}.hero-wrap{max-width:1120px;margin:auto;display:grid;grid-template-columns:1.2fr 1fr;gap:64px;align-items:center}.hero-badge{font-size:12px;color:#93c5fd;margin-bottom:18px;display:flex;gap:8px;align-items:center}.hero h1{font-size:clamp(30px,3.6vw,46px);font-weight:700;line-height:1.2;letter-spacing:-1px;margin:0 0 20px}.hero h1 .accent{color:#93c5fd}.hero-sub{font-size:15px;color:#cbd5e1;line-height:1.8;max-width:510px;margin:0 0 28px}.hero-btns{display:flex;gap:12px;flex-wrap:wrap}.btn-hero-p,.btn-hero-o,.btn-cta-w,.btn-cta-o{display:inline-flex;align-items:center;justify-content:center;gap:9px;padding:11px 18px;border-radius:6px;text-decoration:none;font-weight:600;font-size:13px}.btn-hero-p{background:var(--p);color:#fff}.btn-hero-p:hover{background:var(--pd);color:#fff}.btn-hero-o{border:1px solid #475569;color:#e2e8f0}.btn-hero-o:hover{background:#1e3050;color:#fff}
+.hero-panel{border:1px solid #334766;border-radius:10px;background:#162946;padding:24px}.panel-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;padding-bottom:16px;border-bottom:1px solid #334766}.panel-title{font-size:13px;font-weight:600;display:flex;align-items:center;gap:8px;color:#e2e8f0}.panel-title i{color:#93c5fd}.panel-note{font-size:11px;color:#94a3b8}.asset-rows{display:grid;gap:0}.asset-row{display:flex;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid #293d5b}.asset-row:last-child{border-bottom:0}.a-icon{width:30px;text-align:center;color:#93c5fd}.a-name{font-size:13px;color:#e2e8f0}.panel-more{font-size:12px;color:#94a3b8;margin:12px 0 0}
+.stats-bar{background:#fff;border-bottom:1px solid var(--bd)}.stats-wrap{max-width:1120px;margin:auto;display:grid;grid-template-columns:repeat(4,1fr);padding:28px 0}.stat-box{text-align:center;border-right:1px solid var(--bd);padding:4px 16px}.stat-box:last-child{border:0}.s-icon,.s-note,.plus{display:none}.s-num{font-size:28px;line-height:1.3;font-weight:700;color:var(--nv);margin-bottom:4px}.s-label{font-size:12px;color:var(--mu);font-weight:500}
+.section{padding:56px 24px}.section-inner{max-width:1120px;margin:auto}.section-tag{font-size:11px;text-transform:uppercase;letter-spacing:1px;font-weight:600;color:var(--p);margin-bottom:8px}.section-title{font-size:26px;font-weight:700;color:var(--nv);letter-spacing:-.5px;margin-bottom:10px}.section-desc{font-size:14px;color:var(--mu);line-height:1.7;max-width:640px}.section-bar{display:none}.categories-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:10px;margin-top:26px}.cat-card{display:flex;align-items:center;gap:12px;border:1px solid var(--bd);border-radius:6px;background:#fff;padding:15px}.c-icon{color:var(--p);width:24px;text-align:center;flex-shrink:0}.c-name{font-size:12px;font-weight:500;color:#334155}
+.modules-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:28px}.mod-card{background:#fff;border:1px solid var(--bd);border-radius:8px;padding:24px}.m-icon{display:flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:6px;margin-bottom:16px;background:#eff6ff!important;color:var(--p)!important}.mod-card h3{font-size:15px;font-weight:600;color:var(--nv);margin:0 0 10px}.mod-card p{font-size:13px;color:var(--mu);line-height:1.7;margin:0}.mod-tags{display:none}
+.companies-section{padding:48px 24px;background:var(--nv)}.companies-section .section-title{color:#fff}.companies-section .section-tag{color:#93c5fd}.companies-section .section-desc{color:#cbd5e1}.companies-grid{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:26px}.company-card{padding:10px 20px;border:1px solid #334155;border-radius:6px;background:#17243b}.co-abbr{font-size:13px;font-weight:600;color:#e2e8f0}.co-dot{display:none}
+.cta-section{background:#fff;padding:40px 24px;border-bottom:1px solid var(--bd)}.cta-inner{max-width:1120px;margin:auto;text-align:center}.cta-section h2{font-size:23px;font-weight:700;color:var(--nv);margin-bottom:10px}.cta-section p{font-size:14px;color:var(--mu);margin:0 auto 20px;max-width:650px}.cta-btns{display:flex;justify-content:center;gap:12px;flex-wrap:wrap}.btn-cta-w{background:var(--p);color:#fff}.btn-cta-w:hover{background:var(--pd);color:#fff}.btn-cta-o{border:1px solid var(--bd);color:#334155}.btn-cta-o:hover{background:var(--bg)}
+.footer{background:var(--bg);padding:32px 24px 20px}.footer-inner{max-width:1120px;margin:auto}.footer-top{display:flex;justify-content:space-between;gap:30px;margin-bottom:24px;flex-wrap:wrap}.footer-brand{max-width:330px}.footer-brand img{height:40px;width:auto;object-fit:contain;margin-bottom:12px}.footer-brand p{font-size:12px;color:var(--mu);margin:0}.footer-links-group h4{font-size:12px;color:#334155;font-weight:600;margin-bottom:12px}.footer-links-group a{display:block;font-size:12px;text-decoration:none;color:var(--mu);margin-bottom:6px}.footer-links-group a:hover{color:var(--p)}.footer-divider{border-top:1px solid var(--bd);margin-bottom:18px}.footer-bottom{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}.footer-copy{font-size:11px;color:var(--mu);margin:0}
+@media(max-width:1000px){.nav-links{gap:14px}.nav{gap:16px}.hero-wrap{gap:32px}.modules-grid{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:760px){.nav{min-height:64px;padding:12px 20px}.brand img{height:28px;max-width:160px}.nav-toggle{display:block}.nav-links{display:none}.nav-links.open{display:flex;position:absolute;top:100%;left:0;right:0;flex-direction:column;align-items:stretch;gap:0;padding:12px 20px;background:#fff;border-bottom:1px solid var(--bd)}.nav-links a{display:block;padding:10px 0}.nav-actions{gap:12px}.hero{padding:44px 20px}.hero-wrap{grid-template-columns:1fr;gap:30px}.hero-panel{padding:20px}.hero h1{font-size:34px}.stats-wrap{grid-template-columns:repeat(2,1fr);padding:12px}.stat-box{padding:14px 8px;border:0}.s-num{font-size:25px}.section{padding:38px 20px}.section-title{font-size:23px}.categories-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.cat-card{padding:12px;gap:8px}.modules-grid{grid-template-columns:1fr;gap:12px}.mod-card{padding:20px}.companies-section{padding:38px 20px}.footer-top{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}.footer-brand{grid-column:1/-1}.footer-bottom{flex-direction:column}}
+@media(max-width:420px){.nav-actions .btn-ghost{display:none}.mobile-action-item{display:block!important}.btn-primary-nav{padding:8px 12px}.hero h1{font-size:30px}.hero-btns a{width:100%}.brand img{max-width:135px}.c-name{font-size:11px}.cat-card{gap:6px}.company-card{padding:9px 14px}}
+/* Small, one-time entrances keep the page calm and readable. */
+@keyframes landing-enter{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:no-preference){
+  .hero-wrap>div:first-child{animation:landing-enter .65s ease-out both}
+  .hero-visual{animation:landing-enter .7s .12s ease-out both}
+  .reveal-ready.reveal-ready{opacity:0;transform:translateY(16px);transition:opacity .55s ease,transform .55s ease;transition-delay:var(--reveal-delay,0ms)}
+  .reveal-ready.is-visible{opacity:1;transform:none}
+  .cat-card,.mod-card,.company-card{transition:transform .2s ease,border-color .2s ease,box-shadow .2s ease}
+  .btn-primary-nav,.btn-hero-p,.btn-hero-o,.btn-cta-w,.btn-cta-o{transition:transform .2s ease,background .2s ease,color .2s ease}
+  .nav-links.open{animation:landing-enter .2s ease-out}
 }
-
-/* Navbar Styling */
-.navbar {
-  height: 70px;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  font-size: 1.5rem;
-  font-weight: bold;
-  border-radius: 10px; /* Optional: Rounded corners */
+@media(hover:hover) and (prefers-reduced-motion:no-preference){
+  .cat-card:hover,.mod-card:hover{transform:translateY(-3px);border-color:#bfdbfe;box-shadow:0 6px 16px rgba(15,23,42,.05)}
+  .company-card:hover{transform:translateY(-2px);border-color:#60a5fa}
+  .btn-primary-nav:hover,.btn-hero-p:hover,.btn-hero-o:hover,.btn-cta-w:hover,.btn-cta-o:hover{transform:translateY(-2px)}
 }
-
-.navbar-brand {
-  font-size: 2rem;
-  margin: 0 auto;
-  display: block;
-  text-align: center;
-  text-transform: uppercase;
-  font-weight: 900;
-  color: #fff; /* White text for contrast */
-}
-
-.carousel-inner {
-  height: 885px; /* Adjust the height as per your requirement */
-}
-
-.carousel-item img {
-  object-fit: cover; /* Ensures images fill the container without distortion */
-  height: 100%;
-}
-
-
-
-
-
-
-
-/* Unified Global Scrollbar - Support for all containers and directions */
-::-webkit-scrollbar {
-    width: 10px !important;
-    height: 10px !important;
-}
-::-webkit-scrollbar-track {
-    background: #f1f5f9 !important;
-    border-radius: 5px !important;
-}
-::-webkit-scrollbar-thumb {
-    background-color: #5a6268 !important;
-    border-radius: 5px !important;
-    border: 2px solid #f1f5f9 !important;
-}
-/* Firefox Support */
-* {
-    scrollbar-width: thin !important;
-    scrollbar-color: #5a6268 #f1f5f9 !important;
-}
-
-
-/* Unified Search Button Styling */
-.search-form button,
-.search-container .btn,
-.search-container form button,
-.search-btn,
-.search-btn-pill,
-.search-btn-modern,
-.search-container button,
-.search-container .btn-primary {
-    background-color: #5a6268 !important;
-    background: #5a6268 !important;
-    border-color: #5a6268 !important;
-    color: #ffffff !important;
-}
-
-/* ===== GLOBAL TABLE LAYOUT RESET (authoritative override) ===== */
-/* 1. Stop outer page from horizontally scrolling */
-body, .main-content, .container-fluid {
-  overflow-x: hidden !important;
-}
-/* 2. Strictly bound the table container and fix its scrollbars */
-.view-table-container {
-  width: 100% !important;
-  max-width: 100% !important;
-  height: auto !important;
-  max-height: 75vh !important;
-  overflow-x: auto !important;
-  overflow-y: auto !important;
-  display: block !important;
-  padding: 0 !important;
-  margin: 0 auto 1.5rem auto !important;
-  box-sizing: border-box !important;
-  border: 1px solid #e5e7eb !important;
-  border-radius: 8px !important;
-}
-/* 3. Force the table to behave normally inside the container */
-.view-table, .table {
-  width: 100% !important;
-  min-width: max-content !important;
-  margin: 0 !important;
-  border-collapse: collapse !important;
-  display: table !important;
-  table-layout: auto !important;
-}
-
-/* Fix unwanted outer scrollbar and move the container UP */
-#page-content-wrapper,
-.content-frame-container,
-.container-fluid.bg-white.rounded-4.shadow,
-.item-entry-form-container,
-body > div {
-    overflow-y: visible !important; /* Removes the unwanted outer scrollbar */
-    max-height: none !important;
-    height: auto !important;
-    min-height: auto !important;
-    margin-top: 0 !important; /* Removes the huge top gap */
-    padding-top: 10px !important; /* Minimal padding to keep it near the top */
-}
-
-/* Ensure the wrapper directly holding the white background is also pulled up */
-.container-fluid,
-.item-entry-form-container,
-body > div {
-    margin-top: 0 !important;
-    padding-top: 5px !important;
-}
-
-/* Completely hide the main browser scrollbar for the whole page */
-html, body {
-height: auto !important;
-max-height: auto !important;
-overflow: auto !important; /* Allowed scrolling */
-margin: 0 !important;
-padding: 0 !important;
-}
-/* Ensure the absolute main container doesn't overflow the viewport */
-body > .container-fluid {
-height: auto !important;
-max-height: auto !important;
-overflow: visible !important;
-padding: 0 !important;
-margin: 0 !important;
-}
-
-
-html, body {
-height: auto !important;
-min-height: 100vh !important;
-max-height: none !important;
-overflow-y: auto !important; /* Restores normal scrolling */
-overflow-x: hidden !important;
-}
-
-body { background-color: #EBEBEB !important; }
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important;animation:none!important}.reveal-ready{opacity:1;transform:none}}

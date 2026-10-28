@@ -247,8 +247,10 @@ try {
       .history-table td { padding: 6px 10px; border-bottom: 1px solid #f1f5f9; }
       .dashboard-header .search-bar { display: none !important; }
   </style>
+  <link rel="stylesheet" href="css/upload_premium.css?v=20261028-2">
+  <script src="js/upload_history_pagination.js?v=20261028-1" defer></script>
 </head>
-<body>
+<body class="upload-premium-page">
 <div class="container-fluid p-0">
   <div class="row g-0">
       <?php include 'sidebar.php'; ?>
@@ -663,7 +665,7 @@ try {
                           <button class="btn btn-outline-danger btn-sm py-0 px-2 ms-2" id="clearAllHistoryBtn" style="font-size: .72rem; <?= empty($upload_history_logs) ? 'display: none;' : '' ?>" onclick="clearAllUploadHistory()" title="Delete all history entries"><i class="fas fa-trash-alt me-1"></i>Clear History</button>
                       </div>
                   </div>
-                  <div style="overflow-x: auto;">
+                  <div class="upload-history-scroll" style="overflow-x: auto;">
                       <table class="table history-table mb-0">
                           <thead><tr><th>File</th><th>Category</th><th>User</th><th>Time</th><th>Total</th><th>Inserted</th><th>Skipped</th><th>Failed</th><th class="text-end">Action</th></tr></thead>
                           <tbody id="uploadHistoryTableBody">

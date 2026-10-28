@@ -145,21 +145,19 @@ body{font-family:Inter,system-ui,sans-serif;background:var(--bg);-webkit-font-sm
 .options-row{flex-direction:column;gap:8px;align-items:flex-start}
 }
 </style>
+<link rel="stylesheet" href="css/login_premium.css?v=20261028-4">
 </head>
 <body>
 <div class="split">
-<div class="left">
-<img src="img/it_asset_hero.jpg" alt="IT Asset Management" class="left-img">
-</div>
+<aside class="login-photo-panel" aria-label="IT infrastructure">
+  <img src="img/server-room.png.png" alt="Server racks and an IT inventory dashboard">
+</aside>
 <div class="right">
 <div class="card-wrapper">
 <div class="card-glass">
 <div class="card-header">
-  <div class="card-logo-wrap">
-    <img src="img/logo_purbani.png" alt="Purbani Group">
-  </div>
-  <h2>Sign In</h2>
-  <p>Enterprise IT Asset Management System</p>
+  <h2>IT Workspace</h2>
+  <p>Purbani Group · Asset Management</p>
 </div>
 <?php if(!empty($error)):?><div class="alert-box"><i class="fas fa-circle-exclamation"></i> <?php echo htmlspecialchars($error);?></div><?php endif?>
 <form id="loginForm" action="login.php" method="POST">

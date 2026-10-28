@@ -987,8 +987,9 @@ $total_branches     = count(array_unique(array_filter(array_column($all_devices,
     .detail-label { font-size: 11px; font-weight: 700; color: #64748b; text-transform: uppercase; margin-bottom: 2px; }
     .detail-value { font-size: 13px; font-weight: 600; color: #0f172a; word-break: break-all; }
   </style>
+  <link rel="stylesheet" href="css/info_directory_pages.css?v=20261027">
 </head>
-<body>
+<body class="info-directory-page system-directory-page">
 
 <div class="container-fluid p-0">
   <div class="row g-0">

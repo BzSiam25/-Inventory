@@ -1,0 +1,16 @@
+/* Product-view shell. Navigation and iframe behavior remain unchanged. */
+body{background:#f2f5fa!important}
+.item-topnav{background:#fff;border:1px solid #dce4ef;border-radius:10px;box-shadow:0 3px 16px #19345406;min-height:58px;padding:10px 14px;margin-top:12px;border-top:3px solid #193454}
+.item-topnav-breadcrumb{font-size:12px;color:#29415e}
+#topnav-section-label{background:#edf3fc;color:#2459ba;padding:5px 9px;border-radius:5px;font-size:11px}
+.item-back-btn{border-radius:6px;font-size:11px;padding:7px 11px;background:#f6f8fc;border:1px solid #dce5f0;box-shadow:none}
+.item-company-btn{background:#f6f8fc!important;border:1px solid #dce5f0!important;border-radius:7px!important;font-size:11px!important;box-shadow:none!important}
+.content-frame-container{background:#f3f6fa!important;border:1px solid #dce4ef!important;border-radius:10px!important;box-shadow:0 4px 20px #19345405!important;overflow:hidden}
+.card-button{border-radius:7px!important;font-size:12px!important;transition:background .18s,color .18s,box-shadow .18s!important}
+.card-button.active{background:#24466f!important;color:#fff!important;box-shadow:inset 3px 0 #7ba9ff!important}
+.card-button:hover{background:#ffffff12!important;color:#fff!important}
+.company-dropdown-menu{border:1px solid #dce4ef!important;border-radius:10px!important;box-shadow:0 12px 32px #19345420!important;padding:8px!important}
+.company-option{border-radius:6px;font-size:11px}
+@media(prefers-reduced-motion:no-preference){.item-topnav{animation:item-nav-enter .25s ease-out}@keyframes item-nav-enter{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:translateY(0)}}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media(max-width:650px){.item-topnav{flex-wrap:wrap;gap:10px}.item-topnav-breadcrumb{font-size:11px}.item-company-btn{max-width:100%;white-space:normal}}

@@ -697,8 +697,9 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
 
     .bulk-checkbox { width: 15px; height: 15px; cursor: pointer; }
   </style>
+  <link rel="stylesheet" href="css/info_directory_pages.css?v=20261027">
 </head>
-<body>
+<body class="info-directory-page email-directory-page">
 <div class="container-fluid p-0">
 <div class="row g-0">
 <!-- SIDEBAR MUST BE FIRST -->

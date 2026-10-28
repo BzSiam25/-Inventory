@@ -525,8 +525,9 @@ $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
       .page-item.active .page-link { background: #3B82F6; color: white; border-color: #3B82F6; }
       .page-item.disabled .page-link { color: #94A3B8; background: #F8FAFC; }
   </style>
+  <link rel="stylesheet" href="css/recyclebin_page.css?v=20261027-2">
 </head>
-<body>
+<body class="recyclebin-page">
 <div class="container-fluid p-0">
 <div class="row g-0">
 <?php include 'sidebar.php'; ?>
@@ -535,15 +536,17 @@ $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
   <div class="page-wrapper">
     
     <!-- Header -->
-    <div class="d-flex justify-content-between align-items-center mb-4">
+    <div class="recycle-page-heading">
       <div>
         <h2 class="page-title"><i class="fas fa-trash-restore text-primary"></i> Recycle Bin</h2>
         <p class="page-subtitle mb-0">Manage deleted inventory assets and restore or permanently remove them.</p>
       </div>
+      <span class="recycle-record-count"><strong><?= number_format($total_items) ?></strong> matching items</span>
     </div>
 
     <!-- Filter Section -->
     <div class="filter-section">
+      <div class="recycle-section-label"><i class="fas fa-sliders" aria-hidden="true"></i> Find deleted assets</div>
       <form action="recyclebin.php" method="GET" id="filterForm">
         <input type="hidden" name="action" value="view">
         <div class="row g-3">

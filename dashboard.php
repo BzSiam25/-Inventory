@@ -237,6 +237,7 @@ try {
     /* Override col-md-9 styles if injected from old css */
     .col-md-9.col-lg-10 { background-color: #f8fafc !important; }
   </style>
+  <link rel="stylesheet" href="css/dashboard_home.css?v=20261027-5">
 
   <script>
     setTimeout(() => {
@@ -260,28 +261,27 @@ try {
         if(allDataBtn) allDataBtn.disabled = true;
       }
 
-      // Live Search Logic
-      const searchInput = document.getElementById('searchInput');
-      if (searchInput) {
-        searchInput.addEventListener('input', function(e) {
-          const searchTerm = e.target.value.toLowerCase();
-          const companyCards = document.querySelectorAll('.company-card');
-          
-          companyCards.forEach(card => {
-            const companyName = card.querySelector('.company-name').textContent.toLowerCase();
-            // The card's parent is the .company-col wrapper
-            const colWrapper = card.closest('.company-col');
-            if (colWrapper) {
-              if (companyName.includes(searchTerm)) {
-                colWrapper.style.display = '';
-              } else {
-                colWrapper.style.display = 'none';
-              }
-            }
-          });
+      const directorySearch = document.getElementById('companyDirectorySearch');
+      const headerSearch = document.getElementById('searchInput');
+      const directoryRows = document.querySelectorAll('.company-directory-row');
+      function filterCompanies(value) {
+        const query = value.trim().toLowerCase();
+        let visible = 0;
+        directoryRows.forEach(function(row) {
+          const matches = row.dataset.companySearch.includes(query);
+          row.hidden = !matches;
+          if (matches) visible++;
         });
+        document.getElementById('directoryVisibleCount').textContent = visible;
+        document.getElementById('directoryEmpty').hidden = visible > 0;
       }
-
+      [directorySearch, headerSearch].forEach(function(input) {
+        if (input) input.addEventListener('input', function() {
+          if (directorySearch) directorySearch.value = this.value;
+          if (headerSearch) headerSearch.value = this.value;
+          filterCompanies(this.value);
+        });
+      });
       // Real-time Clock Logic
       const liveDateTime = document.getElementById('liveDateTime');
       if (liveDateTime) {
@@ -308,31 +308,10 @@ try {
         }, 1000);
       }
 
-      // Layout Toggle Logic
-      const gridViewBtn = document.getElementById('gridViewBtn');
-      const listViewBtn = document.getElementById('listViewBtn');
-      const companyCols = document.querySelectorAll('.company-col');
-      const companyCardsElements = document.querySelectorAll('.company-card');
-
-      if (gridViewBtn && listViewBtn) {
-        gridViewBtn.addEventListener('click', () => {
-          gridViewBtn.classList.add('active');
-          listViewBtn.classList.remove('active');
-          companyCols.forEach(col => col.classList.remove('list-view'));
-          companyCardsElements.forEach(card => card.classList.remove('list-view'));
-        });
-
-        listViewBtn.addEventListener('click', () => {
-          listViewBtn.classList.add('active');
-          gridViewBtn.classList.remove('active');
-          companyCols.forEach(col => col.classList.add('list-view'));
-          companyCardsElements.forEach(card => card.classList.add('list-view'));
-        });
-      }
     });
   </script>
 </head>
-<body>
+<body class="dashboard-home">
 <div class="container-fluid p-0">
   <div class="row g-0">
     <!-- SIDEBAR MUST BE FIRST -->
@@ -345,8 +324,12 @@ try {
 
       <!-- MAIN GRID -->
       <div class="main-grid">
-        
-        <?php if ($is_super_admin): ?>
+        <section class="dashboard-intro">
+          <div><span class="dashboard-eyebrow">WORKSPACE OVERVIEW</span><h1>Your companies, at a glance</h1><p>Choose a company to view its inventory and manage assets.</p></div>
+          <a href="due_products.php" class="dashboard-due-link"><i class="fas fa-clipboard-list" aria-hidden="true"></i> Due products <span><?= number_format((int)$due_metrics['total_due_qty']) ?></span><i class="fas fa-arrow-right" aria-hidden="true"></i></a>
+        </section>
+<?php if ($is_super_admin): ?>
+        <details class="dashboard-security"><summary><span><i class="fas fa-shield-halved" aria-hidden="true"></i> Administrator access <small>Super admin only</small></span><span class="security-summary-action">Registration key <i class="fas fa-chevron-down" aria-hidden="true"></i></span></summary>
         <!-- Super Admin Security Secret Key Card -->
         <div class="card mb-4" style="background: linear-gradient(135deg, #1E3A8A 0%, #1E40AF 50%, #2563EB 100%); border: none; border-radius: 14px; box-shadow: 0 4px 20px rgba(37,99,235,0.15); color: #fff;">
           <div class="card-body p-3 p-md-3">
@@ -381,6 +364,7 @@ try {
           </div>
         </div>
 
+        </details>
         <script>
         function toggleSecretVisibility(){
           var input = document.getElementById('adminSecretKeyVal');
@@ -420,17 +404,11 @@ try {
         </script>
         <?php endif; ?>
 
-        <!-- COMPANY OVERVIEW (Right Col) -->
-        <div>
-          <div class="overview-header">
-            <h3>Company Overview</h3>
-            <div class="view-toggles">
-              <button class="active" id="gridViewBtn"><i class="fas fa-th"></i></button>
-              <button id="listViewBtn"><i class="fas fa-list"></i></button>
-            </div>
-          </div>
-          
-          <div class="row g-3">
+        <section class="company-directory" aria-label="Company directory">
+          <div class="directory-table-wrap">
+          <table class="directory-table">
+            <thead><tr><th scope="col">Company / Branch</th><th scope="col">Code</th><th scope="col" class="directory-number">Assets</th><th scope="col" class="directory-number">Employees</th><th scope="col"><span class="visually-hidden">Open inventory</span></th></tr></thead>
+            <tbody>
             <?php
             $factory_icons = [
               'HO' => 'fa-building',
@@ -473,42 +451,20 @@ try {
               
               $st = 'active'; // Default active status
             ?>
-              <div class="col-md-3 col-lg-2 col-xl-2 company-col">
-                <div class="company-card">
-                  <div class="company-img">
-                    <i class="fas <?= $icon_class ?>"></i>
-                  </div>
-                  <div class="company-name"><?= $full_name ?></div>
-                  
-                  <div class="company-stats">
-                    <div class="stat-box">
-                      <p>Total Assets</p>
-                      <h5><?= $ast ?></h5>
-                    </div>
-                    <div class="stat-box" style="text-align: right;">
-                      <p>Employees</p>
-                      <h5><?= $emp_c ?></h5>
-                    </div>
-                  </div>
-                  
-                  <div class="company-status">
-                    <span>Status</span>
-                    <?php if ($st === 'active'): ?>
-                      <div class="status-badge active"><div class="status-dot active"></div> Active</div>
-                    <?php else: ?>
-                      <div class="status-badge maintenance"><div class="status-dot maintenance"></div> Maintenance</div>
-                    <?php endif; ?>
-                  </div>
-                  
-                  <a href="view_details.php?company=<?= $short_code ?>" class="open-btn">
-                    Open Dashboard <i class="fas fa-arrow-right" style="font-size:0.7rem; margin-top:2px;"></i>
-                  </a>
-                </div>
-              </div>
+              <tr class="company-directory-row" data-company-search="<?= htmlspecialchars(strtolower($short_code . ' ' . $full_name), ENT_QUOTES, 'UTF-8') ?>">
+                <td><div class="directory-company"><span class="directory-company-icon"><i class="fas <?= htmlspecialchars($icon_class) ?>" aria-hidden="true"></i></span><div><a class="directory-company-name" href="view_details.php?company=<?= urlencode($short_code) ?>"><?= htmlspecialchars($full_name) ?></a><span class="directory-company-caption"><?= $short_code === 'HO' ? 'Head office' : 'Company / Branch' ?></span></div></div></td>
+                <td><span class="directory-code"><?= htmlspecialchars($short_code) ?></span></td>
+                <td class="directory-number"><span class="directory-value"><?= $ast ?></span><span class="directory-mobile-label">Assets</span></td>
+                <td class="directory-number"><span class="directory-value"><?= $emp_c ?></span><span class="directory-mobile-label">Employees</span></td>
+                <td class="directory-action"><a href="view_details.php?company=<?= urlencode($short_code) ?>" aria-label="Open <?= htmlspecialchars($full_name) ?> inventory">Open inventory <span><i class="fas fa-arrow-up-right-from-square" aria-hidden="true"></i></span></a></td>
+              </tr>
             <?php } ?>
+            </tbody>
+          </table>
+          <div id="directoryEmpty" class="directory-empty" hidden><i class="fas fa-search" aria-hidden="true"></i><p>No companies match your search.</p></div>
           </div>
-        </div>
-
+          <div class="directory-footer"><span><span id="directoryVisibleCount"><?= $total_companies_count ?></span> companies in your workspace</span><span><i class="fas fa-lock" aria-hidden="true"></i> Access based on your account</span></div>
+        </section>
       </div> <!-- End main grid -->
     </div> <!-- End col-md-9 -->
 

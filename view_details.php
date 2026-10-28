@@ -36,6 +36,8 @@ if (!$is_super_admin) {
 }
 
 $company_name = $factory_names[$short_code] ?? 'Unknown Company';
+$is_live_overview = isset($_GET['live_overview']);
+header('Cache-Control: no-store, no-cache, must-revalidate');
 
 /* ── Live AJAX Category Details Endpoint ─────────────────────── */
 if (isset($_GET['ajax_category_info'])) {
@@ -302,11 +304,13 @@ $category_meta = [
 ];
 
 /* ── Fetch active categories from database ────────────────── */
+$overview_data_error = null;
 try {
     $categories_stmt = $pdo->query("SELECT * FROM categories WHERE status = 'active' OR status IS NULL ORDER BY name ASC");
     $db_categories = $categories_stmt->fetchAll(PDO::FETCH_ASSOC);
 } catch (PDOException $e) {
     $db_categories = [];
+    $overview_data_error = 'Inventory data could not be loaded.';
 }
 
 /* ── Search / table view ────────────────────────────────────── */
@@ -569,7 +573,7 @@ try {
         $si_status = trim($si['present_status'] ?? '');
         $si_owned = trim($si['company_code'] ?? '') === '' || strcasecmp(trim($si['company_code']), $short_code) === 0;
         $is_in_stock = $si_owned && ($si_status === '' || strcasecmp($si_status, 'in stock') === 0);
-        $si_qty = max(1, (int)($si['quantity'] ?? 1));
+        $si_qty = max(0, (int)($si['quantity'] ?? 0));
 
         foreach ($db_categories as $cat) {
             $matched = false;
@@ -724,9 +728,11 @@ try {
     ");
     $all_category_counts = $all_counts_stmt ? $all_counts_stmt->fetchAll(PDO::FETCH_KEY_PAIR) : [];
 } catch (PDOException $e) {
-    $category_metrics = [];
-    $table_metrics = [];
-    $all_category_counts = [];
+    $overview_data_error = 'Live inventory data is temporarily unavailable.';
+    error_log('Inventory overview query failed: ' . $e->getMessage());
+    $category_metrics = $category_metrics ?? [];
+    $table_metrics = $table_metrics ?? [];
+    $all_category_counts = $all_category_counts ?? [];
 }
 
 foreach ($db_categories as $cat) {
@@ -769,6 +775,29 @@ foreach ($stats as $s) {
     $grand_total += (int)$s['count'];
 }
 
+// Use the same database queries and row renderer for initial load and live refresh.
+if ($is_live_overview) {
+    header('Content-Type: application/json; charset=utf-8');
+    if ($overview_data_error !== null) {
+        http_response_code(503);
+        echo json_encode(['success' => false, 'message' => $overview_data_error]);
+        exit;
+    }
+    ob_start();
+    include __DIR__ . '/view_details_category_rows.php';
+    $live_rows_html = ob_get_clean();
+    echo json_encode([
+        'success' => true,
+        'company' => $short_code,
+        'category_count' => count($stats),
+        'assigned_total' => $grand_total,
+        'refreshed_at' => date('c'),
+        'signature' => hash('sha256', $live_rows_html),
+        'rows_html' => $live_rows_html,
+    ], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+    exit;
+}
+
 /* ── Current user display info ──────────────────────────────── */
 $current_user_name = $_SESSION['name'] ?? 'User';
 $current_user_role = $_SESSION['role'] ?? 'Employee';
@@ -788,8 +817,9 @@ $user_initials     = strtoupper(substr($current_user_name, 0, 1) . (strpos($curr
   <link rel="stylesheet" href="https://cdn.datatables.net/1.13.6/css/dataTables.bootstrap5.min.css">
   <link rel="stylesheet" href="https://cdn.datatables.net/responsive/2.5.0/css/responsive.bootstrap5.min.css">
   <link rel="stylesheet" href="css/view_details.css">
+  <link rel="stylesheet" href="css/company_directory_premium.css?v=20261028-3">
 </head>
-<body>
+<body class="company-directory-premium">
 
 <div id="wrapper">
 
@@ -835,8 +865,9 @@ $user_initials     = strtoupper(substr($current_user_name, 0, 1) . (strpos($curr
       <!-- PAGE HEADER -->
       <div class="vd-header">
         <div class="vd-header-left">
-          <h1 class="vd-title">Asset Overview</h1>
-          <p class="vd-subtitle">Click on any asset category to manage or view details</p>
+          <span class="directory-eyebrow">COMPANY INVENTORY</span>
+          <h1 class="vd-title">Asset overview</h1>
+          <p class="vd-subtitle">Explore categories, availability and assigned assets.</p>
         </div>
         <div class="d-flex align-items-center gap-2 flex-wrap">
           <button type="button" class="vd-header-action" style="background: #2563EB; color: #ffffff; border: 1px solid #2563EB; cursor: pointer;" data-bs-toggle="modal" data-bs-target="#quickAddCatModal">
@@ -859,9 +890,12 @@ $user_initials     = strtoupper(substr($current_user_name, 0, 1) . (strpos($curr
       </div>
 
       <?= $msg ?>
+      <?php if ($overview_data_error !== null): ?>
+        <div id="overviewDataWarning" class="alert alert-warning" role="status"><?= htmlspecialchars($overview_data_error) ?> Retrying automatically.</div>
+      <?php endif; ?>
 
       <!-- COMPACT CATEGORY LIST / TABLE VIEW -->
-      <div class="card border-0 shadow-sm rounded-3 mb-4" style="background: #ffffff; border: 1px solid #e2e8f0 !important;">
+      <div class="card directory-ledger border-0 shadow-sm rounded-3 mb-4" style="background: #ffffff; border: 1px solid #e2e8f0 !important;">
         <!-- Card Header with live stats and quick search bar -->
         <div class="card-header bg-white border-bottom py-2.5 px-3 d-flex flex-wrap justify-content-between align-items-center gap-3">
           <div class="d-flex align-items-center gap-2 flex-wrap">
@@ -876,10 +910,10 @@ $user_initials     = strtoupper(substr($current_user_name, 0, 1) . (strpos($curr
             </div>
             <div class="d-flex align-items-center gap-2 ms-md-3">
               <span class="badge bg-light text-secondary border px-2.5 py-1.5" style="font-size: 0.74rem; font-weight: 600;">
-                <i class="fas fa-layer-group text-primary me-1"></i> <?= count($stats) ?> Categories
+                <i class="fas fa-layer-group text-primary me-1"></i> <span id="overviewCategoryCount"><?= count($stats) ?></span> Categories
               </span>
               <span class="badge bg-light text-secondary border px-2.5 py-1.5" style="font-size: 0.74rem; font-weight: 600;">
-                <i class="fas fa-user-check text-primary me-1"></i> <?= number_format($grand_total) ?> Total Assigned Devices
+                <i class="fas fa-user-check text-primary me-1"></i> <span id="overviewAssignedCount"><?= $overview_data_error === null ? number_format($grand_total) : '—' ?></span> Total Assigned Devices
               </span>
             </div>
           </div>
@@ -895,7 +929,7 @@ $user_initials     = strtoupper(substr($current_user_name, 0, 1) . (strpos($curr
         <!-- Table Body -->
         <div class="card-body p-0">
           <div class="table-responsive" style="max-height: 65vh; overflow-y: auto;">
-            <table id="categoryOverviewTable" class="table table-hover align-middle mb-0" style="width: 100%;">
+            <table id="categoryOverviewTable" data-company="<?= htmlspecialchars($short_code) ?>" data-overview-error="<?= $overview_data_error !== null ? '1' : '0' ?>" data-refreshed-at="<?= htmlspecialchars(date('c')) ?>" class="table table-hover align-middle mb-0" style="width: 100%;">
               <thead class="table-light sticky-top" style="z-index: 10; border-top: 1px solid #edf2f7; font-size: 0.74rem; text-transform: uppercase; color: #475569; letter-spacing: 0.03em;">
                 <tr>
                   <th class="ps-3 py-2.5" style="width: 50px;">#</th>
@@ -907,109 +941,7 @@ $user_initials     = strtoupper(substr($current_user_name, 0, 1) . (strpos($curr
                 </tr>
               </thead>
               <tbody style="font-size: 0.84rem; color: #334155;">
-                <?php 
-                $row_idx = 1;
-                foreach ($stats as $label => $s):
-                  $hex      = $s['color'];
-                  $count    = $s['count'];
-                  $in_stock = $s['in_stock'] ?? 0;
-                  $icon     = $s['icon'];
-                  $table    = $s['table'];
-                  $last_upd = $s['last_updated'] ?? null;
-                  $pct      = $max_count > 0 ? round($count / $max_count * 100) : 0;
-                ?>
-                <tr>
-                  <td class="ps-3 text-muted fw-semibold" style="font-size: 0.78rem;"><?= $row_idx++ ?></td>
-                  <td>
-                    <div class="d-flex align-items-center cat-cell-wrapper" style="gap: 12px;">
-                      <div class="cat-icon-box" style="background: <?= $hex ?>15; color: <?= $hex ?>; border: 1px solid <?= $hex ?>30;">
-                        <i data-lucide="<?= $icon ?>" class="lucide-icon"></i>
-                      </div>
-                      <div>
-                        <a href="item.php?company=<?= urlencode($short_code) ?>&action=view&category=<?= urlencode($table) ?>" class="fw-bold text-dark text-decoration-none cat-title-link">
-                          <?= htmlspecialchars($label) ?>
-                        </a>
-                        <div class="text-muted small" style="font-size: 0.72rem;">
-                          <code><?= htmlspecialchars($table) ?></code>
-                        </div>
-                      </div>
-                    </div>
-                  </td>
-                  <td class="text-center">
-                    <div class="d-inline-flex flex-column align-items-center">
-                      <span class="badge <?= $count > 0 ? 'bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25' : 'bg-light text-muted border' ?> px-2 py-1 fw-bold" style="font-size: 0.82rem; min-width: 48px;" title="Assigned to users">
-                        <i class="fas fa-user-check me-1" style="font-size: 0.68rem;"></i><?= number_format($count) ?> Assigned
-                      </span>
-                      <?php if ($count > 0 && $max_count > 0): ?>
-                      <div class="progress mt-1" style="height: 3px; width: 60px; background-color: #e2e8f0;" title="<?= $pct ?>% of highest category">
-                        <div class="progress-bar" role="progressbar" style="width: <?= $pct ?>%; background-color: <?= $hex ?>;"></div>
-                      </div>
-                      <?php endif; ?>
-                    </div>
-                  </td>
-                  <td class="text-center">
-                    <?php if ($in_stock > 0): ?>
-                      <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 px-2 py-1 fw-bold" style="font-size: 0.80rem;">
-                        <i class="fas fa-check-circle me-1" style="font-size: 0.68rem;"></i><?= number_format($in_stock) ?> In Stock
-                      </span>
-                    <?php elseif ($count > 0): ?>
-                      <span class="badge bg-secondary bg-opacity-10 text-secondary border px-2 py-1 fw-normal" style="font-size: 0.76rem;">
-                        0 Available
-                      </span>
-                    <?php else: ?>
-                      <span class="text-muted small" style="font-size: 0.78rem;">—</span>
-                    <?php endif; ?>
-                  </td>
-                  <?php $act_info = format_realtime_activity($last_upd); ?>
-                  <td data-order="<?= $act_info['timestamp'] ?>">
-                    <?= $act_info['html'] ?>
-                  </td>
-                  <td class="pe-3 text-end">
-                    <div class="d-inline-flex align-items-center gap-1">
-                      <a href="item.php?company=<?= urlencode($short_code) ?>&action=view&category=<?= urlencode($table) ?>" class="btn btn-sm btn-outline-primary py-1 px-2" style="font-size: 0.76rem; font-weight: 500;" title="View records">
-                        <i class="fas fa-eye me-1"></i> View
-                      </a>
-                      <a href="item.php?company=<?= urlencode($short_code) ?>&action=entry&category=<?= urlencode($table) ?>" class="btn btn-sm btn-outline-success py-1 px-2" style="font-size: 0.76rem; font-weight: 500;" title="Add new asset">
-                        <i class="fas fa-plus me-1"></i> Add
-                      </a>
-                      <div class="dropdown d-inline-block">
-                        <button class="btn btn-sm btn-light border py-1 px-2 text-secondary" type="button" data-bs-toggle="dropdown" aria-expanded="false" style="font-size: 0.76rem;">
-                          <i class="fas fa-ellipsis-v"></i>
-                        </button>
-                        <ul class="dropdown-menu dropdown-menu-end shadow-sm border py-1" style="font-size: 0.8rem; border-radius: 8px;">
-                          <li>
-                            <a class="dropdown-item py-1.5" href="item.php?company=<?= urlencode($short_code) ?>&action=edit&category=<?= urlencode($table) ?>">
-                              <i class="fas fa-pencil-alt text-muted me-2" style="width: 14px;"></i> Edit Table
-                            </a>
-                          </li>
-                          <li>
-                            <a class="dropdown-item py-1.5" href="transfer_center.php?company=<?= urlencode($short_code) ?>&category=<?= urlencode($table) ?>">
-                              <i class="fas fa-exchange-alt text-muted me-2" style="width: 14px;"></i> Transfer Center
-                            </a>
-                          </li>
-                          <li>
-                            <a class="dropdown-item py-1.5" href="transfer_history.php?company=<?= urlencode($short_code) ?>">
-                              <i class="fas fa-history text-muted me-2" style="width: 14px;"></i> Transfer History
-                            </a>
-                          </li>
-                          <li><hr class="dropdown-divider my-1"></li>
-                          <li>
-                            <button type="button" class="dropdown-item py-1.5 text-danger btn-delete-cat-trigger" 
-                                    data-cat-id="<?= $s['id'] ?>" 
-                                    data-cat-name="<?= htmlspecialchars($label) ?>" 
-                                    data-cat-count="<?= (int)$count ?>"
-                                    data-cat-total-count="<?= (int)$s['total_count'] ?>"
-                                    data-bs-toggle="modal" 
-                                    data-bs-target="#deleteCategoryModal">
-                              <i class="fas fa-trash-alt me-2" style="width: 14px;"></i> Delete Category
-                            </button>
-                          </li>
-                        </ul>
-                      </div>
-                    </div>
-                  </td>
-                </tr>
-                <?php endforeach; ?>
+                <?php if ($overview_data_error === null) { include __DIR__ . '/view_details_category_rows.php'; } ?>
               </tbody>
             </table>
           </div>
@@ -1414,5 +1346,6 @@ $(document).on('click', '.btn-delete-cat-trigger', function(e) {
   }
 });
 </script>
+<script src="js/company_overview_live.js?v=20261028-1"></script>
 </body>
 </html>

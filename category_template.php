@@ -3,7 +3,9 @@
 include('config.php');
 include('custom_columns_helper.php');
 
-session_start();
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
 header("Cache-Control: no-cache, no-store, must-revalidate");
 header("Pragma: no-cache");
 header("Expires: 0");
@@ -1296,6 +1298,7 @@ AND (present_condition != 'In Stock' OR (purchase_for IS NOT NULL AND purchase_f
 <script src="js/stock_in_autofill.js"></script>
 
 <?php if ($action !== 'entry') { include('bulk_import.php'); } ?>
+<?php include 'asset_profiles_view.php'; ?>
 </body>
 
 </html>

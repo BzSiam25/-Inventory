@@ -710,6 +710,9 @@ class SQLRewriter {
                 'present_condition', 'comments', 'emp_id', 'delete_flag', 'transfer_flag', 
                 'scrap_flag', 'location', 'date_and_time', 'custom_fields', 'created_at', 'updated_at'
             ];
+            // category_template.php uses these fields for view/search/edit even
+            // before a new category has saved a nonempty custom_fields value.
+            $cols = array_merge($cols, ['specification', 'purchase_for', 'installed_location']);
         }
 
         try {

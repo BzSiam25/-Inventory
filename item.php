@@ -80,6 +80,7 @@ $categories_list[] = ['name' => 'Scrap', 'slug' => 'scrap', 'icon_class' => 'fas
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/item.css">
   <link rel="stylesheet" href="css/item_topnav.css">
+  <?php if ($action === 'view'): ?><link rel="stylesheet" href="css/item_view_premium.css?v=20261028-1"><?php endif; ?>
 <style>
 /* Strictly lock the outer scrollbar ONLY for the iframe wrapper page */
 html, body {

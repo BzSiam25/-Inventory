@@ -519,8 +519,9 @@ $pending_pct = $stats['total_devices'] > 0 ? round(($stats['pending'] / $stats['
             color: #FFFFFF;
         }
     </style>
+    <link rel="stylesheet" href="css/admin_workspace_premium.css?v=20261028-3">
 </head>
-<body>
+<body class="premium-admin-page">
 <div class="container-fluid p-0">
 <div class="row g-0">
 <?php include 'sidebar.php'; ?>

@@ -3,7 +3,9 @@
 include('config.php');
 include('custom_columns_helper.php');
 
-session_start();
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
 header("Cache-Control: no-cache, no-store, must-revalidate");
 header("Pragma: no-cache");
 header("Expires: 0");
@@ -1227,7 +1229,7 @@ body, .main-content, .container-fluid {
     AND delete_flag = 0 
     AND transfer_flag = 0 AND scrap_flag = 0) 
     OR (location = :company_code AND delete_flag = 0 AND scrap_flag = 0))
-    AND (present_condition != 'In Stock' OR (existing_user IS NOT NULL AND existing_user != ''))");
+    AND (present_condition != 'In Stock' OR (existing_user_name IS NOT NULL AND existing_user_name != ''))");
       $total_items_stmt->bindValue(':company_code', $company_code, PDO::PARAM_STR);
       $total_items_stmt->execute();
       $total_items = $total_items_stmt->fetchColumn();
@@ -1246,7 +1248,7 @@ body, .main-content, .container-fluid {
                   OR CAST(existing_user_id AS CHAR) = :exact_search
                   OR CAST(purchased_for_user_id AS CHAR) = :exact_search)
               AND delete_flag = 0 AND (transfer_flag = 0 OR location = :company_code)
-              AND (present_condition != 'In Stock' OR (existing_user IS NOT NULL AND existing_user != ''))");
+              AND (present_condition != 'In Stock' OR (existing_user_name IS NOT NULL AND existing_user_name != ''))");
 
           $stmt->bindValue(':exact_search', $clean_search, PDO::PARAM_STR);
           $stmt->bindValue(':company_code', $company_code, PDO::PARAM_STR);
@@ -1260,7 +1262,7 @@ body, .main-content, .container-fluid {
               AND delete_flag = 0 
               AND transfer_flag = 0 AND scrap_flag = 0) 
               OR (location = :company_code AND delete_flag = 0 AND scrap_flag = 0))
-              AND (present_condition != 'In Stock' OR (existing_user IS NOT NULL AND existing_user != ''))
+              AND (present_condition != 'In Stock' OR (existing_user_name IS NOT NULL AND existing_user_name != ''))
               ORDER BY serial_no LIMIT :offset, :limit";
 
           $stmt = $pdo->prepare($query);
@@ -1522,6 +1524,7 @@ body, .main-content, .container-fluid {
 <script src="js/stock_in_autofill.js"></script>
 
 <?php if ($action !== 'entry') { include('bulk_import.php'); } ?>
+<?php include 'asset_profiles_view.php'; ?>
 </body>
 
 </html>

@@ -472,8 +472,9 @@ $stat_active = count(array_filter($unified_items, function($x) { return ($x['sta
         .btn-action-sm.btn-edit:hover { background: #EFF6FF; color: #2563EB; border-color: #BFDBFE; }
         .btn-action-sm.btn-delete:hover { background: #FEF2F2; color: #DC2626; border-color: #FEE2E2; }
     </style>
+    <link rel="stylesheet" href="css/admin_workspace_premium.css?v=20261028-3">
 </head>
-<body>
+<body class="premium-admin-page">
 <div class="container-fluid p-0">
     <div class="row g-0">
         <!-- SIDEBAR -->

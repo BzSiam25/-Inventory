@@ -1250,6 +1250,7 @@ OR (location = :company_code AND delete_flag = 0 AND scrap_flag = 0))";
 <script src="js/stock_in_autofill.js"></script>
 
 <?php if ($action !== 'entry') { include('bulk_import.php'); } ?>
+<?php include 'asset_profiles_view.php'; ?>
 </body>
 
 </html>

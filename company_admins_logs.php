@@ -819,8 +819,9 @@ $total_companies_count = count($factory_names);
     .badge-upload { background: #ecfeff; color: #0e7490; border: 1px solid #a5f3fc; }
     .badge-create { background: #f0fdf4; color: #15803d; border: 1px solid #bbf7d0; }
   </style>
+    <link rel="stylesheet" href="css/admin_workspace_premium.css?v=20261028-3">
 </head>
-<body>
+<body class="premium-admin-page">
 <div class="container-fluid p-0">
   <div class="row g-0">
     <!-- Sidebar -->

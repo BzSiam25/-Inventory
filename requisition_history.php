@@ -1687,8 +1687,9 @@ function build_req_url($new_params = []) {
       margin: 0 auto;
     }
   </style>
+  <link rel="stylesheet" href="css/requisition_history_page.css?v=20261027">
 </head>
-<body>
+<body class="requisition-history-page">
 <div class="container-fluid p-0">
 <div class="row g-0">
 <!-- SIDEBAR -->

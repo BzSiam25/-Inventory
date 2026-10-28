@@ -180,6 +180,7 @@ function build_due_url($params = []) {
   <!-- Layout Stylesheet -->
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/css/bootstrap.min.css" rel="stylesheet">
   <link rel="stylesheet" href="css/due-tracking.css">
+  <link rel="stylesheet" href="css/due_products_page.css?v=20261028-2">
   
   <!-- Vanilla JS Engine -->
   <script src="js/due-tracking.js" defer></script>
@@ -198,12 +199,12 @@ function build_due_url($params = []) {
     <header class="due-header">
       <div class="due-header-info">
         <div class="due-title-row">
-          <h1 class="due-title">Due Product Tracking &amp; Management</h1>
+          <h1 class="due-title">Requisition Due Items</h1>
           <span class="due-badge-live">
             <span class="due-badge-pulse-dot"></span> Live pending ledger
           </span>
         </div>
-        <p class="due-subtitle">Comprehensive audit and receiving of pending historical and active requisition items</p>
+        <p class="due-subtitle">Track pending products and receive deliveries against your requisitions.</p>
       </div>
 
       <div class="due-header-actions">
@@ -374,6 +375,8 @@ function build_due_url($params = []) {
           <?php endif; ?>
         </div>
       <?php else: ?>
+        <div class="due-ledger-scroll" role="region" aria-label="Due items ledger" tabindex="0">
+        <div class="due-column-headings"><span>Requisition</span><span>Required for</span><span>Product &amp; specification</span><span>Receiving progress</span><span>Actions</span></div>
         <div class="due-rows-wrapper" id="dueRowsWrapper">
           <?php foreach ($paged_items as $i => $item): 
               $cat_badge = $item['category_meta'];
@@ -477,6 +480,7 @@ function build_due_url($params = []) {
             <h3 class="due-empty-title">No due items match these filters</h3>
             <p class="due-empty-desc">Clear the search or pick another category.</p>
           </div>
+        </div>
         </div>
       <?php endif; ?>
 
