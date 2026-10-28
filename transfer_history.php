@@ -424,8 +424,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_SERVER['HTTP_X_REQU
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/css/bootstrap.min.css" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" />
   <link rel="stylesheet" href="css/transfer.css">
+  <link rel="stylesheet" href="css/transfer_workspace.css?v=20261028-3">
 </head>
-<body>
+<body class="transfer-workspace transfer-workspace-history">
 <div class="container-fluid p-0">
   <div class="row g-0">
     <!-- Sidebar Menu -->
@@ -441,6 +442,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_SERVER['HTTP_X_REQU
             <i class="fas fa-history"></i>
           </div>
           <div>
+            <span class="transfer-eyebrow">ASSET MOVEMENT / AUDIT TRAIL</span>
             <h1 class="dashboard-title">Transfer History</h1>
             <p class="dashboard-subtitle">Track and audit asset location transfers across all companies</p>
           </div>

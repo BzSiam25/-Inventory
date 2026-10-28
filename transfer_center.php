@@ -219,8 +219,9 @@ unset($_SESSION['message'], $_SESSION['alert_type']);
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/css/bootstrap.min.css" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" />
   <link rel="stylesheet" href="css/transfer.css">
+  <link rel="stylesheet" href="css/transfer_workspace.css?v=20261028-3">
 </head>
-<body>
+<body class="transfer-workspace transfer-workspace-center">
 <div class="container-fluid p-0">
   <div class="row g-0">
     <?php include 'sidebar.php'; ?>
@@ -233,6 +234,7 @@ unset($_SESSION['message'], $_SESSION['alert_type']);
             <i class="fas fa-exchange-alt"></i>
           </div>
           <div>
+            <span class="transfer-eyebrow">ASSET MOVEMENT / OPERATIONS</span>
             <h1 class="dashboard-title">Transfer Center</h1>
             <p class="dashboard-subtitle">Select company & category to reassign and transfer asset locations</p>
           </div>
