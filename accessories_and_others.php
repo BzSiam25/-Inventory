@@ -1301,6 +1301,8 @@ OR (location = :company_code AND delete_flag = 0 AND scrap_flag = 0))";
         // ============ Modern edit block (shared partial) ============
         $EDIT_COLUMNS = include __DIR__ . '/partials/cfg_accessories_and_others.php';
         $EDIT_HW = false;
+        $EDIT_ACTIONS_FIRST = true;
+        $EDIT_PREMIUM = true;
         include __DIR__ . '/partials/edit_table.php';
         ?>
     <?php endif; ?>

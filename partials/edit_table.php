@@ -13,6 +13,8 @@
 if (empty($EDIT_COLUMNS)) {
   return;
 }
+$EDIT_ACTIONS_FIRST = $EDIT_ACTIONS_FIRST ?? true;
+$EDIT_PREMIUM = $EDIT_PREMIUM ?? true;
 $edit_page = basename($_SERVER['PHP_SELF'] ?? '');
 $edit_cc   = get_custom_columns($pdo, $table_name, $company_code);
 $edit_ro_keys = [];
@@ -21,6 +23,7 @@ foreach ($EDIT_COLUMNS as $_ec) {
 }
 ?>
 
+<?php include __DIR__.'/edit_workspace_header.php'; ?>
 <!-- Search / Toolbar -->
 <div class="search-container search-container-modern">
   <form class="search-form d-flex align-items-center" action="<?= htmlspecialchars($edit_page) ?>" method="GET" style="margin-bottom: 0;">
@@ -78,16 +81,26 @@ foreach ($EDIT_COLUMNS as $_ec) {
   <table class="edit-table table table-hover" id="categoryEditTable">
     <thead>
       <tr>
+        <?php if(!empty($EDIT_ACTIONS_FIRST)):?><th class="actions-column">Action</th><?php endif;?>
         <?php foreach ($EDIT_COLUMNS as $ed): ?>
           <th><?= htmlspecialchars($ed['label']) ?></th>
         <?php endforeach; ?>
         <?= render_custom_view_th($pdo, $table_name, $company_code) ?>
-        <th class="actions-column">Actions</th>
+        <?php if(empty($EDIT_ACTIONS_FIRST)):?><th class="actions-column">Actions</th><?php endif;?>
       </tr>
     </thead>
     <tbody>
-      <?php foreach ($items as $item): ?>
+      <?php foreach ($items as $item): ob_start(); ?>
+          <td class="actions-column">
+            <div class="button-group">
+              <button type="button" class="btn btn-outline-primary btn-sm pill-btn" title="Edit" onclick='openEditModal(<?= json_encode($item, JSON_HEX_APOS | JSON_HEX_QUOT) ?>)'><i class="fa fa-edit"></i> <span>Edit</span></button>
+              <button type="button" class="btn btn-outline-danger btn-sm icon-btn" title="Delete" onclick="confirmDelete('<?= $item['purbani_serial_number'] ?>')"><i class="fa fa-trash-alt"></i></button>
+              <button type="button" class="btn btn-outline-warning btn-sm icon-btn" title="Scrap" onclick="confirmScrap('<?= $item['purbani_serial_number'] ?>')"><i class="fa fa-ban"></i></button>
+            </div>
+          </td>
+      <?php $edit_actions_html=ob_get_clean(); ?>
         <tr>
+          <?php if(!empty($EDIT_ACTIONS_FIRST))echo $edit_actions_html;?>
           <?php foreach ($EDIT_COLUMNS as $ec): ?>
             <?php
               $key = $ec['key'];
@@ -114,15 +127,10 @@ foreach ($EDIT_COLUMNS as $_ec) {
           <?php foreach ($edit_cc as $cc_td): ?>
             <td><?= htmlspecialchars($item[$cc_td['column_name']] ?? '') ?></td>
           <?php endforeach; ?>
-          <td class="actions-column">
-            <div class="button-group">
-              <button type="button" class="btn btn-outline-primary btn-sm pill-btn" title="Edit" onclick='openEditModal(<?= json_encode($item, JSON_HEX_APOS | JSON_HEX_QUOT) ?>)'><i class="fa fa-edit"></i> <span>Edit</span></button>
-              <button type="button" class="btn btn-outline-danger btn-sm icon-btn" title="Delete" onclick="confirmDelete('<?= $item['purbani_serial_number'] ?>')"><i class="fa fa-trash-alt"></i></button>
-              <button type="button" class="btn btn-outline-warning btn-sm icon-btn" title="Scrap" onclick="confirmScrap('<?= $item['purbani_serial_number'] ?>')"><i class="fa fa-ban"></i></button>
-            </div>
-          </td>
+          <?php if(empty($EDIT_ACTIONS_FIRST))echo $edit_actions_html;?>
         </tr>
       <?php endforeach; ?>
+      <?php if(empty($items)&&!empty($EDIT_PREMIUM)):?><tr><td class="asset-edit-empty" colspan="<?=count($EDIT_COLUMNS)+count($edit_cc)+1?>"><i class="fas fa-box-open" aria-hidden="true"></i><strong>No records found</strong><span>Try another search or add a device to this category.</span></td></tr><?php endif;?>
     </tbody>
   </table>
 </div>

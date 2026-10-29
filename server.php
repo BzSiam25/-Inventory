@@ -1241,6 +1241,7 @@ if ($action == 'entry') {
     }
       ?>
 
+      <?php $EDIT_PREMIUM=true; include __DIR__.'/partials/edit_workspace_header.php'; ?>
       <!-- Search / Toolbar -->
       <div class="search-container search-container-modern">
         <form class="search-form d-flex align-items-center" action="server.php" method="GET" style="margin-bottom: 0;">
@@ -1303,6 +1304,7 @@ if ($action == 'entry') {
         <table class="edit-table table table-hover" id="serverEditTable">
           <thead>
             <tr>
+              <th class="actions-column">Action</th>
               <th>Company</th>
               <th>Unique Code</th>
               <th>Serial No</th>
@@ -1319,12 +1321,18 @@ if ($action == 'entry') {
               <th>Condition</th>
               <th>Comments</th>
               <?= render_custom_view_th($pdo, 'server', $company_code) ?>
-              <th class="actions-column">Actions</th>
             </tr>
           </thead>
           <tbody>
             <?php foreach ($items as $item): ?>
               <tr>
+                <td class="actions-column">
+                  <div class="button-group">
+                    <button type="button" class="btn btn-outline-primary btn-sm pill-btn" title="Edit" onclick='openEditModal(<?= json_encode($item) ?>)'><i class="fa fa-edit"></i> <span>Edit</span></button>
+                    <button type="button" class="btn btn-outline-danger btn-sm icon-btn" title="Delete" onclick="confirmDelete('<?= $item['purbani_serial_number'] ?>')"><i class="fa fa-trash-alt"></i></button>
+                    <button type="button" class="btn btn-outline-warning btn-sm icon-btn" title="Scrap" onclick="confirmScrap('<?= $item['purbani_serial_number'] ?>')"><i class="fa fa-ban"></i></button>
+                  </div>
+                </td>
                 <td><?= htmlspecialchars($item['company_code'] ?? '') ?></td>
                 <td><?= htmlspecialchars($item['unique_code'] ?? '') ?></td>
                 <td><?= htmlspecialchars($item['serial_no'] ?? '') ?></td>
@@ -1341,13 +1349,7 @@ if ($action == 'entry') {
                 <td><span class="condition-badge"><?= htmlspecialchars($item['present_condition'] ?? '') ?></span></td>
                 <td class="comments-cell"><?= htmlspecialchars($item['comments'] ?? '') ?></td>
                 <?= render_custom_view_td($pdo, 'server', $item, $company_code) ?>
-                <td class="actions-column">
-                  <div class="button-group">
-                    <button type="button" class="btn btn-outline-primary btn-sm pill-btn" title="Edit" onclick='openEditModal(<?= json_encode($item) ?>)'><i class="fa fa-edit"></i> <span>Edit</span></button>
-                    <button type="button" class="btn btn-outline-danger btn-sm icon-btn" title="Delete" onclick="confirmDelete('<?= $item['purbani_serial_number'] ?>')"><i class="fa fa-trash-alt"></i></button>
-                    <button type="button" class="btn btn-outline-warning btn-sm icon-btn" title="Scrap" onclick="confirmScrap('<?= $item['purbani_serial_number'] ?>')"><i class="fa fa-ban"></i></button>
-                  </div>
-                </td>
+
               </tr>
             <?php endforeach; ?>
           </tbody>
