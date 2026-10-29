@@ -1515,6 +1515,7 @@ if (!function_exists('ensure_category_table_exists')) {
 if (!function_exists('get_shortname_for_category')) {
     function get_shortname_for_category($pdo, $category) {
         $cat = strtolower(trim($category));
+        if(preg_replace('/[^a-z0-9]/','',$cat)==='rflaptop')return 'RFLP';
         $mappings = [
             'desktop' => 'Desktop_PC',
             'desktop-pc' => 'Desktop_PC',
@@ -1562,6 +1563,11 @@ if (!function_exists('get_next_category_serial_no')) {
         $table = get_table_for_category($pdo, $cat_raw);
         $short_name = get_shortname_for_category($pdo, $cat_raw);
 
+        if($short_name==='RFLP'){
+            $q=$pdo->prepare("SELECT COALESCE(MAX(GREATEST(COALESCE(serial_no,0),CAST(SUBSTRING_INDEX(purbani_serial_number,'-',-1) AS UNSIGNED))),0) FROM assets WHERE company_code=? AND (unique_code='RFLP' OR LOWER(REPLACE(REPLACE(item_name,' ',''),'-',''))='rflaptop')");$q->execute([$company_code]);$max=(int)$q->fetchColumn();
+            $q=$pdo->prepare("SELECT COALESCE(MAX(GREATEST(CAST(COALESCE(sl_no,0) AS UNSIGNED),CAST(SUBSTRING_INDEX(purbani_serial_number,'-',-1) AS UNSIGNED))),0) FROM stock_in WHERE company_code=? AND (unique_id='RFLP' OR purbani_serial_number LIKE ?)");$q->execute([$company_code,$company_code.'-RFLP-%']);$max=max($max,(int)$q->fetchColumn());
+            $q=$pdo->prepare("SELECT COALESCE(MAX(serial_no),0) FROM recycle_bin WHERE company_code=? AND unique_code='RFLP'");$q->execute([$company_code]);return max($max,(int)$q->fetchColumn())+1;
+        }
         $is_laptop = (strtoupper((string)$short_name) === 'LP' || in_array(strtolower(str_replace(['-', '_', ' '], '', $cat_raw)), ['laptop', 'rflaptop']));
 
         $max_s = null;
@@ -1569,6 +1575,7 @@ if (!function_exists('get_next_category_serial_no')) {
             if ($is_laptop) {
                 $stmt_s = $pdo->prepare("SELECT MAX(serial_no) AS max_s FROM assets 
                     WHERE (unique_code = 'LP' OR category_id IN (SELECT id FROM categories WHERE slug IN ('laptop', 'rf_laptop', 'rf-laptop') OR name IN ('Laptop', 'RF Laptop'))) 
+                      AND COALESCE(unique_code,'')<>'RFLP' AND LOWER(REPLACE(REPLACE(COALESCE(item_name,''),' ',''),'-',''))<>'rflaptop'
                       AND company_code = ?");
                 $stmt_s->execute([$company_code]);
                 $res = $stmt_s->fetch(PDO::FETCH_ASSOC);

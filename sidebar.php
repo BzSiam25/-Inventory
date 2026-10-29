@@ -245,6 +245,17 @@ body {
 #mainSidebar .nav-link:focus-visible,#mainSidebar .btn-danger:focus-visible{outline:2px solid #80b3ff;outline-offset:1px}
 @media(max-width:768px){#mainSidebar .nav-link{min-height:40px}#mainSidebar>.sidebar-logo-container{justify-content:space-between;padding:17px 20px;min-height:82px}}
 @media(prefers-reduced-motion:reduce){#mainSidebar .nav-link{transition:none}}
+/* Compact desktop navigation, with matching content width. */
+@media(min-width:769px){
+ #mainSidebar{width:var(--inventory-sidebar-width,205px)!important;max-width:var(--inventory-sidebar-width,205px);flex:0 0 var(--inventory-sidebar-width,205px)!important}
+ #mainSidebar~.col-md-9,#mainSidebar~.col-lg-10{width:calc(100% - var(--inventory-sidebar-width,205px));max-width:calc(100% - var(--inventory-sidebar-width,205px));flex:1 1 0;min-width:0}
+ #mainSidebar>.sidebar-logo-container{min-height:70px;padding:14px;margin-bottom:5px}
+ #mainSidebar>.sidebar-logo-container img{max-width:105px}
+ #mainSidebar .nav-link{padding:6px 9px!important;min-height:31px;font-size:11px!important;margin:1px 6px!important;gap:7px}
+ #mainSidebar .nav-item .collapse .nav-link{padding:5px 6px!important;min-height:28px;font-size:10.5px!important}
+ #mainSidebar .collapse>.nav{margin:2px 7px 4px 19px;max-width:calc(100% - 26px)}
+ #mainSidebar .btn-danger{padding:6px 10px!important;font-size:11px!important}
+}
 </style>
 <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
 <div class="col-md-3 col-lg-2 sidebar-column d-flex flex-column" id="mainSidebar">
@@ -275,16 +286,17 @@ $navigation_companies=get_factory_names();
 $navigation_company=is_super_admin()?trim((string)($_GET['company']??$short_code??$_SESSION['inventory_navigation_company']??'HO')):get_user_company();
 if(!isset($navigation_companies[$navigation_company]))$navigation_company=is_super_admin()?'HO':get_user_company();
 if(isset($navigation_companies[$navigation_company]))$_SESSION['inventory_navigation_company']=$navigation_company;
-$isTransferMenuActive=in_array($currentPage,['transfer_center.php','internal_transfers.php'],true);
+$isTransferMenuActive=in_array($currentPage,['transfer_center.php','internal_transfers.php','transfer_history.php'],true);
 ?>
 <li class="nav-item">
 <a class="nav-link sidebar-collapse-toggle <?= $isTransferMenuActive ? 'active' : '' ?>" href="#transferMenu" role="button" aria-controls="transferMenu" aria-expanded="<?= $isTransferMenuActive ? 'true' : 'false' ?>"><i class="fas fa-exchange-alt"></i><span>Transfer Center</span><i class="fas fa-chevron-down ms-auto" style="font-size:12px;transition:transform .3s ease;"></i></a>
 <div class="collapse <?= $isTransferMenuActive ? 'show' : '' ?>" id="transferMenu"><ul class="nav flex-column">
 <li class="nav-item"><a href="transfer_center.php" class="nav-link <?= $currentPage==='transfer_center.php'?'active':'' ?>" style="padding-left:35px!important;font-size:13.5px!important"><i class="fas fa-building"></i><span>Office Transfer</span></a></li>
 <li class="nav-item"><a href="internal_transfers.php?company=<?=urlencode($navigation_company)?>" class="nav-link <?= $currentPage==='internal_transfers.php'?'active':'' ?>" style="padding-left:35px!important;font-size:13.5px!important"><i class="fas fa-people-arrows"></i><span>Internal Device Transfer</span></a></li>
+<li class="nav-item"><a href="transfer_history.php" class="nav-link <?= $currentPage == 'transfer_history.php' ? 'active' : '' ?>"><i class="fas fa-history"></i> <span>Transfer History</span></a></li>
 </ul></div></li>
 <li class="nav-item"><a href="return_stock_in.php?company=<?=urlencode($navigation_company)?>" class="nav-link <?= $currentPage==='return_stock_in.php'?'active':'' ?>"><i class="fas fa-box-open"></i><span>Return Transfer Stock In</span></a></li>
-<li class="nav-item"><a href="transfer_history.php" class="nav-link <?= $currentPage == 'transfer_history.php' ? 'active' : '' ?>"><i class="fas fa-history"></i> <span>Transfer History</span></a></li>
+
 
 <li class="nav-item">
 <?php
@@ -462,4 +474,31 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     }
 });
+</script>
+
+<style>
+.inventory-sidebar-resizer{position:fixed;width:9px;padding:0;border:0;background:linear-gradient(to right,transparent 3px,#6381a7 3px,#6381a7 5px,transparent 5px);cursor:col-resize;z-index:1050;touch-action:none}
+.inventory-sidebar-resizer::after{content:"";position:absolute;top:45%;left:1px;width:7px;height:36px;border-radius:5px;background:#93b4de;box-shadow:0 0 0 1px #33567b}
+.inventory-sidebar-resizer:hover,.inventory-sidebar-resizer:focus-visible{background:#60a5fa99;outline:none}
+@media(max-width:768px){.inventory-sidebar-resizer{display:none!important}}
+</style>
+<script>
+(function(){
+ const root=document.documentElement,side=document.getElementById('mainSidebar');if(!side)return;
+ root.classList.remove('inventory-menu-hidden');try{localStorage.removeItem('inventory_menu_hidden');}catch(e){}
+ const key='inventory_sidebar_width',grip=document.createElement('div');
+ grip.className='inventory-sidebar-resizer';grip.tabIndex=0;grip.setAttribute('role','separator');grip.setAttribute('aria-label','Resize sidebar');grip.setAttribute('aria-orientation','vertical');grip.title='Drag anywhere along this edge to resize. Double-click to reset.';
+ document.body.appendChild(grip);let dragging=false;
+ function apply(value){const size=Math.max(175,Math.min(340,innerWidth*.4,value));root.style.setProperty('--inventory-sidebar-width',size+'px');grip.setAttribute('aria-valuenow',Math.round(size));return size;}
+ try{const saved=Number(localStorage.getItem(key));if(saved)apply(saved);}catch(e){}
+ function position(){const r=side.getBoundingClientRect();grip.hidden=innerWidth<=768||r.width===0||r.right<=0;grip.style.left=(r.right-4)+'px';grip.style.top='0px';grip.style.height=innerHeight+'px';}
+ function save(){try{localStorage.setItem(key,parseFloat(getComputedStyle(root).getPropertyValue('--inventory-sidebar-width'))||205);}catch(e){}}
+ grip.addEventListener('pointerdown',e=>{if(e.button!==0)return;dragging=true;grip.setPointerCapture(e.pointerId);document.body.style.userSelect='none';e.preventDefault();});
+ grip.addEventListener('pointermove',e=>{if(!dragging)return;apply(e.clientX-side.getBoundingClientRect().left);position();});
+ function finish(){if(!dragging)return;dragging=false;document.body.style.userSelect='';save();position();}
+ grip.addEventListener('pointerup',finish);grip.addEventListener('pointercancel',finish);grip.addEventListener('lostpointercapture',finish);
+ grip.addEventListener('dblclick',()=>{apply(205);save();position();});
+ grip.addEventListener('keydown',e=>{if(!['ArrowLeft','ArrowRight','Home'].includes(e.key))return;e.preventDefault();apply(e.key==='Home'?205:side.getBoundingClientRect().width+(e.key==='ArrowLeft'?-10:10));save();position();});
+ new ResizeObserver(position).observe(side);new MutationObserver(position).observe(side,{attributes:true,attributeFilter:['class','style']});window.addEventListener('resize',position);window.addEventListener('scroll',position,true);position();
+})();
 </script>

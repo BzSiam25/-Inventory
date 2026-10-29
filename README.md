@@ -9,6 +9,7 @@ A PHP application for tracking IT devices, procurement and employee custody acro
 
 - Company inventories with configurable categories, product fields and spreadsheet imports.
 - Product and email requisitions, multiple beneficiaries and department/office purchase targets.
+- Per-email fulfillment progress, actual Email Info account links and recorded creation/handover history.
 - Shipment receiving with multiple vendors, invoices, quantities and pending device details.
 - Regular Stock In and Stock Out, purchase records and stock reports.
 - Person-to-person device transfers within an office, with recorded user history.
@@ -97,6 +98,7 @@ CI validates Composer metadata, lints PHP, runs database-free checks and verifie
 - [Setup and configuration](docs/SETUP.md)
 - [Database updates and legacy return separation](docs/DATABASE_UPDATES.md)
 - [Testing](docs/TESTING.md)
+- [Email request progress](docs/EMAIL_PROGRESS.md)
 - [Architecture and data ownership](docs/ARCHITECTURE.md)
 - [LAN deployment](docs/LAN_DEPLOYMENT.md)
 - [Changelog](CHANGELOG.md)

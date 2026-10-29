@@ -58,3 +58,5 @@ desktop.ini
 /database/seeds/employee info.xlsx
 
 /config/security.local.php
+
+/database/backups/pending-serial-repair-*.json

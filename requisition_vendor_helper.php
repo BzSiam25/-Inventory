@@ -1,4 +1,14 @@
 <?php
+// One provided serial per unit. Dots are valid inside hardware serials.
+function requisition_unit_serials(string $input,int $quantity):array {
+    if($quantity<1)throw new InvalidArgumentException('Receiving quantity must be positive.');
+    if(trim($input)==='')return array_fill(0,$quantity,'');
+    $serials=array_values(array_filter(array_map('trim',preg_split('/[,;\r\n\x{FF0C}\x{060C}]+/u',$input)),fn($value)=>$value!==''));
+    if(count($serials)!==$quantity)throw new InvalidArgumentException('Enter exactly '.$quantity.' hardware serial numbers, separated by commas, or leave the serial field empty to complete later.');
+    $seen=[];foreach($serials as $serial){if(strlen($serial)>150)throw new InvalidArgumentException('A hardware serial must be within 150 characters.');$key=strtolower($serial);if(isset($seen[$key]))throw new InvalidArgumentException('Hardware serial numbers must be unique within a receipt line.');$seen[$key]=true;}
+    return $serials;
+}
+
 // Vendor splits are validated before any receipt or stock mutation.
 function normalize_requisition_vendor_lines(array $lines, int $quantity, array $defaults): array {
     if (!$lines) return [array_merge($defaults, ['quantity' => $quantity])];

@@ -975,6 +975,11 @@ if ($page > $total_pages) {
 }
 $offset        = ($page - 1) * $per_page;
 $paged_records = array_slice($filtered_requisitions, $offset, $per_page);
+require_once __DIR__.'/email_progress_helper.php';
+ensure_email_progress_schema($pdo);
+$email_progress_summaries=[];$email_visible_ids=[];foreach($paged_records as $record)if($record['is_email'])$email_visible_ids[]=$record['requisition_id'];
+if($email_visible_ids){$ph=implode(',',array_fill(0,count($email_visible_ids),'?'));$ep_query=$pdo->prepare("SELECT id,requisition_id,suggested_email,group_access,justification,fulfillment_details FROM email_requisition_items WHERE requisition_id IN ($ph)");$ep_query->execute($email_visible_ids);$ep_groups=[];foreach($ep_query->fetchAll(PDO::FETCH_ASSOC) as $item)$ep_groups[$item['requisition_id']][]=$item;foreach($email_visible_ids as $id)$email_progress_summaries[$id]=email_progress_summary($ep_groups[$id]??[]);}
+
 
 // URL Generator Helper for Tabs & Pagination
 function build_req_url($new_params = []) {
@@ -1688,7 +1693,7 @@ function build_req_url($new_params = []) {
       margin: 0 auto;
     }
   </style>
-  <link rel="stylesheet" href="css/requisition_history_page.css?v=20261028-1">
+  <link rel="stylesheet" href="css/requisition_history_page.css?v=20261029-10">
 <script src="js/requisition_vendor_receiving.js?v=20261028-4" defer></script>
 <link rel="stylesheet" href="css/requisition_vendor_receiving.css?v=20261028-4">
 </head>
@@ -2007,7 +2012,7 @@ function build_req_url($new_params = []) {
                           $it_recv = (int)($it['received_qty'] ?? 0);
                           $it_due = max(0, $it_req - $it_recv);
                       ?>
-                        <div class="mb-1 pb-1 border-bottom border-light">
+                        <div class="req-detail-item">
                           <div class="fw-semibold text-dark"><?= htmlspecialchars($it['item_name']) ?></div>
                           <?php if (!empty($it['specification'])): ?>
                             <div class="text-muted" style="font-size: 0.68rem;"><?= htmlspecialchars($it['specification']) ?></div>
@@ -2023,6 +2028,10 @@ function build_req_url($new_params = []) {
                           </div>
                         </div>
                       <?php endforeach; ?>
+                    <?php elseif($req['is_email']&&!empty($ep_groups[$req['requisition_id']])): ?>
+                      <?php foreach($ep_groups[$req['requisition_id']] as $email_item):$email_address=trim($email_item['suggested_email']??'');if($email_address!==''&&strpos($email_address,'@')===false)$email_address.='@purbanigroup.com';?>
+                      <div class="req-detail-item"><strong class="req-detail-email"><?=htmlspecialchars($email_address)?></strong><?php if(!empty($email_item['group_access'])):?><div class="req-detail-field"><span>Groups</span><div><?=nl2br(htmlspecialchars($email_item['group_access']))?></div></div><?php endif;?><?php if(!empty($email_item['justification'])):?><div class="req-detail-field"><span>Reason</span><div><?=nl2br(htmlspecialchars($email_item['justification']))?></div></div><?php endif;?></div>
+                      <?php endforeach;?>
                     <?php else: ?>
                       <?= nl2br(htmlspecialchars($req['details'])) ?>
                     <?php endif; ?>
@@ -2062,6 +2071,7 @@ function build_req_url($new_params = []) {
                         </span>
                       <?php endif; ?>
                     <?php endif; ?>
+                    <?php if($req['is_email']):?><a href="email_requisition_progress.php?req_id=<?=urlencode($req['requisition_id'])?>" class="btn-act btn-act-receive" title="Track account creation and handover"><i class="fas fa-tasks"></i> View Progress<?php $ep_summary=$email_progress_summaries[$req['requisition_id']]??null;if($ep_summary):?> <span title="<?=htmlspecialchars($ep_summary['status'],ENT_QUOTES)?>">(<?=$ep_summary['completed']?>/<?=$ep_summary['active']?>)</span><?php endif;?></a><?php endif;?>
                     <a href="<?= $req['print_url'] ?>" target="_blank" class="btn-act btn-act-print" title="Print Requisition">
                       <i class="fas fa-print"></i> Print
                     </a>

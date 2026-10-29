@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__.'/requisition_print_person_helper.php';
 session_start();
 if (!isset($_SESSION['logged_in']) || !$_SESSION['logged_in']) {
   header("Location: login.php");
@@ -83,12 +84,12 @@ foreach ($beneficiaries as $b_check) {
 $has_real_employees = count($real_employee_beneficiaries) > 0;
 
 $req_mode = strtolower(trim($row['requisition_mode'] ?? ''));
-$dept_target_name = !empty($row['beneficiary_dept']) 
-    ? $row['beneficiary_dept'] 
+$dept_target_name = !empty($row['beneficiary_dept'])
+    ? $row['beneficiary_dept']
     : (!empty($row['dept']) ? $row['dept'] : 'Department');
 
-$has_dept_allocation = (!empty($row['location_room']) 
-    || stripos($row['beneficiary_name'] ?? '', '(Shared') !== false 
+$has_dept_allocation = (!empty($row['location_room'])
+    || stripos($row['beneficiary_name'] ?? '', '(Shared') !== false
     || stripos($row['beneficiary_name'] ?? '', 'Shared Asset') !== false
     || $req_mode === 'department'
     || $req_mode === 'hybrid');
@@ -131,10 +132,10 @@ $is_dept_req = ($req_mode === 'department') || (!$has_real_employees && $has_dep
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
-        
+
         * { box-sizing: border-box; }
         body { font-family: 'Inter', Arial, sans-serif; background-color: #f8f9fa; color: #000; margin: 0; padding: 0; }
-        
+
         .print-container {
             background: #ffffff;
             max-width: 900px;
@@ -308,8 +309,8 @@ $is_dept_req = ($req_mode === 'department') || (!$has_real_employees && $has_dep
                 -webkit-print-color-adjust: exact !important;
                 print-color-adjust: exact !important;
             }
-            @page { 
-                size: A4 portrait; 
+            @page {
+                size: A4 portrait;
                 margin: 0 !important; /* Suppresses browser default header (title) and footer (URL) */
             }
             html, body {
@@ -350,7 +351,7 @@ $is_dept_req = ($req_mode === 'department') || (!$has_real_employees && $has_dep
                 padding: 4px 8px !important;
                 font-size: 11.5px !important;
             }
-            
+
             table.form-table {
                 margin-bottom: 12px !important;
             }
@@ -367,7 +368,7 @@ $is_dept_req = ($req_mode === 'department') || (!$has_real_employees && $has_dep
                 width: 100% !important;
                 table-layout: fixed !important;
             }
-            
+
             .form-table th, .form-table td,
             .items-table th, .items-table td {
                 border: none !important;
@@ -412,7 +413,8 @@ $is_dept_req = ($req_mode === 'department') || (!$has_real_employees && $has_dep
                 page-break-inside: avoid !important;
             }
         }
-    </style>
+    .print-person{margin-bottom:9px;line-height:1.5}.print-person:last-child{margin-bottom:0}.print-person .print-person-field{display:block;font-weight:500}.print-person .user-req-name{font-weight:700;margin-bottom:2px}
+</style>
 </head>
 <body>
 
@@ -462,7 +464,7 @@ $is_dept_req = ($req_mode === 'department') || (!$has_real_employees && $has_dep
 
     <!-- SECTION 2 – Beneficiary Details (Visible on Webpage, Hidden on Print) -->
     <div class="section-header hide-on-print" style="margin-top: 10px;">
-        SECTION 2 – <?php 
+        SECTION 2 – <?php
             if ($is_hybrid_req) {
                 echo 'Allocation Targets (Employees & ' . $shared_kind_label . ' Shared)';
             } elseif ($is_dept_req) {
@@ -607,20 +609,20 @@ $is_dept_req = ($req_mode === 'department') || (!$has_real_employees && $has_dep
                 <th style="width: 5%;">Sl. No.</th>
                 <th style="width: 21%;">Item Name</th>
                 <th style="width: 8%;">Quantity</th>
-                <th style="width: 28%;">User/Required for</th>
+                <th style="width: 28%;">User / Destination</th>
                 <th style="width: 17%;">Purpose/Reason</th>
                 <th style="width: 12%;">New or Replacement</th>
                 <th style="width: 9%;">Company</th>
             </tr>
         </thead>
         <tbody>
-            <?php 
-            if (!empty($items)): 
-                $sl = 1; 
-                foreach ($items as $idx => $item): 
+            <?php
+            if (!empty($items)):
+                $sl = 1;
+                foreach ($items as $idx => $item):
                     $user_req_for = !empty($item['required_for']) ? trim($item['required_for']) : '';
                     $target_beneficiaries = [];
-                    
+
                     // 1. Try matching against known employee beneficiaries for this requisition
                     if (!empty($user_req_for) && !empty($beneficiaries)) {
                         $matched_list = [];
@@ -628,7 +630,7 @@ $is_dept_req = ($req_mode === 'department') || (!$has_real_employees && $has_dep
                             $cand_id = !empty($b_cand['beneficiary_emp_id']) ? (string)$b_cand['beneficiary_emp_id'] : '';
                             if (in_array(strtoupper($cand_id), ['DEPT', 'SHARED'])) continue;
                             $cand_name = !empty($b_cand['beneficiary_name']) ? (string)$b_cand['beneficiary_name'] : '';
-                            
+
                             $matched = false;
                             if ($cand_id !== '' && stripos($user_req_for, $cand_id) !== false) {
                                 $matched = true;
@@ -652,7 +654,7 @@ $is_dept_req = ($req_mode === 'department') || (!$has_real_employees && $has_dep
                         $user_req_for = $dept_target_name . ' (Shared Asset)';
                     }
                     $is_item_dept = (!$is_item_all_shared && (
-                        stripos($user_req_for, '(Shared') !== false 
+                        stripos($user_req_for, '(Shared') !== false
                         || ($is_dept_req && empty($target_beneficiaries))
                         || (!empty($dept_target_name) && stripos($user_req_for, $dept_target_name) !== false && empty($target_beneficiaries))
                     ));
@@ -731,25 +733,12 @@ $is_dept_req = ($req_mode === 'department') || (!$has_real_employees && $has_dep
                 <td style="font-weight: 700;"><?= htmlspecialchars($item['quantity'] ?? '1') ?></td>
                 <td style="text-align: left; vertical-align: top;">
                     <?php if ($is_item_all_shared): ?>
-                        <div class="user-req-card">
-                            <?php foreach ($real_employee_beneficiaries as $ab_idx => $ab): ?>
-                                <div class="user-req-row">
-                                    <span class="user-req-label"><?= $ab_idx + 1 ?>.</span>
-                                    <span class="user-req-val">
-                                        <?= htmlspecialchars($ab['beneficiary_name'] ?? '') ?>
-                                        <?php if (!empty($ab['beneficiary_emp_id'])): ?>(<?= htmlspecialchars($ab['beneficiary_emp_id']) ?>)<?php endif; ?>
-                                        <?php if (!empty($ab['beneficiary_designation'])): ?> – <?= htmlspecialchars($ab['beneficiary_designation']) ?><?php endif; ?>
-                                        <?php if (!empty($ab['beneficiary_dept'])): ?><br><span class="user-req-label">Department:</span> <?= htmlspecialchars($ab['beneficiary_dept']) ?><?php endif; ?>
-                                        <?php if (!empty($ab['beneficiary_section'])): ?><br><span class="user-req-label">Section:</span> <?= htmlspecialchars($ab['beneficiary_section']) ?><?php endif; ?>
-                                    </span>
-                                </div>
-                            <?php endforeach; ?>
-                        </div>
+                        <?php foreach($real_employee_beneficiaries as $person_number=>$person)echo requisition_print_person($person,$person_number+1); ?>
                     <?php elseif ($is_item_dept): ?>
                         <div class="user-req-card">
-                            <?php 
+                            <?php
                             $loc_sec_display = '';
-                            if (!empty($loc_sec_display)): 
+                            if (!empty($loc_sec_display)):
                             ?>
                                 <div class="user-req-row">
                                     <span class="user-req-label">Section/Loc:</span>
@@ -758,7 +747,7 @@ $is_dept_req = ($req_mode === 'department') || (!$has_real_employees && $has_dep
                             <?php endif; ?>
                             <?php if (!empty($item['required_for']) && stripos($item['required_for'], $dept_target_name) === false): ?>
                                 <div class="user-req-row">
-                                    <span class="user-req-label">Required for:</span>
+
                                     <span class="user-req-val"><?= htmlspecialchars(str_replace(['Whole Head Office', 'Whole Office (HO)'], 'Head Office All', preg_replace('/\s*\(Shared Asset\)/i', '', $item['required_for']))) ?></span>
                                 </div>
                             <?php elseif (!empty($item['required_for'])): ?>
@@ -775,44 +764,7 @@ $is_dept_req = ($req_mode === 'department') || (!$has_real_employees && $has_dep
                             <?php endif; ?>
                         </div>
                     <?php elseif (!empty($target_beneficiaries)): ?>
-                        <?php foreach ($target_beneficiaries as $b_sub_idx => $b): 
-                            $b_name = $b['beneficiary_name'] ?? '';
-                            $b_id = $b['beneficiary_emp_id'] ?? '';
-                            $b_desig = $b['beneficiary_designation'] ?? '';
-                            $b_dept = $b['beneficiary_dept'] ?? '';
-                            if (!empty($b['beneficiary_section'])) {
-                                $b_dept = !empty($b_dept) ? ($b_dept . ' / ' . $b['beneficiary_section']) : $b['beneficiary_section'];
-                            }
-                        ?>
-                            <div class="user-req-card">
-                                <?php if ($b_sub_idx > 0): ?>
-                                    <div class="user-req-divider"></div>
-                                <?php endif; ?>
-                                
-                                <div class="user-req-name"><?= htmlspecialchars($b_name) ?></div>
-                                
-                                <?php if (!empty($b_dept)): ?>
-                                    <div class="user-req-row">
-                                        <span class="user-req-label">Dept/Sec:</span>
-                                        <span class="user-req-val"><?= htmlspecialchars($b_dept) ?></span>
-                                    </div>
-                                <?php endif; ?>
-                                
-                                <?php if (!empty($b_desig)): ?>
-                                    <div class="user-req-row">
-                                        <span class="user-req-label">Designation:</span>
-                                        <span class="user-req-val"><?= htmlspecialchars($b_desig) ?></span>
-                                    </div>
-                                <?php endif; ?>
-                                
-                                <?php if (!empty($b_id) && !in_array(strtoupper($b_id), ['DEPT', 'SHARED'])): ?>
-                                    <div class="user-req-row">
-                                        <span class="user-req-label">Employee ID:</span>
-                                        <span class="user-req-val"><?= htmlspecialchars($b_id) ?></span>
-                                    </div>
-                                <?php endif; ?>
-                            </div>
-                        <?php endforeach; ?>
+                        <?php foreach($target_beneficiaries as $person_number=>$person)echo requisition_print_person($person,$person_number+1); ?>
                     <?php elseif (!empty($user_req_for)): ?>
                         <div class="user-req-card">
                             <div class="user-req-name"><?= htmlspecialchars($user_req_for) ?></div>
@@ -825,9 +777,9 @@ $is_dept_req = ($req_mode === 'department') || (!$has_real_employees && $has_dep
                 <td><?= htmlspecialchars($item['product_status'] ?? 'New') ?></td>
                 <td><?= htmlspecialchars($item['company_name'] ?? '') ?></td>
             </tr>
-            <?php 
-                endforeach; 
-            else: 
+            <?php
+                endforeach;
+            else:
             ?>
             <tr><td colspan="7" class="text-muted p-3">No items found for this requisition.</td></tr>
             <?php endif; ?>

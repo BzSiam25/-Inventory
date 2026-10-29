@@ -10,7 +10,7 @@
 .requisition-history-page .tab-filter-container{border:1px solid #dce5f1;border-radius:9px;padding:7px;background:#fff;gap:5px;margin-bottom:16px;box-shadow:none}.requisition-history-page .cat-tab-btn{font-size:11px;font-weight:500;border-radius:6px;padding:8px 11px;gap:7px;color:#526580}.requisition-history-page .cat-tab-btn.active{background:#2563eb;border-color:#2563eb;color:#fff}.requisition-history-page .cat-tab-btn .tab-badge{font-size:9px;border-radius:4px;padding:2px 5px;background:#eef2f8;color:#526580}.requisition-history-page .cat-tab-btn.active .tab-badge{background:#ffffff30;color:#fff}.requisition-history-page .cat-tab-btn:hover:not(.active){background:#edf4ff;color:#2563eb}
 .requisition-history-page .table-card{border-color:#d9e3f1;border-radius:11px;box-shadow:0 4px 18px rgba(15,23,42,.025)}.requisition-history-page .table-toolbar{background:#fff;padding:15px 16px;border-bottom-color:#dce5f1;gap:12px}.requisition-history-page .table-toolbar-left{font-size:11px;color:#526580}.requisition-history-page .table-toolbar-right{gap:9px;flex-wrap:wrap}.requisition-history-page .table-quick-filter{width:230px;max-width:100%}.requisition-history-page .table-quick-filter input{height:33px;font-size:11px;border-radius:6px;background:#f8fafd;border-color:#d4dfed}.requisition-history-page .table-toolbar-right>.form-select{height:33px!important;font-size:11px!important;border-radius:6px;border-color:#d4dfed}.requisition-history-page .table-toolbar-right>.btn{font-size:10px!important;border-radius:6px;min-height:33px}
 .requisition-history-page .table-card .table-responsive{max-height:65vh;scrollbar-width:thin;scrollbar-color:#bdcbe0 #f8fafc}.requisition-history-page .compact-table{min-width:1180px;font-size:11px}.requisition-history-page .compact-table thead th{padding:13px 14px;font-size:10px;font-weight:600;text-transform:none;letter-spacing:.1px;background:#142b4e!important;border-bottom:1px solid #35537f!important;box-shadow:none}.requisition-history-page .compact-table thead th i{font-size:10px;margin-right:6px;color:#9dbff4!important}
-.requisition-history-page .compact-table td{padding:16px 14px;vertical-align:top;border-bottom:1px solid #dfe7f2;color:#334155;font-size:11px;background:#fff}.requisition-history-page .compact-table tbody tr:nth-child(even)>td{background:#f5f8fc}.requisition-history-page .compact-table tbody tr:hover>td{background:#eaf2ff}.requisition-history-page .compact-table tbody tr:focus-within>td{background:#eaf2ff}.requisition-history-page .req-code{font-size:11px;color:#2563eb;background:transparent;border:0;padding:0;white-space:normal;overflow-wrap:anywhere;line-height:1.6}.requisition-history-page .b-cell-name{font-size:11px;font-weight:600;color:#27456d}.requisition-history-page .b-cell-meta{font-size:10px;line-height:1.6;color:#64748b}.requisition-history-page .b-item-entry{padding-bottom:7px;margin-bottom:7px}.requisition-history-page .b-more-pill{font-size:10px;padding:4px 7px;border-radius:5px;background:#eaf1ff;color:#2563eb}.requisition-history-page .details-snippet{font-size:11px;color:#475569;line-height:1.65;max-height:170px;scrollbar-width:thin}.requisition-history-page .badge-cat{font-size:9px;font-weight:500;border-radius:5px;padding:4px 6px;white-space:normal}
+.requisition-history-page .compact-table td{padding:16px 14px;vertical-align:top;border-bottom:1px solid #dfe7f2;color:#334155;font-size:11px;background:#fff}.requisition-history-page .compact-table tbody tr:nth-child(even)>td{background:#f5f8fc}.requisition-history-page .compact-table tbody tr:hover>td{background:#eaf2ff}.requisition-history-page .compact-table tbody tr:focus-within>td{background:#eaf2ff}.requisition-history-page .req-code{font-size:11px;color:#2563eb;background:transparent;border:0;padding:0;white-space:normal;overflow-wrap:anywhere;line-height:1.6}.requisition-history-page .b-cell-name{font-size:11px;font-weight:600;color:#27456d}.requisition-history-page .b-cell-meta{font-size:10px;line-height:1.6;color:#64748b}.requisition-history-page .b-item-entry{padding-bottom:7px;margin-bottom:7px}.requisition-history-page .b-more-pill{font-size:10px;padding:4px 7px;border-radius:5px;background:#eaf1ff;color:#2563eb}.requisition-history-page .details-snippet{font-size:11px;color:#475569;line-height:1.65;max-height:none;scrollbar-width:thin}.requisition-history-page .badge-cat{font-size:9px;font-weight:500;border-radius:5px;padding:4px 6px;white-space:normal}
 .requisition-history-page .compact-table td:last-child>.d-inline-flex{flex-wrap:wrap!important;gap:6px!important;max-width:210px}.requisition-history-page .btn-act{font-size:10px;padding:6px 8px;min-height:28px;border-radius:5px;gap:5px;white-space:nowrap}.requisition-history-page .btn-act-receive{background:#2563eb;color:#fff;border-color:#2563eb}.requisition-history-page .btn-act-receive:hover{background:#1d4ed8}.requisition-history-page .btn-act-print{background:#fff;color:#475569;border-color:#cbd8eb}.requisition-history-page .btn-act-edit{background:#eff6ff;color:#1d4ed8;border-color:#bfdbfe}.requisition-history-page .btn-act-delete{background:#fff5f5;color:#b91c1c;border-color:#fecaca}.requisition-history-page .badge-status-pending,.requisition-history-page .badge-status-partial,.requisition-history-page .badge-status-completed{font-size:10px;padding:5px 7px;border-radius:5px}
 .requisition-history-page .pagination-bar{background:#fff;border-top-color:#dce5f1;padding:15px 16px;gap:12px;flex-wrap:wrap}.requisition-history-page .pagination-info{font-size:11px}.requisition-history-page .page-link-btn{width:29px;height:29px;min-width:29px;border-radius:5px;font-size:11px}.requisition-history-page .page-link-btn.active{background:#2563eb;border-color:#2563eb}.requisition-history-page .beneficiary-strip{padding:15px 18px;border-radius:9px;background:#f5f9ff;box-shadow:none;margin-bottom:18px}
 .requisition-history-page .app-container a:focus-visible,.requisition-history-page .app-container button:focus-visible{outline:2px solid #2563eb;outline-offset:3px}
@@ -31,3 +31,65 @@
 .requisition-history-page .summary-strip .kpi-pill .badge{font-size:8px!important}
 @media(max-width:1200px){.requisition-history-page .compact-header{padding:11px 13px}.requisition-history-page .summary-strip .kpi-pill{padding:7px 9px;font-size:10px}.requisition-history-page .kpi-pill .val{font-size:13px}}
 @media(max-width:768px){.requisition-history-page .compact-header{padding:11px;gap:10px}.requisition-history-page .compact-header-title h1{font-size:16px}.requisition-history-page .summary-strip .kpi-pill{flex-basis:135px;font-size:9px;min-height:31px}.requisition-history-page .search-input-wrap{width:auto}}
+.details-snippet .req-detail-item{padding:9px 10px;margin-bottom:7px;border:1px solid #d7e2ef;border-left:3px solid #628fd0;border-radius:6px;background:#f8faff;line-height:1.6;overflow-wrap:anywhere}.details-snippet .req-detail-item:last-child{margin-bottom:0}.req-detail-email{display:block;font-size:12px;color:#193b66;margin-bottom:5px;overflow-wrap:anywhere}.req-detail-field{display:grid;grid-template-columns:44px minmax(0,1fr);gap:7px;margin-top:5px;font-size:11px;color:#496686}.req-detail-field>span{font-size:10px;color:#7a8fa9;font-weight:600}.details-snippet{white-space:normal!important}
+
+/* Let the table measure every item: a capped wrapper with visible overflow
+   paints later items over the next requisition row. */
+.requisition-history-page .compact-table .details-snippet{height:auto;max-height:none;overflow:visible;display:flex;flex-direction:column;gap:7px;padding:0;border:0;background:transparent;white-space:normal}
+.requisition-history-page .details-snippet .req-detail-item{flex:none;min-width:0;margin:0;line-height:1.55}
+.requisition-history-page .req-detail-field>div{min-width:0;white-space:normal;overflow-wrap:anywhere}
+.requisition-history-page .details-snippet .badge{line-height:1.3;padding:2px 5px!important}
+
+/* Fit the ledger to the workspace instead of forcing a wide desktop canvas. */
+.requisition-history-page #requisitionTable{width:100%;min-width:0;table-layout:fixed}
+.requisition-history-page #requisitionTable th,.requisition-history-page #requisitionTable td{padding:9px 8px;white-space:normal;overflow-wrap:anywhere}
+.requisition-history-page #requisitionTable th:nth-child(1){width:4%}
+.requisition-history-page #requisitionTable th:nth-child(2){width:14%}
+.requisition-history-page #requisitionTable th:nth-child(3){width:11%}
+.requisition-history-page #requisitionTable th:nth-child(4){width:18%}
+.requisition-history-page #requisitionTable th:nth-child(5){width:26%}
+.requisition-history-page #requisitionTable th:nth-child(6){width:12%}
+.requisition-history-page #requisitionTable th:nth-child(7){width:15%}
+.requisition-history-page .details-snippet .req-detail-item{padding:5px 7px;border-left-width:2px;border-radius:4px}
+.requisition-history-page #requisitionTable .details-snippet{gap:4px;max-width:100%}
+.requisition-history-page #requisitionTable td:last-child>.d-inline-flex{max-width:100%}
+.requisition-history-page #requisitionTable .btn-act{white-space:normal;height:auto;min-height:25px;padding:4px 6px}
+@media(max-width:767px){.requisition-history-page #requisitionTable{min-width:850px}}
+
+/* Dense ledger spacing while preserving automatic row height. */
+.requisition-history-page #requisitionTable th{padding:7px 6px;font-size:9px;line-height:1.3}
+.requisition-history-page #requisitionTable td{padding:6px;font-size:10px;line-height:1.4}
+.requisition-history-page #requisitionTable .details-snippet{font-size:10px;gap:3px;line-height:1.4}
+.requisition-history-page #requisitionTable .req-detail-item{padding:4px 6px;line-height:1.4}
+.requisition-history-page #requisitionTable .req-detail-item>div.text-muted{font-size:10px!important}
+.requisition-history-page #requisitionTable .req-detail-email{font-size:10px;margin-bottom:2px}
+.requisition-history-page #requisitionTable .req-detail-field{font-size:10px;gap:4px;margin-top:2px;grid-template-columns:38px minmax(0,1fr)}
+.requisition-history-page #requisitionTable .req-detail-field>span{font-size:9px}
+.requisition-history-page #requisitionTable .details-snippet .badge{font-size:8px;padding:1px 3px!important}
+.requisition-history-page #requisitionTable .btn-act{font-size:9px;min-height:23px;padding:3px 5px;gap:3px}
+.requisition-history-page #requisitionTable td:last-child>.d-inline-flex{gap:4px!important}
+.requisition-history-page #requisitionTable .req-code,.requisition-history-page #requisitionTable .b-cell-name{font-size:10px}
+.requisition-history-page #requisitionTable .b-cell-meta{font-size:9px;line-height:1.4}
+.requisition-history-page #requisitionTable .b-item-entry{padding-bottom:4px;margin-bottom:4px}
+
+/* Override dashboard.css's global max-content/auto !important table reset. */
+.requisition-history-page #requisitionTable{width:100%!important;min-width:0!important;max-width:100%!important;table-layout:fixed!important}
+.requisition-history-page #requisitionTable th,.requisition-history-page #requisitionTable td{min-width:0;word-break:normal;overflow-wrap:anywhere}
+@media(max-width:767px){.requisition-history-page #requisitionTable{min-width:850px!important}}
+
+/* Continuous separators distinguish every ledger column. */
+.requisition-history-page #requisitionTable tbody td{border-right:1px solid #cbd8e9!important}
+.requisition-history-page #requisitionTable thead th{border-right:1px solid #637b9d!important}
+.requisition-history-page #requisitionTable tr>:last-child{border-right:0!important}
+
+.requisition-history-page .app-container{padding-top:10px}
+.requisition-history-page .compact-header{padding:8px 11px;margin-bottom:7px;gap:8px}
+.requisition-history-page .compact-header-title h1{font-size:16px}
+.requisition-history-page .compact-header-title span{font-size:9px;margin-top:2px}
+.requisition-history-page .compact-header-title .icon-box{width:27px;height:27px;font-size:12px}
+.requisition-history-page .search-input-wrap input,.requisition-history-page .btn-search{height:28px}
+.requisition-history-page .summary-strip{margin-bottom:7px}
+.requisition-history-page .summary-strip .kpi-pill{flex:1 1 110px;padding:5px 7px;min-height:27px;font-size:9px;gap:4px}
+.requisition-history-page .kpi-pill .val{font-size:11px}
+.requisition-history-page .tab-filter-container{padding:4px;gap:3px;margin-bottom:7px}
+.requisition-history-page .cat-tab-btn{padding:5px 7px;font-size:10px;gap:4px}

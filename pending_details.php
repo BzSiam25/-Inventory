@@ -190,6 +190,7 @@ try {
             }
         }
         $cat_name = !empty($raw_cat) ? $raw_cat : 'General Hardware';
+        if(preg_match('/\brf[ _-]*laptop\b/i',($pg['product_name']??'').' '.($pg['brand_model']??'')))$cat_name='RF Laptop';
         $cat_short = function_exists('get_shortname_for_category') ? get_shortname_for_category($pdo, $cat_name) : '';
         if (empty($cat_short)) {
             $cat_short = 'GEN';
@@ -396,7 +397,7 @@ try {
                     <?php if (!empty($g['is_shared_target'])): ?>
                     <div class="alert alert-primary py-2 px-3 small mb-2">
                         <strong>Shared allocation: <?= htmlspecialchars(requisition_shared_target_label($g['allocation_target'])) ?></strong><br>
-                        Complete serial numbers and warranty details for these shared units, then save. Use Assign Assets to issue the stock to its shared destination.
+                        Complete serial numbers and warranty details, then save. Ready units will appear under their Stock In category.
                     </div>
                     <?php endif; ?>
                     <!-- Group Header -->
@@ -453,7 +454,7 @@ try {
                             <tbody class="pending-units-tbody">
                                 <?php foreach ($g['units'] as $u_idx => $u):
                                     $calc_sl = (int)$g['next_serial'] + $u_idx;
-                                    if (!empty($u['purbani_serial_number'])) {
+                                    if (!empty($u['purbani_serial_number']) && ($g['category_short']!=='RFLP'||strpos($u['purbani_serial_number'],$g['company_code'].'-RFLP-')===0)) {
                                         $calc_purbani_sn = $u['purbani_serial_number'];
                                         $calc_sl = !empty($u['sl_no']) ? (int)$u['sl_no'] : $calc_sl;
                                         $calc_uid = !empty($u['unique_id']) ? $u['unique_id'] : $g['category_short'];
@@ -898,7 +899,7 @@ $(document).ready(function () {
                 service_warranty:          $tr.find('.unit-ser-warranty').val().trim(),
                 purchase_for_user:         empName,
                 purchased_for_user_id:     empId,
-                assigned_employee_id:      empId,
+                assigned_employee_id:      null,
                 purchased_user_designation: $tr.find('.unit-emp-desig').val().trim(),
                 purchased_user_dept:       $tr.find('.unit-emp-dept').val().trim(),
                 purchased_user_section:    $tr.find('.unit-emp-sec').val().trim()

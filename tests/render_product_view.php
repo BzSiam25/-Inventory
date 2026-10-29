@@ -8,6 +8,7 @@ $_SESSION=['logged_in'=>true,'is_admin'=>1,'is_super_admin'=>true,'role'=>'super
 $_GET=['company'=>'HO','action'=>'view','category'=>$argv[2]];
 if (isset($argv[3]) && substr($argv[3],0,2)!=='--') $_GET['search']=$argv[3];
 if(in_array('--edit',$argv,true))$_GET['action']='edit';
+foreach($argv as $argument)if(strpos($argument,'--req-id=')===0)$_GET['req_id']=substr($argument,9);
 if (in_array('--live', $argv, true)) $_GET['live_overview']=1;
 $diagnostics=[];
 set_error_handler(function($level,$message)use(&$diagnostics){if($level & (E_WARNING|E_NOTICE|E_USER_WARNING))$diagnostics[]=$message;return true;});

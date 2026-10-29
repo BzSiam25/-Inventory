@@ -126,3 +126,25 @@
 @media(max-width:1100px){.dashboard-intro{padding:13px 16px}.dashboard-intro h1{font-size:19px}}
 @media(max-width:576px){.dashboard-intro{padding:13px 14px;gap:9px}.dashboard-intro h1{font-size:18px}.dashboard-intro p{font-size:10px}.dashboard-intro .dashboard-due-link{margin:0;padding:6px 9px}.dashboard-security>summary{padding:8px 11px}}
 @media(max-width:576px){.directory-table tr.company-directory-row{grid-template-columns:minmax(0,1fr) repeat(3,58px);gap:12px 7px}.directory-table td:nth-child(3),.directory-table td:nth-child(4),.directory-table td:nth-child(5){text-align:right}.directory-table td:first-child,.directory-table td:last-child{grid-column:1/-1}}
+
+/* Compact dashboard scale. */
+.dashboard-home .main-grid{padding:12px!important}
+.dashboard-home .dashboard-intro{padding:10px 14px;gap:10px;margin-bottom:8px;border-radius:8px}
+.dashboard-home .dashboard-intro h1{font-size:18px;margin-bottom:3px}
+.dashboard-home .dashboard-intro p{font-size:10px}
+.dashboard-home .dashboard-intro .dashboard-eyebrow{margin-bottom:3px;font-size:8px}
+.dashboard-home .dashboard-due-link{padding:6px 8px;font-size:10px}
+.dashboard-home .dashboard-security{margin-bottom:8px}
+.dashboard-home .dashboard-security>summary{padding:6px 10px;font-size:10px}
+.dashboard-home .directory-table th{padding:9px 10px;font-size:10px}
+.dashboard-home .directory-table td{padding:9px 10px}
+.dashboard-home .directory-company{gap:9px}
+.dashboard-home .directory-company-icon{width:30px;height:30px;min-width:30px;font-size:12px;border-radius:8px}
+.dashboard-home .directory-company-name{font-size:12px}
+.dashboard-home .directory-company-caption{font-size:10px;margin-top:2px}
+.dashboard-home .directory-value{font-size:14px}
+.dashboard-home .directory-action a{font-size:10px;gap:7px}
+.dashboard-home .directory-action a>span{width:25px;height:25px}
+.dashboard-home .directory-footer{padding:8px 12px;font-size:10px}
+.dashboard-home #officeLiveStatus{font-size:10px!important;padding:6px 12px!important}
+@media(max-width:576px){.dashboard-home .directory-table tr.company-directory-row{padding:10px;gap:8px}.dashboard-home .directory-table td{padding:0}.dashboard-home .dashboard-intro{gap:8px}}

@@ -245,7 +245,7 @@ try {
     /* Override col-md-9 styles if injected from old css */
     .col-md-9.col-lg-10 { background-color: #f8fafc !important; }
   </style>
-  <link rel="stylesheet" href="css/dashboard_home.css?v=20261029-1">
+  <link rel="stylesheet" href="css/dashboard_home.css?v=20261029-2">
 
   <script>
     setTimeout(() => {

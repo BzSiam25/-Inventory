@@ -557,7 +557,7 @@ try {
         WHERE s.company_code = :cc OR s.consignee_company = :cc
     ");
     $si_stmt->execute([':cc' => $short_code]);
-    $si_rows = $si_stmt->fetchAll(PDO::FETCH_ASSOC);
+    $si_rows = stock_rows_with_custody($pdo,$si_stmt->fetchAll(PDO::FETCH_ASSOC));
 
     foreach ($si_rows as $si) {
         $ts = !empty($si['created_at']) ? $si['created_at'] : (!empty($si['sr_date']) ? $si['sr_date'] . ' 00:00:00' : null);

@@ -38,7 +38,7 @@ if (isset($_GET['action']) && $_GET['action'] == 'get_tracking_info') {
     
     $product = null;
     if ($product_id > 0) {
-        $stmt = $pdo->prepare("SELECT tracking_type, category FROM products WHERE id = ?");
+        $stmt = $pdo->prepare("SELECT tracking_type, category, product_name FROM products WHERE id = ?");
         $stmt->execute([$product_id]);
         $product = $stmt->fetch(PDO::FETCH_ASSOC);
     }
@@ -62,6 +62,7 @@ if (isset($_GET['action']) && $_GET['action'] == 'get_tracking_info') {
     
     if ($product) {
         $category = $product['category'] ?? '';
+        if(preg_match('/\brf[ _-]*laptop\b/i',$product['product_name']??''))$category='RF Laptop';
         $tracking_type = $product['tracking_type'] ?? 'Quantity Only';
         $table = get_table_for_category($pdo, $category);
         $short_name = get_shortname_for_category($pdo, $category);
@@ -176,7 +177,7 @@ if (isset($_GET['action']) && $_GET['action'] == 'get_stock_in_category_details'
 
         $stmt = $pdo->prepare($sql);
         $stmt->execute($exec_params);
-        $records = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        $records = stock_rows_with_custody($pdo,$stmt->fetchAll(PDO::FETCH_ASSOC));
 
         // Calculate summary metrics
         $total_in_stock = 0;
@@ -452,6 +453,8 @@ if (isset($_GET['action']) && $_GET['action'] == 'save_pending_units' && $_SERVE
             echo json_encode(['status' => 'error', 'message' => 'Hardware serial number is required for unit #' . ($idx + 1)]);
             exit;
         }
+        try { requisition_unit_serials($sn,1); }
+        catch(InvalidArgumentException $e){echo json_encode(['status'=>'error','message'=>'Unit #'.($idx+1).': enter one hardware serial per device.']);exit;}
         $unit_ids[] = $uid;
         $submitted_serials[] = $sn;
         if (!empty($tag)) {
@@ -573,12 +576,13 @@ if (isset($_GET['action']) && $_GET['action'] == 'save_pending_units' && $_SERVE
             $mfg_sn = trim($u['prd_serial_number']);
             $comp_tag = trim($u['purbani_serial_number'] ?? '');
             $uniq_code = trim($u['unique_id'] ?? '');
+            foreach($existing_rows as $source_unit){if((int)$source_unit['id']===$uid&&preg_match('/\brf[ _-]*laptop\b/i',$source_unit['brand_model']??'')){$uniq_code='RFLP';$number=(int)($u['sl_no']??0);if($number>0)$comp_tag=($source_unit['company_code']?:$source_unit['consignee_company']).'-RFLP-'.$number;break;}}
             $sl_num = !empty($u['sl_no']) ? (int)$u['sl_no'] : null;
             $rep_war = trim($u['replacement_warranty'] ?? '');
             $ser_war = trim($u['service_warranty'] ?? '');
             $emp_name = trim($u['purchase_for_user'] ?? '');
             $emp_id = trim($u['purchased_for_user_id'] ?? ($u['assigned_employee_id'] ?? ''));
-            $assigned_emp = !empty($emp_id) ? $emp_id : null;
+            $assigned_emp = null; // Completing details does not issue the device.
             $emp_desig = trim($u['purchased_user_designation'] ?? '');
             $emp_dept = trim($u['purchased_user_dept'] ?? '');
             $emp_sec = trim($u['purchased_user_section'] ?? '');
@@ -1173,7 +1177,7 @@ try {
     ";
     $dash_stmt = $pdo->prepare($dash_sql);
     $dash_stmt->execute($dash_comp_params);
-    $all_stock_entries = $dash_stmt->fetchAll(PDO::FETCH_ASSOC);
+    $all_stock_entries = stock_rows_with_custody($pdo,$dash_stmt->fetchAll(PDO::FETCH_ASSOC));
 
     foreach ($all_stock_entries as $s_entry) {
         $qty = stock_unit_availability($s_entry)['available'];
@@ -1664,6 +1668,7 @@ if(($_GET['action']??'')==='live_stock_overview'){
         ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
     </style>
     <link rel="stylesheet" href="css/stock_in_page.css?v=20261027">
+<link rel="stylesheet" href="css/stock_records_modal.css?v=20261029-2">
 </head>
 <body>
 <div class="container-fluid p-0">
@@ -1766,6 +1771,7 @@ if(($_GET['action']??'')==='live_stock_overview'){
             $pg['units'] = $u_st->fetchAll(PDO::FETCH_ASSOC);
 
             $cat_name = $pg['category'] ?: 'General';
+            if(preg_match('/\brf[ _-]*laptop\b/i',($pg['product_name']??'').' '.($pg['brand_model']??'')))$cat_name='RF Laptop';
             $pg['category_name'] = $cat_name;
             $pg['category_short'] = get_shortname_for_category($pdo, $cat_name);
             $pg['next_serial'] = function_exists('get_next_category_serial_no') 
@@ -2129,28 +2135,23 @@ if(($_GET['action']??'')==='live_stock_overview'){
               <div>
                 <div class="d-flex align-items-center gap-2">
                   <h5 class="modal-title fw-bold text-dark mb-0" id="modalCategoryTitle" style="font-size: 1.15rem; letter-spacing: -0.01em;">Category Stock-In Records</h5>
-                  <span id="modalHeaderBadge" class="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-0.5" style="font-size: 0.72rem; font-weight: 700;">Active Inventory</span>
+                  <span id="modalHeaderBadge" class="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-0.5" style="font-size: 0.72rem; font-weight: 700;">Available Stock</span>
                 </div>
-                <p class="text-muted mb-0" style="font-size: 0.78rem;">Detailed view of procurement batches, hardware specifications, serial identifiers, and documents.</p>
+                <p class="text-muted mb-0" style="font-size: 0.78rem;">Ready stock only. Check serials, purchase details and documents.</p>
               </div>
             </div>
             <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
           </div>
 
           <!-- Quick Metrics Bar & Search Controls -->
-          <div class="px-4 py-2.5 d-flex flex-wrap align-items-center justify-content-between gap-3" style="background: #f8fafc; border-bottom: 1px solid #e2e8f0;">
+          <div class="stock-records-toolbar" style="background: #f8fafc; border-bottom: 1px solid #e2e8f0;">
             <div class="d-flex flex-wrap align-items-center gap-2">
               <div class="drill-metric-pill">
-                <span class="text-muted">Total Units:</span> <strong id="drillTotalRecords" class="text-dark">0</strong>
+                <span class="text-muted">Available Units:</span> <strong id="drillTotalRecords" class="text-dark">0</strong>
               </div>
+              <span id="drillInStockCount" hidden>0</span><span id="drillAssignedCount" hidden>0</span>
               <div class="drill-metric-pill">
-                <span class="text-muted">In Stock:</span> <strong id="drillInStockCount" class="text-success">0</strong>
-              </div>
-              <div class="drill-metric-pill">
-                <span class="text-muted">Assigned:</span> <strong id="drillAssignedCount" class="text-primary">0</strong>
-              </div>
-              <div class="drill-metric-pill">
-                <span class="text-muted">Total Valuation:</span> <strong id="drillTotalValuation" class="text-dark">৳ 0.00</strong>
+                <span class="text-muted">Stock Value:</span> <strong id="drillTotalValuation" class="text-dark">৳ 0.00</strong>
               </div>
             </div>
 
@@ -2160,9 +2161,7 @@ if(($_GET['action']??'')==='live_stock_overview'){
                 <span class="input-group-text bg-white border-end-0 text-muted" style="border-radius: 6px 0 0 6px;"><i class="fas fa-search"></i></span>
                 <input type="text" id="drillSearchInput" class="form-control border-start-0" placeholder="Filter model, serial, challan..." style="border-radius: 0 6px 6px 0; font-size: 0.78rem;">
               </div>
-              <select id="drillStatusFilter" class="form-select form-select-sm" style="width: 130px; font-size: 0.78rem; border-radius: 6px;">
-                <option value="">In Stock only</option>
-              </select>
+              <input type="hidden" id="drillStatusFilter" value="">
             </div>
           </div>
 
@@ -2202,15 +2201,15 @@ if(($_GET['action']??'')==='live_stock_overview'){
             <!-- Data Table Container -->
             <div id="drillTableContainer" class="d-none">
               <div class="table-responsive">
-                <table class="table table-hover align-middle mb-0" style="font-size: 0.78rem; border-collapse: separate; border-spacing: 0;">
+                <table class="table table-hover align-middle mb-0 stock-records-table" style="font-size: 0.78rem; border-collapse: separate; border-spacing: 0;">
                   <thead style="background: #f8fafc; position: sticky; top: 0; z-index: 2; border-bottom: 1px solid #e2e8f0;">
                     <tr>
-                      <th class="py-2.5 px-3 text-uppercase text-secondary font-monospace" style="font-size: 0.68rem; font-weight: 700; width: 60px;">ID / Co.</th>
-                      <th class="py-2.5 px-3 text-uppercase text-secondary font-monospace" style="font-size: 0.68rem; font-weight: 700;">Serial Identifiers</th>
-                      <th class="py-2.5 px-3 text-uppercase text-secondary font-monospace" style="font-size: 0.68rem; font-weight: 700;">Model & Specifications</th>
-                      <th class="py-2.5 px-3 text-uppercase text-secondary font-monospace" style="font-size: 0.68rem; font-weight: 700;">Assigned User / Employee</th>
-                      <th class="py-2.5 px-3 text-uppercase text-secondary font-monospace" style="font-size: 0.68rem; font-weight: 700;">Vendor & Challan</th>
-                      <th class="py-2.5 px-3 text-uppercase text-secondary font-monospace" style="font-size: 0.68rem; font-weight: 700;">Cost & Pricing</th>
+                      <th class="py-2.5 px-3 text-uppercase text-secondary font-monospace" style="font-size: 0.68rem; font-weight: 700; width: 60px;">Record / Office</th>
+                      <th class="py-2.5 px-3 text-uppercase text-secondary font-monospace" style="font-size: 0.68rem; font-weight: 700;">Serial Numbers</th>
+                      <th class="py-2.5 px-3 text-uppercase text-secondary font-monospace" style="font-size: 0.68rem; font-weight: 700;">Device / Details</th>
+                      <th class="py-2.5 px-3 text-uppercase text-secondary font-monospace" style="font-size: 0.68rem; font-weight: 700;">Requested For</th>
+                      <th class="py-2.5 px-3 text-uppercase text-secondary font-monospace" style="font-size: 0.68rem; font-weight: 700;">Purchase Details</th>
+                      <th class="py-2.5 px-3 text-uppercase text-secondary font-monospace" style="font-size: 0.68rem; font-weight: 700;">Unit Price</th>
                       <th class="py-2.5 px-3 text-uppercase text-secondary font-monospace" style="font-size: 0.68rem; font-weight: 700; width: 110px;">Status</th>
                       <th class="py-2.5 px-3 text-uppercase text-secondary font-monospace text-center" style="font-size: 0.68rem; font-weight: 700; width: 95px;">Document</th>
                     </tr>
@@ -2363,6 +2362,7 @@ $(document).ready(function() {
             success: function(response) {
                 if (response.status === 'success') {
                     var shortName = response.short_name || '';
+                    if(shortName==='RFLP'){if(!$('#unique_id option[value="RFLP"]').length)$('#unique_id').append(new Option('RFLP — RF Laptop','RFLP'));$('#unique_id').val('RFLP');}
                     if (!$('#unique_id').val()) {
                         $('#unique_id').val(shortName);
                     }
@@ -3026,7 +3026,7 @@ $(document).ready(function() {
         currentDrillCategory = categorySlug;
 
         // Reset UI elements
-        $('#modalCategoryTitle').text(categoryName + ' — Stock-In Procurement Records');
+        $('#modalCategoryTitle').text(categoryName + ' — Available Stock');
         $('#modalCategoryIcon').attr('class', 'fas ' + categoryIcon);
         $('#modalCategoryIconCircle').attr('class', 'kpi-icon-circle ' + categoryClass);
         $('#drillSearchInput').val('');
@@ -3165,8 +3165,8 @@ $(document).ready(function() {
             var warrHtml = '';
             if (repWarr || svcWarr) {
                 warrHtml = '<div class="d-flex flex-wrap gap-1 mt-1">';
-                if (repWarr) warrHtml += '<span class="badge bg-light text-secondary border px-1.5 py-0.5" style="font-size: 0.65rem;" title="Replacement Warranty">Rep: ' + repWarr + '</span>';
-                if (svcWarr) warrHtml += '<span class="badge bg-light text-secondary border px-1.5 py-0.5" style="font-size: 0.65rem;" title="Service Warranty">Svc: ' + svcWarr + '</span>';
+                if (repWarr) warrHtml += '<span class="badge bg-light text-secondary border px-1.5 py-0.5" style="font-size: 0.65rem;" title="Replacement Warranty">Replacement: ' + repWarr + '</span>';
+                if (svcWarr) warrHtml += '<span class="badge bg-light text-secondary border px-1.5 py-0.5" style="font-size: 0.65rem;" title="Service Warranty">Service: ' + svcWarr + '</span>';
                 warrHtml += '</div>';
             }
 
@@ -3179,9 +3179,9 @@ $(document).ready(function() {
 
             // Col 2: Serial Identifiers
             html += '<td class="py-2.5 px-3">';
-            html += '  <span class="badge font-monospace bg-primary-subtle text-primary border border-primary-subtle px-2 py-1 fw-bold" style="font-size: 0.76rem;"><i class="fas fa-tag me-1"></i>' + purbaniSn + '</span>';
+            html += '  <span class="badge font-monospace bg-primary-subtle text-primary border border-primary-subtle px-2 py-1 fw-bold" style="font-size: 0.76rem;"><span class="stock-serial-label">Asset Tag</span> ' + purbaniSn + '</span>';
             if (prdSn) {
-                html += '  <div class="text-muted font-monospace mt-1" style="font-size: 0.7rem;"><i class="fas fa-barcode me-1 text-slate-400"></i>' + prdSn + '</div>';
+                html += '  <div class="text-muted font-monospace mt-1" style="font-size: 0.7rem;"><span class="stock-serial-label">Hardware S/N</span> ' + prdSn + '</div>';
             }
             html += '</td>';
 
@@ -3256,7 +3256,7 @@ $(document).ready(function() {
         products.forEach(function(p) { totalItems += (parseInt(p.total_qty) || 0); });
 
         var pillsHtml = '<button type="button" class="btn btn-xs btn-primary drill-model-filter-btn active py-0.5 px-2.5 rounded-pill fw-semibold" data-model="" style="font-size:0.72rem;">' +
-            'All Products (' + totalItems + ')' +
+            'All Devices (' + totalItems + ')' +
             '</button>';
 
         products.forEach(function(p) {
@@ -3362,5 +3362,6 @@ $(document).ready(function() {
 });
 </script>
 <script src="js/stock_overview_live.js?v=2"></script>
+<script src="js/stock_records_window.js?v=20261029-1"></script>
 </body>
 </html>

@@ -67,6 +67,8 @@ if ($category) {
   }
 }
 
+if(preg_replace('/[^a-z0-9]/','',strtolower($category))==='rflaptop')$short_names=['RFLP'];
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['cc_action'])) {
     $target_comp = !empty($_POST['company']) ? trim($_POST['company']) : $company_code;
     $target_cat = !empty($_POST['category']) ? trim($_POST['category']) : $category;

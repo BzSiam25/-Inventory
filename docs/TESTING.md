@@ -20,6 +20,8 @@ php tests/internal_transfer_integration.php
 php tests/return_stock_integration.php
 php tests/return_stock_detachment.php
 php tests/recycle_asset_safety.php
+php tests/email_request_items_integration.php
+php tests/email_progress_integration.php
 php tests/shared_asset_assignment_integration.php
 ```
 
@@ -42,6 +44,7 @@ Existing browser scripts require Node.js and `playwright`, installed outside or 
 
 ```sh
 npm install --no-save --package-lock=false playwright
+node tests/email_progress_ui.cjs
 node tests/internal_transfer_ui.cjs
 node tests/internal_office_assets_ui.cjs
 node tests/dashboard_office_live_ui.cjs

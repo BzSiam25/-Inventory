@@ -1,0 +1,53 @@
+/* Available-stock records: one visual hierarchy, explicit field labels. */
+#stockInDrillDownModal{color:#193454;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+#stockInDrillDownModal .modal-dialog{width:calc(100% - 36px);max-width:1280px;margin:18px auto}
+#stockInDrillDownModal .modal-content{border:1px solid #cbd9eb!important;border-radius:12px!important;box-shadow:0 24px 70px #142d4b40!important;max-height:calc(100dvh - 36px)}
+#stockInDrillDownModal .modal-header{padding:15px 19px!important;background:#f4f8ff!important;border-bottom:1px solid #d7e3f3!important;gap:14px}
+#stockInDrillDownModal .modal-title{font-size:18px!important;color:#193b66!important;font-weight:700!important;line-height:1.4}
+#stockInDrillDownModal .modal-header p{font-size:11px!important;color:#617998!important;margin-top:4px}
+#stockInDrillDownModal #modalHeaderBadge{display:none}
+#stockInDrillDownModal .btn-close{flex-shrink:0}
+#stockInDrillDownModal .stock-records-toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 19px;background:#fff;border-bottom:1px solid #e0e8f3}
+#stockInDrillDownModal .drill-metric-pill{display:flex;align-items:center;gap:8px;border:0;background:transparent;padding:0 18px 0 0;border-radius:0;font-size:11px;color:#617998}
+#stockInDrillDownModal .drill-metric-pill+.drill-metric-pill{border-left:1px solid #dbe5f2;padding-left:18px}
+#stockInDrillDownModal .drill-metric-pill strong{font-size:17px;color:#193b66!important;font-weight:700}
+#stockInDrillDownModal .input-group{width:285px!important;max-width:100%}
+#stockInDrillDownModal .form-control{font-size:12px!important;min-height:34px;border-color:#cbd9eb;background:#f8faff}
+#stockInDrillDownModal .input-group-text{border-color:#cbd9eb;color:#7089aa}
+#stockInDrillDownModal .modal-body{min-height:180px!important;max-height:none!important;overflow-y:auto;scrollbar-width:thin}
+#stockInDrillDownModal #drillProductSummarySection{padding:10px 19px!important;background:#f7faff!important;border-color:#dce6f3!important;position:sticky;top:0;z-index:3}
+#stockInDrillDownModal #drillProductSummarySection>.d-flex{gap:10px!important;align-items:center!important}
+#stockInDrillDownModal #drillProductSummarySection .text-uppercase{font-size:10px!important;letter-spacing:.03em;color:#617998!important}
+#stockInDrillDownModal #drillProductSummaryPills{gap:6px!important}
+#stockInDrillDownModal .drill-model-filter-btn{font-size:11px!important;padding:5px 10px!important;border-radius:6px!important;line-height:1.4;border:1px solid #cddced;color:#496b96;background:#fff;box-shadow:none}
+#stockInDrillDownModal .drill-model-filter-btn.active{background:#2459ba;color:#fff;border-color:#2459ba}
+#stockInDrillDownModal #drillTableContainer .table-responsive{overflow:visible}
+#stockInDrillDownModal .stock-records-table{table-layout:auto;min-width:1050px;--bs-table-bg:#fff;--bs-table-striped-bg:#f7faff;--bs-table-hover-bg:#edf4ff}
+#stockInDrillDownModal .stock-records-table th{font-family:inherit!important;text-transform:none!important;background:#193b66!important;color:#fff!important;font-size:11px!important;font-weight:600!important;padding:11px 13px!important;border:0;white-space:nowrap}
+#stockInDrillDownModal .stock-records-table td{padding:13px!important;border-bottom:1px solid #e0e8f3!important;vertical-align:top;font-size:12px;color:#355477;line-height:1.65;background:#fff;box-shadow:none}
+#stockInDrillDownModal .stock-records-table tbody tr:nth-child(even) td{background:#f6f9fd}
+#stockInDrillDownModal .stock-records-table tbody tr:hover td{background:#edf4ff}
+#stockInDrillDownModal .stock-records-table td:nth-child(2){min-width:165px}
+#stockInDrillDownModal .stock-records-table td:nth-child(3){min-width:185px}
+#stockInDrillDownModal .stock-records-table td:nth-child(4){min-width:205px}
+#stockInDrillDownModal .stock-records-table td strong,#stockInDrillDownModal .stock-records-table td .fw-bold{font-size:12px!important;color:#193b66!important;font-weight:600!important}
+#stockInDrillDownModal .stock-records-table .text-muted{color:#637b99!important;font-size:11px!important}
+#stockInDrillDownModal .stock-records-table .font-monospace{font-family:inherit!important}
+#stockInDrillDownModal .stock-records-table .badge{font-size:10px!important;font-weight:500!important;padding:4px 6px!important;border-radius:4px;background:#eff4fc;color:#3b608d}
+#stockInDrillDownModal .stock-records-table td:nth-child(2)>.badge{background:transparent!important;border:0!important;padding:0!important;white-space:normal}
+#stockInDrillDownModal .stock-serial-label{display:block;font-size:9px;text-transform:uppercase;letter-spacing:.035em;color:#7890ac;font-weight:500}
+#stockInDrillDownModal .stock-records-table .text-truncate{white-space:normal;overflow:visible;max-width:230px}
+#stockInDrillDownModal .stock-records-table td:last-child .btn{font-size:11px;padding:6px 10px!important;border-radius:6px;background:#edf3ff;color:#2459ba;border-color:#bfd3f4;min-width:54px}
+#stockInDrillDownModal .modal-footer{padding:10px 19px!important;background:#f8faff!important;border-color:#dbe5f2!important}
+#stockInDrillDownModal .modal-footer .btn{font-size:11px!important;border:1px solid #cbd9eb;border-radius:6px;color:#31567f;background:#fff}
+@media(max-width:700px){#stockInDrillDownModal .modal-dialog{width:calc(100% - 16px);margin:8px auto}#stockInDrillDownModal .modal-content{max-height:calc(100dvh - 16px)}#stockInDrillDownModal .modal-header,#stockInDrillDownModal .stock-records-toolbar{padding:12px!important}#stockInDrillDownModal .modal-title{font-size:16px!important}#stockInDrillDownModal .stock-records-toolbar>div:last-child{width:100%}#stockInDrillDownModal .input-group{width:100%!important}#stockInDrillDownModal .modal-body{overflow:auto}#stockInDrillDownModal #drillProductSummarySection{position:static}}
+/* Give serial labels and values separate lines and breathing room. */
+#stockInDrillDownModal .stock-serial-label{display:block;font-size:9px;line-height:1.5;margin:0 0 5px;letter-spacing:.04em}
+#stockInDrillDownModal .stock-records-table td:nth-child(2)>.badge{display:block;text-align:left;font-size:12px!important;line-height:1.6;padding:0!important}
+#stockInDrillDownModal .stock-records-table td:nth-child(2)>.text-muted{margin-top:12px!important;line-height:1.7}
+#stockInDrillDownModal .stock-records-table td:nth-child(2){padding-top:13px!important;padding-bottom:15px!important}
+#stockInDrillDownModal .modal-header{cursor:grab;touch-action:none}#stockInDrillDownModal .modal-header button{cursor:pointer}
+#stockInDrillDownModal .stock-window-sized{min-height:0!important;max-height:none!important;display:flex!important}
+#stockInDrillDownModal .stock-window-sized .modal-content{height:100%;max-height:none;min-height:0;position:relative}
+#stockInDrillDownModal .stock-window-sized .modal-body{min-height:0!important;flex:1;overflow:auto}
+.stock-window-handle{position:absolute;z-index:20;touch-action:none}.stock-window-n,.stock-window-s{left:10px;right:10px;height:7px;cursor:ns-resize}.stock-window-n{top:0}.stock-window-s{bottom:0}.stock-window-e,.stock-window-w{top:10px;bottom:10px;width:7px;cursor:ew-resize}.stock-window-e{right:0}.stock-window-w{left:0}.stock-window-ne,.stock-window-nw,.stock-window-se,.stock-window-sw{width:14px;height:14px}.stock-window-ne{top:0;right:0;cursor:nesw-resize}.stock-window-nw{top:0;left:0;cursor:nwse-resize}.stock-window-sw{bottom:0;left:0;cursor:nesw-resize}.stock-window-se{bottom:0;right:0;cursor:nwse-resize;border:0;background:linear-gradient(135deg,transparent 50%,#8ca5c7 51%,#8ca5c7 58%,transparent 59%,transparent 70%,#8ca5c7 71%,#8ca5c7 78%,transparent 79%)}

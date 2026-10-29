@@ -17,3 +17,9 @@ foreach ([
 }
 if (normalize_requisition_vendor_lines([],5,$defaults)[0]['vendor'] !== 'Default vendor') throw new Exception('Legacy receipt failed');
 echo "PASS: multiple vendors, quantities, invoice/price isolation, invalid splits and legacy single vendor.\n";
+
+if(requisition_unit_serials('11,22',2)!==['11','22'])throw new Exception('Serial order lost');
+if(requisition_unit_serials("SN.A; SN.B\nSN.C",3)!==['SN.A','SN.B','SN.C'])throw new Exception('Delimiter or dotted serial broken');
+if(requisition_unit_serials('',3)!==['','',''])throw new Exception('Blank serials must remain blank');
+foreach([['11,22',3],['11,11',2],['11,22,33',2],['1w1a, 34er. 54tre',3]] as [$text,$qty]){$rejected=false;try{requisition_unit_serials($text,$qty);}catch(InvalidArgumentException $e){$rejected=true;}if(!$rejected)throw new Exception('Malformed serial list accepted');}
+echo "PASS: serials map one-to-one in order; missing, excess and duplicate lists reject; dots preserved; blank lists supported.\n";

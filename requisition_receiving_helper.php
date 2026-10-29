@@ -700,7 +700,7 @@ if (!function_exists('process_requisition_partial_receiving')) {
                         $st_parent_sn->execute([$input_serial, $requisition_id]);
                     } catch (Exception $e) {}
                 }
-                $serial_parts = array_values(array_filter(array_map('trim', explode(',', $input_serial))));
+                $serial_parts = requisition_unit_serials($input_serial, (int)$recv_qty);
 
                 // 2. Resolve Master Product Catalog & Respective Category
                 $item_name_clean = trim($item['item_name']);
@@ -895,13 +895,13 @@ if (!function_exists('process_requisition_partial_receiving')) {
                         $assigned_emp_id = null;
                     }
 
-                    $unit_serial = isset($serial_parts[$u]) ? $serial_parts[$u] : ($input_serial !== '' ? $input_serial : '');
+                    $unit_serial = $serial_parts[$u];
 
                     $stock_in_stmt->execute([
                         $product_id,
                         $row_company,
-                        $unit_serial,
-                        $unit_serial,
+                        null, // Purbani sequence is generated when pending details are completed.
+                        '', // Hardware serials must not become company asset tags.
                         $unit_serial,
                         $item_name_clean,
                         $item['specification'] ?? '',

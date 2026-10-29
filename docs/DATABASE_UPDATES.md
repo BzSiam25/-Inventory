@@ -8,6 +8,7 @@ Always take a verified backup and test against a copy first. Commands run agains
 php tools/maintenance/setup_vendor_receipts.php
 php tools/maintenance/setup_internal_transfers.php
 php tools/maintenance/setup_return_stock.php
+php tools/maintenance/setup_email_progress.php
 ```
 
 - Vendor setup creates receipt allocation storage used by multi-vendor receiving. See [vendor notes](../database/migrations/README_vendor_receipts.md).
@@ -35,3 +36,5 @@ Do not rerun the old connected implementation after deploying this separation. D
 ## Historical shared modules
 
 Shared-assignment/transfer setup scripts remain in Git for older installations and tests. The standalone UI modules have been retired. Read their migration notes only when maintaining a system that used those features; they are not required to re-enable navigation.
+
+Email progress adds one nullable field to existing email request items and uses existing user logs. Legacy single-account requests receive child rows only when absent; no account is automatically marked created. See [Email Progress](EMAIL_PROGRESS.md).

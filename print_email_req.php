@@ -332,6 +332,7 @@ if (empty($email_items) && !empty($row['suggested_email'])) {
 
 <div class="container text-center mt-3 mb-2 no-print">
     <button onclick="window.print()" class="btn btn-dark px-4 py-2 fw-bold shadow-sm"><i class="fas fa-print me-2"></i> Print Requisition</button>
+    <a href="email_requisition_progress.php?req_id=<?=urlencode($req_id)?>" class="btn btn-outline-primary px-4 py-2 ms-2 fw-bold">View Progress</a>
     <a href="edit_email_req.php?req_id=<?= urlencode($req_id) ?>" class="btn btn-primary px-4 py-2 ms-2 fw-bold shadow-sm"><i class="fas fa-edit me-2"></i> Edit</a>
     <a href="email_requisition.php" class="btn btn-secondary px-4 py-2 ms-2 fw-bold shadow-sm"><i class="fas fa-arrow-left me-2"></i> Back to Form</a>
 </div>

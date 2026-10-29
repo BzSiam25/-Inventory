@@ -5,6 +5,10 @@ if (!isset($_SESSION['logged_in']) || !$_SESSION['logged_in']) {
   exit;
 }
 require 'config.php';
+require_once __DIR__.'/email_requisition_items_helper.php';
+require_once __DIR__.'/email_progress_helper.php';
+ensure_email_progress_schema($pdo);
+$_SESSION['edit_email_csrf']??=bin2hex(random_bytes(32));
 
 if (!isset($_GET['req_id'])) {
     die("Requisition ID is missing.");
@@ -35,6 +39,7 @@ if (!check_company_access($req_company)) {
 $message = '';
 
 if ($_SERVER['REQUEST_METHOD'] == 'POST') {
+    if(!hash_equals($_SESSION['edit_email_csrf'],$_POST['csrf']??'')){http_response_code(403);exit('Session expired. Refresh and try again.');}
     // Section 1: Requester Details
     $req_date = !empty($_POST['req_date']) ? $_POST['req_date'] : null; 
     $requested_by = trim($_POST['requested_by'] ?? ''); 
@@ -98,19 +103,23 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
         $message = "<div class='alert alert-danger'><i class='fas fa-exclamation-triangle me-2'></i>" . htmlspecialchars($validation_error) . "</div>";
     } else {
         // Section 3: Requisition Details
-        $suggested_email = trim($_POST['suggested_email'] ?? '');
-        $group_access = trim($_POST['group_access'] ?? '');
-        $justification = trim($_POST['justification'] ?? '');
-
         // Legacy first beneficiary fallback
         $first_b = $beneficiaries_data[0];
 
         try {
+            $email_items=normalize_email_request_items($_POST);
+            $suggested_email=$email_items[0]['suggested_email'];$group_access=$email_items[0]['group_access'];$justification=$email_items[0]['justification'];
             $pdo->beginTransaction();
 
             $target_company = $is_super_admin 
                 ? (!empty($_POST['company_code']) ? trim($_POST['company_code']) : $req_company) 
                 : $req_company;
+
+            if(!isset($factory_names[$target_company])||!check_company_access($target_company))throw new RuntimeException('Company access denied.');
+
+            $lock_parent=$pdo->prepare('SELECT company_name FROM email_requisition WHERE requisition_id=? LIMIT 1 FOR UPDATE');$lock_parent->execute([$req_id]);$locked_company=$lock_parent->fetchColumn();
+            if(($locked_company?:'HO')!==$req_company)throw new RuntimeException('This requisition changed company. Refresh before editing.');
+            if($target_company!==$req_company){$check_progress=$pdo->prepare("SELECT COUNT(*) FROM email_requisition_items WHERE requisition_id=? AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(IF(JSON_VALID(fulfillment_details),fulfillment_details,'{}'),'$.status')),'pending')<>'pending'");$check_progress->execute([$req_id]);if($check_progress->fetchColumn())throw new RuntimeException('A requisition with progress cannot move to another company.');}
 
             // 1. Update parent email requisition record
             $stmt = $pdo->prepare("UPDATE email_requisition SET 
@@ -148,10 +157,11 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                 ]);
             }
 
+            save_email_request_items($pdo,$req_id,$email_items);
             $pdo->commit();
             $message = "<div class='alert alert-success'><i class='fas fa-check-circle me-2'></i> Requisition Updated successfully!</div>";
         } catch (Exception $e) {
-            $pdo->rollBack();
+            if($pdo->inTransaction())$pdo->rollBack();
             $message = "<div class='alert alert-danger'><i class='fas fa-exclamation-circle me-2'></i> Error: " . htmlspecialchars($e->getMessage()) . "</div>";
         }
     }
@@ -165,6 +175,10 @@ $req = $stmt->fetch(PDO::FETCH_ASSOC);
 if (!$req) {
     die("Requisition not found!");
 }
+
+$email_items_query=$pdo->prepare('SELECT id,suggested_email,group_access,justification FROM email_requisition_items WHERE requisition_id=? ORDER BY id');$email_items_query->execute([$req_id]);$email_items=$email_items_query->fetchAll(PDO::FETCH_ASSOC);
+if(!$email_items)$email_items=[['id'=>0,'suggested_email'=>$req['suggested_email']??'','group_access'=>$req['group_access']??'','justification'=>$req['justification']??'']];
+if($_SERVER['REQUEST_METHOD']==='POST'&&is_array($_POST['suggested_email']??null)&&strpos($message,'alert-danger')!==false){$email_items=[];foreach(array_slice($_POST['suggested_email'],0,100) as $i=>$email)$email_items[]=['id'=>(int)($_POST['email_item_id'][$i]??0),'suggested_email'=>is_scalar($email)?$email:'','group_access'=>is_scalar($_POST['group_access'][$i]??'')?($_POST['group_access'][$i]??''):'','justification'=>is_scalar($_POST['justification'][$i]??'')?($_POST['justification'][$i]??''):''];}
 
 // Fetch beneficiaries from email_requisition_beneficiaries
 $stmt_b = $pdo->prepare("SELECT * FROM email_requisition_beneficiaries WHERE requisition_id = ? ORDER BY id ASC");
@@ -246,11 +260,12 @@ if (empty($beneficiaries)) {
 <div class="container mt-3 max-w-4xl" style="max-width: 900px;">
 <div class="d-flex justify-content-between align-items-center mb-3">
     <h3 class="header-title mb-0"><i class="fas fa-edit me-2"></i> Edit Requisition: <?= htmlspecialchars($req_id) ?></h3>
+    <a class="btn btn-primary" href="email_requisition_progress.php?req_id=<?=urlencode($req_id)?>">View Progress</a>
     <a href="print_email_req.php?req_id=<?= urlencode($req_id) ?>" class="btn btn-secondary"><i class="fas fa-arrow-left me-1"></i> Back to Print</a>
 </div>
 <?= $message ?>
 <div class="form-card">
-<form method="POST" action="" id="emailReqForm">
+<form method="POST" action="" id="emailReqForm"><input type="hidden" name="csrf" value="<?=htmlspecialchars($_SESSION['edit_email_csrf'],ENT_QUOTES,'UTF-8')?>">
 
 <!-- Section 1 – Requester Details -->
 <div class="section-label">SECTION 1 – Requester Details</div>
@@ -353,26 +368,9 @@ if (empty($beneficiaries)) {
 </div>
 
 <!-- Section 3 – Requisition Details -->
-<div class="section-label d-flex justify-content-between align-items-center mt-4 mb-3">
-    <span>SECTION 3 – Email Requisition Details</span>
-</div>
-<div class="row g-3">
-    <div class="col-12 mb-3">
-        <label class="fw-bold mb-2">Suggested Email Address</label>
-        <div class="input-group">
-            <input type="text" class="form-control with-addon" name="suggested_email" value="<?= htmlspecialchars($req['suggested_email'] ?? '') ?>" required placeholder="e.g. john.doe">
-            <span class="input-group-text">@purbanigroup.com</span>
-        </div>
-    </div>
-    <div class="col-12 mb-3">
-        <label class="fw-bold mb-2">Access / Group Requirements</label>
-        <textarea class="form-control" name="group_access" rows="2" placeholder="e.g. Add to 'Sales Team' group..."><?= htmlspecialchars($req['group_access'] ?? '') ?></textarea>
-    </div>
-    <div class="col-12 mb-3">
-        <label class="fw-bold mb-2">Justification / Reason</label>
-        <textarea class="form-control" name="justification" rows="3" required placeholder="Why is this email account needed?"><?= htmlspecialchars($req['justification'] ?? '') ?></textarea>
-    </div>
-</div>
+<div class="section-label d-flex justify-content-between align-items-center mt-4 mb-3"><span>SECTION 3 – Email Requisition Details</span><button type="button" class="btn btn-sm btn-primary" id="addEmailRequest"><i class="fas fa-plus me-1"></i> Add Email</button></div>
+<div id="emailRequestItems"><?php foreach($email_items as $email_item):?><section class="email-request-item border rounded-3 p-3 mb-3"><div class="d-flex justify-content-between align-items-center mb-3"><strong class="email-request-number"></strong><button type="button" class="btn btn-sm btn-outline-danger remove-email-request">Remove</button></div><input type="hidden" name="email_item_id[]" value="<?=(int)$email_item['id']?>"><div class="row g-3"><div class="col-12"><label class="fw-bold mb-2">Suggested Email Address</label><div class="input-group"><input type="text" maxlength="150" name="suggested_email[]" class="form-control" value="<?=htmlspecialchars($email_item['suggested_email'],ENT_QUOTES,'UTF-8')?>" required placeholder="e.g. john.doe"><span class="input-group-text">@purbanigroup.com</span></div></div><div class="col-md-6"><label class="fw-bold mb-2">Access / Group Requirements</label><textarea name="group_access[]" class="form-control" rows="2"><?=htmlspecialchars($email_item['group_access']??'',ENT_QUOTES,'UTF-8')?></textarea></div><div class="col-md-6"><label class="fw-bold mb-2">Justification / Reason</label><textarea name="justification[]" class="form-control" rows="2" required><?=htmlspecialchars($email_item['justification']??'',ENT_QUOTES,'UTF-8')?></textarea></div></div></section><?php endforeach;?></div>
+<script src="js/edit_email_items.js?v=20261029-1"></script>
 
 <div class="mt-4 text-end">
 <button type="submit" class="btn btn-purple shadow-sm"><i class="fas fa-save me-2"></i> Update Requisition</button>
