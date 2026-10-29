@@ -49,6 +49,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['action']) && 
         'company_code'  => $target_comp,
         'comments'      => trim($_POST['comments'] ?? ''),
         'unit_price'    => $_POST['unit_price'] ?? [],
+        'vendor_lines'  => $_POST['vendor_lines'] ?? [],
         'serial_no'     => $_POST['serial_no'] ?? [],
         'payment_slip_path'          => '',
         'payment_slip_original_name' => '',
@@ -1687,7 +1688,9 @@ function build_req_url($new_params = []) {
       margin: 0 auto;
     }
   </style>
-  <link rel="stylesheet" href="css/requisition_history_page.css?v=20261027">
+  <link rel="stylesheet" href="css/requisition_history_page.css?v=20261028-1">
+<script src="js/requisition_vendor_receiving.js?v=20261028-4" defer></script>
+<link rel="stylesheet" href="css/requisition_vendor_receiving.css?v=20261028-4">
 </head>
 <body class="requisition-history-page">
 <div class="container-fluid p-0">
@@ -2227,6 +2230,7 @@ function build_req_url($new_params = []) {
             </div>
           </div>
 
+          <div class="receipt-state-key"><span>Filled in</span><span>Empty — add details where needed</span></div>
           <!-- Shipment Info & Procurement Details Inputs (ALL 6 FIELDS MANDATORY) -->
           <div class="row g-2 mb-2">
             <div class="col-md-3">
@@ -2260,7 +2264,7 @@ function build_req_url($new_params = []) {
 
           <div class="row g-2 mb-2">
             <div class="col-md-4">
-              <label class="form-label mb-1 fw-bold text-secondary" style="font-size: 0.75rem;">Supplier / Vendor <span class="text-danger">*</span></label>
+              <label class="form-label mb-1 fw-bold text-secondary" style="font-size: 0.75rem;">Default Supplier / Vendor <span class="text-danger">*</span></label>
               <input type="text" name="purchase_from" placeholder="e.g. Star Tech / Global Brand" class="form-control form-control-sm" required style="font-size: 0.78rem;">
             </div>
             <div class="col-md-3">
@@ -2641,27 +2645,24 @@ function escapeHtml(text) {
         isDragging = true;
 
         const offset = $dialog.offset();
+        const rect = $dialog[0].getBoundingClientRect();
+        e.preventDefault();
         startX = e.clientX;
         startY = e.clientY;
         initialLeft = offset.left - $(window).scrollLeft();
         initialTop = offset.top - $(window).scrollTop();
 
-        $dialog.css({
-            'margin': '0',
-            'position': 'fixed',
-            'top': initialTop + 'px',
-            'left': initialLeft + 'px',
-            'transform': 'none'
-        });
+        $dialog.addClass('receipt-user-sized');
+        Object.entries({margin:'0',position:'fixed',top:initialTop+'px',left:initialLeft+'px',width:rect.width+'px',height:rect.height+'px',transform:'none'}).forEach(([key,value]) => $dialog[0].style.setProperty(key,value,'important'));
 
         $(document).on('mousemove.dragModal', function(e) {
             if (!isDragging) return;
             const dx = e.clientX - startX;
             const dy = e.clientY - startY;
-            $dialog.css({
-                'top': Math.max(10, initialTop + dy) + 'px',
-                'left': Math.max(10, Math.min($(window).width() - $dialog.outerWidth() - 10, initialLeft + dx)) + 'px'
-            });
+            const top = Math.max(0, Math.min($(window).height() - 60, initialTop + dy));
+            const left = Math.max(0, Math.min($(window).width() - $dialog.outerWidth(), initialLeft + dx));
+            $dialog[0].style.setProperty('top', top + 'px', 'important');
+            $dialog[0].style.setProperty('left', left + 'px', 'important');
         });
 
         $(document).on('mouseup.dragModal', function() {

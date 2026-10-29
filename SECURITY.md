@@ -1,27 +1,18 @@
-# Security Policy
+# Security
 
-## Supported Versions
+## Reporting a vulnerability
 
-| Version | Supported          |
-| ------- | ------------------ |
-| 1.x     | :white_check_mark: |
+Contact the repository owner privately before disclosing an exploitable issue. Use GitHub private vulnerability reporting if enabled. Do not post passwords, invoice documents, employee details or production database exports in public issues.
 
-## Reporting a Vulnerability
+Include the affected revision, a minimal reproduction with synthetic data, required account role and the observed impact. No response-time guarantee or formal supported-release policy is currently published.
 
-If you discover a security vulnerability within this project, please **do not** open a public issue. Follow these steps:
+## Deployment responsibilities
 
-1. **Email the Maintainers**: Send details to the project administrator privately.
-2. **Include Details**:
-   - Description of the vulnerability.
-   - Steps to reproduce or proof-of-concept.
-   - Potential impact.
-   - Any suggested remediations.
-3. **Response Timeline**: The maintainers will acknowledge receipt within 48 hours and work on a fix promptly.
+- Restrict access to the intended network and use HTTPS where credentials are transmitted.
+- Configure private database credentials and registration/recovery keys. Use environment variables or ignored local overrides; do not reintroduce shared defaults.
+- Keep database backups and runtime uploads outside Git; protect uploaded invoices and maintenance tooling from public access.
+- Disable database administration tools in production unless explicitly required and protected.
+- Run migrations on a test copy before applying them to a live database; review their data mutations.
+- Keep PHP, Composer packages and the web/database servers updated. Repository CI is not a security audit.
 
-## Security Best Practices for Deployment
-
-- **Never commit `.env`** or production database credentials to version control.
-- Ensure `APP_ENV=production` in live environments.
-- Keep `ALLOW_ADMINER=false` in production.
-- Use TLS/SSL connections (`DB_SSL=true`) when connecting to remote cloud databases.
-- Regularly rotate `ADMIN_SECRET_KEY` and database passwords.
+Earlier repository revisions may contain database dumps or credentials. Removing them from the latest tree does not remove Git history; treat historically committed credentials as exposed and rotate them. History rewriting requires a separately coordinated migration for all clones.

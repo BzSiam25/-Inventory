@@ -1,43 +1,26 @@
-# Contributing Guidelines
+# Contributing
 
-Thank you for contributing to the Inventory Management System!
+## Workflow
 
-## Development Workflow
+1. Start from the latest `master` and create a focused branch, such as `codex/fix-stock-counts`.
+2. Keep changes scoped to one behavior or related workflow. Avoid editing generated documents, local credentials or live data exports.
+3. Follow `.editorconfig`; save PHP as UTF-8 without a BOM.
+4. Run the relevant checks in [Testing](docs/TESTING.md). Report which checks ran and which prerequisites were unavailable.
+5. Open a pull request against `master`, describing the problem, resulting behavior, database impact and validation.
 
-1. **Fork or Clone the Repository**:
-   ```bash
-   git clone https://github.com/BzSiam25/-Inventory.git
-   cd -Inventory
-   ```
+## Code and data conventions
 
-2. **Branching Strategy**:
-   - Create a feature or bugfix branch from `master`:
-     ```bash
-     git checkout -b feature/your-feature-name
-     ```
+- Use parameterized PDO queries for user input and escape values rendered in HTML.
+- Enforce company scope and role checks on the server, including AJAX and POST handlers.
+- Use CSRF validation, transactions, locking and stale-record checks for custody changes.
+- Preserve device IDs, serials, procurement metadata and recorded user history during handovers.
+- Keep regular procurement stock independent of returned-device custody.
+- Reuse category/custom-field metadata rather than adding a table for each office or product.
+- Make schema additions repeatable. Put destructive maintenance behind explicit operational approval; never run it merely by visiting a page.
+- Keep pages compact and use the shared navy/blue palette, keyboard-accessible controls and reduced-motion support.
 
-3. **Local Development with Docker**:
-   - Start the complete local environment:
-     ```bash
-     docker compose up -d
-     ```
-   - Application runs at: `http://localhost:8080`
-   - phpMyAdmin runs at: `http://localhost:8081`
+## Commit and review
 
-4. **Coding Standards**:
-   - Maintain clean, readable code adhering to `.editorconfig`.
-   - All database calls must use prepared PDO statements to prevent SQL injection.
-   - Run PHP syntax checks before committing:
-     ```bash
-     php -l filename.php
-     ```
+Use a concrete message such as `fix: align stock cards with available device records`. Document migrations and test prerequisites. A CI pass covers only its configured checks; do not claim live deployment or production correctness from CI alone.
 
-5. **Commit Conventions**:
-   - Use descriptive commit messages:
-     - `feat: add export to excel for asset audits`
-     - `fix: resolve session expiration on requisition form`
-     - `docs: update deployment instructions in README`
-
-6. **Submitting a Pull Request**:
-   - Push your branch and open a Pull Request against `master`.
-   - Ensure the automated CI pipeline passes.
+See [Security](SECURITY.md) for reporting a vulnerability without exposing records or credentials.

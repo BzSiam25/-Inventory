@@ -3,6 +3,7 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 include 'config.php';
+require_once __DIR__.'/all_data_visibility_helper.php';
 $is_ajax = isset($_GET['ajax']) && $_GET['ajax'] == 1;
 
 $is_super_admin = is_super_admin();
@@ -66,7 +67,7 @@ try {
           $target_company = $user_company;
       }
 
-      $del_where = ["1=1"];
+      $del_where = [all_data_return_stock_exclusion()];
       $del_params = [];
 
       if (in_array('delete_flag', $all_columns)) {
@@ -159,7 +160,7 @@ try {
   $item_name_filter = isset($_GET['item_name']) ? trim($_GET['item_name']) : '';
   $date_range = isset($_GET['date_range']) ? trim($_GET['date_range']) : '';
 
-  $where_clauses = ["1=1"];
+  $where_clauses = [all_data_return_stock_exclusion()];
   $params = [];
 
   if (in_array('delete_flag', $all_columns)) {

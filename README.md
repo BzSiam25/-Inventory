@@ -1,197 +1,103 @@
-# Enterprise Asset & Inventory Management System
+# Purbani IT Inventory
 
-[![CI Pipeline](https://github.com/BzSiam25/-Inventory/actions/workflows/ci.yml/badge.svg)](https://github.com/BzSiam25/-Inventory/actions/workflows/ci.yml)
-[![PHP Version](https://img.shields.io/badge/PHP-8.1%20%7C%208.2-blue.svg)](https://www.php.net/)
-[![MySQL Version](https://img.shields.io/badge/MySQL-8.0-orange.svg)](https://www.mysql.com/)
-[![Docker](https://img.shields.io/badge/Docker-Ready-2496ED.svg)](https://www.docker.com/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![CI](https://github.com/BzSiam25/-Inventory/actions/workflows/ci.yml/badge.svg)](https://github.com/BzSiam25/-Inventory/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-A robust, enterprise-grade web application engineered for managing corporate IT infrastructure, office hardware, and distributed physical assets across multiple companies, factories, and branches.
+A PHP application for tracking IT devices, procurement and employee custody across companies and offices.
 
----
+## What the application does
 
-## Architecture & Features
+- Company inventories with configurable categories, product fields and spreadsheet imports.
+- Product and email requisitions, multiple beneficiaries and department/office purchase targets.
+- Shipment receiving with multiple vendors, invoices, quantities and pending device details.
+- Regular Stock In and Stock Out, purchase records and stock reports.
+- Person-to-person device transfers within an office, with recorded user history.
+- A **separate Return Transfer Stock In** store for returned devices, repair completion and reassignment.
+- Office transfers, recycle-bin recovery, employee directories and administrative logs.
+- Live refresh for stock availability, office counts and transfer lists (normally every 10 seconds).
 
-- **Multi-Tenant / Multi-Company Support**: Complete isolation and role-based scoping across corporate headquarters and individual factories/plants.
-- **Dynamic Category Management**: Manage servers, desktop PCs, laptops, printers, scanners, network switches, routers, attendance devices, and custom categories.
-- **Complete Asset Lifecycle**:
-  - **Stock In**: Batch or single-item registration with automated serial generation, warranty tracking, and invoice upload.
-  - **Stock Out & Assignments**: Employee assignments, handover receipts, and multi-beneficiary allocation.
-  - **Requisitions**: Formal multi-level approval workflows for departmental and employee hardware requests.
-  - **Transfers & Resignations**: Inter-factory asset transfers and exit-clearance reclamation.
-  - **Repairs & Scrapping**: Maintenance logs, vendor ticketing, and depreciation decommissioning.
-- **Audit Logging & Activity Tracking**: Immutable history tracking for asset assignments, employee movements, and administrative actions.
-- **Reporting & Bulk Operations**: Excel batch imports, CSV exports, dynamic printing, and TCPDF/PhpSpreadsheet integration.
-- **Cloud-Ready 12-Factor Architecture**: Configured for Docker, Docker Compose, Kubernetes, and serverless databases (TiDB Cloud, Aiven, PlanetScale).
+### Understand the modules
 
----
+| Module | Purpose | Changes regular stock? |
+| --- | --- | --- |
+| Stock In | Receive newly purchased devices and shipments | Yes |
+| Stock Out | Issue regular stock | Yes |
+| Internal Device Transfer | Hand a device from one employee to another in the same office | No |
+| Return Transfer Stock In | Hold a returned device, track repair and assign it again | No |
+| Office Transfer | Move assets between offices | Uses the office-transfer workflow |
 
-## Directory Structure
+Returned devices retain their original asset ID, serials and recorded user history. Regular stock cards and their detail popups exclude returned devices, assigned units and incomplete pending details. Shared department/office assignment screens have been retired; existing assignment records remain stored.
 
-```text
-├── .github/
-│   └── workflows/ci.yml           # Automated CI/CD pipeline (linting & build tests)
-├── config/
-│   ├── app.php                    # Application constants, timezone, URL discovery
-│   ├── database.php               # Database connection configuration (reads env vars)
-│   └── database.example.php       # Template database configuration
-├── css/                           # Frontend stylesheets (Bootstrap & custom styles)
-├── database/
-│   ├── schema/                    # Canonical database schemas (inventory_db.sql)
-│   ├── migrations/                # Database version migrations & schema alterations
-│   ├── seeds/                     # Initial seed data and spreadsheet templates
-│   └── backups/                   # Directory for database snapshots (git-ignored)
-├── img/                           # Application logos, icons, and static images
-├── js/                            # JavaScript controllers and client-side utilities
-├── partials/                      # Reusable UI partials (headers, modals, navigation)
-├── tools/
-│   ├── admin/                     # Secured administrative utilities (adminer.php)
-│   ├── maintenance/               # Historical maintenance, repair, and migration scripts
-│   └── split_requisition_stock_rows.php
-├── .dockerignore                  # Docker build exclusion rules
-├── .editorconfig                  # Team-wide formatting standards
-├── .env.example                   # Environment configuration template
-├── .gitignore                     # Production Git exclusion rules
-├── docker-compose.yml             # Full local development stack (App + MySQL + phpMyAdmin)
-├── docker-entrypoint.sh           # Dynamic Apache port adapter for cloud containers
-├── Dockerfile                     # Multi-stage production container image
-├── health.php                     # Health check API endpoint for orchestrators
-├── index.php                      # Application entry point & public dashboard
-├── login.php                      # User authentication gateway
-└── README.md                      # Project documentation
-```
+## Requirements
 
----
+- Apache with PHP and PDO MySQL support; PHP 8.1+ is required by the locked spreadsheet dependencies. CI checks PHP 8.1 and 8.2.
+- MySQL 8 or a compatible MariaDB installation.
+- PHP extensions: `pdo_mysql`, `mysqli`, `gd`, `zip`, `bcmath`, `mbstring`, `dom`, `xml`, `xmlreader`, `xmlwriter`, `simplexml` and `fileinfo`.
+- Composer 2. Node.js and Playwright are optional for browser checks.
 
-## Quickstart with Docker Compose (Recommended)
+The application's CDN styles, icons and fonts require network access unless you host those resources locally.
 
-Running the entire stack locally with Docker requires only one command:
+## Local setup
 
-```bash
-# 1. Clone the repository
+```sh
 git clone https://github.com/BzSiam25/-Inventory.git
-cd -Inventory
-
-# 2. Copy the environment configuration
-cp .env.example .env
-
-# 3. Start the application, MySQL database, and phpMyAdmin
-docker compose up -d
+cd ./-Inventory
+composer install --no-dev --optimize-autoloader
 ```
 
-### Access Points:
-- **Application**: [http://localhost:8080](http://localhost:8080)
-- **phpMyAdmin**: [http://localhost:8081](http://localhost:8081) *(User: `root`, Password: `rootpassword`)*
-- **Health Check**: [http://localhost:8080/health.php](http://localhost:8080/health.php)
+1. Place the checkout in your Apache document root, or configure a virtual host pointing to it.
+2. Create an empty UTF-8 database and import `database/schema/inventory_db.sql`. This is a baseline schema, not a live production backup.
+3. Configure the database using server environment variables or an ignored `config/database.local.php`. See [configuration](docs/SETUP.md).
+4. Review and apply the relevant [database setup steps](docs/DATABASE_UPDATES.md) before using new modules. Back up an existing installation first.
+5. Make `uploads/` writable by the web-server user, then open `login.php` using your installation URL.
 
-Database tables and schemas are automatically loaded from `database/schema/inventory_db.sql` on initial container boot.
+Account registration and password recovery use administrator-controlled access. Configure private access keys before deploying; do not rely on development defaults.
 
----
+### Docker development
 
-## Manual Setup (XAMPP / WAMP / Native PHP)
+Copy `.env.example` to `.env` and choose private administrator access keys before starting.
 
-### Prerequisites
-- **PHP**: 8.1 or 8.2 (with extensions: `pdo_mysql`, `mysqli`, `gd`, `zip`, `bcmath`)
-- **Web Server**: Apache or Nginx
-- **Database**: MySQL 8.0+ or MariaDB 10.4+
-- **Composer**: 2.x
-
-### Installation Steps
-1. Place the project folder into your web server document root (e.g., `C:/xampp/htdocs/inventory` or `H:/wamp64/www/inventory`).
-2. Install PHP dependencies:
-   ```bash
-   composer install --no-dev --optimize-autoloader
-   ```
-3. Create a MySQL database named `inventory_db`:
-   ```sql
-   CREATE DATABASE inventory_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-   ```
-4. Import the database schema:
-   - Import `database/schema/inventory_db.sql` via phpMyAdmin or MySQL CLI:
-     ```bash
-     mysql -u root -p inventory_db < database/schema/inventory_db.sql
-     ```
-5. Configure database credentials in `.env` or `config/database.php`.
-6. Open your browser and navigate to `http://localhost/inventory`.
-
----
-
-## Cloud Deployment (Render + TiDB Cloud)
-
-This repository is optimized for free zero-cost continuous deployment on **Render** paired with a managed **TiDB Cloud Serverless** MySQL cluster:
-
-1. **Database Setup**:
-   - Create a free 5 GB Serverless cluster on [TiDB Cloud](https://tidbcloud.com/).
-   - In the TiDB web SQL editor, execute the contents of `database/schema/inventory_db.sql`.
-2. **Deploy on Render**:
-   - Connect your GitHub repository to [Render Dashboard](https://render.com/).
-   - Select **Web Service** $\rightarrow$ **Docker** runtime.
-   - Configure Environment Variables:
-     - `DB_HOST`: Your TiDB Host (`gateway01.xxx.prod.aws.tidbcloud.com`)
-     - `DB_PORT`: `4000`
-     - `DB_DATABASE`: `inventory_db`
-     - `DB_USERNAME`: `xxxx.root`
-     - `DB_PASSWORD`: `your_tidb_password`
-     - `DB_SSL`: `true`
-   - Set Health Check Path to: `/health.php`
-   - Deploy.
-
----
-
-## Environment Variables Reference
-
-| Variable | Description | Default | Example |
-| :--- | :--- | :--- | :--- |
-| `APP_NAME` | Name displayed in UI and page titles | `Inventory Management System` | `ACME Inventory` |
-| `APP_ENV` | Application runtime environment | `production` | `local`, `production` |
-| `APP_URL` | Canonical root URL of the deployment | Auto-detected | `https://inventory.example.com` |
-| `APP_TIMEZONE` | System timezone | `Asia/Dhaka` | `UTC`, `America/New_York` |
-| `DB_HOST` | Database host name or IP address | `127.0.0.1` | `db` (Docker), cloud host |
-| `DB_PORT` | Database listening port | `3306` | `3306` (MySQL), `4000` (TiDB) |
-| `DB_DATABASE` | Database name | `inventory_db` | `inventory_production` |
-| `DB_USERNAME` | Database user account | `root` | `app_user` |
-| `DB_PASSWORD` | Database password | `pgadmin` | `strong_secret_password` |
-| `DB_SSL` | Enable TLS/SSL connection to database | `false` | `true` |
-| `ALLOW_ADMINER` | Toggle access to `/tools/admin/adminer.php` | `false` | `true` (dev only) |
-
----
-
-## Health Monitoring
-
-The application includes a standard JSON health check endpoint:
-
-```http
-GET /health.php
+```sh
+docker compose up --build -d
 ```
 
-**Response (HTTP 200 OK):**
-```json
-{
-  "status": "healthy",
-  "app": "Inventory Management System",
-  "environment": "production",
-  "timestamp": "2026-10-25T17:45:00+00:00",
-  "uptime_ms": 3.42,
-  "checks": {
-    "php": {
-      "status": "ok",
-      "version": "8.2.18"
-    },
-    "database": {
-      "status": "ok",
-      "latency_ms": 1.25
-    }
-  }
-}
+The app is available at `http://localhost:8080`; phpMyAdmin is at `http://localhost:8081`. Compose includes development database credentials and must not be used unchanged on a public server. The schema is imported only on the first initialization of the database volume.
+
+## Development and checks
+
+```sh
+composer validate --strict --no-check-publish
+php tools/checks/lint.php
+php tests/stock_availability.php
+php tests/requisition_vendor_lines.php
 ```
 
----
+Database and browser checks have additional prerequisites. See [testing](docs/TESTING.md). Integration fixtures use transactions and roll back, but should still run against a disposable test database. Maintenance scripts can modify real data and are not a general test suite.
 
-## Contributing & Security
+CI validates Composer metadata, lints PHP, runs database-free checks and verifies the Docker build. It does **not** prove that production database migrations or browser workflows passed.
 
-- Contributions must follow the guidelines outlined in [CONTRIBUTING.md](CONTRIBUTING.md).
-- To report security vulnerabilities, review [SECURITY.md](SECURITY.md).
+## Project layout
 
-## License
+| Path | Contents |
+| --- | --- |
+| Root PHP pages | Request handlers and page rendering |
+| `config/` | App and database configuration |
+| `css/`, `js/`, `img/` | Frontend styles, behavior and images |
+| `database/schema/` | Baseline schemas |
+| `database/migrations/` | Migration notes and SQL |
+| `tools/maintenance/` | Explicit setup, repair and migration commands |
+| `tools/checks/` | Repository checks safe to run without a database |
+| `tests/` | Unit, integration, read-only consistency and browser checks |
+| `docs/` | Setup, data updates, testing and architecture notes |
 
-This project is licensed under the MIT License. See [LICENSE](LICENSE) for details.
+`config.php` includes a compatibility layer that maps legacy product tables onto the central `assets` table. Changes to this layer affect many categories; test them across multiple product types.
+
+## Documentation
+
+- [Setup and configuration](docs/SETUP.md)
+- [Database updates and legacy return separation](docs/DATABASE_UPDATES.md)
+- [Testing](docs/TESTING.md)
+- [Architecture and data ownership](docs/ARCHITECTURE.md)
+- [LAN deployment](docs/LAN_DEPLOYMENT.md)
+- [Changelog](CHANGELOG.md)
+- [Contributing](CONTRIBUTING.md) Ã‚Â· [Security](SECURITY.md) Ã‚Â· [License](LICENSE)

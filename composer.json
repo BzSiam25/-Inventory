@@ -1,4 +1,7 @@
 {
+    "description": "Multi-company IT asset inventory, requisitions and device custody tracking.",
+    "type": "project",
+    "license": "MIT",
     "require": {
         "phpoffice/phpspreadsheet": "^3.8",
         "tecnickcom/tcpdf": "^6.8"

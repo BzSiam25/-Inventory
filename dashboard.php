@@ -20,6 +20,14 @@ $user_factory = get_user_company();
 $emp_id = isset($_SESSION['emp_id']) ? $_SESSION['emp_id'] : '';
 
 $factory_names = get_factory_names();
+require_once __DIR__.'/dashboard_metrics_helper.php';
+$office_metrics=dashboard_office_metrics($pdo,$factory_names);
+if(($_GET['action']??'')==='live_offices'){
+ header('Content-Type: application/json');header('Cache-Control: no-store');
+ if(!$is_super_admin)$office_metrics=array_intersect_key($office_metrics,[$user_factory=>true]);
+ echo json_encode(['success'=>true,'offices'=>$office_metrics]);exit;
+}
+
 
 // Define the items dynamically from active categories
 $items = [];
@@ -237,7 +245,7 @@ try {
     /* Override col-md-9 styles if injected from old css */
     .col-md-9.col-lg-10 { background-color: #f8fafc !important; }
   </style>
-  <link rel="stylesheet" href="css/dashboard_home.css?v=20261027-5">
+  <link rel="stylesheet" href="css/dashboard_home.css?v=20261029-1">
 
   <script>
     setTimeout(() => {
@@ -350,7 +358,7 @@ try {
               <!-- Key Display & Action Controls -->
               <div class="d-flex align-items-center gap-2 bg-white bg-opacity-10 p-1 px-2 rounded-3 border border-white border-opacity-25" style="backdrop-filter: blur(10px); flex-shrink: 0;">
                 <span class="text-white-50 small ps-1" style="font-size: 0.74rem;"><i class="fas fa-key me-1"></i>Key:</span>
-                <input type="password" id="adminSecretKeyVal" readonly value="<?= htmlspecialchars(defined('ADMIN_SECRET_KEY') ? ADMIN_SECRET_KEY : 'purbani@admin') ?>" style="background: transparent; border: none; color: #fff; font-family: monospace; font-size: 0.88rem; width: 135px; outline: none; font-weight: 700;">
+                <input type="password" id="adminSecretKeyVal" readonly value="<?= htmlspecialchars(defined('ADMIN_SECRET_KEY') ? ADMIN_SECRET_KEY : '') ?>" style="background: transparent; border: none; color: #fff; font-family: monospace; font-size: 0.88rem; width: 135px; outline: none; font-weight: 700;">
                 
                 <button type="button" class="btn btn-sm btn-link text-white p-1 text-decoration-none" onclick="toggleSecretVisibility()" title="Show/Hide Secret Key" id="toggleSecretBtn" style="font-size: 0.85rem;">
                   <i class="far fa-eye" id="secretEyeIcon"></i>
@@ -407,7 +415,7 @@ try {
         <section class="company-directory" aria-label="Company directory">
           <div class="directory-table-wrap">
           <table class="directory-table">
-            <thead><tr><th scope="col">Company / Branch</th><th scope="col">Code</th><th scope="col" class="directory-number">Assets</th><th scope="col" class="directory-number">Employees</th><th scope="col"><span class="visually-hidden">Open inventory</span></th></tr></thead>
+            <thead><tr><th scope="col">Company / Branch</th><th scope="col">Code</th><th scope="col" class="directory-number">Assigned Assets</th><th scope="col" class="directory-number">Returned Devices</th><th scope="col" class="directory-number">Employees</th><th scope="col"><span class="visually-hidden">Open inventory</span></th></tr></thead>
             <tbody>
             <?php
             $factory_icons = [
@@ -428,34 +436,16 @@ try {
               }
               $icon_class = $factory_icons[$short_code] ?? 'fa-building';
               
-              // Calculate dynamic asset count for this company across all products
-              $company_assets = 0;
-              try {
-                  $stmt = $pdo->prepare("SELECT COUNT(*) FROM assets WHERE delete_flag = 0 AND (company_code = ? OR location = ?)");
-                  $stmt->execute([$short_code, $short_code]);
-                  $company_assets = (int)$stmt->fetchColumn();
-              } catch (PDOException $e) {
-                  // skip if error
-              }
-              $ast = number_format($company_assets);
-              
-              // Calculate dynamic employee count for this company
-              $company_emp = 0;
-              try {
-                  $stmt = $pdo->prepare("SELECT COUNT(*) FROM employee_info WHERE company = ?");
-                  $stmt->execute([$short_code]);
-                  $company_emp = (int)$stmt->fetchColumn();
-              } catch (PDOException $e) {
-              }
-              $emp_c = number_format($company_emp);
-              
+              $metrics=$office_metrics[$short_code]??['assets'=>0,'returned'=>0,'employees'=>0];
+              $ast=number_format($metrics['assets']);$emp_c=number_format($metrics['employees']);
               $st = 'active'; // Default active status
             ?>
-              <tr class="company-directory-row" data-company-search="<?= htmlspecialchars(strtolower($short_code . ' ' . $full_name), ENT_QUOTES, 'UTF-8') ?>">
+              <tr class="company-directory-row" data-office="<?=htmlspecialchars($short_code,ENT_QUOTES,'UTF-8')?>" data-company-search="<?= htmlspecialchars(strtolower($short_code . ' ' . $full_name), ENT_QUOTES, 'UTF-8') ?>">
                 <td><div class="directory-company"><span class="directory-company-icon"><i class="fas <?= htmlspecialchars($icon_class) ?>" aria-hidden="true"></i></span><div><a class="directory-company-name" href="view_details.php?company=<?= urlencode($short_code) ?>"><?= htmlspecialchars($full_name) ?></a><span class="directory-company-caption"><?= $short_code === 'HO' ? 'Head office' : 'Company / Branch' ?></span></div></div></td>
                 <td><span class="directory-code"><?= htmlspecialchars($short_code) ?></span></td>
-                <td class="directory-number"><span class="directory-value"><?= $ast ?></span><span class="directory-mobile-label">Assets</span></td>
-                <td class="directory-number"><span class="directory-value"><?= $emp_c ?></span><span class="directory-mobile-label">Employees</span></td>
+                <td class="directory-number"><span class="directory-value" data-office-count="assets"><?= $ast ?></span><span class="directory-mobile-label">Assigned Assets</span></td>
+                <td class="directory-number"><span class="directory-value" data-office-count="returned"><?=number_format($metrics['returned'])?></span><span class="directory-mobile-label">Returned Devices</span></td>
+                <td class="directory-number"><span class="directory-value" data-office-count="employees"><?= $emp_c ?></span><span class="directory-mobile-label">Employees</span></td>
                 <td class="directory-action"><a href="view_details.php?company=<?= urlencode($short_code) ?>" aria-label="Open <?= htmlspecialchars($full_name) ?> inventory">Open inventory <span><i class="fas fa-arrow-up-right-from-square" aria-hidden="true"></i></span></a></td>
               </tr>
             <?php } ?>
@@ -463,7 +453,7 @@ try {
           </table>
           <div id="directoryEmpty" class="directory-empty" hidden><i class="fas fa-search" aria-hidden="true"></i><p>No companies match your search.</p></div>
           </div>
-          <div class="directory-footer"><span><span id="directoryVisibleCount"><?= $total_companies_count ?></span> companies in your workspace</span><span><i class="fas fa-lock" aria-hidden="true"></i> Access based on your account</span></div>
+          <p class="px-3 py-2 m-0 small text-muted" id="officeLiveStatus" role="status">Assigned assets include employee and shared devices. Returned devices are counted separately. Updates every 10 seconds.</p><div class="directory-footer"><span><span id="directoryVisibleCount"><?= $total_companies_count ?></span> companies in your workspace</span><span><i class="fas fa-lock" aria-hidden="true"></i> Access based on your account</span></div>
         </section>
       </div> <!-- End main grid -->
     </div> <!-- End col-md-9 -->
@@ -529,6 +519,7 @@ try {
 </div> <!-- End container-fluid -->
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/js/bootstrap.bundle.min.js"></script>
 <?php include 'footer.php'; ?>
+<script src="js/dashboard_office_live.js?v=20261029-1"></script>
 </body>
 </html>
 

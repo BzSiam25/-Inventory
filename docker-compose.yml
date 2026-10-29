@@ -13,6 +13,8 @@ services:
     environment:
       - APP_NAME=Inventory Management System
       - APP_ENV=local
+      - ADMIN_SECRET_KEY=${ADMIN_SECRET_KEY:-}
+      - ADMIN_BACKUP_SECRET_KEY=${ADMIN_BACKUP_SECRET_KEY:-}
       - APP_URL=http://localhost:8080
       - DB_HOST=db
       - DB_PORT=3306

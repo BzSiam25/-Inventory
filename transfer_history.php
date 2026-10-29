@@ -333,6 +333,18 @@ foreach ($all_records as $history) {
         $history['new_purbani_serial'] = $history['to_location'] . '-' . $history['serial_no'];
     }
     
+    if (!empty($history['shared_transfer_details'])) {
+        $shared_move=json_decode($history['shared_transfer_details'],true);
+        if (is_array($shared_move) && isset($shared_move['from'],$shared_move['to'])) {
+            $history['comments']='Shared transfer: '.implode(' / ',array_filter($shared_move['from'])).' → '.implode(' / ',array_filter($shared_move['to']));
+        }
+    }
+    if (!empty($history['internal_transfer_details'])) {
+        $handover=json_decode($history['internal_transfer_details'],true);
+        if(is_array($handover)&&isset($handover['from'],$handover['to'])) {
+            $history['comments']='Internal handover: '.($handover['from']['name']??'').' ('.($handover['from']['emp_id']??'').') → '.($handover['to']['name']??'').' ('.($handover['to']['emp_id']??'').')'.(!empty($handover['note'])?' | '.$handover['note']:'');
+        }
+    }
     // Parse Brand and Model from brand_model
     $parts = explode(' ', trim($history['brand_model']), 2);
     $history['brand'] = $parts[0];

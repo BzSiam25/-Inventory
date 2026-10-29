@@ -16,3 +16,18 @@
 .requisition-history-page .app-container a:focus-visible,.requisition-history-page .app-container button:focus-visible{outline:2px solid #2563eb;outline-offset:3px}
 @media(max-width:1200px){.requisition-history-page .compact-header{padding:19px}.requisition-history-page .compact-header-title h1{font-size:19px}.requisition-history-page .summary-strip .kpi-pill{padding:12px;font-size:10px}.requisition-history-page .kpi-pill .val{font-size:15px}}
 @media(max-width:768px){.requisition-history-page .app-container{padding:14px 10px 24px}.requisition-history-page .compact-header{align-items:stretch;padding:17px;gap:16px}.requisition-history-page .compact-header-title h1{font-size:18px}.requisition-history-page .search-form-inline{width:100%}.requisition-history-page .search-input-wrap{flex:1;min-width:150px;width:auto}.requisition-history-page .summary-strip{grid-template-columns:repeat(2,minmax(0,1fr))}.requisition-history-page .summary-strip .kpi-pill{font-size:11px}.requisition-history-page .table-toolbar{padding:12px}.requisition-history-page .table-toolbar-right{width:100%}.requisition-history-page .table-quick-filter{flex:1;min-width:160px}.requisition-history-page .table-card .table-responsive{max-height:70vh}.requisition-history-page .tab-filter-container{padding:5px}.requisition-history-page .cat-tab-btn{padding:8px 9px}.requisition-history-page .beneficiary-strip{padding:12px}}
+/* Compact ledger header and flowing metrics, without empty grid cells. */
+.requisition-history-page .compact-header{padding:12px 15px;margin-bottom:11px;border-radius:8px;gap:12px}
+.requisition-history-page .compact-header-title{gap:9px}
+.requisition-history-page .compact-header-title .icon-box{height:31px;width:31px;border-radius:8px;font-size:13px}
+.requisition-history-page .compact-header-title h1{font-size:18px;letter-spacing:-.35px}
+.requisition-history-page .compact-header-title span{font-size:10px;margin-top:3px}
+.requisition-history-page .search-input-wrap{width:230px}
+.requisition-history-page .search-input-wrap input,.requisition-history-page .btn-search{height:31px;font-size:10px;border-radius:5px}
+.requisition-history-page .summary-strip{display:flex;flex-wrap:wrap;gap:0;margin-bottom:11px;border-radius:7px;box-shadow:none}
+.requisition-history-page .summary-strip .kpi-pill{flex:1 1 145px;padding:7px 10px;min-height:33px;gap:6px;font-size:10px;flex-wrap:nowrap}
+.requisition-history-page .kpi-pill .val{font-size:13px;white-space:nowrap}
+.requisition-history-page .kpi-pill i{font-size:10px}
+.requisition-history-page .summary-strip .kpi-pill .badge{font-size:8px!important}
+@media(max-width:1200px){.requisition-history-page .compact-header{padding:11px 13px}.requisition-history-page .summary-strip .kpi-pill{padding:7px 9px;font-size:10px}.requisition-history-page .kpi-pill .val{font-size:13px}}
+@media(max-width:768px){.requisition-history-page .compact-header{padding:11px;gap:10px}.requisition-history-page .compact-header-title h1{font-size:16px}.requisition-history-page .summary-strip .kpi-pill{flex-basis:135px;font-size:9px;min-height:31px}.requisition-history-page .search-input-wrap{width:auto}}

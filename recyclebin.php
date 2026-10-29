@@ -1,8 +1,9 @@
 <?php
 // Include the database connection
 include('config.php');
+require_once __DIR__.'/recycle_asset_safety.php';
 
-session_start();
+if(session_status()===PHP_SESSION_NONE)session_start();
 if (!isset($_SESSION['emp_id'])) {
   header("Location: login.php");
   exit();
@@ -56,7 +57,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_GET['action']) && $_GET['act
         $chunks = array_chunk($serials, 200);
         foreach ($chunks as $chunk) {
           $ph = implode(',', array_fill(0, count($chunk), '?'));
-          $del_assets = $pdo->prepare("DELETE FROM assets WHERE purbani_serial_number IN ($ph)");
+          $del_assets = $pdo->prepare("DELETE FROM assets WHERE delete_flag = 1 AND purbani_serial_number IN ($ph)");
           $del_assets->execute($chunk);
         }
       }
@@ -108,7 +109,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_GET['action']) && $_GET['act
         foreach ($chunks as $chunk) {
           $ph = implode(',', array_fill(0, count($chunk), '?'));
           // 1. Delete permanently from central assets table
-          $del_assets = $pdo->prepare("DELETE FROM assets WHERE purbani_serial_number IN ($ph)");
+          $del_assets = $pdo->prepare("DELETE FROM assets WHERE delete_flag = 1 AND purbani_serial_number IN ($ph)");
           $del_assets->execute($chunk);
 
           // 2. Delete from recycle_bin table
@@ -152,7 +153,7 @@ if (isset($_GET['action']) && $_GET['action'] == 'delete_all') {
       $chunks = array_chunk($serials, 200);
       foreach ($chunks as $chunk) {
         $ph = implode(',', array_fill(0, count($chunk), '?'));
-        $del_assets = $pdo->prepare("DELETE FROM assets WHERE purbani_serial_number IN ($ph)");
+        $del_assets = $pdo->prepare("DELETE FROM assets WHERE delete_flag = 1 AND purbani_serial_number IN ($ph)");
         $del_assets->execute($chunk);
       }
     }
@@ -210,7 +211,8 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_GET['action']) && $_GET['act
         foreach ($chunks as $chunk) {
           $ph = implode(',', array_fill(0, count($chunk), '?'));
           // Restore in assets table
-          $pdo->prepare("UPDATE assets SET delete_flag = 0 WHERE purbani_serial_number IN ($ph)")->execute($chunk);
+          assert_recycle_restore_has_no_active_conflict($pdo,$chunk);
+          $pdo->prepare("UPDATE assets SET delete_flag = 0 WHERE delete_flag = 1 AND purbani_serial_number IN ($ph)")->execute($chunk);
           // Delete from recycle_bin table
           $pdo->prepare("DELETE FROM recycle_bin WHERE purbani_serial_number IN ($ph)")->execute($chunk);
         }
@@ -250,7 +252,8 @@ if (isset($_GET['action']) && $_GET['action'] == 'restore_all') {
       $chunks = array_chunk($serials, 200);
       foreach ($chunks as $chunk) {
         $ph = implode(',', array_fill(0, count($chunk), '?'));
-        $pdo->prepare("UPDATE assets SET delete_flag = 0 WHERE purbani_serial_number IN ($ph)")->execute($chunk);
+        assert_recycle_restore_has_no_active_conflict($pdo,$chunk);
+          $pdo->prepare("UPDATE assets SET delete_flag = 0 WHERE delete_flag = 1 AND purbani_serial_number IN ($ph)")->execute($chunk);
       }
       if (!$is_super_admin) {
         $del_rc = $pdo->prepare("DELETE FROM recycle_bin WHERE company_code = ?");
@@ -295,7 +298,7 @@ if (isset($_GET['action']) && $_GET['action'] == 'delete' && isset($_GET['purban
     }
 
     // 1. Delete permanently from central assets table
-    $delete_stmt = $pdo->prepare("DELETE FROM assets WHERE purbani_serial_number = :purbani_serial_number");
+    $delete_stmt = $pdo->prepare("DELETE FROM assets WHERE delete_flag = 1 AND purbani_serial_number = :purbani_serial_number");
     $delete_stmt->execute([':purbani_serial_number' => $purbani_serial_number]);
 
     // 2. Delete from recycle_bin table
@@ -337,7 +340,8 @@ if (isset($_GET['action']) && $_GET['action'] == 'restore' && isset($_GET['purba
     }
 
     // 1. Update delete_flag in assets table
-    $update_stmt = $pdo->prepare("UPDATE assets SET delete_flag = 0 WHERE purbani_serial_number = :purbani_serial_number");
+    assert_recycle_restore_has_no_active_conflict($pdo,[$purbani_serial_number]);
+    $update_stmt = $pdo->prepare("UPDATE assets SET delete_flag = 0 WHERE delete_flag = 1 AND purbani_serial_number = :purbani_serial_number");
     $update_stmt->execute([':purbani_serial_number' => $purbani_serial_number]);
 
     // 2. Delete item from recycle_bin table
@@ -427,7 +431,7 @@ $total_items = (int)$total_items_stmt->fetch()['total'];
 $total_pages = ceil($total_items / $records_per_page);
 
 // Fetch current page data
-$stmt = $pdo->prepare("SELECT * FROM recycle_bin WHERE $where_sql ORDER BY created_at DESC, purbani_serial_number DESC LIMIT :offset, :limit");
+$stmt = $pdo->prepare("SELECT recycle_bin.*, EXISTS(SELECT 1 FROM assets active_asset WHERE active_asset.purbani_serial_number COLLATE utf8mb4_unicode_ci=recycle_bin.purbani_serial_number COLLATE utf8mb4_unicode_ci AND active_asset.delete_flag=0) AS active_serial_conflict FROM recycle_bin WHERE $where_sql ORDER BY created_at DESC, purbani_serial_number DESC LIMIT :offset, :limit");
 foreach ($params as $key => $val) {
   $stmt->bindValue($key, $val);
 }
@@ -668,13 +672,13 @@ $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
                     <td><?= htmlspecialchars($item['brand_model'] ?? '') ?></td>
                     <td><?= htmlspecialchars($item['existing_user_name'] ?? 'Admin User') ?></td>
                     <td><?= htmlspecialchars($item['assign_date'] ?? date('Y-m-d')) ?></td>
-                    <td><span class="status-pill pill-warning">In Recycle Bin</span></td>
+                    <td><span class="status-pill pill-warning">Archived record</span><?php if(!empty($item['active_serial_conflict'])):?><small class="d-block text-danger mt-1">Serial also used by a current device</small><?php endif;?></td>
                     <td class="text-end">
                       <div class="action-group justify-content-end">
                         <button type="button" class="btn-icon btn-icon-view" data-bs-toggle="modal" data-bs-target="#historyModal" data-history="<?= !empty($item['h_w_replace_history']) ? str_replace("\n", '<br>', htmlspecialchars($item['h_w_replace_history'])) : '' ?>" title="View History">
                           <i class="far fa-eye"></i>
                         </button>
-                        <button type="button" class="btn-icon btn-icon-restore" onclick="confirmRestore('<?= $item['purbani_serial_number'] ?>')" title="Restore">
+                        <button type="button" class="btn-icon btn-icon-restore" <?= !empty($item['active_serial_conflict']) ? 'disabled aria-label="Restore blocked: serial used by current device"' : '' ?> onclick="confirmRestore('<?= $item['purbani_serial_number'] ?>')" title="Restore">
                           <i class="fas fa-undo"></i>
                         </button>
                         <button type="button" class="btn-icon btn-icon-delete" onclick="confirmDelete('<?= $item['purbani_serial_number'] ?>')" title="Permanently Delete">

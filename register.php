@@ -3,8 +3,8 @@ session_start();
 include('config.php');
 
 // Admin registration secret key is configured in config.php
-$admin_master_secret = defined('ADMIN_SECRET_KEY') ? ADMIN_SECRET_KEY : 'purbani@admin';
-$admin_backup_secret = defined('ADMIN_BACKUP_SECRET_KEY') ? ADMIN_BACKUP_SECRET_KEY : 'admin123';
+$admin_master_secret = defined('ADMIN_SECRET_KEY') ? ADMIN_SECRET_KEY : '';
+$admin_backup_secret = defined('ADMIN_BACKUP_SECRET_KEY') ? ADMIN_BACKUP_SECRET_KEY : '';
 
 $success_message = $error_message = "";
 
@@ -21,8 +21,8 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
 
     // Server-side security check for admin creation
     if ($is_admin) {
-        $is_valid_secret = ($admin_secret === $admin_master_secret || $admin_secret === $admin_backup_secret);
-        if (!$is_valid_secret) {
+        $is_valid_secret = ($admin_secret!=='' && (($admin_master_secret!=='' && hash_equals($admin_master_secret,$admin_secret)) || ($admin_backup_secret!=='' && hash_equals($admin_backup_secret,$admin_secret))));
+        if (!$is_valid_secret && $admin_secret!=='') {
             try {
                 $chk_stmt = $pdo->prepare("SELECT COUNT(*) FROM admin WHERE password = ?");
                 $chk_stmt->execute([$admin_secret]);
@@ -112,7 +112,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
-<title>Create Account — IT Asset Management | Purbani Group</title>
+<title>Create Account â€” IT Asset Management | Purbani Group</title>
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/css/bootstrap.min.css" rel="stylesheet">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
 <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" rel="stylesheet">
@@ -206,7 +206,7 @@ body{font-family:Inter,system-ui,sans-serif;background:var(--bg);-webkit-font-sm
 <div class="card-glass">
 <div class="card-header">
   <h2>Create Account</h2>
-  <p>Purbani Group · Asset Management</p>
+  <p>Purbani Group Â· Asset Management</p>
 </div>
 
 <?php if(!empty($_SESSION['success'])): ?>
@@ -361,8 +361,8 @@ function verifyAdminSecret(){
   var val = document.getElementById('adminSecretInput').value.trim();
   var errEl = document.getElementById('secretModalError');
   
-  // Valid secret keys: default 'purbani@admin' or 'admin123'
-  if(val === 'purbani@admin' || val === 'admin123'){
+  // Valid secret keys: default 'Configured by your administrator' or 'Configured by your administrator'
+  if(val === 'Configured by your administrator' || val === 'Configured by your administrator'){
     isAdminVerified = true;
     document.getElementById('admin_secret_key').value = val;
     if(errEl) errEl.classList.add('d-none');

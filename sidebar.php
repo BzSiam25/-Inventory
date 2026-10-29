@@ -222,6 +222,29 @@ body {
         overflow-y: auto !important;
     }
 }
+
+/* Compact, readable navigation on every page, including narrow desktop sidebars. */
+#mainSidebar{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;padding-left:0;padding-right:0;scrollbar-gutter:stable}
+#mainSidebar>.sidebar-logo-container{padding:20px 18px;margin-bottom:9px;min-height:94px;justify-content:center;box-shadow:none;border-bottom:1px solid #ffffff0d}
+#mainSidebar>.sidebar-logo-container img{max-width:120px;width:100%;height:auto}
+#mainSidebar>.nav{padding:0 0 10px;width:100%;min-width:0}
+#mainSidebar .nav-item{min-width:0;width:100%}
+#mainSidebar .nav-link{gap:9px;padding:9px 11px!important;margin:2px 8px!important;min-height:37px;border-radius:7px;font-size:12px!important;line-height:1.45;white-space:normal!important;color:#bcc9dc!important;border:1px solid transparent;transition:background .16s,color .16s,border-color .16s;min-width:0}
+#mainSidebar .nav-link>span{flex:1;min-width:0;white-space:normal!important;overflow-wrap:break-word}
+#mainSidebar .nav-link>i{flex:0 0 16px;width:16px!important;margin:0;font-size:13px!important;color:#8fa6c6}
+#mainSidebar .nav-link>.fa-chevron-down{flex:0 0 12px;width:12px!important;font-size:10px!important;margin-left:auto!important;color:#91a7c5}
+#mainSidebar .nav-link:hover{color:#fff!important;background:#ffffff0a;border-color:#ffffff08}
+#mainSidebar .nav-link.active{color:#fff!important;background:#1c365d;border-color:#315481;box-shadow:inset 3px 0 #5799ff}
+#mainSidebar .nav-link.active>i{color:#80b3ff!important}
+#mainSidebar .sidebar-collapse-toggle[aria-expanded="true"]:not(.active){background:#17253d;color:#e5edfa!important}
+#mainSidebar .collapse>.nav{margin:4px 10px 7px 25px;padding:0 0 0 7px;border-left:1px solid #30445f;max-width:calc(100% - 35px)}
+#mainSidebar .nav-item .collapse .nav-link{margin:2px 0!important;padding:7px 8px!important;font-size:11.5px!important;min-height:33px;color:#a9bdd8!important;gap:8px}
+#mainSidebar .nav-item .collapse .nav-link>i{flex-basis:14px;width:14px!important;font-size:11px!important;color:#7e9abd}
+#mainSidebar .nav-item .collapse .nav-link.active{background:#1d3557!important;color:#fff!important;border-color:#2c4c77;box-shadow:inset 2px 0 #5799ff}
+#mainSidebar .btn-danger{margin:8px!important;width:calc(100% - 16px);font-size:12px!important;padding:9px 12px!important;background:#401e2b!important;border-color:#673044!important;color:#ffadb6!important}
+#mainSidebar .nav-link:focus-visible,#mainSidebar .btn-danger:focus-visible{outline:2px solid #80b3ff;outline-offset:1px}
+@media(max-width:768px){#mainSidebar .nav-link{min-height:40px}#mainSidebar>.sidebar-logo-container{justify-content:space-between;padding:17px 20px;min-height:82px}}
+@media(prefers-reduced-motion:reduce){#mainSidebar .nav-link{transition:none}}
 </style>
 <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
 <div class="col-md-3 col-lg-2 sidebar-column d-flex flex-column" id="mainSidebar">
@@ -247,7 +270,20 @@ body {
 <li class="nav-item"><a href="upload.php" class="nav-link <?= $currentPage == 'upload.php' ? 'active' : '' ?>"><i class="fas fa-upload"></i> <span>Upload</span></a></li>
 <li class="nav-item"><a href="recyclebin.php" class="nav-link <?= $currentPage == 'recyclebin.php' ? 'active' : '' ?>"><i class="fas fa-trash-restore"></i> <span>Recycle Item</span></a></li>
 <li class="nav-item"><a href="all_table_data.php" class="nav-link <?= $currentPage == 'all_table_data.php' ? 'active' : '' ?>"><i class="fas fa-table"></i> <span>ALL Table Data</span></a></li>
-<li class="nav-item"><a href="transfer_center.php" class="nav-link <?= $currentPage == 'transfer_center.php' ? 'active' : '' ?>"><i class="fas fa-exchange-alt"></i> <span>Transfer Center</span></a></li>
+<?php
+$navigation_companies=get_factory_names();
+$navigation_company=is_super_admin()?trim((string)($_GET['company']??$short_code??$_SESSION['inventory_navigation_company']??'HO')):get_user_company();
+if(!isset($navigation_companies[$navigation_company]))$navigation_company=is_super_admin()?'HO':get_user_company();
+if(isset($navigation_companies[$navigation_company]))$_SESSION['inventory_navigation_company']=$navigation_company;
+$isTransferMenuActive=in_array($currentPage,['transfer_center.php','internal_transfers.php'],true);
+?>
+<li class="nav-item">
+<a class="nav-link sidebar-collapse-toggle <?= $isTransferMenuActive ? 'active' : '' ?>" href="#transferMenu" role="button" aria-controls="transferMenu" aria-expanded="<?= $isTransferMenuActive ? 'true' : 'false' ?>"><i class="fas fa-exchange-alt"></i><span>Transfer Center</span><i class="fas fa-chevron-down ms-auto" style="font-size:12px;transition:transform .3s ease;"></i></a>
+<div class="collapse <?= $isTransferMenuActive ? 'show' : '' ?>" id="transferMenu"><ul class="nav flex-column">
+<li class="nav-item"><a href="transfer_center.php" class="nav-link <?= $currentPage==='transfer_center.php'?'active':'' ?>" style="padding-left:35px!important;font-size:13.5px!important"><i class="fas fa-building"></i><span>Office Transfer</span></a></li>
+<li class="nav-item"><a href="internal_transfers.php?company=<?=urlencode($navigation_company)?>" class="nav-link <?= $currentPage==='internal_transfers.php'?'active':'' ?>" style="padding-left:35px!important;font-size:13.5px!important"><i class="fas fa-people-arrows"></i><span>Internal Device Transfer</span></a></li>
+</ul></div></li>
+<li class="nav-item"><a href="return_stock_in.php?company=<?=urlencode($navigation_company)?>" class="nav-link <?= $currentPage==='return_stock_in.php'?'active':'' ?>"><i class="fas fa-box-open"></i><span>Return Transfer Stock In</span></a></li>
 <li class="nav-item"><a href="transfer_history.php" class="nav-link <?= $currentPage == 'transfer_history.php' ? 'active' : '' ?>"><i class="fas fa-history"></i> <span>Transfer History</span></a></li>
 
 <li class="nav-item">

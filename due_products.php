@@ -74,6 +74,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['action']) && 
         'company_code' => $target_company,
         'comments' => trim($_POST['comments'] ?? ''),
         'unit_price' => $_POST['unit_price'] ?? [],
+        'vendor_lines' => $_POST['vendor_lines'] ?? [],
         'payment_invoice' => $invoice_path
     ];
 
@@ -184,6 +185,8 @@ function build_due_url($params = []) {
   
   <!-- Vanilla JS Engine -->
   <script src="js/due-tracking.js" defer></script>
+<script src="js/requisition_vendor_receiving.js?v=20261028-4" defer></script>
+<link rel="stylesheet" href="css/requisition_vendor_receiving.css?v=20261028-4">
 </head>
 <body>
 <div class="container-fluid p-0">

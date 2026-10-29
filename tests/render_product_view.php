@@ -11,5 +11,5 @@ if (in_array('--live', $argv, true)) $_GET['live_overview']=1;
 $diagnostics=[];
 set_error_handler(function($level,$message)use(&$diagnostics){if($level & (E_WARNING|E_NOTICE|E_USER_WARNING))$diagnostics[]=$message;return true;});
 ob_start();
-try { include $argv[1]; $html=ob_get_clean(); echo $argv[2].': '.strlen($html).' bytes; view table: '.(strpos($html,'id="data-table"')!==false?'yes':'no').PHP_EOL; foreach(array_unique($diagnostics) as $message)echo 'Warning: '.$message.PHP_EOL; }
+try { include $argv[1]; $html=ob_get_clean(); if(getenv('INVENTORY_RENDER_OUTPUT'))file_put_contents(getenv('INVENTORY_RENDER_OUTPUT'),$html); echo $argv[2].': '.strlen($html).' bytes; view table: '.(strpos($html,'id="data-table"')!==false?'yes':'no').PHP_EOL; foreach(array_unique($diagnostics) as $message)echo 'Warning: '.$message.PHP_EOL; }
 catch(Throwable $e){ob_end_clean();echo $argv[2].': ERROR '.$e->getMessage().' at '.basename($e->getFile()).':'.$e->getLine().PHP_EOL;exit(1);}

@@ -40,3 +40,28 @@ body{background:#f4f3f7;color:#30334e}
 @media(max-width:768px){.split{flex-direction:column;border-radius:0}.login-photo-panel{flex:none;min-height:0;height:180px;width:100%}.login-photo-panel img{object-position:center 45%}.login-photo-panel::after{top:auto;right:-5%;bottom:-27px;width:110%;height:50px;border-radius:50% 50% 0 0;transform:rotate(-3deg)}.right{margin:0;padding:25px 24px 30px}.card-wrapper{max-width:360px}.card-glass{padding:0}.card-header{margin-bottom:20px}.options-row{flex-direction:row;align-items:center}}
 @media(max-width:480px){.login-photo-panel{height:140px}.right{padding:24px}.card-glass{padding:0;border-radius:0}.options-row{flex-direction:row;align-items:center}.card-header h2{font-size:25px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+/* Login follows the inventory workspace navy and blue palette. */
+body.login-workspace-page{background:#f3f6fa;color:#193454}
+.login-workspace-page .login-photo-panel{background:#193b66}
+.login-workspace-page .login-photo-panel::before{background:#315e9a}
+.login-workspace-page .card-header h2{font-size:40px;line-height:1.15;letter-spacing:-.045em;font-weight:800;color:#193b66;margin-bottom:8px}
+.login-workspace-page .card-header p{color:#62758d}
+.login-workspace-page .segmented{background:#edf3fc;border-color:#d6e2f3}
+.login-workspace-page .segmented .seg-option{color:#526d8e}
+.login-workspace-page .segmented .seg-option.active{color:#2459ba;box-shadow:0 1px 5px #19345412}
+.login-workspace-page .form-group label{color:#334f70}
+.login-workspace-page .input-wrap .field,.login-workspace-page .input-wrap .select-field{border-color:#cddbed;color:#193454}
+.login-workspace-page .input-wrap .field:focus,.login-workspace-page .input-wrap .select-field:focus{border-color:#5286df;box-shadow:0 0 0 3px #2459ba14}
+.login-workspace-page .input-wrap .input-icon,.login-workspace-page .input-wrap .toggle-pw{color:#7189a7}
+.login-workspace-page .options-row .checkbox-label{color:#526d8e}
+.login-workspace-page .options-row .checkbox-label input{accent-color:#2459ba}
+.login-workspace-page .options-row a,.login-workspace-page .links-row a{color:#2459ba}
+.login-workspace-page .btn-gradient{background:#2459ba;color:#fff}
+.login-workspace-page .btn-gradient:hover{background:#193b66;box-shadow:0 4px 12px #1934541a}
+.login-workspace-page .btn-outlined{color:#526d8e}
+.login-workspace-page .btn-outlined:hover{background:#edf3fc;color:#193b66}
+.login-workspace-page .links-row{border-top-color:#dce5ef}
+.login-workspace-page :is(button,a,input,select):focus-visible{outline-color:#5286df}
+.login-workspace-page .modal-content{border-color:#d6e2f3!important;box-shadow:0 20px 60px #19345425}
+@media(max-width:1000px){.login-workspace-page .card-header h2{font-size:36px}}
+@media(max-width:480px){.login-workspace-page .card-header h2{font-size:34px}}

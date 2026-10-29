@@ -732,7 +732,6 @@ $is_dept_req = ($req_mode === 'department') || (!$has_real_employees && $has_dep
                 <td style="text-align: left; vertical-align: top;">
                     <?php if ($is_item_all_shared): ?>
                         <div class="user-req-card">
-                            <div class="user-req-name"><i class="fas fa-users me-1 text-primary"></i> All Beneficiaries (<?= count($real_employee_beneficiaries) ?> employees)</div>
                             <?php foreach ($real_employee_beneficiaries as $ab_idx => $ab): ?>
                                 <div class="user-req-row">
                                     <span class="user-req-label"><?= $ab_idx + 1 ?>.</span>
@@ -740,15 +739,16 @@ $is_dept_req = ($req_mode === 'department') || (!$has_real_employees && $has_dep
                                         <?= htmlspecialchars($ab['beneficiary_name'] ?? '') ?>
                                         <?php if (!empty($ab['beneficiary_emp_id'])): ?>(<?= htmlspecialchars($ab['beneficiary_emp_id']) ?>)<?php endif; ?>
                                         <?php if (!empty($ab['beneficiary_designation'])): ?> – <?= htmlspecialchars($ab['beneficiary_designation']) ?><?php endif; ?>
+                                        <?php if (!empty($ab['beneficiary_dept'])): ?><br><span class="user-req-label">Department:</span> <?= htmlspecialchars($ab['beneficiary_dept']) ?><?php endif; ?>
+                                        <?php if (!empty($ab['beneficiary_section'])): ?><br><span class="user-req-label">Section:</span> <?= htmlspecialchars($ab['beneficiary_section']) ?><?php endif; ?>
                                     </span>
                                 </div>
                             <?php endforeach; ?>
                         </div>
                     <?php elseif ($is_item_dept): ?>
                         <div class="user-req-card">
-                            <div class="user-req-name"><i class="fas fa-building me-1 text-primary"></i> <?= $shared_target_html ?></div>
                             <?php 
-                            $loc_sec_display = trim(($row['beneficiary_section'] ?? '') . (!empty($row['location_room']) ? ' / ' . $row['location_room'] : ''));
+                            $loc_sec_display = '';
                             if (!empty($loc_sec_display)): 
                             ?>
                                 <div class="user-req-row">
@@ -759,12 +759,12 @@ $is_dept_req = ($req_mode === 'department') || (!$has_real_employees && $has_dep
                             <?php if (!empty($item['required_for']) && stripos($item['required_for'], $dept_target_name) === false): ?>
                                 <div class="user-req-row">
                                     <span class="user-req-label">Required for:</span>
-                                    <span class="user-req-val"><?= htmlspecialchars($item['required_for']) ?></span>
+                                    <span class="user-req-val"><?= htmlspecialchars(str_replace(['Whole Head Office', 'Whole Office (HO)'], 'Head Office All', preg_replace('/\s*\(Shared Asset\)/i', '', $item['required_for']))) ?></span>
                                 </div>
                             <?php elseif (!empty($item['required_for'])): ?>
                                 <div class="user-req-row">
                                     <span class="user-req-label">Allocation:</span>
-                                    <span class="user-req-val"><?= htmlspecialchars($item['required_for']) ?></span>
+                                    <span class="user-req-val"><?= htmlspecialchars(str_replace(['Whole Head Office', 'Whole Office (HO)'], 'Head Office All', preg_replace('/\s*\(Shared Asset\)/i', '', $item['required_for']))) ?></span>
                                 </div>
                             <?php endif; ?>
                             <?php if ($custodian_text !== ''): ?>

@@ -94,13 +94,15 @@ try {
             MIN(s.sr_date) as min_date,
             MIN(s.challan_no) as challan_no,
             MIN(s.purchase_from) as purchase_from
+            , MAX(ri.required_for) as allocation_target
         FROM stock_in s
         LEFT JOIN products p ON s.product_id = p.id
+        LEFT JOIN requisition_items ri ON ri.id = s.requisition_item_id
         WHERE (s.requisition_id IS NOT NULL AND s.requisition_id != '')
           {$p_comp_filter}
         GROUP BY s.requisition_id, s.requisition_item_id, s.brand_model, s.specification, s.product_id, s.company_code, p.category
         HAVING pending_units > 0
-        ORDER BY s.id DESC
+        ORDER BY MAX(s.id) DESC
     ";
     $p_stmt = $pdo->prepare($p_sql);
     $p_stmt->execute($p_params);
@@ -123,10 +125,11 @@ try {
             FROM stock_in
             WHERE requisition_id = :req_id
               AND details_status = 'pending'
+              AND company_code = :unit_company
               " . ($pg['requisition_item_id'] ? 'AND requisition_item_id = :item_id' : 'AND brand_model = :brand') . '
             ORDER BY id ASC
         ';
-        $u_p = [':req_id' => $pg['requisition_id']];
+        $u_p = [':req_id' => $pg['requisition_id'], ':unit_company' => $pg['company_code']];
         if ($pg['requisition_item_id']) {
             $u_p[':item_id'] = $pg['requisition_item_id'];
         } else {
@@ -162,6 +165,18 @@ try {
         }
         unset($u_item);
         $pg['units'] = $raw_units;
+        $pg['is_shared_target'] = requisition_is_shared_target($pg['allocation_target'] ?? '');
+        if ($pg['is_shared_target']) {
+            foreach ($pg['units'] as &$shared_unit) {
+                $shared_unit['purchase_for_user'] = '';
+                $shared_unit['purchased_for_user_id'] = '';
+                $shared_unit['assigned_employee_id'] = null;
+                $shared_unit['purchased_user_designation'] = '';
+                $shared_unit['purchased_user_dept'] = requisition_shared_target_label($pg['allocation_target']);
+                $shared_unit['purchased_user_section'] = '';
+            }
+            unset($shared_unit);
+        }
 
         // Detect Category and Unique Short Code matching Stock In logic
         $raw_cat = trim((string)($pg['category'] ?? ''));
@@ -289,14 +304,15 @@ try {
             color: var(--slate-600);
         }
     </style>
+<link rel="stylesheet" href="css/pending_details_premium.css?v=20261028-1">
 </head>
-<body>
+<body class="pending-details-page">
 <div class="container-fluid p-0">
 <div class="row g-0">
 
 <?php include 'sidebar.php'; ?>
 
-<div class="col-md-9 col-lg-10 p-3" style="height: 100vh; overflow-y: auto;">
+<div class="col-md-9 col-lg-10 p-3 pending-details-main" style="height: 100vh; overflow-y: auto;">
 
     <!-- Page Header -->
     <div class="page-header-banner d-flex flex-wrap justify-content-between align-items-center gap-2">
@@ -312,9 +328,9 @@ try {
                 <span style="background:rgba(245,158,11,.15);color:#b45309;width:34px;height:34px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;font-size:1rem;margin-right:8px;vertical-align:middle;">
                     <i class="fas fa-boxes-packing"></i>
                 </span>
-                From Requisition, Details Pending
+                Pending Asset Details
             </h4>
-            <p class="page-subtitle">Units received from approved requisitions — fill in hardware serial numbers, Purbani serial numbers, and employee assignments.</p>
+            <p class="page-subtitle">Complete received units before issuing them to an employee, department or office.</p>
         </div>
         <div class="d-flex align-items-center gap-2">
             <span class="badge bg-warning text-dark fw-bold px-3 py-2" id="pending-header-badge" style="font-size:0.82rem;border-radius:14px;">
@@ -368,7 +384,7 @@ try {
             </div>
         <?php else: ?>
             <?php foreach ($pending_groups as $g_idx => $g): ?>
-                <div class="pending-group-card p-3 mb-3"
+                <div class="pending-group-card p-3 mb-3 <?= !empty($g['is_shared_target']) ? 'pending-shared-group' : 'pending-employee-group' ?>"
                      id="pending-group-<?= htmlspecialchars(preg_replace('/[^a-zA-Z0-9_\-]/', '_', $g['requisition_id'])) ?>-<?= (int)$g['requisition_item_id'] ?>"
                      data-req-id="<?= htmlspecialchars($g['requisition_id']) ?>"
                      data-req-item-id="<?= (int)$g['requisition_item_id'] ?>"
@@ -377,6 +393,12 @@ try {
                      data-next-serial="<?= (int)$g['next_serial'] ?>"
                      data-company="<?= htmlspecialchars($g['company_code']) ?>">
 
+                    <?php if (!empty($g['is_shared_target'])): ?>
+                    <div class="alert alert-primary py-2 px-3 small mb-2">
+                        <strong>Shared allocation: <?= htmlspecialchars(requisition_shared_target_label($g['allocation_target'])) ?></strong><br>
+                        Complete serial numbers and warranty details for these shared units, then save. Use Assign Assets to issue the stock to its shared destination.
+                    </div>
+                    <?php endif; ?>
                     <!-- Group Header -->
                     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 border-bottom pb-2 mb-3">
                         <div class="d-flex align-items-center gap-2 flex-wrap">
@@ -415,9 +437,14 @@ try {
                             <thead class="table-light text-center" style="font-size:0.76rem;">
                                 <tr>
                                     <th style="width:3%;">#</th>
+                                    <?php if (!empty($g['is_shared_target'])): ?>
+                                    <th style="width:33%;">Department / Office Target</th>
+                                    <th style="width:17%;">Section / Location</th>
+                                    <?php else: ?>
                                     <th style="width:13%;">Employee ID</th>
                                     <th style="width:20%;">Assigned Employee Name</th>
                                     <th style="width:17%;">Designation &amp; Department</th>
+                                    <?php endif; ?>
                                     <th style="width:20%;">Hardware Serial Number (S/N) *</th>
                                     <th style="width:15%;">Purbani Serial Number</th>
                                     <th style="width:12%;">Warranty</th>
@@ -442,6 +469,21 @@ try {
                                 ?>
                                     <tr data-unit-id="<?= (int)$u['id'] ?>">
                                         <td class="text-center fw-bold text-muted" style="font-size:0.8rem;"><?= $u_idx + 1 ?></td>
+                                        <?php if (!empty($g['is_shared_target'])):
+                                            $shared_label = requisition_shared_target_label($g['allocation_target']);
+                                            $shared_parts = preg_split('/\s+\/\s+|\s+-\s+/', $shared_label, 2);
+                                        ?>
+                                        <td style="background:#f0f5fc;">
+                                            <div class="fw-bold text-primary" style="font-size:0.8rem;"><i class="fas fa-building me-1"></i><?= htmlspecialchars($shared_parts[0]) ?></div>
+                                            <small class="text-secondary"><?= htmlspecialchars($g['company_code']) ?> · Shared asset</small>
+                                            <input type="hidden" class="unit-emp-id" value="">
+                                            <input type="hidden" class="unit-emp-name" value="">
+                                            <input type="hidden" class="unit-emp-desig" value="">
+                                            <input type="hidden" class="unit-emp-dept" value="<?= $emp_dept_val ?>">
+                                            <input type="hidden" class="unit-emp-sec" value="<?= $emp_sec_val ?>">
+                                        </td>
+                                        <td style="background:#f8fafd;font-size:0.78rem;"><?= htmlspecialchars($shared_parts[1] ?? ($u['purchased_user_section'] ?: 'Not specified')) ?></td>
+                                        <?php else: ?>
                                         
                                         <!-- Col: Employee ID -->
                                         <td>
@@ -459,33 +501,9 @@ try {
 
                                         <!-- Col: Assigned Employee Name -->
                                         <td>
-                                            <div class="input-group input-group-sm">
-                                                <input type="text" class="form-control form-control-sm unit-emp-name fw-medium"
-                                                       list="employees-datalist"
-                                                       value="<?= $emp_name_val ?>"
-                                                       placeholder="Select / Type Employee..."
-                                                       autocomplete="off"
-                                                       data-prev="<?= $emp_name_val ?>"
-                                                       style="font-size:0.79rem;">
-                                                <button class="btn btn-outline-secondary dropdown-toggle px-1.5" type="button"
-                                                        data-bs-toggle="dropdown" aria-expanded="false" title="Quick pick employee"></button>
-                                                <ul class="dropdown-menu dropdown-menu-end shadow-sm employee-quick-dropdown" style="max-height:260px;overflow-y:auto;min-width:280px;">
-                                                    <?php foreach ($employees_cache as $ec): ?>
-                                                        <li><a class="dropdown-item py-1.5 px-3" href="#"
-                                                               data-name="<?= htmlspecialchars($ec['name']) ?>"
-                                                               data-id="<?= htmlspecialchars($ec['emp_id']) ?>"
-                                                               data-desig="<?= htmlspecialchars($ec['designation'] ?? '') ?>"
-                                                               data-dept="<?= htmlspecialchars($ec['department'] ?? '') ?>"
-                                                               data-sec="<?= htmlspecialchars($ec['section'] ?? '') ?>">
-                                                            <div class="d-flex align-items-center justify-content-between">
-                                                                <strong style="font-size:0.82rem;"><?= htmlspecialchars($ec['name']) ?></strong>
-                                                                <span class="badge bg-primary-subtle text-primary border border-primary-subtle font-monospace px-1.5 py-0.5" style="font-size:0.72rem;"><?= htmlspecialchars($ec['emp_id']) ?></span>
-                                                            </div>
-                                                            <div class="text-muted" style="font-size:0.7rem;"><?= htmlspecialchars($ec['designation'] ?? '') ?> · <?= htmlspecialchars($ec['department'] ?? '') ?></div>
-                                                        </a></li>
-                                                    <?php endforeach; ?>
-                                                </ul>
-                                            </div>
+                                            <input type="text" class="form-control form-control-sm unit-emp-name fw-medium"
+                                                   value="<?= $emp_name_val ?>" placeholder="Employee name auto-filled from ID"
+                                                   aria-label="Assigned Employee Name" autocomplete="off" style="font-size:0.79rem;">
                                         </td>
 
                                         <!-- Col: Designation & Department -->
@@ -498,6 +516,7 @@ try {
                                                    placeholder="Department" style="font-size:0.76rem;">
                                             <input type="hidden" class="unit-emp-sec" value="<?= $emp_sec_val ?>">
                                         </td>
+                                        <?php endif; ?>
 
                                         <!-- Col: Hardware Serial Number -->
                                         <td>
@@ -611,7 +630,21 @@ $(document).ready(function () {
     function populateEmployeeFields($container, empData) {
         if (!empData) return;
         $container.find('.unit-emp-id').val(empData.emp_id || '').removeClass('is-invalid');
-        $container.find('.unit-emp-name').val(empData.name || '').removeClass('is-invalid');
+        var $names = $container.find('.unit-emp-name');
+        $names.each(function () {
+            var select = this;
+            if (select.tagName !== 'SELECT') {
+                select.value = empData.name || '';
+                return;
+            }
+            var option = Array.from(select.options).find(function(o) { return String(o.dataset.employeeId || '') === String(empData.emp_id || '') && o.value === (empData.name || ''); });
+            if (!option && empData.name) {
+                option = new Option(empData.name + ' (' + (empData.emp_id || '') + ')', empData.name);
+                option.dataset.employeeId = empData.emp_id || '';
+                select.add(option);
+            }
+            if (option) option.selected = true; else select.value = '';
+        }).removeClass('is-invalid');
         $container.find('.unit-emp-desig').val(empData.designation || '');
         $container.find('.unit-emp-dept').val(empData.department || '');
         $container.find('.unit-emp-sec').val(empData.section || '');
@@ -682,7 +715,15 @@ $(document).ready(function () {
     // ── Employee Name datalist change / input ────────────────────────────────
     $(document).on('input change', '.unit-emp-name', function () {
         var val = $(this).val().trim(), $tr = $(this).closest('tr');
-        if (!val) return;
+        if (!val) {
+            $tr.find('.unit-emp-id, .unit-emp-desig, .unit-emp-dept, .unit-emp-sec').val('');
+            return;
+        }
+        var selectedId = $(this).find('option:selected').attr('data-employee-id');
+        if (selectedId && empMapById[String(selectedId).toLowerCase()]) {
+            populateEmployeeFields($tr, empMapById[String(selectedId).toLowerCase()]);
+            return;
+        }
         var key = val.toLowerCase();
 
         // 1. Direct in-memory lookup by name

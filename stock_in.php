@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__.'/stock_availability_helper.php';
 require_once 'config.php';
 require_once __DIR__ . '/requisition_receiving_helper.php';
 if (session_status() === PHP_SESSION_NONE) {
@@ -146,36 +147,7 @@ if (isset($_GET['action']) && $_GET['action'] == 'get_stock_in_category_details'
         }
 
         $sql = "
-            SELECT
-                s.id,
-                s.product_id,
-                s.company_code,
-                s.consignee_company,
-                s.unique_id,
-                s.sl_no,
-                s.purbani_serial_number,
-                s.prd_serial_number,
-                s.product_prd_serial_number,
-                s.brand_model,
-                s.specification,
-                s.sr_date,
-                s.challan_no,
-                s.purchase_from,
-                s.unit_price,
-                s.total_cost,
-                s.quantity,
-                s.present_status,
-                s.replacement_warranty,
-                s.service_warranty,
-                s.purchase_for_user,
-                s.purchased_for_user_id,
-                s.purchased_user_dept,
-                s.purchased_user_designation,
-                s.comments,
-                s.created_at,
-                s.requisition_id,
-                s.requisition_item_id,
-                s.details_status,
+            SELECT s.*,
                 p.product_name,
                 p.category AS product_category,
                 p.current_stock AS product_current_stock,
@@ -213,6 +185,7 @@ if (isset($_GET['action']) && $_GET['action'] == 'get_stock_in_category_details'
         $total_valuation = 0.0;
 
         foreach ($records as &$r) {
+            $availability=stock_unit_availability($r);
             $qty = max(1, (int)($r['quantity'] ?? 1));
             $total_items += $qty;
             $price = (float)($r['unit_price'] ?? 0);
@@ -261,24 +234,9 @@ if (isset($_GET['action']) && $_GET['action'] == 'get_stock_in_category_details'
 
             $user_name_final = trim((string)($r['purchase_for_user'] ?? ''));
 
-            $status = trim($r['present_status'] ?? '');
-            if (($r['details_status'] ?? '') === 'pending') {
-                $r['status_badge'] = 'Pending Details';
-                $total_in_stock += $qty;
-            } elseif (empty($status) || strcasecmp($status, 'In Stock') === 0) {
-                if (!empty($user_name_final)) {
-                    $r['status_badge'] = 'Assigned';
-                    $total_assigned += $qty;
-                } else {
-                    $r['status_badge'] = 'In Stock';
-                    $total_in_stock += $qty;
-                }
-            } elseif (stripos($status, 'assigned') !== false) {
-                $r['status_badge'] = 'Assigned';
-                $total_assigned += $qty;
-            } else {
-                $r['status_badge'] = $status;
-            }
+            $r['status_badge']=$availability['label'];
+            $total_in_stock += $availability['available'];
+            if($availability['label']==='Assigned')$total_assigned += $qty;
 
             $r['formatted_date'] = !empty($r['sr_date']) && $r['sr_date'] !== '0000-00-00'
                 ? date('M d, Y', strtotime($r['sr_date']))
@@ -288,6 +246,11 @@ if (isset($_GET['action']) && $_GET['action'] == 'get_stock_in_category_details'
             $r['model_display'] = !empty($r['brand_model']) ? $r['brand_model'] : (!empty($r['product_name']) ? $r['product_name'] : 'N/A');
         }
         unset($r);
+
+        // This popup is an available, completed stock list, not the procurement archive.
+        $records=array_values(array_filter($records,fn($row)=>$row['status_badge']==='In Stock' && stock_unit_availability($row)['available']>0));
+        $total_items=0;$total_in_stock=0;$total_assigned=0;$total_valuation=0.0;
+        foreach($records as $row){$units=stock_unit_availability($row)['available'];$total_items+=$units;$total_in_stock+=$units;$total_valuation+=$units*(float)($row['unit_price']??0);}
 
         // Group by product model for real-time model summary breakdown
         $products_summary = [];
@@ -306,7 +269,7 @@ if (isset($_GET['action']) && $_GET['action'] == 'get_stock_in_category_details'
             if (stripos($rec['status_badge'] ?? '', 'assigned') !== false) {
                 $products_summary[$m_name]['assigned'] += $r_qty;
             } else {
-                $products_summary[$m_name]['in_stock'] += $r_qty;
+                $products_summary[$m_name]['in_stock'] += stock_unit_availability($rec)['available'];
             }
         }
         $products_summary = array_values($products_summary);
@@ -1200,12 +1163,7 @@ try {
     // 1. Aggregate SUM(quantity) from stock_in per category using identical comprehensive matching
     // as the drill-down modal (category name/alias, unique_id, purbani serial, product/brand name)
     $dash_sql = "
-        SELECT
-            s.id,
-            s.quantity,
-            s.unique_id,
-            s.purbani_serial_number,
-            s.brand_model,
+        SELECT s.*,
             p.category,
             p.product_name
         FROM stock_in s
@@ -1218,7 +1176,7 @@ try {
     $all_stock_entries = $dash_stmt->fetchAll(PDO::FETCH_ASSOC);
 
     foreach ($all_stock_entries as $s_entry) {
-        $qty    = max(1, (int)($s_entry['quantity'] ?? 1));
+        $qty = stock_unit_availability($s_entry)['available'];
         $p_cat  = strtolower(trim((string)($s_entry['category'] ?? '')));
         $p_norm = strtolower(preg_replace('/[^a-z0-9]/i', '', $p_cat));
         $u_id   = strtoupper(trim((string)($s_entry['unique_id'] ?? '')));
@@ -1257,56 +1215,29 @@ try {
         }
     }
 
-    // 2. Fetch real-time live stock data for EACH individual product
-    $product_live_stock = [];
-    $prod_sql = "
-        SELECT 
-            p.id,
-            p.product_name,
-            p.category,
-            p.tracking_type,
-            p.unit_price,
-            " . (!$is_super_admin && $dash_resolved_company !== '' 
-                ? "COALESCE(bs.current_stock, 0) AS live_stock" 
-                : "p.current_stock AS live_stock") . ",
-            COALESCE((
-                SELECT SUM(s.quantity) 
-                FROM stock_in s 
-                WHERE s.product_id = p.id 
-                " . (!$is_super_admin && $dash_resolved_company !== '' ? " AND (s.company_code = :p_user_comp_sub1 OR ((s.company_code IS NULL OR s.company_code = '') AND s.consignee_company = :p_user_comp_sub1))" : "") . "
-            ), 0) AS total_stock_in_qty,
-            COALESCE((
-                SELECT SUM(s.quantity) 
-                FROM stock_in s 
-                WHERE s.product_id = p.id 
-                  AND (s.present_status = 'In Stock' OR s.present_status IS NULL OR s.present_status = '')
-                " . (!$is_super_admin && $dash_resolved_company !== '' ? " AND (s.company_code = :p_user_comp_sub2 OR ((s.company_code IS NULL OR s.company_code = '') AND s.consignee_company = :p_user_comp_sub2))" : "") . "
-            ), 0) AS unassigned_stock_in_qty,
-            COALESCE((
-                SELECT SUM(s.quantity) 
-                FROM stock_in s 
-                WHERE s.product_id = p.id 
-                  AND s.present_status LIKE '%assigned%'
-                " . (!$is_super_admin && $dash_resolved_company !== '' ? " AND (s.company_code = :p_user_comp_sub3 OR ((s.company_code IS NULL OR s.company_code = '') AND s.consignee_company = :p_user_comp_sub3))" : "") . "
-            ), 0) AS assigned_stock_in_qty
-        FROM products p
-        " . (!$is_super_admin && $dash_resolved_company !== '' ? "LEFT JOIN branch_stocks bs ON p.id = bs.product_id AND bs.company_name = :p_user_comp" : "") . "
-        ORDER BY live_stock DESC, p.product_name ASC
-    ";
-
-    $prod_stmt = $pdo->prepare($prod_sql);
-    if (!$is_super_admin && $dash_resolved_company !== '') {
-        $prod_stmt->execute([
-            ':p_user_comp' => $dash_resolved_company,
-            ':p_user_comp_sub1' => $dash_resolved_company,
-            ':p_user_comp_sub2' => $dash_resolved_company,
-            ':p_user_comp_sub3' => $dash_resolved_company,
-        ]);
-    } else {
-        $prod_stmt->execute();
+    // Product and category views derive availability from the same physical rows.
+    $product_metrics=[];
+    foreach($all_stock_entries as $entry){
+        $id=(int)$entry['product_id'];$availability=stock_unit_availability($entry);
+        $product_metrics[$id]??=['live_stock'=>0,'total_stock_in_qty'=>0,'unassigned_stock_in_qty'=>0,'assigned_stock_in_qty'=>0];
+        $product_metrics[$id]['live_stock']+=$availability['available'];
+        $product_metrics[$id]['unassigned_stock_in_qty']+=$availability['available'];
+        $historical_quantity=$availability['label']==='Assigned'?max(1,(int)$entry['quantity']):max(0,(int)$entry['quantity']);
+        $product_metrics[$id]['total_stock_in_qty']+=$historical_quantity;
+        if($availability['label']==='Assigned')$product_metrics[$id]['assigned_stock_in_qty']+=$historical_quantity;
     }
-    $product_live_stock = $prod_stmt->fetchAll(PDO::FETCH_ASSOC);
-} catch (PDOException $e) {}
+    $product_live_stock=$pdo->query('SELECT id,product_name,category,tracking_type,unit_price FROM products ORDER BY product_name,id')->fetchAll(PDO::FETCH_ASSOC);
+    foreach($product_live_stock as &$product)$product=array_merge($product,$product_metrics[(int)$product['id']]??['live_stock'=>0,'total_stock_in_qty'=>0,'unassigned_stock_in_qty'=>0,'assigned_stock_in_qty'=>0]);
+    unset($product);
+    usort($product_live_stock,fn($a,$b)=>($b['live_stock']<=>$a['live_stock'])?:strcasecmp($a['product_name'],$b['product_name']));
+} catch (PDOException $e) {
+    if(($_GET['action']??'')==='live_stock_overview'){http_response_code(503);header('Content-Type: application/json');echo json_encode(['success'=>false]);exit;}
+}
+if(($_GET['action']??'')==='live_stock_overview'){
+    header('Content-Type: application/json');header('Cache-Control: no-store');
+    $category_counts=[];foreach($categories_meta as $key=>$meta)$category_counts[$meta['slug']]=$dash_counts[$key]??0;
+    echo json_encode(['success'=>true,'categories'=>$category_counts,'products'=>$product_live_stock,'total_available'=>array_sum(array_column($product_live_stock,'live_stock'))]);exit;
+}
 
 ?>
 <!DOCTYPE html>
@@ -2230,9 +2161,7 @@ try {
                 <input type="text" id="drillSearchInput" class="form-control border-start-0" placeholder="Filter model, serial, challan..." style="border-radius: 0 6px 6px 0; font-size: 0.78rem;">
               </div>
               <select id="drillStatusFilter" class="form-select form-select-sm" style="width: 130px; font-size: 0.78rem; border-radius: 6px;">
-                <option value="">All Statuses</option>
-                <option value="In Stock">In Stock</option>
-                <option value="Assigned">Assigned</option>
+                <option value="">In Stock only</option>
               </select>
             </div>
           </div>
@@ -2317,17 +2246,10 @@ try {
             <span class="d-flex align-items-center text-dark fw-bold" style="font-size: 0.84rem;">
                 <i class="fas fa-chart-pie text-primary me-2"></i> Real-Time Live Stock Overview
             </span>
-            <div class="btn-group btn-group-sm ms-2 shadow-xs" role="group" id="stockOverviewViewToggle">
-                <button type="button" class="btn btn-primary active py-1 px-2.5" id="btnViewByCategory" style="font-size: 0.74rem; font-weight: 600;">
-                    <i class="fas fa-layer-group me-1"></i> By Category (<?= count($categories_meta) ?>)
-                </button>
-                <button type="button" class="btn btn-outline-primary py-1 px-2.5" id="btnViewByProduct" style="font-size: 0.74rem; font-weight: 600;">
-                    <i class="fas fa-boxes-stacked me-1"></i> By Product (<?= count($product_live_stock) ?>)
-                </button>
-            </div>
+
         </div>
         <div class="d-flex align-items-center gap-2">
-            <small class="text-muted d-none d-sm-inline" style="font-size: 0.72rem;"><i class="fas fa-hand-pointer text-primary me-1"></i> Click category cards to drill-down or switch to By Product view</small>
+            <small class="text-muted d-none d-sm-inline" style="font-size: 0.72rem;"><i class="fas fa-hand-pointer text-primary me-1"></i> Click a category to view available stock</small>
         </div>
     </div>
     
@@ -2354,7 +2276,7 @@ try {
             </div>
             <div class="kpi-count"><?= number_format($count) ?></div>
             <div class="kpi-action-hint">
-                <span>View Details</span>
+                <span>Available stock · View details</span>
                 <i class="fas fa-arrow-right"></i>
             </div>
         </div>
@@ -2362,144 +2284,6 @@ try {
     <?php endforeach; ?>
     </div>
 
-    <!-- View 2: Product-wise Real-Time Live Stock Table -->
-    <div id="viewProductContainer" class="mb-3 d-none">
-        <div class="card border rounded-3 shadow-xs overflow-hidden" style="background:#ffffff; border-color: #e2e8f0 !important;">
-            <!-- Filter Toolbar -->
-            <div class="p-2.5 px-3 bg-light border-bottom d-flex flex-wrap align-items-center justify-content-between gap-2">
-                <div class="d-flex align-items-center gap-2 flex-wrap flex-grow-1">
-                    <div class="input-group input-group-sm" style="max-width: 280px;">
-                        <span class="input-group-text bg-white border-end-0 text-muted" style="border-radius: 6px 0 0 6px;"><i class="fas fa-search"></i></span>
-                        <input type="text" id="productLiveSearchInput" class="form-control border-start-0" placeholder="Search product name, category..." style="border-radius: 0 6px 6px 0; font-size: 0.78rem;">
-                    </div>
-                    <select id="productLiveCategoryFilter" class="form-select form-select-sm" style="width: auto; min-width: 150px; font-size: 0.78rem; border-radius: 6px;">
-                        <option value="">All Categories (All)</option>
-                        <?php 
-                        $distinct_cats = [];
-                        foreach ($product_live_stock as $pls) {
-                            if (!empty($pls['category'])) {
-                                $distinct_cats[$pls['category']] = true;
-                            }
-                        }
-                        ksort($distinct_cats);
-                        foreach (array_keys($distinct_cats) as $dc): 
-                        ?>
-                            <option value="<?= htmlspecialchars(strtolower($dc)) ?>"><?= htmlspecialchars($dc) ?></option>
-                        <?php endforeach; ?>
-                    </select>
-                    <select id="productLiveStatusFilter" class="form-select form-select-sm" style="width: auto; font-size: 0.78rem; border-radius: 6px;">
-                        <option value="">All Stock Levels</option>
-                        <option value="instock">In Stock Only (&gt; 0)</option>
-                        <option value="outofstock">Out of Stock (0)</option>
-                    </select>
-                </div>
-                <div class="d-flex align-items-center gap-2 flex-wrap">
-                    <span class="badge bg-white text-dark border px-2.5 py-1.5" style="font-size:0.75rem;">
-                        Products: <strong id="prodFilterCount"><?= count($product_live_stock) ?></strong>
-                    </span>
-                    <span class="badge bg-primary text-white px-2.5 py-1.5" style="font-size:0.75rem;">
-                        Total Live Units: <strong><?= number_format(array_sum(array_column($product_live_stock, 'live_stock'))) ?></strong>
-                    </span>
-                </div>
-            </div>
-
-            <!-- Table -->
-            <div class="table-responsive" style="max-height: 480px; overflow-y: auto;">
-                <table class="table table-hover align-middle mb-0" id="productLiveStockTable" style="font-size: 0.79rem;">
-                    <thead class="table-light sticky-top" style="z-index: 2; font-size: 0.71rem; text-transform: uppercase; letter-spacing: 0.3px; border-bottom: 1px solid #e2e8f0;">
-                        <tr>
-                            <th style="width: 4%;" class="text-center">#</th>
-                            <th style="width: 32%;">Product / Model Name</th>
-                            <th style="width: 18%;">Category</th>
-                            <th style="width: 14%;" class="text-center">Real-Time Stock</th>
-                            <th style="width: 16%;" class="text-center">Stock-In Status</th>
-                            <th style="width: 10%;" class="text-end">Unit Price</th>
-                            <th style="width: 6%;" class="text-center">Action</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <?php if (empty($product_live_stock)): ?>
-                            <tr id="rowProductEmpty">
-                                <td colspan="7" class="text-center py-4 text-muted">No products registered yet.</td>
-                            </tr>
-                        <?php else: ?>
-                            <?php foreach ($product_live_stock as $p_idx => $p_item): 
-                                $stk = (int)$p_item['live_stock'];
-                                $in_stk_units = (int)$p_item['unassigned_stock_in_qty'];
-                                $assigned_units = (int)$p_item['assigned_stock_in_qty'];
-                                $cat_badge_class = 'bg-secondary-subtle text-secondary border';
-                                $c_lower = strtolower($p_item['category'] ?? '');
-                                if (strpos($c_lower, 'laptop') !== false) $cat_badge_class = 'bg-primary-subtle text-primary border border-primary-subtle';
-                                elseif (strpos($c_lower, 'printer') !== false) $cat_badge_class = 'bg-success-subtle text-success border border-success-subtle';
-                                elseif (strpos($c_lower, 'cctv') !== false) $cat_badge_class = 'bg-info-subtle text-info border border-info-subtle';
-                                elseif (strpos($c_lower, 'server') !== false) $cat_badge_class = 'bg-dark-subtle text-dark border';
-                            ?>
-                            <tr class="product-live-row"
-                                data-product-id="<?= (int)$p_item['id'] ?>"
-                                data-name="<?= htmlspecialchars(strtolower($p_item['product_name'])) ?>"
-                                data-category="<?= htmlspecialchars(strtolower($p_item['category'])) ?>"
-                                data-has-stock="<?= $stk > 0 ? '1' : '0' ?>">
-                                <td class="text-center text-muted fw-bold"><?= $p_idx + 1 ?></td>
-                                <td>
-                                    <div class="d-flex align-items-center gap-2">
-                                        <div class="kpi-icon-circle kpi-accessories" style="width: 26px; height: 26px; font-size: 0.75rem; border-radius: 6px; flex-shrink: 0;">
-                                            <i class="fas fa-cube"></i>
-                                        </div>
-                                        <div>
-                                            <strong class="text-dark d-block" style="font-size:0.83rem;"><?= htmlspecialchars($p_item['product_name']) ?></strong>
-                                            <span class="badge bg-light text-muted border px-1.5 py-0.5" style="font-size:0.64rem;"><?= htmlspecialchars($p_item['tracking_type'] ?: 'Serialized Asset') ?></span>
-                                        </div>
-                                    </div>
-                                </td>
-                                <td>
-                                    <span class="badge <?= $cat_badge_class ?> px-2 py-1 fw-bold" style="font-size:0.71rem;">
-                                        <?= htmlspecialchars($p_item['category'] ?: 'General') ?>
-                                    </span>
-                                </td>
-                                <td class="text-center">
-                                    <?php if ($stk > 0): ?>
-                                        <span class="badge bg-success text-white fw-bold px-2.5 py-1" style="font-size: 0.8rem; border-radius: 6px;">
-                                            <i class="fas fa-check-circle me-1"></i><?= $stk ?> Unit<?= $stk === 1 ? '' : 's' ?>
-                                        </span>
-                                    <?php else: ?>
-                                        <span class="badge bg-secondary-subtle text-secondary border px-2 py-0.5" style="font-size: 0.72rem;">
-                                            0 (Out of Stock)
-                                        </span>
-                                    <?php endif; ?>
-                                </td>
-                                <td class="text-center" style="font-size:0.74rem;">
-                                    <?php if ($p_item['total_stock_in_qty'] > 0): ?>
-                                        <span class="text-success fw-semibold" title="Unassigned in Stock"><?= $in_stk_units ?> in stock</span>
-                                        <?php if ($assigned_units > 0): ?>
-                                            <span class="text-muted"> &middot; </span>
-                                            <span class="text-primary fw-semibold" title="Assigned to Employees"><?= $assigned_units ?> assigned</span>
-                                        <?php endif; ?>
-                                    <?php else: ?>
-                                        <span class="text-muted">—</span>
-                                    <?php endif; ?>
-                                </td>
-                                <td class="text-end fw-semibold font-monospace" style="font-size:0.79rem;">
-                                    <?= ((float)$p_item['unit_price'] > 0) ? ('৳ ' . number_format($p_item['unit_price'], 2)) : '<span class="text-muted">-</span>' ?>
-                                </td>
-                                <td class="text-center">
-                                    <button type="button" 
-                                            class="btn btn-sm btn-outline-primary btn-quick-stockin-product py-0.5 px-2 text-nowrap" 
-                                            style="font-size:0.72rem; font-weight:600;"
-                                            data-product-id="<?= (int)$p_item['id'] ?>"
-                                            data-product-name="<?= htmlspecialchars($p_item['product_name']) ?>"
-                                            data-category="<?= htmlspecialchars($p_item['category']) ?>"
-                                            title="Quick Stock In this Product">
-                                        <i class="fas fa-plus me-1"></i>Stock In
-                                    </button>
-                                </td>
-                            </tr>
-                            <?php endforeach; ?>
-                        <?php endif; ?>
-                    </tbody>
-                </table>
-            </div>
-        </div>
-    </div>
 
 </div>
 </div>
@@ -3311,6 +3095,19 @@ $(document).ready(function() {
         }
     });
 
+    var drillRefreshBusy=false;
+    var drillRefreshTimer=setInterval(function(){
+        if(document.hidden||drillRefreshBusy||!currentDrillCategory||!drillDownModalEl.classList.contains('show'))return;
+        drillRefreshBusy=true;var requestedCategory=currentDrillCategory;
+        $.ajax({url:'stock_in.php',type:'GET',cache:false,timeout:8000,dataType:'json',data:{action:'get_stock_in_category_details',category:requestedCategory},success:function(res){
+            if(res.status!=='success'||currentDrillCategory!==requestedCategory||!drillDownModalEl.classList.contains('show'))return;
+            cachedDrillRecords=res.records||[];
+            $('#drillTotalRecords').text(res.total_items||0);$('#drillInStockCount').text(res.total_in_stock||0);$('#drillAssignedCount').text(res.total_assigned||0);$('#drillTotalValuation').text('৳ '+(res.total_valuation||'0.00'));
+            renderDrillProductPills(res.products_summary||[]);applyDrillDownFilter();
+        },complete:function(){drillRefreshBusy=false;}});
+    },10000);
+    window.addEventListener('pagehide',function(){clearInterval(drillRefreshTimer);});
+
     function showDrillEmpty() {
         $('#drillEmpty').removeClass('d-none');
         $('#drillTableContainer').addClass('d-none');
@@ -3456,7 +3253,7 @@ $(document).ready(function() {
         }
 
         var totalItems = 0;
-        products.forEach(function(p) { totalItems += (parseInt(p.count) || 0); });
+        products.forEach(function(p) { totalItems += (parseInt(p.total_qty) || 0); });
 
         var pillsHtml = '<button type="button" class="btn btn-xs btn-primary drill-model-filter-btn active py-0.5 px-2.5 rounded-pill fw-semibold" data-model="" style="font-size:0.72rem;">' +
             'All Products (' + totalItems + ')' +
@@ -3464,7 +3261,7 @@ $(document).ready(function() {
 
         products.forEach(function(p) {
             var modelName = p.model_name || 'Unspecified';
-            var count = parseInt(p.count) || 0;
+            var count = parseInt(p.total_qty) || 0;
             pillsHtml += '<button type="button" class="btn btn-xs btn-outline-secondary drill-model-filter-btn py-0.5 px-2.5 rounded-pill fw-semibold" data-model="' + escapeHtml(modelName) + '" style="font-size:0.72rem;">' +
                 escapeHtml(modelName) + ' <span class="badge bg-light text-dark border ms-1">' + count + '</span>' +
                 '</button>';
@@ -3561,117 +3358,9 @@ $(document).ready(function() {
         }
     });
 
-    // Toggle between "By Category" and "By Product"
-    $('#btnViewByCategory').on('click', function() {
-        $(this).removeClass('btn-outline-primary').addClass('btn-primary active');
-        $('#btnViewByProduct').removeClass('btn-primary active').addClass('btn-outline-primary');
-        $('#viewCategoryContainer').removeClass('d-none');
-        $('#viewProductContainer').addClass('d-none');
-    });
 
-    $('#btnViewByProduct').on('click', function() {
-        $(this).removeClass('btn-outline-primary').addClass('btn-primary active');
-        $('#btnViewByCategory').removeClass('btn-primary active').addClass('btn-outline-primary');
-        $('#viewProductContainer').removeClass('d-none');
-        $('#viewCategoryContainer').addClass('d-none');
-    });
-
-    // Real-Time Product Table Instant Search & Filter
-    function filterProductLiveStock() {
-        var q = ($('#productLiveSearchInput').val() || '').toLowerCase().trim();
-        var cat = ($('#productLiveCategoryFilter').val() || '').toLowerCase().trim();
-        var st = ($('#productLiveStatusFilter').val() || '').toLowerCase().trim();
-
-        var visibleCount = 0;
-        $('#productLiveStockTable tbody tr.product-live-row').each(function() {
-            var $row = $(this);
-            var name = ($row.data('name') || '').toString().toLowerCase();
-            var rowCat = ($row.data('category') || '').toString().toLowerCase();
-            var hasStock = $row.data('has-stock') == '1';
-
-            var matchSearch = !q || name.indexOf(q) !== -1 || rowCat.indexOf(q) !== -1;
-            var matchCat = !cat || rowCat.indexOf(cat) !== -1;
-            var matchStatus = true;
-            if (st === 'instock') {
-                matchStatus = hasStock;
-            } else if (st === 'outofstock') {
-                matchStatus = !hasStock;
-            }
-
-            if (matchSearch && matchCat && matchStatus) {
-                $row.show();
-                visibleCount++;
-            } else {
-                $row.hide();
-            }
-        });
-
-        $('#prodFilterCount').text(visibleCount);
-        if (visibleCount === 0) {
-            if ($('#rowProductNoMatch').length === 0) {
-                $('#productLiveStockTable tbody').append('<tr id="rowProductNoMatch"><td colspan="7" class="text-center py-4 text-muted"><i class="fas fa-search me-1"></i> No matching products found.</td></tr>');
-            }
-            $('#rowProductNoMatch').show();
-        } else {
-            $('#rowProductNoMatch').hide();
-        }
-    }
-
-    $('#productLiveSearchInput').on('input', filterProductLiveStock);
-    $('#productLiveCategoryFilter').on('change', filterProductLiveStock);
-    $('#productLiveStatusFilter').on('change', filterProductLiveStock);
-
-    // Quick Stock In button inside product table
-    $(document).on('click', '.btn-quick-stockin-product', function() {
-        var prodId = $(this).data('product-id');
-        var prodName = $(this).data('product-name');
-        var prodCategory = $(this).data('category');
-
-        var matchedCatVal = '';
-        var pCatLower = (prodCategory || '').toString().toLowerCase();
-
-        $('#category_select option').each(function() {
-            var optText = ($(this).text() || '').toLowerCase();
-            var optVal = $(this).val();
-            var optSlug = ($(this).data('slug') || '').toString().toLowerCase();
-            if (optVal && (optText.indexOf(pCatLower) !== -1 || pCatLower.indexOf(optSlug) !== -1 || optSlug === pCatLower)) {
-                matchedCatVal = optVal;
-                return false;
-            }
-        });
-
-        if (matchedCatVal) {
-            $('#category_select').val(matchedCatVal).trigger('change');
-            setTimeout(function() {
-                var foundModel = false;
-                $('#model_select option').each(function() {
-                    if ($(this).data('product-id') == prodId || $(this).val() === prodName) {
-                        $('#model_select').val($(this).val()).trigger('change');
-                        foundModel = true;
-                        return false;
-                    }
-                });
-                if (!foundModel) {
-                    $('#custom_model_input').removeClass('d-none').val(prodName);
-                    $('#brand_model_hidden').val(prodName);
-                    syncBrandModelToSpecs(prodName);
-                }
-            }, 600);
-        } else {
-            $('#custom_model_input').removeClass('d-none').val(prodName);
-            $('#brand_model_hidden').val(prodName);
-            syncBrandModelToSpecs(prodName);
-        }
-
-        var $topSection = $('#category_select');
-        if ($topSection.length) {
-            $('html, body').animate({
-                scrollTop: $topSection.offset().top - 120
-            }, 400);
-        }
-        showToast('Pre-selected ' + prodName + ' for Stock In', 'success');
-    });
 });
 </script>
+<script src="js/stock_overview_live.js?v=2"></script>
 </body>
 </html>

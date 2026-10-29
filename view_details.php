@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__.'/stock_availability_helper.php';
 include 'config.php';
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
@@ -548,15 +549,7 @@ try {
 
     // 2. Stock_in activity & in-stock counts for this company
     $si_stmt = $pdo->prepare("
-        SELECT 
-            s.unique_id,
-            s.purbani_serial_number,
-            s.brand_model,
-            s.present_status,
-            s.quantity,
-            s.company_code,
-            s.created_at,
-            s.sr_date,
+        SELECT s.*,
             p.category as prod_category,
             p.product_name as prod_name
         FROM stock_in s
@@ -572,8 +565,9 @@ try {
         // and status 'In Stock' or blank, counted by quantity.
         $si_status = trim($si['present_status'] ?? '');
         $si_owned = trim($si['company_code'] ?? '') === '' || strcasecmp(trim($si['company_code']), $short_code) === 0;
-        $is_in_stock = $si_owned && ($si_status === '' || strcasecmp($si_status, 'in stock') === 0);
-        $si_qty = max(0, (int)($si['quantity'] ?? 0));
+        $availability=stock_unit_availability($si);
+        $is_in_stock = $si_owned && $availability['available']>0;
+        $si_qty = $availability['available'];
 
         foreach ($db_categories as $cat) {
             $matched = false;
@@ -878,10 +872,6 @@ $user_initials     = strtoupper(substr($current_user_name, 0, 1) . (strpos($curr
             <i data-lucide="trash-2" class="lucide-icon" style="color: #dc2626;"></i>
             <span>Delete Category</span>
           </button>
-          <a href="manage_categories.php" class="vd-header-action" style="background: #f8fafc;">
-            <i data-lucide="settings" class="lucide-icon"></i>
-            <span>Manage All Categories</span>
-          </a>
           <a href="dashboard.php" class="vd-header-action">
             <i data-lucide="arrow-left" class="lucide-icon"></i>
             <span>Dashboard</span>

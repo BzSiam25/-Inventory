@@ -2,12 +2,13 @@
 // config.php
 require_once __DIR__ . '/config/app.php';
 
-if (!defined('ADMIN_SECRET_KEY')) {
-    define('ADMIN_SECRET_KEY', 'purbani@admin');
+// Environment variables or ignored deployment-only overrides; never ship live keys.
+$private_security_file=__DIR__.'/config/security.local.php';
+$private_security=is_file($private_security_file)?require $private_security_file:[];
+foreach(['ADMIN_SECRET_KEY','ADMIN_BACKUP_SECRET_KEY'] as $key){
+    if(!defined($key))define($key,getenv($key)!==false?getenv($key):($private_security[$key]??''));
 }
-if (!defined('ADMIN_BACKUP_SECRET_KEY')) {
-    define('ADMIN_BACKUP_SECRET_KEY', 'admin123');
-}
+unset($private_security,$private_security_file);
 
 /**
  * Format a date/datetime value for display as Y-M-d (e.g. 2026-Aug-08).
@@ -382,6 +383,8 @@ class CentralizedPDOStatementWrapper {
                 }
 
                 if ($existing_asset) {
+                    $return_state=json_decode($existing_asset['custom_fields']??'{}',true)['return_stock']['state']??'';
+                    if(in_array($return_state,['available','repair'],true))throw new RuntimeException('Use Return Transfer Stock In to reassign this returned device.');
                     $is_assigned = (
                         !empty($custom_data['existing_user']) || 
                         !empty($custom_data['existing_user_id']) || 
@@ -1058,13 +1061,13 @@ if (file_exists($db_config_file)) {
     $port = (int)($custom_db['port'] ?? (getenv('DB_PORT') ?: 3306));
     $db_name = $custom_db['database'] ?? $custom_db['db_name'] ?? (getenv('DB_DATABASE') ?: (getenv('DB_NAME') ?: "inventory_db"));
     $username = $custom_db['username'] ?? (getenv('DB_USERNAME') ?: (getenv('DB_USER') ?: "root"));
-    $password = isset($custom_db['password']) ? $custom_db['password'] : (getenv('DB_PASSWORD') !== false ? getenv('DB_PASSWORD') : "pgadmin");
+    $password = isset($custom_db['password']) ? $custom_db['password'] : (getenv('DB_PASSWORD') !== false ? getenv('DB_PASSWORD') : "");
 } else {
     $host = getenv('DB_HOST') ?: "127.0.0.1";
     $port = (int)(getenv('DB_PORT') ?: 3306);
     $db_name = getenv('DB_DATABASE') ?: (getenv('DB_NAME') ?: "inventory_db");
     $username = getenv('DB_USERNAME') ?: (getenv('DB_USER') ?: "root");
-    $password = getenv('DB_PASSWORD') !== false ? getenv('DB_PASSWORD') : "pgadmin";
+    $password = getenv('DB_PASSWORD') !== false ? getenv('DB_PASSWORD') : "";
 }
 
 try {
@@ -1566,7 +1569,7 @@ if (!function_exists('get_next_category_serial_no')) {
             if ($is_laptop) {
                 $stmt_s = $pdo->prepare("SELECT MAX(serial_no) AS max_s FROM assets 
                     WHERE (unique_code = 'LP' OR category_id IN (SELECT id FROM categories WHERE slug IN ('laptop', 'rf_laptop', 'rf-laptop') OR name IN ('Laptop', 'RF Laptop'))) 
-                      AND company_code = ? AND delete_flag = 0 AND scrap_flag = 0");
+                      AND company_code = ?");
                 $stmt_s->execute([$company_code]);
                 $res = $stmt_s->fetch(PDO::FETCH_ASSOC);
                 $max_s = $res['max_s'] ?? null;
@@ -1577,13 +1580,13 @@ if (!function_exists('get_next_category_serial_no')) {
 
                 if ($cat_id) {
                     $stmt_s = $pdo->prepare("SELECT MAX(serial_no) AS max_s FROM assets 
-                        WHERE category_id = ? AND company_code = ? AND delete_flag = 0 AND scrap_flag = 0");
+                        WHERE category_id = ? AND company_code = ?");
                     $stmt_s->execute([$cat_id, $company_code]);
                     $res = $stmt_s->fetch(PDO::FETCH_ASSOC);
                     $max_s = $res['max_s'] ?? null;
                 } elseif ($table) {
                     $stmt_s = $pdo->prepare("SELECT MAX(serial_no) AS max_s FROM `$table` 
-                        WHERE company_code = ? AND delete_flag = 0 AND scrap_flag = 0");
+                        WHERE company_code = ?");
                     $stmt_s->execute([$company_code]);
                     $res = $stmt_s->fetch(PDO::FETCH_ASSOC);
                     $max_s = $res['max_s'] ?? null;
@@ -1593,6 +1596,10 @@ if (!function_exists('get_next_category_serial_no')) {
             $max_s = null;
         }
 
+        // Archived tags remain reserved: deleting a device must not recycle its identity.
+        $archived=$pdo->prepare('SELECT MAX(serial_no) FROM recycle_bin WHERE company_code=? AND unique_code=?');
+        $archived->execute([$company_code,$short_name]);
+        $max_s=max((int)$max_s,(int)$archived->fetchColumn());
         return ($max_s !== null && (int)$max_s > 0) ? (int)$max_s + 1 : 1;
     }
 }

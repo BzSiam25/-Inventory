@@ -29,6 +29,7 @@ try {
         }
     } catch (Exception $e) {}
 
+    $return_filter=in_array('returned_asset_id',$pdo->query('SHOW COLUMNS FROM stock_in')->fetchAll(PDO::FETCH_COLUMN),true)?' AND s.returned_asset_id IS NULL ':'';
     $stmt = $pdo->prepare("
         SELECT s.*, p.category as prod_cat, p.product_name 
         FROM stock_in s 
@@ -49,6 +50,7 @@ try {
             OR (:norm_cat LIKE '%laptop%' AND LOWER(p.category) LIKE '%laptop%')
           )
           AND (s.present_status = 'In Stock' OR s.present_status IS NULL OR s.present_status = '' OR s.present_status = 'Available')
+        $return_filter
         ORDER BY CASE WHEN s.company_code = :company THEN 0 ELSE 1 END, s.id DESC
     ");
     $stmt->execute([

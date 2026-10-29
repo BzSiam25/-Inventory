@@ -1,51 +1,60 @@
-name: CI Pipeline
+name: CI
 
 on:
   push:
-    branches: [ master, main ]
+    branches: [master, main]
   pull_request:
-    branches: [ master, main ]
+    branches: [master, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   lint-and-validate:
-    name: Code Quality & Syntax Check
+    name: PHP ${{ matrix.php }} checks
     runs-on: ubuntu-latest
-
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.1', '8.2']
     steps:
-      - name: Checkout Source Code
-        uses: actions/checkout@v4
-
-      - name: Setup PHP Environment
-        uses: shivammathur/setup-php@v2
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.2'
-          extensions: pdo, pdo_mysql, mysqli, gd, zip, bcmath
-          tools: composer
-
-      - name: Validate Composer Configuration
+          php-version: ${{ matrix.php }}
+          extensions: pdo_mysql, mysqli, gd, zip, bcmath, mbstring, dom, xml, xmlreader, xmlwriter, simplexml, fileinfo
+          coverage: none
+          tools: composer:v2
+      - name: Validate Composer metadata
         run: composer validate --strict --no-check-publish
-
-      - name: PHP Syntax Check (Lint)
+      - name: PHP syntax
         run: |
-          echo "Running syntax check across PHP files..."
-          find . -name "*.php" ! -path "./vendor/*" ! -path "./phpmyadmin/*" -print0 | xargs -0 -n1 -P4 php -l
+          php tools/checks/lint.php
+          find . -name '*.php' ! -path './vendor/*' ! -path './phpmyadmin/*' ! -path './uploads/*' -print0 | xargs -0 -n1 -P4 php -l
+      - name: Database-free regression checks
+        run: |
+          php tests/stock_availability.php
+          php tests/requisition_vendor_lines.php
 
   docker-build:
-    name: Docker Build Verification
+    name: Docker build
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     needs: lint-and-validate
-
     steps:
-      - name: Checkout Source Code
-        uses: actions/checkout@v4
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
-      - name: Build Production Image
-        uses: docker/build-push-action@v5
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
         with:
           context: .
           file: ./Dockerfile
           push: false
           tags: inventory-app:ci-test
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

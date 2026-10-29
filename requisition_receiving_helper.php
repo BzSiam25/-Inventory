@@ -4,6 +4,8 @@
 
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/notification_helper.php';
+require_once __DIR__ . '/requisition_vendor_helper.php';
+require_once __DIR__ . '/requisition_allocation_helper.php';
 
 if (!function_exists('ensure_requisition_receiving_schema')) {
     /**
@@ -520,6 +522,7 @@ if (!function_exists('process_requisition_partial_receiving')) {
      */
     function process_requisition_partial_receiving($pdo, $requisition_id, $received_qtys, $metadata = []) {
         ensure_requisition_receiving_schema($pdo);
+        ensure_requisition_vendor_schema($pdo);
         if (!$pdo || empty($requisition_id)) {
             throw new Exception("Invalid database connection or requisition ID.");
         }
@@ -571,12 +574,22 @@ if (!function_exists('process_requisition_partial_receiving')) {
 
             if ($qty_num > 0) {
                 $total_receiving_now += $qty_num;
+                $vendor_lines = normalize_requisition_vendor_lines($metadata['vendor_lines'][$item_id] ?? [], $qty_num, [
+                    'vendor' => trim($metadata['purchase_from'] ?? ''),
+                    'invoice' => trim($metadata['challan_no'] ?? ''),
+                    'unit_price' => (float)($metadata['unit_price'][$item_id] ?? 0),
+                    'serial' => trim($metadata['serial_no'][$item_id] ?? ($current_item['serial_no'] ?? ''))
+                ]);
+                foreach ($vendor_lines as $vendor_line) {
                 $items_to_process[] = [
                     'item' => $current_item,
-                    'receiving_qty' => $qty_num,
+                    'receiving_qty' => $vendor_line['quantity'],
                     'req_qty' => $current_req,
-                    'recv_so_far' => $current_recv
+                    'recv_so_far' => $current_recv,
+                    'vendor_line' => $vendor_line
                 ];
+                $current_recv += $vendor_line['quantity'];
+                }
             }
         }
 
@@ -606,6 +619,28 @@ if (!function_exists('process_requisition_partial_receiving')) {
         $pdo->beginTransaction();
 
         try {
+            // Lock all affected items and recheck quantities to prevent concurrent over-receiving.
+            $locked_received = [];
+            $locked_requested = [];
+            $lock_item = $pdo->prepare('SELECT requested_qty, quantity, received_qty FROM requisition_items WHERE id = ? AND requisition_id = ? FOR UPDATE');
+            foreach ($items_to_process as &$locked_entry) {
+                $locked_id = $locked_entry['item']['id'];
+                if (!isset($locked_received[$locked_id])) {
+                    $lock_item->execute([$locked_id, $requisition_id]);
+                    $locked_row = $lock_item->fetch(PDO::FETCH_ASSOC);
+                    if (!$locked_row) throw new Exception('Requisition item no longer exists.');
+                    $locked_received[$locked_id] = (int)$locked_row['received_qty'];
+                    $locked_entry['req_qty'] = (int)($locked_row['requested_qty'] > 0 ? $locked_row['requested_qty'] : $locked_row['quantity']);
+                    $locked_requested[$locked_id] = $locked_entry['req_qty'];
+                }
+                $locked_entry['req_qty'] = $locked_requested[$locked_id];
+                $locked_entry['recv_so_far'] = $locked_received[$locked_id];
+                $locked_received[$locked_id] += $locked_entry['receiving_qty'];
+                if ($locked_received[$locked_id] > $locked_entry['req_qty']) throw new Exception('Due balance changed. Reload and receive again.');
+            }
+            unset($locked_entry);
+            $vendor_receipt_insert = $pdo->prepare('INSERT INTO requisition_vendor_receipts (requisition_id,requisition_item_id,vendor_name,invoice_no,quantity,unit_price,received_date,company_code,document_path,created_by) VALUES (?,?,?,?,?,?,?,?,?,?)');
+            $link_vendor_receipt = $pdo->prepare('UPDATE stock_in SET vendor_receipt_id = ? WHERE id = ?');
             $stmt_update_item = $pdo->prepare("
                 UPDATE requisition_items 
                 SET requested_qty = ?, received_qty = ?, due_qty = ?, receiving_status = ? 
@@ -638,6 +673,9 @@ if (!function_exists('process_requisition_partial_receiving')) {
             $created_stock_in_ids = [];
             foreach ($items_to_process as $entry) {
                 $item = $entry['item'];
+                $vendor_line = $entry['vendor_line'];
+                $purchase_from = $vendor_line['vendor'] ?: (trim($metadata['purchase_from'] ?? '') ?: 'Requisition #' . $requisition_id);
+                $challan_no = $vendor_line['invoice'];
                 $recv_qty = $entry['receiving_qty'];
                 $req_qty = $entry['req_qty'];
                 $recv_so_far = $entry['recv_so_far'];
@@ -650,7 +688,7 @@ if (!function_exists('process_requisition_partial_receiving')) {
                 $stmt_update_item->execute([$req_qty, $new_received, $new_due, $item_status, $item['id']]);
 
                 // 1B. Extract & Sync Serial Number (if provided in metadata or item record)
-                $input_serial = isset($metadata['serial_no'][$item['id']]) ? trim($metadata['serial_no'][$item['id']]) : (!empty($item['serial_no']) ? trim($item['serial_no']) : '');
+                $input_serial = $vendor_line['serial'];
                 if ($input_serial !== '') {
                     try {
                         $st_sn_up = $pdo->prepare("UPDATE requisition_items SET serial_no = ? WHERE id = ?");
@@ -666,7 +704,7 @@ if (!function_exists('process_requisition_partial_receiving')) {
 
                 // 2. Resolve Master Product Catalog & Respective Category
                 $item_name_clean = trim($item['item_name']);
-                $unit_price = isset($metadata['unit_price'][$item['id']]) ? floatval($metadata['unit_price'][$item['id']]) : 0.00;
+                $unit_price = (float)$vendor_line['unit_price'];
                 $total_calc_cost = $unit_price * $recv_qty;
 
                 $st_prod = $pdo->prepare("SELECT id, product_name, category, tracking_type FROM products WHERE LOWER(TRIM(product_name)) = LOWER(TRIM(?)) LIMIT 1");
@@ -753,6 +791,9 @@ if (!function_exists('process_requisition_partial_receiving')) {
                     }
                 }
 
+                $is_shared_target = requisition_is_shared_target($raw_required_for);
+                if ($is_shared_target) $line_candidates = [];
+
                 // Query beneficiaries already assigned to this requisition item to prevent duplicates on partial receivings
                 $st_already = $pdo->prepare("
                     SELECT assigned_employee_id, purchase_for_user 
@@ -798,6 +839,8 @@ if (!function_exists('process_requisition_partial_receiving')) {
                 }
 
                 $row_company = !empty($item['company_name']) ? trim($item['company_name']) : $company_code;
+                $vendor_receipt_insert->execute([$requisition_id, $item['id'], $purchase_from, $challan_no, $entry['receiving_qty'], $vendor_line['unit_price'], $sr_date, $row_company, $metadata['payment_slip_path'] ?? ($metadata['payment_invoice'] ?? null), $_SESSION['emp_id'] ?? null]);
+                $vendor_receipt_id = (int)$pdo->lastInsertId();
 
                 // 4. Insert each received unit as an individual row (quantity = 1 each)
                 $auto_comment = "Auto-received from Requisition #" . $requisition_id;
@@ -847,7 +890,7 @@ if (!function_exists('process_requisition_partial_receiving')) {
                         $unit_b_name  = '';
                         $unit_b_emp   = '';
                         $unit_b_desig = '';
-                        $unit_b_dept  = '';
+                        $unit_b_dept  = $is_shared_target ? requisition_shared_target_label($raw_required_for) : '';
                         $unit_b_sec   = '';
                         $assigned_emp_id = null;
                     }
@@ -880,7 +923,9 @@ if (!function_exists('process_requisition_partial_receiving')) {
                         $item['id'],
                         $assigned_emp_id
                     ]);
-                    $created_stock_in_ids[] = (int)$pdo->lastInsertId();
+                    $created_id = (int)$pdo->lastInsertId();
+                    $created_stock_in_ids[] = $created_id;
+                    $link_vendor_receipt->execute([$vendor_receipt_id, $created_id]);
                 }
 
                 // 5. Update products & respective branch inventory counts

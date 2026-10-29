@@ -19,6 +19,23 @@ try {
 } catch (Exception $e) {}
 
 // Product name suggestions for the shared (department / whole office) product list
+$department_sections = [];
+try {
+    $section_query = $pdo->prepare("SELECT DISTINCT company, department, section FROM employee_info WHERE department IS NOT NULL AND TRIM(department) != '' AND section IS NOT NULL AND TRIM(section) != ''" . ($is_super_admin ? '' : ' AND company = ?') . ' ORDER BY company, department, section');
+    $section_query->execute($is_super_admin ? [] : [$user_branch]);
+    foreach ($section_query->fetchAll(PDO::FETCH_ASSOC) as $section_row) {
+        $section_company = trim($section_row['company']);
+        foreach ($factory_names as $company_code => $company_label) {
+            if (strcasecmp($section_company, $company_code) === 0 || strcasecmp($section_company, $company_label) === 0) {
+                $section_company = $company_code;
+                break;
+            }
+        }
+        $department_sections[$section_company][trim($section_row['department'])][] = trim($section_row['section']);
+    }
+} catch (Exception $e) { error_log('Department section lookup failed: ' . $e->getMessage()); }
+
+// Product name suggestions for the shared (department / whole office) product list
 $product_suggestions = [];
 try {
     $product_suggestions = $pdo->query("
@@ -210,7 +227,8 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     $dept_company = trim($_POST['dept_company'] ?? '');
     if ($dept_scope === 'office' && !empty($_POST['enable_dept_allocation'])) {
         // Whole office / company: no single department, target is the entire office
-        $dept_name = 'Whole Office (' . (!empty($dept_company) ? $dept_company : $target_company) . ')';
+        $office_company = !empty($dept_company) ? $dept_company : $target_company;
+        $dept_name = $office_company === 'HO' ? 'Head Office All' : 'Whole Office (' . $office_company . ')';
     }
     $shared_kind = $dept_scope === 'office' ? 'Whole Office' : 'Department';
     $dept_section = trim($_POST['dept_section'] ?? '');
@@ -225,6 +243,23 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     // If department toggle is explicitly checked or company is chosen, department name must be specified
     if (!empty($_POST['enable_dept_allocation']) && (empty($dept_name) || $dept_name === '__other__')) {
         $validation_error = "Target Department cannot be empty when Department / Shared allocation is enabled.";
+    }
+
+    $extra_shared_targets = [];
+    if ($enable_dept) {
+        foreach (($_POST['extra_scope'] ?? []) as $extra_index => $extra_scope) {
+            $extra_company = trim($_POST['extra_company'][$extra_index] ?? '');
+            $extra_department = trim($_POST['extra_department'][$extra_index] ?? '');
+            if (!isset($factory_names[$extra_company]) || (!$is_super_admin && $extra_company !== $user_branch)) {
+                $validation_error = 'Please select an authorized company for every shared allocation.';
+                break;
+            }
+            if ($extra_scope !== 'office' && $extra_department === '') {
+                $validation_error = 'Please select a department for every shared allocation.';
+                break;
+            }
+            $extra_shared_targets[] = $extra_scope === 'office' ? ($extra_company === 'HO' ? 'Head Office All' : 'Whole Office (' . $extra_company . ')') : $extra_department . ' [' . $extra_company . ']';
+        }
     }
 
     // 3. Ensure at least one target exists
@@ -281,6 +316,10 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                 $agg_b_secs    = implode(', ', array_unique(array_filter(array_column($beneficiaries_data, 'section'))));
                 $header_status = $beneficiaries_data[0]['status'] ?? 'Existing';
                 $header_join   = $beneficiaries_data[0]['join_date'] ?? null;
+            }
+
+            if ($extra_shared_targets) {
+                $agg_b_depts = implode(', ', array_unique(array_merge([$agg_b_depts], $extra_shared_targets)));
             }
 
             // Aggregate items
@@ -1170,31 +1209,15 @@ $factory_names = get_factory_names();
                     </div>
                     <div class="col-md-5 dept-scope-only">
                         <label class="form-label">Section / Sub-department</label>
-                        <input type="text" name="dept_section" id="dept_section" class="form-control" placeholder="e.g. Accounts, Billing, Quality...">
+                        <select name="dept_section" id="dept_section" class="form-select"><option value="">-- Select Department First --</option></select>
                     </div>
                     <div class="col-md-4">
                         <label class="form-label">Usage Location / Room</label>
                         <input type="text" name="dept_location" id="dept_location" class="form-control" placeholder="e.g. Accounts Room 302, Conference Hall, Server Room">
                     </div>
-                    <div class="col-md-4">
-                        <label class="form-label">Asset Custodian / In-Charge ID <span class="text-muted fw-normal" style="font-size:0.68rem; text-transform:none;">(Optional)</span></label>
-                        <div class="d-flex">
-                            <input type="text" name="custodian_emp_id" id="custodian_emp_id" class="form-control input-with-fetch" placeholder="e.g. 18003835 (Optional)">
-                            <button type="button" class="fetch-btn" id="fetchCustodian" title="Search Custodian"><i class="fas fa-search"></i></button>
-                        </div>
-                    </div>
-                    <div class="col-md-4">
-                        <label class="form-label">Custodian Name & Designation</label>
-                        <div class="row g-1">
-                            <div class="col-7">
-                                <input type="text" name="custodian_name" id="custodian_name" class="form-control" placeholder="Auto-filled Name" readonly style="background-color: #f8fafc;">
-                            </div>
-                            <div class="col-5">
-                                <input type="text" name="custodian_designation" id="custodian_designation" class="form-control" placeholder="Designation" readonly style="background-color: #f8fafc;">
-                            </div>
-                        </div>
-                    </div>
                 </div>
+                <div id="additional_shared_targets" class="mt-2"></div>
+                <button type="button" id="add_shared_target" class="btn btn-sm btn-outline-primary mt-2">+ Add Department / Office</button>
 
                 <!-- Products & Quantity for the shared target (each row becomes an item in Section 3) -->
                 <div class="shared-products mt-2">
@@ -1387,7 +1410,7 @@ $factory_names = get_factory_names();
     function getEffectiveDepartmentName() {
         if (isWholeOfficeScope()) {
             let comp = getSharedCompany();
-            return comp ? `Whole Office (${comp})` : 'Whole Office';
+            return comp === 'HO' ? 'Head Office All' : (comp ? `Whole Office (${comp})` : 'Whole Office');
         }
         let val = $('#dept_name').val();
         if (val === '__other__') {
@@ -1398,6 +1421,7 @@ $factory_names = get_factory_names();
 
     // Toggle switch for Part B (Department / Shared Usage)
     $('#enable_dept_allocation').on('change', function() {
+        $('#additional_shared_targets input, #additional_shared_targets select').prop('disabled', !this.checked);
         if ($(this).is(':checked')) {
             $('#department_mode_wrapper').slideDown(180);
             if (isSuperAdmin && !$('#dept_company').val()) {
@@ -1562,7 +1586,56 @@ $factory_names = get_factory_names();
         refreshBeneficiaryDropdowns();
     });
 
-    // Custodian search
+    const departmentSections = <?= json_encode($department_sections, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+    function fillDepartmentSection(company, department, field, office) {
+        const companyMap = departmentSections[company] || {};
+        const matchedDepartment = Object.keys(companyMap).find(name => name.trim().toLowerCase() === String(department || '').trim().toLowerCase());
+        const sections = [...new Set(office ? [] : (companyMap[matchedDepartment] || []))];
+        const previous = field.val();
+        field.empty().append(new Option(office ? '-- Not applicable --' : (sections.length ? '-- Select Section --' : '-- No section recorded --'), ''));
+        sections.forEach(section => field.append(new Option(section, section)));
+        field.val(sections.includes(previous) ? previous : (sections.length === 1 ? sections[0] : ''));
+        field.attr('title', 'Department and section options from the employee directory.');
+    }
+    $('#dept_name, #dept_company, #dept_name_custom, input[name="dept_scope"]').on('change', function() {
+        fillDepartmentSection($('#dept_company').val(), getEffectiveDepartmentName(), $('#dept_section'), isWholeOfficeScope());
+        refreshBeneficiaryDropdowns();
+    });
+    $(document).on('change', '#additional_shared_targets .extra-scope, #additional_shared_targets [name="extra_company[]"], #additional_shared_targets .extra-department', function() {
+        const card = $(this).closest('.extra-shared-target');
+        fillDepartmentSection(card.find('[name="extra_company[]"]').val(), card.find('.extra-department').val(), card.find('[name="extra_section[]"]'), card.find('.extra-scope').val() === 'office');
+        refreshBeneficiaryDropdowns();
+    });
+
+    // Additional shared targets use the same Section 3 allocation dropdowns.
+    $('#add_shared_target').on('click', function() {
+        const card = $('<div class="extra-shared-target border rounded-2 p-2 mb-2 bg-white"></div>');
+        card.append('<div class="d-flex justify-content-between mb-2"><strong>Department / Office allocation</strong><button type="button" class="btn btn-sm btn-outline-danger remove-shared-target">Remove</button></div>');
+        const fields = $('<div class="row g-2"></div>');
+        const scope = $('<select name="extra_scope[]" class="form-select extra-scope"><option value="department">Specific Department</option><option value="office">Whole Office / Company</option></select>');
+        const company = $('#dept_company').clone().removeAttr('id').attr('name', 'extra_company[]').val($('#dept_company').val());
+        company.prop('required', true);
+        const department = $('#dept_name').clone().removeAttr('id').attr('name', 'extra_department[]').addClass('extra-department');
+        department.find('option[value="__other__"]').remove();
+        department.prop('required', true);
+        const section = $('<select name="extra_section[]" class="form-select"><option value="">-- Select Department First --</option></select>');
+        const location = $('<input name="extra_location[]" class="form-control" placeholder="Usage Location / Room">');
+        [['Allocate to',scope],['Company / Branch',company],['Department',department],['Section',section],['Location',location]].forEach(([label,control]) => {
+            const column = $('<div class="col-md-4"></div>');
+            column.append($('<label class="form-label"></label>').text(label),control); fields.append(column);
+        });
+        card.append(fields, '<small class="text-muted">Select this target for products in Section 3.</small>');
+        $('#additional_shared_targets').append(card); refreshBeneficiaryDropdowns();
+    });
+    $(document).on('click','.remove-shared-target',function(){ $(this).closest('.extra-shared-target').remove(); refreshBeneficiaryDropdowns(); });
+    $(document).on('input change','#additional_shared_targets input, #additional_shared_targets select',function(){
+        const card=$(this).closest('.extra-shared-target');
+        const office=card.find('.extra-scope').val()==='office';
+        card.find('.extra-department').prop('required',!office).closest('.col-md-4').toggle(!office);
+        refreshBeneficiaryDropdowns();
+    });
+
+    // Custodian search (legacy handler, fields no longer shown).
     function fetchCustodianDetails() {
         let empId = $('#custodian_emp_id').val().trim();
         if (!empId) {
@@ -1730,6 +1803,16 @@ $factory_names = get_factory_names();
         let custodianName = ($('#custodian_name').val() || '').trim();
 
         let deptOptions = [];
+        if (deptActive) $('#additional_shared_targets .extra-shared-target').each(function(){
+            const scope=$(this).find('[name="extra_scope[]"]').val();
+            const company=$(this).find('[name="extra_company[]"]').val();
+            const department=$(this).find('.extra-department').val();
+            const section=($(this).find('[name="extra_section[]"]').val()||'').trim();
+            const location=($(this).find('[name="extra_location[]"]').val()||'').trim();
+            if (!company || (scope!=='office'&&!department)) return;
+            const label=(scope==='office'?(company==='HO'?'Head Office All':`Whole Office (${company})`):`${department} [${company}]`)+[section,location].filter(Boolean).map(v=>' / '+v).join('')+' (Shared Asset)';
+            deptOptions.push({val:label,text:label});
+        });
         if (deptActive && deptName) {
             if (location) {
                 let locLabel = `${deptName} - ${location} (Shared)`;

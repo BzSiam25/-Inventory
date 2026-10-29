@@ -47,3 +47,14 @@ desktop.ini
 # Database Backups (preserve schema/migrations, ignore raw backups)
 /database/backups/*.sql
 !/database/backups/.gitkeep
+# Browser/test output (local only)
+/test-results/
+/playwright-report/
+**/__pycache__/
+*.pyc
+
+# Private employee datasets and local pre-publication archives
+/database/backups/repository-cleanup-*/
+/database/seeds/employee info.xlsx
+
+/config/security.local.php
