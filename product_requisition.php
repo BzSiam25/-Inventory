@@ -1219,25 +1219,7 @@ $factory_names = get_factory_names();
                 <div id="additional_shared_targets" class="mt-2"></div>
                 <button type="button" id="add_shared_target" class="btn btn-sm btn-outline-primary mt-2">+ Add Department / Office</button>
 
-                <!-- Products & Quantity for the shared target (each row becomes an item in Section 3) -->
-                <div class="shared-products mt-2">
-                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
-                        <div>
-                            <label class="form-label mb-0">Products &amp; Quantity</label>
-                            <div class="text-muted" style="font-size: 0.7rem;">Type the product and how many are needed. Each row is added to Section 3 automatically.</div>
-                        </div>
-                        <button type="button" class="btn btn-sm btn-outline-primary rounded-2 px-3 py-1" style="font-size: 0.76rem;" onclick="addSharedProductRow()">
-                            <i class="fas fa-plus me-1"></i> Add Product
-                        </button>
-                    </div>
-                    <div id="shared_products_list"></div>
-                    <div class="shared-products-total" id="shared_products_total"></div>
-                    <datalist id="shared_product_suggestions">
-                        <?php foreach ($product_suggestions as $ps): ?>
-                            <option value="<?= htmlspecialchars($ps) ?>">
-                        <?php endforeach; ?>
-                    </datalist>
-                </div>
+
             </div>
         </div>
     </div>
@@ -1294,9 +1276,8 @@ $factory_names = get_factory_names();
                     </select>
                     <div class="invalid-feedback-custom text-danger small mt-1 b-select-warning" style="display:none; font-size:0.72rem;"><i class="fas fa-exclamation-circle me-1"></i>Assigned beneficiary was removed.</div>
                 </div>
-                <div class="col-md-4"><label class="form-label">Specification</label><input type="text" name="specification[]" class="form-control" placeholder="e.g. 16GB RAM, Intel i7..."></div>
-                <div class="col-md-3"><label class="form-label">Serial No / S/N (Optional)</label><input type="text" name="serial_no[]" class="form-control" placeholder="e.g. SN-98765432"></div>
-                <div class="col-md-3"><label class="form-label">Purpose / Reason</label><input type="text" name="purpose_reason[]" class="form-control" placeholder="Reason for requisition"></div>
+                <div class="col-md-6"><label class="form-label">Specification</label><input type="text" name="specification[]" class="form-control" placeholder="e.g. 16GB RAM, Intel i7..."></div>
+                <div class="col-md-4"><label class="form-label">Purpose / Reason</label><input type="text" name="purpose_reason[]" class="form-control" placeholder="Reason for requisition"></div>
                 <div class="col-md-2"><label class="form-label">Status</label>
                     <select name="product_status[]" class="form-select"><option value="New">New</option><option value="Replacement">Replacement</option></select>
                 </div>
@@ -1431,10 +1412,6 @@ $factory_names = get_factory_names();
         } else {
             $('#department_mode_wrapper').slideUp(180);
         }
-        if ($(this).is(':checked') && !$('#shared_products_list .shared-product-row').length) {
-            addSharedProductRow();
-        }
-        syncAllSharedProducts(); // adds linked items when on, removes them when off
         refreshBeneficiaryDropdowns();
     });
 
@@ -1467,121 +1444,6 @@ $factory_names = get_factory_names();
     }
     $('input[name="dept_scope"]').on('change', applyDeptScope);
 
-    // ── Part B: Products & Quantity (each row drives one linked item row in Section 3) ──
-    let sharedProductSeq = 0;
-
-    function addSharedProductRow(name, qty) {
-        let id = 'sp' + (++sharedProductSeq);
-        let $row = $(`
-            <div class="shared-product-row" data-sp-id="${id}">
-                <span class="sp-num"></span>
-                <input type="text" class="form-control sp-name" list="shared_product_suggestions" placeholder="Product name, e.g. Desktop PC, Monitor, UPS">
-                <div class="input-group sp-qty-wrap">
-                    <span class="input-group-text">Qty</span>
-                    <input type="number" class="form-control sp-qty" min="1" value="1">
-                </div>
-                <button type="button" class="btn btn-sm btn-outline-danger sp-remove" title="Remove product"><i class="fas fa-trash"></i></button>
-            </div>`);
-        $row.find('.sp-name').val(name || '');
-        $row.find('.sp-qty').val(qty || 1);
-        $('#shared_products_list').append($row);
-        renumberSharedProducts();
-        syncSharedProduct($row);
-        return $row;
-    }
-
-    function renumberSharedProducts() {
-        let $rows = $('#shared_products_list .shared-product-row');
-        let units = 0, products = 0;
-        $rows.each(function(i) {
-            $(this).find('.sp-num').text(i + 1);
-            if (($(this).find('.sp-name').val() || '').trim()) {
-                products++;
-                units += Math.max(1, parseInt($(this).find('.sp-qty').val(), 10) || 1);
-            }
-        });
-        $('#shared_products_total').html(products
-            ? `<i class="fas fa-boxes-stacked me-1"></i>${products} product${products > 1 ? 's' : ''} · ${units} unit${units > 1 ? 's' : ''} for ${getEffectiveDepartmentName() || 'the shared target'}`
-            : '');
-    }
-
-    function linkedItemRow(id) {
-        return $('#dynamic_items .item-row[data-sp-link="' + id + '"]');
-    }
-
-    function unlinkItemRow($item) {
-        $item.removeAttr('data-sp-link');
-        $item.find('.sp-badge').remove();
-        $item.find('[name="item_name[]"], [name="quantity[]"]').prop('readonly', false).css('background-color', '');
-        $item.find('.b-required-for-select').data('user-touched', false).val('');
-    }
-
-    function dropLinkedItem(id) {
-        let $item = linkedItemRow(id);
-        if (!$item.length) return;
-        if ($('#dynamic_items .item-row').length > 1) {
-            $item.remove();
-        } else {
-            unlinkItemRow($item);
-            $item.find('[name="item_name[]"]').val('');
-            $item.find('[name="quantity[]"]').val(1);
-        }
-    }
-
-    function syncSharedProduct($row) {
-        let id = $row.attr('data-sp-id');
-        let name = ($row.find('.sp-name').val() || '').trim();
-        let qty = Math.max(1, parseInt($row.find('.sp-qty').val(), 10) || 1);
-        let $item = linkedItemRow(id);
-
-        if (!name || !isDepartmentAllocationActive()) {
-            dropLinkedItem(id);
-            refreshBeneficiaryDropdowns();
-            renumberSharedProducts();
-            return;
-        }
-
-        if (!$item.length) {
-            // Reuse an untouched empty item row, otherwise add a new one
-            $item = $('#dynamic_items .item-row').filter(function() {
-                return !$(this).attr('data-sp-link') && !($(this).find('[name="item_name[]"]').val() || '').trim();
-            }).first();
-            if (!$item.length) {
-                addItemRow();
-                $item = $('#dynamic_items .item-row').last();
-            }
-            $item.attr('data-sp-link', id);
-            $item.find('.item-tagline').after('<span class="sp-badge"><i class="fas fa-link me-1"></i>From Part B</span>');
-            $item.find('[name="item_name[]"], [name="quantity[]"]').prop('readonly', true).css('background-color', '#f1f5f9');
-            $item.find('.b-required-for-select').data('user-touched', true);
-        }
-
-        $item.find('[name="item_name[]"]').val(name);
-        $item.find('[name="quantity[]"]').val(qty);
-        let $comp = $item.find('select[name="company_name[]"]');
-        if ($comp.length && !$comp.val() && $('#dept_company').val()) {
-            $comp.val($('#dept_company').val());
-        }
-        refreshBeneficiaryDropdowns();
-        renumberSharedProducts();
-    }
-
-    function syncAllSharedProducts() {
-        $('#shared_products_list .shared-product-row').each(function() { syncSharedProduct($(this)); });
-    }
-
-    $(document).on('input change', '#shared_products_list .sp-name, #shared_products_list .sp-qty', function() {
-        syncSharedProduct($(this).closest('.shared-product-row'));
-    });
-
-    $(document).on('click', '#shared_products_list .sp-remove', function() {
-        let $row = $(this).closest('.shared-product-row');
-        dropLinkedItem($row.attr('data-sp-id'));
-        $row.remove();
-        if (!$('#shared_products_list .shared-product-row').length) addSharedProductRow();
-        refreshBeneficiaryDropdowns();
-        renumberSharedProducts();
-    });
     $(document).on('input change', '#dynamic_items [name="quantity[]"], #dynamic_items [name="company_name[]"]', function() {
         refreshBeneficiaryDropdowns();
     });
@@ -1802,33 +1664,29 @@ $factory_names = get_factory_names();
         let section = ($('#dept_section').val() || '').trim();
         let custodianName = ($('#custodian_name').val() || '').trim();
 
+        // One complete option per Part B target, never separate options for
+        // its department, section and location.
         let deptOptions = [];
-        if (deptActive) $('#additional_shared_targets .extra-shared-target').each(function(){
-            const scope=$(this).find('[name="extra_scope[]"]').val();
-            const company=$(this).find('[name="extra_company[]"]').val();
-            const department=$(this).find('.extra-department').val();
-            const section=($(this).find('[name="extra_section[]"]').val()||'').trim();
-            const location=($(this).find('[name="extra_location[]"]').val()||'').trim();
-            if (!company || (scope!=='office'&&!department)) return;
-            const label=(scope==='office'?(company==='HO'?'Head Office All':`Whole Office (${company})`):`${department} [${company}]`)+[section,location].filter(Boolean).map(v=>' / '+v).join('')+' (Shared Asset)';
-            deptOptions.push({val:label,text:label});
-        });
-        if (deptActive && deptName) {
-            if (location) {
-                let locLabel = `${deptName} - ${location} (Shared)`;
-                deptOptions.push({ val: locLabel, text: locLabel });
-            }
-            let baseLabel = `${deptName} (Shared Asset)`;
-            deptOptions.push({ val: baseLabel, text: baseLabel });
-
-            if (custodianName) {
-                let custLabel = `${deptName} (In-Charge: ${custodianName})`;
-                deptOptions.push({ val: custLabel, text: custLabel });
-            }
-            if (section && section !== location) {
-                let secLabel = `${deptName} (${section}) (Shared)`;
-                deptOptions.push({ val: secLabel, text: secLabel });
-            }
+        function addDepartmentTarget(scope, company, department, section, location) {
+            if (!company || (scope !== 'office' && !department)) return;
+            const target = scope === 'office'
+                ? (company === 'HO' ? 'Head Office All' : `Whole Office (${company})`)
+                : `${department} [${company}]`;
+            const details = [scope === 'office' ? '' : section, location].filter(Boolean);
+            const label = target + details.map(value => ' / ' + value).join('') + ' (Shared Asset)';
+            if (!deptOptions.some(option => option.val === label)) deptOptions.push({val:label,text:label});
+        }
+        if (deptActive) {
+            addDepartmentTarget(isWholeOfficeScope() ? 'office' : 'department', $('#dept_company').val(), deptName, section, location);
+            $('#additional_shared_targets .extra-shared-target').each(function(){
+                addDepartmentTarget(
+                    $(this).find('[name="extra_scope[]"]').val(),
+                    $(this).find('[name="extra_company[]"]').val(),
+                    $(this).find('.extra-department').val(),
+                    ($(this).find('[name="extra_section[]"]').val() || '').trim(),
+                    ($(this).find('[name="extra_location[]"]').val() || '').trim()
+                );
+            });
         }
 
         // 3. Determine Requisition Mode and update badge
@@ -1974,7 +1832,6 @@ $factory_names = get_factory_names();
             }
         });
 
-        if (typeof renumberSharedProducts === 'function') renumberSharedProducts();
     }
 
     const isSuperAdmin = <?= $is_super_admin ? 'true' : 'false' ?>;
@@ -2016,9 +1873,8 @@ $factory_names = get_factory_names();
                     </select>
                     <div class="invalid-feedback-custom text-danger small mt-1 b-select-warning" style="display:none; font-size:0.72rem;"><i class="fas fa-exclamation-circle me-1"></i>Assigned allocation target was removed or changed.</div>
                 </div>
-                <div class="col-md-4"><label class="form-label">Specification</label><input type="text" name="specification[]" class="form-control" placeholder="e.g. 16GB RAM, Intel i7..."></div>
-                <div class="col-md-3"><label class="form-label">Serial No / S/N (Optional)</label><input type="text" name="serial_no[]" class="form-control" placeholder="e.g. SN-98765432"></div>
-                <div class="col-md-3"><label class="form-label">Purpose / Reason</label><input type="text" name="purpose_reason[]" class="form-control" placeholder="Reason for requisition"></div>
+                <div class="col-md-6"><label class="form-label">Specification</label><input type="text" name="specification[]" class="form-control" placeholder="e.g. 16GB RAM, Intel i7..."></div>
+                <div class="col-md-4"><label class="form-label">Purpose / Reason</label><input type="text" name="purpose_reason[]" class="form-control" placeholder="Reason for requisition"></div>
                 <div class="col-md-2"><label class="form-label">Status</label>
                     <select name="product_status[]" class="form-select"><option value="New">New</option><option value="Replacement">Replacement</option></select>
                 </div>

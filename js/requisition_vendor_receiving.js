@@ -91,7 +91,7 @@
         const rows = document.createElement('div');
         const add = document.createElement('button'); add.type = 'button'; add.className = 'vendor-split-toggle'; add.textContent = '+ Add vendor';
         const note = document.createElement('div'); note.className = 'vendor-split-note';
-        note.textContent = 'Split this item between vendors. Blank invoice uses the shipment invoice; the uploaded document applies to this receipt.';
+        note.textContent = 'Split this item between vendors. Blank invoice uses the shipment invoice. Upload each vendor invoice beside its invoice number.';
         const total = document.createElement('div'); total.className = 'vendor-split-total'; total.setAttribute('role', 'status');
         panel.append(note, rows, add, total); box.append(toggle, panel); host.append(box);
         let next = 0, original = quantity.value;
@@ -124,6 +124,12 @@
             if (key === 'unit_price') { input.min = '0'; input.step = '.01'; }
             wrapper.append(input); row.append(wrapper);
           });
+          if(form.id==='receiveItemForm'){
+            const label=document.createElement('label');label.className='vendor-invoice-upload';label.textContent='Upload Invoice (PDF / JPG / PNG)';
+            const input=document.createElement('input');input.type='file';input.multiple=true;input.accept='.pdf,.jpg,.jpeg,.png';input.name=`vendor_invoice_files[${id}][${index}][]`;input.className='form-control form-control-sm';
+            input.addEventListener('change',()=>{const files=Array.from(input.files);input.setCustomValidity(files.length>10?'Select at most 10 invoice files.':files.some(f=>!f.size||f.size>20*1024*1024||!/\.(pdf|jpe?g|png)$/i.test(f.name))?'Use PDF/JPG/PNG files up to 20 MB each.':'');});
+            label.append(input);row.append(label);
+          }
           const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'vendor-split-remove'; remove.textContent = 'Remove';
           remove.addEventListener('click', () => { row.remove(); if (!rows.children.length) disable(); else sync(); });
           row.append(remove); row.addEventListener('input', sync); rows.append(row); sync();

@@ -10,6 +10,7 @@ if (!isset($_SESSION['logged_in']) || !$_SESSION['logged_in']) {
 }
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/requisition_receiving_helper.php';
+require_once __DIR__ . '/requisition_documents_helper.php';
 ensure_requisition_receiving_schema($pdo);
 
 // --------------------------------------------------------------------
@@ -58,95 +59,42 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['action']) && 
         'payment_slip_ext'           => '',
     ];
 
-    // ── Payment Slip / Invoice Document Upload ────────────────────────────────
-    // Optional file — validated and stored before the DB transaction opens.
-    if (
-        isset($_FILES['payment_slip_file']) &&
-        $_FILES['payment_slip_file']['error'] !== UPLOAD_ERR_NO_FILE
-    ) {
-        $slip_file = $_FILES['payment_slip_file'];
-
-        if ($slip_file['error'] !== UPLOAD_ERR_OK) {
-            $_SESSION['flash_error'] = 'Payment slip upload failed (PHP upload error code: ' . (int)$slip_file['error'] . ').';
-            $redirect_params = $_GET;
-            unset($redirect_params['action'], $redirect_params['req_id']);
-            header('Location: requisition_history.php' . (!empty($redirect_params) ? '?' . http_build_query($redirect_params) : ''));
-            exit;
-        }
-
-        $slip_allowed_exts  = ['pdf', 'jpg', 'jpeg', 'png'];
-        $slip_allowed_mimes = ['application/pdf', 'image/jpeg', 'image/png', 'image/pjpeg', 'image/x-png'];
-        $slip_max_size      = 20 * 1024 * 1024; // 20 MB
-
-        $slip_orig_name = $slip_file['name'];
-        $slip_tmp       = $slip_file['tmp_name'];
-        $slip_size      = (int)$slip_file['size'];
-        $slip_ext       = strtolower(pathinfo($slip_orig_name, PATHINFO_EXTENSION));
-
-        $slip_error = '';
-        if (!in_array($slip_ext, $slip_allowed_exts)) {
-            $slip_error = "Payment slip: file type '.$slip_ext' is not allowed. Only PDF, JPG, JPEG, and PNG are accepted.";
-        } elseif ($slip_size > $slip_max_size) {
-            $slip_error = 'Payment slip: file size exceeds the 20 MB maximum.';
-        } elseif ($slip_size === 0) {
-            $slip_error = 'Payment slip: the uploaded file is empty.';
-        } else {
-            // MIME-type verification via file magic bytes
-            $finfo     = finfo_open(FILEINFO_MIME_TYPE);
-            $slip_mime = finfo_file($finfo, $slip_tmp);
-            finfo_close($finfo);
-            if (!in_array($slip_mime, $slip_allowed_mimes)) {
-                $slip_error = "Payment slip: MIME type validation failed ('$slip_mime').";
+    $metadata['payment_documents'] = [];
+    try {
+        $validated=[];
+        foreach(requisition_document_files($_FILES['payment_slip_file']??[]) as $file) $validated[]=requisition_document_validate($file);
+        $vendor_upload=$_FILES['vendor_invoice_files']??[];
+        foreach(($vendor_upload['name']??[]) as $item_id=>$lines){
+            foreach($lines as $line_index=>$names){
+                if(!isset($metadata['vendor_lines'][$item_id][$line_index])||(int)($recv_qtys[$item_id]??0)<1)throw new InvalidArgumentException('Invoice upload has no active vendor receipt.');
+                $upload=[];foreach(['name','tmp_name','error','size'] as $key)$upload[$key]=$vendor_upload[$key][$item_id][$line_index]??[];
+                foreach(requisition_document_files($upload) as $file){$checked=requisition_document_validate($file);$checked['vendor_key']=$item_id.':'.$line_index;$validated[]=$checked;}
             }
         }
-
-        if ($slip_error !== '') {
-            $_SESSION['flash_error'] = $slip_error;
-            $redirect_params = $_GET;
-            unset($redirect_params['action'], $redirect_params['req_id']);
-            header('Location: requisition_history.php' . (!empty($redirect_params) ? '?' . http_build_query($redirect_params) : ''));
-            exit;
+        $dir=__DIR__.'/uploads/requisition_docs/';
+        if($validated&&!is_dir($dir)&&!mkdir($dir,0755,true))throw new RuntimeException('Cannot create document directory.');
+        if($validated&&!file_exists($dir.'index.html'))file_put_contents($dir.'index.html','');
+        if($validated&&!file_exists($dir.'.htaccess'))file_put_contents($dir.'.htaccess',"Options -Indexes\n<FilesMatch \"\\.(php|phtml|php3|php4|php5|phps|exe|sh|pl|cgi)$\">\nRequire all denied\n</FilesMatch>");
+        foreach($validated as $file){
+            $stored='payslip_'.bin2hex(random_bytes(16)).'.'.$file['ext'];
+            if(!move_uploaded_file($file['tmp_name'],$dir.$stored))throw new RuntimeException('Failed to save an uploaded document.');
+            $metadata['payment_documents'][]=['payment_slip_path'=>'uploads/requisition_docs/'.$stored,'payment_slip_original_name'=>$file['original_name'],'payment_slip_mime'=>$file['mime'],'payment_slip_size'=>$file['size'],'payment_slip_ext'=>$file['ext'],'vendor_key'=>$file['vendor_key']??null];
         }
-
-        // Store the file
-        $slip_upload_dir = __DIR__ . '/uploads/requisition_docs/';
-        if (!is_dir($slip_upload_dir)) {
-            mkdir($slip_upload_dir, 0755, true);
-        }
-        // Protect directory from direct browsing and PHP execution
-        if (!file_exists($slip_upload_dir . 'index.html')) {
-            file_put_contents($slip_upload_dir . 'index.html', '');
-        }
-        if (!file_exists($slip_upload_dir . '.htaccess')) {
-            file_put_contents($slip_upload_dir . '.htaccess',
-                "Options -Indexes\n<FilesMatch \"\.(php|phtml|php3|php4|php5|phps|exe|sh|pl|cgi)$\">\nOrder Allow,Deny\nDeny from all\n</FilesMatch>");
-        }
-
-        $slip_stored_name = 'payslip_' . preg_replace('/[^a-z0-9]/i', '', $req_id) . '_' . date('Ymd_His') . '_' . bin2hex(random_bytes(6)) . '.' . $slip_ext;
-        $slip_dest        = $slip_upload_dir . $slip_stored_name;
-
-        if (!move_uploaded_file($slip_tmp, $slip_dest)) {
-            $_SESSION['flash_error'] = 'Failed to save the payment slip file. Please check server write permissions.';
-            $redirect_params = $_GET;
-            unset($redirect_params['action'], $redirect_params['req_id']);
-            header('Location: requisition_history.php' . (!empty($redirect_params) ? '?' . http_build_query($redirect_params) : ''));
-            exit;
-        }
-
-        $metadata['payment_slip_path']          = 'uploads/requisition_docs/' . $slip_stored_name;
-        $metadata['payment_slip_original_name'] = pathinfo($slip_orig_name, PATHINFO_FILENAME);
-        $metadata['payment_slip_mime']          = $slip_mime;
-        $metadata['payment_slip_size']          = $slip_size;
-        $metadata['payment_slip_ext']           = $slip_ext;
+        // Preserve the single-path reference used by existing print/history views.
+        if($metadata['payment_documents'])$metadata=array_merge($metadata,$metadata['payment_documents'][0]);
+    } catch(Throwable $e){
+        foreach($metadata['payment_documents'] as $document)@unlink(__DIR__.'/'.$document['payment_slip_path']);
+        $_SESSION['flash_error']=$e->getMessage();header('Location: requisition_history.php');exit;
     }
-    // ─────────────────────────────────────────────────────────────────────────
 
     try {
         $res = process_requisition_partial_receiving($pdo, $req_id, $recv_qtys, $metadata);
         $_SESSION['flash_success'] = $res['message'];
     } catch (Exception $e) {
-        // If DB processing fails after file was saved, report error but don't leave orphan
-        // (the file can be cleaned up by admin; the DB never committed, so no dangling ref)
+        foreach($metadata['payment_documents'] as $document){
+            $check=$pdo->prepare('SELECT COUNT(*) FROM stock_in_documents WHERE file_path=?');$check->execute([$document['payment_slip_path']]);
+            if(!$check->fetchColumn())@unlink(__DIR__.'/'.$document['payment_slip_path']);
+        }
         $_SESSION['flash_error'] = 'Failed to process receipt: ' . $e->getMessage();
     }
 
@@ -1694,8 +1642,8 @@ function build_req_url($new_params = []) {
     }
   </style>
   <link rel="stylesheet" href="css/requisition_history_page.css?v=20261029-10">
-<script src="js/requisition_vendor_receiving.js?v=20261028-4" defer></script>
-<link rel="stylesheet" href="css/requisition_vendor_receiving.css?v=20261031-2">
+<script src="js/requisition_vendor_receiving.js?v=20261031-3" defer></script>
+<link rel="stylesheet" href="css/requisition_vendor_receiving.css?v=20261031-3">
 </head>
 <body class="requisition-history-page">
 <div class="container-fluid p-0">
@@ -2260,13 +2208,13 @@ function build_req_url($new_params = []) {
                 <div id="recv_existing_doc_link" class="d-none"></div>
               </div>
               <input type="file"
-                     name="payment_slip_file"
+                     name="payment_slip_file[]" multiple
                      id="recv_payment_slip_file"
                      class="form-control form-control-sm"
                      accept=".pdf,.jpg,.jpeg,.png"
                      style="font-size: 0.75rem;">
               <div class="d-flex align-items-center justify-content-between mt-1" style="font-size: 0.68rem;">
-                <span class="text-muted"><i class="fas fa-info-circle text-primary me-1"></i>PDF, JPG, PNG &le; 20 MB</span>
+                <span class="text-muted"><i class="fas fa-info-circle text-primary me-1"></i>Up to 10 files: PDF, JPG, PNG &le; 20 MB each</span>
                 <span id="recv_slip_feedback" class="d-none"></span>
               </div>
             </div>
@@ -2441,8 +2389,7 @@ function renderReceiveModalData(data) {
     const docLink = document.getElementById('recv_existing_doc_link');
     if (docLink) {
         if (data.existing_documents && data.existing_documents.length > 0) {
-            const firstDoc = data.existing_documents[0];
-            docLink.innerHTML = `<a href="${escapeHtml(firstDoc.file_path)}" target="_blank" class="badge bg-success-subtle text-success border border-success-subtle px-1.5 py-0.5 text-decoration-none" style="font-size:0.67rem;" title="View previously attached document"><i class="fas fa-file-invoice me-1"></i>View Current Slip</a>`;
+            docLink.innerHTML = data.existing_documents.map((firstDoc,index) => `<a href="${escapeHtml(firstDoc.file_path)}" target="_blank" class="badge bg-success-subtle text-success border border-success-subtle px-1.5 py-0.5 text-decoration-none" style="font-size:0.67rem;" title="View previously attached document"><i class="fas fa-file-invoice me-1"></i>${escapeHtml(firstDoc.vendor_name ? firstDoc.vendor_name + (firstDoc.invoice_no ? ' / ' + firstDoc.invoice_no : '') : 'Slip ' + (index + 1))}</a>`).join(' ');
             docLink.classList.remove('d-none');
         } else if (data.payment_slip_path) {
             docLink.innerHTML = `<a href="${escapeHtml(data.payment_slip_path)}" target="_blank" class="badge bg-success-subtle text-success border border-success-subtle px-1.5 py-0.5 text-decoration-none" style="font-size:0.67rem;" title="View previously attached document"><i class="fas fa-file-invoice me-1"></i>View Current Slip</a>`;
@@ -2534,6 +2481,7 @@ function validateReceiveSubmission() {
     const companyCode = (document.querySelector('#receiveItemForm select[name="company_code"]')?.value || '').trim();
     const comments = (document.querySelector('#receiveItemForm input[name="comments"]')?.value || '').trim();
     const fileInput = document.getElementById('recv_payment_slip_file');
+    const hasVendorDoc=Array.from(document.querySelectorAll('#receiveItemForm .vendor-invoice-upload input')).some(input=>input.files.length>0);
     const hasExistingDoc = $('#recv_existing_doc_link a').length > 0;
 
     if (!srDate) {
@@ -2544,7 +2492,7 @@ function validateReceiveSubmission() {
         alert('Validation Error: Challan / Invoice No is mandatory.');
         return false;
     }
-    if ((!fileInput || !fileInput.files || fileInput.files.length === 0) && !hasExistingDoc) {
+    if ((!fileInput || !fileInput.files || fileInput.files.length === 0) && !hasExistingDoc && !hasVendorDoc) {
         alert('Validation Error: Payment Slip / Invoice Document is mandatory.');
         return false;
     }
@@ -2616,7 +2564,8 @@ function escapeHtml(text) {
                 return;
             }
 
-            const file = input.files[0];
+            if(input.files.length>10){input.value='';feedback.className='mt-1 text-danger';feedback.textContent='Select at most 10 documents.';return;}
+            for(const file of input.files){
             const ext  = file.name.split('.').pop().toLowerCase();
 
             if (!allowedExts.includes(ext)) {
@@ -2638,9 +2587,9 @@ function escapeHtml(text) {
                 return;
             }
 
-            const sizeMB = (file.size / (1024 * 1024)).toFixed(2);
+            }
             feedback.className = 'mt-1 text-success';
-            feedback.textContent = '✓ ' + escapeHtml(file.name) + ' (' + sizeMB + ' MB) — ready to upload.';
+            feedback.textContent = Array.from(input.files).map(file=>file.name+' ('+(file.size/1048576).toFixed(2)+' MB)').join(' | ')+' - ready to upload.';
         }
     });
 })();

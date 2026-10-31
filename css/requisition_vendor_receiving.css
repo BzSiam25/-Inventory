@@ -46,3 +46,5 @@
 #receiveModal{position:fixed!important;inset:0!important;width:100%!important;height:100%!important;max-height:100%!important;padding-top:0!important;margin:0!important;z-index:1060;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;background:transparent!important}
 body.receive-modal-open .modal-backdrop.show{position:fixed!important;inset:0!important;height:100vh!important;margin:0!important;padding:0!important;opacity:1!important;background:rgba(15,23,42,.42)!important;backdrop-filter:blur(7px)!important;-webkit-backdrop-filter:blur(7px)!important;z-index:1055!important}
 #receiveModal .modal-content{box-shadow:0 24px 80px rgba(15,23,42,.35)}
+
+.vendor-invoice-upload{grid-column:1/-1}.vendor-invoice-upload input{height:auto!important;font-size:10px!important;margin-top:3px}

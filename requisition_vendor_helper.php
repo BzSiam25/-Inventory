@@ -14,7 +14,7 @@ function normalize_requisition_vendor_lines(array $lines, int $quantity, array $
     if (!$lines) return [array_merge($defaults, ['quantity' => $quantity])];
     $result = [];
     $sum = 0;
-    foreach ($lines as $line) {
+    foreach ($lines as $line_index=>$line) {
         if (!is_array($line)) throw new InvalidArgumentException('Invalid vendor allocation.');
         $qty = filter_var($line['quantity'] ?? null, FILTER_VALIDATE_INT);
         $vendor = trim((string)($line['vendor'] ?? ''));
@@ -23,7 +23,7 @@ function normalize_requisition_vendor_lines(array $lines, int $quantity, array $
         if ($price !== '' && (!is_numeric($price) || !is_finite((float)$price) || (float)$price < 0)) throw new InvalidArgumentException('Vendor unit price must be a non-negative number.');
         $invoice = trim((string)($line['invoice'] ?? '')) ?: $defaults['invoice'];
         if (strlen($invoice) > 255) throw new InvalidArgumentException('Invoice number is too long.');
-        $result[] = ['quantity' => $qty, 'vendor' => $vendor, 'invoice' => $invoice,
+        $result[] = ['upload_index'=>(string)$line_index,'quantity' => $qty, 'vendor' => $vendor, 'invoice' => $invoice,
             'unit_price' => $price === '' ? $defaults['unit_price'] : (float)$price,
             'serial' => trim((string)($line['serial'] ?? ''))];
         $sum += $qty;

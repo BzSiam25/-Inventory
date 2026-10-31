@@ -254,25 +254,28 @@ if (!function_exists('get_product_requisition_receiving_data')) {
         }
         try {
             $st_docs = $pdo->prepare("
-                SELECT d.id, d.document_type, d.original_file_name, d.file_path 
+                SELECT d.id, d.document_type, d.original_file_name, d.file_path, v.vendor_name, v.invoice_no
                 FROM stock_in_documents d 
-                JOIN stock_in s ON d.stock_in_id = s.id 
-                WHERE s.comments LIKE ? AND d.status = 'active'
+                JOIN stock_in s ON d.stock_in_id = s.id LEFT JOIN requisition_vendor_receipts v ON v.id=s.vendor_receipt_id
+                WHERE s.requisition_id = ? AND d.status = 'active'
                 ORDER BY d.id DESC
             ");
-            $st_docs->execute(["%Requisition #{$requisition_id}%"]);
+            $st_docs->execute([$requisition_id]);
             while ($row_d = $st_docs->fetch(PDO::FETCH_ASSOC)) {
                 $already = false;
-                foreach ($existing_docs as $ed) {
+                foreach ($existing_docs as &$ed) {
                     if ($ed['file_path'] === $row_d['file_path']) {
+                        $ed['vendor_name']=$row_d['vendor_name']??'';$ed['invoice_no']=$row_d['invoice_no']??'';
                         $already = true;
                         break;
                     }
                 }
+                unset($ed);
                 if (!$already) {
                     $existing_docs[] = [
                         'file_path' => $row_d['file_path'],
                         'document_type' => $row_d['document_type'],
+                        'vendor_name'=>$row_d['vendor_name']??'', 'invoice_no'=>$row_d['invoice_no']??'',
                         'file_name' => $row_d['original_file_name'] ?: basename($row_d['file_path'])
                     ];
                 }
@@ -671,6 +674,7 @@ if (!function_exists('process_requisition_partial_receiving')) {
             $stmt_update_branch_stock = $pdo->prepare("INSERT INTO branch_stocks (product_id, company_name, current_stock) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE current_stock = current_stock + ?");
 
             $created_stock_in_ids = [];
+            $stock_vendor_document_keys=[];
             foreach ($items_to_process as $entry) {
                 $item = $entry['item'];
                 $vendor_line = $entry['vendor_line'];
@@ -839,7 +843,12 @@ if (!function_exists('process_requisition_partial_receiving')) {
                 }
 
                 $row_company = !empty($item['company_name']) ? trim($item['company_name']) : $company_code;
-                $vendor_receipt_insert->execute([$requisition_id, $item['id'], $purchase_from, $challan_no, $entry['receiving_qty'], $vendor_line['unit_price'], $sr_date, $row_company, $metadata['payment_slip_path'] ?? ($metadata['payment_invoice'] ?? null), $_SESSION['emp_id'] ?? null]);
+                $vendor_document_key=$item['id'].':'.($vendor_line['upload_index']??'');
+                $shipment_document_path=empty($metadata['payment_documents'])?($metadata['payment_slip_path']??($metadata['payment_invoice']??null)):null;
+                foreach(($metadata['payment_documents']??[]) as $document)if(empty($document['vendor_key'])){$shipment_document_path=$document['payment_slip_path'];break;}
+                $vendor_document_path=null;
+                foreach(($metadata['payment_documents']??[]) as $document)if(($document['vendor_key']??null)===$vendor_document_key){$vendor_document_path=$document['payment_slip_path'];break;}
+                $vendor_receipt_insert->execute([$requisition_id, $item['id'], $purchase_from, $challan_no, $entry['receiving_qty'], $vendor_line['unit_price'], $sr_date, $row_company, $vendor_document_path ?? $shipment_document_path, $_SESSION['emp_id'] ?? null]);
                 $vendor_receipt_id = (int)$pdo->lastInsertId();
 
                 // 4. Insert each received unit as an individual row (quantity = 1 each)
@@ -925,6 +934,7 @@ if (!function_exists('process_requisition_partial_receiving')) {
                     ]);
                     $created_id = (int)$pdo->lastInsertId();
                     $created_stock_in_ids[] = $created_id;
+                    $stock_vendor_document_keys[$created_id]=$vendor_document_key;
                     $link_vendor_receipt->execute([$vendor_receipt_id, $created_id]);
                 }
 
@@ -934,17 +944,19 @@ if (!function_exists('process_requisition_partial_receiving')) {
             }
 
             // 5B. Attach Payment Slip / Document to Requisition & Stock-In records
-            if (!empty($metadata['payment_slip_path'])) {
-                $slip_path   = trim($metadata['payment_slip_path']);
-                $orig_name   = !empty($metadata['payment_slip_original_name']) ? $metadata['payment_slip_original_name'] : pathinfo($slip_path, PATHINFO_FILENAME);
+            $payment_documents=$metadata['payment_documents']??(!empty($metadata['payment_slip_path'])?[$metadata]:[]);
+            foreach ($payment_documents as $document_index=>$document) {
+                $document_metadata=array_merge($metadata,$document);
+                $slip_path   = trim($document_metadata['payment_slip_path']);
+                $orig_name   = !empty($document_metadata['payment_slip_original_name']) ? $document_metadata['payment_slip_original_name'] : pathinfo($slip_path, PATHINFO_FILENAME);
                 $stored_name = basename($slip_path);
-                $ext         = !empty($metadata['payment_slip_ext']) ? $metadata['payment_slip_ext'] : strtolower(pathinfo($slip_path, PATHINFO_EXTENSION));
-                $mime        = !empty($metadata['payment_slip_mime']) ? $metadata['payment_slip_mime'] : 'application/octet-stream';
-                $size        = (int)($metadata['payment_slip_size'] ?? 0);
+                $ext         = !empty($document_metadata['payment_slip_ext']) ? $document_metadata['payment_slip_ext'] : strtolower(pathinfo($slip_path, PATHINFO_EXTENSION));
+                $mime        = !empty($document_metadata['payment_slip_mime']) ? $document_metadata['payment_slip_mime'] : 'application/octet-stream';
+                $size        = (int)($document_metadata['payment_slip_size'] ?? 0);
                 $uploaded_by = $_SESSION['emp_id'] ?? ($_SESSION['username'] ?? 'system');
 
                 // Update product_requisition parent table
-                try {
+                if($document_index===0) try {
                     $stmt_up_req = $pdo->prepare("UPDATE product_requisition SET payment_slip_path = ? WHERE requisition_id = ?");
                     $stmt_up_req->execute([$slip_path, $requisition_id]);
                 } catch (Exception $e) {}
@@ -963,7 +975,7 @@ if (!function_exists('process_requisition_partial_receiving')) {
                         )
                     ");
                     foreach ($created_stock_in_ids as $sid) {
-                        if ($sid > 0) {
+                        if ($sid > 0 && (empty($document['vendor_key']) || ($stock_vendor_document_keys[$sid]??null)===$document['vendor_key'])) {
                             $stmt_doc->execute([
                                 $sid,
                                 $orig_name,
@@ -978,7 +990,7 @@ if (!function_exists('process_requisition_partial_receiving')) {
                         }
                     }
                 } catch (Exception $e) {
-                    error_log("Failed to insert stock_in_documents for requisition #{$requisition_id}: " . $e->getMessage());
+                    throw $e;
                 }
             }
 
