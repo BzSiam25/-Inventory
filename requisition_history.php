@@ -1695,7 +1695,7 @@ function build_req_url($new_params = []) {
   </style>
   <link rel="stylesheet" href="css/requisition_history_page.css?v=20261029-10">
 <script src="js/requisition_vendor_receiving.js?v=20261028-4" defer></script>
-<link rel="stylesheet" href="css/requisition_vendor_receiving.css?v=20261028-4">
+<link rel="stylesheet" href="css/requisition_vendor_receiving.css?v=20261031-2">
 </head>
 <body class="requisition-history-page">
 <div class="container-fluid p-0">
@@ -2373,6 +2373,9 @@ let currentReceiveData = null;
 function openReceiveModal(reqId) {
     const modalEl = document.getElementById('receiveModal');
     if (!modalEl) return;
+    // Escape any parent stacking/scroll context before Bootstrap opens the window.
+    if(modalEl.parentElement!==document.body)document.body.appendChild(modalEl);
+    if(!modalEl.dataset.backdropBound){modalEl.addEventListener('show.bs.modal',()=>document.body.classList.add('receive-modal-open'));modalEl.addEventListener('hidden.bs.modal',()=>document.body.classList.remove('receive-modal-open'));modalEl.dataset.backdropBound='1';}
     const bsModal = bootstrap.Modal.getOrCreateInstance(modalEl);
     
     document.getElementById('recv_modal_loading').classList.remove('d-none');

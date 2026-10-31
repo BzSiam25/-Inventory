@@ -65,3 +65,12 @@ body.login-workspace-page{background:#f3f6fa;color:#193454}
 .login-workspace-page .modal-content{border-color:#d6e2f3!important;box-shadow:0 20px 60px #19345425}
 @media(max-width:1000px){.login-workspace-page .card-header h2{font-size:36px}}
 @media(max-width:480px){.login-workspace-page .card-header h2{font-size:34px}}
+
+/* Give login fields a more comfortable typing area. */
+.login-workspace-page .card-wrapper{max-width:380px;width:100%}
+.login-workspace-page #loginForm .input-wrap .field,
+.login-workspace-page #loginForm .input-wrap .select-field{height:44px;font-size:13px;padding-left:38px;padding-right:36px}
+.login-workspace-page #loginForm .input-wrap .input-icon{left:14px;font-size:13px}
+.login-workspace-page #loginForm .input-wrap .toggle-pw{right:11px;font-size:13px;padding:7px}
+.login-workspace-page #loginForm .form-group label{font-size:11px;margin-bottom:6px}
+.login-workspace-page #loginForm .form-group{margin-bottom:17px}

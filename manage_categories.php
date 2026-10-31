@@ -572,8 +572,7 @@ $stat_active = count(array_filter($unified_items, function($x) { return ($x['sta
                                     <?php foreach ($unified_items as $item): ?>
                                         <tr class="cat-row">
                                             <td style="font-size: 0.74rem; color: #64748B;">
-                                                <?= $item['category_id'] ? 'C#' . $item['category_id'] : '' ?>
-                                                <?= $item['list_id'] ? ($item['category_id'] ? ' / ' : '') . 'L#' . $item['list_id'] : '' ?>
+                                                <?= (int) $item['category_id'] ?>
                                             </td>
                                             <td class="fw-semibold text-dark"><?= htmlspecialchars($item['name']) ?></td>
                                             <td><span class="slug-tag"><?= htmlspecialchars($item['slug']) ?></span></td>

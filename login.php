@@ -145,7 +145,7 @@ body{font-family:Inter,system-ui,sans-serif;background:var(--bg);-webkit-font-sm
 .options-row{flex-direction:column;gap:8px;align-items:flex-start}
 }
 </style>
-<link rel="stylesheet" href="css/login_premium.css?v=20261029-1">
+<link rel="stylesheet" href="css/login_premium.css?v=20261031-1">
 </head>
 <body class="login-workspace-page">
 <div class="split">

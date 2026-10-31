@@ -1106,6 +1106,35 @@ if (!empty($search_query)) $active_filters_count++;
                 color: #000000 !important;
             }
         }
+        /* A shared horizontal/vertical scroll container keeps headings visible. */
+        .purchase-ledger-scroll{max-height:65vh;overflow:auto!important;position:relative;isolation:isolate;scrollbar-width:thin}
+        .purchase-ledger-scroll .stripe-table{border-collapse:separate;border-spacing:0}
+        .purchase-ledger-scroll .stripe-table thead th{position:sticky;top:0;z-index:6;background:#193454;color:#fff;border-bottom:1px solid #35557e;box-shadow:0 2px 0 #d3dfed}
+        .purchase-ledger-scroll .stripe-table thead th+th{border-left:1px solid #35557e}
+        @media print{.purchase-ledger-scroll{max-height:none!important;overflow:visible!important}.purchase-ledger-scroll .stripe-table thead th{position:static}}
+        /* Compact purchase overview and query controls. */
+        .stripe-viewport .stripe-header-bar{padding:10px 0 12px;margin-bottom:12px;gap:10px}
+        .stripe-viewport .stripe-breadcrumb{font-size:10px;margin-bottom:5px}
+        .stripe-viewport .stripe-heading{font-size:18px;gap:8px;margin-bottom:4px}
+        .stripe-viewport .stripe-heading-text{font-size:18px}
+        .stripe-viewport .stripe-heading-icon{width:28px;height:28px;border-radius:6px}
+        .stripe-viewport .stripe-heading-icon i{font-size:13px}
+        .stripe-viewport .stripe-subheading{font-size:11px;line-height:1.4;margin-bottom:0}
+        .stripe-viewport .stripe-header-actions{gap:7px}
+        .stripe-viewport :is(.btn-stripe-primary,.btn-stripe-secondary){padding:6px 10px;font-size:11px;min-height:30px}
+        .stripe-viewport .stripe-kpi-grid{gap:10px;margin-bottom:12px;grid-template-columns:repeat(4,minmax(0,1fr))}
+        .stripe-viewport .stripe-kpi-card{padding:10px 13px;border-radius:7px}
+        .stripe-viewport .stripe-kpi-header{margin-bottom:4px}
+        .stripe-viewport .stripe-kpi-title{font-size:9px;letter-spacing:.02em}
+        .stripe-viewport .stripe-kpi-amount{font-size:20px;margin:1px 0 3px}
+        .stripe-viewport .stripe-kpi-amount>span{font-size:11px!important}
+        .stripe-viewport .stripe-kpi-subtext{font-size:10px;gap:4px}
+        .stripe-viewport .stripe-filter-card{padding:10px 14px;margin-bottom:12px;border-radius:7px}
+        .stripe-viewport .stripe-filter-header{margin-bottom:8px;padding-bottom:6px}
+        .stripe-viewport .stripe-filter-heading{font-size:10px}
+        .stripe-viewport .stripe-ctrl-label{font-size:10px;margin-bottom:3px}
+        .stripe-viewport :is(.stripe-pill-select,.stripe-search-input){height:30px;font-size:11px}
+        @media(max-width:767px){.stripe-viewport .stripe-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
     </style>
 </head>
 <body>
@@ -1410,7 +1439,7 @@ if (!empty($search_query)) $active_filters_count++;
                 <?php endif; ?>
             </div>
 
-            <div class="table-responsive">
+            <div class="table-responsive purchase-ledger-scroll" tabindex="0" role="region" aria-label="Purchase records">
                 <table class="stripe-table">
                     <thead>
                         <tr>
