@@ -87,7 +87,7 @@ $factory_names = function_exists('get_factory_names') ? get_factory_names() : []
 // ── 3. Dynamic Category Loading (Synced with Manage Categories) ────────────────
 $categories_list = [];
 try {
-    $cat_stmt = $pdo->query("SELECT id, name, slug, icon_class FROM categories WHERE status = 'active' OR status IS NULL OR status = '' ORDER BY name ASC");
+    $cat_stmt = $pdo->query("SELECT * FROM categories WHERE status = 'active' OR status IS NULL OR status = '' ORDER BY name ASC");
     $categories_list = $cat_stmt->fetchAll(PDO::FETCH_ASSOC);
 } catch (Exception $e) {
     $categories_list = [];
@@ -1092,7 +1092,7 @@ $total_branches     = count(array_unique(array_filter(array_column($all_devices,
           $cat_code_display = !empty($cat_codes) ? implode('/', $cat_codes) : '';
         ?>
           <button type="button" class="cat-pill <?= ($filter_category === $cat_item['name']) ? 'active' : '' ?>" onclick="switchCategoryView('<?= htmlspecialchars($cat_item['name']) ?>', this)" title="Category Code: <?= htmlspecialchars($cat_code_display) ?>">
-            <i class="<?= !empty($cat_item['icon_class']) ? htmlspecialchars($cat_item['icon_class']) : 'fas fa-cube' ?>"></i>
+            <?=category_icon_html($cat_item,20)?>
             <?= htmlspecialchars($cat_item['name']) ?>
             <?php if (!empty($cat_code_display)): ?>
               <span class="badge bg-light text-primary border ms-1 font-mono" style="font-size:10px; font-weight:700;"><?= htmlspecialchars($cat_code_display) ?></span>

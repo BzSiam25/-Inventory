@@ -40,7 +40,7 @@ $company_name = isset($factory_names[$short_code]) ? $factory_names[$short_code]
 
 // Fetch active categories from the database
 try {
-    $stmt = $pdo->prepare("SELECT name, slug, icon_class FROM categories WHERE status = 'active' ORDER BY id ASC");
+    $stmt = $pdo->prepare("SELECT * FROM categories WHERE status = 'active' ORDER BY id ASC");
     $stmt->execute();
     $db_categories = $stmt->fetchAll(PDO::FETCH_ASSOC);
 } catch (Exception $e) {
@@ -168,7 +168,7 @@ pointer-events: auto !important;
 
                 echo '<div class="col-12">';
                 echo '<a href="' . $target_page . '" class="card-button ' . ($is_active ? 'active' : '') . '" target="content-frame" onclick="setActive(this)" data-category="' . htmlspecialchars($cat_slug) . '" data-action="' . htmlspecialchars($action) . '" data-base-url="' . htmlspecialchars($base_file) . '">';
-                echo '<i class="' . $icon_class . '"></i>' . htmlspecialchars($cat_name) . '</a>';
+                echo category_icon_html($cat,20) . htmlspecialchars($cat_name) . '</a>';
                 echo '</div>';
               }
               ?>

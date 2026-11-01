@@ -14,7 +14,7 @@
                   <td>
                     <div class="d-flex align-items-center cat-cell-wrapper" style="gap: 12px;">
                       <div class="cat-icon-box" style="background: <?= $hex ?>15; color: <?= $hex ?>; border: 1px solid <?= $hex ?>30;">
-                        <i data-lucide="<?= $icon ?>" class="lucide-icon"></i>
+                        <?php if(!empty($s['icon_class'])||category_icon_path($s['icon_path']??'')):?><?=category_icon_html($s,24)?><?php else:?><i data-lucide="<?= $icon ?>" class="lucide-icon"></i><?php endif;?>
                       </div>
                       <div>
                         <a href="item.php?company=<?= urlencode($short_code) ?>&action=view&category=<?= urlencode($table) ?>" class="fw-bold text-dark text-decoration-none cat-title-link">

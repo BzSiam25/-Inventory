@@ -91,7 +91,7 @@
         const rows = document.createElement('div');
         const add = document.createElement('button'); add.type = 'button'; add.className = 'vendor-split-toggle'; add.textContent = '+ Add vendor';
         const note = document.createElement('div'); note.className = 'vendor-split-note';
-        note.textContent = 'Split this item between vendors. Blank invoice uses the shipment invoice. Upload each vendor invoice beside its invoice number.';
+        note.textContent = 'Bought from different shops? Add each shop with its quantity, invoice and unit serials. Blank invoice uses the shipment invoice.';
         const total = document.createElement('div'); total.className = 'vendor-split-total'; total.setAttribute('role', 'status');
         panel.append(note, rows, add, total); box.append(toggle, panel); host.append(box);
         let next = 0, original = quantity.value;
@@ -124,23 +124,33 @@
             if (key === 'unit_price') { input.min = '0'; input.step = '.01'; }
             wrapper.append(input); row.append(wrapper);
           });
-          if(form.id==='receiveItemForm'){
+          if(['receiveItemForm','receiveDialogForm'].includes(form.id)){
             const label=document.createElement('label');label.className='vendor-invoice-upload';label.textContent='Upload Invoice (PDF / JPG / PNG)';
             const input=document.createElement('input');input.type='file';input.multiple=true;input.accept='.pdf,.jpg,.jpeg,.png';input.name=`vendor_invoice_files[${id}][${index}][]`;input.className='form-control form-control-sm';
             input.addEventListener('change',()=>{const files=Array.from(input.files);input.setCustomValidity(files.length>10?'Select at most 10 invoice files.':files.some(f=>!f.size||f.size>20*1024*1024||!/\.(pdf|jpe?g|png)$/i.test(f.name))?'Use PDF/JPG/PNG files up to 20 MB each.':'');});
             label.append(input);row.append(label);
+          }
+          if(form.id==='receiveDialogForm'){
+            row.querySelector('[name$="[serial]"]').type='hidden';
+            row.querySelector('[name$="[serial]"]').parentElement.hidden=true;
+            const serials=document.createElement('div');serials.className='vendor-unit-serials';row.append(serials);
+            let values=[];
+            function renderSerials(){const old=Array.from(serials.querySelectorAll('input')).map(i=>i.value);old.forEach((value,i)=>values[i]=value);serials.replaceChildren();const qty=Number(row.querySelector('[data-vendor-qty]').value)||0;for(let unit=0;unit<qty;unit++){const label=document.createElement('label');label.textContent='Unit '+(unit+1)+' hardware serial';const input=document.createElement('input');input.name=`vendor_lines[${id}][${index}][unit_serials][]`;input.className='form-control form-control-sm';input.placeholder='Optional serial number';input.maxLength=150;input.value=values[unit]||'';label.append(input);serials.append(label);}}
+            row.querySelector('[data-vendor-qty]').addEventListener('input',renderSerials);renderSerials();
           }
           const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'vendor-split-remove'; remove.textContent = 'Remove';
           remove.addEventListener('click', () => { row.remove(); if (!rows.children.length) disable(); else sync(); });
           row.append(remove); row.addEventListener('input', sync); rows.append(row); sync();
         }
         function disable() {
-          rows.replaceChildren(); panel.hidden = true; toggle.textContent = '+ Vendor allocation'; toggle.setAttribute('aria-expanded', 'false');
+          rows.replaceChildren(); panel.hidden = true;
+          const single=form.querySelector('.due-single-unit-details');if(single){single.hidden=false;single.querySelectorAll('input').forEach(i=>i.disabled=false);} toggle.textContent = '+ Vendor allocation'; toggle.setAttribute('aria-expanded', 'false');
           quantity.readOnly = false; quantity.value = original; quantity.setCustomValidity(''); quantity.dispatchEvent(new Event('input', { bubbles: true }));
         }
         toggle.addEventListener('click', () => {
           if (!panel.hidden) { disable(); return; }
           original = quantity.value; panel.hidden = false; quantity.readOnly = true;
+          const single=form.querySelector('.due-single-unit-details');if(single){single.hidden=true;single.querySelectorAll('input').forEach(i=>i.disabled=true);}
           toggle.textContent = 'Use single shipment vendor'; toggle.setAttribute('aria-expanded', 'true'); addRow(true);
         });
         add.addEventListener('click', () => addRow(false));

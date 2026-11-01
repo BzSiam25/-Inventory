@@ -5,6 +5,7 @@ if (!isset($_SESSION['logged_in']) || !$_SESSION['logged_in']) {
   exit;
 }
 require 'config.php';
+ensure_requisition_number_schema($pdo);
 require_once __DIR__ . '/requisition_receiving_helper.php';
 ensure_requisition_receiving_schema($pdo);
 
@@ -141,18 +142,6 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
             : (!empty($_POST['company_name'][0]) ? trim($_POST['company_name'][0]) : 'HO'))
         : (!empty($user_branch) ? $user_branch : 'HO');
 
-    $prefix = $target_company . "-Requisition-";
-    $stmt_last = $pdo->prepare("SELECT requisition_id FROM product_requisition WHERE requisition_id LIKE ? ORDER BY id DESC LIMIT 1");
-    $stmt_last->execute([$prefix . '%']);
-    $row_last = $stmt_last->fetch(PDO::FETCH_ASSOC);
-    if ($row_last) {
-        $last_number = (int) str_replace($prefix, '', $row_last['requisition_id']);
-        $new_number = $last_number + 1;
-    } else {
-        $new_number = 1;
-    }
-    $requisition_id = $prefix . $new_number;
-    
     // Section 1: Requester Details
     $req_date = !empty($_POST['req_date']) ? $_POST['req_date'] : date('Y-m-d'); 
     $requested_by = trim($_POST['requested_by'] ?? ''); 
@@ -289,6 +278,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
 
         try {
             $pdo->beginTransaction();
+            $requisition_id=next_requisition_number($pdo,$target_company,'Requisition',$req_date);
 
             // Prepare summary fields for parent product_requisition record
             if ($requisition_mode === 'department') {

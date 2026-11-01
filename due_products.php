@@ -3,6 +3,8 @@
 // Dedicated Enterprise Due Product Tracking & Management Ledger
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/requisition_receiving_helper.php';
+require_once __DIR__.'/requisition_documents_helper.php';
+require_once __DIR__.'/due_receipt_entries_helper.php';
 
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
@@ -14,6 +16,7 @@ if (!isset($_SESSION['logged_in']) || !$_SESSION['logged_in']) {
 }
 
 ensure_requisition_receiving_schema($pdo);
+if(empty($_SESSION['due_receive_csrf']))$_SESSION['due_receive_csrf']=bin2hex(random_bytes(32));
 
 // --------------------------------------------------------------------
 // 0A. AJAX: GET REQUISITION RECEIVING DATA
@@ -47,41 +50,26 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['action']) && 
     $recv_qtys = $_POST['receiving_now'] ?? [];
     $target_company = $is_sa_post ? trim($_POST['company_code'] ?? 'HO') : $user_comp_post;
 
-    // Handle payment invoice file upload
-    $invoice_path = '';
-    if (!empty($_FILES['payment_invoice']['name']) && $_FILES['payment_invoice']['error'] === UPLOAD_ERR_OK) {
-        $upload_dir = __DIR__ . '/uploads/receipts/';
-        if (!is_dir($upload_dir)) {
-            mkdir($upload_dir, 0755, true);
-        }
-        $original_name = basename($_FILES['payment_invoice']['name']);
-        $ext = strtolower(pathinfo($original_name, PATHINFO_EXTENSION));
-        $allowed_exts = ['pdf', 'jpg', 'jpeg', 'png', 'webp'];
-        if (in_array($ext, $allowed_exts)) {
-            $safe_name = 'inv_' . preg_replace('/[^a-z0-9]/i', '_', pathinfo($original_name, PATHINFO_FILENAME));
-            $filename = $safe_name . '_' . date('Ymd_His') . '_' . substr(md5(uniqid()), 0, 6) . '.' . $ext;
-            $dest = $upload_dir . $filename;
-            if (move_uploaded_file($_FILES['payment_invoice']['tmp_name'], $dest)) {
-                $invoice_path = 'uploads/receipts/' . $filename;
-            }
-        }
-    }
-
-    $metadata = [
-        'challan_no' => trim($_POST['challan_no'] ?? ''),
-        'sr_date' => trim($_POST['sr_date'] ?? date('Y-m-d')),
-        'purchase_from' => trim($_POST['purchase_from'] ?? ''),
-        'company_code' => $target_company,
-        'comments' => trim($_POST['comments'] ?? ''),
-        'unit_price' => $_POST['unit_price'] ?? [],
-        'vendor_lines' => $_POST['vendor_lines'] ?? [],
-        'payment_invoice' => $invoice_path
-    ];
-
+    $receive_ajax=strpos($_SERVER['HTTP_ACCEPT']??'','application/json')!==false;
+    if(!(is_super_admin()||is_company_admin())||!hash_equals($_SESSION['due_receive_csrf'],(string)($_POST['csrf']??''))){http_response_code(403);if($receive_ajax){header('Content-Type: application/json');echo json_encode(['success'=>false,'message'=>'Access denied or session expired. Refresh and try again.']);}else echo 'Access denied or session expired.';exit;}
+    $metadata=['payment_documents'=>[]];
     try {
+        $request=get_product_requisition_receiving_data($pdo,$req_id);
+        if(!$request||!check_company_access($request['requisition']['company_name']?:'HO'))throw new RuntimeException('Requisition unavailable or access denied.');
+        $item_id=(int)($_POST['requisition_item_id']??0);$selected_item=null;
+        foreach($request['items'] as $item)if((int)$item['id']===$item_id){$selected_item=$item;break;}
+        if(!$selected_item)throw new InvalidArgumentException('Requisition item not found.');
+        $due=max(0,(int)($selected_item['requested_qty']?:$selected_item['quantity'])-(int)$selected_item['received_qty']);
+        $entry_data=build_due_receipt_entries($_POST['entries']??[],$item_id,$due,$_FILES['entry_documents']??[],get_factory_names(),fn($company)=>check_company_access($company));
+        $recv_qtys=$entry_data['receiving_now'];$metadata=$entry_data['metadata'];
+        $metadata['payment_documents']=store_requisition_receipt_documents([],$entry_data['vendor_files'],$metadata['vendor_lines'],$recv_qtys);
+        if($metadata['payment_documents'])$metadata=array_merge($metadata,$metadata['payment_documents'][0]);
         $res = process_requisition_partial_receiving($pdo, $req_id, $recv_qtys, $metadata);
+        if($receive_ajax){header('Content-Type: application/json');echo json_encode(['success'=>true,'message'=>$res['message']]);exit;}
         $_SESSION['flash_success'] = $res['message'];
     } catch (Exception $e) {
+        cleanup_unlinked_receipt_documents($pdo,$metadata['payment_documents']);
+        if($receive_ajax){http_response_code(422);header('Content-Type: application/json');echo json_encode(['success'=>false,'message'=>$e->getMessage()]);exit;}
         $_SESSION['flash_error'] = "Failed to process receipt: " . $e->getMessage();
     }
 
@@ -184,9 +172,9 @@ function build_due_url($params = []) {
   <link rel="stylesheet" href="css/due_products_page.css?v=20261028-2">
   
   <!-- Vanilla JS Engine -->
-  <script src="js/due-tracking.js" defer></script>
-<script src="js/requisition_vendor_receiving.js?v=20261028-4" defer></script>
-<link rel="stylesheet" href="css/requisition_vendor_receiving.css?v=20261028-4">
+  <script src="js/due-tracking.js?v=20261101-3" defer></script>
+
+<link rel="stylesheet" href="css/due_receiving_entries.css?v=20261101-2">
 </head>
 <body>
 <div class="container-fluid p-0">
@@ -542,115 +530,25 @@ function build_due_url($params = []) {
 <!-- ====================================================================== -->
 <!-- 7. NATIVE <dialog> MODAL FOR QUICK / PARTIAL RECEIVING -->
 <!-- ====================================================================== -->
-<dialog id="receiveDialog" class="due-dialog" aria-labelledby="dialogTitle">
+<dialog id="receiveDialog" class="due-dialog due-receipt-dialog" aria-labelledby="dialogTitle">
   <form id="receiveDialogForm" method="POST" action="due_products.php" enctype="multipart/form-data">
+    <input type="hidden" name="csrf" value="<?=htmlspecialchars($_SESSION['due_receive_csrf'],ENT_QUOTES)?>">
     <input type="hidden" name="action" value="process_receive">
-    <input type="hidden" name="requisition_id" id="dialog_req_id" value="">
-
-    <div class="due-dialog-header">
-      <h3 class="due-dialog-title" id="dialogTitle">Receive due shipment</h3>
-      <button type="button" class="due-dialog-close" aria-label="Close dialog">&times;</button>
-    </div>
-
+    <input type="hidden" name="requisition_id" id="dialog_req_id">
+    <input type="hidden" name="requisition_item_id" id="dialog_item_id">
+    <div class="due-dialog-header"><h3 class="due-dialog-title" id="dialogTitle">Receive Product</h3><button type="button" class="due-dialog-close" aria-label="Close dialog">&times;</button></div>
     <div class="due-dialog-body">
-      <!-- Item Info Box -->
-      <div class="due-dialog-item-box">
-        <div id="dialog_item_title" class="due-dialog-item-title">Item name</div>
-        <div id="dialog_item_meta" class="due-dialog-item-meta">Requisition &amp; requester details</div>
-        <div id="dialog_item_progress" style="font-size:12px; font-weight:700; color:var(--color-teal); margin-top:6px;">0 of 0 received</div>
-      </div>
-
-      <!-- Shipment Details -->
-      <div class="due-form-row">
-        <div class="due-form-group">
-          <label class="due-form-label" for="dialog_sr_date">
-            Receiving date <span style="color:var(--color-danger)">*</span>
-          </label>
-          <input type="date" name="sr_date" id="dialog_sr_date" value="<?= date('Y-m-d') ?>" required class="due-form-control">
-        </div>
-        <div class="due-form-group">
-          <label class="due-form-label" for="dialog_challan_no">
-            Challan / invoice no
-          </label>
-          <input type="text" name="challan_no" id="dialog_challan_no" placeholder="e.g. CH-2026-091" class="due-form-control">
-        </div>
-      </div>
-
-      <div class="due-form-row">
-        <div class="due-form-group">
-          <label class="due-form-label" for="dialog_purchase_from">
-            Supplier / vendor
-          </label>
-          <input type="text" name="purchase_from" id="dialog_purchase_from" placeholder="e.g. Star Tech / Global Brand" class="due-form-control">
-        </div>
-        <div class="due-form-group">
-          <label class="due-form-label" for="dialog_company_code">
-            Target branch
-          </label>
-          <?php if ($is_super_admin): ?>
-            <select name="company_code" id="dialog_company_code" class="due-form-control">
-              <option value="HO" selected>HO (Head Office)</option>
-              <option value="STML">STML</option>
-              <option value="KSML">KSML</option>
-              <option value="KTL">KTL</option>
-              <option value="PFL">PFL</option>
-              <option value="PYDL">PYDL</option>
-              <option value="PRSL">PRSL</option>
-              <option value="PSSL">PSSL</option>
-              <option value="PFS">PFS</option>
-              <option value="BH">BH</option>
-            </select>
-          <?php else: ?>
-            <input type="text" class="due-form-control" value="<?= htmlspecialchars($company) ?>" readonly style="background:#f1f5f9;">
-            <input type="hidden" name="company_code" id="dialog_company_code" value="<?= htmlspecialchars($company) ?>">
-          <?php endif; ?>
-        </div>
-      </div>
-
-      <!-- Dynamic Item Inputs (Quantity & Unit Price) -->
-      <div id="dialog_items_container">
-        <!-- Rendered by JS on row button click -->
-      </div>
-
-      <!-- Payment Invoice Upload -->
-      <div class="due-form-group">
-        <label class="due-form-label">
-          <i class="fas fa-file-invoice" style="color:var(--color-brand);"></i> Payment invoice
-          <span style="color:var(--color-muted); font-weight:400;"> (PDF, JPG, PNG — optional)</span>
-        </label>
-        <label class="due-invoice-upload-wrap" id="invoiceUploadLabel" for="payment_invoice">
-          <input type="file" name="payment_invoice" id="payment_invoice" accept=".pdf,.jpg,.jpeg,.png,.webp">
-          <div class="due-invoice-upload-icon">
-            <i class="fas fa-cloud-upload-alt"></i>
-          </div>
-          <div class="due-invoice-upload-text">
-            <strong>Click to upload invoice</strong>
-            <span>PDF, JPG or PNG · Max 5 MB</span>
-          </div>
-        </label>
-        <div class="due-invoice-file-name" id="invoiceFileName">
-          <i class="fas fa-paperclip"></i>
-          <span id="invoiceFileNameText"></span>
-        </div>
-      </div>
-
-      <!-- Remarks -->
-      <div class="due-form-group" style="margin-bottom:0;">
-        <label class="due-form-label" for="dialog_comments">
-          Remarks / shipment notes
-        </label>
-        <input type="text" name="comments" id="dialog_comments" placeholder="Optional notes about this shipment (e.g. partial batch 1 of 2)..." class="due-form-control">
-      </div>
+      <div class="due-dialog-item-box"><div id="dialog_item_title" class="due-dialog-item-title"></div><div id="dialog_item_meta" class="due-dialog-item-meta"></div><div id="dialog_item_progress"></div></div>
+      <p class="receipt-required-note">All fields are required. Add another entry for a different shop, invoice or delivery.</p>
+      <div id="receiptEntries"></div>
+      <button type="button" class="due-btn due-btn-secondary" id="addReceiptEntry"><i class="fas fa-plus" aria-hidden="true"></i> Add</button>
+      <div class="receipt-totals"><p id="receiptEntryTotal" role="status"></p><div>Grand Total <strong id="receiptGrandTotal" aria-live="polite">0.00</strong></div></div>
+      <p id="receiptEntryError" role="alert" hidden></p>
     </div>
-
-    <div class="due-dialog-footer">
-      <button type="button" class="due-btn due-btn-secondary" id="dialogCancelBtn">Cancel</button>
-      <button type="submit" class="due-btn due-btn-primary" id="dialogConfirmBtn" style="background-color:var(--color-teal); border-color:var(--color-teal);">
-        <i class="fas fa-check-circle"></i> Confirm &amp; push to stock-in
-      </button>
-    </div>
+    <div class="due-dialog-footer"><button type="button" class="due-btn due-btn-secondary" id="dialogCancelBtn">Cancel</button><button type="submit" class="due-btn due-btn-primary" id="dialogConfirmBtn">Confirm &amp; Push to Stock-In</button></div>
   </form>
 </dialog>
+<script>window.dueReceiptConfig=<?=json_encode(['companies'=>get_factory_names(),'restrictedCompany'=>$is_super_admin?null:$user_company,'today'=>date('Y-m-d')],JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT)?>;</script>
 
 <!-- Toast Container for instant notifications -->
 <div id="dueToastContainer" class="due-toast-container" aria-live="polite"></div>

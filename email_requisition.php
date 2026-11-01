@@ -5,6 +5,7 @@ if (!isset($_SESSION['logged_in']) || !$_SESSION['logged_in']) {
   exit;
 }
 require 'config.php';
+ensure_requisition_number_schema($pdo);
 
 $is_super_admin = is_super_admin();
 $is_admin       = is_company_admin() || $is_super_admin;
@@ -68,18 +69,6 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     $target_company = $is_super_admin 
         ? (!empty($_POST['company_code']) ? trim($_POST['company_code']) : 'HO') 
         : (!empty($user_branch) ? $user_branch : 'HO');
-
-    $prefix = $target_company . "-Email-";
-    $stmt_last = $pdo->prepare("SELECT requisition_id FROM email_requisition WHERE requisition_id LIKE ? ORDER BY id DESC LIMIT 1");
-    $stmt_last->execute([$prefix . '%']);
-    $row_last = $stmt_last->fetch(PDO::FETCH_ASSOC);
-    if ($row_last) {
-        $last_number = (int) str_replace($prefix, '', $row_last['requisition_id']);
-        $new_number = $last_number + 1;
-    } else {
-        $new_number = 1;
-    }
-    $requisition_id = $prefix . $new_number;
 
     // Section 1: Requester Details
     $req_date = !empty($_POST['req_date']) ? $_POST['req_date'] : date('Y-m-d'); 
@@ -179,6 +168,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
 
         try {
             $pdo->beginTransaction();
+            $requisition_id=next_requisition_number($pdo,$target_company,'Email',$req_date);
 
             // 1. Insert parent email requisition record (saves primary account for backward compatibility)
             $stmt = $pdo->prepare("INSERT INTO email_requisition (

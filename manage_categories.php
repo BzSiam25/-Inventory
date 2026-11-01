@@ -10,10 +10,13 @@ if (!isset($_SESSION['emp_id'])) {
 
 $is_admin = (isset($_SESSION['is_admin']) && $_SESSION['is_admin'] == 1) || (isset($_SESSION['role']) && $_SESSION['role'] === 'admin');
 
+ensure_category_icon_schema($pdo);
+if(empty($_SESSION['category_csrf']))$_SESSION['category_csrf']=bin2hex(random_bytes(32));
 $message = '';
 
 // Handle operations
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
+    if(!($is_admin||is_super_admin()||is_company_admin())||!hash_equals($_SESSION['category_csrf'],(string)($_POST['category_csrf']??''))){http_response_code(403);exit('Access denied or session expired. Refresh the page.');}
     $action = $_POST['action'];
     
     if ($action === 'add_category') {
@@ -27,6 +30,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
 
         if (!empty($name)) {
             try {
+                $icon_path=requested_category_icon_path($pdo,null,$_POST,$_FILES['category_logo']??[]);
                 $pdo->beginTransaction();
                 
                 if ($is_cat) {
@@ -40,8 +44,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                         throw new Exception("A category with slug '{$slug}' already exists.");
                     }
                     
-                    $stmt = $pdo->prepare("INSERT INTO categories (name, slug, icon_class, status, short_name) VALUES (?, ?, ?, ?, ?)");
-                    $stmt->execute([$name, $slug, $icon_class, $status, $short_name ?: null]);
+                    $stmt = $pdo->prepare("INSERT INTO categories (name, slug, icon_class, status, short_name, icon_path) VALUES (?, ?, ?, ?, ?, ?)");
+                    $stmt->execute([$name, $slug, $icon_class, $status, $short_name ?: null, $icon_path]);
                 }
                 
                 // short_name is now stored directly in categories; list table removed
@@ -74,6 +78,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 if ($pdo->inTransaction()) {
                     $pdo->rollBack();
                 }
+                if(isset($icon_path))cleanup_unsaved_category_icon($pdo,$icon_path);
                 $message = "<div class='alert alert-danger'>Error: " . htmlspecialchars($e->getMessage()) . "</div>";
             }
         } else {
@@ -93,6 +98,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
 
         if (!empty($name)) {
             try {
+                $icon_path=requested_category_icon_path($pdo,$category_id,$_POST,$_FILES['category_logo']??[]);
                 $pdo->beginTransaction();
                 
                 // Update or Insert Category
@@ -101,8 +107,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                         $slug = strtolower(str_replace(' ', '-', $name));
                     }
                     if ($category_id) {
-                        $stmt = $pdo->prepare("UPDATE categories SET name = ?, slug = ?, icon_class = ?, status = ?, short_name = ? WHERE id = ?");
-                        $stmt->execute([$name, $slug, $icon_class, $status, $short_name ?: null, $category_id]);
+                        $stmt = $pdo->prepare("UPDATE categories SET name = ?, slug = ?, icon_class = ?, status = ?, short_name = ?, icon_path = ? WHERE id = ?");
+                        $stmt->execute([$name, $slug, $icon_class, $status, $short_name ?: null, $icon_path, $category_id]);
                     } else {
                         // Check unique slug before insert
                         $check = $pdo->prepare("SELECT COUNT(*) FROM categories WHERE slug = ?");
@@ -110,8 +116,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                         if ($check->fetchColumn() > 0) {
                             throw new Exception("A category with slug '{$slug}' already exists.");
                         }
-                        $stmt = $pdo->prepare("INSERT INTO categories (name, slug, icon_class, status) VALUES (?, ?, ?, ?)");
-                        $stmt->execute([$name, $slug, $icon_class, $status]);
+                        $stmt = $pdo->prepare("INSERT INTO categories (name, slug, icon_class, status, icon_path) VALUES (?, ?, ?, ?, ?)");
+                        $stmt->execute([$name, $slug, $icon_class, $status, $icon_path]);
                     }
                 } elseif ($category_id) {
                     $stmt = $pdo->prepare("DELETE FROM categories WHERE id = ?");
@@ -138,6 +144,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 if ($pdo->inTransaction()) {
                     $pdo->rollBack();
                 }
+                if(isset($icon_path))cleanup_unsaved_category_icon($pdo,$icon_path);
                 $message = "<div class='alert alert-danger'>Error: " . htmlspecialchars($e->getMessage()) . "</div>";
             }
         }
@@ -179,6 +186,7 @@ try {
             'slug'        => $cat['slug'],
             'short_name'  => $cat['short_name'] ?? '',
             'icon_class'  => $cat['icon_class'],
+            'icon_path'   => $cat['icon_path']??null,
             'status'      => $cat['status'],
             'is_category' => true,
             'is_list'     => !empty($cat['short_name']),
@@ -473,6 +481,7 @@ $stat_active = count(array_filter($unified_items, function($x) { return ($x['sta
         .btn-action-sm.btn-delete:hover { background: #FEF2F2; color: #DC2626; border-color: #FEE2E2; }
     </style>
     <link rel="stylesheet" href="css/admin_workspace_premium.css?v=20261028-3">
+<link rel="stylesheet" href="css/category_icon_picker.css?v=20261101-2">
 </head>
 <body class="premium-admin-page">
 <div class="container-fluid p-0">
@@ -585,7 +594,7 @@ $stat_active = count(array_filter($unified_items, function($x) { return ($x['sta
                                             </td>
                                             <td style="text-align: center;">
                                                 <?php if ($item['icon_class']): ?>
-                                                    <i class="<?= htmlspecialchars($item['icon_class']) ?> text-primary" style="font-size: 0.9rem;"></i>
+                                                    <?=category_icon_html($item,25)?>
                                                 <?php else: ?>
                                                     <span class="text-muted small">—</span>
                                                 <?php endif; ?>
@@ -607,10 +616,12 @@ $stat_active = count(array_filter($unified_items, function($x) { return ($x['sta
                                                         '<?= htmlspecialchars($item['icon_class'], ENT_QUOTES) ?>',
                                                         '<?= $item['status'] ?>',
                                                         <?= $item['is_category'] ? 'true' : 'false' ?>,
-                                                        <?= $item['is_list'] ? 'true' : 'false' ?>
+                                                        <?= $item['is_list'] ? 'true' : 'false' ?>,
+                                                        '<?=htmlspecialchars($item['icon_path']??'',ENT_QUOTES)?>'
                                                     )" title="Edit"><i class="fas fa-pencil-alt"></i></button>
                                                     
-                                                    <form method="POST" action="manage_categories.php" style="display:inline;" onsubmit="return confirm('Are you sure you want to delete this configuration?');">
+                                                    <form method="POST" enctype="multipart/form-data" action="manage_categories.php" style="display:inline;" onsubmit="return confirm('Are you sure you want to delete this configuration?');">
+<input type="hidden" name="category_csrf" value="<?=htmlspecialchars($_SESSION['category_csrf'],ENT_QUOTES)?>">
                                                         <input type="hidden" name="action" value="delete_category">
                                                         <input type="hidden" name="category_id" value="<?= $item['category_id'] ?>">
                                                         <input type="hidden" name="list_id" value="<?= $item['list_id'] ?>">
@@ -639,7 +650,8 @@ $stat_active = count(array_filter($unified_items, function($x) { return ($x['sta
                 <h6 class="modal-title fw-bold text-dark mb-0" style="font-size: 0.9rem;"><i class="fas fa-plus-circle text-primary me-1.5"></i> Add Master Item</h6>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <form method="POST" action="manage_categories.php">
+            <form method="POST" enctype="multipart/form-data" action="manage_categories.php">
+<input type="hidden" name="category_csrf" value="<?=htmlspecialchars($_SESSION['category_csrf'],ENT_QUOTES)?>">
                 <input type="hidden" name="action" value="add_category">
                 <div class="modal-body p-3" style="font-size: 0.82rem;">
                     <div class="row g-2">
@@ -656,10 +668,11 @@ $stat_active = count(array_filter($unified_items, function($x) { return ($x['sta
                             <input type="text" name="unique_code" class="form-control" style="height: 34px; font-size: 0.82rem; text-transform: uppercase;" placeholder="e.g. LP, DC, SW">
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label fw-semibold" style="font-size: 0.72rem; text-transform: uppercase;">Icon Class</label>
+                            <label class="form-label fw-semibold" style="font-size: 0.72rem; text-transform: uppercase;">Category Icon</label>
                             <div class="input-group">
                                 <span class="input-group-text py-0" style="font-size: 0.8rem;"><i id="icon-preview" class="fas fa-tags"></i></span>
-                                <input type="text" name="icon_class" id="icon_class" class="form-control" style="height: 34px; font-size: 0.82rem;" value="fas fa-tags">
+                                <input type="hidden" name="icon_class" id="icon_class" value="fas fa-tags">
+                                <div class="category-icon-picker" data-icon-input="icon_class" data-icon-preview="icon-preview"></div>
                             </div>
                         </div>
                         <div class="col-md-6">
@@ -699,7 +712,8 @@ $stat_active = count(array_filter($unified_items, function($x) { return ($x['sta
                 <h6 class="modal-title fw-bold text-dark mb-0" style="font-size: 0.9rem;"><i class="fas fa-edit text-primary me-1.5"></i> Edit Configuration</h6>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <form method="POST" action="manage_categories.php">
+            <form method="POST" enctype="multipart/form-data" action="manage_categories.php">
+<input type="hidden" name="category_csrf" value="<?=htmlspecialchars($_SESSION['category_csrf'],ENT_QUOTES)?>">
                 <input type="hidden" name="action" value="edit_category">
                 <input type="hidden" name="category_id" id="edit_category_id">
                 <input type="hidden" name="list_id" id="edit_list_id">
@@ -718,10 +732,11 @@ $stat_active = count(array_filter($unified_items, function($x) { return ($x['sta
                             <input type="text" name="unique_code" id="edit_unique_code" class="form-control" style="height: 34px; font-size: 0.82rem; text-transform: uppercase;">
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label fw-semibold" style="font-size: 0.72rem; text-transform: uppercase;">Icon Class</label>
+                            <label class="form-label fw-semibold" style="font-size: 0.72rem; text-transform: uppercase;">Category Icon</label>
                             <div class="input-group">
                                 <span class="input-group-text py-0" style="font-size: 0.8rem;"><i id="edit_icon_preview" class="fas fa-tags"></i></span>
-                                <input type="text" name="icon_class" id="edit_icon_class" class="form-control" style="height: 34px; font-size: 0.82rem;">
+                                <input type="hidden" name="icon_class" id="edit_icon_class">
+                                <div class="category-icon-picker" data-icon-input="edit_icon_class" data-icon-preview="edit_icon_preview"></div>
                             </div>
                         </div>
                         <div class="col-md-6">
@@ -791,14 +806,17 @@ document.getElementById('tableSearch')?.addEventListener('input', function() {
 });
 
 // Modal Population
-function openEditModal(catId, listId, name, slug, code, icon, status, isCat, isList) {
+function openEditModal(catId, listId, name, slug, code, icon, status, isCat, isList, iconPath) {
     document.getElementById('edit_category_id').value = catId || '';
     document.getElementById('edit_list_id').value = listId || '';
     document.getElementById('edit_cat_name').value = name;
     document.getElementById('edit_cat_slug').value = slug;
     document.getElementById('edit_unique_code').value = code;
     document.getElementById('edit_icon_class').value = icon;
+    document.getElementById('edit_icon_class').dataset.currentIconPath=iconPath||'';
+    document.getElementById('edit_icon_class').dispatchEvent(new Event('category-loaded'));
     document.getElementById('edit_icon_preview').className = icon || 'fas fa-tags';
+    document.getElementById('edit_icon_class').dispatchEvent(new Event('change'));
     document.getElementById('edit_status').value = status;
     document.getElementById('edit_is_category').checked = isCat;
     document.getElementById('edit_is_list').checked = isList;
@@ -806,5 +824,6 @@ function openEditModal(catId, listId, name, slug, code, icon, status, isCat, isL
     new bootstrap.Modal(document.getElementById('editModal')).show();
 }
 </script>
+<script src="js/category_icon_picker.js?v=20261101-2"></script>
 </body>
 </html>

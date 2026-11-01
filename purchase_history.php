@@ -13,6 +13,20 @@ if (!isset($_SESSION['emp_id']) && (!isset($_SESSION['logged_in']) || !$_SESSION
 $is_super_admin = is_super_admin();
 $is_admin = is_company_admin() || $is_super_admin;
 $user_branch = get_user_company();
+require_once __DIR__.'/purchase_history_visibility_helper.php';
+ensure_purchase_history_visibility_schema($pdo);
+if(empty($_SESSION['purchase_history_csrf']))$_SESSION['purchase_history_csrf']=bin2hex(random_bytes(32));
+$show_deleted=$is_admin&&($_GET['history_view']??'')==='deleted';
+if(($_SERVER['REQUEST_METHOD']??'GET')==='POST'&&isset($_POST['history_action'])){
+    try{
+        if(!hash_equals($_SESSION['purchase_history_csrf'],(string)($_POST['csrf']??'')))throw new RuntimeException('Session expired. Refresh the page and try again.');
+        $action=$_POST['history_action'];if(!in_array($action,['delete','restore'],true))throw new InvalidArgumentException('Invalid history action.');
+        change_purchase_history_visibility($pdo,(string)($_POST['source_type']??''),(int)($_POST['source_id']??0),$action==='restore');
+        $_SESSION['purchase_history_message']=$action==='restore'?'Purchase history restored.':'Purchase history deleted. Stock and device records are unchanged.';
+    }catch(Throwable $e){$_SESSION['purchase_history_error']=$e->getMessage();}
+    $return_query=$_GET;unset($return_query['export']);header('Location: purchase_history.php'.($return_query?'?'.http_build_query($return_query):''));exit;
+}
+
 
 // 1. Fetch Dynamic Dropdown Options from Real Database Records
 $available_years = [];
@@ -132,6 +146,7 @@ if (!empty($search_query)) {
     $params[':sq'] = '%' . $search_query . '%';
 }
 
+$where_clauses[]=($show_deleted?'':'NOT ')."EXISTS (SELECT 1 FROM purchase_history_hidden h WHERE h.source_type=u.src_type AND h.source_id=u.raw_id)";
 $where_sql = implode(' AND ', $where_clauses);
 
 // Unified Raw Query Block
@@ -1179,6 +1194,10 @@ if (!empty($search_query)) $active_filters_count++;
             </div>
         </div>
 
+        <?php foreach(['purchase_history_message'=>'success','purchase_history_error'=>'danger'] as $flash=>$level):if(!empty($_SESSION[$flash])):?>
+        <div class="alert alert-<?=$level?> py-2 small" role="status"><?=htmlspecialchars($_SESSION[$flash])?></div>
+        <?php unset($_SESSION[$flash]);endif;endforeach;?>
+        <?php if($is_admin):?><div class="d-flex align-items-center justify-content-between mb-2 no-print"><span class="small text-muted"><?=$show_deleted?'Deleted purchase history — restore any record below.':'Delete removes history only. Stock and devices stay unchanged.'?></span><a class="btn-stripe-secondary" href="purchase_history.php?<?=htmlspecialchars(http_build_query(array_merge($_GET,['history_view'=>$show_deleted?'active':'deleted','page'=>1])))?>"><?=$show_deleted?'Active History':'Deleted History'?></a></div><?php endif;?>
         <!-- 2. Stripe Financial KPI Cards -->
         <div class="stripe-kpi-grid">
             <!-- Metric 1: Total Spend -->
@@ -1453,7 +1472,7 @@ if (!empty($search_query)) $active_filters_count++;
                             <th width="5%" class="text-center">Qty</th>
                             <th width="9%" class="text-end">Unit Price</th>
                             <th width="11%" class="text-end">Total Amount</th>
-                            <th width="4%" class="text-center no-print"></th>
+                            <th width="8%" class="text-center no-print">Actions</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -1588,6 +1607,14 @@ if (!empty($search_query)) $active_filters_count++;
                                             title="View Details">
                                         View
                                     </button>
+                                    <?php if($is_admin):?>
+                                    <form method="post" class="mt-1" onsubmit="return confirm('<?=$show_deleted?'Restore this purchase history record?':'Delete this purchase history record? Stock and device records will stay unchanged.'?>')">
+                                      <input type="hidden" name="csrf" value="<?=htmlspecialchars($_SESSION['purchase_history_csrf'],ENT_QUOTES)?>">
+                                      <input type="hidden" name="source_type" value="<?=htmlspecialchars($p['src_type'],ENT_QUOTES)?>">
+                                      <input type="hidden" name="source_id" value="<?=(int)$p['raw_id']?>">
+                                      <button type="submit" name="history_action" value="<?=$show_deleted?'restore':'delete'?>" class="btn btn-sm <?=$show_deleted?'btn-outline-primary':'btn-outline-danger'?>" style="font-size:10px;padding:3px 6px"><i class="fas <?=$show_deleted?'fa-undo':'fa-trash-alt'?>" aria-hidden="true"></i> <?=$show_deleted?'Restore':'Delete'?></button>
+                                    </form>
+                                    <?php endif;?>
                                 </td>
                             </tr>
                             <?php endforeach; ?>

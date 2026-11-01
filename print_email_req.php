@@ -326,6 +326,9 @@ if (empty($email_items) && !empty($row['suggested_email'])) {
                 page-break-inside: avoid !important;
             }
         }
+        .b-table td.mail-id-cell{white-space:nowrap!important;word-break:normal!important;overflow-wrap:normal!important;font-weight:700;text-align:left;font-size:10px!important}
+        .mail-id-value{display:inline-block;white-space:nowrap;transform-origin:left center}
+        .email-items-table thead th{font-size:9.5px!important;line-height:1.3!important;padding:5px 3px!important;white-space:normal!important;word-break:normal!important;overflow-wrap:normal!important;vertical-align:middle;text-align:center}
     </style>
 </head>
 <body>
@@ -408,15 +411,15 @@ if (empty($email_items) && !empty($row['suggested_email'])) {
 
     <!-- Requisition Details -->
     <div class="section-header" style="margin-top: 10px;"><span class="d-none d-print-inline">SECTION 2 – </span><span class="d-print-none">SECTION 3 – </span>Requisition Details</div>
-    <table class="b-table text-center">
+    <table class="b-table text-center email-items-table">
         <thead>
             <tr>
-                <th style="width: 5%;">Sl. No.</th>
-                <th style="width: 21%;">Mail ID</th>
+                <th style="width: 4%;">Sl.<br>No.</th>
+                <th style="width: 30%;">Mail ID</th>
                 <th style="width: 8%;">Quantity</th>
-                <th style="width: 28%;">User/ Required for</th>
-                <th style="width: 17%;">Purpose/Reason</th>
-                <th style="width: 12%;">New or Replacement</th>
+                <th style="width: 24%;">User / Required for</th>
+                <th style="width: 14%;">Purpose / Reason</th>
+                <th style="width: 11%;">New or<br>Replacement</th>
                 <th style="width: 9%;">Company</th>
             </tr>
         </thead>
@@ -451,8 +454,8 @@ if (empty($email_items) && !empty($row['suggested_email'])) {
             ?>
             <tr>
                 <td style="font-weight: 700;"><?= $e_idx + 1 ?></td>
-                <td style="font-weight: 700; text-align: left; word-break: break-all;">
-                    <?= htmlspecialchars($suggested_email) ?>
+                <td class="mail-id-cell">
+                    <span class="mail-id-value"><?= htmlspecialchars($suggested_email) ?></span>
                 </td>
                 <td style="font-weight: 700;">1</td>
                 <td style="text-align: left; vertical-align: top;">
@@ -522,5 +525,20 @@ if (empty($email_items) && !empty($row['suggested_email'])) {
 
 <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+(function(){
+ function fitMailIds(){document.querySelectorAll('.mail-id-value').forEach(span=>{
+    span.style.transform='';span.style.fontSize='';
+    const cell=span.parentElement,style=getComputedStyle(cell),available=cell.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight);
+    if(available>0&&span.getBoundingClientRect().width>available){
+      const base=parseFloat(getComputedStyle(span).fontSize),natural=span.getBoundingClientRect().width;
+      span.style.fontSize=Math.max(8,base*available/natural)+'px';
+      const width=span.getBoundingClientRect().width;if(width>available)span.style.transform='scaleX('+(available/width)+')';
+    }
+ });}
+ if(document.fonts)document.fonts.ready.then(fitMailIds);else fitMailIds();
+ window.addEventListener('resize',fitMailIds);window.addEventListener('beforeprint',fitMailIds);window.addEventListener('afterprint',fitMailIds);
+})();
+</script>
 </body>
 </html>

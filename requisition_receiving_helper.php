@@ -581,9 +581,15 @@ if (!function_exists('process_requisition_partial_receiving')) {
                     'vendor' => trim($metadata['purchase_from'] ?? ''),
                     'invoice' => trim($metadata['challan_no'] ?? ''),
                     'unit_price' => (float)($metadata['unit_price'][$item_id] ?? 0),
-                    'serial' => trim($metadata['serial_no'][$item_id] ?? ($current_item['serial_no'] ?? ''))
+                    'serial' => isset($metadata['unit_serials'][$item_id])?requisition_serial_entries($metadata['unit_serials'][$item_id],$qty_num):trim($metadata['serial_no'][$item_id] ?? ($current_item['serial_no'] ?? ''))
                 ]);
+                $seen_serials=[];foreach($vendor_lines as $line){foreach(requisition_unit_serials($line['serial'],$line['quantity']) as $serial){if($serial==='')continue;$key=strtolower($serial);if(isset($seen_serials[$key]))throw new InvalidArgumentException('A hardware serial cannot be repeated across vendor allocations.');$seen_serials[$key]=true;}}
                 foreach ($vendor_lines as $vendor_line) {
+                if(!empty($metadata['entry_fields_validated'])){
+                    $original=$metadata['vendor_lines'][$item_id][$vendor_line['upload_index']]??[];
+                    $vendor_line['receiving_date']=$original['receiving_date']??$metadata['sr_date'];
+                    $vendor_line['company_code']=$original['company_code']??$metadata['company_code'];
+                }
                 $items_to_process[] = [
                     'item' => $current_item,
                     'receiving_qty' => $vendor_line['quantity'],
@@ -680,6 +686,7 @@ if (!function_exists('process_requisition_partial_receiving')) {
                 $vendor_line = $entry['vendor_line'];
                 $purchase_from = $vendor_line['vendor'] ?: (trim($metadata['purchase_from'] ?? '') ?: 'Requisition #' . $requisition_id);
                 $challan_no = $vendor_line['invoice'];
+                $sr_date=$vendor_line['receiving_date']??($metadata['sr_date']??date('Y-m-d'));
                 $recv_qty = $entry['receiving_qty'];
                 $req_qty = $entry['req_qty'];
                 $recv_so_far = $entry['recv_so_far'];
@@ -842,7 +849,7 @@ if (!function_exists('process_requisition_partial_receiving')) {
                     $unassigned_beneficiaries[] = $cand;
                 }
 
-                $row_company = !empty($item['company_name']) ? trim($item['company_name']) : $company_code;
+                $row_company = $vendor_line['company_code']??(!empty($item['company_name']) ? trim($item['company_name']) : $company_code);
                 $vendor_document_key=$item['id'].':'.($vendor_line['upload_index']??'');
                 $shipment_document_path=empty($metadata['payment_documents'])?($metadata['payment_slip_path']??($metadata['payment_invoice']??null)):null;
                 foreach(($metadata['payment_documents']??[]) as $document)if(empty($document['vendor_key'])){$shipment_document_path=$document['payment_slip_path'];break;}

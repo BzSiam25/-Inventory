@@ -245,7 +245,7 @@ try {
     /* Override col-md-9 styles if injected from old css */
     .col-md-9.col-lg-10 { background-color: #f8fafc !important; }
   </style>
-  <link rel="stylesheet" href="css/dashboard_home.css?v=20261029-2">
+  <link rel="stylesheet" href="css/dashboard_home.css?v=20261101-2">
 
   <script>
     setTimeout(() => {
@@ -418,30 +418,20 @@ try {
             <thead><tr><th scope="col">Company / Branch</th><th scope="col">Code</th><th scope="col" class="directory-number">Assigned Assets</th><th scope="col" class="directory-number">Returned Devices</th><th scope="col" class="directory-number">Employees</th><th scope="col"><span class="visually-hidden">Open inventory</span></th></tr></thead>
             <tbody>
             <?php
-            $factory_icons = [
-              'HO' => 'fa-building',
-              'STML' => 'fa-industry',
-              'KSML' => 'fa-cogs',
-              'KTL' => 'fa-tshirt',
-              'PFL' => 'fa-layer-group',
-              'PYDL' => 'fa-tint',
-              'PRSL' => 'fa-sync',
-              'PSSL' => 'fa-recycle',
-              'PFS' => 'fa-user-tie'
-            ];
+            $factory_icons = ['HO'=>'fa-building','STML'=>'fa-industry','KSML'=>'fa-cogs','KTL'=>'fa-tshirt','PFL'=>'fa-layer-group','PYDL'=>'fa-tint','PRSL'=>'fa-sync','PSSL'=>'fa-recycle','PFS'=>'fa-user-tie'];
 
             foreach ($factory_names as $short_code => $full_name) {
               if (!$is_super_admin && $short_code != $user_factory) {
                 continue;
               }
-              $icon_class = $factory_icons[$short_code] ?? 'fa-building';
+              $icon_class=$factory_icons[$short_code]??'fa-building';
               
               $metrics=$office_metrics[$short_code]??['assets'=>0,'returned'=>0,'employees'=>0];
               $ast=number_format($metrics['assets']);$emp_c=number_format($metrics['employees']);
               $st = 'active'; // Default active status
             ?>
               <tr class="company-directory-row" data-office="<?=htmlspecialchars($short_code,ENT_QUOTES,'UTF-8')?>" data-company-search="<?= htmlspecialchars(strtolower($short_code . ' ' . $full_name), ENT_QUOTES, 'UTF-8') ?>">
-                <td><div class="directory-company"><span class="directory-company-icon"><i class="fas <?= htmlspecialchars($icon_class) ?>" aria-hidden="true"></i></span><div><a class="directory-company-name" href="view_details.php?company=<?= urlencode($short_code) ?>"><?= htmlspecialchars($full_name) ?></a><span class="directory-company-caption"><?= $short_code === 'HO' ? 'Head office' : 'Company / Branch' ?></span></div></div></td>
+                <td><div class="directory-company"><span class="directory-company-icon"><i class="fas <?=htmlspecialchars($icon_class)?>" aria-hidden="true"></i></span><div><a class="directory-company-name" href="view_details.php?company=<?= urlencode($short_code) ?>"><?= htmlspecialchars($full_name) ?></a><span class="directory-company-caption"><?= $short_code === 'HO' ? 'Head office' : 'Company / Branch' ?></span></div></div></td>
                 <td><span class="directory-code"><?= htmlspecialchars($short_code) ?></span></td>
                 <td class="directory-number"><span class="directory-value" data-office-count="assets"><?= $ast ?></span><span class="directory-mobile-label">Assigned Assets</span></td>
                 <td class="directory-number"><span class="directory-value" data-office-count="returned"><?=number_format($metrics['returned'])?></span><span class="directory-mobile-label">Returned Devices</span></td>

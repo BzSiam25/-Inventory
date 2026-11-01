@@ -9,9 +9,17 @@ function requisition_unit_serials(string $input,int $quantity):array {
     return $serials;
 }
 
+function requisition_serial_entries(array $entries,int $quantity):string {
+    if(count($entries)!==$quantity)throw new InvalidArgumentException('Enter one serial field per received unit.');
+    $entries=array_map(fn($v)=>trim((string)$v),array_values($entries));
+    if(!array_filter($entries,fn($v)=>$v!==''))return '';
+    if(in_array('',$entries,true))throw new InvalidArgumentException('Complete all unit serials or leave all empty for pending details.');
+    $serial=implode(', ',$entries);requisition_unit_serials($serial,$quantity);return $serial;
+}
+
 // Vendor splits are validated before any receipt or stock mutation.
 function normalize_requisition_vendor_lines(array $lines, int $quantity, array $defaults): array {
-    if (!$lines) return [array_merge($defaults, ['quantity' => $quantity])];
+    if (!$lines) return [array_merge($defaults, ['quantity' => $quantity,'upload_index'=>'single'])];
     $result = [];
     $sum = 0;
     foreach ($lines as $line_index=>$line) {
@@ -25,7 +33,7 @@ function normalize_requisition_vendor_lines(array $lines, int $quantity, array $
         if (strlen($invoice) > 255) throw new InvalidArgumentException('Invoice number is too long.');
         $result[] = ['upload_index'=>(string)$line_index,'quantity' => $qty, 'vendor' => $vendor, 'invoice' => $invoice,
             'unit_price' => $price === '' ? $defaults['unit_price'] : (float)$price,
-            'serial' => trim((string)($line['serial'] ?? ''))];
+            'serial' => isset($line['unit_serials'])?requisition_serial_entries($line['unit_serials'],$qty):trim((string)($line['serial'] ?? ''))];
         $sum += $qty;
     }
     if ($sum !== $quantity) throw new InvalidArgumentException('Vendor quantities must equal the item receiving quantity.');

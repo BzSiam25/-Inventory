@@ -752,6 +752,8 @@ foreach ($db_categories as $cat) {
         'slug'         => $slug,
         'name'         => $cat['name'],
         'icon'         => $meta['icon'],
+        'icon_path'    => $cat['icon_path']??null,
+        'icon_class'   => $cat['icon_class']??'fas fa-tags',
         'color'        => $meta['color'],
         'count'        => $assigned_cnt,
         'registered'   => $registered_total,

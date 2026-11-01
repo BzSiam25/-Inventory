@@ -707,6 +707,7 @@ if ($action == 'edit') {
       border-radius: 4px;
     }
   </style>
+  <link rel="stylesheet" href="css/scrap_workspace.css?v=20261101-3">
 
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/js/bootstrap.bundle.min.js"></script>
   <script>
@@ -755,7 +756,7 @@ if ($action == 'edit') {
   </script>
 </head>
 
-<body>
+<body class="<?= $action === 'view' ? 'scrap-workspace' : '' ?>">
   <div class="container py-2">
     <?php include 'toast.php'; ?>
 
@@ -874,6 +875,43 @@ if ($action == 'edit') {
       $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
       ?>
 
+      <header class="scrap-workspace-heading">
+        <div class="scrap-heading-icon"><i class="fas fa-recycle" aria-hidden="true"></i></div>
+        <div><span class="scrap-eyebrow">ASSET LIFECYCLE</span><h1>Scrap Item</h1></div>
+        <div class="scrap-head-total"><strong><?=$grand_total_company_scrap?></strong><span>Total scrap assets</span></div>
+      </header>
+      <div class="scrap-register-layout">
+      <aside class="scrap-category-panel" aria-label="Scrap categories">
+      <!-- 2. Interactive Product Category Cards Grid (Real-Time Scrapped Quantities & Click-to-Filter) -->
+      <div class="category-overview-section">
+        <div class="category-grid-title">
+          <span><i class="fas fa-cubes text-primary me-1"></i> Browse by category</span>
+        </div>
+        <div class="scrap-cat-grid">
+          <?php foreach ($defined_categories as $ck => $cv):
+              $is_card_active = ($selected_cat_key === $ck) || (empty($selected_cat_key) && $ck === 'all');
+              $has_scrap = ($cv['count'] > 0);
+              $card_url = "scrap.php?action=view&company=" . urlencode($company_code) . "&category=" . urlencode($category) . "&selected_cat=" . urlencode($ck) . (!empty($search) ? "&search=" . urlencode($search) : "");
+          ?>
+            <a href="<?= htmlspecialchars($card_url) ?>" class="scrap-cat-card <?= $is_card_active ? 'active-cat' : '' ?>" title="Click to filter <?= htmlspecialchars($cv['name']) ?> scrap history">
+              <div class="cat-icon-box" style="background: <?= $cv['color'] ?>18; color: <?= $cv['color'] ?>;">
+                <i class="<?= $cv['icon'] ?>"></i>
+              </div>
+              <div class="cat-card-info">
+                <div class="cat-card-name"><?= htmlspecialchars($cv['name']) ?></div>
+                <div class="cat-card-sub"><?= $has_scrap ? $cv['count'] . ' in scrap' : '0 in scrap' ?></div>
+              </div>
+              <div class="cat-count-badge <?= $has_scrap ? 'has-items' : '' ?>">
+                <?= $cv['count'] ?>
+              </div>
+            </a>
+          <?php endforeach; ?>
+        </div>
+      </div>
+
+      </aside>
+      <section class="scrap-record-panel" aria-label="Scrap records">
+      <div class="scrap-record-title"><div><h2><?=htmlspecialchars($active_category_name)?></h2><span><?=$total_items?> matching records</span></div><span class="scrap-company-label"><?=htmlspecialchars($company_code)?></span></div>
       <!-- 1. Search Container & Toolbar matching laptop.php & desktop_pc.php -->
       <div class="search-container search-container-modern">
         <!-- Search Input Form -->
@@ -908,34 +946,6 @@ if ($action == 'edit') {
           <button type="button" class="btn btn-secondary btn-sm" onclick="downloadCSV()">
             <i class="fa fa-file-csv"></i> Save as CSV
           </button>
-        </div>
-      </div>
-
-      <!-- 2. Interactive Product Category Cards Grid (Real-Time Scrapped Quantities & Click-to-Filter) -->
-      <div class="category-overview-section">
-        <div class="category-grid-title">
-          <span><i class="fas fa-cubes text-primary me-1"></i> Product Category Scrap Overview (Click to view history):</span>
-          <span class="badge bg-light text-dark border">Company: <?= htmlspecialchars($company_code) ?> &bull; Total Scrap: <?= $grand_total_company_scrap ?></span>
-        </div>
-        <div class="scrap-cat-grid">
-          <?php foreach ($defined_categories as $ck => $cv): 
-              $is_card_active = ($selected_cat_key === $ck) || (empty($selected_cat_key) && $ck === 'all');
-              $has_scrap = ($cv['count'] > 0);
-              $card_url = "scrap.php?action=view&company=" . urlencode($company_code) . "&category=" . urlencode($category) . "&selected_cat=" . urlencode($ck) . (!empty($search) ? "&search=" . urlencode($search) : "");
-          ?>
-            <a href="<?= htmlspecialchars($card_url) ?>" class="scrap-cat-card <?= $is_card_active ? 'active-cat' : '' ?>" title="Click to filter <?= htmlspecialchars($cv['name']) ?> scrap history">
-              <div class="cat-icon-box" style="background: <?= $cv['color'] ?>18; color: <?= $cv['color'] ?>;">
-                <i class="<?= $cv['icon'] ?>"></i>
-              </div>
-              <div class="cat-card-info">
-                <div class="cat-card-name"><?= htmlspecialchars($cv['name']) ?></div>
-                <div class="cat-card-sub"><?= $has_scrap ? $cv['count'] . ' in scrap' : '0 in scrap' ?></div>
-              </div>
-              <div class="cat-count-badge <?= $has_scrap ? 'has-items' : '' ?>">
-                <?= $cv['count'] ?>
-              </div>
-            </a>
-          <?php endforeach; ?>
         </div>
       </div>
 
@@ -1135,6 +1145,9 @@ if ($action == 'edit') {
         </nav>
       <?php endif; ?>
 
+      <footer class="scrap-record-footer"><span>Showing <?=count($items)?' '.($offset+1).'–'.($offset+count($items)):'0'?> of <?=$total_items?> records</span><span><i class="fas fa-arrows-alt-h" aria-hidden="true"></i> Scroll across to see all asset fields</span></footer>
+      </section>
+      </div>
       <!-- History Modal -->
       <div class="modal fade" id="historyModal" tabindex="-1" aria-labelledby="historyModalLabel" aria-hidden="true">
         <div class="modal-dialog">

@@ -61,25 +61,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['action']) && 
 
     $metadata['payment_documents'] = [];
     try {
-        $validated=[];
-        foreach(requisition_document_files($_FILES['payment_slip_file']??[]) as $file) $validated[]=requisition_document_validate($file);
-        $vendor_upload=$_FILES['vendor_invoice_files']??[];
-        foreach(($vendor_upload['name']??[]) as $item_id=>$lines){
-            foreach($lines as $line_index=>$names){
-                if(!isset($metadata['vendor_lines'][$item_id][$line_index])||(int)($recv_qtys[$item_id]??0)<1)throw new InvalidArgumentException('Invoice upload has no active vendor receipt.');
-                $upload=[];foreach(['name','tmp_name','error','size'] as $key)$upload[$key]=$vendor_upload[$key][$item_id][$line_index]??[];
-                foreach(requisition_document_files($upload) as $file){$checked=requisition_document_validate($file);$checked['vendor_key']=$item_id.':'.$line_index;$validated[]=$checked;}
-            }
-        }
-        $dir=__DIR__.'/uploads/requisition_docs/';
-        if($validated&&!is_dir($dir)&&!mkdir($dir,0755,true))throw new RuntimeException('Cannot create document directory.');
-        if($validated&&!file_exists($dir.'index.html'))file_put_contents($dir.'index.html','');
-        if($validated&&!file_exists($dir.'.htaccess'))file_put_contents($dir.'.htaccess',"Options -Indexes\n<FilesMatch \"\\.(php|phtml|php3|php4|php5|phps|exe|sh|pl|cgi)$\">\nRequire all denied\n</FilesMatch>");
-        foreach($validated as $file){
-            $stored='payslip_'.bin2hex(random_bytes(16)).'.'.$file['ext'];
-            if(!move_uploaded_file($file['tmp_name'],$dir.$stored))throw new RuntimeException('Failed to save an uploaded document.');
-            $metadata['payment_documents'][]=['payment_slip_path'=>'uploads/requisition_docs/'.$stored,'payment_slip_original_name'=>$file['original_name'],'payment_slip_mime'=>$file['mime'],'payment_slip_size'=>$file['size'],'payment_slip_ext'=>$file['ext'],'vendor_key'=>$file['vendor_key']??null];
-        }
+        $metadata['payment_documents']=store_requisition_receipt_documents($_FILES['payment_slip_file']??[],$_FILES['vendor_invoice_files']??[],$metadata['vendor_lines'],$recv_qtys);
         // Preserve the single-path reference used by existing print/history views.
         if($metadata['payment_documents'])$metadata=array_merge($metadata,$metadata['payment_documents'][0]);
     } catch(Throwable $e){

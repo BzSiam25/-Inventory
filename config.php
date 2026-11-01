@@ -1,4 +1,6 @@
 <?php
+require_once __DIR__.'/category_icon_helper.php';
+require_once __DIR__.'/requisition_number_helper.php';
 // config.php
 require_once __DIR__ . '/config/app.php';
 
@@ -2000,5 +2002,12 @@ if (!function_exists('handle_asset_assignment_stock_out')) {
         // 4. Record stock out and deduct from stock_in
         return record_stock_out_assignment($pdo, $stock_product_id, $company_code, $assigned_emp, $remarks, $stock_in_id);
     }
+}
+// Old print/edit/progress URLs remain valid after yearly renumbering.
+if(isset($pdo)&&$pdo instanceof PDO){
+ foreach(['req_id','requisition_id','delete_req_id'] as $key){
+  if(isset($_GET[$key])&&is_string($_GET[$key]))$_GET[$key]=resolve_requisition_number($pdo,trim($_GET[$key]));
+  if(isset($_POST[$key])&&is_string($_POST[$key]))$_POST[$key]=resolve_requisition_number($pdo,trim($_POST[$key]));
+ }
 }
 ?>

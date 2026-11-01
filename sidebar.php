@@ -251,10 +251,10 @@ body {
  #mainSidebar~.col-md-9,#mainSidebar~.col-lg-10{width:calc(100% - var(--inventory-sidebar-width,205px));max-width:calc(100% - var(--inventory-sidebar-width,205px));flex:1 1 0;min-width:0}
  #mainSidebar>.sidebar-logo-container{min-height:70px;padding:14px;margin-bottom:5px}
  #mainSidebar>.sidebar-logo-container img{max-width:105px}
- #mainSidebar .nav-link{padding:6px 9px!important;min-height:31px;font-size:11px!important;margin:1px 6px!important;gap:7px}
- #mainSidebar .nav-item .collapse .nav-link{padding:5px 6px!important;min-height:28px;font-size:10.5px!important}
+ #mainSidebar .nav-link{padding:6px 9px!important;min-height:33px;font-size:12px!important;margin:1px 6px!important;gap:7px}
+ #mainSidebar .nav-item .collapse .nav-link{padding:5px 6px!important;min-height:30px;font-size:11.5px!important}
  #mainSidebar .collapse>.nav{margin:2px 7px 4px 19px;max-width:calc(100% - 26px)}
- #mainSidebar .btn-danger{padding:6px 10px!important;font-size:11px!important}
+ #mainSidebar .btn-danger{padding:6px 10px!important;font-size:12px!important}
 }
 </style>
 <div class="sidebar-backdrop" id="sidebarBackdrop"></div>

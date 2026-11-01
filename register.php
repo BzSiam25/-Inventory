@@ -2,13 +2,24 @@
 session_start();
 include('config.php');
 
-// Admin registration secret key is configured in config.php
-$admin_master_secret = defined('ADMIN_SECRET_KEY') ? ADMIN_SECRET_KEY : '';
-$admin_backup_secret = defined('ADMIN_BACKUP_SECRET_KEY') ? ADMIN_BACKUP_SECRET_KEY : '';
+require_once __DIR__.'/admin_registration_helper.php';
+if(empty($_SESSION['registration_csrf']))$_SESSION['registration_csrf']=bin2hex(random_bytes(32));
+// Verification and final registration use the same configured server-side key.
+if(($_SERVER['REQUEST_METHOD']??'GET')==='POST'&&($_POST['action']??'')==='verify_admin_secret'){
+    header('Content-Type: application/json');header('Cache-Control: no-store');
+    if(!hash_equals($_SESSION['registration_csrf'],(string)($_POST['csrf']??''))){http_response_code(403);echo json_encode(['success'=>false,'message'=>'Session expired. Refresh this page and try again.']);exit;}
+    $attempts=$_SESSION['registration_key_attempts']??['start'=>time(),'count'=>0];
+    if(time()-$attempts['start']>60)$attempts=['start'=>time(),'count'=>0];
+    if($attempts['count']>=10){http_response_code(429);echo json_encode(['success'=>false,'message'=>'Too many attempts. Wait one minute and try again.']);exit;}
+    try{$valid=valid_admin_registration_secret($pdo,(string)($_POST['admin_secret_key']??''));}catch(Throwable $e){http_response_code(503);echo json_encode(['success'=>false,'message'=>'Verification is temporarily unavailable. Please try again.']);exit;}
+    $attempts['count']=$valid?0:$attempts['count']+1;$_SESSION['registration_key_attempts']=$attempts;
+    if(!$valid)http_response_code(422);echo json_encode(['success'=>$valid,'message'=>$valid?'Administrator registration unlocked.':'Invalid secret key. Access denied.']);exit;
+}
 
 $success_message = $error_message = "";
 
 if ($_SERVER['REQUEST_METHOD'] == 'POST') {
+    if(!hash_equals($_SESSION['registration_csrf'],(string)($_POST['csrf']??''))){$_SESSION['error']='Session expired. Refresh the registration page and try again.';header('Location: register.php');exit;}
     $emp_id = trim($_POST['emp_id'] ?? '');
     $name = trim($_POST['name'] ?? '');
     $password = $_POST['password'] ?? '';
@@ -21,17 +32,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
 
     // Server-side security check for admin creation
     if ($is_admin) {
-        $is_valid_secret = ($admin_secret!=='' && (($admin_master_secret!=='' && hash_equals($admin_master_secret,$admin_secret)) || ($admin_backup_secret!=='' && hash_equals($admin_backup_secret,$admin_secret))));
-        if (!$is_valid_secret && $admin_secret!=='') {
-            try {
-                $chk_stmt = $pdo->prepare("SELECT COUNT(*) FROM admin WHERE password = ?");
-                $chk_stmt->execute([$admin_secret]);
-                if ($chk_stmt->fetchColumn() > 0) {
-                    $is_valid_secret = true;
-                }
-            } catch (Exception $e) {}
-        }
-
+        $is_valid_secret=valid_admin_registration_secret($pdo,$admin_secret);
         if (!$is_valid_secret) {
             $_SESSION['error'] = "Admin registration denied: Valid Secret Password is required to create an Admin account.";
             header("Location: register.php");
@@ -217,6 +218,7 @@ body{font-family:Inter,system-ui,sans-serif;background:var(--bg);-webkit-font-sm
 <?php endif;?>
 
 <form action="register.php" method="POST" id="registerForm">
+<input type="hidden" name="csrf" id="registrationCsrf" value="<?=htmlspecialchars($_SESSION['registration_csrf'],ENT_QUOTES)?>">
 <input type="hidden" name="admin_secret_key" id="admin_secret_key" value="">
 
 <!-- Admin Authorization Toggle -->
@@ -295,7 +297,7 @@ body{font-family:Inter,system-ui,sans-serif;background:var(--bg);-webkit-font-sm
         </div>
         <div class="d-flex gap-2 mt-3">
           <button type="button" class="btn btn-light w-50" onclick="cancelAdminModal()" style="font-size:0.8rem;font-weight:600;border-radius:8px;border:1px solid #E2E8F0">Cancel</button>
-          <button type="button" class="btn btn-primary w-50" onclick="verifyAdminSecret()" style="font-size:0.8rem;font-weight:600;border-radius:8px;background:#2563EB">Verify &amp; Unlock</button>
+          <button type="button" class="btn btn-primary w-50" id="verifyAdminSecretBtn" onclick="verifyAdminSecret()" style="font-size:0.8rem;font-weight:600;border-radius:8px;background:#2563EB">Verify &amp; Unlock</button>
         </div>
       </div>
     </div>
@@ -357,26 +359,23 @@ document.addEventListener("DOMContentLoaded", function(){
   <?php endif; ?>
 });
 
-function verifyAdminSecret(){
-  var val = document.getElementById('adminSecretInput').value.trim();
-  var errEl = document.getElementById('secretModalError');
-  
-  // Valid secret keys: default 'Configured by your administrator' or 'Configured by your administrator'
-  if(val === 'Configured by your administrator' || val === 'Configured by your administrator'){
-    isAdminVerified = true;
-    document.getElementById('admin_secret_key').value = val;
-    if(errEl) errEl.classList.add('d-none');
-    if(adminModalInstance) adminModalInstance.hide();
-    enableAdminState();
-  } else {
-    if(errEl){
-      errEl.textContent = 'Invalid secret key. Access denied.';
-      errEl.classList.remove('d-none');
-    }
-  }
+var adminVerificationAttempt=0;
+async function verifyAdminSecret(){
+  var val=document.getElementById('adminSecretInput').value.trim(),errEl=document.getElementById('secretModalError'),button=document.getElementById('verifyAdminSecretBtn');
+  if(!val){errEl.textContent='Enter the registration secret key.';errEl.classList.remove('d-none');return;}
+  var attempt=++adminVerificationAttempt;if(button){button.disabled=true;button.textContent='Verifying...';}errEl.classList.add('d-none');
+  try{
+    var body=new FormData();body.append('action','verify_admin_secret');body.append('csrf',document.getElementById('registrationCsrf').value);body.append('admin_secret_key',val);
+    var response=await fetch('register.php',{method:'POST',headers:{'Accept':'application/json'},body:body});var result=await response.json();
+    if(attempt!==adminVerificationAttempt||!document.getElementById('is_admin').checked)return;
+    if(response.ok&&result.success){isAdminVerified=true;document.getElementById('admin_secret_key').value=val;errEl.classList.add('d-none');if(adminModalInstance)adminModalInstance.hide();enableAdminState();}
+    else{isAdminVerified=false;document.getElementById('admin_secret_key').value='';errEl.textContent=result.message||'Invalid secret key. Access denied.';errEl.classList.remove('d-none');}
+  }catch(error){errEl.textContent='Could not verify the key. Check the connection and try again.';errEl.classList.remove('d-none');}
+  finally{if(button){button.disabled=false;button.textContent='Verify & Unlock';}}
 }
 
 function cancelAdminModal(){
+  adminVerificationAttempt++;
   var adminToggle = document.getElementById('is_admin');
   if(adminToggle) adminToggle.checked = false;
   isAdminVerified = false;

@@ -120,232 +120,43 @@ function initFilterSelects() {
  * Native <dialog> Modal Management & AJAX Receiving
  */
 function initReceiveDialog() {
-    const dialog = document.getElementById('receiveDialog');
-    if (!dialog) return;
-
-    const closeBtn = dialog.querySelector('.due-dialog-close');
-    const cancelBtn = document.getElementById('dialogCancelBtn');
-    const receiveForm = document.getElementById('receiveDialogForm');
-    const confirmBtn = document.getElementById('dialogConfirmBtn');
-
-    // Close triggers
-    if (closeBtn) {
-        closeBtn.addEventListener('click', () => dialog.close());
+    const dialog=document.getElementById('receiveDialog');if(!dialog)return;
+    const form=document.getElementById('receiveDialogForm'),list=document.getElementById('receiptEntries'),add=document.getElementById('addReceiptEntry'),confirm=document.getElementById('dialogConfirmBtn'),error=document.getElementById('receiptEntryError');
+    const config=window.dueReceiptConfig||{companies:{},today:new Date().toISOString().slice(0,10)};
+    let context=null,next=0,busy=false;
+    function showError(message){error.textContent=message;error.hidden=!message;}
+    const money=new Intl.NumberFormat('en-BD',{style:'currency',currency:'BDT',minimumFractionDigits:2});
+    function total(){return Array.from(list.querySelectorAll('[data-receipt-quantity]')).reduce((sum,input)=>sum+(Number(input.value)||0),0);}
+    function refresh(){let grand=0;for(const card of list.children){const qty=Number(card.querySelector('[data-receipt-quantity]')?.value)||0,price=Number(card.querySelector('[name$="[unit_price]"]')?.value)||0;const amount=qty*price;grand+=amount;const output=card.querySelector('.receipt-entry-price-total');if(output)output.textContent=money.format(amount);}document.getElementById('receiptGrandTotal').textContent=money.format(grand);const sum=total();document.getElementById('receiptEntryTotal').textContent=sum+' units receiving / '+(context?.due||0)+' units due';document.getElementById('receiptEntryTotal').classList.toggle('is-over',sum>(context?.due||0));list.querySelectorAll('.receipt-entry').forEach((card,index)=>{card.querySelector('h4').textContent='Entry '+(index+1);card.querySelector('.receipt-entry-remove').hidden=list.children.length===1;});form.querySelectorAll('.receipt-entry input,.receipt-entry select').forEach(input=>{const filled=input.type==='file'?input.files.length>0:input.value.trim()!=='';input.classList.toggle('entry-filled',filled);});}
+    function addEntry(first=false){
+        const index=next++,prefix='receipt-'+index,card=document.createElement('section');card.className='receipt-entry';
+        card.innerHTML='<header><h4></h4><button type="button" class="receipt-entry-remove">Remove</button></header><div class="receipt-entry-grid"></div>';
+        const grid=card.querySelector('.receipt-entry-grid');
+        function field(key,label,type,options={}){const wrap=document.createElement('label');wrap.className='receipt-entry-field';if(options.wide)wrap.classList.add('receipt-entry-wide');const text=document.createElement('span');text.textContent=label+' *';const input=document.createElement(type==='select'?'select':'input');input.id=prefix+'-'+key;input.name='entries['+index+']['+key+']';input.required=true;if(type!=='select')input.type=type;wrap.htmlFor=input.id;wrap.append(text,input);grid.append(wrap);return input;}
+        const date=field('date','Receiving date','date');date.value=config.today;date.max=config.today;
+        const invoice=field('invoice','Challan / invoice no','text');invoice.maxLength=255;invoice.placeholder='Enter invoice or challan number';
+        const vendor=field('vendor','Supplier / vendor','text');vendor.maxLength=255;vendor.placeholder='Enter shop or supplier name';
+        const branch=field('company','Target branch','select');for(const [code,name] of Object.entries(config.companies)){if(config.restrictedCompany&&code!==config.restrictedCompany)continue;branch.add(new Option(name+' ('+code+')',code));}branch.value=config.restrictedCompany||context.company;
+        const qty=field('quantity','Quantity to receive now','number');qty.min='1';qty.max=context.due;qty.step='1';qty.value=first?context.due:1;qty.dataset.receiptQuantity='1';
+        const serial=field('serial','Product Serial Number','text',{wide:true});serial.placeholder='One serial per unit, separated by commas: 11, 22, 33';serial.maxLength=10000;
+        const help=document.createElement('small');help.textContent='For quantity 3, enter exactly 3 different serial numbers.';serial.parentElement.append(help);
+        const price=field('unit_price','Unit price','number');price.min='0';price.max='99999999.99';price.step='0.01';price.placeholder='0.00';
+        const totalLabel=document.createElement('div');totalLabel.className='receipt-entry-field';const totalTitle=document.createElement('span');totalTitle.textContent='Total price';const output=document.createElement('output');output.className='receipt-entry-price-total';output.setAttribute('aria-label','Entry total price');output.textContent=money.format(0);totalLabel.append(totalTitle,output);grid.append(totalLabel);
+        const upload=field('documents','Challan / Invoice Upload','file',{wide:true});upload.name='entry_documents['+index+'][]';upload.multiple=true;upload.accept='.pdf,.jpg,.jpeg,.png,.webp';
+        const fileHelp=document.createElement('small');fileHelp.textContent='PDF, JPG, PNG or WebP. Up to 10 files, 20 MB each.';upload.parentElement.append(fileHelp);
+        upload.addEventListener('change',()=>{const files=Array.from(upload.files);upload.setCustomValidity(files.length>10?'Select at most 10 documents.':files.some(f=>!f.size||f.size>20971520||!/\.(pdf|jpe?g|png|webp)$/i.test(f.name))?'Use a supported document up to 20 MB.':'');});
+        card.querySelector('.receipt-entry-remove').addEventListener('click',()=>{if(list.children.length>1){card.remove();refresh();showError('');}});list.append(card);refresh();
     }
-    if (cancelBtn) {
-        cancelBtn.addEventListener('click', () => dialog.close());
-    }
-
-    // Backdrop click to close
-    dialog.addEventListener('click', (e) => {
-        const rect = dialog.getBoundingClientRect();
-        const isInDialog = (
-            rect.top <= e.clientY && e.clientY <= rect.top + rect.height &&
-            rect.left <= e.clientX && e.clientX <= rect.left + rect.width
-        );
-        if (!isInDialog) {
-            dialog.close();
-        }
+    dialog.querySelector('.due-dialog-close').addEventListener('click',()=>{if(!busy)dialog.close();});document.getElementById('dialogCancelBtn').addEventListener('click',()=>{if(!busy)dialog.close();});dialog.addEventListener('cancel',e=>{if(busy)e.preventDefault();});
+    list.addEventListener('input',refresh);list.addEventListener('change',refresh);add.addEventListener('click',()=>{if(list.children.length>=50){showError('Maximum 50 entries per receipt.');return;}addEntry();});
+    document.addEventListener('click',e=>{const button=e.target.closest('[data-action="open-receive"]');if(!button)return;e.preventDefault();context={due:Number(button.dataset.dueQty)||0,company:button.dataset.company||'HO',item:button.dataset.itemId};if(context.due<1)return;form.reset();list.replaceChildren();next=0;busy=false;confirm.disabled=false;showError('');document.getElementById('dialog_req_id').value=button.dataset.reqId;document.getElementById('dialog_item_id').value=context.item;document.getElementById('dialog_item_title').textContent=button.dataset.itemName||'Product';document.getElementById('dialog_item_meta').textContent=button.dataset.reqId+(button.dataset.itemSpec?' / '+button.dataset.itemSpec:'');document.getElementById('dialog_item_progress').textContent=context.due+' units remaining due';addEntry(true);dialog.showModal();});
+    form.addEventListener('submit',async e=>{
+        e.preventDefault();if(busy||!context)return;showError('');if(!form.reportValidity())return;
+        if(total()>context.due){showError('Total quantity exceeds the remaining '+context.due+' units.');return;}
+        const seen=new Set();for(const card of list.children){const serial=card.querySelector('[name$="[serial]"]'),qty=Number(card.querySelector('[data-receipt-quantity]').value),values=serial.value.split(/[,;\r\n\uFF0C\u060C]+/).map(v=>v.trim()).filter(Boolean);if(values.length!==qty){showError('Enter exactly '+qty+' product serial numbers for '+card.querySelector('h4').textContent+'.');serial.focus();return;}for(const value of values){const key=value.toLowerCase();if(seen.has(key)){showError('Product serial numbers must be different across all entries.');serial.focus();return;}seen.add(key);}}
+        busy=true;confirm.disabled=true;confirm.textContent='Saving...';add.disabled=true;
+        try{const response=await fetch('due_products.php',{method:'POST',headers:{'Accept':'application/json'},body:new FormData(form)});const result=await response.json();if(!response.ok||!result.success){showError(result.message||'Could not save receipt.');return;}dialog.close();showDueToast(result.message||'Products received.');setTimeout(()=>window.location.reload(),900);}catch(err){showError('Could not confirm the receipt. Refresh the page to check its status before retrying.');}finally{busy=false;confirm.disabled=false;add.disabled=false;confirm.textContent='Confirm & Push to Stock-In';}
     });
-
-    // Listen to all receive action buttons
-    document.addEventListener('click', (e) => {
-        const btn = e.target.closest('[data-action="open-receive"]');
-        if (!btn) return;
-
-        e.preventDefault();
-
-        const reqId = btn.getAttribute('data-req-id') || '';
-        const itemId = btn.getAttribute('data-item-id') || '';
-        const itemName = btn.getAttribute('data-item-name') || 'Item';
-        const itemSpec = btn.getAttribute('data-item-spec') || '';
-        const dueQty = parseInt(btn.getAttribute('data-due-qty') || '1', 10);
-        const reqQty = parseInt(btn.getAttribute('data-req-qty') || '1', 10);
-        const recvQty = parseInt(btn.getAttribute('data-recv-qty') || '0', 10);
-        const requester = btn.getAttribute('data-beneficiary') || 'Requester';
-        const empId = btn.getAttribute('data-emp-id') || '';
-        const dept = btn.getAttribute('data-dept') || '';
-        const company = btn.getAttribute('data-company') || 'HO';
-
-        // Populate Dialog Info
-        document.getElementById('dialog_req_id').value = reqId;
-        
-        const previewTitle = document.getElementById('dialog_item_title');
-        if (previewTitle) previewTitle.textContent = itemName;
-
-        const previewMeta = document.getElementById('dialog_item_meta');
-        if (previewMeta) {
-            const specText = itemSpec ? ` • ${itemSpec}` : '';
-            previewMeta.textContent = `${reqId}${specText} • Requester: ${requester} ${empId ? '(' + empId + ')' : ''}`;
-        }
-
-        const previewProgress = document.getElementById('dialog_item_progress');
-        if (previewProgress) {
-            previewProgress.textContent = `${recvQty} of ${reqQty} received • ${dueQty} remaining due`;
-        }
-
-        // Render dynamic quantity & unit price inputs for this item
-        const inputContainer = document.getElementById('dialog_items_container');
-        if (inputContainer) {
-            inputContainer.innerHTML = `
-                <div class="due-form-row">
-                    <div class="due-form-group">
-                        <label class="due-form-label" for="dialog_recv_qty">
-                            Quantity to receive now <span style="color:var(--color-danger)">*</span>
-                        </label>
-                        <input type="number" 
-                               name="receiving_now[${itemId}]" 
-                               id="dialog_recv_qty"
-                               class="due-form-control" 
-                               min="1" 
-                               max="${dueQty}" 
-                               value="${dueQty}" 
-                               required
-                               data-max="${dueQty}"
-                               data-item-name="${escapeHtml(itemName)}">
-                        <div class="text-muted" style="font-size:11px; margin-top:3px;">
-                            Enter quantity between 1 and ${dueQty}
-                        </div>
-                    </div>
-                    <div class="due-form-group">
-                        <label class="due-form-label" for="dialog_unit_price">
-                            Unit price (optional)
-                        </label>
-                        <input type="number" 
-                               step="0.01" 
-                               min="0" 
-                               name="unit_price[${itemId}]" 
-                               id="dialog_unit_price"
-                               class="due-form-control" 
-                               placeholder="0.00">
-                    </div>
-                </div>
-            `;
-        }
-
-        // Target branch select/input
-        const companySelect = document.getElementById('dialog_company_code');
-        if (companySelect && companySelect.tagName === 'SELECT') {
-            companySelect.value = company;
-        }
-
-        dialog.showModal();
-
-        // Reset invoice upload field and filename display
-        const invoiceInput = document.getElementById('payment_invoice');
-        const invoiceFileName = document.getElementById('invoiceFileName');
-        const invoiceFileNameText = document.getElementById('invoiceFileNameText');
-        if (invoiceInput) {
-            invoiceInput.value = '';
-        }
-        if (invoiceFileName) {
-            invoiceFileName.classList.remove('is-visible');
-        }
-        if (invoiceFileNameText) {
-            invoiceFileNameText.textContent = '';
-        }
-
-        // Show selected filename on change
-        if (invoiceInput && invoiceFileName && invoiceFileNameText) {
-            invoiceInput.onchange = () => {
-                const file = invoiceInput.files[0];
-                if (file) {
-                    invoiceFileNameText.textContent = file.name;
-                    invoiceFileName.classList.add('is-visible');
-                } else {
-                    invoiceFileName.classList.remove('is-visible');
-                    invoiceFileNameText.textContent = '';
-                }
-            };
-        }
-
-        // Focus & select quantity input for quick editing
-        setTimeout(() => {
-            const qtyInput = document.getElementById('dialog_recv_qty');
-            if (qtyInput) {
-                qtyInput.focus();
-                qtyInput.select();
-            }
-        }, 100);
-    });
-
-    // Handle AJAX Form Submission
-    if (receiveForm) {
-        receiveForm.addEventListener('submit', async (e) => {
-            e.preventDefault();
-
-            const qtyInput = document.getElementById('dialog_recv_qty');
-            if (!qtyInput) return;
-
-            const qtyVal = parseInt(qtyInput.value, 10);
-            const maxVal = parseInt(qtyInput.getAttribute('data-max') || '1', 10);
-            const itemName = qtyInput.getAttribute('data-item-name') || 'Item';
-
-            if (isNaN(qtyVal) || qtyVal < 1) {
-                showDueToast('Please enter a valid receiving quantity of at least 1.', 'error');
-                qtyInput.focus();
-                return;
-            }
-
-            if (qtyVal > maxVal) {
-                showDueToast(`Quantity ${qtyVal} exceeds remaining due balance (${maxVal}).`, 'error');
-                qtyInput.focus();
-                return;
-            }
-
-            // Disable button during processing
-            if (confirmBtn) {
-                confirmBtn.disabled = true;
-                confirmBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Processing...';
-            }
-
-            const formData = new FormData(receiveForm);
-
-            try {
-                const response = await fetch('due_products.php', {
-                    method: 'POST',
-                    body: formData
-                });
-
-                if (response.ok) {
-                    const responseText = await response.text();
-                    
-                    // Check if server session set an error message in HTML
-                    if (responseText.includes('alert-danger') && responseText.includes('Failed to process receipt')) {
-                        // Extract error text if possible
-                        const match = responseText.match(/alert-danger[^>]*>[\s\S]*?<div>(.*?)<\/div>/i);
-                        const errorMsg = match ? match[1].replace(/<[^>]*>/g, '').trim() : 'Server reported an error during receiving.';
-                        showDueToast(errorMsg, 'error');
-                        if (confirmBtn) {
-                            confirmBtn.disabled = false;
-                            confirmBtn.innerHTML = '<i class="fas fa-check-circle"></i> Confirm &amp; Push to Stock-In';
-                        }
-                    } else {
-                        // Success!
-                        dialog.close();
-                        showDueToast(`Received ${qtyVal} x ${itemName}`, 'success');
-                        
-                        // Briefly pause so user sees the toast, then reload page
-                        setTimeout(() => {
-                            window.location.reload();
-                        }, 900);
-                    }
-                } else {
-                    showDueToast(`Server returned error (${response.status}). Please try again.`, 'error');
-                    if (confirmBtn) {
-                        confirmBtn.disabled = false;
-                        confirmBtn.innerHTML = '<i class="fas fa-check-circle"></i> Confirm &amp; Push to Stock-In';
-                    }
-                }
-            } catch (err) {
-                showDueToast('Network error while processing receipt.', 'error');
-                if (confirmBtn) {
-                    confirmBtn.disabled = false;
-                    confirmBtn.innerHTML = '<i class="fas fa-check-circle"></i> Confirm &amp; Push to Stock-In';
-                }
-            }
-        });
-    }
 }
 
 /**

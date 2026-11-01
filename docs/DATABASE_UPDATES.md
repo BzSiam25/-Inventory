@@ -38,3 +38,23 @@ Do not rerun the old connected implementation after deploying this separation. D
 Shared-assignment/transfer setup scripts remain in Git for older installations and tests. The standalone UI modules have been retired. Read their migration notes only when maintaining a system that used those features; they are not required to re-enable navigation.
 
 Email progress adds one nullable field to existing email request items and uses existing user logs. Legacy single-account requests receive child rows only when absent; no account is automatically marked created. See [Email Progress](EMAIL_PROGRESS.md).
+
+## Category custom logos (2026-11-01)
+
+`categories.icon_path` is an optional path to a validated PNG/JPG/static SVG in `uploads/category_icons/`. Manage Categories adds the nullable column idempotently. Existing `icon_class` values remain supported; selecting a built-in icon clears the custom path. SVG uploads reject active content, external references and document entities. Uploads require an administrator and a CSRF token.
+
+## Due item vendor documents and unit serials (2026-11-01)
+
+Due item receiving now uses the same validated receipt document uploader as Requisition History. Shop-specific files link through the existing `requisition_vendor_receipts` and `stock_in_documents` tables, with no new tables or columns. Per-unit serial inputs map to individual stock units; duplicate serials within or across a product's vendor allocations are rejected. Blank serials remain pending details. CSRF/admin/company checks protect receiving, and the AJAX response now explicitly reports validation failures.
+
+## Repeatable due receipt entries (2026-11-01)
+
+Due Items now submits explicit receiving entries. Date, invoice number, vendor, authorized target branch, quantity, exact per-unit serial list, unit price and uploaded invoice are required for every entry. Each entry retains its own receiving date and branch through the existing vendor receipt and stock tables. No further schema changes are needed. Existing Requisition History receiving remains compatible.
+
+## Annual requisition numbering and receiving totals (2026-11-01)
+
+Product and email requisitions use `COMPANY-Requisition-YYYY-NN` and `COMPANY-Email-YYYY-NN`, respectively. The year follows the requisition date (defaults to today). Each company/type/year has an InnoDB counter locked inside the creation transaction; numbering starts at 01 and is not reused after deletion. A unique parent index prevents duplicate IDs.
+
+Run `php tools/maintenance/migrate_requisition_numbers.php` for a preview and append `--apply` to archive original changed values locally and migrate existing IDs plus text/JSON references atomically. Document file paths stay unchanged. `requisition_number_aliases` preserves old print/edit/progress URLs. The migration is idempotent and refuses changes to referenced nontransactional tables. The local migration backup is excluded from Git.
+
+Receiving entry totals and the grand total are calculated as quantity times unit price; the browser displays these amounts, while stock valuation continues to derive from server-validated quantity and unit price.

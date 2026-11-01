@@ -60,3 +60,5 @@ desktop.ini
 /config/security.local.php
 
 /database/backups/pending-serial-repair-*.json
+
+/database/backups/requisition-numbering-*.json
