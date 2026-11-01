@@ -1,5 +1,6 @@
 <?php
 session_start();
+header('Cache-Control: no-store, private');
 require 'config.php';
 require 'vendor/autoload.php'; // Adjust path if your vendor folder is elsewhere
 
@@ -72,6 +73,9 @@ if (!$is_super_admin && !$is_admin) {
 check_sensitive_page_auth($pdo, 'email_info', 'Email Information');
 
 $is_ho_user = $is_super_admin;
+require_once __DIR__.'/email_directory_sync.php';
+ensure_email_progress_schema($pdo);
+$_SESSION['email_request_save_csrf'] ??= bin2hex(random_bytes(32));
 
 // AJAX Handler for Super Admin Password Reveal / Lock / Change Master Password
 if (isset($_POST['ajax_action'])) {
@@ -321,8 +325,24 @@ try {
   // Ignored if already existing or unsupported syntax
 }
 
+// Handover updates the linked requisition, without changing the saved email or password.
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['record_email_handover'])) {
+    try {
+        if (!hash_equals($_SESSION['email_request_save_csrf'], $_POST['request_csrf'] ?? '')) throw new RuntimeException('Session expired. Refresh and try again.');
+        record_email_directory_handover($pdo, (int)($_POST['handover_account_id'] ?? 0), (int)($_POST['handover_item_id'] ?? 0), trim($_POST['handover_date'] ?? ''), trim($_POST['handover_note'] ?? ''));
+        $message = 'Email access marked Handed Over. Requisition progress updated.';
+        if (($_POST['handover_ajax'] ?? '') === '1') {
+            header('Content-Type: application/json');
+            echo json_encode(['success'=>true,'date'=>trim($_POST['handover_date']),'message'=>$message]);exit;
+        }
+    } catch (Throwable $e) {
+        $message = $e->getMessage();
+        if (($_POST['handover_ajax'] ?? '') === '1') {http_response_code(422);header('Content-Type: application/json');echo json_encode(['success'=>false,'message'=>$message]);exit;}
+    }
+}
+
 // Handle insert/update (both Admin and Moderator allowed)
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && !isset($_POST['delete_all']) && !isset($_POST['upload_xlsx'])) {
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && !isset($_POST['delete_all']) && !isset($_POST['upload_xlsx']) && !isset($_POST['record_email_handover'])) {
     $id = $_POST['id'] ?? '';
     $company = $is_ho_user ? (!empty($_POST['company']) ? trim($_POST['company']) : ($factory_name ?: 'HO')) : $factory_name;
     $email = trim($_POST['email'] ?? '');
@@ -331,12 +351,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !isset($_POST['delete_all']) && !is
     $designation = $_POST['designation'] ?? null;
     $department = $_POST['department'] ?? null;
     $section = $_POST['section'] ?? null;
-    $form_emp_id = !empty($_POST['emp_id']) ? (is_numeric($_POST['emp_id']) ? (int)$_POST['emp_id'] : null) : (!empty($emp_id) && is_numeric($emp_id) ? (int)$emp_id : null);
+    $form_emp_id = !empty($_POST['emp_id']) ? (is_numeric($_POST['emp_id']) ? (int)$_POST['emp_id'] : null) : null;
     $created_by = !empty(trim($_POST['created_by'] ?? '')) ? trim($_POST['created_by']) : ($is_admin ? 'Admin' : "Moderator ($emp_id)");
     $created_at = date('Y-m-d H:i:s');
 
     if (!empty($email) && !empty($company)) {
+        $requestSave = !empty($_POST['request_item_id']);
         try {
+            if ($requestSave) {
+                if (!hash_equals($_SESSION['email_request_save_csrf'], $_POST['request_csrf'] ?? '')) throw new RuntimeException('Session expired. Refresh and try again.');
+                $pdo->beginTransaction();
+            }
             if ($id) {
                 // Ensure non-HO user cannot update records from another company
                 if (!$is_ho_user) {
@@ -344,7 +369,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !isset($_POST['delete_all']) && !is
                     $chk->execute([$id, $factory_name]);
                     if (!$chk->fetch()) {
                         $message = "Unauthorized: You can only edit records for your company.";
-                        goto skip_email_save;
+                        throw new RuntimeException('Company access denied.');
                     }
                 }
                 if ($password !== null) {
@@ -358,19 +383,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !isset($_POST['delete_all']) && !is
             } else {
                 // Check for existing record to prevent duplication (Upsert logic)
                 $existing_id = null;
-                if (!empty($form_emp_id)) {
-                    $chk_emp = $pdo->prepare("SELECT id FROM email_info WHERE emp_id = ? LIMIT 1");
-                    $chk_emp->execute([$form_emp_id]);
-                    $res_emp = $chk_emp->fetch();
-                    if ($res_emp) $existing_id = $res_emp['id'];
-                }
-
-                if (!$existing_id) {
-                    $chk_email = $pdo->prepare("SELECT id FROM email_info WHERE email = ? LIMIT 1");
-                    $chk_email->execute([$email]);
-                    $res_email = $chk_email->fetch();
-                    if ($res_email) $existing_id = $res_email['id'];
-                }
+                $chk_email = $pdo->prepare("SELECT id FROM email_info WHERE email = ? AND company = ? LIMIT 1");
+                $chk_email->execute([$email, $company]);
+                $res_email = $chk_email->fetch();
+                if ($res_email) $existing_id = $res_email['id'];
 
                 if ($existing_id) {
                     // Update existing record instead of inserting a duplicate
@@ -389,14 +405,37 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !isset($_POST['delete_all']) && !is
                     $just_inserted = true;
                 }
             }
-            skip_email_save:;
-        } catch (PDOException $e) {
+            if ($requestSave) {
+                $savedEmailId = (int)($id ?: ($existing_id ?? $pdo->lastInsertId()));
+                link_email_directory_request($pdo, (int)$_POST['request_item_id'], $savedEmailId, (string)$form_emp_id);
+                $pdo->commit();
+                $message = 'Email record saved. Selected request marked Created.';
+            }
+        } catch (Throwable $e) {
+            if ($requestSave && $pdo->inTransaction()) $pdo->rollBack();
             $message = "Database error: " . $e->getMessage();
         }
     } else {
         $message = "Company and Email fields are required.";
     }
 }
+
+// Saving, importing, and opening the directory also reconcile older request records.
+require_once __DIR__.'/email_directory_sync.php';
+ensure_email_progress_schema($pdo);
+try {
+    $syncCount = 0;
+    foreach (get_factory_names() as $code => $label) {
+        if (check_company_access($code)) $syncCount += sync_email_directory_progress($pdo, $code);
+    }
+    if ($syncCount) $message = ($message ?? '').' '.$syncCount.' email request(s) automatically marked Created.';
+} catch (Throwable $e) {
+    error_log('Email directory progress synchronization failed: '.$e->getMessage());
+    $message = ($message ?? '').' Email progress could not sync. Open View Progress to retry.';
+}
+
+$pendingEmailRequests = pending_email_directory_requests($pdo);
+$emailHandoverLinks = email_directory_handover_links($pdo);
 
 // Handle CSV export (still CSV export as before)
 if (isset($_GET['export']) && $_GET['export'] === 'csv') {
@@ -784,6 +823,17 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
         </div>
     </div>
 
+    <div class="app-card" id="pendingEmailRequests">
+        <div class="app-card-header"><h2 class="app-card-title"><i class="fas fa-envelope-open-text text-primary"></i> Pending Email Requests <span class="badge bg-primary"><?= count($pendingEmailRequests) ?></span></h2></div>
+        <p class="px-3 pt-2 mb-2 small text-muted">Select a request to fill the email form. Save the email record to mark that request Created.</p>
+        <div style="max-height:260px;overflow:auto"><table class="table table-sm mb-0" style="font-size:12px"><thead style="position:sticky;top:0;background:#19395e;color:white"><tr><th>Requisition</th><th>Company</th><th>Requested Email</th><th>Beneficiary</th><th>Action</th></tr></thead><tbody>
+        <?php foreach ($pendingEmailRequests as $requestIndex=>$request): ?>
+        <tr><td><?= htmlspecialchars($request['req_id']) ?></td><td><?= htmlspecialchars($request['company']) ?></td><td><?= htmlspecialchars($request['email']) ?></td><td><?= htmlspecialchars($request['name']) ?><br><small><?= htmlspecialchars($request['emp_id']) ?> · <?= htmlspecialchars($request['department']) ?></small></td><td><button type="button" class="btn-custom btn-custom-primary" onclick="addRequestedEmail(<?= (int)$requestIndex ?>)">Add Email Info</button></td></tr>
+        <?php endforeach; ?>
+        <?php if (!$pendingEmailRequests): ?><tr><td colspan="5" class="p-3 text-muted">No pending email requests.</td></tr><?php endif; ?>
+        </tbody></table></div>
+    </div>
+
     <!-- Collapsible Add / Edit Form -->
     <div class="app-card">
         <div class="app-card-header" style="cursor: pointer;" onclick="toggleEmailForm()">
@@ -799,6 +849,9 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
             <div id="emailForm" class="p-3 border-top" style="border-color: #f1f5f9 !important;">
                 <form method="POST" class="row g-2">
                     <input type="hidden" name="id" id="id" />
+                    <input type="hidden" name="request_item_id" id="request_item_id" value="" />
+                    <input type="hidden" name="request_csrf" value="<?= htmlspecialchars($_SESSION['email_request_save_csrf'], ENT_QUOTES) ?>" />
+                    <div id="selectedEmailRequest" class="col-12 small text-primary" role="status"></div>
 
                     <div class="col-md-3">
                         <label class="form-label-sm">Company <span class="text-danger">*</span></label>
@@ -1034,6 +1087,11 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
                         <td><span class="text-muted small text-nowrap"><?= !empty($row['created_at']) ? date('M d, Y h:i A', strtotime($row['created_at'])) : '-' ?></span></td>
                         <td><span class="status-badge status-active"><i class="fas fa-circle" style="font-size: 6px;"></i> Active</span></td>
                         <td class="text-end text-nowrap">
+                            <?php $handover = $emailHandoverLinks[(int)$row['id']] ?? null; ?>
+                            <?php if ($handover && $handover['status'] === 'created'): ?>
+                            <button type="button" class="btn-custom btn-custom-primary" onclick='event.preventDefault();event.stopPropagation();openEmailHandover(<?= json_encode(['account_id'=>(int)$row['id'],'item_id'=>$handover['item_id'],'email'=>$row['email'],'req_id'=>$handover['req_id']],JSON_HEX_TAG|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_HEX_AMP) ?>,this)'>Mark as Handed Over</button>
+                            <?php elseif ($handover): ?><span class="badge bg-success">Handed Over <?= htmlspecialchars($handover['date']) ?></span><?php endif; ?>
+
                             <button class="action-btn" title="View"><i class="fas fa-eye"></i></button>
                             <?php
                             $row_data = $row;
@@ -1210,6 +1268,17 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
     </div>
 </div>
 
+<dialog id="emailHandoverDialog" style="border:1px solid #cad9eb;border-radius:12px;padding:0;width:min(440px,94vw);color:#193b66">
+<form method="post" action="email_handover.php" style="margin:0" onsubmit="confirmEmailHandover(event); return false;">
+<div style="padding:16px 20px;background:#edf3fc;border-bottom:1px solid #d4e0f1"><h2 style="font-size:17px;margin:0">Mark as Handed Over</h2><p id="handoverEmailLabel" style="font-size:12px;margin:6px 0 0;overflow-wrap:anywhere"></p></div>
+<div style="padding:18px 20px;display:grid;gap:12px">
+<p class="small mb-0">Confirm that email account access has been given to the beneficiary.</p><p role="alert" class="small text-danger mb-0"></p>
+<input type="hidden" name="record_email_handover" value="1"><input type="hidden" name="request_csrf" value="<?= htmlspecialchars($_SESSION['email_request_save_csrf'],ENT_QUOTES) ?>">
+<input type="hidden" name="handover_account_id" id="handoverAccountId"><input type="hidden" name="handover_item_id" id="handoverItemId">
+<label class="small">Handover Date *<input type="date" class="form-control" name="handover_date" value="<?= date('Y-m-d') ?>" max="<?= date('Y-m-d') ?>" required></label>
+<label class="small">Note (optional)<textarea class="form-control" name="handover_note" maxlength="1000" rows="3" placeholder="Handover details"></textarea></label>
+</div><div style="padding:12px 20px;background:#f7faff;display:flex;justify-content:flex-end;gap:8px"><button type="button" class="btn-custom btn-custom-secondary" onclick="document.getElementById('emailHandoverDialog').close()">Cancel</button><button type="button" data-confirm-handover class="btn-custom btn-custom-primary" onclick="confirmEmailHandover(event)">Confirm Handover</button></div>
+</form></dialog><style>#emailHandoverDialog::backdrop{background:#112b4866;backdrop-filter:blur(4px)}</style>
 <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
 <script>
@@ -1393,8 +1462,68 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
         }
     }
 
+    // Lock even when the page is left open or restored from the browser back cache.
+    // Use server-calculated remaining time; workstation clock differences must not relock the page.
+    const emailInfoRemainingMs = <?= max(0, 600 - (time() - (int)($_SESSION['auth_unlocked_time_email_info_'.($_SESSION['emp_id'] ?? '')] ?? 0))) ?> * 1000;
+    const emailInfoDeadline = performance.now() + emailInfoRemainingMs;
+    const lockExpiredEmailInfo = () => {
+        if (performance.now() >= emailInfoDeadline) location.replace('email_info.php?relock=1');
+    };
+    setTimeout(lockExpiredEmailInfo, emailInfoRemainingMs);
+    window.addEventListener('pageshow', event => { if (event.persisted) location.replace('email_info.php?relock=1'); else lockExpiredEmailInfo(); });
+    document.addEventListener('visibilitychange', lockExpiredEmailInfo);
+
+    let handoverActionButton = null;
+    function openEmailHandover(row, button) {
+        const dialog=document.getElementById('emailHandoverDialog');
+        dialog.querySelector('form').reset();
+        dialog.querySelector('[role="alert"]').textContent='';
+        document.getElementById('handoverAccountId').value=row.account_id;
+        document.getElementById('handoverItemId').value=row.item_id;
+        document.getElementById('handoverEmailLabel').textContent=row.email+' — '+row.req_id;
+        handoverActionButton=button;
+        if (!dialog.open) dialog.showModal();
+    }
+    async function confirmEmailHandover(event) {
+        event.preventDefault();
+        const form=document.querySelector('#emailHandoverDialog form'), submit=form.querySelector('[data-confirm-handover]'), error=form.querySelector('[role="alert"]');
+        if (!form.reportValidity()) return;
+        if (submit.disabled) return;
+        submit.disabled=true;error.textContent='';
+        try {
+            const body=new FormData(form);body.set('handover_ajax','1');
+            const response=await fetch('email_handover.php',{method:'POST',body,credentials:'same-origin',redirect:'error',headers:{Accept:'application/json'}});
+            if (!(response.headers.get('content-type')||'').includes('application/json')) throw Error('Your Email Info access expired. Unlock the page again to continue.');
+            const result=await response.json();
+            if (!response.ok||!result.success) throw Error(result.message||'Handover could not be saved.');
+            if (handoverActionButton) {const badge=document.createElement('span');badge.className='badge bg-success';badge.textContent='Handed Over '+result.date;handoverActionButton.replaceWith(badge);}
+            document.getElementById('emailHandoverDialog').close();
+        } catch (problem) {error.textContent=problem.message||'Connection failed. Please try again.';}
+        finally {submit.disabled=false;}
+    }
+    const pendingEmailRequests = <?= json_encode($pendingEmailRequests, JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT) ?>;
+    function addRequestedEmail(index) {
+        const row = pendingEmailRequests[index];
+        if (!row) return;
+        const form = document.querySelector('#emailForm form');
+        form.reset();
+        document.getElementById('id').value = '';
+        document.getElementById('request_item_id').value = row.item_id;
+        for (const field of ['company','email','emp_id','name','designation','department','section']) document.getElementById(field).value = row[field] || '';
+        document.getElementById('password').value = '';
+        document.getElementById('selectedEmailRequest').textContent = 'Selected request: ' + row.req_id + ' — ' + row.email;
+        toggleEmailForm(true);
+        document.getElementById('emailForm').scrollIntoView({behavior:'smooth',block:'center'});
+    }
+    document.querySelector('#emailForm form').addEventListener('reset', () => {
+        document.getElementById('request_item_id').value = '';
+        document.getElementById('selectedEmailRequest').textContent = '';
+    });
+
     // Edit functionality
     function editRow(row) {
+        document.getElementById('request_item_id').value='';
+        document.getElementById('selectedEmailRequest').textContent='';
         // Expand form if collapsed
         toggleEmailForm(true);
 

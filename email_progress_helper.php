@@ -3,12 +3,12 @@ function ensure_email_progress_schema($pdo):void {
  $columns=$pdo->query('SHOW COLUMNS FROM email_requisition_items')->fetchAll(PDO::FETCH_COLUMN);
  if(!in_array('fulfillment_details',$columns,true))$pdo->exec('ALTER TABLE email_requisition_items ADD COLUMN fulfillment_details LONGTEXT NULL');
 }
-function email_progress_states():array{return ['pending'=>'Pending','in_progress'=>'In Progress','created'=>'Created','handed_over'=>'Handed Over','blocked'=>'Blocked','cancelled'=>'Cancelled'];}
+function email_progress_states():array{return ['pending'=>'Waiting','in_progress'=>'Waiting','created'=>'Created','handed_over'=>'Handed Over','blocked'=>'Blocked','cancelled'=>'Cancelled'];}
 function email_progress_version(array $item):string{return hash('sha256',json_encode([$item['id'],$item['requisition_id'],$item['suggested_email'],$item['group_access']??'',$item['justification']??'',$item['fulfillment_details']??null]));}
 function email_progress_summary(array $items):array {
  $counts=array_fill_keys(array_keys(email_progress_states()),0);foreach($items as $item){$d=$item['progress']??json_decode($item['fulfillment_details']??'{}',true)?:[];$state=$d['status']??'pending';$counts[isset($counts[$state])?$state:'pending']++;}
  $active=count($items)-$counts['cancelled'];$done=$counts['handed_over'];
- $label=$active===0&&$items?'Cancelled':($active>0&&$done===$active?'Completed':($done>0?'Partially Completed':(($counts['created']+$counts['in_progress'])>0?'In Progress':($counts['blocked']>0?'Blocked':'Pending'))));
+ $label=$active===0&&$items?'Cancelled':($active>0&&$done===$active?'Completed':($done>0?'Partially Completed':($counts['created']>0?'In Progress':($counts['blocked']>0?'Blocked':'Waiting'))));
  return ['status'=>$label,'total'=>count($items),'active'=>$active,'counts'=>$counts,'completed'=>$done];
 }
 function email_progress_beneficiaries($pdo,array $parent):array {
@@ -33,6 +33,7 @@ function get_email_progress_snapshot($pdo,string $req):array {
  $q=$pdo->prepare('SELECT requisition_id,company_name,req_date,requested_by,beneficiary_emp_id,beneficiary_name,beneficiary_designation,beneficiary_dept,beneficiary_section FROM email_requisition WHERE requisition_id=? LIMIT 1');$q->execute([$req]);$parent=$q->fetch(PDO::FETCH_ASSOC);
  if(!$parent||!check_company_access($parent['company_name']?:'HO'))throw new RuntimeException('Requisition unavailable or company access denied.');
  $company=$parent['company_name']?:'HO';$can_edit=is_super_admin()||is_company_admin();
+ if($can_edit){require_once __DIR__.'/email_directory_sync.php';sync_email_directory_progress($pdo,$company);}
  $q=$pdo->prepare('SELECT id,requisition_id,suggested_email,group_access,justification,fulfillment_details FROM email_requisition_items WHERE requisition_id=? ORDER BY id');$q->execute([$req]);$items=$q->fetchAll(PDO::FETCH_ASSOC);
  foreach($items as &$item){$item['version']=email_progress_version($item);$item['progress']=json_decode($item['fulfillment_details']??'{}',true)?:['status'=>'pending'];unset($item['fulfillment_details']);}unset($item);
  $beneficiaries=email_progress_beneficiaries($pdo,$parent);

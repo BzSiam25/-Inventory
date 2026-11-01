@@ -1251,16 +1251,23 @@ if (!function_exists('check_sensitive_page_auth')) {
             exit;
         }
 
-        // Inactivity timeout check (15 minutes idle timeout)
+        // Email Info uses a fixed ten-minute unlock and one document load per verification.
+        $email_info_lock = $page_key === 'email_info';
+        $entry_key = $session_key . '_entry';
+        if ($email_info_lock && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET' && !isset($_GET['export'])) {
+            if (!empty($_SESSION[$entry_key])) unset($_SESSION[$entry_key]);
+            else unset($_SESSION[$session_key], $_SESSION[$session_time_key]);
+        }
+        // Other sensitive pages retain their existing idle timeout.
         $unlock_time = $_SESSION[$session_time_key] ?? 0;
-        if (!empty($_SESSION[$session_key]) && (time() - $unlock_time > 900)) {
+        if (!empty($_SESSION[$session_key]) && (time() - $unlock_time >= ($email_info_lock ? 600 : 900))) {
             unset($_SESSION[$session_key]);
             unset($_SESSION[$session_time_key]);
         }
 
         // If already unlocked for this user in current visit
         if (!empty($_SESSION[$session_key])) {
-            $_SESSION[$session_time_key] = time(); // Refresh activity timestamp
+            if (!$email_info_lock) $_SESSION[$session_time_key] = time(); // Email Info expiry is fixed
             return true;
         }
 
@@ -1304,6 +1311,7 @@ if (!function_exists('check_sensitive_page_auth')) {
             if ($authenticated) {
                 $_SESSION[$session_key] = true;
                 $_SESSION[$session_time_key] = time();
+                if ($email_info_lock) $_SESSION[$entry_key] = true;
                 $redirect_url = strtok($_SERVER["REQUEST_URI"], '?');
                 header("Location: " . $redirect_url);
                 exit;
