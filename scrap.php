@@ -630,7 +630,7 @@ if ($action == 'edit') {
       max-width: 100% !important;
       overflow-x: auto !important;
       overflow-y: auto !important;
-      max-height: calc(100vh - 140px) !important;
+      max-height: 78vh !important;
       border: 1px solid #edf2f7;
       border-radius: 12px;
       background: #ffffff;
@@ -707,7 +707,7 @@ if ($action == 'edit') {
       border-radius: 4px;
     }
   </style>
-  <link rel="stylesheet" href="css/scrap_workspace.css?v=20261101-3">
+  <link rel="stylesheet" href="css/scrap_workspace.css?v=<?= time() ?>">
 
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/js/bootstrap.bundle.min.js"></script>
   <script>

@@ -619,7 +619,7 @@ if ($action == 'entry') {
     .edit-table-container,
     .editable-container {
   min-height: 0 !important;
-      max-height: 68vh !important;
+      max-height: 78vh !important;
       width: 100% !important;
       display: block !important;
       overflow-x: auto !important;
@@ -729,7 +729,7 @@ body, .main-content, .container-fluid {
   width: 100% !important;
   max-width: 100% !important;
   height: auto !important;
-  max-height: 68vh !important;
+  max-height: 78vh !important;
   overflow-x: auto !important;
   overflow-y: auto !important;
   display: block !important;

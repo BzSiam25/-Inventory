@@ -578,7 +578,7 @@ WHERE purbani_serial_number = :purbani_serial_number"; // Update based on serial
         flex-direction: column !important;
         overflow: visible !important;
         height: auto !important;
-        max-height: 68vh !important;
+        max-height: 78vh !important;
         width: 100% !important;
         max-width: 100% !important;
         min-width: 0 !important;
@@ -614,7 +614,7 @@ WHERE purbani_serial_number = :purbani_serial_number"; // Update based on serial
     .edit-table-container,
     .editable-container {
   min-height: 0 !important;
-      max-height: 68vh !important;
+      max-height: 78vh !important;
       width: 100% !important;
       display: block !important;
       overflow-x: auto !important;
@@ -724,7 +724,7 @@ body, .main-content, .container-fluid {
   width: 100% !important;
   max-width: 100% !important;
   height: auto !important;
-  max-height: 68vh !important;
+  max-height: 78vh !important;
   overflow-x: auto !important;
   overflow-y: auto !important;
   display: block !important;
