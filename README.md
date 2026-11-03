@@ -95,6 +95,7 @@ CI validates Composer metadata, lints PHP, runs database-free checks and verifie
 
 ## Documentation
 
+- [Full Comprehensive Documentation](docs/FULL_DOCUMENTATION.md)
 - [Setup and configuration](docs/SETUP.md)
 - [Database updates and legacy return separation](docs/DATABASE_UPDATES.md)
 - [Testing](docs/TESTING.md)
