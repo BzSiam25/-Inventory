@@ -41,6 +41,7 @@ function normalize_requisition_vendor_lines(array $lines, int $quantity, array $
 }
 
 function ensure_requisition_vendor_schema($pdo): void {
+    static $ready=[];$key=spl_object_id($pdo);if(isset($ready[$key]))return;
     $pdo->exec("CREATE TABLE IF NOT EXISTS requisition_vendor_receipts (
         id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
         requisition_id VARCHAR(100) NOT NULL,
@@ -60,4 +61,5 @@ function ensure_requisition_vendor_schema($pdo): void {
     if (!in_array('vendor_receipt_id', $columns, true)) {
         $pdo->exec('ALTER TABLE stock_in ADD COLUMN vendor_receipt_id BIGINT UNSIGNED NULL DEFAULT NULL, ADD INDEX idx_vendor_receipt (vendor_receipt_id)');
     }
+    $ready[$key]=true;
 }

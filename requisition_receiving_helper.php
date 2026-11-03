@@ -526,6 +526,8 @@ if (!function_exists('process_requisition_partial_receiving')) {
     function process_requisition_partial_receiving($pdo, $requisition_id, $received_qtys, $metadata = []) {
         ensure_requisition_receiving_schema($pdo);
         ensure_requisition_vendor_schema($pdo);
+        require_once __DIR__.'/requisition_invoice_helper.php';
+        ensure_requisition_invoice_schema($pdo);
         if (!$pdo || empty($requisition_id)) {
             throw new Exception("Invalid database connection or requisition ID.");
         }
@@ -585,6 +587,7 @@ if (!function_exists('process_requisition_partial_receiving')) {
                 ]);
                 $seen_serials=[];foreach($vendor_lines as $line){foreach(requisition_unit_serials($line['serial'],$line['quantity']) as $serial){if($serial==='')continue;$key=strtolower($serial);if(isset($seen_serials[$key]))throw new InvalidArgumentException('A hardware serial cannot be repeated across vendor allocations.');$seen_serials[$key]=true;}}
                 foreach ($vendor_lines as $vendor_line) {
+                $vendor_line['invoice_id']=(int)($metadata['vendor_lines'][$item_id][$vendor_line['upload_index']]['invoice_id']??($metadata['invoice_ids'][$item_id]??0));
                 if(!empty($metadata['entry_fields_validated'])){
                     $original=$metadata['vendor_lines'][$item_id][$vendor_line['upload_index']]??[];
                     $vendor_line['receiving_date']=$original['receiving_date']??$metadata['sr_date'];
@@ -624,8 +627,10 @@ if (!function_exists('process_requisition_partial_receiving')) {
         $company_code = !empty($metadata['company_code']) ? trim($metadata['company_code']) : ($items[0]['company_name'] ?: 'HO');
         $user_comments = trim($metadata['comments'] ?? '');
 
-        // Begin Transaction
-        $pdo->beginTransaction();
+        // Support an existing transaction without committing the caller's work.
+        $nestedReceipt=$pdo->inTransaction();
+        if($nestedReceipt)$pdo->exec('SAVEPOINT requisition_receipt');else $pdo->beginTransaction();
+        $receiptCommitted=false;
 
         try {
             // Lock all affected items and recheck quantities to prevent concurrent over-receiving.
@@ -684,6 +689,10 @@ if (!function_exists('process_requisition_partial_receiving')) {
             foreach ($items_to_process as $entry) {
                 $item = $entry['item'];
                 $vendor_line = $entry['vendor_line'];
+                if(!empty($vendor_line['invoice_id'])){
+                    $invoice=apply_requisition_invoice($pdo,$requisition_id,$vendor_line['invoice_id'],(int)$item['id'],(int)$entry['receiving_qty'],$metadata,$item['id'].':'.$vendor_line['upload_index']);
+                    $vendor_line['vendor']=$invoice['vendor_name'];$vendor_line['invoice']=$invoice['invoice_no'];
+                }
                 $purchase_from = $vendor_line['vendor'] ?: (trim($metadata['purchase_from'] ?? '') ?: 'Requisition #' . $requisition_id);
                 $challan_no = $vendor_line['invoice'];
                 $sr_date=$vendor_line['receiving_date']??($metadata['sr_date']??date('Y-m-d'));
@@ -857,6 +866,7 @@ if (!function_exists('process_requisition_partial_receiving')) {
                 foreach(($metadata['payment_documents']??[]) as $document)if(($document['vendor_key']??null)===$vendor_document_key){$vendor_document_path=$document['payment_slip_path'];break;}
                 $vendor_receipt_insert->execute([$requisition_id, $item['id'], $purchase_from, $challan_no, $entry['receiving_qty'], $vendor_line['unit_price'], $sr_date, $row_company, $vendor_document_path ?? $shipment_document_path, $_SESSION['emp_id'] ?? null]);
                 $vendor_receipt_id = (int)$pdo->lastInsertId();
+                if(!empty($vendor_line['invoice_id']))$pdo->prepare('UPDATE requisition_vendor_receipts SET invoice_id=? WHERE id=?')->execute([$vendor_line['invoice_id'],$vendor_receipt_id]);
 
                 // 4. Insert each received unit as an individual row (quantity = 1 each)
                 $auto_comment = "Auto-received from Requisition #" . $requisition_id;
@@ -1029,7 +1039,8 @@ if (!function_exists('process_requisition_partial_receiving')) {
             $stmt_update_parent = $pdo->prepare("UPDATE product_requisition SET receiving_status = ? WHERE requisition_id = ?");
             $stmt_update_parent->execute([$parent_status, $requisition_id]);
 
-            $pdo->commit();
+            if($nestedReceipt)$pdo->exec('RELEASE SAVEPOINT requisition_receipt');else $pdo->commit();
+            $receiptCommitted=true;
 
             // 7. Create Notification
             $status_label = ($parent_status === 'Completed') ? 'Fully Received' : 'Partially Received';
@@ -1054,8 +1065,8 @@ if (!function_exists('process_requisition_partial_receiving')) {
             ];
 
         } catch (Exception $e) {
-            if ($pdo->inTransaction()) {
-                $pdo->rollBack();
+            if (!$receiptCommitted && $pdo->inTransaction()) {
+                if($nestedReceipt){$pdo->exec('ROLLBACK TO SAVEPOINT requisition_receipt');$pdo->exec('RELEASE SAVEPOINT requisition_receipt');}else $pdo->rollBack();
             }
             throw $e;
         }

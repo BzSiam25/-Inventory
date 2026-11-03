@@ -7,6 +7,8 @@ if (!isset($_SESSION['logged_in']) || !$_SESSION['logged_in']) {
 require 'config.php';
 require_once __DIR__ . '/requisition_receiving_helper.php';
 ensure_requisition_receiving_schema($pdo);
+require_once __DIR__.'/requisition_invoice_helper.php';
+ensure_requisition_invoice_schema($pdo);
 
 if (!isset($_GET['req_id'])) {
     die("Requisition ID is missing.");
@@ -119,6 +121,9 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
 
         try {
             $pdo->beginTransaction();
+            $invoiceCheck=$pdo->prepare('SELECT id FROM requisition_invoices WHERE requisition_id=? LIMIT 1 FOR UPDATE');
+            $invoiceCheck->execute([$req_id]);
+            if($invoiceCheck->fetchColumn())throw new RuntimeException('This requisition has saved invoices. Its product records cannot be replaced. Receive remaining deliveries from Requisition History.');
 
             // 1. Update parent requisition record
             $stmt = $pdo->prepare("UPDATE product_requisition SET 

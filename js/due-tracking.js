@@ -133,11 +133,13 @@ function initReceiveDialog() {
         card.innerHTML='<header><h4></h4><button type="button" class="receipt-entry-remove">Remove</button></header><div class="receipt-entry-grid"></div>';
         const grid=card.querySelector('.receipt-entry-grid');
         function field(key,label,type,options={}){const wrap=document.createElement('label');wrap.className='receipt-entry-field';if(options.wide)wrap.classList.add('receipt-entry-wide');const text=document.createElement('span');text.textContent=label+' *';const input=document.createElement(type==='select'?'select':'input');input.id=prefix+'-'+key;input.name='entries['+index+']['+key+']';input.required=true;if(type!=='select')input.type=type;wrap.htmlFor=input.id;wrap.append(text,input);grid.append(wrap);return input;}
+        const savedInvoice=field('invoice_id','Use saved invoice or new upload','select',{wide:true});savedInvoice.required=false;
         const date=field('date','Receiving date','date');date.value=config.today;date.max=config.today;
         const invoice=field('invoice','Challan / invoice no','text');invoice.maxLength=255;invoice.placeholder='Enter invoice or challan number';
         const vendor=field('vendor','Supplier / vendor','text');vendor.maxLength=255;vendor.placeholder='Enter shop or supplier name';
         const branch=field('company','Target branch','select');for(const [code,name] of Object.entries(config.companies)){if(config.restrictedCompany&&code!==config.restrictedCompany)continue;branch.add(new Option(name+' ('+code+')',code));}branch.value=config.restrictedCompany||context.company;
         const qty=field('quantity','Quantity to receive now','number');qty.min='1';qty.max=context.due;qty.step='1';qty.value=first?context.due:1;qty.dataset.receiptQuantity='1';
+        const invoiceCoverage=field('invoice_coverage','Total quantity on this invoice (including later deliveries)','number');invoiceCoverage.min='1';invoiceCoverage.max=context.requested||context.due;invoiceCoverage.value=first?(context.uncovered||context.due):1;
         const serial=field('serial','Product Serial Number','text',{wide:true});serial.placeholder='One serial per unit, separated by commas: 11, 22, 33';serial.maxLength=10000;
         const help=document.createElement('small');help.textContent='For quantity 3, enter exactly 3 different serial numbers.';serial.parentElement.append(help);
         const price=field('unit_price','Unit price','number');price.min='0';price.max='99999999.99';price.step='0.01';price.placeholder='0.00';
@@ -145,11 +147,55 @@ function initReceiveDialog() {
         const upload=field('documents','Challan / Invoice Upload','file',{wide:true});upload.name='entry_documents['+index+'][]';upload.multiple=true;upload.accept='.pdf,.jpg,.jpeg,.png,.webp';
         const fileHelp=document.createElement('small');fileHelp.textContent='PDF, JPG, PNG or WebP. Up to 10 files, 20 MB each.';upload.parentElement.append(fileHelp);
         upload.addEventListener('change',()=>{const files=Array.from(upload.files);upload.setCustomValidity(files.length>10?'Select at most 10 documents.':files.some(f=>!f.size||f.size>20971520||!/\.(pdf|jpe?g|png|webp)$/i.test(f.name))?'Use a supported document up to 20 MB.':'');});
-        card.querySelector('.receipt-entry-remove').addEventListener('click',()=>{if(list.children.length>1){card.remove();refresh();showError('');}});list.append(card);refresh();
+        let lastSelection='';
+        function useSavedInvoice(){
+            const selected=context.invoices?.find(i=>String(i.id)===savedInvoice.value),covered=selected?.items[context.item];
+            vendor.readOnly=invoice.readOnly=!!selected;upload.required=!selected;upload.disabled=!!selected;upload.parentElement.hidden=!!selected;invoiceCoverage.required=!selected;invoiceCoverage.disabled=!!selected;invoiceCoverage.parentElement.hidden=!!selected;
+            card.querySelector('[data-saved-document-hint]')?.remove();
+            if(selected){
+                vendor.value=selected.vendor_name;invoice.value=selected.invoice_no;
+                if(covered?.last_receipt){price.value=covered.last_receipt.unit_price;const company=covered.last_receipt.company_code;if([...branch.options].some(o=>o.value===company))branch.value=company;}
+                qty.max=Math.min(context.due,Number(covered.remaining));
+                const hint=document.createElement('small');hint.dataset.savedDocumentHint='1';hint.textContent='Invoice already uploaded — '+covered.remaining+' invoice units left. No upload needed.';savedInvoice.parentElement.append(hint);
+                for(const doc of selected.documents||[]){const link=document.createElement('a');link.href=doc.payment_slip_path;link.target='_blank';link.rel='noopener';link.textContent=' View saved invoice';hint.append(link);}
+            }else{qty.max=context.due;if(lastSelection){vendor.value='';invoice.value='';price.value='';}}
+            lastSelection=savedInvoice.value;refresh();
+        }
+        card.refreshInvoices=(preferred)=>{
+            const previous=preferred||savedInvoice.value;savedInvoice.replaceChildren(new Option('New invoice — upload once',''));
+            for(const candidate of context.invoices||[]){const covered=candidate.items[context.item];if(Number(covered?.remaining)>0)savedInvoice.add(new Option(candidate.vendor_name+' / '+candidate.invoice_no+' — '+covered.remaining+' left',candidate.id));}
+            if(previous&&[...savedInvoice.options].some(o=>o.value===String(previous)))savedInvoice.value=String(previous);else if(savedInvoice.options.length===2)savedInvoice.selectedIndex=1;
+            useSavedInvoice();
+        };
+        savedInvoice.addEventListener('change',useSavedInvoice);
+        card.querySelector('.receipt-entry-remove').addEventListener('click',()=>{if(list.children.length>1){card.remove();refresh();showError('');}});list.append(card);card.refreshInvoices();refresh();
     }
     dialog.querySelector('.due-dialog-close').addEventListener('click',()=>{if(!busy)dialog.close();});document.getElementById('dialogCancelBtn').addEventListener('click',()=>{if(!busy)dialog.close();});dialog.addEventListener('cancel',e=>{if(busy)e.preventDefault();});
     list.addEventListener('input',refresh);list.addEventListener('change',refresh);add.addEventListener('click',()=>{if(list.children.length>=50){showError('Maximum 50 entries per receipt.');return;}addEntry();});
-    document.addEventListener('click',e=>{const button=e.target.closest('[data-action="open-receive"]');if(!button)return;e.preventDefault();context={due:Number(button.dataset.dueQty)||0,company:button.dataset.company||'HO',item:button.dataset.itemId};if(context.due<1)return;form.reset();list.replaceChildren();next=0;busy=false;confirm.disabled=false;showError('');document.getElementById('dialog_req_id').value=button.dataset.reqId;document.getElementById('dialog_item_id').value=context.item;document.getElementById('dialog_item_title').textContent=button.dataset.itemName||'Product';document.getElementById('dialog_item_meta').textContent=button.dataset.reqId+(button.dataset.itemSpec?' / '+button.dataset.itemSpec:'');document.getElementById('dialog_item_progress').textContent=context.due+' units remaining due';addEntry(true);dialog.showModal();});
+    let invoiceStatus=document.getElementById('dueSavedInvoiceStatus');
+    if(!invoiceStatus){invoiceStatus=document.createElement('div');invoiceStatus.id='dueSavedInvoiceStatus';invoiceStatus.setAttribute('role','status');list.before(invoiceStatus);}
+    function renderSavedStatus(){
+        invoiceStatus.replaceChildren();
+        for(const candidate of context.invoices||[]){const existingCoverage=candidate.items[context.item];const covered=existingCoverage||{quantity:0,received:0,remaining:0,total_covered:context.requested-context.uncovered};
+            const note=document.createElement('p');note.textContent=candidate.vendor_name+' / '+candidate.invoice_no+': '+covered.received+'/'+covered.quantity+' received, '+covered.remaining+' invoice balance.';invoiceStatus.append(note);
+            const remaining=Math.min(context.due,Math.max(0,context.requested-Number(covered.total_covered??covered.quantity)));
+            if(Number(covered.remaining)===0&&remaining>0){const reuse=document.createElement('button');reuse.type='button';reuse.className='btn btn-sm btn-outline-primary';reuse.textContent='Use same invoice for remaining '+remaining;invoiceStatus.append(reuse);
+                reuse.addEventListener('click',async()=>{const opening=context;reuse.disabled=true;confirm.disabled=true;try{const body=new FormData();for(const [key,value] of Object.entries({mode:'reuse_remaining',csrf:context.invoiceCsrf,requisition_id:context.req,invoice_id:candidate.id,item_id:context.item,additional_qty:remaining,expected_quantity:covered.quantity}))body.set(key,value);const response=await fetch('requisition_invoice_save.php',{method:'POST',body,credentials:'same-origin'});const result=await response.json();if(!response.ok||!result.success)throw Error(result.message||'Invoice could not be reused.');if(context!==opening)return;context.invoices=result.invoices;renderSavedStatus();[...list.children].forEach((card,index)=>card.refreshInvoices(index===0?candidate.id:null));showError('');}catch(problem){if(context===opening)showError(problem.message);}finally{if(context===opening){reuse.disabled=false;confirm.disabled=false;}}});
+            }
+        }
+    }
+    document.addEventListener('click',async e=>{
+        const button=e.target.closest('[data-action="open-receive"]');if(!button)return;e.preventDefault();
+        context={due:Number(button.dataset.dueQty)||0,company:button.dataset.company||'HO',item:button.dataset.itemId,req:button.dataset.reqId,invoices:[]};const opening=context;if(context.due<1)return;
+        form.reset();list.replaceChildren();invoiceStatus.replaceChildren();next=0;busy=false;confirm.disabled=true;add.disabled=true;showError('Loading saved invoices...');
+        document.getElementById('dialog_req_id').value=context.req;document.getElementById('dialog_item_id').value=context.item;document.getElementById('dialog_item_title').textContent=button.dataset.itemName||'Product';document.getElementById('dialog_item_meta').textContent=context.req+(button.dataset.itemSpec?' / '+button.dataset.itemSpec:'');dialog.showModal();
+        try{
+            const response=await fetch('due_products.php?action=get_req_receive_data&req_id='+encodeURIComponent(context.req),{credentials:'same-origin',cache:'no-store'});const result=await response.json();if(!response.ok||result.status!=='success')throw Error(result.message||'Could not load saved invoices.');if(context!==opening)return;
+            const item=result.data.items.find(i=>String(i.id)===String(context.item));if(!item)throw Error('Product no longer exists.');context.due=Number(item.due_qty);context.requested=Number(item.requested_qty||item.quantity);context.invoices=result.data.invoices||[];context.invoiceCsrf=result.data.invoice_csrf;
+            context.uncovered=Math.max(0,context.requested-context.invoices.reduce((sum,i)=>sum+Number(i.items[context.item]?.quantity||0),0));
+            document.getElementById('dialog_item_progress').textContent=context.due+' units remaining due';showError('');renderSavedStatus();if(context.due<1){showError('This product is already fully received.');return;}addEntry(true);confirm.disabled=false;add.disabled=false;
+        }catch(problem){if(context===opening)showError(problem.message||'Unable to load invoices. Reopen Receive.');}
+    });
     form.addEventListener('submit',async e=>{
         e.preventDefault();if(busy||!context)return;showError('');if(!form.reportValidity())return;
         if(total()>context.due){showError('Total quantity exceeds the remaining '+context.due+' units.');return;}

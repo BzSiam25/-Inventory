@@ -132,18 +132,11 @@ if (!empty($filter_vendor)) {
     $params[':filter_vendor'] = $filter_vendor;
 }
 
-if (!empty($search_query)) {
-    $where_clauses[] = "(
-        product_name LIKE :sq 
-        OR brand_model LIKE :sq 
-        OR asset_tag LIKE :sq 
-        OR serial_no LIKE :sq 
-        OR purchase_from LIKE :sq 
-        OR challan_no LIKE :sq 
-        OR custom_data LIKE :sq 
-        OR comments LIKE :sq
-    )";
-    $params[':sq'] = '%' . $search_query . '%';
+require_once __DIR__.'/purchase_history_search_helper.php';
+$search_filter = purchase_history_search_filter($search_query);
+if ($search_filter['sql'] !== '') {
+    $where_clauses[] = '(' . $search_filter['sql'] . ')';
+    $params = array_merge($params, $search_filter['params']);
 }
 
 $where_clauses[]=($show_deleted?'':'NOT ')."EXISTS (SELECT 1 FROM purchase_history_hidden h WHERE h.source_type=u.src_type AND h.source_id=u.raw_id)";
@@ -159,7 +152,13 @@ $base_union_sql = "
         a.brand_model AS brand_model,
         COALESCE(c.name, a.item_name, 'General') AS category_name,
         a.company_code AS company_code,
-        '' AS challan_no,
+        COALESCE((
+            SELECT s2.challan_no FROM stock_in s2 
+            WHERE (
+                (a.purbani_serial_number IS NOT NULL AND a.purbani_serial_number != '' AND s2.purbani_serial_number = a.purbani_serial_number)
+                OR (a.prd_serial_number IS NOT NULL AND a.prd_serial_number != '' AND s2.prd_serial_number = a.prd_serial_number)
+            ) AND s2.challan_no IS NOT NULL AND s2.challan_no != '' LIMIT 1
+        ), '') AS challan_no,
         a.purchase_from AS purchase_from,
         1 AS quantity,
         COALESCE(a.unit_price, 0.00) AS unit_price,
@@ -169,9 +168,32 @@ $base_union_sql = "
         a.warranty_period AS warranty_period,
         a.present_condition AS present_condition,
         a.comments AS comments,
-        a.custom_fields AS custom_data,
-        NULL AS doc_count,
-        NULL AS doc_list
+        CONCAT_WS(' | ', 
+            COALESCE(a.custom_fields, ''),
+            (SELECT s2.requisition_id FROM stock_in s2 WHERE (
+                (a.purbani_serial_number IS NOT NULL AND a.purbani_serial_number != '' AND s2.purbani_serial_number = a.purbani_serial_number)
+                OR (a.prd_serial_number IS NOT NULL AND a.prd_serial_number != '' AND s2.prd_serial_number = a.prd_serial_number)
+            ) AND s2.requisition_id IS NOT NULL AND s2.requisition_id != '' LIMIT 1)
+        ) AS custom_data,
+        CONCAT_WS(' | ', a.unique_code, a.serial_no, a.emp_id, a.location) AS search_metadata,
+        (
+            SELECT COUNT(DISTINCT d.id) 
+            FROM stock_in s2 
+            JOIN stock_in_documents d ON d.stock_in_id = s2.id AND d.status = 'active'
+            WHERE (
+                (a.purbani_serial_number IS NOT NULL AND a.purbani_serial_number != '' AND s2.purbani_serial_number = a.purbani_serial_number)
+                OR (a.prd_serial_number IS NOT NULL AND a.prd_serial_number != '' AND s2.prd_serial_number = a.prd_serial_number)
+            )
+        ) AS doc_count,
+        (
+            SELECT GROUP_CONCAT(DISTINCT CONCAT(d.id, ':', COALESCE(NULLIF(d.document_type, ''), 'Document'), ':', COALESCE(NULLIF(d.original_file_name, ''), d.stored_file_name, 'Attachment')) SEPARATOR '||') 
+            FROM stock_in s2 
+            JOIN stock_in_documents d ON d.stock_in_id = s2.id AND d.status = 'active'
+            WHERE (
+                (a.purbani_serial_number IS NOT NULL AND a.purbani_serial_number != '' AND s2.purbani_serial_number = a.purbani_serial_number)
+                OR (a.prd_serial_number IS NOT NULL AND a.prd_serial_number != '' AND s2.prd_serial_number = a.prd_serial_number)
+            )
+        ) AS doc_list
     FROM assets a
     LEFT JOIN categories c ON a.category_id = c.id
     WHERE a.delete_flag = 0
@@ -196,9 +218,10 @@ $base_union_sql = "
         COALESCE(s.service_warranty, s.replacement_warranty, '') AS warranty_period,
         s.present_status AS present_condition,
         s.comments AS comments,
-        s.specification AS custom_data,
+        CONCAT_WS(' | ', s.specification, s.purchase_for_user, s.purchased_for_user_id, s.purchased_user_dept, s.purchased_user_designation, s.requisition_id, s.sl_no, s.unique_id) AS custom_data,
+        CONCAT_WS(' | ', s.product_prd_serial_number, s.purbani_serial_number, s.prd_serial_number) AS search_metadata,
         (SELECT COUNT(*) FROM stock_in_documents d WHERE d.stock_in_id = s.id AND d.status = 'active') AS doc_count,
-        (SELECT GROUP_CONCAT(CONCAT(d.id, ':', d.document_type, ':', d.original_file_name) SEPARATOR '||') FROM stock_in_documents d WHERE d.stock_in_id = s.id AND d.status = 'active') AS doc_list
+        (SELECT GROUP_CONCAT(DISTINCT CONCAT(d.id, ':', COALESCE(NULLIF(d.document_type, ''), 'Document'), ':', COALESCE(NULLIF(d.original_file_name, ''), d.stored_file_name, 'Attachment')) SEPARATOR '||') FROM stock_in_documents d WHERE d.stock_in_id = s.id AND d.status = 'active') AS doc_list
     FROM stock_in s
     LEFT JOIN products p ON s.product_id = p.id
     WHERE s.purbani_serial_number IS NULL OR s.purbani_serial_number = '' OR s.purbani_serial_number NOT IN (SELECT purbani_serial_number FROM assets WHERE purbani_serial_number IS NOT NULL AND purbani_serial_number != '')
@@ -314,7 +337,7 @@ if (!empty($filter_end_date)) $active_filters_count++;
 if (!empty($filter_category)) $active_filters_count++;
 if (!empty($filter_vendor)) $active_filters_count++;
 if (!empty($filter_company) && $is_super_admin) $active_filters_count++;
-if (!empty($search_query)) $active_filters_count++;
+if ($search_query !== '') $active_filters_count++;
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -711,13 +734,29 @@ if (!empty($search_query)) $active_filters_count++;
             background-color: #ffffff;
             border: 1px solid var(--stripe-border);
             border-radius: var(--stripe-radius-pill);
-            padding: 0 14px 0 34px;
+            padding: 0 32px 0 34px;
             font-size: 12.5px;
             font-weight: 500;
             color: var(--stripe-text-primary);
             outline: none;
             transition: all 0.15s ease;
             box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.02);
+        }
+        .stripe-search-clear {
+            position: absolute;
+            right: 12px;
+            top: 50%;
+            transform: translateY(-50%);
+            color: #94a3b8;
+            text-decoration: none;
+            font-size: 13px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            line-height: 1;
+        }
+        .stripe-search-clear:hover {
+            color: #ef4444;
         }
         .stripe-search-input:focus {
             border-color: var(--stripe-brand);
@@ -1178,13 +1217,9 @@ if (!empty($search_query)) $active_filters_count++;
                     </span>
                     <span class="stripe-heading-text">Purchase History &amp; Procurement</span>
                 </h1>
-                <p class="stripe-subheading">Financial ledger of all acquired capital assets, supplier spend metrics, and inventory allocations.</p>
             </div>
             
             <div class="stripe-header-actions no-print">
-                <a href="stock_in.php" class="btn-stripe-primary">
-                    <i class="fas fa-plus"></i> New Stock In
-                </a>
                 <a href="purchase_history.php?export=csv<?= !empty($_SERVER['QUERY_STRING']) ? '&' . htmlspecialchars($_SERVER['QUERY_STRING']) : '' ?>" class="btn-stripe-secondary" title="Export to CSV">
                     <i class="fas fa-file-excel" style="color: #00875a;"></i> Export CSV
                 </a>
@@ -1285,24 +1320,32 @@ if (!empty($search_query)) $active_filters_count++;
                 <?php endif; ?>
             </div>
 
-            <form method="GET" action="purchase_history.php">
+            <form method="GET" action="purchase_history.php" class="stripe-filter-form">
+                <?php if ($per_page_param !== '10'): ?>
+                    <input type="hidden" name="per_page" value="<?= htmlspecialchars($per_page_param) ?>">
+                <?php endif; ?>
+                <?php if ($show_deleted): ?>
+                    <input type="hidden" name="history_view" value="deleted">
+                <?php endif; ?>
                 <div class="row g-2 align-items-end">
-                    <!-- From Date Filter -->
-                    <div class="col-6 col-md-2">
-                        <label class="stripe-ctrl-label"><i class="far fa-calendar-alt me-1"></i>From Date</label>
-                        <input type="text" id="filter_start_date" name="filter_start_date" class="stripe-pill-select date-picker" placeholder="YYYY-MM-DD" value="<?= htmlspecialchars($filter_start_date) ?>" autocomplete="off">
-                    </div>
-
-                    <!-- To Date Filter -->
-                    <div class="col-6 col-md-2">
-                        <label class="stripe-ctrl-label"><i class="far fa-calendar-alt me-1"></i>To Date</label>
-                        <input type="text" id="filter_end_date" name="filter_end_date" class="stripe-pill-select date-picker" placeholder="YYYY-MM-DD" value="<?= htmlspecialchars($filter_end_date) ?>" autocomplete="off">
+                    <!-- Keyword Search -->
+                    <div class="col-12 col-md-4 col-lg-3">
+                        <label class="stripe-ctrl-label"><i class="fas fa-search me-1"></i>Search</label>
+                        <div class="stripe-search-wrap">
+                            <i class="fas fa-search stripe-search-icon"></i>
+                            <input type="text" name="search" class="stripe-search-input" placeholder="Tag, serial, product, vendor, user, req#..." value="<?= htmlspecialchars($search_query) ?>" autocomplete="off">
+                            <?php if ($search_query !== ''): ?>
+                                <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['search' => '', 'page' => 1])) ?>" class="stripe-search-clear" title="Clear search">
+                                    <i class="fas fa-times-circle"></i>
+                                </a>
+                            <?php endif; ?>
+                        </div>
                     </div>
 
                     <!-- Category Filter -->
-                    <div class="col-6 col-md-2">
-                        <label class="stripe-ctrl-label">Category</label>
-                        <select name="filter_category" class="stripe-pill-select">
+                    <div class="col-6 col-md-2 col-lg-2">
+                        <label class="stripe-ctrl-label"><i class="fas fa-box me-1"></i>Category</label>
+                        <select name="filter_category" class="stripe-pill-select" onchange="this.form.submit()">
                             <option value="">All Categories</option>
                             <?php foreach ($available_categories as $cat): ?>
                                 <option value="<?= htmlspecialchars($cat) ?>" <?= strtolower($filter_category) === strtolower($cat) ? 'selected' : '' ?>>
@@ -1313,9 +1356,9 @@ if (!empty($search_query)) $active_filters_count++;
                     </div>
 
                     <!-- Vendor Filter -->
-                    <div class="col-6 col-md-2">
-                        <label class="stripe-ctrl-label">Supplier / Vendor</label>
-                        <select name="filter_vendor" class="stripe-pill-select">
+                    <div class="col-6 col-md-2 col-lg-2">
+                        <label class="stripe-ctrl-label"><i class="fas fa-handshake me-1"></i>Supplier / Vendor</label>
+                        <select name="filter_vendor" class="stripe-pill-select" onchange="this.form.submit()">
                             <option value="">All Suppliers (<?= count($available_vendors) ?>)</option>
                             <?php foreach ($available_vendors as $v): ?>
                                 <option value="<?= htmlspecialchars($v) ?>" <?= $filter_vendor === $v ? 'selected' : '' ?>>
@@ -1327,9 +1370,9 @@ if (!empty($search_query)) $active_filters_count++;
 
                     <!-- Branch Filter (Admin Only) -->
                     <?php if ($is_super_admin): ?>
-                    <div class="col-6 col-md-2">
-                        <label class="stripe-ctrl-label">Branch</label>
-                        <select name="filter_company" class="stripe-pill-select">
+                    <div class="col-6 col-md-2 col-lg-1">
+                        <label class="stripe-ctrl-label"><i class="fas fa-building me-1"></i>Branch</label>
+                        <select name="filter_company" class="stripe-pill-select" onchange="this.form.submit()">
                             <option value="">All Branches</option>
                             <?php foreach ($all_companies as $cmp): ?>
                                 <option value="<?= $cmp ?>" <?= $filter_company === $cmp ? 'selected' : '' ?>>
@@ -1339,24 +1382,32 @@ if (!empty($search_query)) $active_filters_count++;
                         </select>
                     </div>
                     <?php else: ?>
-                    <div class="col-6 col-md-2">
-                        <label class="stripe-ctrl-label">Branch Scoped</label>
+                    <div class="col-6 col-md-2 col-lg-1">
+                        <label class="stripe-ctrl-label"><i class="fas fa-building me-1"></i>Branch</label>
                         <input type="text" class="stripe-pill-select" value="<?= htmlspecialchars($user_branch) ?>" readonly style="background:#f8fafc; color:#8898aa;">
                     </div>
                     <?php endif; ?>
 
-                    <!-- Keyword Search -->
-                    <div class="col-12 col-md-2 d-flex gap-2">
-                        <div class="flex-grow-1">
-                            <label class="stripe-ctrl-label">Search</label>
-                            <div class="stripe-search-wrap">
-                                <i class="fas fa-search stripe-search-icon"></i>
-                                <input type="text" name="search" class="stripe-search-input" placeholder="Tag, S/N, Vendor..." value="<?= htmlspecialchars($search_query) ?>">
-                            </div>
+                    <!-- From Date Filter -->
+                    <div class="col-6 col-md-2 col-lg-2">
+                        <label class="stripe-ctrl-label"><i class="far fa-calendar-alt me-1"></i>From Date</label>
+                        <input type="text" id="filter_start_date" name="filter_start_date" class="stripe-pill-select date-picker" placeholder="YYYY-MM-DD" value="<?= htmlspecialchars($filter_start_date) ?>" autocomplete="off">
+                    </div>
+
+                    <!-- To Date Filter & Submit Actions -->
+                    <div class="col-6 col-md-2 col-lg-2">
+                        <label class="stripe-ctrl-label"><i class="far fa-calendar-alt me-1"></i>To Date</label>
+                        <div class="d-flex gap-1">
+                            <input type="text" id="filter_end_date" name="filter_end_date" class="stripe-pill-select date-picker flex-grow-1" placeholder="YYYY-MM-DD" value="<?= htmlspecialchars($filter_end_date) ?>" autocomplete="off">
+                            <button type="submit" class="btn-stripe-primary px-2 d-inline-flex align-items-center justify-content-center" style="height: 30px; min-width: 32px;" title="Search & Filter">
+                                <i class="fas fa-search"></i>
+                            </button>
+                            <?php if ($active_filters_count > 0): ?>
+                                <a href="purchase_history.php<?= $show_deleted ? '?history_view=deleted' : '' ?>" class="btn-stripe-secondary px-2 d-inline-flex align-items-center justify-content-center" style="height: 30px; min-width: 30px;" title="Reset All Filters">
+                                    <i class="fas fa-rotate-left text-danger" style="font-size: 11px;"></i>
+                                </a>
+                            <?php endif; ?>
                         </div>
-                        <button type="submit" class="btn-stripe-primary px-3 align-self-end" style="height: 36px;" title="Apply Filter">
-                            <i class="fas fa-arrow-right"></i>
-                        </button>
                     </div>
                 </div>
             </form>
@@ -1369,31 +1420,31 @@ if (!empty($search_query)) $active_filters_count++;
                         <span class="stripe-filter-tag">
                             <i class="far fa-calendar-alt me-1"></i>
                             Date: <?= htmlspecialchars($filter_start_date ?: 'Start') ?> to <?= htmlspecialchars($filter_end_date ?: 'Present') ?>
-                            <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['filter_start_date' => '', 'filter_end_date' => '', 'filter_year' => '', 'filter_month' => '', 'page' => 1])) ?>" class="stripe-tag-close">×</a>
+                            <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['filter_start_date' => '', 'filter_end_date' => '', 'filter_year' => '', 'filter_month' => '', 'page' => 1])) ?>" class="stripe-tag-close">&times;</a>
                         </span>
                     <?php endif; ?>
                     <?php if (!empty($filter_category)): ?>
                         <span class="stripe-filter-tag">
                             Category: <?= htmlspecialchars($filter_category) ?>
-                            <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['filter_category' => '', 'page' => 1])) ?>" class="stripe-tag-close">×</a>
+                            <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['filter_category' => '', 'page' => 1])) ?>" class="stripe-tag-close">&times;</a>
                         </span>
                     <?php endif; ?>
                     <?php if (!empty($filter_vendor)): ?>
                         <span class="stripe-filter-tag">
                             Supplier: <?= htmlspecialchars($filter_vendor) ?>
-                            <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['filter_vendor' => '', 'page' => 1])) ?>" class="stripe-tag-close">×</a>
+                            <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['filter_vendor' => '', 'page' => 1])) ?>" class="stripe-tag-close">&times;</a>
                         </span>
                     <?php endif; ?>
                     <?php if (!empty($filter_company) && $is_super_admin): ?>
                         <span class="stripe-filter-tag">
                             Branch: <?= htmlspecialchars($filter_company) ?>
-                            <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['filter_company' => '', 'page' => 1])) ?>" class="stripe-tag-close">×</a>
+                            <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['filter_company' => '', 'page' => 1])) ?>" class="stripe-tag-close">&times;</a>
                         </span>
                     <?php endif; ?>
-                    <?php if (!empty($search_query)): ?>
+                    <?php if ($search_query !== ''): ?>
                         <span class="stripe-filter-tag">
                             "<?= htmlspecialchars($search_query) ?>"
-                            <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['search' => '', 'page' => 1])) ?>" class="stripe-tag-close">×</a>
+                            <a href="<?= 'purchase_history.php?' . http_build_query(array_merge($_GET, ['search' => '', 'page' => 1])) ?>" class="stripe-tag-close">&times;</a>
                         </span>
                     <?php endif; ?>
                     <a href="purchase_history.php" class="text-decoration-none fw-semibold ms-2" style="color: var(--stripe-brand); font-size: 12px;">Clear All</a>
@@ -1524,7 +1575,14 @@ if (!empty($search_query)) $active_filters_count++;
                                     <?= !empty($p['purchase_date']) && $p['purchase_date'] !== '0000-00-00' ? date('d M Y', strtotime($p['purchase_date'])) : '<span class="text-muted">—</span>' ?>
                                 </td>
                                 <td>
-                                    <div style="font-weight: 600; color: var(--stripe-text-primary);"><?= htmlspecialchars($p['product_name'] ?? 'Asset #' . $p['raw_id']) ?></div>
+                                    <div style="font-weight: 600; color: var(--stripe-text-primary);">
+                                        <?= htmlspecialchars($p['product_name'] ?? 'Asset #' . $p['raw_id']) ?>
+                                        <?php if (!empty($p['doc_count']) && (int)$p['doc_count'] > 0): ?>
+                                            <span class="badge bg-light text-secondary ms-1 border" title="<?= (int)$p['doc_count'] ?> Attached Document(s)">
+                                                <i class="fas fa-paperclip text-primary" style="font-size: 10px;"></i> <?= (int)$p['doc_count'] ?>
+                                            </span>
+                                        <?php endif; ?>
+                                    </div>
                                     <?php if (!empty($p['brand_model'])): ?>
                                         <div style="font-size: 12px; color: var(--stripe-text-secondary); margin-top: 1px;">
                                             <?= htmlspecialchars($p['brand_model']) ?>
@@ -1921,11 +1979,11 @@ $(document).ready(function() {
         $('#modal-comments').text(btn.data('comments') || 'None');
 
         // Documents handling
-        var docsRaw = btn.data('docs');
+        var docsRaw = String(btn.attr('data-docs') || '').trim();
         var docsContainer = $('#modal-docs-container');
         docsContainer.empty();
 
-        if (docsRaw && docsRaw.length > 0) {
+        if (docsRaw.length > 0) {
             var items = docsRaw.split('||');
             var html = '<div class="d-flex flex-wrap gap-2">';
             items.forEach(function(item) {
@@ -1934,10 +1992,35 @@ $(document).ready(function() {
                     var docId = parts[0];
                     var docType = parts[1];
                     var docName = parts.slice(2).join(':');
-                    html += '<a href="download_doc.php?id=' + docId + '" target="_blank" class="btn-stripe-secondary" style="font-size: 11.5px; padding: 4px 10px;">' +
-                            '<i class="fas fa-file-pdf" style="color: #e11d48;"></i> ' +
-                            '<span>' + docType + ': ' + docName + '</span>' +
-                            '</a>';
+
+                    var iconClass = 'fa-file-alt';
+                    var iconColor = '#4f566b';
+                    var lowerName = (docName || '').toLowerCase();
+                    if (lowerName.endsWith('.pdf') || docType.toLowerCase().includes('slip')) {
+                        iconClass = 'fa-file-pdf';
+                        iconColor = '#e11d48';
+                    } else if (lowerName.match(/\.(png|jpe?g|gif|webp|bmp)$/)) {
+                        iconClass = 'fa-file-image';
+                        iconColor = '#0284c7';
+                    } else if (lowerName.match(/\.(xlsx?|csv)$/)) {
+                        iconClass = 'fa-file-excel';
+                        iconColor = '#16a34a';
+                    } else if (lowerName.match(/\.(docx?)$/)) {
+                        iconClass = 'fa-file-word';
+                        iconColor = '#2563eb';
+                    }
+
+                    var safeLabel = $('<div>').text(docType + ': ' + docName).html();
+                    html += '<div class="btn-group btn-group-sm" role="group">' +
+                            '<a href="download.php?id=' + encodeURIComponent(docId) + '" target="_blank" class="btn btn-sm btn-stripe-secondary d-inline-flex align-items-center gap-1" style="font-size: 11.5px; padding: 4px 10px;" title="Open ' + safeLabel + '">' +
+                            '<i class="fas ' + iconClass + '" style="color: ' + iconColor + ';"></i> ' +
+                            '<span>' + safeLabel + '</span> ' +
+                            '<i class="fas fa-external-link-alt ms-1 text-muted" style="font-size: 10px;"></i>' +
+                            '</a>' +
+                            '<a href="download.php?id=' + encodeURIComponent(docId) + '&download=1" class="btn btn-sm btn-stripe-secondary d-inline-flex align-items-center px-2" style="font-size: 11.5px;" title="Download ' + safeLabel + '">' +
+                            '<i class="fas fa-download text-muted"></i>' +
+                            '</a>' +
+                            '</div>';
                 }
             });
             html += '</div>';

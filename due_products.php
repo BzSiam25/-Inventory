@@ -16,6 +16,9 @@ if (!isset($_SESSION['logged_in']) || !$_SESSION['logged_in']) {
 }
 
 ensure_requisition_receiving_schema($pdo);
+require_once __DIR__.'/requisition_invoice_helper.php';
+ensure_requisition_invoice_schema($pdo);
+$_SESSION['requisition_invoice_csrf']??=bin2hex(random_bytes(32));
 if(empty($_SESSION['due_receive_csrf']))$_SESSION['due_receive_csrf']=bin2hex(random_bytes(32));
 
 // --------------------------------------------------------------------
@@ -33,6 +36,8 @@ if (isset($_GET['action']) && $_GET['action'] === 'get_req_receive_data') {
             echo json_encode(['status' => 'error', 'message' => 'Unauthorized: You do not have permission to access requisitions belonging to ' . htmlspecialchars($req_company) . '.']);
             exit;
         }
+        $data['invoices']=get_requisition_invoices($pdo,$req_id);
+        $data['invoice_csrf']=$_SESSION['requisition_invoice_csrf'];
         echo json_encode(['status' => 'success', 'data' => $data]);
     } else {
         echo json_encode(['status' => 'error', 'message' => 'Requisition not found or has no product items.']);
@@ -60,14 +65,18 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['action']) && 
         foreach($request['items'] as $item)if((int)$item['id']===$item_id){$selected_item=$item;break;}
         if(!$selected_item)throw new InvalidArgumentException('Requisition item not found.');
         $due=max(0,(int)($selected_item['requested_qty']?:$selected_item['quantity'])-(int)$selected_item['received_qty']);
-        $entry_data=build_due_receipt_entries($_POST['entries']??[],$item_id,$due,$_FILES['entry_documents']??[],get_factory_names(),fn($company)=>check_company_access($company));
+        $entry_data=build_due_receipt_entries($_POST['entries']??[],$item_id,$due,$_FILES['entry_documents']??[],get_factory_names(),fn($company)=>check_company_access($company),get_requisition_invoices($pdo,$req_id));
         $recv_qtys=$entry_data['receiving_now'];$metadata=$entry_data['metadata'];
         $metadata['payment_documents']=store_requisition_receipt_documents([],$entry_data['vendor_files'],$metadata['vendor_lines'],$recv_qtys);
         if($metadata['payment_documents'])$metadata=array_merge($metadata,$metadata['payment_documents'][0]);
+        $pdo->beginTransaction();
+        prepare_due_requisition_invoices($pdo,$req_id,$item_id,$metadata);
         $res = process_requisition_partial_receiving($pdo, $req_id, $recv_qtys, $metadata);
+        $pdo->commit();
         if($receive_ajax){header('Content-Type: application/json');echo json_encode(['success'=>true,'message'=>$res['message']]);exit;}
         $_SESSION['flash_success'] = $res['message'];
-    } catch (Exception $e) {
+    } catch (Throwable $e) {
+        if($pdo->inTransaction())$pdo->rollBack();
         cleanup_unlinked_receipt_documents($pdo,$metadata['payment_documents']);
         if($receive_ajax){http_response_code(422);header('Content-Type: application/json');echo json_encode(['success'=>false,'message'=>$e->getMessage()]);exit;}
         $_SESSION['flash_error'] = "Failed to process receipt: " . $e->getMessage();
@@ -172,7 +181,7 @@ function build_due_url($params = []) {
   <link rel="stylesheet" href="css/due_products_page.css?v=20261028-2">
   
   <!-- Vanilla JS Engine -->
-  <script src="js/due-tracking.js?v=20261101-3" defer></script>
+  <script src="js/due-tracking.js?v=20261103-4" defer></script>
 
 <link rel="stylesheet" href="css/due_receiving_entries.css?v=20261101-2">
 </head>
@@ -539,7 +548,7 @@ function build_due_url($params = []) {
     <div class="due-dialog-header"><h3 class="due-dialog-title" id="dialogTitle">Receive Product</h3><button type="button" class="due-dialog-close" aria-label="Close dialog">&times;</button></div>
     <div class="due-dialog-body">
       <div class="due-dialog-item-box"><div id="dialog_item_title" class="due-dialog-item-title"></div><div id="dialog_item_meta" class="due-dialog-item-meta"></div><div id="dialog_item_progress"></div></div>
-      <p class="receipt-required-note">All fields are required. Add another entry for a different shop, invoice or delivery.</p>
+      <p class="receipt-required-note">Saved invoices restore supplier, invoice and price. Upload only for a new invoice. Enter the new delivery date and unit serials. Add an entry for another shop or invoice.</p>
       <div id="receiptEntries"></div>
       <button type="button" class="due-btn due-btn-secondary" id="addReceiptEntry"><i class="fas fa-plus" aria-hidden="true"></i> Add</button>
       <div class="receipt-totals"><p id="receiptEntryTotal" role="status"></p><div>Grand Total <strong id="receiptGrandTotal" aria-live="polite">0.00</strong></div></div>

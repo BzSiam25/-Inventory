@@ -14,3 +14,9 @@ foreach([
  fn()=>build_due_receipt_entries([0=>array_merge($base,['date'=>date('Y-m-d',strtotime('+1 day'))])],7,5,$files,$companies,fn($c)=>true)
 ] as $invalid){try{$invalid();throw new LogicException('Invalid receipt accepted');}catch(InvalidArgumentException $e){}}
 echo "PASS: repeat entries retain date/branch/vendor/invoice/price/serial/document identity; every required field, missing documents, due totals, company access and duplicate serials validated.\n";
+$saved=[['id'=>91,'vendor_name'=>'Saved Shop','invoice_no'=>'SAVED-1','items'=>[7=>['remaining'=>1,'last_receipt'=>['unit_price'=>'30.00']]]]];
+$reuse=['date'=>date('Y-m-d'),'invoice_id'=>91,'invoice'=>'','vendor'=>'','company'=>'HO','quantity'=>1,'serial'=>'LAST-SERIAL','unit_price'=>''];
+$result=build_due_receipt_entries([0=>$reuse],7,1,[],$companies,fn($c)=>true,$saved);
+if($result['metadata']['vendor_lines'][7][0]['vendor']!=='Saved Shop'||$result['metadata']['vendor_lines'][7][0]['unit_price']!==30.0||$result['metadata']['vendor_lines'][7][0]['invoice_id']!==91)throw new RuntimeException('Saved invoice details not restored');
+try{build_due_receipt_entries([0=>array_merge($reuse,['invoice_id'=>999])],7,1,[],$companies,fn($c)=>true,$saved);throw new LogicException('Foreign invoice accepted');}catch(InvalidArgumentException $e){}
+echo "PASS: saved invoices restore supplier, invoice and price without upload; invalid invoice IDs rejected.\n";

@@ -1,13 +1,15 @@
 <?php
-session_start();
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
 if (!isset($_SESSION['logged_in']) || !$_SESSION['logged_in']) {
     header("Location: login.php");
     exit;
 }
 require 'config.php';
 
-$is_admin = (isset($_SESSION['is_admin']) && $_SESSION['is_admin']);
-$user_branch = isset($_SESSION['factory_name']) ? $_SESSION['factory_name'] : 'HO';
+$is_admin = (isset($_SESSION['is_admin']) && $_SESSION['is_admin']) || (function_exists('is_super_admin') && is_super_admin()) || (function_exists('is_company_admin') && is_company_admin());
+$user_branch = function_exists('get_user_company') ? get_user_company() : (isset($_SESSION['factory_name']) ? $_SESSION['factory_name'] : 'HO');
 
 $doc_id = (int)($_GET['id'] ?? 0);
 if ($doc_id <= 0) {
@@ -30,7 +32,7 @@ if (!$doc) {
 }
 
 // RBAC check
-if (!$is_admin && !empty($doc['company_code']) && $doc['company_code'] !== $user_branch) {
+if (!$is_admin && !empty($doc['company_code']) && strtoupper(trim($doc['company_code'])) !== strtoupper(trim($user_branch))) {
     http_response_code(403);
     die("Access denied. You do not have permission to access this document.");
 }

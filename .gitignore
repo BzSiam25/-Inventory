@@ -62,3 +62,5 @@ desktop.ini
 /database/backups/pending-serial-repair-*.json
 
 /database/backups/requisition-numbering-*.json
+/database/backups/receiving-transactions-*.json
+/database/backups/invoice-coverage-*.json

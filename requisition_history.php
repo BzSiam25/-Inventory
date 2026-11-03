@@ -12,6 +12,9 @@ require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/requisition_receiving_helper.php';
 require_once __DIR__ . '/requisition_documents_helper.php';
 ensure_requisition_receiving_schema($pdo);
+require_once __DIR__.'/requisition_invoice_helper.php';
+ensure_requisition_invoice_schema($pdo);
+$_SESSION['requisition_invoice_csrf']??=bin2hex(random_bytes(32));
 
 // --------------------------------------------------------------------
 // 0A. AJAX: GET REQUISITION RECEIVING DATA
@@ -26,6 +29,8 @@ if (isset($_GET['action']) && $_GET['action'] === 'get_req_receive_data') {
             echo json_encode(['status' => 'error', 'message' => 'Access denied: You do not have permission to view requisitions belonging to ' . $req_comp]);
             exit;
         }
+        $data['invoices']=get_requisition_invoices($pdo,$req_id);
+        $data['invoice_csrf']=$_SESSION['requisition_invoice_csrf'];
         echo json_encode(['status' => 'success', 'data' => $data]);
     } else {
         echo json_encode(['status' => 'error', 'message' => 'Requisition not found or has no product items.']);
@@ -51,6 +56,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['action']) && 
         'comments'      => trim($_POST['comments'] ?? ''),
         'unit_price'    => $_POST['unit_price'] ?? [],
         'vendor_lines'  => $_POST['vendor_lines'] ?? [],
+        'invoice_ids' => $_POST['invoice_ids'] ?? [],
         'serial_no'     => $_POST['serial_no'] ?? [],
         'payment_slip_path'          => '',
         'payment_slip_original_name' => '',
@@ -59,6 +65,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['action']) && 
         'payment_slip_ext'           => '',
     ];
 
+    if(!hash_equals($_SESSION['requisition_invoice_csrf'],(string)($_POST['invoice_csrf']??''))){http_response_code(403);exit('Session expired. Reload the receiving form.');}
     $metadata['payment_documents'] = [];
     try {
         $metadata['payment_documents']=store_requisition_receipt_documents($_FILES['payment_slip_file']??[],$_FILES['vendor_invoice_files']??[],$metadata['vendor_lines'],$recv_qtys);
@@ -1626,6 +1633,7 @@ function build_req_url($new_params = []) {
   <link rel="stylesheet" href="css/requisition_history_page.css?v=20261029-10">
 <script src="js/requisition_vendor_receiving.js?v=20261031-3" defer></script>
 <link rel="stylesheet" href="css/requisition_vendor_receiving.css?v=20261031-3">
+<link rel="stylesheet" href="css/requisition_invoices.css?v=20261103-1">
 </head>
 <body class="requisition-history-page">
 <div class="container-fluid p-0">
@@ -2439,6 +2447,7 @@ function renderReceiveModalData(data) {
         tbody.appendChild(tr);
     });
 
+    window.dispatchEvent(new CustomEvent('requisition-receive-rendered',{detail:data}));
     updateTotalReceivingSum();
 }
 
@@ -2464,7 +2473,7 @@ function validateReceiveSubmission() {
     const comments = (document.querySelector('#receiveItemForm input[name="comments"]')?.value || '').trim();
     const fileInput = document.getElementById('recv_payment_slip_file');
     const hasVendorDoc=Array.from(document.querySelectorAll('#receiveItemForm .vendor-invoice-upload input')).some(input=>input.files.length>0);
-    const hasExistingDoc = $('#recv_existing_doc_link a').length > 0;
+    const hasExistingDoc = $('#recv_existing_doc_link a').length > 0 || (window.requisitionInvoicesCoverReceiving?.() === true);
 
     if (!srDate) {
         alert('Validation Error: Receiving Date is mandatory.');
@@ -2628,5 +2637,6 @@ function escapeHtml(text) {
 })();
 
 </script>
+<script src="js/requisition_invoices.js?v=20261103-2"></script>
 </body>
 </html>
