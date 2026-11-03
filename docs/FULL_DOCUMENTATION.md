@@ -1,304 +1,723 @@
 # Purbani IT Asset & Inventory Management System
-## Full Technical & Operational Documentation
+## Comprehensive Technical & Operational Architecture Documentation
 
 > **System Version:** 2.6 (Enterprise Production)  
-> **Target Organization:** Purbani Group  
-> **Repository:** `https://github.com/BzSiam25/-Inventory`  
-> **Primary Technology Stack:** PHP 8.1+, MySQL 8.0 / MariaDB, Apache, Bootstrap 5, FontAwesome 6, Flatpickr, PhpSpreadsheet, TCPDF  
+> **Target Enterprise:** Purbani Group (Head Office & Manufacturing Units)  
+> **Repository:** [https://github.com/BzSiam25/-Inventory](https://github.com/BzSiam25/-Inventory)  
+> **Primary Technology Stack:** PHP 8.1+, MySQL 8.0 / MariaDB 10.5+, Apache 2.4, Bootstrap 5, FontAwesome 6, Flatpickr, PhpSpreadsheet, TCPDF  
+> **Local Deployment IP:** `https://192.168.123.43/inventory`  
 
 ---
 
-## 1. Executive Summary & System Overview
+## 1. Executive Summary & Enterprise Scope
 
-The **Purbani IT Asset & Inventory Management System** is an enterprise-grade web application tailored for managing the full lifecycle of information technology hardware, software licenses, procurement orders, requisitions, and custody across multiple corporate entities and manufacturing business units of **Purbani Group** (including Head Office, STML, KSML, KTL, PFL, PYDL, PRSL, PSSL, PFS, BH).
+The **Purbani IT Asset & Inventory Management System** is a mission-critical web application developed to govern the entire hardware, software, procurement, requisition, and custody lifecycle across the corporate headquarters and manufacturing subsidiaries of **Purbani Group**.
 
-### Core System Capabilities
-1. **Centralized Asset Master (Single Source of Truth):** Tracks every physical device (laptops, desktop PCs, servers, network switches, printers, scanners, CCTV units, biometric attendance devices, PABX systems) with dual serial numbers: manufacturer serial number (S/N) and corporate asset tag (`company_code - unique_code - serial_no`).
-2. **Procurement & Stock Ledger:** Full inventory pipeline featuring Stock-In (receiving), Stock-Out (issuance), multi-vendor receipt splitting, partial order fulfillment, and multi-file document attachment (challans, invoices, payment slips).
-3. **Requisition Lifecycles:**
-   - **Product Requisitions:** Multi-item purchase requests with customizable vendor receipt allocations, multi-stage approval printing, and direct receiving handshakes into stock.
-   - **Email Requisitions:** User email provisioning lifecycle, beneficiary assignments, department/office handover logging, and directory synchronization with `email_info`.
-4. **Asset Custody & Transfer Management:**
-   - **Internal Person-to-Person Transfers:** Reassigns devices between employees within the same operating company while immutably preserving the asset's original procurement tag, vendor history, and audit ledger.
-   - **Office-to-Office Transfers:** Dispatches and receives inventory across physical factory branches.
-5. **Return Stock & Repair Pool:** Independent holding pool for returned or damaged equipment, tracking repair status, hardware replacement history, and return-stock redeployment without distorting standard stock balances.
-6. **Financial Procurement Ledger:** Granular purchase history with multi-keyword cross-column search, vendor spend metrics, unit cost averages, and exportable CSV auditing.
-7. **Role-Based Access Control (RBAC):** Hierarchical authorization separating Super Administrators (group-wide visibility), Company Administrators (branch-scoped operations), and Branch Users.
+### 1.1 Supported Companies & Business Units
+The platform operates as a multi-unit management environment supporting 10 distinct corporate entities:
+1. **Head Office (HO)** – Corporate headquarters, executive administration, group IT infrastructure.
+2. **STML** – Spinning & Textile Manufacturing Unit.
+3. **KSML** – Knitting & Spinning Manufacturing Limited.
+4. **KTL** – Karim Textiles Limited.
+5. **PFL** – Purbani Fabrics Limited.
+6. **PYDL** – Purbani Yarn Dyeing Limited.
+7. **PRSL** – Purbani Rotor Spinning Limited.
+8. **PSSL** – Purbani Synthetic Spinning Limited.
+9. **PFS** – Purbani Fisheries & Agro.
+10. **BH** – Buying House / Export Office.
+
+### 1.2 Core Capabilities
+* **Centralized Physical Asset Registry:** Unified management of all enterprise hardware with corporate asset tags (e.g. `HO-LP-141`) mapped to original manufacturer serial numbers (S/N).
+* **Multi-Stage Procurement & Stock Ledger:** Granular Stock-In receiving, invoice document attachments, multi-vendor deliveries, partial fulfillments, and stock deduction (Stock-Out).
+* **Dual Requisition Engine:**
+  - *Product Requisitions:* Multi-item hardware and accessory requisitions with vendor receipt splitting, due quantity tracking, approval printouts, and automated stock-in handshakes.
+  - *Email Requisitions:* Official enterprise email account provisioning, multi-beneficiary handling, directory synchronization with `email_info`, and lifecycle state tracking.
+* **Internal Custody & Transfer Management:**
+  - *Internal Handover:* Intra-company asset reassignments between employees preserving asset tags and logging immutable ownership audit trails.
+  - *Inter-Office Transfers:* Controlled dispatch and receiving of physical equipment across factory locations.
+* **Segregated Return Transfer Stock & Repair Pool:** Isolated holding area for returned hardware (from employee resignations, upgrades, or defects) ensuring returned items do not artificially distort active stock balances (`branch_stocks` / `products`).
+* **Audited Procurement Financial Ledger:** Centralized purchase history with multi-keyword cross-column search, vendor expenditure metrics, unit cost averages, and CSV exports.
+* **Role-Based Access Control (RBAC):** Strict security boundaries isolating Super Administrators, Company Administrators, and Branch Users.
 
 ---
 
-## 2. System Architecture
+## 2. High-Level Architecture & System Design
 
 ```mermaid
 flowchart TD
-    subgraph ClientLayer ["Client Layer (Browser / Mobile / Tablet)"]
-        UI["Bootstrap 5 + FontAwesome 6 UI"]
-        JS["Dynamic Polling / Flatpickr / Ajax Helpers"]
+    subgraph ClientLayer ["Client Layer (Web / Mobile / Tablet Browser)"]
+        UI["Bootstrap 5 + FontAwesome UI"]
+        JS["Live Polling Engine (10s) / Flatpickr / Ajax Helpers"]
+        Modals["Dynamic Modals (Asset View, Handover, Repairs, Docs)"]
     end
 
-    subgraph WebServer ["Web Application Layer (Apache + PHP 8.1+)"]
-        Auth["Session & RBAC Guard (login.php / config.php)"]
-        Router["Page Handlers & Module Controllers"]
-        Compat["Centralized Virtualization Layer (CentralizedPDOWrapper)"]
-        Helpers["Domain Helpers (Transfers, Stock, Invoices, Documents)"]
+    subgraph WebLayer ["Web Application Server (Apache 2.4 + PHP 8.1+)"]
+        AuthGuard["Auth & RBAC Middleware (login.php / config.php)"]
+        Router["Module Page Handlers (assets, stock_in, requisition, transfers)"]
+        Helpers["Domain Engine Helpers (Return Stock, Internal Transfer, Receiving, Invoices)"]
+        VirtualLayer["Centralized Database Virtualization Layer (CentralizedPDOWrapper)"]
     end
 
-    subgraph DataLayer ["Data & Storage Layer (MySQL / MariaDB & File System)"]
-        MySQL[("MySQL 8 / MariaDB (inventory_db)")]
-        Uploads["Uploads Storage (Challans, Slips, Invoices)"]
+    subgraph StorageLayer ["Persistence & Storage Layer (MySQL & File System)"]
+        MySQL[("MySQL 8.0 / MariaDB (inventory_db) - 36 Tables")]
+        FileSystem["Protected File Storage (uploads/ - Invoices, Receipts, Challans)"]
+        DocShim["Secure Document Streaming & Traversal Guard (download.php)"]
     end
 
-    UI --> Auth
+    UI --> AuthGuard
     JS --> Router
-    Auth --> Router
+    Modals --> Router
+    AuthGuard --> Router
     Router --> Helpers
-    Helpers --> Compat
-    Compat --> MySQL
-    Router --> Uploads
+    Helpers --> VirtualLayer
+    VirtualLayer --> MySQL
+    Router --> DocShim
+    DocShim --> FileSystem
 ```
 
-### The Centralized Virtualization Layer
-A foundational architectural pattern in this application is the **Centralized Database Virtualization Layer** implemented in [`config.php`](file:///C:/Users/User/asset/inventory/config.php). 
-* Historical versions of the system maintained distinct database tables for each equipment category (e.g., `laptop`, `desktop_pc`, `printer`, `cctv`).
-* The modern architecture unified all physical assets into a single central table: `assets`.
-* The `CentralizedPDOWrapper` class extends PHP's native `PDO`. It intercepts queries querying legacy category tables (e.g. `SELECT * FROM laptop`) and dynamically rewrites them into subqueries targeting `assets WHERE category_id = ...` while mapping virtual custom columns from the JSON field `assets.custom_fields`.
-* This ensures complete backward compatibility for specialized category screens while guaranteeing atomic data integrity and centralized indexing across the entire enterprise.
+### 2.1 The Centralized Virtualization Layer (`CentralizedPDOWrapper`)
+Historically, the system maintained individual, disjointed database tables for each equipment category (`laptop`, `desktop_pc`, `printer`, `cctv`, etc.). To achieve enterprise centralization while maintaining complete backward compatibility with existing category-specific scripts, a database abstraction virtualization layer was engineered in [`config.php`](file:///C:/Users/User/asset/inventory/config.php).
+
+#### How the Layer Functions:
+1. **Inheritance & Interception:** `CentralizedPDOWrapper` extends native PHP `PDO`. It intercepts every SQL call passed to `prepare()`, `query()`, and `exec()`.
+2. **Schema Validation on Connect:** During instantiation, it issues `SELECT ... LIMIT 0` on core tables (`assets`, `categories`, `companies`, `users`) to ensure the host is connected to the centralized schema rather than an obsolete database dump.
+3. **Regex Query Rewriter (`SQLRewriter`):**
+   - Intercepts statements like `SELECT * FROM laptop WHERE ...` or `INSERT INTO desktop_pc (...)`.
+   - Determines the target category from registered category slugs and aliases.
+   - For `SELECT` queries: Rewrites the source table into a subquery targeting `assets WHERE category_id = :cat_id` and expands JSON keys inside `assets.custom_fields` into virtual columns.
+   - For `INSERT` / `UPDATE` queries: Intercepts non-standard columns, wraps them into a JSON payload, and assigns them to `assets.custom_fields` while storing common fields (`purbani_serial_number`, `prd_serial_number`, `brand_model`, `purchase_date`, `emp_id`) directly into indexed columns of `assets`.
+   - Intercepts metadata queries like `SHOW COLUMNS FROM laptop` or `DESCRIBE laptop` and returns a synthetic `MockStatement` containing both standard asset columns and active dynamic custom fields for that category.
 
 ---
 
-## 3. Database Architecture & Entity Relationships
+## 3. Complete Codebase Directory & File Manifest
+
+### 3.1 Root Page Controllers & Views
+| Script | Functional Domain | Purpose & Responsibility |
+| :--- | :--- | :--- |
+| `index.php` | Routing | Entry point; redirects unauthenticated visitors to `login.php` or authenticated users to `dashboard.php`. |
+| `login.php` / `process_login.php` | Authentication | Authenticates users against `users` table; sets session variables (`user_id`, `role`, `company_code`). |
+| `logout.php` | Authentication | Destroys current session and redirects to login screen. |
+| `dashboard.php` | Analytics | Master executive dashboard showing asset counts, company breakdown, low stock warnings, and recent activity. |
+| `assets.php` / `manage_assets.php` | Asset Management | Core view for browsing, filtering, and managing serialized assets across companies and categories. |
+| `category.php` / `manage_categories.php` | Metadata | Creates, activates, and configures hardware categories and font icons. |
+| `category_template.php` | Category View | Universal dynamic template rendering category-specific asset views. |
+| `stock_in.php` | Procurement | Records arrival of purchased equipment or inventory batches into stock. |
+| `process_stock_in.php` | Procurement | Processes multi-row Stock-In submissions and handles document uploads. |
+| `stock_out.php` | Issuance | Deducts items from regular inventory and issues them to branches or staff. |
+| `purchase_history.php` | Financial Ledger | Comprehensive procurement log with search, vendor spend metrics, and document viewers. |
+| `download.php` / `download_doc.php` | Document Management | Secure streaming gateway for uploaded invoices, receipts, and challans with path-traversal protection. |
+| `internal_transfers.php` | Custody Transfer | Interface for assigning or handing over devices between employees within the same branch. |
+| `transfer_history.php` | Audit Trail | Chronological log of all asset movements, employee handovers, and branch transfers. |
+| `return_stock_in.php` | Return Management | Dedicated holding pool for returned/damaged devices; keeps them segregated from active stock. |
+| `repair_management.php` | Maintenance | Tracks devices sent for external or internal repair, cost, replaced components, and test logs. |
+| `product_requisition.php` | Procurement Requisition | Multi-item purchase requests with approval workflows and vendor receipts. |
+| `requisition_history.php` | Procurement Requisition | Archive of all submitted, approved, and received product purchase requisitions. |
+| `email_requisition.php` | IT Services Requisition | Requests for corporate email accounts with multi-beneficiary support. |
+| `email_info.php` | IT Services Directory | Central registry of all active corporate email addresses and assigned users. |
+| `manage_employees.php` | Directory | Manages employee records (`employee_info`) used as asset custody recipients. |
+| `manage_companies.php` | Administration | Configures corporate operating companies and factory branches. |
+| `recyclebin.php` | Data Protection | Soft-deleted asset buffer allowing restoration or permanent scrapping. |
+| `scrap.php` | Decommissioning | Permanent registry of scrapped and decommissioned IT hardware. |
+| `all_activity.php` / `user_logs.php` | Audit & Security | Detailed audit trail recording user logins, updates, handovers, and deletions. |
+
+### 3.2 Category-Specific Virtualized Views
+The application provides direct endpoints for individual hardware types that seamlessly operate over the centralized virtualization layer:
+* `laptop.php` – Laptops, notebooks, and ultrabooks.
+* `desktop_pc.php` – Desktop workstations, CPUs, and monitors.
+* `server.php` – Physical server hardware, rack units, and hypervisors.
+* `printer.php` – Laser, inkjet, and barcode label printers.
+* `scanner.php` – Document scanners and flatbeds.
+* `photocopier.php` – Heavy-duty multi-function copier machines.
+* `pabx.php` – Telephony systems, intercoms, and VoIP gateways.
+* `cctv.php` / `dvr_nvr.php` – Surveillance cameras and digital video recorders.
+* `router_and_ap.php` / `switch.php` – Networking infrastructure, managed switches, and wireless access points.
+* `attendance_device.php` – Biometric fingerprint and facial recognition terminals.
+* `projector.php` – Conference room display projectors.
+* `accessories_and_others.php` – Keyboards, mice, UPS units, docking stations, and other IT sundries.
+
+### 3.3 Domain Helper Engines
+* `config.php` – Virtualization PDO wrapper, SQL rewriter, session validation, date formatters.
+* `return_stock_helper.php` – Governs state transitions for returned devices (`available`, `repair`, `reassigned`).
+* `internal_transfer_helper.php` – Manages person-to-person handovers, optimistic concurrency versioning, and timeline building.
+* `requisition_receiving_helper.php` – Partial receiving engine, due calculation, payment slips, and automated stock-in synchronization.
+* `requisition_vendor_helper.php` – Vendor invoice splitting and receipt allocations.
+* `email_progress_helper.php` – Multi-state progress machine for corporate email provisioning.
+* `email_directory_sync_helper.php` – Synchronizes completed email requisitions into active directory `email_info`.
+* `custom_columns_helper.php` – Dynamic specification fields per equipment category.
+* `notification_helper.php` – Central alerts, low-stock notifications, and banner messages.
+* `dashboard_metrics_helper.php` – High-performance caching and aggregation for dashboard metric cards.
+
+---
+
+## 4. Comprehensive Database Schema & Data Dictionary
+
+The `inventory_db` database contains **36 relational tables**. Below is the exhaustive reference of core enterprise tables, column data types, constraints, and business logic.
 
 ```mermaid
 erDiagram
     COMPANIES ||--o{ ASSETS : "owns"
     CATEGORIES ||--o{ ASSETS : "classifies"
-    EMPLOYEE_INFO ||--o{ ASSETS : "currently assigned to"
+    EMPLOYEE_INFO ||--o{ ASSETS : "holds custody of"
     ASSETS ||--o{ TRANSFER_HISTORY : "custody log"
-    PRODUCTS ||--o{ STOCK_IN : "procured as"
-    STOCK_IN ||--o{ STOCK_IN_DOCUMENTS : "attached files"
+    ASSETS ||--o{ ASSET_REPAIRS : "service records"
+    PRODUCTS ||--o{ STOCK_IN : "received into"
+    STOCK_IN ||--o{ STOCK_IN_DOCUMENTS : "attached receipts"
     STOCK_IN ||--o{ STOCK_OUT : "issued from"
-    PRODUCT_REQUISITION ||--o{ REQUISITION_ITEMS : "contains"
-    PRODUCT_REQUISITION ||--o{ REQUISITION_VENDOR_RECEIPTS : "invoiced by"
-    STOCK_IN ||--o| ASSETS : "serialized into"
-
-    COMPANIES {
-        int id PK
-        string company_code
-        string company_name
-        int is_active
-    }
-
-    CATEGORIES {
-        int id PK
-        string name
-        string slug
-        string short_name
-    }
-
-    ASSETS {
-        int id PK
-        int category_id FK
-        string company_code FK
-        string purbani_serial_number
-        string prd_serial_number
-        string item_name
-        string brand_model
-        date purchase_date
-        decimal unit_price
-        string present_condition
-        int emp_id FK
-        json custom_fields
-        int delete_flag
-    }
-
-    PRODUCTS {
-        int id PK
-        string product_name
-        string category
-        int current_stock
-        string tracking_type
-    }
-
-    STOCK_IN {
-        int id PK
-        int product_id FK
-        int quantity
-        string company_code
-        string purbani_serial_number
-        string prd_serial_number
-        string challan_no
-        string purchase_from
-        decimal unit_price
-        decimal total_cost
-        string requisition_id
-    }
-
-    STOCK_IN_DOCUMENTS {
-        int id PK
-        int stock_in_id FK
-        string document_type
-        string original_file_name
-        string file_path
-        string status
-    }
+    PRODUCT_REQUISITION ||--o{ REQUISITION_ITEMS : "requests"
+    PRODUCT_REQUISITION ||--o{ REQUISITION_VENDOR_RECEIPTS : "billed by"
+    PRODUCT_REQUISITION ||--o{ REQUISITION_INVOICES : "invoiced by"
+    EMAIL_REQUISITION ||--o{ EMAIL_REQUISITION_ITEMS : "requests"
+    EMAIL_REQUISITION ||--o{ EMAIL_REQUISITION_BENEFICIARIES : "assigns"
+    USERS ||--o{ USER_LOGS : "generates"
 ```
 
-### Key Database Tables
+### 4.1 Master Asset & Category Tables
 
-| Table Name | Description | Key Attributes |
-| :--- | :--- | :--- |
-| `assets` | Master table storing every serialized enterprise IT asset. | `id`, `category_id`, `company_code`, `purbani_serial_number`, `prd_serial_number`, `custom_fields` |
-| `categories` | Equipment taxonomy (Laptops, Desktops, Printers, etc.). | `id`, `name`, `slug`, `short_name` |
-| `custom_columns` | Dynamic custom specification definitions per category. | `id`, `category`, `column_name`, `column_label`, `column_type`, `company_code` |
-| `products` | Catalog of inventory materials and hardware stock lines. | `id`, `product_name`, `category`, `current_stock`, `tracking_type` |
-| `stock_in` | Record of inventory batches received via shipment or purchase. | `id`, `product_id`, `quantity`, `company_code`, `challan_no`, `purchase_from`, `unit_price`, `total_cost` |
-| `stock_out` | Record of items deducted from inventory and assigned. | `id`, `product_id`, `quantity`, `out_date`, `emp_id`, `company_code` |
-| `branch_stocks` | Inventory count distributed across specific branch factories. | `id`, `product_id`, `company_name`, `current_stock` |
-| `stock_in_documents`| Uploaded challans, invoices, and payment receipts. | `id`, `stock_in_id`, `document_type`, `original_file_name`, `file_path`, `status` |
-| `transfer_history` | Audit trail of all employee reassignments and office moves. | `id`, `asset_id`, `from_emp_id`, `to_emp_id`, `transfer_date`, `transfer_type`, `internal_transfer_details` |
-| `employee_info` | Master employee directory for asset custody assignments. | `emp_id`, `name`, `email`, `department`, `designation`, `company_code` |
-| `product_requisition`| Purchase requisitions for equipment and consumables. | `id`, `requisition_id`, `company_code`, `status`, `payment_slip_path` |
-| `requisition_items`| Individual item line entries requested in a requisition. | `id`, `requisition_id`, `product_name`, `quantity`, `received_quantity` |
-| `requisition_vendor_receipts` | Vendor invoices and delivery splitting records. | `id`, `requisition_id`, `vendor_name`, `invoice_no`, `quantity`, `unit_price`, `document_path` |
-| `email_requisition` | Official email address creation and handover requests. | `id`, `requisition_id`, `requester_emp_id`, `company_code`, `status` |
-| `email_info` | Active organizational email registry and user custody. | `id`, `email`, `name`, `emp_id`, `department`, `designation`, `company` |
-| `recycle_bin` | Soft-deleted asset buffer allowing restoration or scrap. | `id`, `original_asset_id`, `company_code`, `purbani_serial_number`, `deleted_at` |
-| `scrap` | Permanently decommissioned and scrapped assets archive. | `id`, `purbani_serial_number`, `scrap_date`, `reason` |
+#### Table: `assets`
+The core single source of truth for all enterprise hardware.
+| Column | Type | Nullable | Key | Default | Description |
+| :--- | :--- | :---: | :---: | :--- | :--- |
+| `id` | `INT` | NO | PRI | auto_increment | Primary key. |
+| `category_id` | `INT` | NO | MUL | NULL | Foreign key referencing `categories.id`. |
+| `company_code` | `VARCHAR(50)` | YES | MUL | NULL | Corporate entity code (e.g. `HO`, `STML`, `KSML`). |
+| `unique_code` | `VARCHAR(20)` | YES | | NULL | Category short code used in tag (e.g. `LP`, `PC`, `PR`). |
+| `serial_no` | `INT` | YES | | NULL | Sequential numeric counter for the asset within category. |
+| `purbani_serial_number` | `VARCHAR(100)` | YES | MUL | NULL | Full asset tag formatted as `{company}-{code}-{num}` (e.g. `HO-LP-141`). |
+| `prd_serial_number` | `VARCHAR(100)` | YES | MUL | NULL | Manufacturer hardware serial number (S/N). |
+| `item_name` | `VARCHAR(255)` | YES | | NULL | Standardized item descriptor (e.g. `Laptop`, `Laser Printer`). |
+| `brand_model` | `VARCHAR(255)` | YES | | NULL | Manufacturer brand and model (e.g. `HP ProBook 450 G9`). |
+| `purchase_from` | `VARCHAR(255)` | YES | | NULL | Vendor or supplier organization name. |
+| `purchase_date` | `DATE` | YES | | NULL | Date item was purchased or received. |
+| `warranty_period` | `VARCHAR(100)` | YES | | NULL | Warranty term description (e.g. `3 Years`, `1 Year`). |
+| `present_condition` | `VARCHAR(100)` | YES | | NULL | Operational condition (`Running`, `In Stock`, `Damage`, `Under Repair`). |
+| `comments` | `TEXT` | YES | | NULL | General remarks and operational notes. |
+| `emp_id` | `INT` | YES | MUL | NULL | Custodian employee ID referencing `employee_info.emp_id`. |
+| `delete_flag` | `INT` | YES | MUL | 0 | Soft deletion flag (`0` = active, `1` = in recycle bin). |
+| `transfer_flag` | `INT` | YES | | 0 | Office transfer status flag (`0` = stationary, `1` = in transit). |
+| `scrap_flag` | `INT` | YES | MUL | 0 | Decommission flag (`0` = active, `1` = permanently scrapped). |
+| `location` | `VARCHAR(150)` | YES | | NULL | Physical floor, room, or warehouse location. |
+| `date_and_time` | `DATETIME` | YES | | NULL | Record creation or status timestamp. |
+| `custom_fields` | `LONGTEXT` | YES | | NULL | JSON storage holding dynamic specifications and return-stock metadata. |
+| `unit_price` | `DECIMAL(12,2)` | YES | | 0.00 | Acquisition cost per unit in BDT. |
+| `created_at` | `TIMESTAMP` | NO | | CURRENT_TIMESTAMP | Database insertion timestamp. |
+| `updated_at` | `TIMESTAMP` | NO | | CURRENT_TIMESTAMP | Last record modification timestamp. |
+
+#### Table: `categories`
+Defines equipment categories and visual presentation.
+| Column | Type | Nullable | Key | Default | Description |
+| :--- | :--- | :---: | :---: | :--- | :--- |
+| `id` | `INT` | NO | PRI | auto_increment | Primary key. |
+| `name` | `VARCHAR(100)` | NO | | NULL | Category display name (e.g. `Desktop PC`, `Laptop`). |
+| `slug` | `VARCHAR(100)` | NO | UNI | NULL | URL-safe identifier (e.g. `desktop_pc`, `laptop`). |
+| `icon_class` | `VARCHAR(100)` | NO | | NULL | FontAwesome icon class (e.g. `fa-solid fa-laptop`). |
+| `status` | `VARCHAR(20)` | YES | | 'active' | Category status (`active`, `disabled`). |
+| `short_name` | `VARCHAR(20)` | YES | | NULL | Short prefix for asset tags (`LP`, `PC`, `SRV`, `PRN`). |
+| `icon_path` | `VARCHAR(255)` | YES | | NULL | Optional custom SVG/image icon path. |
+
+#### Table: `custom_columns`
+Configuration table for category-specific dynamic technical attributes.
+| Column | Type | Nullable | Key | Default | Description |
+| :--- | :--- | :---: | :---: | :--- | :--- |
+| `id` | `INT` | NO | PRI | auto_increment | Primary key. |
+| `category_slug` | `VARCHAR(100)` | NO | MUL | NULL | Slug of target category. |
+| `company_code` | `VARCHAR(50)` | YES | | NULL | Optional company code if field is branch-specific. |
+| `column_name` | `VARCHAR(100)` | NO | | NULL | Internal attribute key (e.g. `ram_capacity`, `ssd_size`). |
+| `label` | `VARCHAR(150)` | NO | | NULL | Human-readable label on UI forms. |
+| `data_type` | `ENUM(...)` | YES | | 'text' | Field input type (`text`, `number`, `date`, `select`). |
+| `position_after` | `VARCHAR(100)` | YES | | NULL | Visual field sorting order. |
 
 ---
 
-## 4. Core Modules & Operational Workflows
+### 4.2 Inventory & Stock Movement Tables
 
-### 4.1. Stock-In, Receiving & Document Management
-* **Single & Multi-Vendor Receipts:** When purchase shipments arrive, [`stock_in.php`](file:///C:/Users/User/asset/inventory/stock_in.php) and [`requisition_receiving_helper.php`](file:///C:/Users/User/asset/inventory/requisition_receiving_helper.php) allow receiving units against open requisitions.
-* **Partial Deliveries:** A single purchase order can be received in partial shipments across multiple days and vendors, linking back to vendor receipt records in `requisition_vendor_receipts`.
-* **Document Streaming:** All documents (PDFs, images, Excel sheets) are stored in `uploads/` and streamed securely via [`download.php`](file:///C:/Users/User/asset/inventory/download.php) (with backwards-compatible shim [`download_doc.php`](file:///C:/Users/User/asset/inventory/download_doc.php)) enforcing strict directory traversal prevention and company RBAC checks.
+#### Table: `products`
+Material catalog for inventoried items, devices, and recurring consumables.
+| Column | Type | Nullable | Key | Default | Description |
+| :--- | :--- | :---: | :---: | :--- | :--- |
+| `id` | `INT` | NO | PRI | auto_increment | Primary key. |
+| `product_name` | `VARCHAR(255)` | NO | MUL | NULL | Product catalog name (e.g. `HP 85A Toner`, `Cat6 Cable`). |
+| `category` | `VARCHAR(100)` | NO | | NULL | Associated category name or slug. |
+| `brand_model` | `VARCHAR(255)` | YES | | NULL | Brand and model specifications. |
+| `current_stock` | `INT` | NO | | 0 | Enterprise-wide aggregate available quantity. |
+| `unit_price` | `DECIMAL(12,2)` | YES | | 0.00 | Standard or average valuation price. |
+| `alert_quantity` | `INT` | YES | | 5 | Minimum threshold for low-stock warnings. |
 
-### 4.2. Asset Custody & Internal Handover Workflow
+#### Table: `stock_in`
+Records every procurement delivery, batch shipment, or physical arrival into inventory.
+| Column | Type | Nullable | Key | Default | Description |
+| :--- | :--- | :---: | :---: | :--- | :--- |
+| `id` | `INT` | NO | PRI | auto_increment | Primary key. |
+| `product_id` | `INT` | NO | MUL | NULL | Foreign key referencing `products.id`. |
+| `quantity` | `INT` | NO | | NULL | Number of units received in shipment. |
+| `company_code` | `VARCHAR(50)` | NO | MUL | NULL | Target corporate company/branch. |
+| `purbani_serial_number` | `VARCHAR(100)` | YES | MUL | NULL | Purbani tag assigned (if single serialized item). |
+| `prd_serial_number` | `VARCHAR(100)` | YES | | NULL | Hardware serial number (if single serialized item). |
+| `challan_no` | `VARCHAR(100)` | YES | MUL | NULL | Delivery challan or carrier slip number. |
+| `purchase_from` | `VARCHAR(255)` | YES | MUL | NULL | Supplying vendor or distributor. |
+| `unit_price` | `DECIMAL(12,2)` | YES | | 0.00 | Purchase cost per individual unit. |
+| `total_cost` | `DECIMAL(12,2)` | YES | | 0.00 | Total invoice batch amount (`quantity * unit_price`). |
+| `requisition_id` | `VARCHAR(100)` | YES | MUL | NULL | Related purchase requisition code (if procured via PR). |
+| `entry_date` | `DATE` | NO | MUL | NULL | Date inventory was recorded. |
+| `created_at` | `TIMESTAMP` | NO | | CURRENT_TIMESTAMP | Timestamp of creation. |
+
+#### Table: `stock_in_documents`
+Digital attachments for Stock-In records and purchase verification.
+| Column | Type | Nullable | Key | Default | Description |
+| :--- | :--- | :---: | :---: | :--- | :--- |
+| `id` | `INT` | NO | PRI | auto_increment | Primary key. |
+| `stock_in_id` | `INT` | NO | MUL | 0 | Foreign key referencing `stock_in.id`. |
+| `document_type` | `VARCHAR(100)` | NO | | 'Other' | Category (`Challan`, `Invoice`, `Money Receipt`, `Bill`). |
+| `original_file_name` | `VARCHAR(255)` | NO | | NULL | Original filename from user's upload. |
+| `stored_file_name` | `VARCHAR(255)` | NO | | NULL | Unique disk storage filename. |
+| `file_extension` | `VARCHAR(20)` | NO | | NULL | File extension (`pdf`, `jpg`, `png`, `xlsx`). |
+| `mime_type` | `VARCHAR(100)` | NO | | NULL | MIME media type. |
+| `file_size` | `INT` | NO | | 0 | File size in bytes. |
+| `file_path` | `VARCHAR(255)` | NO | | NULL | Relative path within `uploads/` directory. |
+| `uploaded_by` | `VARCHAR(100)` | YES | | NULL | User who uploaded the attachment. |
+| `uploaded_at` | `DATETIME` | YES | | CURRENT_TIMESTAMP | Upload timestamp. |
+| `status` | `VARCHAR(50)` | YES | MUL | 'active' | Attachment status (`active`, `deleted`). |
+
+#### Table: `stock_out`
+Deduction records when items or consumables are issued from stock.
+| Column | Type | Nullable | Key | Default | Description |
+| :--- | :--- | :---: | :---: | :--- | :--- |
+| `id` | `INT` | NO | PRI | auto_increment | Primary key. |
+| `product_id` | `INT` | NO | MUL | NULL | Foreign key referencing `products.id`. |
+| `quantity` | `INT` | NO | | NULL | Quantity issued out of stock. |
+| `out_date` | `DATE` | NO | | NULL | Issuance date. |
+| `emp_id` | `INT` | YES | MUL | NULL | Custodian or requester employee ID. |
+| `company_code` | `VARCHAR(50)` | NO | | NULL | Branch where stock was issued. |
+| `remarks` | `TEXT` | YES | | NULL | Purpose of issuance or project destination. |
+
+#### Table: `branch_stocks`
+Partitioned stock quantities per factory/branch.
+| Column | Type | Nullable | Key | Default | Description |
+| :--- | :--- | :---: | :---: | :--- | :--- |
+| `id` | `INT` | NO | PRI | auto_increment | Primary key. |
+| `product_id` | `INT` | NO | MUL | NULL | Foreign key referencing `products.id`. |
+| `company_name` | `VARCHAR(100)` | NO | MUL | NULL | Factory or company name/code. |
+| `current_stock` | `INT` | NO | | 0 | Quantity currently available at this specific branch. |
+
+---
+
+### 4.3 Custody, Handover & Transfer Tables
+
+#### Table: `transfer_history`
+Immutable historical log of all asset movements, employee handovers, and branch transfers.
+| Column | Type | Nullable | Key | Default | Description |
+| :--- | :--- | :---: | :---: | :--- | :--- |
+| `id` | `INT` | NO | PRI | auto_increment | Primary key. |
+| `transfer_date` | `TIMESTAMP` | YES | | CURRENT_TIMESTAMP | Date/time of record creation. |
+| `from_company_code` | `VARCHAR(50)` | YES | | NULL | Originating company code. |
+| `to_location` | `VARCHAR(100)` | YES | | NULL | Destination branch or office. |
+| `category` | `VARCHAR(100)` | NO | | NULL | Category slug of the moved asset. |
+| `purbani_serial_number` | `VARCHAR(100)` | NO | MUL | NULL | Asset tag of transferred equipment. |
+| `serial_no` | `INT` | NO | | NULL | Asset sequential counter. |
+| `emp_id` | `INT` | NO | | NULL | ID of admin/user who registered the transfer. |
+| `transfer_datetime` | `DATETIME` | NO | | CURRENT_TIMESTAMP | Actual physical transfer date/time. |
+| `shared_transfer_details` | `LONGTEXT` | YES | | NULL | Legacy JSON for shared department assignments. |
+| `internal_transfer_details`| `LONGTEXT` | YES | | NULL | Structured JSON recording `from`, `to`, `handover_date`, `note`, `condition`. |
+
+#### Table: `asset_repairs`
+Detailed repair records for assets undergoing service.
+| Column | Type | Nullable | Key | Default | Description |
+| :--- | :--- | :---: | :---: | :--- | :--- |
+| `id` | `INT` | NO | PRI | auto_increment | Primary key. |
+| `asset_id` | `INT` | NO | MUL | NULL | Foreign key referencing `assets.id`. |
+| `serial_number` | `VARCHAR(100)` | NO | | NULL | Asset tag or manufacturer serial number. |
+| `repair_date` | `DATE` | NO | | NULL | Date sent or serviced. |
+| `issue_description` | `TEXT` | NO | | NULL | Reported fault or defect. |
+| `cost` | `DECIMAL(10,2)` | NO | | NULL | Total repair invoice amount. |
+| `receipt_file` | `VARCHAR(255)` | YES | | NULL | Attached service receipt or diagnostic sheet. |
+| `remarks` | `TEXT` | YES | | NULL | Technicians' notes and component replacement details. |
+
+#### Table: `user_history`
+HR clearance and asset release archive when employees resign or transfer.
+| Column | Type | Nullable | Key | Default | Description |
+| :--- | :--- | :---: | :---: | :--- | :--- |
+| `id` | `INT` | NO | PRI | auto_increment | Primary key. |
+| `emp_id` | `VARCHAR(50)` | YES | | NULL | Employee ID. |
+| `emp_name` | `VARCHAR(255)` | YES | | NULL | Employee name. |
+| `designation` | `VARCHAR(150)` | YES | | NULL | Job designation. |
+| `department` | `VARCHAR(150)` | YES | | NULL | Department. |
+| `resign_date` | `DATE` | YES | | NULL | Official resignation date. |
+| `last_working_date` | `DATE` | YES | | NULL | Final date of employment. |
+| `device_category` | `VARCHAR(100)` | YES | | NULL | Category of surrendered equipment. |
+| `purbani_serial_number` | `VARCHAR(100)` | YES | | NULL | Asset tag surrendered. |
+| `clearance_date` | `DATETIME` | YES | | CURRENT_TIMESTAMP | IT clearance sign-off timestamp. |
+
+---
+
+### 4.4 Requisition System Tables
+
+#### Table: `product_requisition`
+Master headers for purchase requisitions.
+| Column | Type | Nullable | Key | Default | Description |
+| :--- | :--- | :---: | :---: | :--- | :--- |
+| `id` | `INT` | NO | PRI | auto_increment | Primary key. |
+| `requisition_id` | `VARCHAR(100)` | NO | UNI | NULL | Unique generated code (e.g. `PR-HO-2026-0042`). |
+| `req_date` | `DATE` | YES | | NULL | Date requisition was filed. |
+| `requested_by` | `VARCHAR(150)` | YES | | NULL | Requesting officer's name. |
+| `company_name` | `VARCHAR(100)` | YES | MUL | NULL | Corporate entity requesting the purchase. |
+| `dept` | `VARCHAR(150)` | YES | | NULL | Requesting department. |
+| `status` | `VARCHAR(50)` | YES | | 'Pending' | Lifecycle stage (`Pending`, `Approved`, `Received`, `Rejected`). |
+| `receiving_status` | `VARCHAR(50)` | NO | | 'Pending' | Delivery fulfillment state (`Pending`, `Partially Received`, `Received`). |
+| `payment_slip_path` | `VARCHAR(255)` | YES | | NULL | File path to attached approved PO/payment voucher. |
+
+#### Table: `requisition_items`
+Line entries requested under a product requisition.
+| Column | Type | Nullable | Key | Default | Description |
+| :--- | :--- | :---: | :---: | :--- | :--- |
+| `id` | `INT` | NO | PRI | auto_increment | Primary key. |
+| `requisition_id` | `VARCHAR(100)` | NO | MUL | NULL | Links to `product_requisition.requisition_id`. |
+| `product_name` | `VARCHAR(255)` | NO | | NULL | Requested item title. |
+| `brand_model` | `VARCHAR(255)` | YES | | NULL | Desired brand/specifications. |
+| `quantity` | `INT` | NO | | NULL | Total ordered count. |
+| `received_qty` | `INT` | NO | | 0 | Count of units physically delivered to date. |
+| `due_qty` | `INT` | NO | | 0 | Remaining undelivered count (`quantity - received_qty`). |
+| `receiving_status` | `VARCHAR(50)` | NO | | 'Pending' | Line item fulfillment state. |
+
+#### Table: `requisition_vendor_receipts`
+Vendor delivery receipts and invoice split records.
+| Column | Type | Nullable | Key | Default | Description |
+| :--- | :--- | :---: | :---: | :--- | :--- |
+| `id` | `INT` | NO | PRI | auto_increment | Primary key. |
+| `requisition_id` | `VARCHAR(100)` | NO | MUL | NULL | Associated requisition code. |
+| `vendor_name` | `VARCHAR(255)` | NO | | NULL | Supplying vendor title. |
+| `invoice_no` | `VARCHAR(100)` | YES | | NULL | Vendor billing invoice number. |
+| `challan_no` | `VARCHAR(100)` | YES | | NULL | Delivery challan code. |
+| `receipt_date` | `DATE` | NO | | NULL | Date delivery arrived. |
+| `total_amount` | `DECIMAL(12,2)` | YES | | 0.00 | Total receipt monetary valuation. |
+| `document_path` | `VARCHAR(255)` | YES | | NULL | Path to scanned receipt file in `uploads/`. |
+
+#### Table: `email_requisition`
+Requests for official corporate email account provisioning.
+| Column | Type | Nullable | Key | Default | Description |
+| :--- | :--- | :---: | :---: | :--- | :--- |
+| `id` | `INT` | NO | PRI | auto_increment | Primary key. |
+| `requisition_id` | `VARCHAR(100)` | NO | UNI | NULL | Unique code (e.g. `ER-2026-0012`). |
+| `req_date` | `DATE` | YES | | NULL | Date request submitted. |
+| `requested_by` | `VARCHAR(150)` | YES | | NULL | Submitting officer name. |
+| `company_name` | `VARCHAR(100)` | YES | | NULL | Corporate entity. |
+| `beneficiary_emp_id`| `VARCHAR(50)` | YES | | NULL | Target employee ID (single user). |
+| `beneficiary_name` | `VARCHAR(150)` | YES | | NULL | Target employee name. |
+| `suggested_email` | `VARCHAR(150)` | YES | | NULL | Proposed email address. |
+
+#### Table: `email_requisition_items`
+Individual email addresses requested within an email requisition.
+| Column | Type | Nullable | Key | Default | Description |
+| :--- | :--- | :---: | :---: | :--- | :--- |
+| `id` | `INT` | NO | PRI | auto_increment | Primary key. |
+| `requisition_id` | `VARCHAR(100)` | NO | MUL | NULL | Links to `email_requisition.requisition_id`. |
+| `suggested_email` | `VARCHAR(150)` | NO | | NULL | Desired email address (e.g. `user@purbanigroup.com`). |
+| `group_access` | `VARCHAR(255)` | YES | | NULL | Distribution list / security group memberships requested. |
+| `justification` | `TEXT` | YES | | NULL | Business justification for the account. |
+| `fulfillment_details`| `LONGTEXT` | YES | | NULL | JSON tracking provisioning status, created account link, notes. |
+
+#### Table: `email_info`
+Master directory of active corporate email accounts and mailbox custodians.
+| Column | Type | Nullable | Key | Default | Description |
+| :--- | :--- | :---: | :---: | :--- | :--- |
+| `id` | `INT` | NO | PRI | auto_increment | Primary key. |
+| `company` | `VARCHAR(100)` | NO | | NULL | Corporate branch. |
+| `email` | `VARCHAR(150)` | NO | MUL | NULL | Full corporate email address. |
+| `name` | `VARCHAR(150)` | YES | | NULL | Assigned account holder name. |
+| `emp_id` | `INT` | YES | MUL | NULL | Employee ID referencing `employee_info.emp_id`. |
+| `designation` | `VARCHAR(150)` | YES | | NULL | Employee designation. |
+| `department` | `VARCHAR(150)` | YES | | NULL | Department. |
+| `created_at` | `DATETIME` | NO | | CURRENT_TIMESTAMP | Registry timestamp. |
+
+---
+
+### 4.5 Security, Administration & Audit Tables
+
+#### Table: `users`
+System administrative accounts and access privileges.
+| Column | Type | Nullable | Key | Default | Description |
+| :--- | :--- | :---: | :---: | :--- | :--- |
+| `id` | `INT` | NO | PRI | auto_increment | Primary key. |
+| `emp_id` | `INT` | YES | MUL | NULL | Employee ID of user. |
+| `name` | `VARCHAR(150)` | NO | | NULL | Full administrative user name. |
+| `password` | `VARCHAR(255)` | NO | | NULL | Bcrypt hashed login password. |
+| `role` | `ENUM(...)` | NO | | 'moderator' | User privilege level (`super_admin`, `admin`, `moderator`). |
+| `factory_name` | `VARCHAR(100)` | NO | | NULL | Scoped company code (e.g. `HO`, `STML`). |
+| `created_at` | `TIMESTAMP` | YES | | CURRENT_TIMESTAMP | Creation timestamp. |
+| `updated_at` | `TIMESTAMP` | NO | | CURRENT_TIMESTAMP | Last updated timestamp. |
+
+#### Table: `user_logs`
+High-resolution security and administrative action audit trail.
+| Column | Type | Nullable | Key | Default | Description |
+| :--- | :--- | :---: | :---: | :--- | :--- |
+| `id` | `INT` | NO | PRI | auto_increment | Primary key. |
+| `emp_id` | `VARCHAR(50)` | NO | MUL | NULL | Operator employee ID. |
+| `user_name` | `VARCHAR(150)` | YES | | NULL | Operator username. |
+| `role` | `VARCHAR(50)` | NO | | 'User' | Role at time of event. |
+| `company_code` | `VARCHAR(50)` | YES | MUL | NULL | Company scope of event. |
+| `action_type` | `VARCHAR(100)` | NO | MUL | 'Login' | Event category (`Login`, `Stock In`, `Transfer`, `Delete`, `Email Progress`). |
+| `description` | `TEXT` | YES | | NULL | Detailed event parameters or JSON payload. |
+| `ip_address` | `VARCHAR(45)` | YES | | NULL | Client IP address (IPv4 or IPv6). |
+| `user_agent` | `VARCHAR(255)` | YES | | NULL | Client browser User-Agent header. |
+| `created_at` | `TIMESTAMP` | NO | MUL | CURRENT_TIMESTAMP | Timestamp event took place. |
+
+---
+
+## 5. In-Depth Operational Workflows & Lifecycle State Machines
+
+### 5.1 Physical Asset Lifecycle
+
+```mermaid
+stateDiagram-v2
+    [*] --> Procurement: Requisition Approved
+    Procurement --> StockIn: Physical Arrival / Challan Checked
+    StockIn --> UnassignedStock: Serialized & Tagged
+    UnassignedStock --> Assigned: Issued to Employee (internal_transfers.php)
+    Assigned --> Assigned: Handover to Another Employee
+    Assigned --> ReturnStock: Returned (Resignation / Defect)
+    
+    state ReturnStock {
+        [*] --> UnderRepair: Defective / Needs Servicing
+        [*] --> AvailableReturn: Working Condition
+        UnderRepair --> AvailableReturn: Repair Finished & Verified
+    }
+    
+    AvailableReturn --> Assigned: Reassigned to Employee
+    UnderRepair --> Scrapped: Beyond Economical Repair
+    Assigned --> Scrapped: Damaged Beyond Use
+    Scrapped --> [*]
+```
+
+1. **Procurement & Tagging:**
+   - Asset is purchased via Stock-In or Requisition receiving.
+   - Tag generated: `{company_code}-{unique_code}-{serial_no}` (e.g. `HO-LP-141`).
+   - Manufacturer hardware serial (`prd_serial_number`) is recorded.
+2. **Assignment to Custodian:**
+   - Asset is assigned to an active employee record in `employee_info`.
+   - `assets.emp_id` is updated, and `present_condition` is set to `'Running'` or `'Assigned'`.
+3. **Internal Person-to-Person Handover:**
+   - When handed over between employees within the branch, [`internal_transfers.php`](file:///C:/Users/User/asset/inventory/internal_transfers.php) verifies optimistic concurrency versioning.
+   - Updates `assets.emp_id` and writes an audit event into `transfer_history` with complete before-and-after holder snapshots.
+4. **Return to Isolated Pool:**
+   - If an employee leaves or a machine faults, it is moved to **Return Transfer Stock In**.
+   - The device condition is marked `'In Stock'`, but flagged in `custom_fields->return_stock->state` as `'available'` or `'repair'`.
+   - **Crucial Isolation Logic:** Query filters explicitly exclude return stock devices from regular `branch_stocks` or `products` inventory counts.
+5. **Redeployment or Scrapping:**
+   - If repaired, it moves to `'available'` state and can be reassigned to a new user without changing its asset tag.
+   - If unserviceable, it is decommissioned via [`scrap.php`](file:///C:/Users/User/asset/inventory/scrap.php).
+
+---
+
+### 5.2 Product Requisition & Partial Receiving Workflow
+
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Admin as Company Admin / IT Officer
-    participant UI as internal_transfers.php
-    participant Helper as internal_transfer_helper.php
-    participant DB as MySQL (assets & transfer_history)
-
-    Admin->>UI: Selects Asset Tag (e.g. HO-LP-141)
-    UI->>Helper: Fetch current custodian & asset status
-    Helper-->>UI: Returns Md. Bayezid (18003835), Dept: IT
-    Admin->>UI: Selects New Employee (e.g. Sharif, 16000120)
-    Admin->>UI: Submits Handover
-    UI->>Helper: process_internal_transfer()
-    Helper->>DB: Lock Asset Row (FOR UPDATE)
-    Helper->>DB: Verify Company Scoping (Admin branch == Asset branch)
-    Helper->>DB: UPDATE assets SET emp_id = 16000120, present_condition = 'Assigned'
-    Helper->>DB: INSERT INTO transfer_history (from_emp, to_emp, snapshot, timestamp)
-    DB-->>Helper: Transaction Committed
-    Helper-->>UI: Handover Success
-    UI-->>Admin: Updates live view & generates custody receipt
+    actor Admin as Branch IT Officer
+    participant ReqUI as product_requisition.php
+    participant RecHelper as requisition_receiving_helper.php
+    participant DB as MySQL (product_requisition, stock_in, assets)
+    
+    Admin->>ReqUI: Submits Requisition (e.g. 5 Laptops, 10 Toners)
+    ReqUI->>DB: INSERT INTO product_requisition & requisition_items (due_qty = 5, 10)
+    Note over Admin,DB: Management Approves Requisition
+    
+    Admin->>ReqUI: Vendor delivers partial shipment (3 Laptops)
+    Admin->>ReqUI: Uploads Delivery Challan & Payment Slip
+    ReqUI->>RecHelper: process_requisition_receiving()
+    RecHelper->>DB: Lock requisition_items FOR UPDATE
+    RecHelper->>DB: UPDATE requisition_items SET received_qty = 3, due_qty = 2
+    RecHelper->>DB: UPDATE product_requisition SET receiving_status = 'Partially Received'
+    RecHelper->>DB: INSERT INTO stock_in (qty = 3, requisition_id = 'PR-HO-2026-0042')
+    RecHelper->>DB: INSERT INTO stock_in_documents (challan file details)
+    RecHelper->>DB: Auto-generate 3 asset records in assets with tags & serials
+    RecHelper-->>ReqUI: Partial Receiving Complete
+    ReqUI-->>Admin: Displays remaining due balance (2 Laptops)
 ```
 
-### 4.3. Return Stock & Repair Management
-* **Separation of Concerns:** Returned devices (e.g. from resigned staff or broken units) are held in **Return Stock** ([`return_stock_in.php`](file:///C:/Users/User/asset/inventory/return_stock_in.php)) and do **not** inflate regular unassigned inventory in `branch_stocks` or `products`.
-* **Repair Tracking:** Assets sent for repair are tracked in [`repair_management.php`](file:///C:/Users/User/asset/inventory/repair_management.php) with vendor details, cost, replaced components (e.g. new SSD, RAM), and return testing notes.
-* **Redeployment:** When repaired, devices are reassigned directly from Return Stock, preserving their original asset tag and historical user timeline.
+---
 
-### 4.4. Purchase History & Financial Procurement Ledger
-* **Consolidated Audit View:** Accessible via [`purchase_history.php`](file:///C:/Users/User/asset/inventory/purchase_history.php), this ledger unions active asset records (`assets`) with un-serialized stock lines (`stock_in`).
-* **Multi-Term Intelligent Search:** The search engine splits user queries into tokens and searches across all dimensions simultaneously:
-  - Product Name & Model (`product_name`, `brand_model`)
-  - Category & Branch (`category_name`, `company_code`)
-  - Asset Tags & Manufacturer Serials (`asset_tag`, `serial_no`)
-  - Vendor & Challan (`purchase_from`, `challan_no`)
-  - Requisition numbers, employee names, and employee IDs inside JSON specifications (`custom_data`)
-* **Financial Metrics:** Computes real-time gross procurement spend, unit volume, priced transaction averages, and active supplier network count.
+### 5.3 Corporate Email Provisioning Workflow
+
+```mermaid
+stateDiagram-v2
+    [*] --> Pending: Requisition Submitted
+    Pending --> InProgress: IT Officer Starts Setup
+    InProgress --> Created: Mailbox Created on Mail Server
+    Created --> HandedOver: Credentials Delivered & Signed Off
+    InProgress --> Blocked: Missing Approval / ID Duplicate
+    Blocked --> InProgress: Requirement Resolved
+    Pending --> Cancelled: Request Withdrawn
+    HandedOver --> ActiveDirectory: Sync to email_info
+    ActiveDirectory --> [*]
+```
+
+* **Progress Machine:** Governed by [`email_progress_helper.php`](file:///C:/Users/User/asset/inventory/email_progress_helper.php).
+* **Multi-Beneficiary Management:** A single email requisition can specify multiple recipients mapped in `email_requisition_beneficiaries`.
+* **Directory Synchronization:** Once marked `'Handed Over'`, the helper invokes `sync_email_directory_progress()`, which populates or updates `email_info` so the new address immediately appears in group-wide auto-complete and directory listings.
 
 ---
 
-## 5. Security & Access Control (RBAC)
+### 5.4 Purchase History Search & Document Streaming
 
-The system enforces a tiered authorization hierarchy via [`config.php`](file:///C:/Users/User/asset/inventory/config.php) and [`login.php`](file:///C:/Users/User/asset/inventory/login.php):
-
-| Role | Scope | Permissions |
-| :--- | :--- | :--- |
-| **Super Admin** (`super_admin`) | Enterprise-wide (All 10 Companies) | Full access to all branches, global financial KPIs, system configuration, user access provisioning, cross-branch transfers, scrap approval, and audit logs. |
-| **Company Admin** (`admin`) | Single Designated Branch (e.g. `HO` or `STML`) | View and manage assets, stock-ins, transfers, employee assignments, and requisitions strictly for their assigned branch. Cross-company access is blocked at the database query level. |
-| **Company User / Moderator** | Branch Read / Limited Entry | Read-only inventory lookups, requisition submissions, and personal profile tracking. |
-
-### Security Measures Implemented
-* **SQL Injection Prevention:** 100% of dynamic database queries use PDO prepared statements with parameterized inputs.
-* **Directory Traversal Mitigation:** File serving endpoints ([`download.php`](file:///C:/Users/User/asset/inventory/download.php)) validate `realpath()` against `uploads/` base directory and verify canonical path resolution.
-* **CSRF Protection:** Critical action buttons and deletion triggers validate session-bound CSRF tokens.
-* **Credential Isolation:** Production database passwords and application secret keys are kept out of version control via ignored files ([`config/database.local.php`](file:///C:/Users/User/asset/inventory/config/database.local.php) and `config/security.local.php`).
-
----
-
-## 6. Installation, Configuration & Deployment
-
-### 6.1. Environment Prerequisites
-* **Web Server:** Apache 2.4+ with `mod_rewrite` enabled.
-* **PHP:** PHP 8.1 or 8.2 (configured in `php.ini` with extensions: `pdo_mysql`, `mysqli`, `gd`, `zip`, `bcmath`, `mbstring`, `fileinfo`).
-* **Database:** MySQL 8.0+ or MariaDB 10.5+ with InnoDB engine.
-
-### 6.2. Installation Steps
-1. **Clone the Repository:**
-   ```bash
-   git clone https://github.com/BzSiam25/-Inventory.git C:\xampp\htdocs\inventory
-   cd C:\xampp\htdocs\inventory
-   composer install --no-dev --optimize-autoloader
-   ```
-2. **Database Initialization:**
-   * Import baseline schema:
-     ```bash
-     mysql -u root -p inventory_db < database/schema/inventory_db.sql
-     ```
-3. **Configure Database Connection:**
-   Create [`config/database.local.php`](file:///C:/Users/User/asset/inventory/config/database.local.php):
-   ```php
-   <?php
-   return [
-       'host'     => '127.0.0.1',
-       'port'     => 3306,
-       'database' => 'inventory_db',
-       'username' => 'root',
-       'password' => 'your_secure_password',
-   ];
-   ```
-4. **Directory Permissions:**
-   Ensure `uploads/` and its subdirectories (`uploads/receipts/`, `uploads/requisition_docs/`, `uploads/stock_in_docs/`) have read/write permissions for the web server user.
+The procurement ledger accessible at [`purchase_history.php`](file:///C:/Users/User/asset/inventory/purchase_history.php) utilizes an optimized query architecture:
+1. **Union Representation:** Combines active serialized hardware (`assets`) with bulk un-serialized items (`stock_in`) into a single, cohesive timeline.
+2. **Multi-Term Intelligent Tokenizer:**
+   - Splits incoming search input on whitespace (e.g. `"HP 450 G9 HO"`).
+   - Dynamically constructs parameterized `AND` conditions across:
+     - `a.brand_model`, `a.item_name`, `p.product_name`
+     - `a.purbani_serial_number`, `a.prd_serial_number`
+     - `a.company_code`, `c.name`
+     - `a.purchase_from`, `s.challan_no`
+     - Dynamic custom fields, requisition codes, and assigned employee data stored in `custom_fields` JSON.
+3. **Document Streaming Security:**
+   - Uploaded documents are accessed via [`download.php?id=...`](file:///C:/Users/User/asset/inventory/download.php).
+   - Validates user session and company permissions.
+   - Enforces directory boundary validation using PHP `realpath()` to prevent path traversal attacks (`../` or absolute file probes).
+   - Streams proper HTTP headers (`Content-Type: application/pdf`, `Content-Disposition: inline` for browser viewing or `attachment` for downloading).
 
 ---
 
-## 7. Maintenance, Diagnostics & Verification
+## 6. Security Architecture & Access Control (RBAC)
 
-### Common Diagnostics & Troubleshooting
+### 6.1 Role Hierarchy & Permissions Matrix
 
-* **Issue: `SQLSTATE[HY000] [1045] Access denied for user 'root'@'localhost'`**
-  * *Cause:* Discrepancy between host permissions in MySQL (`root@localhost` vs `root@127.0.0.1`).
-  * *Fix:* Synchronize passwords in MySQL:
-    ```sql
-    ALTER USER 'root'@'localhost' IDENTIFIED BY 'your_password';
-    FLUSH PRIVILEGES;
-    ```
-* **Issue: Attached Document Download Returns 404**
-  * *Cause:* Old UI links calling deprecated `download_doc.php` instead of `download.php`.
-  * *Fix:* Ensured all links point to `download.php?id=...` and added [`download_doc.php`](file:///C:/Users/User/asset/inventory/download_doc.php) forwarder shim.
+| Module / Operation | Super Admin (`super_admin`) | Company Admin (`admin`) | Branch User / Moderator |
+| :--- | :---: | :---: | :---: |
+| **Cross-Company Visibility** | Full (All 10 Companies) | Scoped to Assigned Branch | Scoped to Assigned Branch |
+| **Financial Procurement Ledger** | Full Group View & Spend Stats | Branch Spend Only | Hidden / Restricted |
+| **Stock-In & Serial Tagging** | Permitted | Permitted (Branch Only) | Blocked |
+| **Stock-Out & Issuance** | Permitted | Permitted (Branch Only) | Blocked |
+| **Internal Device Handover** | Permitted | Permitted (Branch Only) | Blocked |
+| **Inter-Office Transfers** | Authorize & Execute | Initiate / Acknowledge | Blocked |
+| **Return Stock & Repairs** | Full Control | Branch Control | View Only |
+| **Requisition Approval** | Group Approval Authority | Branch Approval Authority | Submission Only |
+| **Email Provisioning Progress** | Update Any Stage | Update Branch Requisitions | View Only |
+| **User & Access Management** | Create / Edit Admins | Create Branch Staff | Self Only |
+| **Recycle Bin & Permanent Scrap** | Restore / Scrap Approval | Soft-delete Only | Blocked |
+| **System Diagnostics & Audit Logs** | Full Unfiltered Access | Branch Action Logs | Blocked |
 
-### Automated Checks & Test Suite
-The repository includes dedicated verification scripts:
+### 6.2 Defensive Programming Measures
+1. **Parameterized SQL:** 100% of runtime data queries use PDO prepared statements with bound parameters (`:param` or `?`), eliminating SQL injection vulnerabilities.
+2. **Cross-Site Scripting (XSS) Prevention:** All dynamic variables rendered into HTML attributes or text nodes are filtered through `htmlspecialchars($var, ENT_QUOTES, 'UTF-8')`.
+3. **Session & Brute-Force Hardening:** Login attempts are rate-monitored, passwords hashed using Bcrypt (`PASSWORD_BCRYPT`), and administrative access keys required for new admin provisioning.
+4. **File System Sandboxing:** File uploads are restricted to permitted MIME types (`pdf`, `jpg`, `jpeg`, `png`, `xlsx`, `docx`), saved with randomized hashes, and executed scripts in `uploads/` are blocked via Apache `.htaccess`.
+
+---
+
+## 7. Installation, Server Configuration & Deployment Runbook
+
+### 7.1 System Requirements
+* **Operating System:** Windows Server / Windows 10/11 with XAMPP, or Ubuntu Server 22.04+ LTS.
+* **Web Server:** Apache 2.4+ (`mod_rewrite`, `mod_ssl`, `mod_headers` enabled).
+* **PHP Engine:** PHP 8.1.0 or higher.
+* **Required PHP Extensions:** `pdo_mysql`, `mysqli`, `gd`, `zip`, `bcmath`, `mbstring`, `dom`, `xml`, `xmlreader`, `xmlwriter`, `simplexml`, `fileinfo`.
+* **Database Server:** MySQL 8.0+ or MariaDB 10.5+ with InnoDB default engine and `utf8mb4` collation.
+
+### 7.2 Step-by-Step Installation
+
+#### 1. Repository Setup & Composer Dependencies
 ```bash
-# Validate composer configuration
-composer validate --strict --no-check-publish
+# Clone the repository into local web server directory
+git clone https://github.com/BzSiam25/-Inventory.git C:\Users\User\asset\inventory
 
-# Check syntax of all PHP files
+# Install locked production dependencies
+cd C:\Users\User\asset\inventory
+composer install --no-dev --optimize-autoloader
+```
+
+#### 2. Windows XAMPP Directory Junction
+To serve the project directly from Apache while preserving local workspace git tracking, create a Windows NTFS Directory Junction:
+```cmd
+mklink /J "C:\xampp\htdocs\inventory" "C:\Users\User\asset\inventory"
+```
+
+#### 3. Database Initialization
+```bash
+# Log into MySQL and create database
+mysql -u root -p -e "CREATE DATABASE inventory_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
+
+# Import baseline schema
+mysql -u root -p inventory_db < database/schema/inventory_db.sql
+```
+
+#### 4. Environment & Database Configuration
+Create or configure [`config/database.local.php`](file:///C:/Users/User/asset/inventory/config/database.local.php):
+```php
+<?php
+// Local deployment database configuration
+return [
+    'host'     => '127.0.0.1',
+    'port'     => 3306,
+    'database' => 'inventory_db',
+    'username' => 'root',
+    'password' => 'pgadmin',
+];
+```
+
+#### 5. Local Network SSL Configuration (`https://192.168.123.43`)
+In `C:\xampp\apache\conf\extra\httpd-vhosts.conf` or `httpd-ssl.conf`:
+```apache
+<VirtualHost *:443>
+    ServerName 192.168.123.43
+    DocumentRoot "C:/xampp/htdocs"
+    
+    SSLEngine on
+    SSLCertificateFile "conf/ssl.crt/server.crt"
+    SSLCertificateKeyFile "conf/ssl.key/server.key"
+    
+    <Directory "C:/xampp/htdocs/inventory">
+        Options Indexes FollowSymLinks
+        AllowOverride All
+        Require all granted
+    </Directory>
+</VirtualHost>
+```
+
+---
+
+## 8. Diagnostic & Troubleshooting Playbook
+
+### 8.1 Common Operational Issues & Solutions
+
+#### Issue 1: `SQLSTATE[HY000] [1045] Access denied for user 'root'@'localhost'`
+* **Symptom:** Web interface shows database connection failure when connecting via localhost.
+* **Root Cause:** MySQL grants differ between `root@127.0.0.1` and `root@localhost`. PHP resolving `localhost` connects via named pipes or local socket requiring synchronized credentials.
+* **Resolution:**
+  ```sql
+  ALTER USER 'root'@'localhost' IDENTIFIED BY 'pgadmin';
+  ALTER USER 'root'@'127.0.0.1' IDENTIFIED BY 'pgadmin';
+  FLUSH PRIVILEGES;
+  ```
+
+#### Issue 2: Attached Document Download Returns 404 Not Found
+* **Symptom:** Clicking document icons in Purchase History modal triggers 404 error.
+* **Root Cause:** Legacy links targeted non-existent `download_doc.php?id=...`, and asset records had null document references.
+* **Resolution:**
+  1. Implemented [`download_doc.php`](file:///C:/Users/User/asset/inventory/download_doc.php) forwarding shim to [`download.php`](file:///C:/Users/User/asset/inventory/download.php).
+  2. Linked serialized asset rows to `stock_in_documents` via matching `purbani_serial_number` and `prd_serial_number`.
+
+#### Issue 3: Search Section Returns 0 Results for Multi-Word Queries
+* **Symptom:** Searching for `"HP Laptop"` or `"HO LP 4"` returned empty results even though matching assets existed.
+* **Root Cause:** Exact literal matching (`LIKE '%HP Laptop%'`) failed when brand and item name were in separate columns or separated by whitespace.
+* **Resolution:** Tokenized the search string into individual words and composed parameterized `AND` clauses across `brand_model`, `item_name`, `company_code`, `category_name`, and `custom_data`.
+
+### 8.2 Maintenance & Automated Verification Scripts
+```bash
+# 1. Syntax Validation of all PHP controllers
+php -l config.php
 php -l purchase_history.php
 php -l download.php
+php -l internal_transfers.php
 
-# Test Requisition Invoice & Stock Integration
+# 2. Requisition and Invoice Test Fixtures
+php tests/requisition_vendor_lines.php
+php tests/stock_availability.php
 php tests/requisition_invoices_integration.php
-php tests/due_receipt_entries.php
+
+# 3. Static Code Linter
+php tools/checks/lint.php
 ```
 
 ---
 
-*Documentation maintained by Purbani IT Development Team.*
+*Documentation compiled and maintained for Purbani IT Development Team. All rights reserved.*
