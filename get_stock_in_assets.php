@@ -1,12 +1,18 @@
 <?php
-require 'config.php';
+require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/stock_availability_helper.php';
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 header('Content-Type: application/json');
+header('Cache-Control: no-store');
+if (empty($_SESSION['logged_in'])) { http_response_code(401); echo json_encode(['status'=>'error','message'=>'Please sign in again.']); exit; }
 
 $category = trim($_GET['category'] ?? '');
 $company = trim($_GET['company'] ?? '');
+if ($company === '' || strcasecmp($company, 'ALL') === 0 || !check_company_access($company)) {
+    http_response_code(403); echo json_encode(['status'=>'error','message'=>'Select an authorized company.']); exit;
+}
 
 if (empty($category)) {
     echo json_encode(['status' => 'error', 'message' => 'Category parameter is required.']);
@@ -37,7 +43,7 @@ try {
                  OR LOWER(REPLACE(REPLACE(REPLACE(p.product_name, ' ', ''), '-', ''), '_', '')) IN (:norm_cat, :norm_slug, :norm_tbl)
                  OR (:norm_cat LIKE '%dvr%' AND (LOWER(p.category) LIKE '%dvr%' OR LOWER(p.category) LIKE '%nvr%'))
                  OR (:norm_cat LIKE '%nvr%' AND (LOWER(p.category) LIKE '%dvr%' OR LOWER(p.category) LIKE '%nvr%'))
-                 OR (:norm_cat LIKE '%router%' AND (LOWER(p.category) LIKE '%router%' OR LOWER(p.category) LIKE '%ap%'))
+                 OR (:norm_cat LIKE '%router%' AND (LOWER(p.category) LIKE '%router%' OR LOWER(REPLACE(REPLACE(REPLACE(p.category, ' ', ''), '-', ''), '_', '')) IN ('ap','wap','accesspoint','accesspoints')))
                  OR (:norm_cat LIKE '%access%' AND (LOWER(p.category) LIKE '%access%' OR LOWER(p.category) LIKE '%other%'))
                  OR (:norm_cat LIKE '%laptop%' AND LOWER(p.category) LIKE '%laptop%')
                )
@@ -57,9 +63,12 @@ try {
         ':norm_slug' => $norm_slug ?: $norm_cat,
         ':norm_tbl' => $norm_tbl ?: $norm_cat
     ]);
-    $stock_in_rows = $stmt_in->fetchAll(PDO::FETCH_ASSOC);
+    $stock_in_rows = stock_rows_with_custody($pdo, $stmt_in->fetchAll(PDO::FETCH_ASSOC));
 
     foreach ($stock_in_rows as $row) {
+        if (stock_unit_availability($row)['available'] < 1) continue;
+        $effectiveCompany = trim($row['company_code'] ?: ($row['consignee_company'] ?? ''));
+        if (strcasecmp($effectiveCompany, $company) !== 0) continue;
         $brand_val = !empty($row['brand_model']) ? $row['brand_model'] : (!empty($row['product_name']) ? $row['product_name'] : '');
         $psn = !empty($row['purbani_serial_number']) ? $row['purbani_serial_number'] : (!empty($row['product_prd_serial_number']) ? $row['product_prd_serial_number'] : ($row['company_code'] . '-' . ($row['unique_id'] ?: 'ASSET') . '-' . ($row['sl_no'] ?? $row['id'])));
         $items[] = [

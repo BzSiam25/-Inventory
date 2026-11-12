@@ -39,8 +39,8 @@ $card_company = $company_code ?? ($short_code ?? ($_GET['company'] ?? ''));
 <script>
 (function() {
     function initStockInAutofill() {
-        var rawCategory = "<?= htmlspecialchars($card_category ?? '') ?>";
-        var rawCompany = "<?= htmlspecialchars($card_company ?? '') ?>";
+        var rawCategory = <?= json_encode($card_category ?? '', JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT) ?>;
+        var rawCompany = <?= json_encode($card_company ?? '', JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT) ?>;
 
         var urlParams = new URLSearchParams(window.location.search);
         var category = rawCategory || urlParams.get('category') || window.location.pathname.split('/').pop().replace('.php', '') || '';
@@ -52,6 +52,7 @@ $card_company = $company_code ?? ($short_code ?? ($_GET['company'] ?? ''));
 
         var currentStockInItems = [];
         var isAutoFilling = false;
+        var loadRequest = 0;
 
         // Setup Brand/Model select container
         var brandInput = document.getElementById('brand_model');
@@ -69,22 +70,19 @@ $card_company = $company_code ?? ($short_code ?? ($_GET['company'] ?? ''));
             ph.textContent = '-- Select Brand/Model from Stock In --';
             brandSelect.appendChild(ph);
 
-            if (brandInput.value) {
-                var cur = document.createElement('option');
-                cur.value = brandInput.value;
-                cur.textContent = brandInput.value;
-                cur.selected = true;
-                brandSelect.appendChild(cur);
-            }
-
-            var optManual = document.createElement('option');
-            optManual.value = '__manual__';
-            optManual.textContent = '+ Enter Custom Brand/Model (Manual)...';
-            brandSelect.appendChild(optManual);
-
             brandParent.replaceChild(brandSelect, brandInput);
         } else if (brandInput && brandInput.tagName === 'SELECT') {
             brandSelect = brandInput;
+        }
+
+        if (brandSelect) brandSelect.required = true;
+        function clearStockSelection() {
+            ['stock_in_id','stock_in_product_id','stock_in_ref_serial'].forEach(function(id) {
+                var input = document.getElementById(id); if (input) input.value = '';
+            });
+            if (brandSelect) brandSelect.value = '';
+            if (selector) selector.value = '';
+            if (resetBtn) resetBtn.style.display = 'none';
         }
 
         function setVal(idOrName, val) {
@@ -153,7 +151,7 @@ $card_company = $company_code ?? ($short_code ?? ($_GET['company'] ?? ''));
                     if (brandSelect && brandSelect.tagName === 'SELECT') {
                         var matched = false;
                         for (var i = 0; i < brandSelect.options.length; i++) {
-                            if (brandSelect.options[i].value === brand) {
+                            if (brandSelect.options[i].dataset.index !== undefined && currentStockInItems[brandSelect.options[i].dataset.index] && String(currentStockInItems[brandSelect.options[i].dataset.index].stock_in_id) === String(item.stock_in_id)) {
                                 brandSelect.selectedIndex = i;
                                 matched = true;
                                 break;
@@ -366,19 +364,15 @@ $card_company = $company_code ?? ($short_code ?? ($_GET['company'] ?? ''));
                 cat = urlParams.get('category') || window.location.pathname.split('/').pop().replace('.php', '') || '';
             }
 
-            Promise.all([
-                fetch('get_stock_in_assets.php?category=' + encodeURIComponent(cat) + '&company=' + encodeURIComponent(comp))
-                    .then(function(res) { return res.json(); })
-                    .catch(function() { return { status: 'error', items: [] }; }),
-                fetch('get_category_models.php?category=' + encodeURIComponent(cat))
-                    .then(function(res) { return res.json(); })
-                    .catch(function() { return { status: 'error', models: [] }; })
-            ]).then(function(results) {
-                var stockData = results[0];
-                var modelData = results[1];
-
-                currentStockInItems = (stockData && stockData.status === 'success' && stockData.items) ? stockData.items : [];
-                var registeredModels = (modelData && modelData.status === 'success' && modelData.models) ? modelData.models : [];
+            var requestId = ++loadRequest;
+            company = comp;
+            fetch('get_stock_in_assets.php?category=' + encodeURIComponent(cat) + '&company=' + encodeURIComponent(comp), {credentials:'same-origin',cache:'no-store'})
+                .then(function(response) { if (!response.ok) throw new Error('Could not load available stock.'); return response.json(); })
+                .then(function(stockData) {
+                if (requestId !== loadRequest) return;
+                if (!stockData || stockData.status !== 'success' || !Array.isArray(stockData.items)) throw new Error('Could not load available stock.');
+                var selectedId = document.getElementById('stock_in_id')?.value || '';
+                currentStockInItems = stockData.items;
 
                 if (selector) {
                     selector.innerHTML = '<option value="">-- Choose Stocked-In Item (Auto-fill Specs & Purchase Info) --</option>';
@@ -423,28 +417,23 @@ $card_company = $company_code ?? ($short_code ?? ($_GET['company'] ?? ''));
                     }
                 }
 
-                // Add Registered Models from Master Catalog
-                if (brandSelect && brandSelect.tagName === 'SELECT') {
-                    if (registeredModels.length > 0) {
-                        var optGroupModels = document.createElement('optgroup');
-                        optGroupModels.label = 'Registered Models (Master Catalog)';
-                        registeredModels.forEach(function(m) {
-                            var optM = document.createElement('option');
-                            optM.value = m.model_name;
-                            optM.dataset.isCatalog = '1';
-                            optM.textContent = m.model_name;
-                            optGroupModels.appendChild(optM);
-                        });
-                        brandSelect.appendChild(optGroupModels);
+                var selectedIndex = currentStockInItems.findIndex(function(item) { return String(item.stock_in_id) === selectedId; });
+                if (selectedIndex >= 0) {
+                    if (selector) selector.value = String(selectedIndex);
+                    if (brandSelect) {
+                        var selectedOption = brandSelect.querySelector('[data-index="' + selectedIndex + '"]');
+                        if (selectedOption) selectedOption.selected = true;
                     }
-
-                    var optManual = document.createElement('option');
-                    optManual.value = '__manual__';
-                    optManual.textContent = '+ Enter Custom Model (Manual)...';
-                    brandSelect.appendChild(optManual);
+                } else {
+                    clearStockSelection();
                 }
-            }).catch(function(err) {
-                console.error('Error loading stock in and models:', err);
+            }).catch(function() {
+                if (requestId !== loadRequest) return;
+                currentStockInItems = [];
+                clearStockSelection();
+                if (brandSelect) brandSelect.replaceChildren(new Option('Could not load stock — focus here to retry', ''));
+                if (selector) selector.replaceChildren(new Option('Could not load available stock', ''));
+                if (badge) { badge.textContent = 'Stock update failed'; badge.className = 'badge bg-warning text-dark'; }
             });
         }
 
@@ -454,6 +443,7 @@ $card_company = $company_code ?? ($short_code ?? ($_GET['company'] ?? ''));
         if (companySelect) {
             companySelect.addEventListener('change', function() {
                 if (!isAutoFilling) {
+                    clearStockSelection();
                     loadStockInItems(this.value);
                 }
             });
@@ -463,7 +453,7 @@ $card_company = $company_code ?? ($short_code ?? ($_GET['company'] ?? ''));
             selector.addEventListener('change', function() {
                 var idx = this.value;
                 if (idx === '' || idx === null || idx === undefined) {
-                    if (resetBtn) resetBtn.style.display = 'none';
+                    clearStockSelection();
                     return;
                 }
                 var item = currentStockInItems[parseInt(idx, 10)];
@@ -483,18 +473,6 @@ $card_company = $company_code ?? ($short_code ?? ($_GET['company'] ?? ''));
 
         if (brandSelect && brandSelect.tagName === 'SELECT') {
             brandSelect.addEventListener('change', function() {
-                if (this.value === '__manual__') {
-                    var parent = this.parentElement;
-                    var input = document.createElement('input');
-                    input.type = 'text';
-                    input.id = 'brand_model';
-                    input.name = 'brand_model';
-                    input.className = 'form-control';
-                    input.placeholder = 'Enter Custom Brand/Model';
-                    parent.replaceChild(input, this);
-                    input.focus();
-                    return;
-                }
                 var selectedOpt = this.options[this.selectedIndex];
                 var idx = selectedOpt ? selectedOpt.dataset.index : null;
                 if (idx !== null && idx !== undefined && currentStockInItems[idx]) {
@@ -503,17 +481,18 @@ $card_company = $company_code ?? ($short_code ?? ($_GET['company'] ?? ''));
                     if (selector) {
                         selector.value = idx;
                     }
-                }
+                } else clearStockSelection();
             });
         }
 
         if (resetBtn) {
-            resetBtn.addEventListener('click', function() {
-                if (selector) selector.value = '';
-                if (brandSelect && brandSelect.tagName === 'SELECT') brandSelect.value = '';
-                if (resetBtn) resetBtn.style.display = 'none';
-            });
+            resetBtn.addEventListener('click', clearStockSelection);
         }
+        if (brandSelect) brandSelect.addEventListener('focus', function() { loadStockInItems(company); });
+        if (selector) selector.addEventListener('focus', function() { loadStockInItems(company); });
+        document.addEventListener('visibilitychange', function() { if (!document.hidden) loadStockInItems(company); });
+        setInterval(function() { if (!document.hidden && !isAutoFilling) loadStockInItems(company); }, 10000);
+
     }
 
     if (document.readyState === 'loading') {

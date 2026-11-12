@@ -1,16 +1,19 @@
 <?php
 session_start();
 include('config.php');
+require_once __DIR__ . '/login_database_helper.php';
 $error='';
 if($_SERVER["REQUEST_METHOD"]=="POST"){
+$reconnectLoginDatabase = function () use ($host, $port, $db_name, $username, $password, $pdo_options) {
+    return new CentralizedPDOWrapper("mysql:host=$host;port=$port;dbname=$db_name", $username, $password, $pdo_options);
+};
+try {
 $role=isset($_POST['login_role'])?$_POST['login_role']:(isset($_POST['role'])?$_POST['role']:'user');
 $eid=isset($_POST['emp_id'])?$_POST['emp_id']:(isset($_POST['employee_id'])?$_POST['employee_id']:'');
 $pwd=$_POST['password']??'';
 $cmp=isset($_POST['factory_name'])?$_POST['factory_name']:(isset($_POST['company_name'])?$_POST['company_name']:'');
 if($role==='admin'){
-    $q=$pdo->prepare("SELECT * FROM admin WHERE emp_id=? AND password=?");
-    $q->execute([$eid,$pwd]);
-    $admin_row = $q->fetch(PDO::FETCH_ASSOC);
+    $admin_row = login_database_read($pdo, "SELECT * FROM admin WHERE emp_id=? AND password=?", [$eid, $pwd], $reconnectLoginDatabase);
     if($admin_row){
         $_SESSION+=['logged_in'=>1,'emp_id'=>$eid,'is_admin'=>1,'is_super_admin'=>1,'user_id'=>'admin','role'=>'super_admin','branch'=>'HO','factory_name'=>'HO','name'=>$admin_row['name']??'Admin User'];
         try {
@@ -22,9 +25,7 @@ if($role==='admin'){
         header("Location: dashboard.php");exit();
     } else {
         // Allow company admin with role='admin' in users table to also sign in via admin tab
-        $q_ca = $pdo->prepare("SELECT * FROM users WHERE emp_id=? AND password=? AND role='admin'");
-        $q_ca->execute([$eid, $pwd]);
-        $ca_row = $q_ca->fetch(PDO::FETCH_ASSOC);
+        $ca_row = login_database_read($pdo, "SELECT * FROM users WHERE emp_id=? AND password=? AND role='admin'", [$eid, $pwd], $reconnectLoginDatabase);
         if($ca_row){
             $cmp_ca = $ca_row['factory_name'] ?? 'HO';
             $_SESSION+=['logged_in'=>1,'emp_id'=>$eid,'is_admin'=>1,'is_super_admin'=>0,'factory_name'=>$cmp_ca,'user_id'=>$eid,'role'=>'admin','branch'=>$cmp_ca,'name'=>$ca_row['name']??'Company Admin'];
@@ -39,9 +40,7 @@ if($role==='admin'){
         $error="Invalid Admin Credentials.";
     }
 }else{
-    $q=$pdo->prepare("SELECT * FROM users WHERE emp_id=? AND password=? AND factory_name=?");
-    $q->execute([$eid,$pwd,$cmp]);
-    $user_row = $q->fetch(PDO::FETCH_ASSOC);
+    $user_row = login_database_read($pdo, "SELECT * FROM users WHERE emp_id=? AND password=? AND factory_name=?", [$eid, $pwd, $cmp], $reconnectLoginDatabase);
     if($user_row){
         $user_role = (isset($user_row['role']) && $user_row['role'] === 'admin') ? 'admin' : 'moderator';
         $is_ca = ($user_role === 'admin') ? 1 : 0;
@@ -57,7 +56,13 @@ if($role==='admin'){
         header("Location: dashboard.php");exit();
     }
     else $error="Invalid User Credentials or Company.";
-}}
+}
+} catch (PDOException | InventorySchemaException $exception) {
+    error_log('Login database failure: ' . $exception->getMessage());
+    http_response_code(503);
+    $error = 'Sign-in is temporarily unavailable. Please try again shortly.';
+}
+}
 ?>
 <!DOCTYPE html>
 <html lang="en">

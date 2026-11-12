@@ -1,14 +1,20 @@
 <?php
 // get_stock_in_items.php - API endpoint to retrieve available stock_in items
-include 'config.php';
+require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/stock_availability_helper.php';
 header('Content-Type: application/json');
+header('Cache-Control: no-store');
 
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
+if (empty($_SESSION['logged_in'])) { http_response_code(401); echo json_encode(['error'=>'Please sign in again.']); exit; }
 
 $company = isset($_GET['company']) ? trim($_GET['company']) : '';
 $category = isset($_GET['category']) ? trim($_GET['category']) : '';
+if ($company === '' || strcasecmp($company, 'ALL') === 0 || !check_company_access($company)) {
+    http_response_code(403); echo json_encode(['error'=>'Select an authorized company.']); exit;
+}
 
 if (empty($category)) {
     echo json_encode([]);
@@ -45,7 +51,7 @@ try {
             OR LOWER(REPLACE(REPLACE(REPLACE(p.product_name, ' ', ''), '-', ''), '_', '')) IN (:norm_cat, :norm_slug, :norm_tbl)
             OR (:norm_cat LIKE '%dvr%' AND (LOWER(p.category) LIKE '%dvr%' OR LOWER(p.category) LIKE '%nvr%'))
             OR (:norm_cat LIKE '%nvr%' AND (LOWER(p.category) LIKE '%dvr%' OR LOWER(p.category) LIKE '%nvr%'))
-            OR (:norm_cat LIKE '%router%' AND (LOWER(p.category) LIKE '%router%' OR LOWER(p.category) LIKE '%ap%'))
+            OR (:norm_cat LIKE '%router%' AND (LOWER(p.category) LIKE '%router%' OR LOWER(REPLACE(REPLACE(REPLACE(p.category, ' ', ''), '-', ''), '_', '')) IN ('ap','wap','accesspoint','accesspoints')))
             OR (:norm_cat LIKE '%access%' AND (LOWER(p.category) LIKE '%access%' OR LOWER(p.category) LIKE '%other%'))
             OR (:norm_cat LIKE '%laptop%' AND LOWER(p.category) LIKE '%laptop%')
           )
@@ -59,7 +65,11 @@ try {
         ':norm_slug' => $norm_slug ?: $norm_cat,
         ':norm_tbl' => $norm_tbl ?: $norm_cat
     ]);
-    $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    $items = stock_rows_with_custody($pdo, $stmt->fetchAll(PDO::FETCH_ASSOC));
+    $items = array_values(array_filter($items, static function ($row) use ($company) {
+        $effectiveCompany = trim($row['company_code'] ?: ($row['consignee_company'] ?? ''));
+        return strcasecmp($effectiveCompany, $company) === 0 && stock_unit_availability($row)['available'] > 0;
+    }));
 
     // Ensure fallback brand_model and field aliases
     foreach ($items as &$item) {

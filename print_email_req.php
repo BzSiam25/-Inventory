@@ -4,7 +4,9 @@ if (!isset($_SESSION['logged_in']) || !$_SESSION['logged_in']) {
   header("Location: login.php");
   exit;
 }
-require 'config.php';
+require_once __DIR__.'/config.php';
+require_once __DIR__.'/email_requisition_storage.php';
+ensure_email_requisition_storage($pdo);
 if (!isset($_GET['req_id'])) { die("Requisition ID missing!"); }
 $req_id = $_GET['req_id'];
 
@@ -23,10 +25,7 @@ if (function_exists('check_company_access') && !check_company_access($req_compan
     </div>");
 }
 
-// Fetch Beneficiaries from email_requisition_beneficiaries
-$b_sql = "SELECT * FROM email_requisition_beneficiaries WHERE requisition_id = " . $pdo->quote($req_id) . " ORDER BY id ASC";
-$b_result = $pdo->query($b_sql);
-$beneficiaries = $b_result ? $b_result->fetchAll(PDO::FETCH_ASSOC) : [];
+$beneficiaries=email_storage_people($pdo,$req_id);
 
 // Legacy fallback if no rows in child table
 if (empty($beneficiaries)) {
@@ -43,10 +42,7 @@ if (empty($beneficiaries)) {
     ];
 }
 
-// Fetch Email Accounts from email_requisition_items
-$items_sql = "SELECT * FROM email_requisition_items WHERE requisition_id = " . $pdo->quote($req_id) . " ORDER BY id ASC";
-$items_result = $pdo->query($items_sql);
-$email_items = $items_result ? $items_result->fetchAll(PDO::FETCH_ASSOC) : [];
+$email_items=email_storage_items($pdo,$req_id);
 
 if (empty($email_items) && !empty($row['suggested_email'])) {
     $email_items = [

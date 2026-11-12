@@ -1,7 +1,7 @@
 <?php
 if(session_status()===PHP_SESSION_NONE)session_start();
 if(empty($_SESSION['logged_in'])){header('Location: login.php');exit;}
-require __DIR__.'/config.php';require __DIR__.'/email_progress_helper.php';
+require_once __DIR__.'/config.php';require_once __DIR__.'/email_progress_helper.php';
 header('Cache-Control: no-store');$req=trim($_GET['req_id']??'');ensure_email_progress_schema($pdo);
 if($_SERVER['REQUEST_METHOD']==='POST'){http_response_code(405);header('Allow: GET');exit('This page displays progress only. Update email records in Email Info.');}
 try{$snapshot=get_email_progress_snapshot($pdo,$req);}catch(Throwable $e){http_response_code(403);exit('Email requisition unavailable or company access denied.');}

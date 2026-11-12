@@ -6,7 +6,7 @@ function stock_unit_availability(array $row): array {
     $quantity=max(0,(int)($row['quantity']??0));
     if(strpos($status,'assigned')!==false)return ['label'=>'Assigned','available'=>0];
     if(!in_array($status,['','in stock','available'],true))return ['label'=>$row['present_status']??'Unavailable','available'=>0];
-    if(($row['details_status']??'')==='pending')return ['label'=>'Pending Details','available'=>0];
+    if(strtolower(trim((string)($row['details_status']??'')))==='pending')return ['label'=>'Pending Details','available'=>0];
     // Purchase beneficiary is intent; only a real issue/current asset is custody.
     $assigned=array_key_exists('_has_assigned_asset',$row)?(bool)$row['_has_assigned_asset']:trim((string)($row['assigned_employee_id']??''))!=='';
     if($assigned)return ['label'=>'Assigned','available'=>0];

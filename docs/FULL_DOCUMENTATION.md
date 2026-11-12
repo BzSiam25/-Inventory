@@ -404,16 +404,21 @@ Requests for official corporate email account provisioning.
 | `beneficiary_name` | `VARCHAR(150)` | YES | | NULL | Target employee name. |
 | `suggested_email` | `VARCHAR(150)` | YES | | NULL | Proposed email address. |
 
-#### Table: `email_requisition_items`
-Individual email addresses requested within an email requisition.
-| Column | Type | Nullable | Key | Default | Description |
-| :--- | :--- | :---: | :---: | :--- | :--- |
-| `id` | `INT` | NO | PRI | auto_increment | Primary key. |
-| `requisition_id` | `VARCHAR(100)` | NO | MUL | NULL | Links to `email_requisition.requisition_id`. |
-| `suggested_email` | `VARCHAR(150)` | NO | | NULL | Desired email address (e.g. `user@purbanigroup.com`). |
-| `group_access` | `VARCHAR(255)` | YES | | NULL | Distribution list / security group memberships requested. |
-| `justification` | `TEXT` | YES | | NULL | Business justification for the account. |
-| `fulfillment_details`| `LONGTEXT` | YES | | NULL | JSON tracking provisioning status, created account link, notes. |
+#### Email requisition aggregate storage
+Each `email_requisition` row stores the complete request:
+
+| Column | Content |
+| :--- | :--- |
+| `items_json` | Ordered requested accounts, stable item IDs, groups, reasons, and fulfillment details. |
+| `beneficiaries_json` | Ordered beneficiary identity, designation, department, section, joining date and status snapshots. |
+| `progress_history_json` | Per-request progress events with actor and timestamp. |
+| `next_item_id` | Monotonic per-request counter for future items; removed IDs are not reused. |
+
+The primary key is `id`; `requisition_id` remains the human-readable request reference. Existing scalar beneficiary/account fields are retained as compatibility summaries. Empty, unused legacy `serial_no`, `user_name`, `user_id`, and `email_id` fields are retired by the migration only when no values exist.
+
+Upgrade existing installations with `php database/migrate_email_single_table.php`. It saves an ignored SQL backup, verifies every migrated account/beneficiary/event, rejects orphan child records, and only then drops the two old child tables. Fresh baseline schemas already use one table.
+
+All aggregate edits lock the parent row inside a transaction. Fulfilled accounts retain their identity and cannot be renamed/deleted. `email_info` remains the independent account directory; `user_logs` remains the shared website audit. Combining storage does not inherently reduce data size; cross-request searches and reporting over JSON have different indexing tradeoffs from normalized child tables.
 
 #### Table: `email_info`
 Master directory of active corporate email accounts and mailbox custodians.
@@ -552,8 +557,8 @@ stateDiagram-v2
 ```
 
 * **Progress Machine:** Governed by [`email_progress_helper.php`](file:///C:/Users/User/asset/inventory/email_progress_helper.php).
-* **Multi-Beneficiary Management:** A single email requisition can specify multiple recipients mapped in `email_requisition_beneficiaries`.
-* **Directory Synchronization:** Once marked `'Handed Over'`, the helper invokes `sync_email_directory_progress()`, which populates or updates `email_info` so the new address immediately appears in group-wide auto-complete and directory listings.
+* **Multi-Beneficiary Management:** A single email requisition stores its ordered recipients in `email_requisition.beneficiaries_json`.
+* **Directory Synchronization:** Matching an existing Email Info record by company, requested address and beneficiary marks the requisition account Created. Handover is recorded separately from Email Info; the progress page is read-only. Credentials are never copied into requisition progress.
 
 ---
 

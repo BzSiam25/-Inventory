@@ -9,12 +9,17 @@ if (!isset($_SESSION['logged_in']) || !$_SESSION['logged_in']) {
     exit;
 }
 require_once __DIR__ . '/config.php';
+require_once __DIR__.'/email_requisition_storage.php';
+ensure_email_requisition_storage($pdo);
 require_once __DIR__ . '/requisition_receiving_helper.php';
 require_once __DIR__ . '/requisition_documents_helper.php';
 ensure_requisition_receiving_schema($pdo);
 require_once __DIR__.'/requisition_invoice_helper.php';
 ensure_requisition_invoice_schema($pdo);
 $_SESSION['requisition_invoice_csrf']??=bin2hex(random_bytes(32));
+require_once __DIR__.'/service_requisition_helper.php';
+ensure_service_requisition_schema($pdo);
+$_SESSION['service_requisition_csrf']??=bin2hex(random_bytes(32));
 
 // --------------------------------------------------------------------
 // 0A. AJAX: GET REQUISITION RECEIVING DATA
@@ -109,21 +114,20 @@ if (isset($_GET['delete_all']) && $_GET['delete_all'] === '1') {
 
         // 1. Delete child items
         $pdo->exec("DELETE FROM requisition_items");
-        $pdo->exec("DELETE FROM email_requisition_items");
 
         // 2. Delete child beneficiaries
         $pdo->exec("DELETE FROM requisition_beneficiaries");
-        $pdo->exec("DELETE FROM email_requisition_beneficiaries");
 
         // 3. Delete parent requisition records
         $pdo->exec("DELETE FROM product_requisition");
         $pdo->exec("DELETE FROM email_requisition");
+        $pdo->exec("DELETE FROM service_requisitions");
 
         // 4. Delete associated requisition notifications
         $pdo->exec("DELETE FROM notifications WHERE type LIKE '%Requisition%' OR module = 'Requisition' OR reference_no LIKE 'REQ%'");
 
         $pdo->commit();
-        $_SESSION['flash_success'] = "All requisition history (both Product &amp; Email requisitions) has been permanently deleted.";
+        $_SESSION['flash_success'] = "All requisition history (Product, Email and Service requisitions) has been permanently deleted.";
     } catch (Exception $e) {
         if ($pdo->inTransaction()) {
             $pdo->rollBack();
@@ -139,6 +143,10 @@ if (isset($_GET['delete_req_id'])) {
     $del_id = trim($_GET['delete_req_id']);
     $del_type = isset($_GET['req_type']) ? trim($_GET['req_type']) : '';
 
+    if ($del_type === 'service') {
+        $_SESSION['flash_error'] = 'Use the Service Requisition delete button to confirm deletion.';
+        header('Location: requisition_history.php?category=service'); exit;
+    }
     if (!empty($del_id)) {
         // Enforce RBAC company ownership before allowing deletion
         if (function_exists('is_super_admin') && !is_super_admin()) {
@@ -178,9 +186,7 @@ if (isset($_GET['delete_req_id'])) {
 
             if ($is_email_req) {
                 // 1. Delete child items if any
-                $pdo->prepare("DELETE FROM email_requisition_items WHERE requisition_id = ?")->execute([$del_id]);
                 // 2. Delete child beneficiaries
-                $pdo->prepare("DELETE FROM email_requisition_beneficiaries WHERE requisition_id = ?")->execute([$del_id]);
                 // 3. Delete parent email requisition
                 $pdo->prepare("DELETE FROM email_requisition WHERE requisition_id = ?")->execute([$del_id]);
             } else {
@@ -457,10 +463,7 @@ try {
 
 $all_email_beneficiaries_by_req = [];
 try {
-    $stmt_erb = $pdo->query("SELECT * FROM email_requisition_beneficiaries ORDER BY id ASC");
-    while ($erb = $stmt_erb->fetch(PDO::FETCH_ASSOC)) {
-        $all_email_beneficiaries_by_req[$erb['requisition_id']][] = $erb;
-    }
+    foreach($pdo->query('SELECT requisition_id FROM email_requisition')->fetchAll(PDO::FETCH_COLUMN) as $id) $all_email_beneficiaries_by_req[$id]=email_storage_people($pdo,$id);
 } catch (Exception $e) {}
 
 // Fetch Product Requisitions
@@ -518,10 +521,7 @@ try {
     if ($is_search_mode) {
         $sql_e = "SELECT er.* FROM email_requisition er 
                   WHERE (
-                     EXISTS (
-                        SELECT 1 FROM email_requisition_beneficiaries erb 
-                        WHERE erb.requisition_id = er.requisition_id AND erb.beneficiary_emp_id = :id
-                     ) 
+                     JSON_SEARCH(er.beneficiaries_json,'one',:id,NULL,'$[*].beneficiary_emp_id') IS NOT NULL
                      OR er.beneficiary_emp_id = :id 
                      OR (COALESCE(er.beneficiary_emp_id, '') = '' AND er.emp_id = :id)
                   )
@@ -728,6 +728,13 @@ foreach ($email_raw_records as $e) {
     ];
 }
 
+foreach (service_requisition_history($pdo, $is_super_admin ? null : $user_company, $search_id) as $service_record) {
+    $all_requisitions[] = $service_record;
+    foreach ($service_record['beneficiaries_list'] as $beneficiary) {
+        if ($beneficiary['emp_id'] !== '') $distinct_beneficiary_ids[$beneficiary['emp_id']] = true;
+    }
+}
+
 // Fallback for Beneficiary Profile if not found in employee_info
 if ($is_search_mode && !$beneficiary_profile && !empty($all_requisitions)) {
     $first = $all_requisitions[0];
@@ -759,18 +766,28 @@ $tab_counts = [
     'network' => 0,
     'accessories' => 0,
     'email' => 0,
+    'service' => 0,
     'others' => 0
 ];
 
 $product_count_total = 0;
 $email_count_total = 0;
+$service_count_total = 0;
 $pending_count_total = 0;
 $partial_count_total = 0;
 $completed_count_total = 0;
 $total_due_qty_all = 0;
 
 foreach ($all_requisitions as $req) {
-    if ($req['is_email']) {
+    if (!empty($req['is_service'])) {
+        $service_count_total++;
+        $tab_counts['service']++;
+        $total_due_qty_all += (int)$req['sum_due'];
+        if ($req['sum_due'] > 0) $tab_counts['due']++;
+        if ($req['sum_due'] === 0) $completed_count_total++;
+        elseif ($req['sum_received'] > 0) $partial_count_total++;
+        else $pending_count_total++;
+    } elseif ($req['is_email']) {
         $email_count_total++;
         $tab_counts['email']++;
     } else {
@@ -811,7 +828,7 @@ foreach ($all_requisitions as $req) {
 // Master Tab Definitions
 $category_tabs = [
     'all' => [
-        'label' => 'All Categories',
+        'label' => 'All Requisitions',
         'icon' => 'fas fa-layer-group',
         'count' => $tab_counts['all']
     ],
@@ -855,6 +872,7 @@ $category_tabs = [
         'icon' => 'fas fa-envelope',
         'count' => $tab_counts['email']
     ],
+    'service' => ['label'=>'Service Requisitions','icon'=>'fas fa-screwdriver-wrench','count'=>$tab_counts['service']],
     'others' => [
         'label' => 'General Hardware',
         'icon' => 'fas fa-box',
@@ -915,7 +933,7 @@ $paged_records = array_slice($filtered_requisitions, $offset, $per_page);
 require_once __DIR__.'/email_progress_helper.php';
 ensure_email_progress_schema($pdo);
 $email_progress_summaries=[];$email_visible_ids=[];foreach($paged_records as $record)if($record['is_email'])$email_visible_ids[]=$record['requisition_id'];
-if($email_visible_ids){$ph=implode(',',array_fill(0,count($email_visible_ids),'?'));$ep_query=$pdo->prepare("SELECT id,requisition_id,suggested_email,group_access,justification,fulfillment_details FROM email_requisition_items WHERE requisition_id IN ($ph)");$ep_query->execute($email_visible_ids);$ep_groups=[];foreach($ep_query->fetchAll(PDO::FETCH_ASSOC) as $item)$ep_groups[$item['requisition_id']][]=$item;foreach($email_visible_ids as $id)$email_progress_summaries[$id]=email_progress_summary($ep_groups[$id]??[]);}
+$ep_groups=[];foreach($email_visible_ids as $id){$ep_groups[$id]=email_storage_items($pdo,$id);$email_progress_summaries[$id]=email_progress_summary($ep_groups[$id]);}
 
 
 // URL Generator Helper for Tabs & Pagination
@@ -1633,7 +1651,7 @@ function build_req_url($new_params = []) {
   <link rel="stylesheet" href="css/requisition_history_page.css?v=20261029-10">
 <script src="js/requisition_vendor_receiving.js?v=20261031-3" defer></script>
 <link rel="stylesheet" href="css/requisition_vendor_receiving.css?v=20261031-3">
-<link rel="stylesheet" href="css/requisition_invoices.css?v=20261103-1">
+<link rel="stylesheet" href="css/requisition_invoices.css?v=20261112-2">
 </head>
 <body class="requisition-history-page">
 <div class="container-fluid p-0">
@@ -1653,7 +1671,7 @@ function build_req_url($new_params = []) {
       </div>
       <div>
         <h1>Requisition History &amp; Master Ledger</h1>
-        <span>Centralized product &amp; email requisitions audit ledger</span>
+        <span>Product, email and service requisition history</span>
       </div>
     </div>
 
@@ -1746,6 +1764,7 @@ function build_req_url($new_params = []) {
       <span>Email:</span>
       <span class="val"><?= $email_count_total ?></span>
     </div>
+    <div class="kpi-pill"><i class="fas fa-screwdriver-wrench"></i><span>Service:</span><span class="val"><?= $service_count_total ?></span></div>
     <div class="kpi-pill amber">
       <i class="fas fa-users"></i>
       <span>Beneficiaries:</span>
@@ -1944,7 +1963,11 @@ function build_req_url($new_params = []) {
                 </td>
                 <td>
                   <div class="details-snippet">
-                    <?php if (!$req['is_email'] && !empty($req['items_list'])): ?>
+                    <?php if (!empty($req['is_service'])): ?>
+                      <?php foreach ($req['items_list'] as $service_item): ?>
+                        <div class="req-detail-item"><strong><?=htmlspecialchars($service_item['item_name'])?></strong><div class="text-muted" style="font-size:.7rem"><?=nl2br(htmlspecialchars($service_item['purpose_reason']))?></div><small>Qty: <?=(int)$service_item['quantity']?><?php if($service_item['purbani_serial']):?> · <?=htmlspecialchars($service_item['purbani_serial'])?><?php endif;?></small></div>
+                      <?php endforeach; ?>
+                    <?php elseif (!$req['is_email'] && !empty($req['items_list'])): ?>
                       <?php foreach ($req['items_list'] as $it): 
                           $it_req = (int)($it['requested_qty'] > 0 ? $it['requested_qty'] : $it['quantity']);
                           $it_recv = (int)($it['received_qty'] ?? 0);
@@ -1976,7 +1999,8 @@ function build_req_url($new_params = []) {
                   </div>
                 </td>
                 <td>
-                  <?php if (!$req['is_email']): 
+                  <?php if (!empty($req['is_service'])): ?><span class="badge bg-primary-subtle text-primary border"><?=htmlspecialchars($req['receiving_status'])?></span><div class="mt-1" style="font-size:.71rem">Returned: <strong><?=(int)$req['sum_received']?></strong> / <?=(int)$req['sum_requested']?></div>
+                  <?php elseif (!$req['is_email']):
                       $st = $req['receiving_status'];
                       $st_class = ($st === 'Completed') ? 'badge-status-completed' : (($st === 'Partial') ? 'badge-status-partial' : 'badge-status-pending');
                       $st_icon = ($st === 'Completed') ? 'fas fa-check-circle' : (($st === 'Partial') ? 'fas fa-boxes-packing' : 'fas fa-clock');
@@ -1998,16 +2022,10 @@ function build_req_url($new_params = []) {
                 </td>
                 <td class="text-end">
                   <div class="d-inline-flex gap-1 justify-content-end flex-nowrap">
-                    <?php if (!$req['is_email']): ?>
-                      <?php if ($req['receiving_status'] !== 'Completed'): ?>
-                        <button type="button" class="btn-act btn-act-receive" onclick="openReceiveModal('<?= htmlspecialchars($req['requisition_id'], ENT_QUOTES) ?>')" title="Receive shipment &amp; push to inventory">
-                          <i class="fas fa-dolly"></i> Receive
-                        </button>
-                      <?php else: ?>
+                    <?php if (!$req['is_email'] && $req['receiving_status'] === 'Completed'): ?>
                         <span class="btn-act btn-act-completed" title="Requisition completely fulfilled">
                           <i class="fas fa-check-double text-success"></i> Full
                         </span>
-                      <?php endif; ?>
                     <?php endif; ?>
                     <?php if($req['is_email']):?><a href="email_requisition_progress.php?req_id=<?=urlencode($req['requisition_id'])?>" class="btn-act btn-act-receive" title="Track account creation and handover"><i class="fas fa-tasks"></i> View Progress<?php $ep_summary=$email_progress_summaries[$req['requisition_id']]??null;if($ep_summary):?> <span title="<?=htmlspecialchars($ep_summary['status'],ENT_QUOTES)?>">(<?=$ep_summary['completed']?>/<?=$ep_summary['active']?>)</span><?php endif;?></a><?php endif;?>
                     <a href="<?= $req['print_url'] ?>" target="_blank" class="btn-act btn-act-print" title="Print Requisition">
@@ -2021,12 +2039,18 @@ function build_req_url($new_params = []) {
                     <a href="<?= $req['edit_url'] ?>" class="btn-act btn-act-edit" title="Edit Requisition">
                       <i class="fas fa-edit"></i> Edit
                     </a>
+                    <?php if (!empty($req['is_service'])): ?>
+                    <form method="post" action="service_requisition.php" onsubmit="return confirm('Delete this service requisition?');">
+                      <input type="hidden" name="csrf" value="<?=htmlspecialchars($_SESSION['service_requisition_csrf'])?>"><input type="hidden" name="action" value="delete"><input type="hidden" name="requisition_id" value="<?=htmlspecialchars($req['requisition_id'])?>"><button type="submit" class="btn-act btn-act-delete"><i class="fas fa-trash-alt"></i> Delete</button>
+                    </form>
+                    <?php else: ?>
                     <a href="<?= htmlspecialchars(build_req_url(['delete_req_id' => $req['requisition_id'], 'req_type' => $req['is_email'] ? 'email' : 'product', 'page' => $page])) ?>" 
                        class="btn-act btn-act-delete" 
                        onclick="return confirm('Are you sure you want to permanently delete requisition &quot;<?= htmlspecialchars($req['requisition_id'], ENT_QUOTES) ?>&quot;? This action cannot be undone.');" 
                        title="Delete Requisition">
                       <i class="fas fa-trash-alt"></i> Delete
                     </a>
+                    <?php endif; ?>
                   </div>
                 </td>
               </tr>
@@ -2466,6 +2490,10 @@ function updateTotalReceivingSum() {
 }
 
 function validateReceiveSubmission() {
+    if (document.getElementById('riInvoiceManager') && window.requisitionInvoicesCoverReceiving?.() !== true) {
+        alert('Choose a saved invoice for each product or vendor entry you are receiving. Use Add invoice to upload another shop slip, or set Receive Now to 0 for products arriving later.');
+        return false;
+    }
     const srDate = (document.querySelector('#receiveItemForm input[name="sr_date"]')?.value || '').trim();
     const challanNo = (document.querySelector('#receiveItemForm input[name="challan_no"]')?.value || '').trim();
     const purchaseFrom = (document.querySelector('#receiveItemForm input[name="purchase_from"]')?.value || '').trim();
@@ -2637,6 +2665,6 @@ function escapeHtml(text) {
 })();
 
 </script>
-<script src="js/requisition_invoices.js?v=20261103-2"></script>
+<script src="js/requisition_invoices.js?v=20261112-2"></script>
 </body>
 </html>

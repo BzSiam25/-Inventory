@@ -6,6 +6,7 @@ require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/notification_helper.php';
 require_once __DIR__ . '/requisition_vendor_helper.php';
 require_once __DIR__ . '/requisition_allocation_helper.php';
+require_once __DIR__ . '/service_receiving_helper.php';
 
 if (!function_exists('ensure_requisition_receiving_schema')) {
     /**
@@ -1119,7 +1120,7 @@ if (!function_exists('get_system_due_metrics')) {
             $stmt->execute($params);
             $res = $stmt->fetch(PDO::FETCH_ASSOC);
             if ($res) {
-                return [
+                $metrics = [
                     'total_due_qty' => (int)$res['total_due_qty'],
                     'total_due_items' => (int)$res['total_due_items'],
                     'total_due_requisitions' => (int)$res['total_due_requisitions'],
@@ -1127,6 +1128,8 @@ if (!function_exists('get_system_due_metrics')) {
                     'total_received_qty' => (int)$res['total_received_qty'],
                     'total_completed_items' => (int)$res['total_completed_items']
                 ];
+                foreach (get_service_receiving_metrics($pdo, $enforced_company) as $key=>$value) $metrics[$key] += $value;
+                return $metrics;
             }
         } catch (Exception $e) {
             error_log("Failed to fetch system due metrics: " . $e->getMessage());
@@ -1343,6 +1346,8 @@ if (!function_exists('get_all_due_requisition_items')) {
                 ];
             }
 
+            $due_items = array_merge($due_items, get_service_due_items($pdo, $filters, $enforced_company));
+            usort($due_items, static fn($a,$b)=>strcmp($b['created_at'],$a['created_at']));
             return $due_items;
         } catch (Exception $e) {
             error_log("Failed to fetch due requisition items: " . $e->getMessage());

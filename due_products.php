@@ -18,8 +18,50 @@ if (!isset($_SESSION['logged_in']) || !$_SESSION['logged_in']) {
 ensure_requisition_receiving_schema($pdo);
 require_once __DIR__.'/requisition_invoice_helper.php';
 ensure_requisition_invoice_schema($pdo);
+ensure_service_requisition_schema($pdo);
 $_SESSION['requisition_invoice_csrf']??=bin2hex(random_bytes(32));
 if(empty($_SESSION['due_receive_csrf']))$_SESSION['due_receive_csrf']=bin2hex(random_bytes(32));
+
+if (isset($_GET['action']) && $_GET['action'] === 'get_service_receive_data') {
+    header('Content-Type: application/json; charset=utf-8'); header('Cache-Control: no-store');
+    try {
+        if (!(is_super_admin() || is_company_admin())) throw new RuntimeException('Administrator access required.');
+        $request = get_service_requisition($pdo,trim((string)($_GET['req_id']??'')));
+        $selected = null;
+        foreach ($request['items'] as $item) if ((int)$item['id']===(int)($_GET['item_id']??0)) $selected=$item;
+        if (!$selected) throw new InvalidArgumentException('Service item not found.');
+        echo json_encode(['success'=>true,'item'=>$selected,'requisition_id'=>$request['requisition_id'],
+            'due_qty'=>max(0,(int)$selected['quantity']-(int)$selected['received_qty']),
+            'submission_token'=>bin2hex(random_bytes(32))],JSON_HEX_TAG|JSON_HEX_AMP);
+    } catch (Throwable $error) {
+        http_response_code(422); echo json_encode(['success'=>false,'message'=>$error instanceof PDOException?'Could not load this service item.':$error->getMessage()]);
+    }
+    exit;
+}
+
+if (($_SERVER['REQUEST_METHOD']??'')==='POST' && ($_POST['action']??'')==='receive_service') {
+    header('Content-Type: application/json; charset=utf-8');
+    $uploaded=[];
+    try {
+        if (!hash_equals($_SESSION['due_receive_csrf'],(string)($_POST['csrf']??''))) throw new RuntimeException('Session expired. Reload before receiving.');
+        $quantity=isset($_POST['quantity'])?filter_var($_POST['quantity'],FILTER_VALIDATE_INT):null;
+        if ($quantity===false) throw new InvalidArgumentException('Enter a whole receiving quantity.');
+        $result=receive_service_product($pdo,trim((string)($_POST['requisition_id']??'')),(int)($_POST['service_item_id']??0),$quantity,
+            (string)($_POST['submission_token']??''),static function()use(&$uploaded){
+                $upload=$_FILES['gate_pass']??[];
+                if(count(requisition_document_files($upload))!==1)throw new InvalidArgumentException('Upload one signed gate pass.');
+                $uploaded=store_requisition_receipt_documents($upload,[],[],[]);
+                return $uploaded;
+            });
+        echo json_encode(['success'=>true,'message'=>'Service return received. Signed gate pass saved.','receipt_id'=>$result['id']]);
+    } catch (Throwable $error) {
+        foreach($uploaded as $document){
+            if(!service_gate_pass_is_referenced($pdo,$document['payment_slip_path']))@unlink(__DIR__.'/'.$document['payment_slip_path']);
+        }
+        http_response_code(422);echo json_encode(['success'=>false,'message'=>$error instanceof PDOException?'Could not receive this service item. Please try again.':$error->getMessage()]);
+    }
+    exit;
+}
 
 // --------------------------------------------------------------------
 // 0A. AJAX: GET REQUISITION RECEIVING DATA
@@ -181,9 +223,10 @@ function build_due_url($params = []) {
   <link rel="stylesheet" href="css/due_products_page.css?v=20261028-2">
   
   <!-- Vanilla JS Engine -->
-  <script src="js/due-tracking.js?v=20261103-4" defer></script>
+  <script src="js/due-tracking.js?v=20261112-5" defer></script>
+  <script src="js/service_receiving.js?v=20261112-1" defer></script>
 
-<link rel="stylesheet" href="css/due_receiving_entries.css?v=20261101-2">
+<link rel="stylesheet" href="css/due_receiving_entries.css?v=20261112-1">
 </head>
 <body>
 <div class="container-fluid p-0">
@@ -204,7 +247,7 @@ function build_due_url($params = []) {
             <span class="due-badge-pulse-dot"></span> Live pending ledger
           </span>
         </div>
-        <p class="due-subtitle">Track pending products and receive deliveries against your requisitions.</p>
+        <p class="due-subtitle">Receive purchased products and service returns against your requisitions.</p>
       </div>
 
       <div class="due-header-actions">
@@ -271,6 +314,7 @@ function build_due_url($params = []) {
     <?php
     $cat_tabs = [
       'all' => ['label' => 'All due items', 'icon' => 'fas fa-layer-group'],
+      'service' => ['label' => 'Service returns', 'icon' => 'fas fa-screwdriver-wrench'],
       'laptop' => ['label' => 'Laptop', 'icon' => 'fas fa-laptop'],
       'desktop' => ['label' => 'Desktop PC', 'icon' => 'fas fa-desktop'],
       'printer_scanner' => ['label' => 'Printer & scanner', 'icon' => 'fas fa-print'],
@@ -451,7 +495,7 @@ function build_due_url($params = []) {
               <div class="due-col-actions">
                 <button type="button" 
                         class="due-btn-action-recv" 
-                        data-action="open-receive"
+                        data-action="<?= !empty($item['is_service']) ? 'open-service-receive' : 'open-receive' ?>"
                         data-req-id="<?= htmlspecialchars($item['requisition_id']) ?>"
                         data-item-id="<?= (int)$item['item_id'] ?>"
                         data-item-name="<?= htmlspecialchars($item['item_name']) ?>"
@@ -555,6 +599,22 @@ function build_due_url($params = []) {
       <p id="receiptEntryError" role="alert" hidden></p>
     </div>
     <div class="due-dialog-footer"><button type="button" class="due-btn due-btn-secondary" id="dialogCancelBtn">Cancel</button><button type="submit" class="due-btn due-btn-primary" id="dialogConfirmBtn">Confirm &amp; Push to Stock-In</button></div>
+  </form>
+</dialog>
+<dialog id="serviceReceiveDialog" class="due-dialog due-receipt-dialog" aria-labelledby="serviceReceiveTitle" style="max-width:560px">
+  <form id="serviceReceiveForm" method="post" action="due_products.php" enctype="multipart/form-data">
+    <input type="hidden" name="action" value="receive_service">
+    <input type="hidden" name="csrf" value="<?=htmlspecialchars($_SESSION['due_receive_csrf'],ENT_QUOTES)?>">
+    <input type="hidden" name="requisition_id"><input type="hidden" name="service_item_id"><input type="hidden" name="submission_token">
+    <div class="due-dialog-header"><h3 class="due-dialog-title" id="serviceReceiveTitle">Receive Service Return</h3><button type="button" class="due-dialog-close" data-service-close aria-label="Close dialog">&times;</button></div>
+    <div class="due-dialog-body">
+      <div class="due-dialog-item-box"><strong id="serviceReceiveItem"></strong><div id="serviceReceiveMeta"></div></div>
+      <p class="receipt-required-note">Upload the signed gate pass to confirm the device has returned from service.</p>
+      <label class="receipt-entry-field" id="serviceReceiveQuantity">Units returned<input type="number" name="quantity" min="1" step="1" required></label>
+      <label class="receipt-entry-field" style="margin-top:12px"><span>Signed Gate Pass <strong class="text-danger">*</strong></span><input type="file" name="gate_pass" required accept=".pdf,.jpg,.jpeg,.png,.webp"><small>PDF, JPG, PNG or WebP · Maximum 20 MB</small></label>
+      <p id="serviceReceiveError" role="alert" hidden></p>
+    </div>
+    <div class="due-dialog-footer"><button type="button" class="due-btn due-btn-secondary" data-service-close>Cancel</button><button type="submit" class="due-btn due-btn-primary" id="serviceReceiveConfirm">Confirm Receive</button></div>
   </form>
 </dialog>
 <script>window.dueReceiptConfig=<?=json_encode(['companies'=>get_factory_names(),'restrictedCompany'=>$is_super_admin?null:$user_company,'today'=>date('Y-m-d')],JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT)?>;</script>

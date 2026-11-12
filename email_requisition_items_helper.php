@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__.'/email_requisition_storage.php';
 function normalize_email_request_items(array $input):array {
     $emails=$input['suggested_email']??[];$groups=$input['group_access']??[];$reasons=$input['justification']??[];$ids=$input['email_item_id']??[];
     if(!is_array($emails)){$emails=[$emails];$groups=[$groups];$reasons=[$reasons];$ids=[0];}
@@ -14,8 +15,16 @@ function normalize_email_request_items(array $input):array {
 }
 function save_email_request_items($pdo,string $req_id,array $items):void {
     if(!$pdo->inTransaction())throw new RuntimeException('Email item changes require a transaction.');
-    $q=$pdo->prepare('SELECT id,fulfillment_details FROM email_requisition_items WHERE requisition_id=? FOR UPDATE');$q->execute([$req_id]);$stored=$q->fetchAll(PDO::FETCH_ASSOC);$existing=array_map('intval',array_column($stored,'id'));$progress=[];foreach($stored as $row)$progress[(int)$row['id']]=json_decode($row['fulfillment_details']??'{}',true)?:[];$keep=[];
-    foreach($items as $item){if($item['id']>0){if(!in_array($item['id'],$existing,true))throw new RuntimeException('An email item is unavailable or belongs to another requisition.');if(in_array($progress[$item['id']]['status']??'pending',['created','handed_over'],true)){ $check=$pdo->prepare('SELECT suggested_email FROM email_requisition_items WHERE id=?');$check->execute([$item['id']]);if(strcasecmp(trim($check->fetchColumn()),$item['suggested_email'])!==0)throw new RuntimeException('A created email request cannot be renamed.');}
-        $pdo->prepare('UPDATE email_requisition_items SET suggested_email=?,group_access=?,justification=? WHERE id=? AND requisition_id=?')->execute([$item['suggested_email'],$item['group_access'],$item['justification'],$item['id'],$req_id]);$keep[]=$item['id'];}else{$pdo->prepare('INSERT INTO email_requisition_items(requisition_id,suggested_email,group_access,justification) VALUES (?,?,?,?)')->execute([$req_id,$item['suggested_email'],$item['group_access'],$item['justification']]);$keep[]=(int)$pdo->lastInsertId();}}
-    foreach(array_diff($existing,$keep) as $id){if(($progress[$id]['status']??'pending')!=='pending')throw new RuntimeException('Email requests with progress cannot be removed.');$pdo->prepare('DELETE FROM email_requisition_items WHERE id=? AND requisition_id=?')->execute([$id,$req_id]);}
+    $parent=email_storage_parent($pdo,$req_id,true);$stored=email_storage_items($pdo,$req_id);$existing=[];foreach($stored as $row)$existing[(int)$row['id']]=$row;
+    $next=(int)$parent['next_item_id'];$result=[];$keep=[];
+    foreach($items as $item){
+        $id=(int)($item['id']??0);$details=null;
+        if($id){if(!isset($existing[$id])||isset($keep[$id]))throw new RuntimeException('Email item unavailable or belongs to another requisition.');
+            $details=$existing[$id]['fulfillment_details']??null;$progress=json_decode($details??'{}',true)?:[];
+            if(in_array($progress['status']??'pending',['created','handed_over'],true)&&strcasecmp(trim($existing[$id]['suggested_email']),$item['suggested_email'])!==0)throw new RuntimeException('A created email request cannot be renamed.');
+        }else{if($next>=1000000)throw new RuntimeException('Email item revision limit reached.');$id=1000000000000+(int)$parent['id']*1000000+$next++;}
+        $keep[$id]=true;$result[]=['id'=>$id,'requisition_id'=>$req_id,'suggested_email'=>$item['suggested_email'],'group_access'=>$item['group_access'],'justification'=>$item['justification'],'fulfillment_details'=>$details];
+    }
+    foreach($existing as $id=>$row)if(!isset($keep[$id])&&((json_decode($row['fulfillment_details']??'{}',true)?:[])['status']??'pending')!=='pending')throw new RuntimeException('Email requests with progress cannot be removed.');
+    $pdo->prepare('UPDATE email_requisition SET items_json=?,next_item_id=? WHERE requisition_id=?')->execute([json_encode($result,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR),$next,$req_id]);
 }

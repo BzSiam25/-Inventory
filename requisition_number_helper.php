@@ -1,14 +1,16 @@
 <?php
 function ensure_requisition_number_schema(PDO $pdo):void {
+    static $ready=[];$key=spl_object_id($pdo);if(isset($ready[$key]))return;
     $pdo->exec("CREATE TABLE IF NOT EXISTS requisition_number_sequences(company_code VARCHAR(100) NOT NULL,request_type VARCHAR(20) NOT NULL,request_year SMALLINT UNSIGNED NOT NULL,last_number INT UNSIGNED NOT NULL DEFAULT 0,PRIMARY KEY(company_code,request_type,request_year)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
     $pdo->exec("CREATE TABLE IF NOT EXISTS requisition_number_aliases(old_id VARCHAR(100) NOT NULL PRIMARY KEY,new_id VARCHAR(100) NOT NULL,changed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,INDEX idx_new_req_number(new_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    $ready[$key]=true;
 }
 function requisition_number_year(string $date):int {
     $parsed=DateTime::createFromFormat('!Y-m-d',$date);
     if(!$parsed||$parsed->format('Y-m-d')!==$date)throw new InvalidArgumentException('A valid requisition date is required.');return (int)$parsed->format('Y');
 }
 function format_requisition_number(string $company,string $type,int $year,int $number):string {
-    if(!preg_match('/^[A-Z0-9_]+$/D',$company)||!in_array($type,['Requisition','Email'],true)||$year<1900||$year>9999||$number<1)throw new InvalidArgumentException('Invalid requisition numbering details.');
+    if(!preg_match('/^[A-Z0-9_]+$/D',$company)||!in_array($type,['Requisition','Email','Service'],true)||$year<1900||$year>9999||$number<1)throw new InvalidArgumentException('Invalid requisition numbering details.');
     return $company.'-'.$type.'-'.$year.'-'.str_pad((string)$number,2,'0',STR_PAD_LEFT);
 }
 function next_requisition_number(PDO $pdo,string $company,string $type,string $date):string {
@@ -16,7 +18,8 @@ function next_requisition_number(PDO $pdo,string $company,string $type,string $d
     $year=requisition_number_year($date);format_requisition_number($company,$type,$year,1);
     $pdo->prepare('INSERT IGNORE INTO requisition_number_sequences(company_code,request_type,request_year,last_number) VALUES(?,?,?,0)')->execute([$company,$type,$year]);
     $q=$pdo->prepare('SELECT last_number FROM requisition_number_sequences WHERE company_code=? AND request_type=? AND request_year=? FOR UPDATE');$q->execute([$company,$type,$year]);$last=(int)$q->fetchColumn();
-    $table=$type==='Email'?'email_requisition':'product_requisition';$prefix=$company.'-'.$type.'-'.$year.'-';
+    $tables=['Requisition'=>'product_requisition','Email'=>'email_requisition','Service'=>'service_requisitions'];
+    $table=$tables[$type];$prefix=$company.'-'.$type.'-'.$year.'-';
     $q=$pdo->prepare("SELECT requisition_id FROM $table WHERE requisition_id LIKE ?");$q->execute([$prefix.'%']);foreach($q->fetchAll(PDO::FETCH_COLUMN) as $id)if(preg_match('/^'.preg_quote($prefix,'/').'([0-9]+)$/D',$id,$match))$last=max($last,(int)$match[1]);
     $next=$last+1;$pdo->prepare('UPDATE requisition_number_sequences SET last_number=? WHERE company_code=? AND request_type=? AND request_year=?')->execute([$next,$company,$type,$year]);return format_requisition_number($company,$type,$year,$next);
 }

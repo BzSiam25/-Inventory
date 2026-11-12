@@ -9,11 +9,11 @@ $pdo->beginTransaction();try{
  $token='EP-'.bin2hex(random_bytes(5));$req=$token.'-REQ';$other=array_values(array_diff(array_keys(get_factory_names()),['HO']))[0];$ids=[];
  foreach(['HO','HO',$other] as $i=>$company){$id=(string)random_int(70000000,79999999);$pdo->prepare('INSERT INTO employee_info(emp_id,name,company,designation,department,section) VALUES (?,?,?, ?,?,?)')->execute([$id,$token.' Person '.$i,$company,'Officer','IT','Support']);$ids[]=$id;}
  $pdo->prepare("INSERT INTO email_requisition(requisition_id,company_name,requested_by,beneficiary_emp_id,beneficiary_name) VALUES (?,'HO',?,?,?)")->execute([$req,'Test requester',$ids[0],'Test beneficiary']);
- foreach([0,1] as $i)$pdo->prepare('INSERT INTO email_requisition_beneficiaries(requisition_id,beneficiary_emp_id,beneficiary_name) VALUES (?,?,?)')->execute([$req,$ids[$i],$token.' Beneficiary '.$i]);
+ email_storage_save_people($pdo,$req,array_map(fn($i)=>['emp_id'=>$ids[$i],'name'=>$token.' Beneficiary '.$i,'designation'=>'Officer','dept'=>'IT','section'=>'Support','status'=>'New','join_date'=>null],[0,1]));
  save_email_request_items($pdo,$req,normalize_email_request_items(['suggested_email'=>[$token.'.one',$token.'.two'],'justification'=>['Work','Work']]));
  $s=get_email_progress_snapshot($pdo,$req);ep_check($s['summary']['status']==='Waiting'&&count($s['items'])===2,'Legacy/new items not Pending');$item_id=(int)$s['items'][0]['id'];$second=(int)$s['items'][1]['id'];
  $accounts=[];foreach([['HO',$ids[0]],['HO',$ids[1]],[$other,$ids[0]]] as $i=>$account){$pdo->prepare('INSERT INTO email_info(company,email,emp_id,name,password) VALUES (?,?,?,?,?)')->execute([$account[0],$token.$i.'@example.invalid',$account[1],'Test account','PRIVATE-SENTINEL']);$accounts[]=(int)$pdo->lastInsertId();}
- $version=function($id)use($pdo){$q=$pdo->prepare('SELECT * FROM email_requisition_items WHERE id=?');$q->execute([$id]);return email_progress_version($q->fetch(PDO::FETCH_ASSOC));};
+ $version=function($id)use($pdo,$req){return email_progress_version(email_storage_find_item($pdo,$id,$req));};
  $run=function($id,$status,$extra=[])use($pdo,$req,$version,$ids){update_email_progress($pdo,$req,$id,array_merge(['version'=>$version($id),'status'=>$status,'owner_emp_id'=>$ids[0],'beneficiary_emp_id'=>$ids[0],'note'=>'Work update'],$extra));};
  ep_reject(fn()=>$run($item_id,'created'),'Skipped transition accepted');
  $old=$version($item_id);$run($item_id,'in_progress');ep_reject(fn()=>$run($item_id,'in_progress',['version'=>$old]),'Stale version accepted');

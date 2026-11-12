@@ -4,7 +4,8 @@ if (!isset($_SESSION['logged_in']) || !$_SESSION['logged_in']) {
   header("Location: login.php");
   exit;
 }
-require 'config.php';
+require_once __DIR__.'/config.php';
+require_once __DIR__.'/email_requisition_items_helper.php';
 ensure_requisition_number_schema($pdo);
 
 $is_super_admin = is_super_admin();
@@ -13,7 +14,7 @@ $user_branch    = get_user_company();
 $factory_names  = get_factory_names();
 
 try {
-    $pdo->exec("CREATE TABLE IF NOT EXISTS email_requisition (
+    if(!$pdo->query("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='email_requisition'")->fetchColumn()) $pdo->exec("CREATE TABLE IF NOT EXISTS email_requisition (
         id INT AUTO_INCREMENT PRIMARY KEY,
         requisition_id VARCHAR(50) NOT NULL,
         company_name VARCHAR(100) NULL,
@@ -36,31 +37,7 @@ try {
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     )");
 
-    $pdo->exec("CREATE TABLE IF NOT EXISTS email_requisition_beneficiaries (
-        id INT AUTO_INCREMENT PRIMARY KEY,
-        requisition_id VARCHAR(50) NOT NULL,
-        employee_status VARCHAR(50) DEFAULT 'New',
-        employee_join_date DATE NULL,
-        beneficiary_emp_id VARCHAR(50) NOT NULL,
-        beneficiary_name VARCHAR(150) NOT NULL,
-        beneficiary_designation VARCHAR(150) NULL,
-        beneficiary_dept VARCHAR(150) NULL,
-        beneficiary_section VARCHAR(150) NULL,
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        INDEX idx_email_req_id (requisition_id),
-        INDEX idx_email_beneficiary_emp_id (beneficiary_emp_id),
-        UNIQUE KEY uk_email_req_emp (requisition_id, beneficiary_emp_id)
-    )");
-
-    $pdo->exec("CREATE TABLE IF NOT EXISTS email_requisition_items (
-        id INT AUTO_INCREMENT PRIMARY KEY,
-        requisition_id VARCHAR(50) NOT NULL,
-        suggested_email VARCHAR(150) NULL,
-        group_access TEXT NULL,
-        justification TEXT NULL,
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        INDEX idx_items_req_id (requisition_id)
-    )");
+    ensure_email_requisition_storage($pdo);
 } catch (PDOException $e) {}
 
 $message = '';
@@ -185,38 +162,8 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                 $first_email['suggested_email'], $first_email['group_access'], $first_email['justification']
             ]);
 
-            // 2. Insert all beneficiaries into email_requisition_beneficiaries
-            $stmt_b = $pdo->prepare("INSERT INTO email_requisition_beneficiaries (
-                requisition_id, employee_status, employee_join_date, beneficiary_emp_id, 
-                beneficiary_name, beneficiary_designation, beneficiary_dept, beneficiary_section
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
-
-            foreach ($beneficiaries_data as $b) {
-                $stmt_b->execute([
-                    $requisition_id,
-                    $b['status'],
-                    $b['join_date'],
-                    $b['emp_id'],
-                    $b['name'],
-                    $b['designation'],
-                    $b['dept'],
-                    $b['section']
-                ]);
-            }
-
-            // 3. Insert all email items into email_requisition_items
-            $stmt_item = $pdo->prepare("INSERT INTO email_requisition_items (
-                requisition_id, suggested_email, group_access, justification
-            ) VALUES (?, ?, ?, ?)");
-
-            foreach ($email_items as $item) {
-                $stmt_item->execute([
-                    $requisition_id,
-                    $item['suggested_email'],
-                    $item['group_access'],
-                    $item['justification']
-                ]);
-            }
+            email_storage_save_people($pdo,$requisition_id,$beneficiaries_data);
+            save_email_request_items($pdo,$requisition_id,$email_items);
 
             $pdo->commit();
 

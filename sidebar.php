@@ -319,7 +319,7 @@ $isTrackingActive = in_array($currentPage, $trackingPages);
 
 <li class="nav-item">
 <?php
-$requisitionPages = ['product_requisition.php', 'email_requisition.php', 'requisition_history.php', 'due_products.php'];
+$requisitionPages = ['product_requisition.php', 'email_requisition.php', 'service_requisition.php', 'print_service_req.php', 'requisition_history.php', 'due_products.php'];
 $isRequisitionActive = in_array($currentPage, $requisitionPages);
 ?>
 <a class="nav-link sidebar-collapse-toggle <?= $isRequisitionActive ? 'active' : '' ?>" href="#requisitionMenu" role="button" aria-expanded="<?= $isRequisitionActive ? 'true' : 'false' ?>">
@@ -330,6 +330,7 @@ $isRequisitionActive = in_array($currentPage, $requisitionPages);
 <ul class="nav flex-column">
 <li class="nav-item"><a href="product_requisition.php" class="nav-link <?= $currentPage == 'product_requisition.php' ? 'active' : '' ?>" style="padding-left: 35px !important; font-size: 13.5px !important;"><i class="fas fa-laptop"></i> <span>Product Requisition</span></a></li>
 <li class="nav-item"><a href="email_requisition.php" class="nav-link <?= $currentPage == 'email_requisition.php' ? 'active' : '' ?>" style="padding-left: 35px !important; font-size: 13.5px !important;"><i class="fas fa-envelope-open-text"></i> <span>Email Requisition</span></a></li>
+<li class="nav-item"><a href="service_requisition.php" class="nav-link <?= $currentPage == 'service_requisition.php' ? 'active' : '' ?>" style="padding-left: 35px !important; font-size: 13.5px !important;"><i class="fas fa-screwdriver-wrench"></i> <span>Service Requisition</span></a></li>
 <li class="nav-item"><a href="requisition_history.php" class="nav-link <?= $currentPage == 'requisition_history.php' ? 'active' : '' ?>" style="padding-left: 35px !important; font-size: 13.5px !important;"><i class="fas fa-history"></i> <span>Requisition History</span></a></li>
 <li class="nav-item"><a href="due_products.php" class="nav-link <?= $currentPage == 'due_products.php' ? 'active' : '' ?>" style="padding-left: 35px !important; font-size: 13.5px !important;"><i class="fas fa-clock text-danger"></i> <span>Requisition Due Items</span></a></li>
 </ul>

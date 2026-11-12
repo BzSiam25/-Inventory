@@ -1,8 +1,6 @@
 <?php
-function ensure_email_progress_schema($pdo):void {
- $columns=$pdo->query('SHOW COLUMNS FROM email_requisition_items')->fetchAll(PDO::FETCH_COLUMN);
- if(!in_array('fulfillment_details',$columns,true))$pdo->exec('ALTER TABLE email_requisition_items ADD COLUMN fulfillment_details LONGTEXT NULL');
-}
+require_once __DIR__.'/email_requisition_storage.php';
+function ensure_email_progress_schema($pdo):void { ensure_email_requisition_storage($pdo); }
 function email_progress_states():array{return ['pending'=>'Waiting','in_progress'=>'Waiting','created'=>'Created','handed_over'=>'Handed Over','blocked'=>'Blocked','cancelled'=>'Cancelled'];}
 function email_progress_version(array $item):string{return hash('sha256',json_encode([$item['id'],$item['requisition_id'],$item['suggested_email'],$item['group_access']??'',$item['justification']??'',$item['fulfillment_details']??null]));}
 function email_progress_summary(array $items):array {
@@ -12,7 +10,7 @@ function email_progress_summary(array $items):array {
  return ['status'=>$label,'total'=>count($items),'active'=>$active,'counts'=>$counts,'completed'=>$done];
 }
 function email_progress_beneficiaries($pdo,array $parent):array {
- $q=$pdo->prepare('SELECT beneficiary_emp_id emp_id,beneficiary_name name,beneficiary_designation designation,beneficiary_dept department,beneficiary_section section FROM email_requisition_beneficiaries WHERE requisition_id=? ORDER BY id');$q->execute([$parent['requisition_id']]);$rows=$q->fetchAll(PDO::FETCH_ASSOC);
+ $rows=[];foreach(email_storage_people($pdo,$parent['requisition_id']) as $b)$rows[]=['emp_id'=>$b['beneficiary_emp_id'],'name'=>$b['beneficiary_name'],'designation'=>$b['beneficiary_designation'],'department'=>$b['beneficiary_dept'],'section'=>$b['beneficiary_section']];
  if(!$rows&&!empty($parent['beneficiary_emp_id']))$rows=[['emp_id'=>$parent['beneficiary_emp_id'],'name'=>$parent['beneficiary_name']??'','designation'=>$parent['beneficiary_designation']??'','department'=>$parent['beneficiary_dept']??'','section'=>$parent['beneficiary_section']??'']];return $rows;
 }
 // Resolve a display beneficiary only from an explicit link, a single request beneficiary,
@@ -34,7 +32,7 @@ function get_email_progress_snapshot($pdo,string $req):array {
  if(!$parent||!check_company_access($parent['company_name']?:'HO'))throw new RuntimeException('Requisition unavailable or company access denied.');
  $company=$parent['company_name']?:'HO';$can_edit=is_super_admin()||is_company_admin();
  if($can_edit){require_once __DIR__.'/email_directory_sync.php';sync_email_directory_progress($pdo,$company);}
- $q=$pdo->prepare('SELECT id,requisition_id,suggested_email,group_access,justification,fulfillment_details FROM email_requisition_items WHERE requisition_id=? ORDER BY id');$q->execute([$req]);$items=$q->fetchAll(PDO::FETCH_ASSOC);
+ $items=email_storage_items($pdo,$req);
  foreach($items as &$item){$item['version']=email_progress_version($item);$item['progress']=json_decode($item['fulfillment_details']??'{}',true)?:['status'=>'pending'];unset($item['fulfillment_details']);}unset($item);
  $beneficiaries=email_progress_beneficiaries($pdo,$parent);
  $names=get_factory_names();$owners=[];
@@ -42,8 +40,8 @@ function get_email_progress_snapshot($pdo,string $req):array {
  foreach($items as $index=>&$item){$item['display_beneficiaries']=email_progress_request_people($item,$beneficiaries,$index,count($items));$item['display_beneficiary']=count($item['display_beneficiaries'])===1?$item['display_beneficiaries'][0]:null;}unset($item);
  if($can_edit){$q=$pdo->prepare('SELECT emp_id,name,designation,department,section FROM employee_info WHERE company=? OR company=? ORDER BY name');$q->execute([$company,$names[$company]??$company]);$owners=$q->fetchAll(PDO::FETCH_ASSOC);}
  $accounts=$can_edit?$directory_accounts:[];
- $q=$pdo->prepare("SELECT id,emp_id,user_name,created_at,description FROM user_logs WHERE action_type='Email Progress' AND company_code=? AND JSON_UNQUOTE(JSON_EXTRACT(IF(JSON_VALID(description),description,'{}'),'$.requisition_id'))=? ORDER BY id DESC LIMIT 100");$q->execute([$company,$req]);$history=[];
- foreach($q->fetchAll(PDO::FETCH_ASSOC) as $event){$d=json_decode($event['description'],true)?:[];$history[]=['id'=>$event['id'],'actor'=>$event['user_name']?:$event['emp_id'],'at'=>$event['created_at'],'item_id'=>$d['item_id']??'','email'=>$d['requested_email']??'','from'=>$d['before']['status']??'pending','to'=>$d['after']['status']??'pending','note'=>$d['after']['note']??''];}
+ $events=json_decode(email_storage_parent($pdo,$req)['progress_history_json']??'[]',true)?:[];$events=array_slice(array_reverse($events),0,100);$history=[];
+ foreach($events as $event){$d=json_decode($event['description'],true)?:[];$history[]=['id'=>$event['id'],'actor'=>$event['user_name']?:$event['emp_id'],'at'=>$event['created_at'],'item_id'=>$d['item_id']??'','email'=>$d['requested_email']??'','from'=>$d['before']['status']??'pending','to'=>$d['after']['status']??'pending','note'=>$d['after']['note']??''];}
  return ['success'=>true,'requisition'=>$parent,'company'=>$company,'can_edit'=>$can_edit,'items'=>$items,'summary'=>email_progress_summary($items),'beneficiaries'=>$beneficiaries,'owners'=>$owners,'accounts'=>$accounts,'history'=>$history,'states'=>email_progress_states()];
 }
 function update_email_progress($pdo,string $req,int $item_id,array $input):void {
@@ -52,7 +50,7 @@ function update_email_progress($pdo,string $req,int $item_id,array $input):void 
  try{
  $q=$pdo->prepare('SELECT * FROM email_requisition WHERE requisition_id=? LIMIT 1 FOR UPDATE');$q->execute([$req]);$parent=$q->fetch(PDO::FETCH_ASSOC);$company=($parent['company_name']??'')?:'HO';
  if(!$parent||!check_company_access($company))throw new RuntimeException('Company access denied.');
- $q=$pdo->prepare('SELECT * FROM email_requisition_items WHERE id=? AND requisition_id=? FOR UPDATE');$q->execute([$item_id,$req]);$item=$q->fetch(PDO::FETCH_ASSOC);
+ $item=email_storage_find_item($pdo,$item_id,$req,true);
  if(!$item||!hash_equals(email_progress_version($item),$input['version']??''))throw new RuntimeException('This request changed. Refresh and try again.');
  $before=json_decode($item['fulfillment_details']??'{}',true)?:['status'=>'pending'];$from=$before['status']??'pending';$state=$input['status']??'';
  $transitions=['pending'=>['pending','in_progress','blocked','cancelled'],'in_progress'=>['in_progress','created','blocked','cancelled'],'blocked'=>['blocked','in_progress','cancelled'],'created'=>['created','handed_over'],'handed_over'=>['handed_over'],'cancelled'=>['cancelled','pending']];
@@ -72,15 +70,15 @@ function update_email_progress($pdo,string $req,int $item_id,array $input):void 
   if(!$account||!in_array(strtolower(trim($account['company'])),[strtolower($company),strtolower($names[$company]??$company)],true))throw new InvalidArgumentException('Select an existing Email Info account in this company.');
   if(!empty($account['emp_id'])&&(string)$account['emp_id']!==(string)$beneficiary['emp_id'])throw new InvalidArgumentException('This email account belongs to a different employee.');
   if(!empty($before['email_info_id'])&&(int)$before['email_info_id']!==$account_id)throw new InvalidArgumentException('A created account link cannot be replaced.');
-  $q=$pdo->prepare("SELECT id FROM email_requisition_items WHERE id<>? AND JSON_UNQUOTE(JSON_EXTRACT(IF(JSON_VALID(fulfillment_details),fulfillment_details,'{}'),'$.email_info_id'))=? LIMIT 1 FOR UPDATE");$q->execute([$item_id,(string)$account_id]);if($q->fetchColumn())throw new RuntimeException('This account is already linked to another email request.');
+  if(email_storage_linked_account($pdo,$account_id,$item_id))throw new RuntimeException('This account is already linked to another email request.');
   $date=$input['account_created_on']??'';$parsed=DateTimeImmutable::createFromFormat('!Y-m-d',$date);if(!$parsed||$parsed->format('Y-m-d')!==$date||$date>date('Y-m-d'))throw new InvalidArgumentException('Enter a valid account creation date, today or earlier.');
   $after['email_info_id']=$account_id;$after['actual_email']=$account['email'];$after['account_created_on']=$date;
   if($state==='handed_over'){$handover=$input['handed_over_on']??'';$parsed=DateTimeImmutable::createFromFormat('!Y-m-d',$handover);if(!$parsed||$parsed->format('Y-m-d')!==$handover||$handover<$date||$handover>date('Y-m-d'))throw new InvalidArgumentException('Enter a handover date on/after creation and no later than today.');$after['handed_over_on']=$handover;}
  }
  $after['updated_at']=date('Y-m-d H:i:s');$after['updated_by']=(string)($_SESSION['emp_id']??'');
- $pdo->prepare('UPDATE email_requisition_items SET fulfillment_details=? WHERE id=? AND requisition_id=?')->execute([json_encode($after,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR),$item_id,$req]);
+ email_storage_progress($pdo,$req,$item_id,$after);
  $event=['requisition_id'=>$req,'item_id'=>$item_id,'requested_email'=>$item['suggested_email'],'before'=>$before,'after'=>$after];
- $pdo->prepare("INSERT INTO user_logs(emp_id,user_name,role,company_code,action_type,description,ip_address) VALUES (?,?,?,?,'Email Progress',?,?)")->execute([$_SESSION['emp_id']??'0',$_SESSION['name']??$_SESSION['emp_id']??'Admin',is_super_admin()?'Super Admin':'Company Admin',$company,json_encode($event,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR),$_SERVER['REMOTE_ADDR']??null]);
+ email_storage_event($pdo,$req,$company,$event);
  if($own)$pdo->commit();
  }catch(Throwable $e){if($own&&$pdo->inTransaction())$pdo->rollBack();throw $e;}
 }

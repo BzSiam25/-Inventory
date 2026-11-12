@@ -1,0 +1,27 @@
+const fs=require('fs');
+const {chromium}=require('playwright');
+const source=fs.readFileSync('stock_in_autofill_card.php','utf8');
+const script=source.slice(source.indexOf('<script>')+8,source.lastIndexOf('</script>')).replace(/<\?= json_encode\(\$card_category[\s\S]*?\?>/,'"laptop"').replace(/<\?= json_encode\(\$card_company[\s\S]*?\?>/,'"HO"');
+(async()=>{
+ const browser=await chromium.launch({headless:true,executablePath:'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'});
+ try{
+  const page=await browser.newPage();
+  await page.setContent('<form><select id="company_code"><option>HO</option><option>KTL</option></select><select id="stock_in_item_selector"></select><span id="stock_in_count_badge"></span><button type="button" id="btn_clear_stock_autofill">Reset</button><input id="stock_in_id"><input id="stock_in_product_id"><input id="stock_in_ref_serial"><div><input id="brand_model" name="brand_model"></div><input id="prd_serial_number"><input id="purbani_serial_number"></form>');
+  await page.evaluate(()=>{
+   window.stockRows=[{stock_in_id:11,product_id:1,brand_model:'Same Model',purbani_serial_number:'HO-1',prd_serial_number:'HW-1'},{stock_in_id:12,product_id:1,brand_model:'Same Model',purbani_serial_number:'HO-2',prd_serial_number:'HW-2'}];
+   window.fetch=async url=>{if(!url.startsWith('get_stock_in_assets.php?'))throw Error('Unexpected catalog request');return{ok:true,json:async()=>({status:'success',items:window.stockRows})};};
+  });
+  await page.addScriptTag({content:script});
+  await page.locator('#brand_model option[data-index="1"]').waitFor({state:'attached'});
+  if(await page.locator('#brand_model option').count()!==3)throw Error('Manual or catalog models are still listed');
+  await page.locator('#brand_model').selectOption({index:2});
+  if(await page.locator('#stock_in_id').inputValue()!=='12'||await page.locator('#brand_model option:checked').getAttribute('data-index')!=='1')throw Error('Identical model selected the wrong stock unit');
+  await page.evaluate(()=>{window.stockRows=window.stockRows.slice(0,1);document.getElementById('brand_model').dispatchEvent(new Event('focus'));});
+  await page.waitForFunction(()=>document.querySelectorAll('#brand_model option').length===2);
+  if(await page.locator('#stock_in_id').inputValue()!==''||await page.locator('#brand_model').inputValue()!=='')throw Error('Assigned stock selection was retained');
+  await page.evaluate(()=>{window.stockRows=[];document.getElementById('brand_model').dispatchEvent(new Event('focus'));});
+  await page.waitForFunction(()=>document.getElementById('stock_in_count_badge').textContent==='0 Available in Stock');
+  if(await page.locator('#brand_model option').count()!==1)throw Error('Empty stock still lists models');
+  console.log('PASS: stock-only models, identical-model unit identity, refreshed assignment removal and empty stock.');
+ }finally{await browser.close();}
+})().catch(error=>{console.error(error.message);process.exit(1);});

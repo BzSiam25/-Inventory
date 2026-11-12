@@ -325,15 +325,15 @@ CREATE TABLE `email_requisition` (
   `beneficiary_dept` varchar(150) DEFAULT NULL,
   `beneficiary_section` varchar(150) DEFAULT NULL,
   `required_type` varchar(50) DEFAULT 'Email',
-  `serial_no` varchar(50) DEFAULT NULL,
-  `user_name` varchar(100) DEFAULT NULL,
-  `user_id` varchar(50) DEFAULT NULL,
-  `email_id` varchar(100) DEFAULT NULL,
   `company_name` varchar(100) DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   `suggested_email` varchar(150) DEFAULT NULL,
   `group_access` text DEFAULT NULL,
   `justification` text DEFAULT NULL,
+  `items_json` longtext DEFAULT NULL,
+  `beneficiaries_json` longtext DEFAULT NULL,
+  `progress_history_json` longtext DEFAULT NULL,
+  `next_item_id` int unsigned NOT NULL DEFAULT 1,
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB AUTO_INCREMENT=15 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
@@ -344,64 +344,6 @@ CREATE TABLE `email_requisition` (
 
 /*!40000 ALTER TABLE `email_requisition` DISABLE KEYS */;
 /*!40000 ALTER TABLE `email_requisition` ENABLE KEYS */;
-
---
--- Table structure for table `email_requisition_beneficiaries`
---
-
-DROP TABLE IF EXISTS `email_requisition_beneficiaries`;
-/*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!40101 SET character_set_client = utf8 */;
-CREATE TABLE `email_requisition_beneficiaries` (
-  `id` int(11) NOT NULL AUTO_INCREMENT,
-  `requisition_id` varchar(50) NOT NULL,
-  `employee_status` varchar(50) DEFAULT 'New',
-  `employee_join_date` date DEFAULT NULL,
-  `beneficiary_emp_id` varchar(50) NOT NULL,
-  `beneficiary_name` varchar(150) NOT NULL,
-  `beneficiary_designation` varchar(150) DEFAULT NULL,
-  `beneficiary_dept` varchar(150) DEFAULT NULL,
-  `beneficiary_section` varchar(150) DEFAULT NULL,
-  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_email_req_emp` (`requisition_id`,`beneficiary_emp_id`),
-  KEY `idx_email_req_id` (`requisition_id`),
-  KEY `idx_email_beneficiary_emp_id` (`beneficiary_emp_id`)
-) ENGINE=InnoDB AUTO_INCREMENT=15 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-/*!40101 SET character_set_client = @saved_cs_client */;
-
---
--- Dumping data for table `email_requisition_beneficiaries`
---
-
-/*!40000 ALTER TABLE `email_requisition_beneficiaries` DISABLE KEYS */;
-/*!40000 ALTER TABLE `email_requisition_beneficiaries` ENABLE KEYS */;
-
---
--- Table structure for table `email_requisition_items`
---
-
-DROP TABLE IF EXISTS `email_requisition_items`;
-/*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!40101 SET character_set_client = utf8 */;
-CREATE TABLE `email_requisition_items` (
-  `id` int(11) NOT NULL AUTO_INCREMENT,
-  `requisition_id` varchar(50) NOT NULL,
-  `suggested_email` varchar(150) DEFAULT NULL,
-  `group_access` text DEFAULT NULL,
-  `justification` text DEFAULT NULL,
-  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
-  PRIMARY KEY (`id`),
-  KEY `idx_items_req_id` (`requisition_id`)
-) ENGINE=InnoDB AUTO_INCREMENT=15 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
-/*!40101 SET character_set_client = @saved_cs_client */;
-
---
--- Dumping data for table `email_requisition_items`
---
-
-/*!40000 ALTER TABLE `email_requisition_items` DISABLE KEYS */;
-/*!40000 ALTER TABLE `email_requisition_items` ENABLE KEYS */;
 
 --
 -- Table structure for table `employee_info`

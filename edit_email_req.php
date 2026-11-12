@@ -4,7 +4,7 @@ if (!isset($_SESSION['logged_in']) || !$_SESSION['logged_in']) {
   header("Location: login.php");
   exit;
 }
-require 'config.php';
+require_once __DIR__.'/config.php';
 require_once __DIR__.'/email_requisition_items_helper.php';
 require_once __DIR__.'/email_progress_helper.php';
 ensure_email_progress_schema($pdo);
@@ -119,7 +119,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
 
             $lock_parent=$pdo->prepare('SELECT company_name FROM email_requisition WHERE requisition_id=? LIMIT 1 FOR UPDATE');$lock_parent->execute([$req_id]);$locked_company=$lock_parent->fetchColumn();
             if(($locked_company?:'HO')!==$req_company)throw new RuntimeException('This requisition changed company. Refresh before editing.');
-            if($target_company!==$req_company){$check_progress=$pdo->prepare("SELECT COUNT(*) FROM email_requisition_items WHERE requisition_id=? AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(IF(JSON_VALID(fulfillment_details),fulfillment_details,'{}'),'$.status')),'pending')<>'pending'");$check_progress->execute([$req_id]);if($check_progress->fetchColumn())throw new RuntimeException('A requisition with progress cannot move to another company.');}
+            if($target_company!==$req_company)foreach(email_storage_items($pdo,$req_id) as $item)if(((json_decode($item['fulfillment_details']??'{}',true)?:[])['status']??'pending')!=='pending')throw new RuntimeException('A requisition with progress cannot move to another company.');
 
             // 1. Update parent email requisition record
             $stmt = $pdo->prepare("UPDATE email_requisition SET 
@@ -136,26 +136,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                 $suggested_email, $group_access, $justification, $req_id
             ]);
 
-            // 2. Replace beneficiary records in child table
-            $pdo->prepare("DELETE FROM email_requisition_beneficiaries WHERE requisition_id=?")->execute([$req_id]);
-
-            $stmt_b = $pdo->prepare("INSERT INTO email_requisition_beneficiaries (
-                requisition_id, employee_status, employee_join_date, beneficiary_emp_id, 
-                beneficiary_name, beneficiary_designation, beneficiary_dept, beneficiary_section
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
-
-            foreach ($beneficiaries_data as $b) {
-                $stmt_b->execute([
-                    $req_id,
-                    $b['status'],
-                    $b['join_date'],
-                    $b['emp_id'],
-                    $b['name'],
-                    $b['designation'],
-                    $b['dept'],
-                    $b['section']
-                ]);
-            }
+            email_storage_save_people($pdo,$req_id,$beneficiaries_data);
 
             save_email_request_items($pdo,$req_id,$email_items);
             $pdo->commit();
@@ -176,14 +157,11 @@ if (!$req) {
     die("Requisition not found!");
 }
 
-$email_items_query=$pdo->prepare('SELECT id,suggested_email,group_access,justification FROM email_requisition_items WHERE requisition_id=? ORDER BY id');$email_items_query->execute([$req_id]);$email_items=$email_items_query->fetchAll(PDO::FETCH_ASSOC);
+$email_items=email_storage_items($pdo,$req_id);
 if(!$email_items)$email_items=[['id'=>0,'suggested_email'=>$req['suggested_email']??'','group_access'=>$req['group_access']??'','justification'=>$req['justification']??'']];
 if($_SERVER['REQUEST_METHOD']==='POST'&&is_array($_POST['suggested_email']??null)&&strpos($message,'alert-danger')!==false){$email_items=[];foreach(array_slice($_POST['suggested_email'],0,100) as $i=>$email)$email_items[]=['id'=>(int)($_POST['email_item_id'][$i]??0),'suggested_email'=>is_scalar($email)?$email:'','group_access'=>is_scalar($_POST['group_access'][$i]??'')?($_POST['group_access'][$i]??''):'','justification'=>is_scalar($_POST['justification'][$i]??'')?($_POST['justification'][$i]??''):''];}
 
-// Fetch beneficiaries from email_requisition_beneficiaries
-$stmt_b = $pdo->prepare("SELECT * FROM email_requisition_beneficiaries WHERE requisition_id = ? ORDER BY id ASC");
-$stmt_b->execute([$req_id]);
-$beneficiaries = $stmt_b->fetchAll(PDO::FETCH_ASSOC);
+$beneficiaries=email_storage_people($pdo,$req_id);
 
 // Legacy fallback if no rows in child table
 if (empty($beneficiaries)) {

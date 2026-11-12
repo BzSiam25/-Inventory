@@ -15,10 +15,12 @@ try {
     $req=$prefix.'-REQ';
     $pdo->prepare("INSERT INTO email_requisition(requisition_id,company_name,requested_by,beneficiary_emp_id,beneficiary_name) VALUES (?,'HO','Test','98765432','Test Person')")->execute([$req]);
     $add=function($suffix,$state='pending')use($pdo,$req,$prefix){
-        $pdo->prepare('INSERT INTO email_requisition_items(requisition_id,suggested_email,group_access,justification,fulfillment_details) VALUES (?,?,\'\',\'Work\',?)')->execute([$req,$prefix.$suffix,json_encode(['status'=>$state])]);return (int)$pdo->lastInsertId();
+        $parent=email_storage_parent($pdo,$req);$items=email_storage_items($pdo,$req);$id=1000000000000+(int)$parent['id']*1000000+(int)$parent['next_item_id'];
+        $items[]=['id'=>$id,'requisition_id'=>$req,'suggested_email'=>$prefix.$suffix,'group_access'=>'','justification'=>'Work','fulfillment_details'=>json_encode(['status'=>$state])];
+        $pdo->prepare('UPDATE email_requisition SET items_json=?,next_item_id=next_item_id+1 WHERE requisition_id=?')->execute([json_encode($items),$req]);return $id;
     };
     $account=function($suffix,$emp='98765432',$company='HO')use($pdo,$prefix){$pdo->prepare('INSERT INTO email_info(company,email,emp_id,name,password) VALUES (?,?,?,\'Test\',\'PRIVATE-SENTINEL\')')->execute([$company,strtolower($prefix.$suffix).'@purbanigroup.com',$emp]);return (int)$pdo->lastInsertId();};
-    $read=function($id)use($pdo){$q=$pdo->prepare('SELECT fulfillment_details FROM email_requisition_items WHERE id=?');$q->execute([$id]);return json_decode($q->fetchColumn(),true);};
+    $read=function($id)use($pdo,$req){return json_decode(email_storage_find_item($pdo,$id,$req)['fulfillment_details'],true);};
     $one=$add('.one');$aid=$account('.one');
     $wrong=$add('.wrong');$account('.wrong','98765431');
     $amb=$add('.amb');$otherAmb=$add('.amb');$ambAccount=$account('.amb');

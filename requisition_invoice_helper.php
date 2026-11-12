@@ -30,6 +30,30 @@ function requisition_invoice_access(PDO $pdo,string $req,bool $write=false): arr
     if(!$parent||!check_company_access($parent['company_name']?:'HO'))throw new RuntimeException('Requisition unavailable or company access denied.');
     return $parent;
 }
+function delete_requisition_invoice(PDO $pdo, string $req, int $invoiceId): void {
+    if ($invoiceId < 1) throw new InvalidArgumentException('Select an invoice to delete.');
+    $own = !$pdo->inTransaction();
+    if ($own) $pdo->beginTransaction();
+    try {
+        requisition_invoice_access($pdo, $req, true);
+        $query = $pdo->prepare('SELECT id FROM requisition_invoices WHERE id=? AND requisition_id=? FOR UPDATE');
+        $query->execute([$invoiceId, $req]);
+        if (!$query->fetchColumn()) throw new InvalidArgumentException('Invoice is unavailable. Refresh the invoice list.');
+        $query = $pdo->prepare('SELECT COUNT(*) FROM requisition_vendor_receipts WHERE invoice_id=?');
+        $query->execute([$invoiceId]);
+        if ((int) $query->fetchColumn() > 0) {
+            throw new RuntimeException('This invoice has received products and must be kept with their receiving history.');
+        }
+        $pdo->prepare('DELETE FROM requisition_invoice_items WHERE invoice_id=?')->execute([$invoiceId]);
+        $pdo->prepare('DELETE FROM requisition_invoices WHERE id=? AND requisition_id=?')->execute([$invoiceId, $req]);
+        // Documents can be shared with another invoice or a historical receipt.
+        if ($own) $pdo->commit();
+    } catch (Throwable $error) {
+        if ($own && $pdo->inTransaction()) $pdo->rollBack();
+        throw $error;
+    }
+}
+
 function get_requisition_invoices(PDO $pdo,string $req): array {
     requisition_invoice_access($pdo,$req);
     $q=$pdo->prepare('SELECT id,vendor_name,invoice_no,invoice_date,documents FROM requisition_invoices WHERE requisition_id=? ORDER BY id');$q->execute([$req]);$rows=$q->fetchAll(PDO::FETCH_ASSOC);
@@ -117,6 +141,14 @@ function prepare_due_requisition_invoices(PDO $pdo,string $req,int $item,array &
     foreach($groups as $group){
         $q=$pdo->prepare('SELECT id FROM requisition_invoices WHERE requisition_id=? AND vendor_name=? AND invoice_no=? FOR UPDATE');$q->execute([$req,$group['vendor'],$group['number']]);$id=(int)$q->fetchColumn();
         if(!$id)$id=create_requisition_invoice($pdo,$req,$group['vendor'],$group['number'],$group['date'],[$item=>max($group['coverage'],$group['receiving'])],$group['documents']);
+        else {
+            // The user explicitly entered this shop and invoice for this product.
+            $coverageQuery=$pdo->prepare('SELECT quantity FROM requisition_invoice_items WHERE invoice_id=? AND requisition_item_id=?');
+            $coverageQuery->execute([$id,$item]);
+            if($coverageQuery->fetchColumn()===false) {
+                extend_requisition_invoice_coverage($pdo,$req,$id,$item,max($group['coverage'],$group['receiving']),0);
+            }
+        }
         foreach($group['indices'] as $index)$metadata['vendor_lines'][$item][$index]['invoice_id']=$id;
     }
 }

@@ -11,6 +11,10 @@ try{
     if(empty($_SESSION['requisition_invoice_csrf'])||!hash_equals($_SESSION['requisition_invoice_csrf'],(string)($_POST['csrf']??'')))throw new RuntimeException('Session expired. Reopen Receive.');
     $req=trim($_POST['requisition_id']??'');requisition_invoice_access($pdo,$req,true);
     ensure_requisition_invoice_schema($pdo);
+    if (($_POST['mode'] ?? '') === 'delete') {
+        delete_requisition_invoice($pdo, $req, (int) ($_POST['invoice_id'] ?? 0));
+        echo json_encode(['success'=>true,'invoices'=>get_requisition_invoices($pdo,$req)],JSON_HEX_TAG|JSON_HEX_AMP);exit;
+    }
     if (($_POST['mode'] ?? '') === 'reuse_remaining') {
         extend_requisition_invoice_coverage($pdo,$req,(int)($_POST['invoice_id']??0),(int)($_POST['item_id']??0),(int)($_POST['additional_qty']??0),(int)($_POST['expected_quantity']??-1));
         echo json_encode(['success'=>true,'invoices'=>get_requisition_invoices($pdo,$req)],JSON_HEX_TAG|JSON_HEX_AMP);exit;

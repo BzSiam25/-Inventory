@@ -16,12 +16,18 @@ try{
     $items=[];
     foreach([5,2,1] as $index=>$qty){$pdo->prepare("INSERT INTO requisition_items(requisition_id,item_name,quantity,requested_qty,received_qty,due_qty,company_name) VALUES (?,?,?,?,0,?,'HO')")->execute([$req,$token.' Product '.$index,$qty,$qty,$qty]);$items[]=(int)$pdo->lastInsertId();}
     $doc=['payment_slip_path'=>'uploads/requisition_docs/'.$token.'.pdf','payment_slip_original_name'=>'Invoice test','payment_slip_ext'=>'pdf','payment_slip_mime'=>'application/pdf','payment_slip_size'=>100];
+    $disposable=create_requisition_invoice($pdo,$req,'Delete Shop',$token.'-DELETE',date('Y-m-d'),[$items[0]=>5],[$doc]);
+    invoice_reject(fn()=>delete_requisition_invoice($pdo,$req.'-OTHER',$disposable),'Wrong requisition deleted invoice');
+    delete_requisition_invoice($pdo,$req,$disposable);
+    $q=$pdo->prepare('SELECT COUNT(*) FROM requisition_invoice_items WHERE invoice_id=?');$q->execute([$disposable]);invoice_check((int)$q->fetchColumn()===0,'Deleted invoice coverage remains');
+    invoice_check(count(get_requisition_invoices($pdo,$req))===0,'Deleted invoice remains visible');
     $invoice=create_requisition_invoice($pdo,$req,'Shop A',$token.'-A',date('Y-m-d'),[$items[0]=>5,$items[1]=>1],[$doc]);
     $other=create_requisition_invoice($pdo,$req,'Shop B',$token.'-B',date('Y-m-d'),[$items[1]=>1],[$doc]);
     $third=create_requisition_invoice($pdo,$req,'Shop C',$token.'-C',date('Y-m-d'),[$items[2]=>1],[$doc]);
     invoice_reject(fn()=>create_requisition_invoice($pdo,$req,'Shop X',$token.'-X',date('Y-m-d'),[$items[0]=>1],[$doc]),'Overlapping invoice coverage accepted');
     $base=['company_code'=>'HO','sr_date'=>date('Y-m-d'),'purchase_from'=>'Ignored default','challan_no'=>'Ignored default','comments'=>'Invoice test','unit_price'=>[$items[0]=>10,$items[1]=>20,$items[2]=>30]];
     process_requisition_partial_receiving($pdo,$req,[$items[0]=>4],array_merge($base,['invoice_ids'=>[$items[0]=>$invoice],'serial_no'=>[$items[0]=>$token.'-1,'.$token.'-2,'.$token.'-3,'.$token.'-4']]));
+    invoice_reject(fn()=>delete_requisition_invoice($pdo,$req,$invoice),'Received invoice was deleted');
     $list=get_requisition_invoices($pdo,$req);invoice_check($list[0]['items'][$items[0]]['remaining']===1,'Invoice balance after four units incorrect');
     invoice_reject(fn()=>process_requisition_partial_receiving($pdo,$req,[$items[1]=>2],array_merge($base,['invoice_ids'=>[$items[1]=>$invoice]])),'Invoice quantity exceeded');
     invoice_reject(fn()=>process_requisition_partial_receiving($pdo,$req,[$items[2]=>1],array_merge($base,['invoice_ids'=>[$items[2]=>$invoice]])),'Wrong invoice product accepted');
@@ -50,6 +56,11 @@ try{
     $saved=get_requisition_invoices($pdo,$req);$next=['date'=>date('Y-m-d'),'invoice_id'=>$dueInvoice,'company'=>'HO','quantity'=>1,'serial'=>$token.'-D5','unit_price'=>''];
     $built=build_due_receipt_entries([0=>$next],$dueItem,1,[],['HO'=>'Head Office'],fn($c)=>true,$saved);$metadata=$built['metadata'];prepare_due_requisition_invoices($pdo,$req,$dueItem,$metadata);process_requisition_partial_receiving($pdo,$req,$built['receiving_now'],$metadata);
     $saved=get_requisition_invoices($pdo,$req);$last=array_values(array_filter($saved,fn($i)=>(int)$i['id']===$dueInvoice))[0];invoice_check($last['items'][$dueItem]['received']===5&&$last['items'][$dueItem]['remaining']===0,'Due Items invoice was not reused for the last delivery');
+    $pdo->prepare("INSERT INTO requisition_items(requisition_id,item_name,quantity,requested_qty,received_qty,due_qty,company_name) VALUES (?,?,2,2,0,2,'HO')")->execute([$req,$token.' Different product']);$differentItem=(int)$pdo->lastInsertId();
+    $metadata=['vendor_lines'=>[$differentItem=>[['vendor'=>'Due Shop','invoice'=>'DUE-1','quantity'=>2,'invoice_coverage'=>2,'receiving_date'=>date('Y-m-d')]]],'payment_documents'=>[array_merge($doc,['vendor_key'=>$differentItem.':0'])]];
+    prepare_due_requisition_invoices($pdo,$req,$differentItem,$metadata);
+    $q=$pdo->prepare('SELECT quantity FROM requisition_invoice_items WHERE invoice_id=? AND requisition_item_id=?');$q->execute([$dueInvoice,$differentItem]);invoice_check((int)$q->fetchColumn()===2,'Explicit shared invoice product coverage missing');
+    $q->execute([$dueInvoice,$dueItem]);invoice_check((int)$q->fetchColumn()===5,'Existing invoice product coverage changed');
     $_SESSION=['logged_in'=>true,'role'=>'admin','factory_name'=>'NO_ACCESS'];invoice_reject(fn()=>get_requisition_invoices($pdo,$req),'Cross-company invoice visible');
     $_SESSION=['logged_in'=>true,'role'=>'moderator','factory_name'=>'HO'];invoice_reject(fn()=>create_requisition_invoice($pdo,$req,'No',$token.'-NO',date('Y-m-d'),[$items[2]=>1],[$doc]),'Non-admin created invoice');
     $pdo->rollBack();echo "PASS: shared multi-product invoice, 4+1 deliveries, mixed shops, invoice/product quantity limits, document reuse, stock links and role checks. All fixtures rolled back.\n";
