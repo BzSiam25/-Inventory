@@ -439,7 +439,7 @@ $is_dept_req = ($req_mode === 'department') || (!$has_real_employees && $has_dep
         </tr>
     </table>
 
-    <div class="form-main-title">Requisition Form</div>
+    <div class="form-main-title">IT REQUISITION FORM</div>
 
     <!-- SECTION 1 – Requester Details -->
     <div class="section-header">SECTION 1 – Requester Details</div>

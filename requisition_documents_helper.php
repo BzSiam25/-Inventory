@@ -49,5 +49,13 @@ function store_requisition_receipt_documents(array $shipment_upload,array $vendo
     }catch(Throwable $e){foreach($documents as $document)@unlink(__DIR__.'/'.$document['payment_slip_path']);throw $e;}
 }
 function cleanup_unlinked_receipt_documents(PDO $pdo,array $documents):void {
-    foreach($documents as $document){$q=$pdo->prepare('SELECT COUNT(*) FROM stock_in_documents WHERE file_path=?');$q->execute([$document['payment_slip_path']]);if(!$q->fetchColumn())@unlink(__DIR__.'/'.$document['payment_slip_path']);}
+    // Exact decoded comparisons also work on deployments with differing JSON_CONTAINS semantics.
+    $invoicePaths=[];
+    try{foreach($pdo->query('SELECT documents FROM requisition_invoices')->fetchAll(PDO::FETCH_COLUMN) as $json)foreach(json_decode($json,true,512,JSON_THROW_ON_ERROR)?:[] as $doc)if(!empty($doc['payment_slip_path']))$invoicePaths[$doc['payment_slip_path']]=true;}
+    catch(PDOException $error){if(($error->errorInfo[1]??0)!==1146)throw $error;}
+    foreach($documents as $document){
+        $path=$document['payment_slip_path'];if(isset($invoicePaths[$path]))continue;
+        $query=$pdo->prepare('SELECT COUNT(*) FROM stock_in_documents WHERE file_path=?');$query->execute([$path]);if($query->fetchColumn())continue;
+        @unlink(__DIR__.'/'.$path);
+    }
 }

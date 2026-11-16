@@ -24,6 +24,11 @@ function build_due_receipt_entries(array $entries,int $item_id,int $due,array $u
         $price=$entry['unit_price']??'';
         if($price===''&&$saved)$price=$saved['items'][$item_id]['last_receipt']['unit_price']??'';
         if($price===''||!is_numeric($price)||!is_finite((float)$price)||(float)$price<0||(float)$price>99999999.99)throw new InvalidArgumentException('Unit price is required and must be a valid non-negative amount.');
+        if(array_key_exists('unit_serials',$entry)){
+            if(!is_array($entry['unit_serials'])||count($entry['unit_serials'])!==$qty)throw new InvalidArgumentException('Enter one hardware serial for every unit of the selected product.');
+            $serials=[];foreach($entry['unit_serials'] as $unitSerial){if(!is_scalar($unitSerial)||trim((string)$unitSerial)===''||preg_match('/[,;\r\n\x{FF0C}\x{060C}]/u',(string)$unitSerial))throw new InvalidArgumentException('Enter a single hardware serial in each unit box.');$serials[]=trim((string)$unitSerial);}
+            $entry['serial']=implode(', ',$serials);
+        }
         $serial=trim((string)($entry['serial']??''));if($serial==='')throw new InvalidArgumentException('Product Serial Number is required for every entry.');
         foreach(requisition_unit_serials($serial,$qty) as $sn){$key=strtolower($sn);if(isset($seen[$key]))throw new InvalidArgumentException('A product serial number cannot appear in multiple receiving entries.');$seen[$key]=true;}
         $upload=[];foreach(array_keys($files) as $field)$upload[$field]=$uploads[$field][$index]??[];
@@ -33,4 +38,28 @@ function build_due_receipt_entries(array $entries,int $item_id,int $due,array $u
     }
     $first=reset($lines);
     return ['receiving_now'=>[$item_id=>$sum],'vendor_files'=>$files,'metadata'=>['vendor_lines'=>[$item_id=>$lines],'challan_no'=>$first['invoice'],'purchase_from'=>$first['vendor'],'company_code'=>$first['company_code'],'sr_date'=>$first['receiving_date'],'comments'=>'','entry_fields_validated'=>true,'payment_documents'=>[]]];
+}
+
+// Build a batch of explicitly selected requisition products; each retains its own serials and invoice.
+function build_due_product_receipts(array $entries,array $items,int $fallbackItem,array $uploads,array $companies,callable $allowed,array $invoices):array {
+    if(!$entries||count($entries)>50)throw new InvalidArgumentException('Add between 1 and 50 product deliveries.');
+    $byId=[];foreach($items as $item)$byId[(int)$item['id']]=$item;
+    $groups=[];foreach($entries as $index=>$entry){
+        if(!is_array($entry))throw new InvalidArgumentException('Invalid product delivery.');
+        $id=filter_var($entry['item_id']??$fallbackItem,FILTER_VALIDATE_INT);
+        if(!$id||!isset($byId[$id]))throw new InvalidArgumentException('Select a product from this requisition for each delivery.');
+        $groups[$id][$index]=$entry;
+    }
+    $result=null;$seen=[];
+    foreach($groups as $id=>$group){
+        $item=$byId[$id];$due=max(0,(int)($item['requested_qty']?:$item['quantity'])-(int)$item['received_qty']);
+        $built=build_due_receipt_entries($group,$id,$due,$uploads,$companies,$allowed,$invoices);
+        foreach($built['metadata']['vendor_lines'][$id] as $line)foreach(requisition_unit_serials($line['serial'],$line['quantity']) as $serial){$key=mb_strtolower($serial);if(isset($seen[$key]))throw new InvalidArgumentException('The same hardware serial cannot be used for different products.');$seen[$key]=true;}
+        if($result===null)$result=$built;
+        else{
+            $result['receiving_now']+=$built['receiving_now'];$result['metadata']['vendor_lines']+=$built['metadata']['vendor_lines'];
+            foreach(['name','tmp_name','error','size'] as $field)$result['vendor_files'][$field]+=$built['vendor_files'][$field];
+        }
+    }
+    return $result;
 }

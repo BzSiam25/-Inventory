@@ -61,7 +61,51 @@ try{
     prepare_due_requisition_invoices($pdo,$req,$differentItem,$metadata);
     $q=$pdo->prepare('SELECT quantity FROM requisition_invoice_items WHERE invoice_id=? AND requisition_item_id=?');$q->execute([$dueInvoice,$differentItem]);invoice_check((int)$q->fetchColumn()===2,'Explicit shared invoice product coverage missing');
     $q->execute([$dueInvoice,$dueItem]);invoice_check((int)$q->fetchColumn()===5,'Existing invoice product coverage changed');
+    // One saved shop invoice can acquire other categories without uploading again.
+    $sharedItems=[];
+    foreach(['Laptop','Printer','Scanner','Mouse','Switch'] as $category){
+        $pdo->prepare("INSERT INTO requisition_items(requisition_id,item_name,quantity,requested_qty,received_qty,due_qty,company_name) VALUES (?,?,2,2,0,2,'HO')")->execute([$req,$token.' Shared '.$category]);$sharedItems[]=(int)$pdo->lastInsertId();
+    }
+    $sharedDoc=array_merge($doc,['payment_slip_path'=>'uploads/requisition_docs/shared-five-categories.pdf']);
+    $shared=create_requisition_invoice($pdo,$req,'Five Category Shop','ONE-SHOP-ALL',date('Y-m-d'),[$sharedItems[0]=>2],[$sharedDoc]);
+    add_requisition_invoice_products($pdo,$req,$shared,array_fill_keys(array_slice($sharedItems,1),2),array_fill_keys(array_slice($sharedItems,1),0));
+    invoice_reject(fn()=>add_requisition_invoice_products($pdo,$req,$shared,[$sharedItems[1]=>1],[$sharedItems[1]=>0]),'Stale product allocation accepted');
+    // Five units now and five later; each stock unit must refer to exactly the same document.
+    foreach([1,2] as $delivery){
+        $saved=get_requisition_invoices($pdo,$req);
+        foreach($sharedItems as $index=>$sharedItem){
+            $entry=['date'=>date('Y-m-d'),'invoice_id'=>$shared,'company'=>'HO','quantity'=>1,'serial'=>$token.'-SHARED-'.$index.'-'.$delivery,'unit_price'=>50];
+            $built=build_due_receipt_entries([0=>$entry],$sharedItem,3-$delivery,[],['HO'=>'Head Office'],fn($company)=>true,$saved);
+            $metadata=$built['metadata'];prepare_due_requisition_invoices($pdo,$req,$sharedItem,$metadata);process_requisition_partial_receiving($pdo,$req,$built['receiving_now'],$metadata);
+        }
+    }
+    $q=$pdo->prepare('SELECT COUNT(*),COUNT(DISTINCT d.file_path) FROM stock_in_documents d JOIN stock_in s ON s.id=d.stock_in_id WHERE s.requisition_id=? AND d.file_path=?');$q->execute([$req,$sharedDoc['payment_slip_path']]);$sharedCounts=$q->fetch(PDO::FETCH_NUM);
+    invoice_check((int)$sharedCounts[0]===10&&(int)$sharedCounts[1]===1,'Five-category later deliveries lost their shared document');
+    $q=$pdo->prepare('SELECT documents FROM requisition_invoices WHERE id=?');$q->execute([$shared]);invoice_check(count(json_decode($q->fetchColumn(),true))===1,'Invoice document was duplicated on repeat deliveries');
+    $separatePaths=[];
+    foreach(['Laptop','Printer','Scanner','Mouse','Switch'] as $index=>$category){
+        $pdo->prepare("INSERT INTO requisition_items(requisition_id,item_name,quantity,requested_qty,received_qty,due_qty,company_name) VALUES (?,?,1,1,0,1,'HO')")->execute([$req,$token.' Separate '.$category]);$shopItem=(int)$pdo->lastInsertId();
+        $shopDocument=array_merge($doc,['payment_slip_path'=>'uploads/requisition_docs/separate-shop-'.$index.'.pdf']);$separatePaths[]=$shopDocument['payment_slip_path'];
+        $shopInvoice=create_requisition_invoice($pdo,$req,'Separate Shop '.$index,'SEPARATE-'.$index,date('Y-m-d'),[$shopItem=>1],[$shopDocument]);
+        $built=build_due_receipt_entries([['date'=>date('Y-m-d'),'invoice_id'=>$shopInvoice,'company'=>'HO','quantity'=>1,'serial'=>$token.'-SEPARATE-'.$index,'unit_price'=>60]],$shopItem,1,[],['HO'=>'Head Office'],fn($company)=>true,get_requisition_invoices($pdo,$req));
+        $metadata=$built['metadata'];prepare_due_requisition_invoices($pdo,$req,$shopItem,$metadata);process_requisition_partial_receiving($pdo,$req,$built['receiving_now'],$metadata);
+        $q=$pdo->prepare('SELECT d.file_path FROM stock_in_documents d JOIN stock_in s ON s.id=d.stock_in_id WHERE s.requisition_id=? AND s.requisition_item_id=?');$q->execute([$req,$shopItem]);invoice_check($q->fetchAll(PDO::FETCH_COLUMN)===[$shopDocument['payment_slip_path']],'A shop document was assigned to another product');
+    }
+    $batchItems=[];
+    foreach(['Laptop'=>2,'Printer'=>3] as $name=>$count){$pdo->prepare("INSERT INTO requisition_items(requisition_id,item_name,quantity,requested_qty,received_qty,due_qty,company_name) VALUES (?,?,?,?,0,?,'HO')")->execute([$req,$token.' Batch '.$name,$count,$count,$count]);$batchItems[]=(int)$pdo->lastInsertId();}
+    $protectedPath='test-results/shared-invoice-keep-'.$token.'.pdf';file_put_contents(__DIR__.'/../'.$protectedPath,'%PDF-1.4 fixture');$protectedDoc=array_merge($doc,['payment_slip_path'=>$protectedPath]);
+    $batchInvoice=create_requisition_invoice($pdo,$req,'Batch Shop','BATCH-ONE',date('Y-m-d'),[$batchItems[0]=>2,$batchItems[1]=>3],[$protectedDoc]);
+
+    cleanup_unlinked_receipt_documents($pdo,[$protectedDoc]);$kept=is_file(__DIR__.'/../'.$protectedPath);@unlink(__DIR__.'/../'.$protectedPath);invoice_check($kept,'Failed receipt cleanup removed a saved shared invoice document');
+    $batchRows=$pdo->prepare('SELECT * FROM requisition_items WHERE requisition_id=?');$batchRows->execute([$req]);$batchRows=$batchRows->fetchAll(PDO::FETCH_ASSOC);
+    $batchEntries=[['item_id'=>$batchItems[0],'date'=>date('Y-m-d'),'invoice_id'=>$batchInvoice,'company'=>'HO','quantity'=>2,'unit_serials'=>[$token.'-LAP-A',$token.'-LAP-B'],'unit_price'=>100],['item_id'=>$batchItems[1],'date'=>date('Y-m-d'),'invoice_id'=>$batchInvoice,'company'=>'HO','quantity'=>1,'unit_serials'=>[$token.'-PRINT-A'],'unit_price'=>50]];
+    $built=build_due_product_receipts($batchEntries,$batchRows,$batchItems[0],[],['HO'=>'Head Office'],fn($company)=>true,get_requisition_invoices($pdo,$req));
+    $bad=$batchEntries;$bad[1]['unit_serials']=[$token.'-LAP-A'];invoice_reject(fn()=>build_due_product_receipts($bad,$batchRows,$batchItems[0],[],['HO'=>'Head Office'],fn($company)=>true,get_requisition_invoices($pdo,$req)),'Duplicate serial across products accepted');
+    $bad=$batchEntries;$bad[0]['unit_serials']=[$token.'-ONE-ONLY'];invoice_reject(fn()=>build_due_product_receipts($bad,$batchRows,$batchItems[0],[],['HO'=>'Head Office'],fn($company)=>true,get_requisition_invoices($pdo,$req)),'Missing unit serial accepted');
+    $bad=$batchEntries;$bad[1]['item_id']=999999999;invoice_reject(fn()=>build_due_product_receipts($bad,$batchRows,$batchItems[0],[],['HO'=>'Head Office'],fn($company)=>true,get_requisition_invoices($pdo,$req)),'Product from outside requisition accepted');
+    $metadata=$built['metadata'];foreach(array_keys($built['receiving_now']) as $receivingItem)prepare_due_requisition_invoices($pdo,$req,$receivingItem,$metadata);process_requisition_partial_receiving($pdo,$req,$built['receiving_now'],$metadata);
+    foreach([$batchItems[0]=>[$token.'-LAP-A',$token.'-LAP-B'],$batchItems[1]=>[$token.'-PRINT-A']] as $id=>$expectedSerials){$q=$pdo->prepare('SELECT product_prd_serial_number FROM stock_in WHERE requisition_id=? AND requisition_item_id=? ORDER BY id');$q->execute([$req,$id]);invoice_check($q->fetchAll(PDO::FETCH_COLUMN)===$expectedSerials,'Serial numbers were attached to the wrong product');}
     $_SESSION=['logged_in'=>true,'role'=>'admin','factory_name'=>'NO_ACCESS'];invoice_reject(fn()=>get_requisition_invoices($pdo,$req),'Cross-company invoice visible');
     $_SESSION=['logged_in'=>true,'role'=>'moderator','factory_name'=>'HO'];invoice_reject(fn()=>create_requisition_invoice($pdo,$req,'No',$token.'-NO',date('Y-m-d'),[$items[2]=>1],[$doc]),'Non-admin created invoice');
-    $pdo->rollBack();echo "PASS: shared multi-product invoice, 4+1 deliveries, mixed shops, invoice/product quantity limits, document reuse, stock links and role checks. All fixtures rolled back.\n";
+    $pdo->rollBack();echo "PASS: five-category shared invoice, 5+5 later deliveries without re-upload, five shops with isolated documents, per-product unit serial mapping, invoice file retention, quantity limits, stock links and role checks. All fixtures rolled back.\n";
 }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();fwrite(STDERR,$e->getMessage()."\n".$e->getTraceAsString());exit(1);}

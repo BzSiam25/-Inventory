@@ -258,6 +258,16 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
         }
     }
 
+    // Text entry is unrestricted; stock quantities must be validated before conversion.
+    foreach (($_POST['item_name'] ?? []) as $index => $itemName) {
+        if (!is_scalar($itemName) || trim((string)$itemName) === '') continue;
+        $rawQuantity = $_POST['quantity'][$index] ?? '';
+        if (!is_scalar($rawQuantity) || !preg_match('/^[0-9]+$/D', trim((string)$rawQuantity)) || (float)$rawQuantity < 1 || (float)$rawQuantity > 2147483647) {
+            $validation_error = 'Enter a positive whole number for Quantity in Item #' . ($index + 1) . ' before saving.';
+            break;
+        }
+    }
+
     if (!empty($validation_error)) {
         $message = "<div class='alert alert-danger'><i class='fas fa-exclamation-triangle me-2'></i>" . htmlspecialchars($validation_error) . "</div>";
     } else {
@@ -1244,7 +1254,7 @@ $factory_names = get_factory_names();
             </div>
             <div class="row g-2">
                 <div class="col-md-4"><label class="form-label">Item Name</label><input type="text" name="item_name[]" class="form-control" placeholder="e.g. Laptop, Monitor" required></div>
-                <div class="col-md-2"><label class="form-label">Quantity</label><input type="number" name="quantity[]" class="form-control" value="1" min="1" required></div>
+                <div class="col-md-2"><label class="form-label">Quantity</label><input type="text" name="quantity[]" class="form-control" value="1" autocomplete="off" required></div>
                 <div class="col-md-3">
                     <label class="form-label">Company</label>
                     <?php if ($is_super_admin): ?>
@@ -1851,7 +1861,7 @@ $factory_names = get_factory_names();
             </div>
             <div class="row g-2">
                 <div class="col-md-4"><label class="form-label">Item Name</label><input type="text" name="item_name[]" class="form-control" placeholder="e.g. Laptop, Monitor" required></div>
-                <div class="col-md-2"><label class="form-label">Quantity</label><input type="number" name="quantity[]" class="form-control" value="1" min="1" required></div>
+                <div class="col-md-2"><label class="form-label">Quantity</label><input type="text" name="quantity[]" class="form-control" value="1" autocomplete="off" required></div>
                 <div class="col-md-3">
                     <label class="form-label">Company</label>
                     ${companyFieldHtml}
@@ -1900,8 +1910,24 @@ $factory_names = get_factory_names();
         refreshBeneficiaryDropdowns(); // keeps the selection, updates the item tagline
     });
 
+    // Let all characters be typed; validate only when the form is submitted.
+    $(document).on('input', '#dynamic_items [name="quantity[]"]', function() {
+        this.setCustomValidity('');
+    });
+
     // Form submit validation
     $('#reqForm').on('submit', function(e) {
+        let invalidQuantity = null;
+        $('#dynamic_items [name="quantity[]"]').each(function(index) {
+            const value = this.value.trim();
+            if (!/^[0-9]+$/.test(value) || Number(value) < 1 || Number(value) > 2147483647) {
+                this.setCustomValidity('Enter a positive whole number for Quantity in Item #' + (index + 1) + ' before saving.');
+                if (!invalidQuantity) invalidQuantity = this;
+            } else this.setCustomValidity('');
+        });
+        if (invalidQuantity) {
+            e.preventDefault(); invalidQuantity.reportValidity(); invalidQuantity.focus(); return false;
+        }
         let deptActive = isDepartmentAllocationActive();
         let deptName = getEffectiveDepartmentName();
 

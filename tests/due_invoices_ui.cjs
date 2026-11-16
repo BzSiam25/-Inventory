@@ -17,8 +17,8 @@ const fs=require('fs'),{chromium}=require('playwright');
   await page.addScriptTag({path:'js/due-tracking.js'});await page.evaluate(()=>initReceiveDialog());await page.getByRole('button',{name:'Receive',exact:true}).click();await page.locator('.receipt-entry').waitFor();
   if(mode==='new'||mode==='other-product'){
    if(mode==='other-product'){if(await page.locator('[name="entries[0][invoice_id]"]').inputValue()!==''||await page.locator('#dueSavedInvoiceStatus').textContent().then(text=>text.includes('Saved Shop')))throw Error('Unrelated product invoice leaked into receiving');}
-   await page.locator('[name="entries[0][quantity]"]').fill('4');if(await page.locator('[name="entries[0][invoice_coverage]"]').inputValue()!=='5')throw Error('Receiving four changed full invoice coverage');
-   if(!await page.locator('[data-serial-help]').textContent().then(text=>text.includes('4 different serial')))throw Error('Serial quantity hint is stale');
+   const receiving=mode==='other-product'?1:4;await page.locator('[name="entries[0][quantity]"]').fill(String(receiving));if(await page.locator('[name="entries[0][invoice_coverage]"]').inputValue()!=='5')throw Error('Receiving four changed full invoice coverage');
+   if(await page.locator('[data-unit-serial]').count()!==receiving)throw Error('Unit serial fields do not match the valid receiving quantity');
    if(!await page.locator('[name="entry_documents[0][]"]').evaluate(i=>i.required))throw Error('New invoice upload no longer required');
   }else{
    if(mode==='exhausted')await page.getByRole('button',{name:'Use same invoice for remaining 1',exact:true}).click();
@@ -26,7 +26,7 @@ const fs=require('fs'),{chromium}=require('playwright');
    if(!await page.locator('[name="entries[0][invoice_id]"] option[value=""]').evaluate(option=>option.disabled))throw Error('Fully invoiced product still allows duplicate coverage');
    if(await page.locator('[name="entries[0][vendor]"]').inputValue()!=='Saved Shop'||await page.locator('[name="entries[0][invoice]"]').inputValue()!=='INV-1'||await page.locator('[name="entries[0][unit_price]"]').inputValue()!=='25.00')throw Error('Saved fields not restored');
    if(!await page.locator('[name="entry_documents[0][]"]').isDisabled())throw Error('Saved invoice still asks for a file');
-   await page.locator('[name="entries[0][serial]"]').fill('NEW-LAST-UNIT');await page.getByRole('button',{name:'Confirm & Push to Stock-In',exact:true}).click();await page.getByRole('alert').filter({hasText:'TEST: receipt validated'}).waitFor();
+   await page.locator('[data-unit-serial]').first().fill('NEW-LAST-UNIT');await page.getByRole('button',{name:'Confirm & Push to Stock-In',exact:true}).click();await page.getByRole('alert').filter({hasText:'TEST: receipt validated'}).waitFor();
    const sent=await page.evaluate(()=>window.sentReceipt);if(!sent.some(([k,v])=>k==='entries[0][invoice_id]'&&v==='1')||sent.some(([k])=>k.startsWith('entry_documents')))throw Error('Reuse submission lost invoice ID or sent a file');
   }
   await page.close();

@@ -15,6 +15,7 @@ if (!function_exists('ensure_requisition_receiving_schema')) {
     function ensure_requisition_receiving_schema($pdo) {
         static $migrated = false;
         if ($migrated || !$pdo) return;
+        if (defined('INVENTORY_DUE_LIVE_READ') && INVENTORY_DUE_LIVE_READ) { $migrated = true; return; }
 
         try {
             // 1. Columns for requisition_items
@@ -1106,12 +1107,12 @@ if (!function_exists('get_system_due_metrics')) {
 
             $sql = "
                 SELECT 
-                    COALESCE(SUM(CASE WHEN ri.due_qty > 0 THEN ri.due_qty ELSE GREATEST(0, (CASE WHEN ri.requested_qty > 0 THEN ri.requested_qty ELSE (CASE WHEN ri.quantity > 0 THEN ri.quantity ELSE 0 END) END) - COALESCE(ri.received_qty, 0)) END), 0) AS total_due_qty,
-                    COUNT(DISTINCT CASE WHEN ri.due_qty > 0 OR ((CASE WHEN ri.requested_qty > 0 THEN ri.requested_qty ELSE (CASE WHEN ri.quantity > 0 THEN ri.quantity ELSE 0 END) END) - COALESCE(ri.received_qty, 0)) > 0 THEN ri.id END) AS total_due_items,
-                    COUNT(DISTINCT CASE WHEN ri.due_qty > 0 OR ((CASE WHEN ri.requested_qty > 0 THEN ri.requested_qty ELSE (CASE WHEN ri.quantity > 0 THEN ri.quantity ELSE 0 END) END) - COALESCE(ri.received_qty, 0)) > 0 THEN ri.requisition_id END) AS total_due_requisitions,
-                    COALESCE(SUM(CASE WHEN ri.requested_qty > 0 THEN ri.requested_qty ELSE (CASE WHEN ri.quantity > 0 THEN ri.quantity ELSE 0 END) END), 0) AS total_requested_qty,
-                    COALESCE(SUM(ri.received_qty), 0) AS total_received_qty,
-                    COUNT(DISTINCT CASE WHEN ri.receiving_status = 'Completed' OR (ri.received_qty > 0 AND (CASE WHEN ri.requested_qty > 0 THEN ri.requested_qty ELSE ri.quantity END) <= ri.received_qty) THEN ri.id END) AS total_completed_items
+                    COALESCE(SUM(GREATEST(0,(CASE WHEN ri.requested_qty > 0 THEN ri.requested_qty WHEN ri.quantity > 0 THEN ri.quantity ELSE 1 END)-GREATEST(0,COALESCE(ri.received_qty,0)))),0) AS total_due_qty,
+                    COUNT(DISTINCT CASE WHEN GREATEST(0,(CASE WHEN ri.requested_qty > 0 THEN ri.requested_qty WHEN ri.quantity > 0 THEN ri.quantity ELSE 1 END)-GREATEST(0,COALESCE(ri.received_qty,0)))>0 THEN ri.id END) AS total_due_items,
+                    COUNT(DISTINCT CASE WHEN GREATEST(0,(CASE WHEN ri.requested_qty > 0 THEN ri.requested_qty WHEN ri.quantity > 0 THEN ri.quantity ELSE 1 END)-GREATEST(0,COALESCE(ri.received_qty,0)))>0 THEN ri.requisition_id END) AS total_due_requisitions,
+                    COALESCE(SUM((CASE WHEN ri.requested_qty > 0 THEN ri.requested_qty WHEN ri.quantity > 0 THEN ri.quantity ELSE 1 END)),0) AS total_requested_qty,
+                    COALESCE(SUM(GREATEST(0,COALESCE(ri.received_qty,0))),0) AS total_received_qty,
+                    COUNT(DISTINCT CASE WHEN GREATEST(0,(CASE WHEN ri.requested_qty > 0 THEN ri.requested_qty WHEN ri.quantity > 0 THEN ri.quantity ELSE 1 END)-GREATEST(0,COALESCE(ri.received_qty,0)))=0 THEN ri.id END) AS total_completed_items
                 FROM requisition_items ri
                 INNER JOIN product_requisition pr ON ri.requisition_id = pr.requisition_id
                 $where_clause
@@ -1132,6 +1133,7 @@ if (!function_exists('get_system_due_metrics')) {
                 return $metrics;
             }
         } catch (Exception $e) {
+            if (defined('INVENTORY_DUE_LIVE_READ') && INVENTORY_DUE_LIVE_READ) throw $e;
             error_log("Failed to fetch system due metrics: " . $e->getMessage());
         }
 
@@ -1239,7 +1241,7 @@ if (!function_exists('get_all_due_requisition_items')) {
             foreach ($raw_items as $row) {
                 $req_qty = (int)($row['requested_qty'] > 0 ? $row['requested_qty'] : (int)$row['raw_quantity']);
                 if ($req_qty <= 0) $req_qty = 1;
-                $recv_qty = (int)($row['received_qty'] ?? 0);
+                $recv_qty = max(0,(int)($row['received_qty'] ?? 0));
                 $calc_due = max(0, $req_qty - $recv_qty);
 
                 // Strictly filter for due_qty > 0
@@ -1350,6 +1352,7 @@ if (!function_exists('get_all_due_requisition_items')) {
             usort($due_items, static fn($a,$b)=>strcmp($b['created_at'],$a['created_at']));
             return $due_items;
         } catch (Exception $e) {
+            if (defined('INVENTORY_DUE_LIVE_READ') && INVENTORY_DUE_LIVE_READ) throw $e;
             error_log("Failed to fetch due requisition items: " . $e->getMessage());
             return [];
         }

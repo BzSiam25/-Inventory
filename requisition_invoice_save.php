@@ -15,6 +15,12 @@ try{
         delete_requisition_invoice($pdo, $req, (int) ($_POST['invoice_id'] ?? 0));
         echo json_encode(['success'=>true,'invoices'=>get_requisition_invoices($pdo,$req)],JSON_HEX_TAG|JSON_HEX_AMP);exit;
     }
+    if (($_POST['mode'] ?? '') === 'add_products') {
+        $coverage=$_POST['coverage']??[];$expected=$_POST['expected']??[];
+        if(!is_array($coverage)||!is_array($expected))throw new InvalidArgumentException('Select invoice products.');
+        add_requisition_invoice_products($pdo,$req,(int)($_POST['invoice_id']??0),$coverage,$expected);
+        echo json_encode(['success'=>true,'invoice_id'=>(int)$_POST['invoice_id'],'invoices'=>get_requisition_invoices($pdo,$req)],JSON_HEX_TAG|JSON_HEX_AMP);exit;
+    }
     if (($_POST['mode'] ?? '') === 'reuse_remaining') {
         extend_requisition_invoice_coverage($pdo,$req,(int)($_POST['invoice_id']??0),(int)($_POST['item_id']??0),(int)($_POST['additional_qty']??0),(int)($_POST['expected_quantity']??-1));
         echo json_encode(['success'=>true,'invoices'=>get_requisition_invoices($pdo,$req)],JSON_HEX_TAG|JSON_HEX_AMP);exit;
@@ -32,7 +38,7 @@ try{
         if(!is_file($path))throw new InvalidArgumentException('Existing document is missing. Upload the invoice.');
         $documents[]=['payment_slip_path'=>$found['file_path'],'payment_slip_original_name'=>$found['file_name'],'payment_slip_ext'=>strtolower(pathinfo($path,PATHINFO_EXTENSION)),'payment_slip_mime'=>(new finfo(FILEINFO_MIME_TYPE))->file($path),'payment_slip_size'=>filesize($path)];
     }
-    $id=create_requisition_invoice($pdo,$req,trim($_POST['vendor']??''),trim($_POST['invoice_no']??''),trim($_POST['invoice_date']??''),$coverage,$documents);
+    $id=create_requisition_invoice($pdo,$req,trim($_POST['vendor']??''),trim($_POST['invoice_no']??''),trim($_POST['invoice_date']??''),$coverage,$documents,($_POST['reallocate_unreceived']??'')==='1');
     echo json_encode(['success'=>true,'invoice_id'=>$id,'invoices'=>get_requisition_invoices($pdo,$req)],JSON_HEX_TAG|JSON_HEX_AMP);
 }catch(Throwable $e){
     foreach($uploaded as $doc){$q=$pdo->prepare("SELECT COUNT(*) FROM requisition_invoices WHERE JSON_CONTAINS(documents, JSON_OBJECT('payment_slip_path', ?))=1");$q->execute([$doc['payment_slip_path']]);if(!$q->fetchColumn())@unlink(__DIR__.'/'.$doc['payment_slip_path']);}

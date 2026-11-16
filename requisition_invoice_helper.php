@@ -85,7 +85,21 @@ function extend_requisition_invoice_coverage(PDO $pdo,string $req,int $invoiceId
         if($own)$pdo->commit();
     }catch(Throwable $e){if($own&&$pdo->inTransaction())$pdo->rollBack();throw $e;}
 }
-function create_requisition_invoice(PDO $pdo,string $req,string $vendor,string $number,string $date,array $coverage,array $documents): int {
+// Add several explicitly selected products to one saved shop invoice atomically.
+function add_requisition_invoice_products(PDO $pdo,string $req,int $invoiceId,array $coverage,array $expected): void {
+    if(!$coverage || count($coverage)>100)throw new InvalidArgumentException('Select between 1 and 100 invoice products.');
+    $own=!$pdo->inTransaction();if($own)$pdo->beginTransaction();
+    try{
+        requisition_invoice_access($pdo,$req,true);
+        foreach($coverage as $item=>$quantity){
+            if(!ctype_digit((string)$item)||filter_var($quantity,FILTER_VALIDATE_INT)===false||filter_var($expected[$item]??null,FILTER_VALIDATE_INT)===false)throw new InvalidArgumentException('Invalid invoice product quantity.');
+            extend_requisition_invoice_coverage($pdo,$req,$invoiceId,(int)$item,(int)$quantity,(int)$expected[$item]);
+        }
+        if($own)$pdo->commit();
+    }catch(Throwable $error){if($own&&$pdo->inTransaction())$pdo->rollBack();throw $error;}
+}
+
+function create_requisition_invoice(PDO $pdo,string $req,string $vendor,string $number,string $date,array $coverage,array $documents,bool $reallocateUnreceived=false): int {
     $vendor=trim($vendor);$number=trim($number);$parsed=DateTimeImmutable::createFromFormat('!Y-m-d',$date);
     if($vendor===''||$number===''||strlen($vendor)>255||strlen($number)>255||!$parsed||$parsed->format('Y-m-d')!==$date||$date>date('Y-m-d'))throw new InvalidArgumentException('Enter vendor, invoice number and a valid invoice date.');
     if(!$documents||!$coverage)throw new InvalidArgumentException('Attach an invoice and select its products and quantities.');
@@ -97,7 +111,24 @@ function create_requisition_invoice(PDO $pdo,string $req,string $vendor,string $
             $q=$pdo->prepare('SELECT requested_qty,quantity FROM requisition_items WHERE id=? AND requisition_id=? FOR UPDATE');$q->execute([$item,$req]);$row=$q->fetch(PDO::FETCH_ASSOC);
             if(!$row)throw new InvalidArgumentException('Invoice product does not belong to this requisition.');
             $q=$pdo->prepare('SELECT COALESCE(SUM(quantity),0) FROM requisition_invoice_items WHERE requisition_item_id=?');$q->execute([$item]);
-            if((int)$q->fetchColumn()+(int)$qty>(int)($row['requested_qty']?:$row['quantity']))throw new InvalidArgumentException('Invoice coverage exceeds requested quantity. Check existing invoices.');
+            $allocated=(int)$q->fetchColumn();
+            $excess=max(0,$allocated+(int)$qty-(int)($row['requested_qty']?:$row['quantity']));
+            if($excess && !$reallocateUnreceived)throw new InvalidArgumentException('Invoice coverage exceeds requested quantity. Check existing invoices.');
+            if($excess){
+                // Only the explicitly confirmed, not-yet-received allocation can move shops.
+                $links=$pdo->prepare('SELECT ii.invoice_id,ii.quantity FROM requisition_invoice_items ii JOIN requisition_invoices i ON i.id=ii.invoice_id WHERE ii.requisition_item_id=? AND i.requisition_id=? ORDER BY ii.invoice_id FOR UPDATE');
+                $links->execute([$item,$req]);
+                foreach($links->fetchAll(PDO::FETCH_ASSOC) as $link){
+                    $used=$pdo->prepare('SELECT COALESCE(SUM(quantity),0) FROM requisition_vendor_receipts WHERE invoice_id=? AND requisition_item_id=?');$used->execute([$link['invoice_id'],$item]);
+                    $move=min($excess,max(0,(int)$link['quantity']-(int)$used->fetchColumn()));
+                    if(!$move)continue;
+                    $left=(int)$link['quantity']-$move;
+                    if($left)$pdo->prepare('UPDATE requisition_invoice_items SET quantity=? WHERE invoice_id=? AND requisition_item_id=?')->execute([$left,$link['invoice_id'],$item]);
+                    else $pdo->prepare('DELETE FROM requisition_invoice_items WHERE invoice_id=? AND requisition_item_id=?')->execute([$link['invoice_id'],$item]);
+                    $excess-=$move;if(!$excess)break;
+                }
+                if($excess)throw new InvalidArgumentException('Some units have already been received. Reload and select only the remaining units.');
+            }
         }
         $pdo->prepare('INSERT INTO requisition_invoices(requisition_id,vendor_name,invoice_no,invoice_date,documents,created_by) VALUES (?,?,?,?,?,?)')->execute([$req,$vendor,$number,$date,json_encode($documents,JSON_THROW_ON_ERROR),$_SESSION['emp_id']??null]);$id=(int)$pdo->lastInsertId();
         $q=$pdo->prepare('INSERT INTO requisition_invoice_items(invoice_id,requisition_item_id,quantity) VALUES (?,?,?)');

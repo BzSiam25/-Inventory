@@ -9,6 +9,7 @@ require_once __DIR__ . '/requisition_receiving_helper.php';
 ensure_requisition_receiving_schema($pdo);
 require_once __DIR__.'/requisition_invoice_helper.php';
 ensure_requisition_invoice_schema($pdo);
+require_once __DIR__.'/product_requisition_edit_helper.php';
 
 if (!isset($_GET['req_id'])) {
     die("Requisition ID is missing.");
@@ -121,10 +122,8 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
 
         try {
             $pdo->beginTransaction();
-            $invoiceCheck=$pdo->prepare('SELECT id FROM requisition_invoices WHERE requisition_id=? LIMIT 1 FOR UPDATE');
-            $invoiceCheck->execute([$req_id]);
-            if($invoiceCheck->fetchColumn())throw new RuntimeException('This requisition has saved invoices. Its product records cannot be replaced. Receive remaining deliveries from Requisition History.');
-
+            $pdo->prepare('SELECT requisition_id FROM product_requisition WHERE requisition_id=? FOR UPDATE')->execute([$req_id]);
+            $editTotals = update_product_requisition_items($pdo, $req_id, $_POST, $is_super_admin, $req_company);
             // 1. Update parent requisition record
             $stmt = $pdo->prepare("UPDATE product_requisition SET 
                 req_date=?, emp_join_date=?, emp_status=?, requested_by=?, designation=?, 
@@ -141,7 +140,9 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
             ]);
 
             // 2. Replace beneficiary records in child table
-            $pdo->prepare("DELETE FROM requisition_beneficiaries WHERE requisition_id=?")->execute([$req_id]);
+            $keepBeneficiaries = array_column($beneficiaries_data, 'emp_id');
+            $marks = implode(',', array_fill(0, count($keepBeneficiaries), '?'));
+            $pdo->prepare("DELETE FROM requisition_beneficiaries WHERE requisition_id=? AND beneficiary_emp_id NOT IN ($marks)")->execute(array_merge([$req_id], $keepBeneficiaries));
 
             $stmt_b = $pdo->prepare("INSERT INTO requisition_beneficiaries (
                 requisition_id, employee_status, employee_join_date, beneficiary_emp_id, 
@@ -149,6 +150,12 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
 
             foreach ($beneficiaries_data as $b) {
+                $existingB=$pdo->prepare('SELECT id FROM requisition_beneficiaries WHERE requisition_id=? AND beneficiary_emp_id=?');
+                $existingB->execute([$req_id,$b['emp_id']]);
+                if($existingBId=$existingB->fetchColumn()){
+                    $pdo->prepare('UPDATE requisition_beneficiaries SET employee_status=?,employee_join_date=?,beneficiary_name=?,beneficiary_designation=?,beneficiary_dept=?,beneficiary_section=? WHERE id=?')->execute([$b['status'],$b['join_date'],$b['name'],$b['designation'],$b['dept'],$b['section'],$existingBId]);
+                    continue;
+                }
                 $stmt_b->execute([
                     $req_id,
                     $b['status'],
@@ -161,60 +168,9 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                 ]);
             }
 
-            // 3. Preserve existing received quantities before updating items
-            $existing_items_stmt = $pdo->prepare("SELECT item_name, received_qty FROM requisition_items WHERE requisition_id = ?");
-            $existing_items_stmt->execute([$req_id]);
-            $existing_received_by_name = [];
-            while ($ex = $existing_items_stmt->fetch(PDO::FETCH_ASSOC)) {
-                $existing_received_by_name[strtolower(trim($ex['item_name']))] = (int)$ex['received_qty'];
-            }
-
-            // Replace item records with accurate quantity & due calculations
-            $pdo->prepare("DELETE FROM requisition_items WHERE requisition_id=?")->execute([$req_id]);
-
-            if (!empty($_POST['item_name']) && is_array($_POST['item_name'])) {
-                $stmt_item = $pdo->prepare("INSERT INTO requisition_items (
-                    requisition_id, item_name, specification, quantity, 
-                    company_name, required_for, purpose_reason, product_status,
-                    requested_qty, received_qty, due_qty, receiving_status
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-
-                $total_new_due = 0;
-                $total_new_recv = 0;
-
-                for ($i = 0; $i < count($_POST['item_name']); $i++) {
-                    if (!empty($_POST['item_name'][$i])) {
-                        $item_name = trim($_POST['item_name'][$i]);
-                        $qty = max(1, (int)($_POST['quantity'][$i] ?? 1));
-                        $recv = $existing_received_by_name[strtolower($item_name)] ?? 0;
-                        $recv = min($recv, $qty);
-                        $due = max(0, $qty - $recv);
-                        $item_status = ($due == 0) ? 'Completed' : (($recv > 0) ? 'Partial' : 'Pending');
-
-                        $total_new_due += $due;
-                        $total_new_recv += $recv;
-
-                        $row_comp = $is_super_admin 
-                            ? (!empty($_POST['company_name'][$i]) ? trim($_POST['company_name'][$i]) : $req_company) 
-                            : $req_company;
-
-                        $stmt_item->execute([
-                            $req_id,
-                            $item_name,
-                            $_POST['specification'][$i] ?? '',
-                            $qty,
-                            $row_comp,
-                            $_POST['required_for'][$i] ?? '',
-                            $_POST['purpose_reason'][$i] ?? '',
-                            $_POST['product_status'][$i] ?? 'New',
-                            $qty,
-                            $recv,
-                            $due,
-                            $item_status
-                        ]);
-                    }
-                }
-
+            {
+                $total_new_due = $editTotals['due'];
+                $total_new_recv = $editTotals['received'];
                 // Aggregate item summary fields for parent product_requisition record
                 $agg_item_names = implode(', ', array_unique(array_filter(array_map('trim', $_POST['item_name'] ?? []))));
                 $agg_specs      = implode('; ', array_filter(array_map('trim', $_POST['specification'] ?? [])));
@@ -243,7 +199,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
             $pdo->commit();
             $message = "<div class='alert alert-success'><i class='fas fa-check-circle me-2'></i> Requisition Updated successfully!</div>";
         } catch (Exception $e) {
-            $pdo->rollBack();
+            if ($pdo->inTransaction()) $pdo->rollBack();
             $message = "<div class='alert alert-danger'><i class='fas fa-exclamation-circle me-2'></i> Error: " . htmlspecialchars($e->getMessage()) . "</div>";
         }
     }
@@ -484,6 +440,7 @@ $factory_names = get_factory_names();
 <div id="dynamic_items">
     <?php foreach($items as $index => $item): ?>
     <div class="item-row mb-3" data-item-index="<?= $index + 1 ?>">
+        <input type="hidden" name="item_id[]" value="<?= (int)($item['id'] ?? 0) ?>">
         <div class="item-card-header">
             <span class="item-tagline"><i class="fas fa-boxes-stacked text-success"></i> Item for Beneficiary <?= $index + 1 ?></span>
             <div class="remove-item-wrapper" style="<?= count($items) > 1 ? '' : 'display: none;' ?>">
@@ -705,6 +662,7 @@ $factory_names = get_factory_names();
             let $userField = $(this).find('input[name="required_for[]"]');
             let currentVal = $userField.val().trim();
             let prevAuto = $userField.data('auto-val') || '';
+            if (Number($(this).find('input[name="item_id[]"]').val()) > 0) return;
 
             if ($items.length === 1 && allBList.length > 1) {
                 bInfo = ` (All ${allBList.length} Beneficiaries)`;
@@ -759,6 +717,7 @@ $factory_names = get_factory_names();
 
         let rowHtml = `
         <div class="item-row mb-3" data-item-index="${count}">
+            <input type="hidden" name="item_id[]" value="0">
             <div class="item-card-header">
                 <span class="item-tagline"><i class="fas fa-boxes-stacked text-success"></i> Item for Beneficiary ${count}</span>
                 <div class="remove-item-wrapper">

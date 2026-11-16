@@ -1,5 +1,8 @@
 <?php
 // due_products.php
+$dueLiveRequest=(($_SERVER['REQUEST_METHOD']??'GET')==='GET'&&($_GET['action']??'')==='live');
+if($dueLiveRequest)define('INVENTORY_DUE_LIVE_READ',true);
+header('Cache-Control: no-store, private');
 // Dedicated Enterprise Due Product Tracking & Management Ledger
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/requisition_receiving_helper.php';
@@ -15,10 +18,10 @@ if (!isset($_SESSION['logged_in']) || !$_SESSION['logged_in']) {
     exit;
 }
 
-ensure_requisition_receiving_schema($pdo);
+if(!$dueLiveRequest)ensure_requisition_receiving_schema($pdo);
 require_once __DIR__.'/requisition_invoice_helper.php';
-ensure_requisition_invoice_schema($pdo);
-ensure_service_requisition_schema($pdo);
+if(!$dueLiveRequest)ensure_requisition_invoice_schema($pdo);
+if(!$dueLiveRequest)ensure_service_requisition_schema($pdo);
 $_SESSION['requisition_invoice_csrf']??=bin2hex(random_bytes(32));
 if(empty($_SESSION['due_receive_csrf']))$_SESSION['due_receive_csrf']=bin2hex(random_bytes(32));
 
@@ -107,12 +110,12 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['action']) && 
         foreach($request['items'] as $item)if((int)$item['id']===$item_id){$selected_item=$item;break;}
         if(!$selected_item)throw new InvalidArgumentException('Requisition item not found.');
         $due=max(0,(int)($selected_item['requested_qty']?:$selected_item['quantity'])-(int)$selected_item['received_qty']);
-        $entry_data=build_due_receipt_entries($_POST['entries']??[],$item_id,$due,$_FILES['entry_documents']??[],get_factory_names(),fn($company)=>check_company_access($company),get_requisition_invoices($pdo,$req_id));
+        $entry_data=build_due_product_receipts($_POST['entries']??[],$request['items'],$item_id,$_FILES['entry_documents']??[],get_factory_names(),fn($company)=>check_company_access($company),get_requisition_invoices($pdo,$req_id));
         $recv_qtys=$entry_data['receiving_now'];$metadata=$entry_data['metadata'];
         $metadata['payment_documents']=store_requisition_receipt_documents([],$entry_data['vendor_files'],$metadata['vendor_lines'],$recv_qtys);
         if($metadata['payment_documents'])$metadata=array_merge($metadata,$metadata['payment_documents'][0]);
         $pdo->beginTransaction();
-        prepare_due_requisition_invoices($pdo,$req_id,$item_id,$metadata);
+        foreach(array_keys($recv_qtys) as $receivingItem)prepare_due_requisition_invoices($pdo,$req_id,(int)$receivingItem,$metadata);
         $res = process_requisition_partial_receiving($pdo, $req_id, $recv_qtys, $metadata);
         $pdo->commit();
         if($receive_ajax){header('Content-Type: application/json');echo json_encode(['success'=>true,'message'=>$res['message']]);exit;}
@@ -136,7 +139,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['action']) && 
 // --------------------------------------------------------------------
 $flash_success = $_SESSION['flash_success'] ?? '';
 $flash_error = $_SESSION['flash_error'] ?? '';
-unset($_SESSION['flash_success'], $_SESSION['flash_error']);
+if(!$dueLiveRequest)unset($_SESSION['flash_success'], $_SESSION['flash_error']);
 
 $is_super_admin = is_super_admin();
 $is_admin       = is_company_admin() || $is_super_admin;
@@ -152,18 +155,21 @@ if (!$is_super_admin) {
     $company = trim($_GET['company'] ?? 'all');
 }
 
+// Read all displayed totals and rows from one consistent database snapshot.
+$ownsDueSnapshot=!$pdo->inTransaction();
+if($ownsDueSnapshot){$pdo->exec('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');$pdo->beginTransaction();}
 // Company Scoped metrics (Super Admin sees all, restricted users see only their company)
-$system_metrics = get_system_due_metrics($pdo, $is_super_admin ? null : $company);
+$system_metrics = get_system_due_metrics($pdo, $company==='all'?null:$company);
 
 // Unfiltered due items scoped by RBAC
 $all_unfiltered_due = get_all_due_requisition_items($pdo, [], $is_super_admin ? null : $company);
 
-$category_counts = ['all' => count($all_unfiltered_due)];
+$category_counts = ['all' => 0];
 $company_counts = ['all' => count($all_unfiltered_due)];
 
 foreach ($all_unfiltered_due as $d_it) {
     $cat_k = $d_it['category_meta']['key'] ?? 'others';
-    $category_counts[$cat_k] = ($category_counts[$cat_k] ?? 0) + 1;
+    if($company==='all'||$d_it['company_code']===$company){$category_counts['all']++;$category_counts[$cat_k] = ($category_counts[$cat_k] ?? 0) + 1;}
 
     $cmp = $d_it['company_code'] ?? 'HO';
     $company_counts[$cmp] = ($company_counts[$cmp] ?? 0) + 1;
@@ -191,6 +197,8 @@ $filtered_due_qty_sum = array_sum(array_column($due_items, 'due_qty'));
 $filtered_req_qty_sum = array_sum(array_column($due_items, 'requested_qty'));
 $filtered_recv_qty_sum = array_sum(array_column($due_items, 'received_qty'));
 
+if($ownsDueSnapshot)$pdo->commit();
+if($dueLiveRequest)header('X-Due-Snapshot: 1');
 // Helper for generating stateful URLs
 function build_due_url($params = []) {
     $current = $_GET;
@@ -220,13 +228,17 @@ function build_due_url($params = []) {
   <!-- Layout Stylesheet -->
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/css/bootstrap.min.css" rel="stylesheet">
   <link rel="stylesheet" href="css/due-tracking.css">
-  <link rel="stylesheet" href="css/due_products_page.css?v=20261028-2">
+  <link rel="stylesheet" href="css/due_products_page.css?v=20261116-6">
   
   <!-- Vanilla JS Engine -->
-  <script src="js/due-tracking.js?v=20261112-5" defer></script>
+  <script src="js/due_invoice_manager.js?v=20261116-9" defer></script>
+  <script src="js/due-tracking.js?v=20261116-8" defer></script>
+  <script src="js/receive_window.js?v=20261116-8" defer></script>
   <script src="js/service_receiving.js?v=20261112-1" defer></script>
+  <script src="js/due_live.js?v=20261116-1" defer></script>
 
-<link rel="stylesheet" href="css/due_receiving_entries.css?v=20261112-1">
+<link rel="stylesheet" href="css/due_receiving_entries.css?v=20261116-8">
+<link rel="stylesheet" href="css/receive_window.css?v=20261116-8">
 </head>
 <body>
 <div class="container-fluid p-0">
@@ -241,10 +253,11 @@ function build_due_url($params = []) {
     <!-- 1. PAGE HEADER -->
     <header class="due-header">
       <div class="due-header-info">
+        <span class="due-page-eyebrow">RECEIVING WORKSPACE</span>
         <div class="due-title-row">
           <h1 class="due-title">Requisition Due Items</h1>
           <span class="due-badge-live">
-            <span class="due-badge-pulse-dot"></span> Live pending ledger
+            <span class="due-badge-pulse-dot"></span> <span id="dueLiveStatus" role="status" aria-live="polite">Live · updates every 10s</span>
           </span>
         </div>
         <p class="due-subtitle">Receive purchased products and service returns against your requisitions.</p>
@@ -255,7 +268,7 @@ function build_due_url($params = []) {
           <i class="fas fa-history"></i> Requisition history
         </a>
         <a href="stock_in.php" class="due-btn due-btn-primary">
-          <i class="fas fa-box-open"></i> Full stock in
+          <i class="fas fa-box-open"></i> Stock In
         </a>
       </div>
     </header>
@@ -284,7 +297,7 @@ function build_due_url($params = []) {
     ?>
     <section class="due-summary-panel" aria-label="Fulfillment overview">
       <div class="due-summary-hero">
-        <div class="due-hero-label">Fulfillment progress</div>
+        <div class="due-hero-label">Fulfillment · all categories<?= $company!=='all'?' · '.htmlspecialchars($company):' · all companies' ?></div>
         <div class="due-hero-stat">
           <span class="due-hero-received"><?= number_format($total_recv_all) ?></span> of <?= number_format($total_req_all) ?> units received
           <span class="due-hero-pct"><?= $progress_pct ?>%</span>
@@ -310,6 +323,7 @@ function build_due_url($params = []) {
       </div>
     </section>
 
+    <section class="due-filter-panel" aria-label="Filter due items">
     <!-- 3. CATEGORY PILL CHIPS -->
     <?php
     $cat_tabs = [
@@ -397,9 +411,12 @@ function build_due_url($params = []) {
       </div>
     </div>
 
+    </section>
+
     <!-- 5. MAIN DUE PRODUCTS ROW-BASED LIST CONTAINER -->
     <div class="due-list-container">
       <div class="due-list-header">
+        <strong class="due-ledger-title">Pending products &amp; service returns</strong>
         <div class="due-showing-text">
           Showing <strong><?= $total_records > 0 ? ($offset + 1) : 0 ?></strong> - <strong><?= min($offset + $per_page, $total_records) ?></strong> of <strong><span id="dueVisibleCount"><?= $total_records ?></span></strong> due items 
           (Sum of due units on filter: <strong class="due-sum-badge"><?= number_format($filtered_due_qty_sum) ?></strong>)
@@ -589,14 +606,17 @@ function build_due_url($params = []) {
     <input type="hidden" name="action" value="process_receive">
     <input type="hidden" name="requisition_id" id="dialog_req_id">
     <input type="hidden" name="requisition_item_id" id="dialog_item_id">
-    <div class="due-dialog-header"><h3 class="due-dialog-title" id="dialogTitle">Receive Product</h3><button type="button" class="due-dialog-close" aria-label="Close dialog">&times;</button></div>
+    <div class="due-dialog-header"><div class="receive-window-heading"><span class="receive-window-mark" aria-hidden="true">↙</span><div><span class="receive-eyebrow">REQUISITION RECEIVING</span><h3 class="due-dialog-title" id="dialogTitle">Receive products</h3></div></div><div class="receive-window-actions"><span class="receive-resize-hint">Drag edges to resize</span><button type="button" class="receive-maximize" aria-label="Maximize popup" title="Maximize / restore">⛶</button><button type="button" class="due-dialog-close" aria-label="Close dialog">&times;</button></div></div>
     <div class="due-dialog-body">
-      <div class="due-dialog-item-box"><div id="dialog_item_title" class="due-dialog-item-title"></div><div id="dialog_item_meta" class="due-dialog-item-meta"></div><div id="dialog_item_progress"></div></div>
-      <p class="receipt-required-note">Saved invoices restore supplier, invoice and price. Upload only for a new invoice. Enter the new delivery date and unit serials. Add an entry for another shop or invoice.</p>
+      <section class="receive-context-bar"><div class="due-dialog-item-box"><span class="receive-context-label">RECEIVING FOR</span><div class="receive-product-title-row"><div id="dialog_item_title" class="due-dialog-item-title"></div><div id="dialog_item_progress"></div></div><div id="dialog_item_meta" class="due-dialog-item-meta"></div></div></section>
+      <section class="receive-delivery-panel"><div class="receive-section-heading"><span class="receive-step-number">02</span><div><h4>Receive delivery</h4><p>Enter only the products in your hands today.</p></div></div>
+      <fieldset id="receiveDeliveryFields">
       <div id="receiptEntries"></div>
-      <button type="button" class="due-btn due-btn-secondary" id="addReceiptEntry"><i class="fas fa-plus" aria-hidden="true"></i> Add</button>
+      <button type="button" class="due-btn due-btn-secondary" id="addReceiptEntry"><i class="fas fa-plus" aria-hidden="true"></i> Add another delivery entry</button>
       <div class="receipt-totals"><p id="receiptEntryTotal" role="status"></p><div>Grand Total <strong id="receiptGrandTotal" aria-live="polite">0.00</strong></div></div>
+      </fieldset>
       <p id="receiptEntryError" role="alert" hidden></p>
+      </section>
     </div>
     <div class="due-dialog-footer"><button type="button" class="due-btn due-btn-secondary" id="dialogCancelBtn">Cancel</button><button type="submit" class="due-btn due-btn-primary" id="dialogConfirmBtn">Confirm &amp; Push to Stock-In</button></div>
   </form>

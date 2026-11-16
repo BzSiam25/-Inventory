@@ -131,6 +131,9 @@ if ($action == 'entry') {
 
     // Step 3: Prepare SQL to insert data into the database
     $custom_data = collect_custom_post($pdo, 'printer', $company_code);
+    foreach (['existing_section','existing_company'] as $assignmentField) {
+        if (array_key_exists($assignmentField, $_POST)) $custom_data[$assignmentField] = trim((string)$_POST[$assignmentField]);
+    }
     $extra_cols = '';
     $extra_placeholders = '';
     $extra_binds = [];
@@ -495,6 +498,9 @@ if ($action == 'entry') {
 
       // Update the record
       $custom_data = collect_custom_post($pdo, 'printer', $company_code);
+    foreach (['existing_section','existing_company'] as $assignmentField) {
+        if (array_key_exists($assignmentField, $_POST)) $custom_data[$assignmentField] = trim((string)$_POST[$assignmentField]);
+    }
       $extra_set = '';
       $extra_binds_u = [];
       foreach ($custom_data as $ccol => $cval) {
@@ -854,7 +860,7 @@ body, .main-content, .container-fluid {
                 if (companyGroup) companyGroup.style.display = '';
                 if (assignedDeptGroup) assignedDeptGroup.style.display = 'none';
 
-                if (empNameInput) empNameInput.required = true;
+                if (empNameInput) empNameInput.required = false;
                 if (assignedDeptInput) assignedDeptInput.required = false;
             } else {
                 if (empIdGroup) empIdGroup.style.display = 'none';
@@ -873,7 +879,7 @@ body, .main-content, .container-fluid {
                 if (desigInput) desigInput.value = '';
                 if (deptInput) deptInput.value = '';
                 
-                if (assignedDeptInput) assignedDeptInput.required = true;
+                if (assignedDeptInput) assignedDeptInput.required = false;
             }
         }
 
@@ -1096,11 +1102,11 @@ body, .main-content, .container-fluid {
               <!-- Assignment Type -->
               <div class="col-md-4">
                 <div class="form-floating">
-                  <select class="form-select" id="assignment_type" name="assignment_type" required>
+                  <select class="form-select" id="assignment_type" name="assignment_type">
                     <option value="employee" selected>Employee Assignment</option>
                     <option value="department">Department Assignment</option>
                   </select>
-                  <label for="assignment_type">Assignment Type <span class="text-danger">*</span></label>
+                  <label for="assignment_type">Assignment Type <small class="text-muted">(Optional)</small></label>
                 </div>
               </div>
 
