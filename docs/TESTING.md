@@ -22,6 +22,14 @@ php tests/return_stock_detachment.php
 php tests/recycle_asset_safety.php
 php tests/email_request_items_integration.php
 php tests/email_progress_integration.php
+php tests/email_directory_sync_integration.php
+php tests/service_requisitions_integration.php
+php tests/service_receiving_integration.php
+php tests/requisition_invoices_integration.php
+php tests/requisition_numbers_integration.php
+php tests/due_metrics_integration.php
+php tests/invoice_shop_split_integration.php
+php tests/asset_view_fields.php
 php tests/shared_asset_assignment_integration.php
 ```
 
@@ -50,6 +58,14 @@ node tests/internal_office_assets_ui.cjs
 node tests/dashboard_office_live_ui.cjs
 node tests/stock_overview_live_ui.cjs
 node tests/vendor_receiving_ui.cjs
+node tests/due_invoices_ui.cjs
+node tests/due_live_ui.cjs
+node tests/due_shared_invoices_ui.cjs
+node tests/invoice_shop_split_ui.cjs
+node tests/receive_window_ui.cjs
+node tests/service_requisitions_ui.cjs
+node tests/service_receiving_ui.cjs
+node tests/asset_view_fields_ui.cjs
 ```
 
 Scripts use `BROWSER_EXECUTABLE` when set. On Windows, their default is the installed Microsoft Edge binary; adjust that path for another platform. Browser fixtures mock requests and should not submit changes to a live application.

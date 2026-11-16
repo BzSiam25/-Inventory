@@ -1,6 +1,37 @@
 # Changelog
 
-## Unreleased â€” 2026-10-29
+## [2.7.0] — 2026-11-16
+
+### Added
+
+- **Due Products & Receiving Portal (`due_products.php`):**
+  - Live due quantities tracking with automated 10-second background polling (`due_live.js`, `due_metrics_integration.php`).
+  - Modal receiving window (`receive_window.js`, `css/receive_window.css`) supporting per-unit serial validation and batch transactions.
+  - Multi-shop invoice splitting supporting both **Same Shop** (single shared invoice) and **Different Shops** (product-by-product invoice allocations).
+  - Dedicated due receipt entries engine (`due_receipt_entries_helper.php`, `css/due_receiving_entries.css`).
+  - Invoice document linking and reusable upload storage ([RECEIVING_INVOICES.md](docs/RECEIVING_INVOICES.md)).
+- **Service Requisition Module (`service_requisition.php`):**
+  - End-to-end workflow for external hardware maintenance, repair estimates, vendor assignment, and service receiving.
+  - Domain helpers (`service_requisition_helper.php`, `service_receiving_helper.php`) and full UI/integration test suites.
+- **Asset Profile Dynamic View Fields (`asset_profiles_view.php`):**
+  - Dynamic attribute display configuration (`asset_view_fields_helper.php`, `js/asset_view_fields.js`) per hardware category.
+- **Yearly Requisition Numbering:**
+  - Standardized sequence generator for `COMPANY-Requisition-YYYY-NN` and `COMPANY-Email-YYYY-NN` with transaction-locked InnoDB counters.
+- **Email Directory Sync & Handover Tracking:**
+  - Automated directory synchronization connecting completed email requisitions to active `email_info` and logging user handover history.
+- **Comprehensive Integration & UI Test Suite:**
+  - Added test suites for service requisitions, due live metrics, invoice shop splitting, and asset view field customizations.
+
+### Changed
+
+- Requisition signature title updates across all print templates (`printer.php`, `print_product_req.php`).
+- Purchase history upgraded with multi-keyword cross-column search, vendor expenditure metrics, and document viewer fixes.
+- Increased table height across all category views and scrap register for higher information density.
+- Requisition edit helper modularization (`product_requisition_edit_helper.php`).
+
+---
+
+## [2.6.0] — 2026-10-29
 
 ### Added
 

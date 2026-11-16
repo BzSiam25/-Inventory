@@ -1,7 +1,7 @@
 # Purbani IT Asset & Inventory Management System
 ## Comprehensive Technical & Operational Architecture Documentation
 
-> **System Version:** 2.6 (Enterprise Production)  
+> **System Version:** 2.7 (Enterprise Production)  
 > **Target Enterprise:** Purbani Group (Head Office & Manufacturing Units)  
 > **Repository:** [https://github.com/BzSiam25/-Inventory](https://github.com/BzSiam25/-Inventory)  
 > **Primary Technology Stack:** PHP 8.1+, MySQL 8.0 / MariaDB 10.5+, Apache 2.4, Bootstrap 5, FontAwesome 6, Flatpickr, PhpSpreadsheet, TCPDF  
@@ -29,9 +29,11 @@ The platform operates as a multi-unit management environment supporting 10 disti
 ### 1.2 Core Capabilities
 * **Centralized Physical Asset Registry:** Unified management of all enterprise hardware with corporate asset tags (e.g. `HO-LP-141`) mapped to original manufacturer serial numbers (S/N).
 * **Multi-Stage Procurement & Stock Ledger:** Granular Stock-In receiving, invoice document attachments, multi-vendor deliveries, partial fulfillments, and stock deduction (Stock-Out).
-* **Dual Requisition Engine:**
+* **Multi-Tier Requisition Engine:**
   - *Product Requisitions:* Multi-item hardware and accessory requisitions with vendor receipt splitting, due quantity tracking, approval printouts, and automated stock-in handshakes.
+  - *Service Requisitions:* Dedicated procurement channel for hardware servicing, external diagnostics, vendor repair invoices, and return-to-service sign-offs.
   - *Email Requisitions:* Official enterprise email account provisioning, multi-beneficiary handling, directory synchronization with `email_info`, and lifecycle state tracking.
+* **Due Products & Delivery Receiving Ledger:** Comprehensive partial arrival tracking (`due_products.php`) supporting Same Shop and Different Shops invoice models with individual unit serial verification.
 * **Internal Custody & Transfer Management:**
   - *Internal Handover:* Intra-company asset reassignments between employees preserving asset tags and logging immutable ownership audit trails.
   - *Inter-Office Transfers:* Controlled dispatch and receiving of physical equipment across factory locations.
@@ -112,9 +114,12 @@ Historically, the system maintained individual, disjointed database tables for e
 | `return_stock_in.php` | Return Management | Dedicated holding pool for returned/damaged devices; keeps them segregated from active stock. |
 | `repair_management.php` | Maintenance | Tracks devices sent for external or internal repair, cost, replaced components, and test logs. |
 | `product_requisition.php` | Procurement Requisition | Multi-item purchase requests with approval workflows and vendor receipts. |
+| `due_products.php` | Procurement Receiving | Due products ledger tracking pending delivery balances, live metrics, and shop invoice receiving. |
+| `service_requisition.php` | Service Management | Workflow for external equipment diagnostics, maintenance requests, and vendor service invoices. |
 | `requisition_history.php` | Procurement Requisition | Archive of all submitted, approved, and received product purchase requisitions. |
 | `email_requisition.php` | IT Services Requisition | Requests for corporate email accounts with multi-beneficiary support. |
 | `email_info.php` | IT Services Directory | Central registry of all active corporate email addresses and assigned users. |
+| `asset_profiles_view.php` | Asset Management | Dynamic management of asset attribute fields and category column visibility. |
 | `manage_employees.php` | Directory | Manages employee records (`employee_info`) used as asset custody recipients. |
 | `manage_companies.php` | Administration | Configures corporate operating companies and factory branches. |
 | `recyclebin.php` | Data Protection | Soft-deleted asset buffer allowing restoration or permanent scrapping. |
@@ -140,10 +145,15 @@ The application provides direct endpoints for individual hardware types that sea
 * `config.php` – Virtualization PDO wrapper, SQL rewriter, session validation, date formatters.
 * `return_stock_helper.php` – Governs state transitions for returned devices (`available`, `repair`, `reassigned`).
 * `internal_transfer_helper.php` – Manages person-to-person handovers, optimistic concurrency versioning, and timeline building.
+* `due_receipt_entries_helper.php` – Multi-entry delivery receiving engine with per-unit serial checks and transaction guarantees.
 * `requisition_receiving_helper.php` – Partial receiving engine, due calculation, payment slips, and automated stock-in synchronization.
+* `requisition_invoice_helper.php` / `requisition_invoice_save.php` – Shop invoice management, multi-product line mappings, and reusable document attachments.
 * `requisition_vendor_helper.php` – Vendor invoice splitting and receipt allocations.
+* `product_requisition_edit_helper.php` – Modularized handler for editing multi-item purchase requisitions.
+* `service_requisition_helper.php` / `service_receiving_helper.php` – Core business rules for service requisitions, diagnostic entries, and service fulfillment.
 * `email_progress_helper.php` – Multi-state progress machine for corporate email provisioning.
 * `email_directory_sync_helper.php` – Synchronizes completed email requisitions into active directory `email_info`.
+* `asset_view_fields_helper.php` – Dynamic column configuration and field visibility projection for category asset profiles.
 * `custom_columns_helper.php` – Dynamic specification fields per equipment category.
 * `notification_helper.php` – Central alerts, low-stock notifications, and banner messages.
 * `dashboard_metrics_helper.php` – High-performance caching and aggregation for dashboard metric cards.
@@ -722,6 +732,69 @@ php tests/requisition_invoices_integration.php
 # 3. Static Code Linter
 php tools/checks/lint.php
 ```
+
+---
+
+## 9. Due Products Tracking & Multi-Shop Receiving Architecture
+
+The **Due Products & Delivery Receiving System** (`due_products.php`) enables real-time auditing and partial delivery fulfillment against approved product purchase requisitions.
+
+```mermaid
+flowchart TD
+    Req[Approved Product Requisition] --> DuePortal["Due Products Portal (due_products.php)"]
+    DuePortal --> ModeCheck{Receiving Mode}
+    ModeCheck -->|Same Shop| SharedInv["Single Shared Invoice (All Products)"]
+    ModeCheck -->|Different Shops| SplitInv["Product-by-Product Shop Invoices"]
+    SharedInv --> DocAttach["Upload / Link Invoice Document Once"]
+    SplitInv --> DocAttach
+    DocAttach --> DelEntry["Delivery Entry (Batch Window)"]
+    DelEntry --> SerialBoxes["Dynamic Per-Unit Serial Boxes (Unit 1, Unit 2...)"]
+    SerialBoxes --> AtomicSave["Single Atomic Transaction (stock_in, assets, vendor_receipts)"]
+    AtomicSave --> Stock["Active Inventory Updated"]
+```
+
+### 9.1 Multi-Shop Receiving Layouts
+1. **Same Shop Mode:**
+   - Designed for shipments where all items in a requisition originate from a single supplier.
+   - All unlinked products across multiple hardware categories are selected by default.
+   - Uploads the supplier's challan/invoice document once, linking all items simultaneously.
+2. **Different Shops Mode:**
+   - Designed for split procurements where products are sourced from different vendors.
+   - Allows attaching distinct supplier invoices and challan documents to individual requisition items.
+   - Supports splitting quantities of a single requisition line item between multiple vendors.
+
+### 9.2 Per-Unit Serial Verification & Integrity
+- Rather than accepting error-prone comma-delimited strings, the receiving window dynamically renders individual, labeled input fields for each incoming hardware unit (e.g., `Laptop · Unit 1`, `Laptop · Unit 2`).
+- The server validates unique serial numbers across active assets, rejects duplicates, and processes insertions within an atomic transaction.
+
+### 9.3 Live Metrics & Non-Blocking Polling
+- **Real-Time Synchronization:** `due_live.js` queries a read-only database snapshot every 10 seconds to update due metric cards, category counts, and requisition ledger rows.
+- **Smart Pause Mechanism:** Background polling automatically pauses while a user has a receiving modal open or is actively typing serial numbers, preventing form loss or unexpected UI resets.
+- For operational step-by-step guides, refer to [RECEIVING_INVOICES.md](RECEIVING_INVOICES.md).
+
+---
+
+## 10. Service Requisition Management Lifecycle
+
+The **Service Requisition Module** (`service_requisition.php`) manages IT equipment maintenance, repair estimates, component replacements, and third-party vendor servicing.
+
+Unlike physical product acquisitions, service requisitions do not create new assets or inflate stock balances; instead, they record service expenditures, maintenance histories, and vendor invoices directly against existing hardware units or company facilities.
+
+### 10.1 Service Requisition Workflow
+1. **Requisition Submission:** Initiated by department heads or IT officers specifying defective equipment tags, failure symptoms, and urgency level.
+2. **IT Diagnostics & Cost Estimation:** IT personnel review reported issues, record internal diagnostics, and designate external service vendors.
+3. **Approval & Servicing:** Administrative sign-off followed by physical equipment dispatch to the authorized vendor.
+4. **Service Receiving & Invoicing:** Upon return of serviced equipment, the invoice number, bill amount, replaced component notes, and completion date are recorded via `service_receiving_helper.php`.
+
+---
+
+## 11. Dynamic Asset Profile View Fields
+
+The **Asset Profiles View Engine** (`asset_profiles_view.php` / `asset_view_fields_helper.php`) provides fine-grained, category-level attribute display customization.
+
+- **Dynamic Column Projection:** Allows administrators to configure which technical specification attributes (e.g., RAM, Storage, Processor, IP Address, MAC Address) appear in summary views and employee custody tables.
+- **Category-Scoped Rules:** Columns configured for laptops do not pollute views for printers or network switches.
+- **Persistent Preferences:** Visibility preferences and column orders are preserved and resolved dynamically through the centralization layer.
 
 ---
 

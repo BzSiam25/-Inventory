@@ -58,3 +58,19 @@ Product and email requisitions use `COMPANY-Requisition-YYYY-NN` and `COMPANY-Em
 Run `php tools/maintenance/migrate_requisition_numbers.php` for a preview and append `--apply` to archive original changed values locally and migrate existing IDs plus text/JSON references atomically. Document file paths stay unchanged. `requisition_number_aliases` preserves old print/edit/progress URLs. The migration is idempotent and refuses changes to referenced nontransactional tables. The local migration backup is excluded from Git.
 
 Receiving entry totals and the grand total are calculated as quantity times unit price; the browser displays these amounts, while stock valuation continues to derive from server-validated quantity and unit price.
+
+## Service requisitions & vendor repairs (2026-11-12)
+
+Service requisitions track third-party hardware repair and servicing workflows without modifying regular physical asset stock balances. Storage relies on:
+- `service_requisition`: Primary service request record tracking company, department, submission date, status, authorized budget and remarks.
+- `service_requisition_items`: Specific service lines, device descriptions, issue symptoms, diagnostic notes, and estimated servicing costs.
+- `service_vendor_receipts`: Service billings, technician notes, repair invoices, and completion sign-offs.
+
+Setup is automated via `service_requisition_helper.php` when loading the module, safely verifying required columns and indexes idempotently.
+
+## Shop invoice splitting & reusable upload storage (2026-11-16)
+
+Partial deliveries against purchase requisitions can be invoiced either through a single shared vendor invoice (**Same Shop**) or multiple distinct vendor invoices (**Different Shops**).
+- `requisition_invoices`: Stores vendor name, invoice/challan number, invoice date, document path, and total billed amount.
+- `requisition_invoice_items`: Maps specific products and authorized quantities to the saved invoice.
+- Documents uploaded for a saved shop invoice are linked by document hash and file path, eliminating duplicate physical uploads across categories or delivery batches. Existing invoice records and attachments remain fully backward compatible.
