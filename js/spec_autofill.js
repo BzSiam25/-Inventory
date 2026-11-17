@@ -1,7 +1,7 @@
 /**
  * js/spec_autofill.js - Dynamic & Real-time Asset Specification Auto-fetch
  * Automatically retrieves exact Processor, RAM, Display Size, NVMe, SSD, HDD
- * when Brand/Model is entered, typed, or selected.
+ * when Brand/Model or Stock item is selected or changed.
  */
 (function() {
     'use strict';
@@ -18,9 +18,6 @@
 
         var debounceTimer = null;
         var lastFetchedTerm = null;
-
-        // Target specification fields
-        var specFieldIds = ['processor', 'ram', 'display_size', 'nv', 'ssd', 'hdd'];
 
         function setFieldValue(fieldId, val) {
             if (val === undefined || val === null) return;
@@ -94,180 +91,47 @@
                 });
         }
 
-        // Setup custom input toggle if #brand_model is a select
-        function setupBrandModelControls() {
+        function triggerLookup() {
             var bmEl = document.getElementById('brand_model');
             if (!bmEl) return;
+            var bmVal = (bmEl.value || '').trim();
+            var optText = (bmEl.tagName === 'SELECT' && bmEl.selectedIndex >= 0) ? bmEl.options[bmEl.selectedIndex].textContent : '';
 
-            var container = bmEl.closest('.form-floating') || bmEl.parentElement;
-            if (!container) return;
-
-            // Create datalist for autocomplete
-            var datalist = document.getElementById('brand_model_datalist');
-            if (!datalist) {
-                datalist = document.createElement('datalist');
-                datalist.id = 'brand_model_datalist';
-                document.body.appendChild(datalist);
-
-                // Fetch registered models for datalist
-                fetch('fetch_model_specs.php?action=list&category=' + encodeURIComponent(category))
-                    .then(function(r) { return r.json(); })
-                    .then(function(res) {
-                        if (res && res.status === 'success' && Array.isArray(res.models)) {
-                            datalist.innerHTML = '';
-                            res.models.forEach(function(m) {
-                                var opt = document.createElement('option');
-                                opt.value = m;
-                                datalist.appendChild(opt);
-                            });
-                        }
-                    })
-                    .catch(function() {});
-            }
-
-            // Create custom model text input if not already present
-            var customInput = document.getElementById('brand_model_custom_input');
-            if (!customInput) {
-                customInput = document.createElement('input');
-                customInput.type = 'text';
-                customInput.id = 'brand_model_custom_input';
-                customInput.className = 'form-control d-none border-primary fw-semibold';
-                customInput.placeholder = 'Type Brand / Model (e.g. HP Elitebook 840-g6)';
-                customInput.setAttribute('list', 'brand_model_datalist');
-                customInput.autocomplete = 'off';
-
-                container.appendChild(customInput);
-
-                // Listen to typing in custom input with debounced real-time lookup
-                customInput.addEventListener('input', function() {
-                    var val = this.value.trim();
-                    clearTimeout(debounceTimer);
-                    debounceTimer = setTimeout(function() {
-                        if (val.length >= 2) {
-                            fetchAndApplySpecs(val, '');
-                        }
-                    }, 250);
-                });
-
-                customInput.addEventListener('change', function() {
-                    var val = this.value.trim();
-                    if (val) fetchAndApplySpecs(val, '');
-                });
-
-                customInput.addEventListener('blur', function() {
-                    var val = this.value.trim();
-                    if (val) fetchAndApplySpecs(val, '');
-                });
-            }
-
-            // Create small toggle link if #brand_model is currently a SELECT
-            var toggleBtn = document.getElementById('btn_toggle_brand_model_mode');
-            if (!toggleBtn && container) {
-                toggleBtn = document.createElement('button');
-                toggleBtn.type = 'button';
-                toggleBtn.id = 'btn_toggle_brand_model_mode';
-                toggleBtn.className = 'btn btn-link btn-sm py-0 px-1 text-decoration-none';
-                toggleBtn.style.fontSize = '0.74rem';
-                toggleBtn.style.position = 'absolute';
-                toggleBtn.style.right = '10px';
-                toggleBtn.style.top = '4px';
-                toggleBtn.style.zIndex = '5';
-                toggleBtn.innerHTML = '<i class="fas fa-keyboard me-1"></i>Type Custom';
-                
-                container.style.position = 'relative';
-                container.appendChild(toggleBtn);
-
-                toggleBtn.addEventListener('click', function(e) {
-                    e.preventDefault();
-                    var curBm = document.getElementById('brand_model');
-                    if (!curBm || !customInput) return;
-
-                    var isCustomVisible = !customInput.classList.contains('d-none');
-                    if (isCustomVisible) {
-                        // Switch back to select
-                        customInput.classList.add('d-none');
-                        customInput.name = 'brand_model_custom_temp';
-                        curBm.classList.remove('d-none');
-                        curBm.name = 'brand_model';
-                        toggleBtn.innerHTML = '<i class="fas fa-keyboard me-1"></i>Type Custom';
-                        if (curBm.value) {
-                            triggerFromBrandModel(curBm);
-                        }
-                    } else {
-                        // Switch to custom text input
-                        curBm.classList.add('d-none');
-                        curBm.name = 'brand_model_select_temp';
-                        customInput.classList.remove('d-none');
-                        customInput.name = 'brand_model';
-                        customInput.value = (curBm.value && curBm.value !== 'Laptop' && curBm.value !== 'RF Laptop') ? curBm.value : '';
-                        customInput.focus();
-                        toggleBtn.innerHTML = '<i class="fas fa-list me-1"></i>Stock List';
-                        if (customInput.value) {
-                            fetchAndApplySpecs(customInput.value, '');
-                        }
-                    }
-                });
-            }
-
-            // If brand_model is an INPUT directly
-            if (bmEl.tagName === 'INPUT') {
-                bmEl.setAttribute('list', 'brand_model_datalist');
-                bmEl.addEventListener('input', function() {
-                    var val = this.value.trim();
-                    clearTimeout(debounceTimer);
-                    debounceTimer = setTimeout(function() {
-                        if (val.length >= 2) {
-                            fetchAndApplySpecs(val, '');
-                        }
-                    }, 250);
-                });
-                bmEl.addEventListener('change', function() {
-                    var val = this.value.trim();
-                    if (val) fetchAndApplySpecs(val, '');
-                });
-                bmEl.addEventListener('blur', function() {
-                    var val = this.value.trim();
-                    if (val) fetchAndApplySpecs(val, '');
-                });
-            }
-        }
-
-        function triggerFromBrandModel(el) {
-            if (!el) return;
-            var val = (el.value || '').trim();
-            var text = (el.options && el.selectedIndex >= 0) ? el.options[el.selectedIndex].textContent : '';
-            var spec = '';
-
-            // Check if stock_in_item_selector has selected item
+            var specText = '';
             var stockSel = document.getElementById('stock_in_item_selector');
             if (stockSel && stockSel.value !== '') {
                 var selectedOpt = stockSel.options[stockSel.selectedIndex];
                 if (selectedOpt && selectedOpt.textContent) {
-                    spec = selectedOpt.textContent;
+                    specText = selectedOpt.textContent;
                 }
             }
 
-            fetchAndApplySpecs(val, spec || text);
+            fetchAndApplySpecs(bmVal, specText || optText);
         }
 
-        // Listen for changes on brand_model (whether input or select)
+        // Attach listeners directly to #brand_model if present or on document
         document.addEventListener('change', function(e) {
-            if (e.target && e.target.id === 'brand_model') {
-                triggerFromBrandModel(e.target);
-            }
-            if (e.target && e.target.id === 'stock_in_item_selector') {
-                var opt = e.target.options[e.target.selectedIndex];
-                var optText = opt ? opt.textContent : '';
-                var bmEl = document.getElementById('brand_model');
-                var curBm = bmEl ? bmEl.value : '';
-                fetchAndApplySpecs(curBm, optText);
+            if (e.target && (e.target.id === 'brand_model' || e.target.id === 'stock_in_item_selector')) {
+                clearTimeout(debounceTimer);
+                debounceTimer = setTimeout(triggerLookup, 50);
             }
         });
 
-        // Initialize controls once DOM is ready and after stock_in_autofill_card has run
-        setupBrandModelControls();
-        setTimeout(setupBrandModelControls, 500);
-        setTimeout(setupBrandModelControls, 1500);
+        // If brand_model happens to be an input (e.g. when 0 stock items or standard form), listen to input event
+        document.addEventListener('input', function(e) {
+            if (e.target && e.target.id === 'brand_model' && e.target.tagName === 'INPUT') {
+                clearTimeout(debounceTimer);
+                debounceTimer = setTimeout(triggerLookup, 300);
+            }
+        });
+
+        // Trigger on initial load if brand_model already has a value
+        setTimeout(function() {
+            var bmEl = document.getElementById('brand_model');
+            if (bmEl && bmEl.value) {
+                triggerLookup();
+            }
+        }, 600);
     }
 
     if (document.readyState === 'loading') {
