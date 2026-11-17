@@ -143,7 +143,7 @@ function initReceiveDialog() {
         const index=next++,prefix='receipt-'+index,card=document.createElement('section');card.className='receipt-entry';
         card.innerHTML='<header><h4></h4><button type="button" class="receipt-entry-remove">Remove</button></header><div class="receipt-entry-grid"></div>';
         const grid=card.querySelector('.receipt-entry-grid');
-        function field(key,label,type,options={}){const wrap=document.createElement('label');wrap.className='receipt-entry-field';if(options.wide)wrap.classList.add('receipt-entry-wide');const text=document.createElement('span');text.textContent=label+' *';const input=document.createElement(type==='select'?'select':'input');input.id=prefix+'-'+key;input.name='entries['+index+']['+key+']';input.required=true;if(type!=='select')input.type=type;wrap.htmlFor=input.id;wrap.append(text,input);grid.append(wrap);return input;}
+        function field(key,label,type,options={}){const wrap=document.createElement('label');wrap.className='receipt-entry-field';if(options.wide)wrap.classList.add('receipt-entry-wide');const text=document.createElement('span');text.textContent=label+(options.optional?'':' *');const input=document.createElement(type==='select'?'select':'input');input.id=prefix+'-'+key;input.name='entries['+index+']['+key+']';input.required=!options.optional;if(type!=='select')input.type=type;wrap.htmlFor=input.id;wrap.append(text,input);grid.append(wrap);return input;}
         const product=field('item_id','1. Select product','select',{wide:true});product.dataset.receiptProduct='1';product.add(new Option('Choose the product for these serial numbers',''));
         for(const item of context.items||[]){const due=Number(item.due_qty??Math.max(0,Number(item.requested_qty||item.quantity)-Number(item.received_qty||0)));if(due>0)product.add(new Option((item.item_name||'Product #'+item.id)+(item.specification?' — '+item.specification:''),item.id));}
         product.value=first?String(context.item):'';
@@ -157,6 +157,7 @@ function initReceiveDialog() {
         const branch=field('company','Target branch','select');for(const [code,name] of Object.entries(config.companies)){if(config.restrictedCompany&&code!==config.restrictedCompany)continue;branch.add(new Option(name+' ('+code+')',code));}branch.value=config.restrictedCompany||context.company;
         const qty=field('quantity','Quantity to receive now','number');qty.min='1';qty.max=itemDue();qty.step='1';qty.value=first?itemDue():1;qty.dataset.receiptQuantity='1';
         const invoiceCoverage=field('invoice_coverage','Total quantity on this invoice (including later deliveries)','number');invoiceCoverage.min='1';invoiceCoverage.max=itemUncovered();invoiceCoverage.value=first?Math.max(1,itemUncovered()):1;
+        const spec=field('specification','Product specification','text',{wide:true,optional:true});spec.maxLength=500;spec.placeholder='e.g. Core i5 11th Gen, 16GB RAM, 512GB SSD';
         const serial=document.createElement('input');serial.type='hidden';serial.name='entries['+index+'][serial]';grid.append(serial);
         const serialPanel=document.createElement('section');serialPanel.className='receipt-unit-serials receipt-entry-wide';serialPanel.hidden=!product.value;grid.append(serialPanel);
         function renderSerials(clear=false){
