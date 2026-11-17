@@ -437,14 +437,17 @@ try {
                         <table class="table table-sm table-bordered align-middle text-start mb-0">
                             <thead class="table-light text-center" style="font-size:0.76rem;">
                                 <tr>
-                                    <th style="width:3%;">#</th>
+                                    <th style="width:36px;" class="text-center">
+                                        <input type="checkbox" class="form-check-input check-all-units m-0" title="Select / Deselect All Units" checked>
+                                    </th>
+                                    <th style="width:32px;">#</th>
                                     <?php if (!empty($g['is_shared_target'])): ?>
-                                    <th style="width:33%;">Department / Office Target</th>
-                                    <th style="width:17%;">Section / Location</th>
+                                    <th style="width:32%;">Department / Office Target</th>
+                                    <th style="width:16%;">Section / Location</th>
                                     <?php else: ?>
                                     <th style="width:13%;">Employee ID</th>
-                                    <th style="width:20%;">Assigned Employee Name</th>
-                                    <th style="width:17%;">Designation &amp; Department</th>
+                                    <th style="width:19%;">Assigned Employee Name</th>
+                                    <th style="width:16%;">Designation &amp; Department</th>
                                     <?php endif; ?>
                                     <th style="width:20%;">Hardware Serial Number (S/N) *</th>
                                     <th style="width:15%;">Purbani Serial Number</th>
@@ -469,7 +472,10 @@ try {
                                     $emp_sec_val = htmlspecialchars($u['purchased_user_section'] ?? '');
                                 ?>
                                     <tr data-unit-id="<?= (int)$u['id'] ?>">
-                                        <td class="text-center fw-bold text-muted" style="font-size:0.8rem;"><?= $u_idx + 1 ?></td>
+                                        <td class="text-center">
+                                            <input type="checkbox" class="form-check-input unit-select-check m-0" value="<?= (int)$u['id'] ?>" title="Select this unit" checked>
+                                        </td>
+                                        <td class="text-center fw-bold text-muted unit-row-num" style="font-size:0.8rem;"><?= $u_idx + 1 ?></td>
                                         <?php if (!empty($g['is_shared_target'])):
                                             $shared_label = requisition_shared_target_label($g['allocation_target']);
                                             $shared_parts = preg_split('/\s+\/\s+|\s+-\s+/', $shared_label, 2);
@@ -554,7 +560,7 @@ try {
                     <div class="d-flex justify-content-between align-items-center bg-light p-2 rounded-2 border">
                         <div class="group-msg-box" style="font-size:0.8rem;"></div>
                         <button type="button" class="btn btn-sm btn-success px-3 fw-bold btn-save-group">
-                            <i class="fas fa-check-circle me-1"></i> Save All Units for this Line
+                            <i class="fas fa-check-circle me-1"></i> <span class="btn-save-label">Save All Units for this Line</span>
                         </button>
                     </div>
                 </div>
@@ -839,24 +845,103 @@ $(document).ready(function () {
         }
     });
 
-    // ── Save All Units ───────────────────────────────────────────────────────
+    // ── Checkbox Selection State & Card Helpers ─────────────────────────────
+    function updateCardSelectionState($card) {
+        var $allChecks = $card.find('.pending-units-tbody .unit-select-check');
+        var total = $allChecks.length;
+        var checkedCount = $allChecks.filter(':checked').length;
+        var $checkAll = $card.find('.check-all-units');
+        var $saveBtn = $card.find('.btn-save-group');
+        var $saveLabel = $saveBtn.find('.btn-save-label');
+
+        if (checkedCount === total && total > 0) {
+            $checkAll.prop('checked', true).prop('indeterminate', false);
+            $saveLabel.text('Save All Units for this Line');
+        } else if (checkedCount === 0) {
+            $checkAll.prop('checked', false).prop('indeterminate', false);
+            $saveLabel.text('Save Selected (0)');
+        } else {
+            $checkAll.prop('checked', false).prop('indeterminate', true);
+            if (checkedCount === 1) {
+                $saveLabel.text('Save Selected Unit (1)');
+            } else {
+                $saveLabel.text('Save Selected Units (' + checkedCount + ')');
+            }
+        }
+
+        $allChecks.each(function () {
+            var $tr = $(this).closest('tr');
+            if ($(this).is(':checked')) {
+                $tr.removeClass('table-light text-muted opacity-75');
+            } else {
+                $tr.addClass('table-light text-muted opacity-75');
+            }
+        });
+    }
+
+    function updateGlobalPendingCounts() {
+        var remainingUnits = $('#pending-groups-container .pending-units-tbody tr').length;
+        var remainingLines = $('#pending-groups-container .pending-group-card').length;
+        $('#pending-header-badge').text(
+            remainingLines + ' line' + (remainingLines === 1 ? '' : 's') + ' · ' +
+            remainingUnits + ' unit' + (remainingUnits === 1 ? '' : 's') + ' pending'
+        );
+        if (remainingLines === 0 || remainingUnits === 0) {
+            $('#pending-groups-container').html(
+                '<div class="empty-state" id="pending-empty-state">' +
+                '<i class="fas fa-circle-check text-success fa-3x mb-3 d-block"></i>' +
+                '<h5 class="fw-bold text-success mb-1">All caught up!</h5>' +
+                '<p class="mb-3 text-muted">All requisition shipments are fully serialized and assigned.</p>' +
+                '<a href="stock_in.php" class="btn btn-primary btn-sm"><i class="fas fa-arrow-left me-1"></i>Back to Stock In</a>' +
+                '</div>'
+            );
+            $('#pending-header-badge').text('0 lines · 0 units pending');
+        }
+    }
+
+    // Toggle select all in a card
+    $(document).on('change', '.check-all-units', function () {
+        var isChecked = $(this).is(':checked');
+        var $card = $(this).closest('.pending-group-card');
+        $card.find('.pending-units-tbody .unit-select-check').prop('checked', isChecked);
+        updateCardSelectionState($card);
+    });
+
+    // Individual checkbox toggle
+    $(document).on('change', '.unit-select-check', function () {
+        var $card = $(this).closest('.pending-group-card');
+        updateCardSelectionState($card);
+    });
+
+    // ── Save Selected / All Units ────────────────────────────────────────────
     $(document).on('click', '.btn-save-group', function () {
         var $btn    = $(this);
         var $card   = $btn.closest('.pending-group-card');
         var $msgBox = $card.find('.group-msg-box');
 
+        var $checkedRows = $card.find('.pending-units-tbody tr').filter(function () {
+            var $cb = $(this).find('.unit-select-check');
+            return $cb.length === 0 || $cb.is(':checked');
+        });
+
+        if ($checkedRows.length === 0) {
+            $msgBox.html('<span class="text-danger fw-semibold"><i class="fas fa-exclamation-circle me-1"></i>Please select at least one unit checkbox to stock in.</span>');
+            return;
+        }
+
         var units       = [];
         var hasError    = false;
         var serialsList = [];
 
-        $card.find('.pending-units-tbody tr').each(function (idx) {
+        $checkedRows.each(function (idx) {
             var $tr    = $(this);
             var unitId = $tr.data('unit-id');
+            var rowNum = $tr.find('.unit-row-num').text().trim() || (idx + 1);
             var sn     = $tr.find('.unit-hardware-serial').val().trim();
 
             if (!sn) {
                 $tr.find('.unit-hardware-serial').addClass('is-invalid').focus();
-                $msgBox.html('<span class="text-danger fw-semibold"><i class="fas fa-exclamation-triangle me-1"></i>Hardware S/N is required on unit #' + (idx + 1) + '</span>');
+                $msgBox.html('<span class="text-danger fw-semibold"><i class="fas fa-exclamation-triangle me-1"></i>Hardware S/N is required on unit #' + rowNum + '</span>');
                 hasError = true;
                 return false;
             }
@@ -864,7 +949,7 @@ $(document).ready(function () {
 
             if (serialsList.indexOf(sn.toLowerCase()) !== -1) {
                 $tr.find('.unit-hardware-serial').addClass('is-invalid').focus();
-                $msgBox.html('<span class="text-danger fw-semibold"><i class="fas fa-exclamation-triangle me-1"></i>Duplicate serial "' + escapeHtml(sn) + '" on unit #' + (idx + 1) + '</span>');
+                $msgBox.html('<span class="text-danger fw-semibold"><i class="fas fa-exclamation-triangle me-1"></i>Duplicate serial "' + escapeHtml(sn) + '" on unit #' + rowNum + '</span>');
                 hasError = true;
                 return false;
             }
@@ -918,42 +1003,55 @@ $(document).ready(function () {
             data:        JSON.stringify({ units: units }),
             dataType:    'json',
             success: function (resp) {
-                $btn.prop('disabled', false).html('<i class="fas fa-check-circle me-1"></i>Save All Units for this Line');
+                $btn.prop('disabled', false);
                 if (resp.status === 'success') {
                     showToast(resp.message, 'success');
                     $msgBox.html('<span class="text-success fw-bold"><i class="fas fa-check-circle me-1"></i>' + escapeHtml(resp.message) + '</span>');
-                    $card.find('.group-status-badge')
-                        .removeClass('bg-warning text-dark').addClass('bg-success text-white')
-                        .html('<i class="fas fa-check me-1"></i>' + units.length + ' units completed');
-                    $card.addClass('border-success').css('background', '#f0fdf4');
-                    setTimeout(function () {
-                        $card.slideUp(500, function () {
+
+                    var totalRowsBefore = $card.find('.pending-units-tbody tr').length;
+                    var savedCount = units.length;
+                    var remainingCount = totalRowsBefore - savedCount;
+
+                    if (remainingCount <= 0) {
+                        // All units in this card are completed
+                        $card.find('.group-status-badge')
+                            .removeClass('bg-warning text-dark').addClass('bg-success text-white')
+                            .html('<i class="fas fa-check me-1"></i>' + totalRowsBefore + ' units completed');
+                        $card.addClass('border-success').css('background', '#f0fdf4');
+                        setTimeout(function () {
+                            $card.slideUp(500, function () {
+                                $(this).remove();
+                                updateGlobalPendingCounts();
+                            });
+                        }, 1200);
+                    } else {
+                        // Partial save: animate out saved rows and re-index remaining
+                        $checkedRows.addClass('table-success').fadeOut(400, function () {
                             $(this).remove();
-                            var remaining = $('#pending-groups-container .pending-group-card').length;
-                            if (!remaining) {
-                                $('#pending-groups-container').html(
-                                    '<div class="empty-state" id="pending-empty-state">' +
-                                    '<i class="fas fa-circle-check text-success fa-3x mb-3 d-block"></i>' +
-                                    '<h5 class="fw-bold text-success mb-1">All caught up!</h5>' +
-                                    '<p class="mb-3 text-muted">All requisition shipments are fully serialized and assigned.</p>' +
-                                    '<a href="stock_in.php" class="btn btn-primary btn-sm"><i class="fas fa-arrow-left me-1"></i>Back to Stock In</a>' +
-                                    '</div>'
-                                );
-                                $('#pending-header-badge').text('0 lines · 0 units pending');
-                            }
+                            $card.find('.pending-units-tbody tr').each(function (i) {
+                                $(this).find('.unit-row-num').text(i + 1);
+                            });
+                            $card.find('.group-status-badge').html(remainingCount + ' pending');
+                            updateCardSelectionState($card);
+                            updateGlobalPendingCounts();
                         });
-                    }, 1500);
+                    }
                 } else {
+                    $btn.html('<i class="fas fa-check-circle me-1"></i> <span class="btn-save-label">Save Units</span>');
+                    updateCardSelectionState($card);
                     $msgBox.html('<span class="text-danger fw-bold"><i class="fas fa-exclamation-triangle me-1"></i>' + escapeHtml(resp.message) + '</span>');
                     var m = (resp.message || '').match(/Row #(\d+)/i);
                     if (m && m[1]) {
-                        $card.find('.pending-units-tbody tr').eq(parseInt(m[1], 10) - 1)
-                             .find('.unit-hardware-serial').addClass('is-invalid').focus();
+                        var errIdx = parseInt(m[1], 10) - 1;
+                        if (errIdx >= 0 && errIdx < $checkedRows.length) {
+                            $checkedRows.eq(errIdx).find('.unit-hardware-serial').addClass('is-invalid').focus();
+                        }
                     }
                 }
             },
             error: function () {
-                $btn.prop('disabled', false).html('<i class="fas fa-check-circle me-1"></i>Save All Units for this Line');
+                $btn.prop('disabled', false);
+                updateCardSelectionState($card);
                 $msgBox.html('<span class="text-danger fw-bold"><i class="fas fa-exclamation-triangle me-1"></i>Network error. Please try again.</span>');
             }
         });
