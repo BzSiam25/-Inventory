@@ -91,7 +91,7 @@ foreach ($request['items'] as $item) {
     </section>
     <?php endif; ?>
     <div class="signatures-wrapper">
-        <?php foreach(['Sr. Officer','Head of IT/Manager-IT','Sr. DGM (Acc. & Fin)','Director'] as $signature): ?><div class="sig-box"><div class="sig-line"><?= htmlspecialchars($signature, ENT_QUOTES, 'UTF-8') ?></div></div><?php endforeach; ?>
+        <?php foreach(['Sr. Officer - IT','Head of IT/Manager-IT','Sr. DGM (Acc. & Fin)','Director'] as $signature): ?><div class="sig-box"><div class="sig-line"><?= htmlspecialchars($signature, ENT_QUOTES, 'UTF-8') ?></div></div><?php endforeach; ?>
     </div>
 </main>
 </body></html>

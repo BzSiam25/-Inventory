@@ -788,7 +788,7 @@ $is_dept_req = ($req_mode === 'department') || (!$has_real_employees && $has_dep
 
     <!-- Signature Section -->
     <div class="signatures-wrapper">
-        <div class="sig-box"><div class="sig-line">Sr. Officer</div></div>
+        <div class="sig-box"><div class="sig-line">Sr. Officer - IT</div></div>
         <div class="sig-box"><div class="sig-line">Head of IT/Manager-IT</div></div>
         <div class="sig-box"><div class="sig-line">Sr. DGM (Acc. &amp; Fin)</div></div>
         <div class="sig-box"><div class="sig-line">Director</div></div>
