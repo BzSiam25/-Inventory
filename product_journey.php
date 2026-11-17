@@ -52,277 +52,22 @@ if ($search_term !== '') {
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
     <link rel="stylesheet" href="css/dashboard.css">
-    <style>
-        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap');
-
-        body {
-            font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
-            background-color: #F8FAFC;
-            color: #1E293B;
-            font-size: 0.86rem;
-            min-height: 100vh;
-        }
-
-        .journey-header-bar {
-            background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
-            color: #ffffff;
-            border-radius: 12px;
-            padding: 1.5rem 1.75rem;
-            margin-bottom: 1.5rem;
-            box-shadow: 0 4px 14px rgba(15, 23, 42, 0.08);
-        }
-
-        .search-hero-box {
-            background: #ffffff;
-            border-radius: 10px;
-            padding: 4px;
-            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.04);
-            border: 1px solid #E2E8F0;
-        }
-
-        .search-hero-box input {
-            border: none;
-            outline: none;
-            font-size: 0.95rem;
-            padding: 0.65rem 1rem;
-            box-shadow: none !important;
-        }
-
-        .card-custom {
-            background: #ffffff;
-            border: 1px solid #E2E8F0;
-            border-radius: 12px;
-            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.03);
-            margin-bottom: 1.25rem;
-            overflow: hidden;
-        }
-
-        .card-custom-header {
-            padding: 1rem 1.25rem;
-            border-bottom: 1px solid #F1F5F9;
-            background-color: #FAFAFC;
-            font-weight: 700;
-            font-size: 0.88rem;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-        }
-
-        .card-custom-body {
-            padding: 1.25rem;
-        }
-
-        /* Asset Hero Identity */
-        .asset-hero-card {
-            background: #ffffff;
-            border: 1px solid #E2E8F0;
-            border-radius: 12px;
-            padding: 1.5rem;
-            margin-bottom: 1.5rem;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            flex-wrap: wrap;
-            gap: 1.25rem;
-        }
-
-        .asset-avatar-box {
-            width: 64px;
-            height: 64px;
-            border-radius: 12px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 1.75rem;
-            background: #EEF2FF;
-            color: #4F46E5;
-            border: 1px solid #E0E7FF;
-        }
-
-        .tag-pill {
-            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-            padding: 0.25rem 0.65rem;
-            border-radius: 6px;
-            font-weight: 700;
-            font-size: 0.82rem;
-            letter-spacing: 0.02em;
-        }
-
-        .tag-purbani {
-            background: #ECFDF5;
-            color: #065F46;
-            border: 1px solid #A7F3D0;
-        }
-
-        .tag-hardware {
-            background: #F1F5F9;
-            color: #334155;
-            border: 1px solid #CBD5E1;
-        }
-
-        /* Timeline Styling */
-        .journey-timeline {
-            position: relative;
-            padding-left: 2rem;
-            margin-top: 0.5rem;
-        }
-
-        .journey-timeline::before {
-            content: '';
-            position: absolute;
-            left: 15px;
-            top: 10px;
-            bottom: 20px;
-            width: 2px;
-            background: #E2E8F0;
-        }
-
-        .timeline-item {
-            position: relative;
-            margin-bottom: 2rem;
-        }
-
-        .timeline-item:last-child {
-            margin-bottom: 0;
-        }
-
-        .timeline-icon-marker {
-            position: absolute;
-            left: -2rem;
-            top: 0;
-            width: 32px;
-            height: 32px;
-            border-radius: 50%;
-            background: #ffffff;
-            border: 2px solid #CBD5E1;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 0.85rem;
-            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
-            z-index: 2;
-        }
-
-        .timeline-item.active .timeline-icon-marker {
-            border-color: #3B82F6;
-            color: #3B82F6;
-            background: #EFF6FF;
-        }
-
-        .timeline-card {
-            background: #ffffff;
-            border: 1px solid #E2E8F0;
-            border-radius: 10px;
-            padding: 1.15rem 1.25rem;
-            box-shadow: 0 1px 4px rgba(0, 0, 0, 0.02);
-            transition: transform 0.15s ease, box-shadow 0.15s ease;
-        }
-
-        .timeline-card:hover {
-            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
-            border-color: #CBD5E1;
-        }
-
-        .spec-table th {
-            width: 38%;
-            font-weight: 600;
-            color: #64748B;
-            font-size: 0.78rem;
-            text-transform: uppercase;
-            padding: 0.45rem 0.5rem;
-            border-bottom: 1px solid #F1F5F9;
-        }
-
-        .spec-table td {
-            font-weight: 500;
-            color: #1E293B;
-            padding: 0.45rem 0.5rem;
-            border-bottom: 1px solid #F1F5F9;
-        }
-
-        .employee-badge-box {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            padding: 12px;
-            background: #F8FAFC;
-            border: 1px solid #E2E8F0;
-            border-radius: 10px;
-        }
-
-        .emp-avatar {
-            width: 44px;
-            height: 44px;
-            border-radius: 50%;
-            background: #4F46E5;
-            color: #fff;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-weight: 700;
-            font-size: 1rem;
-        }
-
-        @media print {
-            .no-print, .journey-header-bar, .search-hero-box, .btn-action-group, #mainSidebar, .sidebar-container {
-                display: none !important;
-            }
-            body, .container-fluid, main {
-                padding: 0 !important;
-                margin: 0 !important;
-                background: #ffffff !important;
-            }
-            .card-custom, .asset-hero-card, .timeline-card {
-                box-shadow: none !important;
-                border: 1px solid #ccc !important;
-            }
-        }
-    </style>
+    <link rel="stylesheet" href="css/product_journey.css?v=20261117-4">
 </head>
-<body>
+<body class="product-journey-page">
 <div class="container-fluid p-0">
   <div class="row g-0">
     <?php include 'sidebar.php'; ?>
-    <main class="col-md-9 col-lg-10 p-3 p-md-4">
+    <main class="col-md-9 col-lg-10 journey-workspace">
 
-      <!-- Header Section -->
-      <div class="journey-header-bar no-print">
-        <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
-          <div>
-            <div class="d-flex align-items-center gap-2 mb-1">
-              <span class="badge bg-primary bg-opacity-25 text-white px-2 py-1 rounded">
-                <i class="fas fa-route me-1"></i> Common Lifecycle Hub
-              </span>
-              <span class="text-white-50 small">|</span>
-              <span class="text-white-50 small"><?= htmlspecialchars($factory_names[$user_company] ?? $user_company) ?></span>
-            </div>
-            <h4 class="fw-bold mb-1 text-white">Product Journey & Lifecycle Hub</h4>
-            <p class="text-white-50 mb-0 small">Track the entire history of an asset: Requisition ➔ Stock-In & Purchase ➔ Registration & Specs ➔ Current Custody ➔ Transfers ➔ Repairs.</p>
-          </div>
-          <div>
-            <button type="button" class="btn btn-outline-light btn-sm rounded-2 px-3 py-1.5" onclick="window.print()">
-              <i class="fas fa-print me-1"></i> Print / Export Journey
-            </button>
-          </div>
-        </div>
-
-        <!-- Search Bar -->
-        <div class="mt-3">
-          <form method="GET" action="product_journey.php" class="d-flex gap-2">
-            <div class="input-group search-hero-box flex-grow-1">
-              <span class="input-group-text bg-transparent border-0 text-muted ps-3">
-                <i class="fas fa-search"></i>
-              </span>
-              <input type="text" name="search" class="form-control" 
-                     placeholder="Enter Asset Tag (e.g. HO-LAP-12), Hardware S/N, or Challan No..." 
-                     value="<?= htmlspecialchars($search_term) ?>" autofocus required>
-              <button class="btn btn-primary px-4 fw-semibold rounded-2" type="submit">
-                Track Journey
-              </button>
-            </div>
-          </form>
-        </div>
-      </div>
+      <header class="journey-page-heading no-print">
+        <div class="journey-heading-copy"><span class="journey-eyebrow">PRODUCT TRACKING</span><h1>Product Journey</h1><p>Purchase, ownership and service history in one place.</p></div>
+        <form method="GET" action="product_journey.php" class="journey-search-form" role="search">
+          <label for="journeySearch">Find an asset</label>
+          <div class="journey-search-control"><i class="fas fa-search" aria-hidden="true"></i><input id="journeySearch" type="search" name="search" placeholder="Asset tag, serial or challan number" value="<?= htmlspecialchars($search_term) ?>" required><button type="submit" class="btn btn-primary">Track <i class="fas fa-arrow-right ms-1" aria-hidden="true"></i></button></div>
+        </form>
+        <button type="button" class="journey-print btn" onclick="window.print()"><i class="fas fa-print me-2" aria-hidden="true"></i>Print</button>
+      </header>
 
       <?php if (!empty($error_message)): ?>
         <div class="alert alert-warning border border-warning-subtle d-flex align-items-center gap-2 mb-4" role="alert">
@@ -416,7 +161,7 @@ if ($search_term !== '') {
                 <?php if (!empty($id['prd_serial_number'])): ?>
                   <span class="tag-pill tag-hardware"><i class="fas fa-barcode me-1"></i><?= htmlspecialchars($id['prd_serial_number']) ?></span>
                 <?php endif; ?>
-                <span class="badge <?= stripos($id['status'], 'stock') !== false ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-purple-subtle text-purple border border-purple-subtle' ?>">
+                <span class="badge <?= stripos($id['status'], 'stock') !== false ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-primary-subtle text-primary border border-primary-subtle' ?>">
                   <?= htmlspecialchars($id['status']) ?>
                 </span>
               </div>
@@ -448,13 +193,18 @@ if ($search_term !== '') {
           </div>
         </div>
 
-        <div class="row g-3">
+        <div class="journey-overview" aria-label="Journey overview">
+          <div><span class="journey-overview-icon"><i class="fas fa-route" aria-hidden="true"></i></span><div><small>Recorded events</small><strong><?= count($journey['timeline_events']) ?> <?= count($journey['timeline_events']) === 1 ? 'milestone' : 'milestones' ?></strong></div></div>
+          <div><span class="journey-overview-icon"><i class="fas fa-building" aria-hidden="true"></i></span><div><small>Current branch</small><strong><?= htmlspecialchars($id['company_code']) ?></strong></div></div>
+          <div><span class="journey-overview-icon"><i class="fas fa-user-shield" aria-hidden="true"></i></span><div><small>Current custody</small><strong><?= htmlspecialchars($custody['emp_name'] ?: ($custody['type'] === 'assigned' ? 'Assigned' : 'In stock')) ?></strong></div></div>
+        </div>
+        <div class="row g-3 journey-detail-layout">
           <!-- Left Column: Custody & Hardware Specs -->
-          <div class="col-lg-4">
+          <div class="col-lg-4 journey-sidebar">
             <!-- Active Custody Card -->
             <div class="card-custom">
               <div class="card-custom-header">
-                <span><i class="fas fa-user-shield text-primary me-2"></i>Current Custody & Location</span>
+                <span><i class="fas fa-user-shield text-primary me-2"></i>Current custody</span>
                 <span class="badge bg-light text-muted border"><?= htmlspecialchars($custody['type'] === 'assigned' ? 'Assigned' : 'In Stock') ?></span>
               </div>
               <div class="card-custom-body">
@@ -488,7 +238,7 @@ if ($search_term !== '') {
                       <?php if (!empty($custody['emp_email'])): ?>
                         <tr>
                           <th>Email</th>
-                          <td class="text-truncate" style="max-width: 140px;"><?= htmlspecialchars($custody['emp_email']) ?></td>
+                          <td class="journey-email"><?= htmlspecialchars($custody['emp_email']) ?></td>
                         </tr>
                       <?php endif; ?>
                     </tbody>
@@ -500,70 +250,6 @@ if ($search_term !== '') {
                     <p class="text-muted small mb-0">This device is currently unassigned and ready in inventory storage at <strong><?= htmlspecialchars($custody['company_code']) ?></strong>.</p>
                   </div>
                 <?php endif; ?>
-              </div>
-            </div>
-
-            <!-- Hardware Specifications Card -->
-            <div class="card-custom">
-              <div class="card-custom-header">
-                <span><i class="fas fa-microchip text-primary me-2"></i>Asset Specifications</span>
-                <span class="text-muted small"><?= htmlspecialchars($id['category_name']) ?></span>
-              </div>
-              <div class="card-custom-body p-0">
-                <table class="table spec-table table-sm mb-0">
-                  <tbody>
-                    <tr>
-                      <th>Brand / Model</th>
-                      <td class="fw-semibold text-dark"><?= htmlspecialchars($id['brand_model'] ?: 'N/A') ?></td>
-                    </tr>
-                    <?php if (!empty($specs['processor'])): ?>
-                      <tr>
-                        <th>Processor</th>
-                        <td><?= htmlspecialchars($specs['processor']) ?></td>
-                      </tr>
-                    <?php endif; ?>
-                    <?php if (!empty($specs['ram'])): ?>
-                      <tr>
-                        <th>RAM</th>
-                        <td><?= htmlspecialchars($specs['ram']) ?></td>
-                      </tr>
-                    <?php endif; ?>
-                    <?php if (!empty($specs['storage_ssd']) || !empty($specs['storage_nvme']) || !empty($specs['storage_hdd'])): ?>
-                      <tr>
-                        <th>Storage</th>
-                        <td>
-                          <?php 
-                            $storage_parts = [];
-                            if (!empty($specs['storage_nvme'])) $storage_parts[] = "NVMe: {$specs['storage_nvme']}";
-                            if (!empty($specs['storage_ssd'])) $storage_parts[] = "SSD: {$specs['storage_ssd']}";
-                            if (!empty($specs['storage_hdd'])) $storage_parts[] = "HDD: {$specs['storage_hdd']}";
-                            echo htmlspecialchars(implode(', ', $storage_parts));
-                          ?>
-                        </td>
-                      </tr>
-                    <?php endif; ?>
-                    <?php if (!empty($specs['display_size'])): ?>
-                      <tr>
-                        <th>Display</th>
-                        <td><?= htmlspecialchars($specs['display_size']) ?></td>
-                      </tr>
-                    <?php endif; ?>
-                    <tr>
-                      <th>Warranty</th>
-                      <td><?= htmlspecialchars($id['warranty_period'] ?: 'N/A') ?></td>
-                    </tr>
-                    <tr>
-                      <th>Supplier / Vendor</th>
-                      <td><?= htmlspecialchars($id['purchase_from'] ?: 'N/A') ?></td>
-                    </tr>
-                    <?php if (!empty($specs['raw_spec'])): ?>
-                      <tr>
-                        <th>Details</th>
-                        <td><?= htmlspecialchars($specs['raw_spec']) ?></td>
-                      </tr>
-                    <?php endif; ?>
-                  </tbody>
-                </table>
               </div>
             </div>
 
@@ -595,12 +281,12 @@ if ($search_term !== '') {
           </div>
 
           <!-- Right Column: Visual Lifecycle Journey Timeline -->
-          <div class="col-lg-8">
+          <div class="col-lg-8 journey-history">
             <div class="card-custom">
               <div class="card-custom-header">
                 <div>
                   <i class="fas fa-timeline text-primary me-2"></i>
-                  <span>End-to-End Asset Journey Timeline</span>
+                  <span>Journey timeline</span>
                 </div>
                 <div class="text-muted small">
                   <?= count($journey['timeline_events']) ?> Recorded Milestone<?= count($journey['timeline_events']) > 1 ? 's' : '' ?>
@@ -673,7 +359,7 @@ if ($search_term !== '') {
                   <?php endforeach; ?>
 
                   <!-- Live Active Health / Final Step -->
-                  <div class="timeline-item active">
+                  <div class="timeline-item active journey-current-state">
                     <div class="timeline-icon-marker" style="border-color: #10B981; color: #10B981; background: #ECFDF5;">
                       <i class="fas fa-circle-check"></i>
                     </div>
@@ -699,6 +385,71 @@ if ($search_term !== '') {
             </div>
           </div>
         </div>
+
+            <!-- Hardware Specifications Card -->
+            <section class="card-custom journey-specifications">
+              <div class="card-custom-header">
+                <span><i class="fas fa-microchip text-primary me-2"></i>Asset Specifications</span>
+                <span class="text-muted small"><?= htmlspecialchars($id['category_name']) ?></span>
+              </div>
+              <div class="card-custom-body p-0">
+                <table class="table spec-table table-sm mb-0">
+                  <tbody>
+                    <tr>
+                      <th>Brand / Model</th>
+                      <td class="fw-semibold text-dark"><?= htmlspecialchars($id['brand_model'] ?: 'N/A') ?></td>
+                    </tr>
+                    <?php if (!empty($specs['processor'])): ?>
+                      <tr>
+                        <th>Processor</th>
+                        <td><?= htmlspecialchars($specs['processor']) ?></td>
+                      </tr>
+                    <?php endif; ?>
+                    <?php if (!empty($specs['ram'])): ?>
+                      <tr>
+                        <th>RAM</th>
+                        <td><?= htmlspecialchars($specs['ram']) ?></td>
+                      </tr>
+                    <?php endif; ?>
+                    <?php if (!empty($specs['storage_ssd']) || !empty($specs['storage_nvme']) || !empty($specs['storage_hdd'])): ?>
+                      <tr>
+                        <th>Storage</th>
+                        <td>
+                          <?php 
+                            $storage_parts = [];
+                            if (!empty($specs['storage_nvme'])) $storage_parts[] = "NVMe: {$specs['storage_nvme']}";
+                            if (!empty($specs['storage_ssd'])) $storage_parts[] = "SSD: {$specs['storage_ssd']}";
+                            if (!empty($specs['storage_hdd'])) $storage_parts[] = "HDD: {$specs['storage_hdd']}";
+                            echo htmlspecialchars(implode(', ', $storage_parts));
+                          ?>
+                        </td>
+                      </tr>
+                    <?php endif; ?>
+                    <?php if (!empty($specs['display_size'])): ?>
+                      <tr>
+                        <th>Display</th>
+                        <td><?= htmlspecialchars($specs['display_size']) ?></td>
+                      </tr>
+                    <?php endif; ?>
+                    <tr>
+                      <th>Warranty</th>
+                      <td><?= htmlspecialchars($id['warranty_period'] ?: 'N/A') ?></td>
+                    </tr>
+                    <tr>
+                      <th>Supplier / Vendor</th>
+                      <td><?= htmlspecialchars($id['purchase_from'] ?: 'N/A') ?></td>
+                    </tr>
+                    <?php if (!empty($specs['raw_spec'])): ?>
+                      <tr>
+                        <th>Details</th>
+                        <td><?= htmlspecialchars($specs['raw_spec']) ?></td>
+                      </tr>
+                    <?php endif; ?>
+                  </tbody>
+                </table>
+              </div>
+            </section>
+
 
       <!-- Case 3: Empty Default State (Instructions & Fast Suggestions) -->
       <?php elseif (empty($matches) && empty($error_message)): ?>
@@ -749,5 +500,6 @@ if ($search_term !== '') {
 
 <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="js/product_journey.js?v=20261117-1"></script>
 </body>
 </html>
