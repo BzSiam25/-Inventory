@@ -438,7 +438,7 @@ try {
                             <thead class="table-light text-center" style="font-size:0.76rem;">
                                 <tr>
                                     <th style="width:36px;" class="text-center">
-                                        <input type="checkbox" class="form-check-input check-all-units m-0" title="Select / Deselect All Units" checked>
+                                        <input type="checkbox" class="form-check-input check-all-units m-0" title="Select / Deselect All Units">
                                     </th>
                                     <th style="width:32px;">#</th>
                                     <?php if (!empty($g['is_shared_target'])): ?>
@@ -473,7 +473,7 @@ try {
                                 ?>
                                     <tr data-unit-id="<?= (int)$u['id'] ?>">
                                         <td class="text-center">
-                                            <input type="checkbox" class="form-check-input unit-select-check m-0" value="<?= (int)$u['id'] ?>" title="Select this unit" checked>
+                                            <input type="checkbox" class="form-check-input unit-select-check m-0" value="<?= (int)$u['id'] ?>" title="Select this unit">
                                         </td>
                                         <td class="text-center fw-bold text-muted unit-row-num" style="font-size:0.8rem;"><?= $u_idx + 1 ?></td>
                                         <?php if (!empty($g['is_shared_target'])):
@@ -560,7 +560,7 @@ try {
                     <div class="d-flex justify-content-between align-items-center bg-light p-2 rounded-2 border">
                         <div class="group-msg-box" style="font-size:0.8rem;"></div>
                         <button type="button" class="btn btn-sm btn-success px-3 fw-bold btn-save-group">
-                            <i class="fas fa-check-circle me-1"></i> <span class="btn-save-label">Save All Units for this Line</span>
+                            <i class="fas fa-check-circle me-1"></i> <span class="btn-save-label">Save Selected Units</span>
                         </button>
                     </div>
                 </div>
@@ -859,7 +859,7 @@ $(document).ready(function () {
             $saveLabel.text('Save All Units for this Line');
         } else if (checkedCount === 0) {
             $checkAll.prop('checked', false).prop('indeterminate', false);
-            $saveLabel.text('Save Selected (0)');
+            $saveLabel.text('Save Selected Units');
         } else {
             $checkAll.prop('checked', false).prop('indeterminate', true);
             if (checkedCount === 1) {
@@ -872,9 +872,9 @@ $(document).ready(function () {
         $allChecks.each(function () {
             var $tr = $(this).closest('tr');
             if ($(this).is(':checked')) {
-                $tr.removeClass('table-light text-muted opacity-75');
+                $tr.addClass('table-active');
             } else {
-                $tr.addClass('table-light text-muted opacity-75');
+                $tr.removeClass('table-active');
             }
         });
     }
@@ -1055,6 +1055,11 @@ $(document).ready(function () {
                 $msgBox.html('<span class="text-danger fw-bold"><i class="fas fa-exclamation-triangle me-1"></i>Network error. Please try again.</span>');
             }
         });
+    });
+
+    // Initial selection state on page load (unchecked by default)
+    $('.pending-group-card').each(function () {
+        updateCardSelectionState($(this));
     });
 
     // ── Refresh button ───────────────────────────────────────────────────────
