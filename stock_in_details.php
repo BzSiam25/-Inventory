@@ -367,9 +367,14 @@ if (isset($_GET['msg']) && $_GET['msg'] == 'deleted') {
                                                 </td>
                                                 <?php if (!empty($cat_slug)): ?>
                                                 <td class="text-center">
-                                                    <a href="view_details.php?company=<?= urlencode($asset['company_code']) ?>" class="btn btn-sm btn-outline-primary py-0 px-2" style="font-size:0.75rem;" title="View Asset Inventory">
-                                                        <i class="fas fa-external-link-alt"></i>
-                                                    </a>
+                                                    <div class="d-inline-flex gap-1">
+                                                        <a href="product_journey.php?search=<?= urlencode($asset['purbani_serial_number']) ?>" class="btn btn-sm btn-outline-info py-0 px-2" style="font-size:0.75rem;" title="View Product Journey">
+                                                            <i class="fas fa-route"></i>
+                                                        </a>
+                                                        <a href="view_details.php?company=<?= urlencode($asset['company_code']) ?>" class="btn btn-sm btn-outline-primary py-0 px-2" style="font-size:0.75rem;" title="View Asset Inventory">
+                                                            <i class="fas fa-external-link-alt"></i>
+                                                        </a>
+                                                    </div>
                                                 </td>
                                                 <?php endif; ?>
                                             </tr>
@@ -398,7 +403,11 @@ if (isset($_GET['msg']) && $_GET['msg'] == 'deleted') {
                                                     </span>
                                                 </td>
                                                 <?php if (!empty($cat_slug)): ?>
-                                                <td class="text-center">-</td>
+                                                <td class="text-center">
+                                                    <a href="product_journey.php?search=<?= urlencode($unit_purbani_sn) ?>" class="btn btn-sm btn-outline-info py-0 px-2" style="font-size:0.75rem;" title="View Product Journey">
+                                                        <i class="fas fa-route"></i>
+                                                    </a>
+                                                </td>
                                                 <?php endif; ?>
                                             </tr>
                                             <?php endfor; ?>
@@ -422,7 +431,14 @@ if (isset($_GET['msg']) && $_GET['msg'] == 'deleted') {
                                                     </span>
                                                 </td>
                                                 <?php if (!empty($cat_slug)): ?>
-                                                <td class="text-center">-</td>
+                                                <td class="text-center">
+                                                    <?php $lookup_sn = $main_purbani_sn ?: ($has_seq ? "{$co}-{$uniq}-{$sl}" : ($stock_in['prd_serial_number'] ?: '')); ?>
+                                                    <?php if ($lookup_sn): ?>
+                                                        <a href="product_journey.php?search=<?= urlencode($lookup_sn) ?>" class="btn btn-sm btn-outline-info py-0 px-2" style="font-size:0.75rem;" title="View Product Journey">
+                                                            <i class="fas fa-route"></i>
+                                                        </a>
+                                                    <?php else: ?>-<?php endif; ?>
+                                                </td>
                                                 <?php endif; ?>
                                             </tr>
                                         <?php endif; ?>

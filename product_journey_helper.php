@@ -1,0 +1,471 @@
+<?php
+// product_journey_helper.php
+// Centralized helper to retrieve and aggregate the end-to-end lifecycle / journey of an asset
+
+if (!function_exists('find_matching_assets')) {
+    /**
+     * Search for assets matching a query term (Purbani Serial, Hardware Serial, Challan, Model)
+     */
+    function find_matching_assets(PDO $pdo, string $term, ?string $enforced_company = null): array {
+        $term = trim($term);
+        if ($term === '') {
+            return [];
+        }
+
+        $results = [];
+        $seen = [];
+        $like = '%' . $term . '%';
+
+        // 1. Search in `assets`
+        $where_assets = "(a.purbani_serial_number LIKE :term OR a.prd_serial_number LIKE :term OR a.unique_code LIKE :term OR a.brand_model LIKE :term)";
+        $params_assets = [':term' => $like];
+        if (!empty($enforced_company) && $enforced_company !== 'all') {
+            $where_assets .= " AND (a.company_code = :company OR a.location = :company)";
+            $params_assets[':company'] = $enforced_company;
+        }
+
+        try {
+            $sql_assets = "
+                SELECT 
+                    a.id AS asset_id,
+                    0 AS stock_in_id,
+                    a.purbani_serial_number,
+                    a.prd_serial_number,
+                    a.brand_model,
+                    a.item_name,
+                    a.company_code,
+                    a.location,
+                    a.present_condition AS status,
+                    a.purchase_date,
+                    c.name AS category_name,
+                    c.icon_class AS category_icon,
+                    e.name AS user_name,
+                    e.emp_id AS user_emp_id,
+                    e.designation AS user_designation,
+                    e.department AS user_dept
+                FROM assets a
+                LEFT JOIN categories c ON a.category_id = c.id
+                LEFT JOIN employee_info e ON a.emp_id = e.emp_id
+                WHERE $where_assets AND a.delete_flag = 0
+                ORDER BY a.id DESC
+                LIMIT 25
+            ";
+            $stmt = $pdo->prepare($sql_assets);
+            $stmt->execute($params_assets);
+            while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
+                $key = !empty($row['purbani_serial_number']) ? $row['purbani_serial_number'] : $row['prd_serial_number'];
+                if ($key && !isset($seen[$key])) {
+                    $seen[$key] = true;
+                    $results[] = $row;
+                }
+            }
+        } catch (Exception $e) {}
+
+        // 2. Search in `stock_in` for items that might be in warehouse or not in assets yet
+        $where_si = "(s.purbani_serial_number LIKE :term OR s.prd_serial_number LIKE :term OR s.challan_no LIKE :term OR s.brand_model LIKE :term OR s.unique_id LIKE :term)";
+        $params_si = [':term' => $like];
+        if (!empty($enforced_company) && $enforced_company !== 'all') {
+            $where_si .= " AND (s.company_code = :company OR s.consignee_company = :company)";
+            $params_si[':company'] = $enforced_company;
+        }
+
+        try {
+            $sql_si = "
+                SELECT 
+                    0 AS asset_id,
+                    s.id AS stock_in_id,
+                    s.purbani_serial_number,
+                    s.prd_serial_number,
+                    s.brand_model,
+                    p.product_name AS item_name,
+                    s.company_code,
+                    s.company_code AS location,
+                    s.present_status AS status,
+                    s.sr_date AS purchase_date,
+                    p.category AS category_name,
+                    'fas fa-box-open' AS category_icon,
+                    s.purchase_for_user AS user_name,
+                    s.purchased_for_user_id AS user_emp_id,
+                    s.purchased_user_designation AS user_designation,
+                    s.purchased_user_dept AS user_dept
+                FROM stock_in s
+                LEFT JOIN products p ON s.product_id = p.id
+                WHERE $where_si
+                ORDER BY s.id DESC
+                LIMIT 25
+            ";
+            $stmt = $pdo->prepare($sql_si);
+            $stmt->execute($params_si);
+            while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
+                $key = !empty($row['purbani_serial_number']) ? $row['purbani_serial_number'] : $row['prd_serial_number'];
+                if ($key && !isset($seen[$key])) {
+                    $seen[$key] = true;
+                    $results[] = $row;
+                }
+            }
+        } catch (Exception $e) {}
+
+        return array_slice($results, 0, 30);
+    }
+}
+
+if (!function_exists('get_product_complete_journey')) {
+    /**
+     * Retrieve the complete end-to-end lifecycle and chronological event timeline for a product
+     */
+    function get_product_complete_journey(PDO $pdo, string $serial, ?string $enforced_company = null): ?array {
+        $serial = trim($serial);
+        if ($serial === '') {
+            return null;
+        }
+
+        // 1. Fetch from `assets` table
+        $asset = null;
+        try {
+            $stmt = $pdo->prepare("
+                SELECT a.*, c.name AS category_name, c.slug AS category_slug, c.icon_class AS category_icon,
+                       e.name AS emp_name, e.designation AS emp_designation, e.department AS emp_department,
+                       e.section AS emp_section, e.company AS emp_company, e.email AS emp_email
+                FROM assets a
+                LEFT JOIN categories c ON a.category_id = c.id
+                LEFT JOIN employee_info e ON a.emp_id = e.emp_id
+                WHERE (a.purbani_serial_number = :s OR a.prd_serial_number = :s OR a.unique_code = :s)
+                ORDER BY a.id DESC LIMIT 1
+            ");
+            $stmt->execute([':s' => $serial]);
+            $asset = $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
+        } catch (Exception $e) {}
+
+        // Resolve purbani_serial and hardware_serial
+        $purbani_sn = $asset['purbani_serial_number'] ?? '';
+        $prd_sn     = $asset['prd_serial_number'] ?? '';
+        if (empty($purbani_sn) && empty($prd_sn)) {
+            $purbani_sn = $serial;
+        }
+
+        // 2. Fetch from `stock_in` table
+        $stock_in = null;
+        try {
+            $st_stmt = $pdo->prepare("
+                SELECT s.*, p.product_name, p.category AS prod_category
+                FROM stock_in s
+                LEFT JOIN products p ON s.product_id = p.id
+                WHERE (s.purbani_serial_number = :psn OR s.prd_serial_number = :hsn OR s.product_serial_number = :hsn OR s.purbani_serial_number = :raw OR s.prd_serial_number = :raw)
+                ORDER BY s.id DESC LIMIT 1
+            ");
+            $st_stmt->execute([
+                ':psn' => $purbani_sn ?: $serial,
+                ':hsn' => $prd_sn ?: $serial,
+                ':raw' => $serial
+            ]);
+            $stock_in = $st_stmt->fetch(PDO::FETCH_ASSOC) ?: null;
+        } catch (Exception $e) {}
+
+        // If neither asset nor stock_in is found, return null
+        if (!$asset && !$stock_in) {
+            return null;
+        }
+
+        // Company enforcement check for RBAC
+        if (!empty($enforced_company) && $enforced_company !== 'all') {
+            $asset_comp = $asset['company_code'] ?? ($stock_in['company_code'] ?? '');
+            if (strcasecmp($asset_comp, $enforced_company) !== 0) {
+                return null;
+            }
+        }
+
+        // Harmonize core identity
+        $purbani_serial = $asset['purbani_serial_number'] ?? ($stock_in['purbani_serial_number'] ?? $serial);
+        $hw_serial      = $asset['prd_serial_number'] ?? ($stock_in['prd_serial_number'] ?? '');
+        $brand_model    = $asset['brand_model'] ?? ($stock_in['brand_model'] ?? 'Standard Device');
+        $item_name      = $asset['item_name'] ?? ($stock_in['product_name'] ?? 'Asset');
+        $company_code   = $asset['company_code'] ?? ($stock_in['company_code'] ?? 'HO');
+        $location       = $asset['location'] ?? ($stock_in['company_code'] ?? $company_code);
+        $status         = $asset['present_condition'] ?? ($stock_in['present_status'] ?? 'In Stock');
+        $category_name  = $asset['category_name'] ?? ($stock_in['prod_category'] ?? 'General Asset');
+        $category_icon  = $asset['category_icon'] ?? 'fas fa-laptop';
+
+        // Parse custom specs
+        $specs = [];
+        if (!empty($asset['custom_fields'])) {
+            $parsed = json_decode($asset['custom_fields'], true);
+            if (is_array($parsed)) {
+                $specs = $parsed;
+            }
+        }
+        if (empty($specs) && !empty($stock_in['specification'])) {
+            $specs['raw_spec'] = $stock_in['specification'];
+        }
+
+        // Also check category specific table if custom specs are sparse
+        if (!empty($asset['category_slug'])) {
+            try {
+                $cat_table = str_replace('-', '_', strtolower($asset['category_slug']));
+                $stmt_spec = $pdo->prepare("SELECT * FROM `$cat_table` WHERE purbani_serial_number = ? OR prd_serial_number = ? LIMIT 1");
+                $stmt_spec->execute([$purbani_serial, $hw_serial]);
+                $cat_row = $stmt_spec->fetch(PDO::FETCH_ASSOC);
+                if ($cat_row) {
+                    foreach (['processor', 'ram', 'storage_ssd', 'storage_nvme', 'storage_hdd', 'display_size', 'resolution', 'port_type', 'os'] as $field) {
+                        if (!empty($cat_row[$field]) && empty($specs[$field])) {
+                            $specs[$field] = $cat_row[$field];
+                        }
+                    }
+                }
+            } catch (Exception $ex) {}
+        }
+
+        // 3. Requisition Stage Lookup
+        $requisition = null;
+        $req_id = $stock_in['requisition_id'] ?? ($specs['requisition_id'] ?? null);
+
+        // Fallback: search requisition_items by purbani_serial or hardware serial
+        if (empty($req_id)) {
+            try {
+                $stmt_ri = $pdo->prepare("SELECT requisition_id FROM requisition_items WHERE serial_no = :s1 OR serial_no = :s2 LIMIT 1");
+                $stmt_ri->execute([':s1' => $purbani_serial, ':s2' => $hw_serial]);
+                $req_id = $stmt_ri->fetchColumn();
+            } catch (Exception $e) {}
+        }
+
+        if (!empty($req_id)) {
+            try {
+                $stmt_req = $pdo->prepare("
+                    SELECT pr.*, ri.item_name AS ri_item_name, ri.specification AS ri_spec,
+                           ri.quantity AS ri_quantity, ri.unit AS ri_unit, ri.purpose_reason AS ri_purpose,
+                           ri.product_status AS ri_status, ri.receiving_status AS ri_rec_status
+                    FROM product_requisition pr
+                    LEFT JOIN requisition_items ri ON pr.requisition_id = ri.requisition_id
+                    WHERE pr.requisition_id = ?
+                    LIMIT 1
+                ");
+                $stmt_req->execute([$req_id]);
+                $requisition = $stmt_req->fetch(PDO::FETCH_ASSOC) ?: null;
+            } catch (Exception $e) {}
+        }
+
+        // 4. Stock-In Documents
+        $stock_in_documents = [];
+        $sid = (int)($stock_in['id'] ?? 0);
+        if ($sid > 0) {
+            try {
+                $doc_stmt = $pdo->prepare("
+                    SELECT id, document_type, original_file_name, stored_file_name, file_path, uploaded_at
+                    FROM stock_in_documents
+                    WHERE stock_in_id = ? AND status = 'active'
+                    ORDER BY id ASC
+                ");
+                $doc_stmt->execute([$sid]);
+                $stock_in_documents = $doc_stmt->fetchAll(PDO::FETCH_ASSOC);
+            } catch (Exception $e) {}
+        }
+
+        // 5. Custody Stage
+        $custody = [
+            'type' => 'in_stock',
+            'status' => $status,
+            'company_code' => $company_code,
+            'location' => $location,
+            'emp_name' => $asset['emp_name'] ?? ($stock_in['purchase_for_user'] ?? ''),
+            'emp_id' => $asset['emp_id'] ?? ($stock_in['purchased_for_user_id'] ?? ''),
+            'emp_designation' => $asset['emp_designation'] ?? ($stock_in['purchased_user_designation'] ?? ''),
+            'emp_dept' => $asset['emp_department'] ?? ($stock_in['purchased_user_dept'] ?? ''),
+            'emp_section' => $asset['emp_section'] ?? ($stock_in['purchased_user_section'] ?? ''),
+            'emp_email' => $asset['emp_email'] ?? '',
+            'emp_company' => $asset['emp_company'] ?? $company_code
+        ];
+
+        if (!empty($custody['emp_name']) || !empty($custody['emp_id'])) {
+            $custody['type'] = 'assigned';
+        }
+
+        // 6. Transfer History
+        $transfers = [];
+        try {
+            $stmt_trans = $pdo->prepare("
+                SELECT th.*, COALESCE(e.name, '') AS transferred_emp_name
+                FROM transfer_history th
+                LEFT JOIN employee_info e ON th.emp_id = e.emp_id
+                WHERE th.purbani_serial_number = :psn OR th.serial_no = :sno
+                ORDER BY th.transfer_date ASC, th.id ASC
+            ");
+            $sno = preg_replace('/[^0-9]/', '', (string)$purbani_serial);
+            $stmt_trans->execute([
+                ':psn' => $purbani_serial,
+                ':sno' => $sno !== '' ? (int)$sno : 0
+            ]);
+            $transfers = $stmt_trans->fetchAll(PDO::FETCH_ASSOC);
+        } catch (Exception $e) {}
+
+        // 7. Repair & Maintenance History
+        $repairs = [];
+        try {
+            $aid = (int)($asset['id'] ?? 0);
+            $stmt_rep = $pdo->prepare("
+                SELECT * FROM asset_repairs
+                WHERE (asset_id > 0 AND asset_id = :aid)
+                   OR serial_number = :psn
+                   OR serial_number = :hsn
+                ORDER BY repair_date DESC, id DESC
+            ");
+            $stmt_rep->execute([
+                ':aid' => $aid,
+                ':psn' => $purbani_serial,
+                ':hsn' => $hw_serial
+            ]);
+            $repairs = $stmt_rep->fetchAll(PDO::FETCH_ASSOC);
+        } catch (Exception $e) {}
+
+        // 8. Build Sequential Chronological Timeline Events
+        $timeline_events = [];
+
+        // Event: Requisition
+        if ($requisition) {
+            $r_date = $requisition['req_date'] ?: ($requisition['created_at'] ?? '');
+            $timeline_events[] = [
+                'type' => 'requisition',
+                'title' => 'Requisition Initiated',
+                'date' => $r_date,
+                'timestamp' => strtotime((string)$r_date) ?: 0,
+                'icon' => 'fas fa-file-invoice',
+                'badge' => 'Requisition',
+                'badge_class' => 'bg-purple-subtle text-purple border border-purple-subtle',
+                'summary' => "Requisition #{$requisition['requisition_id']} requested by {$requisition['requested_by']} ({$requisition['dept']})",
+                'details' => [
+                    'Requisition ID' => $requisition['requisition_id'],
+                    'Requested By' => $requisition['requested_by'] . (!empty($requisition['designation']) ? " ({$requisition['designation']})" : ''),
+                    'Department' => $requisition['dept'] . (!empty($requisition['section']) ? " / {$requisition['section']}" : ''),
+                    'Intended For' => !empty($requisition['beneficiary_name']) ? "{$requisition['beneficiary_name']} (ID: {$requisition['beneficiary_emp_id']})" : 'Department',
+                    'Purpose' => $requisition['ri_purpose'] ?? ($requisition['purpose_reason'] ?? ''),
+                    'Quantity & Unit' => ($requisition['ri_quantity'] ?? '1') . ' ' . ($requisition['ri_unit'] ?? 'P'),
+                    'Receiving Status' => $requisition['receiving_status'] ?? 'Completed'
+                ],
+                'action_url' => 'print_product_req.php?req_id=' . urlencode($requisition['requisition_id']),
+                'action_label' => 'View Requisition Form'
+            ];
+        }
+
+        // Event: Stock-In / Procurement
+        if ($stock_in) {
+            $s_date = $stock_in['sr_date'] ?: ($stock_in['created_at'] ?? '');
+            $timeline_events[] = [
+                'type' => 'stock_in',
+                'title' => 'Stock-In & Purchase Received',
+                'date' => $s_date,
+                'timestamp' => strtotime((string)$s_date) ?: 0,
+                'icon' => 'fas fa-box-open',
+                'badge' => 'Stock-In',
+                'badge_class' => 'bg-primary-subtle text-primary border border-primary-subtle',
+                'summary' => "Received under Challan #{$stock_in['challan_no']} from {$stock_in['purchase_from']}",
+                'details' => [
+                    'Challan No' => $stock_in['challan_no'] ?: 'N/A',
+                    'Purchase From / Vendor' => $stock_in['purchase_from'] ?: 'Direct Purchase',
+                    'Unit Price' => !empty($stock_in['unit_price']) ? '৳ ' . number_format((float)$stock_in['unit_price'], 2) : 'N/A',
+                    'Company' => $stock_in['company_code'] ?: 'HO',
+                    'Warranty' => $stock_in['replacement_warranty'] ?: ($stock_in['service_warranty'] ?: 'N/A'),
+                    'Comments' => $stock_in['comments'] ?: ''
+                ],
+                'documents' => $stock_in_documents,
+                'action_url' => 'stock_in_details.php?id=' . (int)$stock_in['id'],
+                'action_label' => 'View Stock-In Details'
+            ];
+        }
+
+        // Event: Asset Registration & Hardware Specs
+        $reg_date = $asset['purchase_date'] ?? ($asset['created_at'] ?? ($stock_in['created_at'] ?? ''));
+        $timeline_events[] = [
+            'type' => 'registration',
+            'title' => 'Asset Registration & Tagging',
+            'date' => $reg_date,
+            'timestamp' => strtotime((string)$reg_date) ?: 0,
+            'icon' => 'fas fa-tag',
+            'badge' => 'Registered',
+            'badge_class' => 'bg-info-subtle text-info border border-info-subtle',
+            'summary' => "Registered as {$category_name} with Asset Tag: {$purbani_serial}",
+            'details' => [
+                'Asset Tag (Purbani S/N)' => $purbani_serial,
+                'Hardware S/N' => $hw_serial ?: 'N/A',
+                'Brand / Model' => $brand_model,
+                'Category' => $category_name,
+                'Company' => $company_code
+            ],
+            'specs' => $specs
+        ];
+
+        // Event(s): Transfers
+        foreach ($transfers as $t) {
+            $t_date = $t['transfer_date'] ?: ($t['transfer_datetime'] ?? '');
+            $timeline_events[] = [
+                'type' => 'transfer',
+                'title' => 'Location / Office Transfer',
+                'date' => $t_date,
+                'timestamp' => strtotime((string)$t_date) ?: 0,
+                'icon' => 'fas fa-exchange-alt',
+                'badge' => 'Transferred',
+                'badge_class' => 'bg-warning-subtle text-warning border border-warning-subtle',
+                'summary' => "Transferred from {$t['from_company_code']} ➔ {$t['to_location']}",
+                'details' => [
+                    'From Company' => $t['from_company_code'] ?: 'N/A',
+                    'To Location / Company' => $t['to_location'] ?: 'N/A',
+                    'Category' => $t['category'] ?: $category_name,
+                    'User / Custodian' => $t['transferred_emp_name'] ?: (!empty($t['emp_id']) ? "EMP ID: {$t['emp_id']}" : 'N/A')
+                ]
+            ];
+        }
+
+        // Event(s): Repairs & Maintenance
+        foreach ($repairs as $r) {
+            $r_date = $r['repair_date'] ?: ($r['created_at'] ?? '');
+            $timeline_events[] = [
+                'type' => 'repair',
+                'title' => 'Repair & Maintenance',
+                'date' => $r_date,
+                'timestamp' => strtotime((string)$r_date) ?: 0,
+                'icon' => 'fas fa-wrench',
+                'badge' => 'Repaired',
+                'badge_class' => 'bg-danger-subtle text-danger border border-danger-subtle',
+                'summary' => "Servicing: " . ($r['issue_description'] ?: 'General maintenance'),
+                'details' => [
+                    'Issue Description' => $r['issue_description'] ?: 'Maintenance',
+                    'Repair Cost' => !empty($r['cost']) ? '৳ ' . number_format((float)$r['cost'], 2) : 'N/A',
+                    'Remarks' => $r['remarks'] ?: '',
+                    'Receipt File' => $r['receipt_file'] ?: ''
+                ],
+                'action_url' => 'repair_management.php?serial=' . urlencode($purbani_serial),
+                'action_label' => 'Open Repair Record'
+            ];
+        }
+
+        // Sort timeline chronologically (earliest to latest)
+        usort($timeline_events, static function($a, $b) {
+            return ($a['timestamp'] <=> $b['timestamp']);
+        });
+
+        return [
+            'identity' => [
+                'asset_id' => (int)($asset['id'] ?? 0),
+                'stock_in_id' => (int)($stock_in['id'] ?? 0),
+                'purbani_serial_number' => $purbani_serial,
+                'prd_serial_number' => $hw_serial,
+                'brand_model' => $brand_model,
+                'item_name' => $item_name,
+                'category_name' => $category_name,
+                'category_icon' => $category_icon,
+                'company_code' => $company_code,
+                'location' => $location,
+                'status' => $status,
+                'purchase_date' => $asset['purchase_date'] ?? ($stock_in['sr_date'] ?? null),
+                'warranty_period' => $asset['warranty_period'] ?? ($stock_in['replacement_warranty'] ?? 'N/A'),
+                'unit_price' => $asset['unit_price'] ?? ($stock_in['unit_price'] ?? 0.00),
+                'purchase_from' => $asset['purchase_from'] ?? ($stock_in['purchase_from'] ?? '')
+            ],
+            'specs' => $specs,
+            'custody' => $custody,
+            'requisition' => $requisition,
+            'stock_in' => $stock_in,
+            'stock_in_documents' => $stock_in_documents,
+            'transfers' => $transfers,
+            'repairs' => $repairs,
+            'timeline_events' => $timeline_events
+        ];
+    }
+}

@@ -1129,7 +1129,15 @@ AND (present_condition != 'In Stock' OR (purchase_for IS NOT NULL AND purchase_f
                 <td><?= isset($item['company_code']) ? htmlspecialchars($item['company_code']) : '' ?></td>
                 <td><?= isset($item['unique_code']) ? htmlspecialchars($item['unique_code']) : '' ?></td>
                 <td><?= isset($item['serial_no']) ? htmlspecialchars($item['serial_no']) : '' ?></td>
-                <td><?= isset($item['purbani_serial_number']) ? htmlspecialchars($item['purbani_serial_number']) : '' ?></td>
+                <td>
+                  <?php if (!empty($item['purbani_serial_number'])): ?>
+                    <a href="product_journey.php?search=<?= urlencode($item['purbani_serial_number']) ?>" target="_blank" class="fw-bold text-decoration-none text-primary" title="Track Product Journey">
+                      <?= htmlspecialchars($item['purbani_serial_number']) ?> <i class="fas fa-route ms-0.5" style="font-size: 10px;"></i>
+                    </a>
+                  <?php else: ?>
+                    —
+                  <?php endif; ?>
+                </td>
                 <td><?= isset($item['item_name']) ? htmlspecialchars($item['item_name']) : '' ?></td>
                 <td><?= isset($item['brand_model']) ? htmlspecialchars($item['brand_model']) : '' ?></td>
                 <td class="specification-column"><?= isset($item['specification']) ? htmlspecialchars($item['specification']) : '' ?></td>

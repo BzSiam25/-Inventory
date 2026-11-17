@@ -1602,13 +1602,23 @@ if ($search_query !== '') $active_filters_count++;
                                 </td>
                                 <td>
                                     <?php if (!empty($p['asset_tag'])): ?>
-                                        <span class="stripe-tag-badge font-mono">
-                                            <?= htmlspecialchars($p['asset_tag']) ?>
-                                        </span>
+                                        <div class="d-inline-flex align-items-center gap-1">
+                                            <span class="stripe-tag-badge font-mono">
+                                                <?= htmlspecialchars($p['asset_tag']) ?>
+                                            </span>
+                                            <a href="product_journey.php?search=<?= urlencode($p['asset_tag']) ?>" class="btn btn-sm btn-outline-info py-0 px-1 border-0" title="Track Full Journey" style="font-size: 11px;">
+                                                <i class="fas fa-route"></i>
+                                            </a>
+                                        </div>
                                     <?php elseif (!empty($p['serial_no'])): ?>
-                                        <span class="font-mono text-muted" style="font-size: 12px;">
-                                            S/N: <?= htmlspecialchars($p['serial_no']) ?>
-                                        </span>
+                                        <div class="d-inline-flex align-items-center gap-1">
+                                            <span class="font-mono text-muted" style="font-size: 12px;">
+                                                S/N: <?= htmlspecialchars($p['serial_no']) ?>
+                                            </span>
+                                            <a href="product_journey.php?search=<?= urlencode($p['serial_no']) ?>" class="btn btn-sm btn-outline-info py-0 px-1 border-0" title="Track Full Journey" style="font-size: 11px;">
+                                                <i class="fas fa-route"></i>
+                                            </a>
+                                        </div>
                                     <?php else: ?>
                                         <span class="text-muted">—</span>
                                     <?php endif; ?>

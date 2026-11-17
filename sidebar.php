@@ -300,7 +300,7 @@ $isTransferMenuActive=in_array($currentPage,['transfer_center.php','internal_tra
 
 <li class="nav-item">
 <?php
-$trackingPages = ['stock_in.php', 'stock_out.php', 'purchase_history.php'];
+$trackingPages = ['product_journey.php', 'stock_in.php', 'stock_out.php', 'purchase_history.php'];
 $isTrackingActive = in_array($currentPage, $trackingPages);
 ?>
 <a class="nav-link sidebar-collapse-toggle <?= $isTrackingActive ? 'active' : '' ?>" href="#trackingMenu" role="button" aria-expanded="<?= $isTrackingActive ? 'true' : 'false' ?>">
@@ -309,6 +309,7 @@ $isTrackingActive = in_array($currentPage, $trackingPages);
 </a>
 <div class="collapse <?= $isTrackingActive ? 'show' : '' ?>" id="trackingMenu">
 <ul class="nav flex-column">
+<li class="nav-item"><a href="product_journey.php" class="nav-link <?= $currentPage == 'product_journey.php' ? 'active' : '' ?>" style="padding-left: 35px !important; font-size: 13.5px !important;"><i class="fas fa-route text-info"></i> <span>Product Journey Hub</span></a></li>
 <li class="nav-item"><a href="stock_in.php" class="nav-link <?= $currentPage == 'stock_in.php' ? 'active' : '' ?>" style="padding-left: 35px !important; font-size: 13.5px !important;"><i class="fas fa-box-open"></i> <span>Stock In</span></a></li>
 
 <li class="nav-item"><a href="stock_out.php" class="nav-link <?= $currentPage == 'stock_out.php' ? 'active' : '' ?>" style="padding-left: 35px !important; font-size: 13.5px !important;"><i class="fas fa-box"></i> <span>Stock Out</span></a></li>
