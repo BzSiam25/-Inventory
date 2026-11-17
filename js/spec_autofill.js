@@ -55,12 +55,19 @@
             });
         }
 
+        function hasStockUnit() {
+            return ['stock_in_id','stock_in_item_select','stock_in_item_selector'].some(function(id) {
+                var field = document.getElementById(id);
+                return field && field.value !== '' && (field.tagName !== 'SELECT' || field.selectedIndex > 0);
+            });
+        }
+
         // Perform AJAX lookup to fetch_model_specs.php
         function fetchAndApplySpecs(brandModel, specText) {
             var bm = (brandModel || '').trim();
             var sp = (specText || '').trim();
 
-            if (!bm && !sp) return;
+            if (hasStockUnit() || (!bm && !sp)) return;
 
             var cacheKey = bm + ':::' + sp;
             if (cacheKey === lastFetchedTerm) return;
@@ -76,6 +83,7 @@
                     return res.json();
                 })
                 .then(function(data) {
+                    if (hasStockUnit() || lastFetchedTerm !== cacheKey) return;
                     if (data && data.status === 'success' && data.found && data.specs) {
                         var specs = data.specs;
                         if (specs.processor !== undefined) setFieldValue('processor', specs.processor);

@@ -34,7 +34,9 @@ function build_due_receipt_entries(array $entries,int $item_id,int $due,array $u
         $upload=[];foreach(array_keys($files) as $field)$upload[$field]=$uploads[$field][$index]??[];
         if(!$saved&&!requisition_document_files($upload))throw new InvalidArgumentException('Upload a challan/invoice document for every entry.');
         foreach(array_keys($files) as $field)$files[$field][$item_id][$index]=$upload[$field];
+        if(isset($entry['specification'])&&!is_scalar($entry['specification']))throw new InvalidArgumentException('Enter a valid product specification.');
         $spec=trim((string)($entry['specification']??''));
+        if(mb_strlen($spec)>4000)throw new InvalidArgumentException('Product specification must be within 4000 characters.');
         $lines[$index]=['quantity'=>$qty,'vendor'=>$vendor,'invoice'=>$invoice,'unit_price'=>(float)$price,'specification'=>$spec,'serial'=>$serial,'receiving_date'=>$date,'company_code'=>$company,'invoice_id'=>$invoice_id,'invoice_coverage'=>$entry['invoice_coverage']??$qty];
     }
     $first=reset($lines);

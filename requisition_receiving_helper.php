@@ -935,7 +935,7 @@ if (!function_exists('process_requisition_partial_receiving')) {
                         '', // Hardware serials must not become company asset tags.
                         $unit_serial,
                         !empty($item['specification']) ? trim($item['specification']) : $item_name_clean,
-                        !empty($vendor_line['specification']) ? trim($vendor_line['specification']) : (!empty($item['specification']) ? trim($item['specification']) : ''),
+                        !empty($metadata['entry_fields_validated']) ? trim((string)($vendor_line['specification'] ?? '')) : (!empty($vendor_line['specification']) ? trim($vendor_line['specification']) : (!empty($item['specification']) ? trim($item['specification']) : '')),
                         $unit_serial,
                         $sr_date,
                         $row_company,

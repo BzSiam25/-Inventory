@@ -85,8 +85,8 @@ $card_company = $company_code ?? ($short_code ?? ($_GET['company'] ?? ''));
             if (resetBtn) resetBtn.style.display = 'none';
         }
 
-        function setVal(idOrName, val) {
-            if (val === null || val === undefined || val === '') return;
+        function setVal(idOrName, val, allowEmpty = false) {
+            if (val === null || val === undefined || (val === '' && !allowEmpty)) return;
             var els = document.querySelectorAll('#' + idOrName + ', [name="' + idOrName + '"]');
             els.forEach(function(el) {
                 // Do not dispatch change event on company_code, stock_in_item_selector, or brand_model to prevent loop
@@ -135,6 +135,10 @@ $card_company = $company_code ?? ($short_code ?? ($_GET['company'] ?? ''));
             try {
                 if (resetBtn) resetBtn.style.display = 'inline-block';
 
+                // Each selection describes one physical stock unit.
+                ['processor','ram','display_size','nv','nvme','ssd','hdd','motherboard','psu','graphics_card'].forEach(function(key) {
+                    setVal(key, '', true);
+                });
                 // 1. Direct and normalized property assignment
                 Object.keys(item).forEach(function(key) {
                     if (key === 'purbani_serial_number' || key === 'company_code' || key === 'stock_in_ref_serial' || key === 'prd_serial_number') return;
@@ -198,7 +202,8 @@ $card_company = $company_code ?? ($short_code ?? ($_GET['company'] ?? ''));
                 }
 
                 // 4. Dynamic Specification string parser
-                if (item.specification) {
+                setVal('specification', item.specification || '', true);
+            if (item.specification) {
                     setVal('specification', item.specification);
 
                     var rawParts = item.specification.split(/[|\n;]/);
@@ -240,7 +245,7 @@ $card_company = $company_code ?? ($short_code ?? ($_GET['company'] ?? ''));
                         } else {
                             var s = part.trim();
                             if (!s) return;
-                            if (/i[3579]-|\b(?:core\s*i[3579]|ryzen|xeon|celeron|pentium|intel|amd)\b/i.test(s) && !/nvme|ssd|hdd/i.test(s)) {
+                            if (/i[3579]-|\b(?:core\s*i\d+|ryzen|xeon|celeron|pentium|intel|amd)\b/i.test(s) && !/nvme|ssd|hdd/i.test(s)) {
                                 setVal('processor', s);
                             } else if (/\b(\d+)\s*(?:GB|gb)\b.*(?:ram|memory|ddr)/i.test(s) || /^\d+\s*GB$/i.test(s)) {
                                 var mRam = s.match(/(\d+)/);

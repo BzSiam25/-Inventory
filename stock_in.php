@@ -578,6 +578,11 @@ if (isset($_GET['action']) && $_GET['action'] == 'save_pending_units' && $_SERVE
             $uniq_code = trim($u['unique_id'] ?? '');
             foreach($existing_rows as $source_unit){if((int)$source_unit['id']===$uid&&preg_match('/\brf[ _-]*laptop\b/i',$source_unit['brand_model']??'')){$uniq_code='RFLP';$number=(int)($u['sl_no']??0);if($number>0)$comp_tag=($source_unit['company_code']?:$source_unit['consignee_company']).'-RFLP-'.$number;break;}}
             $sl_num = !empty($u['sl_no']) ? (int)$u['sl_no'] : null;
+            if ($comp_tag !== '') {
+                $tagCheck = $pdo->prepare('SELECT id FROM stock_in WHERE purbani_serial_number=? AND id<>? LIMIT 1 FOR UPDATE');
+                $tagCheck->execute([$comp_tag, $uid]);
+                if ($tagCheck->fetchColumn()) throw new RuntimeException('Asset tag '.$comp_tag.' already belongs to another stock unit. Refresh and select a unique tag.');
+            }
             $rep_war = trim($u['replacement_warranty'] ?? '');
             $ser_war = trim($u['service_warranty'] ?? '');
             $emp_name = trim($u['purchase_for_user'] ?? '');

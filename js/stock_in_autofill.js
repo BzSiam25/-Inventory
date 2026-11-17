@@ -67,8 +67,8 @@ document.addEventListener('DOMContentLoaded', function() {
         try {
             var item = JSON.parse(selectedOpt.dataset.item);
 
-            function setVal(idOrName, val) {
-                if (val === null || val === undefined || val === '') return;
+            function setVal(idOrName, val, allowEmpty = false) {
+                if (val === null || val === undefined || (val === '' && !allowEmpty)) return;
                 var els = document.querySelectorAll('#' + idOrName + ', [name="' + idOrName + '"]');
                 els.forEach(function(el) {
                     if (el.tagName === 'SELECT') {
@@ -123,6 +123,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 }
             }
 
+            setVal('specification', item.specification || '', true);
             if (item.specification) {
                 setVal('specification', item.specification);
 

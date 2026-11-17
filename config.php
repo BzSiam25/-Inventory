@@ -1613,6 +1613,10 @@ if (!function_exists('get_next_category_serial_no')) {
             $max_s = null;
         }
 
+        // Stock units reserve their tag before assignment to the asset register.
+        $stockMax = $pdo->prepare("SELECT MAX(CAST(SUBSTRING_INDEX(purbani_serial_number, '-', -1) AS UNSIGNED)) FROM stock_in WHERE company_code=? AND purbani_serial_number LIKE ? AND SUBSTRING_INDEX(purbani_serial_number, '-', -1) REGEXP '^[0-9]+$'");
+        $stockMax->execute([$company_code, $company_code.'-'.$short_name.'-%']);
+        $max_s = max((int)$max_s, (int)$stockMax->fetchColumn());
         // Archived tags remain reserved: deleting a device must not recycle its identity.
         $archived=$pdo->prepare('SELECT MAX(serial_no) FROM recycle_bin WHERE company_code=? AND unique_code=?');
         $archived->execute([$company_code,$short_name]);

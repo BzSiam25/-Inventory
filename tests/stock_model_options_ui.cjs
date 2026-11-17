@@ -6,9 +6,9 @@ const script=source.slice(source.indexOf('<script>')+8,source.lastIndexOf('</scr
  const browser=await chromium.launch({headless:true,executablePath:'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'});
  try{
   const page=await browser.newPage();
-  await page.setContent('<form><select id="company_code"><option>HO</option><option>KTL</option></select><select id="stock_in_item_selector"></select><span id="stock_in_count_badge"></span><button type="button" id="btn_clear_stock_autofill">Reset</button><input id="stock_in_id"><input id="stock_in_product_id"><input id="stock_in_ref_serial"><div><input id="brand_model" name="brand_model"></div><input id="prd_serial_number"><input id="purbani_serial_number"></form>');
+  await page.setContent('<form><select id="company_code"><option>HO</option><option>KTL</option></select><select id="stock_in_item_selector"></select><span id="stock_in_count_badge"></span><button type="button" id="btn_clear_stock_autofill">Reset</button><input id="stock_in_id"><input id="stock_in_product_id"><input id="stock_in_ref_serial"><div><input id="brand_model" name="brand_model"></div><textarea id="specification"></textarea><input id="prd_serial_number"><input id="purbani_serial_number"></form>');
   await page.evaluate(()=>{
-   window.stockRows=[{stock_in_id:11,product_id:1,brand_model:'Same Model',purbani_serial_number:'HO-1',prd_serial_number:'HW-1'},{stock_in_id:12,product_id:1,brand_model:'Same Model',purbani_serial_number:'HO-2',prd_serial_number:'HW-2'}];
+   window.stockRows=[{stock_in_id:11,product_id:1,brand_model:'Same Model',purbani_serial_number:'HO-1',prd_serial_number:'HW-1'},{stock_in_id:12,product_id:1,specification:'Processor: Core i5 | RAM: 16GB | SSD: 512GB',brand_model:'Same Model',purbani_serial_number:'HO-2',prd_serial_number:'HW-2'}];
    window.fetch=async url=>{if(!url.startsWith('get_stock_in_assets.php?'))throw Error('Unexpected catalog request');return{ok:true,json:async()=>({status:'success',items:window.stockRows})};};
   });
   await page.addScriptTag({content:script});
@@ -16,6 +16,9 @@ const script=source.slice(source.indexOf('<script>')+8,source.lastIndexOf('</scr
   if(await page.locator('#brand_model option').count()!==3)throw Error('Manual or catalog models are still listed');
   await page.locator('#brand_model').selectOption({index:2});
   if(await page.locator('#stock_in_id').inputValue()!=='12'||await page.locator('#brand_model option:checked').getAttribute('data-index')!=='1')throw Error('Identical model selected the wrong stock unit');
+  if(await page.locator('#specification').inputValue()!=='Processor: Core i5 | RAM: 16GB | SSD: 512GB')throw Error('Receiving specification did not auto-fill');
+  await page.locator('#brand_model').selectOption({index:1});if(await page.locator('#specification').inputValue()!=='')throw Error('Previous product specification retained');
+  await page.locator('#brand_model').selectOption({index:2});
   await page.evaluate(()=>{window.stockRows=window.stockRows.slice(0,1);document.getElementById('brand_model').dispatchEvent(new Event('focus'));});
   await page.waitForFunction(()=>document.querySelectorAll('#brand_model option').length===2);
   if(await page.locator('#stock_in_id').inputValue()!==''||await page.locator('#brand_model').inputValue()!=='')throw Error('Assigned stock selection was retained');
