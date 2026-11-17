@@ -512,9 +512,9 @@ if (empty($email_items) && !empty($row['suggested_email'])) {
     </table>
 
     <div class="signatures-wrapper">
-        <div class="sig-box"><div class="sig-line">Senior Officer</div></div>
+        <div class="sig-box"><div class="sig-line">Sr. Officer</div></div>
         <div class="sig-box"><div class="sig-line">Head of IT/Manager-IT</div></div>
-        <div class="sig-box"><div class="sig-line">Senior DGM (Acc. &amp; Fin)</div></div>
+        <div class="sig-box"><div class="sig-line">Sr. DGM (Acc. &amp; Fin)</div></div>
         <div class="sig-box"><div class="sig-line">Director</div></div>
     </div>
 </div>
