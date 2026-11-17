@@ -34,25 +34,25 @@
 **Interfaces:**
 - Produces: Updated Section 3 form fields labeled "Brand/Model" with placeholder "e.g. Dell Latitude 3420, HP ProBook 450 G8..."
 
-- [ ] **Step 1: Write UI test for Requisition Section 3 Brand/Model label and placeholder**
+- [x] **Step 1: Write UI test for Requisition Section 3 Brand/Model label and placeholder**
 
 Write `tests/test_requisition_brand_model_ui.cjs` asserting that `product_requisition.php` and `edit_product_req.php` contain "Brand/Model" labels and updated placeholders.
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `node tests/test_requisition_brand_model_ui.cjs`
 Expected: FAIL (currently labeled "Specification")
 
-- [ ] **Step 3: Update `product_requisition.php` and `edit_product_req.php`**
+- [x] **Step 3: Update `product_requisition.php` and `edit_product_req.php`**
 
 Change label to `<label class="form-label">Brand/Model</label>` and placeholder to `placeholder="e.g. Dell Latitude 3420, HP ProBook 450 G8..."` in both initial HTML and dynamic JavaScript row templates.
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 Run: `node tests/test_requisition_brand_model_ui.cjs`
 Expected: PASS
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add product_requisition.php edit_product_req.php tests/test_requisition_brand_model_ui.cjs
@@ -71,25 +71,25 @@ git commit -m "feat(requisition): change Section 3 specification field to Brand/
 - Consumes: Requisition context items.
 - Produces: `entries[i][specification]` input field rendered in each delivery card.
 
-- [ ] **Step 1: Write UI test for Delivery Specification field**
+- [x] **Step 1: Write UI test for Delivery Specification field**
 
 Write `tests/test_due_delivery_spec_field.cjs` testing that `addEntry()` generates an input with name `entries[0][specification]`, placeholder "e.g. Core i5 11th Gen, 16GB RAM, 512GB SSD", and appropriate label.
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `node tests/test_due_delivery_spec_field.cjs`
 Expected: FAIL
 
-- [ ] **Step 3: Implement specification field in `js/due-tracking.js`**
+- [x] **Step 3: Implement specification field in `js/due-tracking.js`**
 
 Add specification input field to the receipt entry grid in `js/due-tracking.js` inside `addEntry()` with `name="entries[${index}][specification]"`.
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 Run: `node tests/test_due_delivery_spec_field.cjs`
 Expected: PASS
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add js/due-tracking.js tests/test_due_delivery_spec_field.cjs
@@ -112,27 +112,27 @@ git commit -m "feat(due-receive): add specification field to receive delivery en
 - `stock_in.brand_model` populated with Requisition Brand/Model (`$item['specification']`).
 - `stock_in.specification` populated with Delivery Receipt Specification (`$vendor_line['specification']`).
 
-- [ ] **Step 1: Write integration test for delivery receiving with specification**
+- [x] **Step 1: Write integration test for delivery receiving with specification**
 
 Write `tests/test_delivery_specification_stock_in.php` that creates a test requisition with Brand/Model "Dell Latitude 3420", receives delivery with specification "Core i5 11th Gen, 16GB RAM, 512GB SSD", and verifies the resulting `stock_in` row has `brand_model = 'Dell Latitude 3420'` and `specification = 'Core i5 11th Gen, 16GB RAM, 512GB SSD'`.
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `php tests/test_delivery_specification_stock_in.php`
 Expected: FAIL
 
-- [ ] **Step 3: Update `due_receipt_entries_helper.php`, `requisition_vendor_helper.php`, and `requisition_receiving_helper.php`**
+- [x] **Step 3: Update `due_receipt_entries_helper.php`, `requisition_vendor_helper.php`, and `requisition_receiving_helper.php`**
 
 - In `due_receipt_entries_helper.php`, extract `specification` from `$entry['specification']`.
 - In `requisition_vendor_helper.php`, preserve `specification` in normalized lines.
 - In `requisition_receiving_helper.php`, pass requisition brand/model to `stock_in.brand_model` and delivery specification to `stock_in.specification`.
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 Run: `php tests/test_delivery_specification_stock_in.php`
 Expected: PASS
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add due_receipt_entries_helper.php requisition_vendor_helper.php requisition_receiving_helper.php tests/test_delivery_specification_stock_in.php
@@ -151,21 +151,21 @@ git commit -m "feat(stock-in): persist requisition brand/model and delivery spec
 - Consumes: `get_stock_in_assets.php` JSON payload for the received stock_in record.
 - Produces: Auto-filled `brand_model` and `specification` on asset assignment.
 
-- [ ] **Step 1: Write end-to-end test verifying stock-in API response and form autofill mapping**
+- [x] **Step 1: Write end-to-end test verifying stock-in API response and form autofill mapping**
 
 Write `tests/test_stock_in_autofill_spec.php` to verify `get_stock_in_assets.php` returns the expected `brand_model` and `specification`, and that `stock_in_autofill_card.php` maps them accurately.
 
-- [ ] **Step 2: Run test to verify passing**
+- [x] **Step 2: Run test to verify passing**
 
 Run: `php tests/test_stock_in_autofill_spec.php`
 Expected: PASS
 
-- [ ] **Step 3: Run full regression suite**
+- [x] **Step 3: Run full regression suite**
 
 Run: `php tests/manual_stock_in_unassigned.php; php tests/test_requisition_unit.php; php tests/test_product_journey_helper.php`
 Expected: All PASS
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add tests/test_stock_in_autofill_spec.php
