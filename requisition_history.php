@@ -478,7 +478,7 @@ try {
 
     if ($is_search_mode) {
         $sql_p = "SELECT pr.*, 
-                  (SELECT GROUP_CONCAT(CONCAT(ri.item_name, ' (Qty: ', ri.quantity, IF(ri.specification != '' AND ri.specification IS NOT NULL, CONCAT(', ', ri.specification), ''), ')') SEPARATOR '\n') 
+                  (SELECT GROUP_CONCAT(CONCAT(ri.item_name, ' (Qty: ', ri.quantity, ' ', COALESCE(NULLIF(ri.unit, ''), 'P'), IF(ri.specification != '' AND ri.specification IS NOT NULL, CONCAT(', ', ri.specification), ''), ')') SEPARATOR '\n') 
                    FROM requisition_items ri WHERE ri.requisition_id = pr.requisition_id) as items_summary
                   FROM product_requisition pr 
                   WHERE (
@@ -497,7 +497,7 @@ try {
         $product_raw_records = $stmt_p->fetchAll(PDO::FETCH_ASSOC);
     } else {
         $sql_p = "SELECT pr.*, 
-                  (SELECT GROUP_CONCAT(CONCAT(ri.item_name, ' (Qty: ', ri.quantity, IF(ri.specification != '' AND ri.specification IS NOT NULL, CONCAT(', ', ri.specification), ''), ')') SEPARATOR '\n') 
+                  (SELECT GROUP_CONCAT(CONCAT(ri.item_name, ' (Qty: ', ri.quantity, ' ', COALESCE(NULLIF(ri.unit, ''), 'P'), IF(ri.specification != '' AND ri.specification IS NOT NULL, CONCAT(', ', ri.specification), ''), ')') SEPARATOR '\n') 
                    FROM requisition_items ri WHERE ri.requisition_id = pr.requisition_id) as items_summary
                   FROM product_requisition pr 
                   WHERE 1=1 {$comp_sql_filter}
@@ -1979,7 +1979,7 @@ function build_req_url($new_params = []) {
                             <div class="text-muted" style="font-size: 0.68rem;"><?= htmlspecialchars($it['specification']) ?></div>
                           <?php endif; ?>
                           <div class="d-flex align-items-center gap-1 mt-1 flex-wrap" style="font-size: 0.69rem;">
-                            <span class="badge bg-light text-secondary border px-1 py-0">Req: <?= $it_req ?></span>
+                            <span class="badge bg-light text-secondary border px-1 py-0">Req: <?= $it_req ?> <?= htmlspecialchars(!empty($it['unit']) ? $it['unit'] : 'P') ?></span>
                             <span class="badge bg-light text-primary border px-1 py-0">Recv: <?= $it_recv ?></span>
                             <?php if ($it_due > 0): ?>
                               <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-1 py-0 fw-bold">Due: <?= $it_due ?></span>
@@ -2430,7 +2430,7 @@ function renderReceiveModalData(data) {
                 <div class="fw-bold text-dark">${escapeHtml(it.item_name || '')}</div>
                 ${it.specification ? `<div class="text-muted" style="font-size:0.7rem;">${escapeHtml(it.specification)}</div>` : ''}
             </td>
-            <td class="text-center font-monospace">${req}</td>
+            <td class="text-center font-monospace">${req} ${escapeHtml(it.unit || 'P')}</td>
             <td class="text-center font-monospace text-secondary">${recv}</td>
             <td class="text-center font-monospace ${due > 0 ? 'text-danger fw-bold' : 'text-success'}">
                 ${due > 0 ? due : '<i class="fas fa-check"></i> Full'}

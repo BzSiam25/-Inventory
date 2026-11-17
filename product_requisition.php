@@ -105,11 +105,19 @@ try {
         item_name VARCHAR(150) NULL,
         specification TEXT NULL,
         quantity INT DEFAULT 1,
+        unit VARCHAR(20) NOT NULL DEFAULT 'P',
         company_name VARCHAR(150) NULL,
         required_for VARCHAR(150) NULL,
         purpose_reason TEXT NULL,
         product_status VARCHAR(50) NULL
     )");
+
+    try {
+        $check_unit = $pdo->query("SHOW COLUMNS FROM requisition_items LIKE 'unit'");
+        if ($check_unit->rowCount() == 0) {
+            $pdo->exec("ALTER TABLE requisition_items ADD COLUMN unit VARCHAR(20) NOT NULL DEFAULT 'P' AFTER quantity");
+        }
+    } catch (Exception $ex) {}
 
     $pdo->exec("CREATE TABLE IF NOT EXISTS requisition_beneficiaries (
         id INT AUTO_INCREMENT PRIMARY KEY,
@@ -392,14 +400,16 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
             // 3. Array-based insert logic for dynamic items with quantity & serial number tracking
             if (!empty($_POST['item_name']) && is_array($_POST['item_name'])) {
                 $stmt_item = $pdo->prepare("INSERT INTO requisition_items (
-                    requisition_id, item_name, specification, quantity, 
+                    requisition_id, item_name, specification, quantity, unit,
                     company_name, required_for, purpose_reason, product_status, serial_no,
                     requested_qty, received_qty, due_qty, receiving_status
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 'Pending')");
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 'Pending')");
 
                 for ($i = 0; $i < count($_POST['item_name']); $i++) {
                     if (!empty($_POST['item_name'][$i])) {
                         $item_qty = max(1, (int)($_POST['quantity'][$i] ?? 1));
+                        $raw_unit = strtoupper(trim((string)($_POST['quantity_unit'][$i] ?? 'P')));
+                        $item_unit = in_array($raw_unit, ['B', 'BOX']) ? 'B' : 'P';
                         $row_company = $is_super_admin 
                             ? (!empty($_POST['company_name'][$i]) ? trim($_POST['company_name'][$i]) : (!empty($dept_company) ? $dept_company : $target_company)) 
                             : $target_company;
@@ -411,6 +421,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                             $_POST['item_name'][$i],
                             $_POST['specification'][$i] ?? '',
                             $item_qty,
+                            $item_unit,
                             $row_company,
                             $item_req_for,
                             $_POST['purpose_reason'][$i] ?? '',
@@ -1254,7 +1265,16 @@ $factory_names = get_factory_names();
             </div>
             <div class="row g-2">
                 <div class="col-md-4"><label class="form-label">Item Name</label><input type="text" name="item_name[]" class="form-control" placeholder="e.g. Laptop, Monitor" required></div>
-                <div class="col-md-2"><label class="form-label">Quantity</label><input type="text" name="quantity[]" class="form-control" value="1" autocomplete="off" required></div>
+                <div class="col-md-2">
+                    <label class="form-label">Quantity <span class="text-muted fw-normal" style="font-size: 0.72rem;">(P/B)</span></label>
+                    <div class="input-group">
+                        <input type="text" name="quantity[]" class="form-control" value="1" autocomplete="off" required>
+                        <select name="quantity_unit[]" class="form-select req-unit-select text-center fw-bold" style="max-width: 68px; padding-left: 8px; padding-right: 20px;" title="Quantity Unit: P = Piece, B = Box">
+                            <option value="P" selected title="Piece (P)">P</option>
+                            <option value="B" title="Box (B)">B</option>
+                        </select>
+                    </div>
+                </div>
                 <div class="col-md-3">
                     <label class="form-label">Company</label>
                     <?php if ($is_super_admin): ?>
@@ -1444,7 +1464,7 @@ $factory_names = get_factory_names();
     }
     $('input[name="dept_scope"]').on('change', applyDeptScope);
 
-    $(document).on('input change', '#dynamic_items [name="quantity[]"], #dynamic_items [name="company_name[]"]', function() {
+    $(document).on('input change', '#dynamic_items [name="quantity[]"], #dynamic_items [name="quantity_unit[]"], #dynamic_items [name="company_name[]"]', function() {
         refreshBeneficiaryDropdowns();
     });
 
@@ -1807,20 +1827,22 @@ $factory_names = get_factory_names();
             let selectedText = $select.find('option:selected').text();
             let taglineText = '';
             let qty = Math.max(1, parseInt($(this).find('[name="quantity[]"]').val(), 10) || 1);
+            let unit = ($(this).find('[name="quantity_unit[]"]').val() || 'P').toUpperCase();
+            let unitWord = unit === 'B' ? (qty > 1 ? 'boxes' : 'box') : (qty > 1 ? 'units' : 'unit');
 
             if (selectedVal === ALL_BENEFICIARIES) {
                 let names = empOptions.map(e => e.name || e.empId).join(', ');
                 let short = qty < empOptions.length
                     ? ` <span class="text-danger">(Qty ${qty} &lt; ${empOptions.length} employees)</span>` : '';
-                taglineText = `<i class="fas fa-users text-success"></i> Item #${itemNum} · ${qty} unit${qty > 1 ? 's' : ''} for All Beneficiaries: ${$('<div>').text(names).html()}${short}`;
+                taglineText = `<i class="fas fa-users text-success"></i> Item #${itemNum} · ${qty} ${unitWord} for All Beneficiaries: ${$('<div>').text(names).html()}${short}`;
             } else if (deptOptions.some(d => d.val === selectedVal)) {
-                taglineText = `<i class="fas fa-building-circle-check text-primary"></i> ${isWholeOfficeScope() ? 'Whole Office' : 'Department'} Shared Item #${itemNum} · ${qty} unit${qty > 1 ? 's' : ''} (${selectedText})`;
+                taglineText = `<i class="fas fa-building-circle-check text-primary"></i> ${isWholeOfficeScope() ? 'Whole Office' : 'Department'} Shared Item #${itemNum} · ${qty} ${unitWord} (${selectedText})`;
             } else if (empOptions.some(e => e.val === selectedVal)) {
-                taglineText = `<i class="fas fa-user-check text-purple"></i> Item #${itemNum} for ${selectedText}`;
+                taglineText = `<i class="fas fa-user-check text-purple"></i> Item #${itemNum} · ${qty} ${unitWord} for ${selectedText}`;
             } else if (selectedVal) {
-                taglineText = `<i class="fas fa-check-circle text-primary"></i> Item #${itemNum} for ${selectedText}`;
+                taglineText = `<i class="fas fa-check-circle text-primary"></i> Item #${itemNum} · ${qty} ${unitWord} for ${selectedText}`;
             } else {
-                taglineText = `<i class="fas fa-boxes-stacked text-secondary"></i> Item #${itemNum}`;
+                taglineText = `<i class="fas fa-boxes-stacked text-secondary"></i> Item #${itemNum} · ${qty} ${unitWord}`;
             }
 
             $(this).find('.item-tagline').html(taglineText);
@@ -1861,7 +1883,16 @@ $factory_names = get_factory_names();
             </div>
             <div class="row g-2">
                 <div class="col-md-4"><label class="form-label">Item Name</label><input type="text" name="item_name[]" class="form-control" placeholder="e.g. Laptop, Monitor" required></div>
-                <div class="col-md-2"><label class="form-label">Quantity</label><input type="text" name="quantity[]" class="form-control" value="1" autocomplete="off" required></div>
+                <div class="col-md-2">
+                    <label class="form-label">Quantity <span class="text-muted fw-normal" style="font-size: 0.72rem;">(P/B)</span></label>
+                    <div class="input-group">
+                        <input type="text" name="quantity[]" class="form-control" value="1" autocomplete="off" required>
+                        <select name="quantity_unit[]" class="form-select req-unit-select text-center fw-bold" style="max-width: 68px; padding-left: 8px; padding-right: 20px;" title="Quantity Unit: P = Piece, B = Box">
+                            <option value="P" selected title="Piece (P)">P</option>
+                            <option value="B" title="Box (B)">B</option>
+                        </select>
+                    </div>
+                </div>
                 <div class="col-md-3">
                     <label class="form-label">Company</label>
                     ${companyFieldHtml}

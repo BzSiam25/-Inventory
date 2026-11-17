@@ -449,7 +449,16 @@ $factory_names = get_factory_names();
         </div>
         <div class="row g-3">
             <div class="col-md-4"><label class="form-label">Item Name</label><input type="text" name="item_name[]" class="form-control" value="<?= htmlspecialchars($item['item_name'] ?? '') ?>" placeholder="e.g. Laptop, Monitor" required></div>
-            <div class="col-md-2"><label class="form-label">Quantity</label><input type="number" name="quantity[]" class="form-control" value="<?= htmlspecialchars($item['quantity'] ?? '1') ?>" min="1" required></div>
+            <div class="col-md-2">
+                <label class="form-label">Quantity <span class="text-muted fw-normal" style="font-size: 0.72rem;">(P/B)</span></label>
+                <div class="input-group">
+                    <input type="number" name="quantity[]" class="form-control" value="<?= htmlspecialchars($item['quantity'] ?? '1') ?>" min="1" required>
+                    <select name="quantity_unit[]" class="form-select req-unit-select text-center fw-bold" style="max-width: 68px; padding-left: 8px; padding-right: 20px;" title="Quantity Unit: P = Piece, B = Box">
+                        <option value="P" <?= (strtoupper(trim($item['unit'] ?? 'P')) !== 'B') ? 'selected' : '' ?> title="Piece (P)">P</option>
+                        <option value="B" <?= (strtoupper(trim($item['unit'] ?? '')) === 'B') ? 'selected' : '' ?> title="Box (B)">B</option>
+                    </select>
+                </div>
+            </div>
             <div class="col-md-3">
                 <label class="form-label">Company</label>
                 <?php if ($is_super_admin): ?>
@@ -726,7 +735,16 @@ $factory_names = get_factory_names();
             </div>
             <div class="row g-3">
                 <div class="col-md-4"><label class="form-label">Item Name</label><input type="text" name="item_name[]" class="form-control" placeholder="e.g. Laptop, Monitor" required></div>
-                <div class="col-md-2"><label class="form-label">Quantity</label><input type="number" name="quantity[]" class="form-control" value="1" min="1" required></div>
+                <div class="col-md-2">
+                    <label class="form-label">Quantity <span class="text-muted fw-normal" style="font-size: 0.72rem;">(P/B)</span></label>
+                    <div class="input-group">
+                        <input type="number" name="quantity[]" class="form-control" value="1" min="1" required>
+                        <select name="quantity_unit[]" class="form-select req-unit-select text-center fw-bold" style="max-width: 68px; padding-left: 8px; padding-right: 20px;" title="Quantity Unit: P = Piece, B = Box">
+                            <option value="P" selected title="Piece (P)">P</option>
+                            <option value="B" title="Box (B)">B</option>
+                        </select>
+                    </div>
+                </div>
                 <div class="col-md-3">
                     <label class="form-label">Company</label>
                     ${companyFieldHtml}

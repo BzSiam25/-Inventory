@@ -62,6 +62,7 @@ if (empty($items) && !empty($row['item_name'])) {
             'item_name' => $row['item_name'],
             'specification' => $row['specification'] ?? '',
             'quantity' => $row['quantity'] ?? '1',
+            'unit' => !empty($row['unit']) ? $row['unit'] : 'P',
             'required_for' => $row['required_for'] ?? '',
             'purpose_reason' => $row['purpose_reason'] ?? '',
             'product_status' => $row['product_status'] ?? 'New',
@@ -730,7 +731,7 @@ $is_dept_req = ($req_mode === 'department') || (!$has_real_employees && $has_dep
                         <br><span style="font-weight: 400; font-size: 11px; color: #333;"><?= htmlspecialchars($item['specification']) ?></span>
                     <?php endif; ?>
                 </td>
-                <td style="font-weight: 700;"><?= htmlspecialchars($item['quantity'] ?? '1') ?></td>
+                <td style="font-weight: 700;"><?= htmlspecialchars($item['quantity'] ?? '1') . ' ' . htmlspecialchars(!empty($item['unit']) ? $item['unit'] : 'P') ?></td>
                 <td style="text-align: left; vertical-align: top;">
                     <?php if ($is_item_all_shared): ?>
                         <?php foreach($real_employee_beneficiaries as $person_number=>$person)echo requisition_print_person($person,$person_number+1); ?>

@@ -23,7 +23,8 @@ if (!function_exists('ensure_requisition_receiving_schema')) {
                 "requested_qty INT NOT NULL DEFAULT 0",
                 "received_qty INT NOT NULL DEFAULT 0",
                 "due_qty INT NOT NULL DEFAULT 0",
-                "receiving_status VARCHAR(50) NOT NULL DEFAULT 'Pending'"
+                "receiving_status VARCHAR(50) NOT NULL DEFAULT 'Pending'",
+                "unit VARCHAR(20) NOT NULL DEFAULT 'P'"
             ];
             foreach ($item_cols as $c) {
                 try {
@@ -1207,6 +1208,7 @@ if (!function_exists('get_all_due_requisition_items')) {
                     ri.received_qty,
                     ri.due_qty,
                     ri.receiving_status,
+                    ri.unit,
                     ri.company_name AS item_company,
                     ri.required_for,
                     pr.id AS pr_id,
@@ -1331,6 +1333,7 @@ if (!function_exists('get_all_due_requisition_items')) {
                     'requested_qty' => $req_qty,
                     'received_qty' => $recv_qty,
                     'due_qty' => $calc_due,
+                    'unit' => !empty($row['unit']) ? $row['unit'] : 'P',
                     'receiving_status' => $row['receiving_status'] ?: 'Pending',
                     'req_date' => $row['req_date'],
                     'company_code' => $company_code,
