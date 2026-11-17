@@ -816,45 +816,6 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['submit_stock_in'])) {
                 ]);
                 $cur_id = (int)$pdo->lastInsertId();
                 $inserted_stock_in_ids[] = $cur_id;
-
-                // Only register into active assets table if an employee/user is explicitly assigned
-                $is_explicitly_assigned = (!empty($row_emp_name) || !empty($row_emp_id));
-                if ($is_explicitly_assigned && function_exists('insert_asset_record')) {
-                    $asset_data = [
-                        'company_code' => $company_code,
-                        'unique_code' => $unique_id,
-                        'sl_no' => $sl_no,
-                        'serial_no' => $sl_no,
-                        'purbani_serial_number' => $product_prd_serial_number,
-                        'product_id' => $product_id,
-                        'item_name' => $product_name,
-                        'prd_serial_number' => $mfg_serial,
-                        'brand_model' => $brand_model,
-                        'specification' => $item_spec,
-                        'purchase_date' => $sr_date,
-                        'purchase_from' => $purchase_from,
-                        'purchase_from_vendor' => $purchase_from,
-                        'replacement_warranty' => $replacement_warranty,
-                        'service_warranty' => $service_warranty,
-                        'warranty_period' => (!empty($replacement_warranty) ? $replacement_warranty : $service_warranty),
-                        'purchased_for_user' => $row_emp_name,
-                        'purchased_for_user_id' => $row_emp_id,
-                        'purchased_user_designation' => $row_emp_desig,
-                        'purchased_user_dept' => $row_emp_dept,
-                        'purchased_user_section' => $row_emp_sec,
-                        'existing_user_company' => $existing_user_company,
-                        'present_condition' => 'Assigned',
-                        'comments' => $comments,
-                        'unit_price' => $unit_price
-                    ];
-                    $spec_keys = ['processor', 'ram', 'ssd', 'hdd', 'nv', 'display_size', 'motherboard', 'casing', 'psu', 'graphics_card', 'color_bw', 'toner_cartiage', 'mode', 'channel', 'port_count', 'camera_type'];
-                    foreach ($spec_keys as $k) {
-                        if (isset($_POST[$k]) && $_POST[$k] !== '') {
-                            $asset_data[$k] = trim($_POST[$k]);
-                        }
-                    }
-                    insert_asset_record($pdo, $table_name, $asset_data, $_SESSION['emp_id'] ?? null);
-                }
             }
             $stock_in_id = !empty($inserted_stock_in_ids) ? $inserted_stock_in_ids[0] : 0;
 
