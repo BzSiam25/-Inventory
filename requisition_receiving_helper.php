@@ -586,7 +586,8 @@ if (!function_exists('process_requisition_partial_receiving')) {
                     'vendor' => trim($metadata['purchase_from'] ?? ''),
                     'invoice' => trim($metadata['challan_no'] ?? ''),
                     'unit_price' => (float)($metadata['unit_price'][$item_id] ?? 0),
-                    'serial' => isset($metadata['unit_serials'][$item_id])?requisition_serial_entries($metadata['unit_serials'][$item_id],$qty_num):trim($metadata['serial_no'][$item_id] ?? ($current_item['serial_no'] ?? ''))
+                    'serial' => isset($metadata['unit_serials'][$item_id])?requisition_serial_entries($metadata['unit_serials'][$item_id],$qty_num):trim($metadata['serial_no'][$item_id] ?? ($current_item['serial_no'] ?? '')),
+                    'specification' => trim((string)($metadata['specification'][$item_id] ?? ''))
                 ]);
                 $seen_serials=[];foreach($vendor_lines as $line){foreach(requisition_unit_serials($line['serial'],$line['quantity']) as $serial){if($serial==='')continue;$key=strtolower($serial);if(isset($seen_serials[$key]))throw new InvalidArgumentException('A hardware serial cannot be repeated across vendor allocations.');$seen_serials[$key]=true;}}
                 foreach ($vendor_lines as $vendor_line) {
@@ -595,6 +596,7 @@ if (!function_exists('process_requisition_partial_receiving')) {
                     $original=$metadata['vendor_lines'][$item_id][$vendor_line['upload_index']]??[];
                     $vendor_line['receiving_date']=$original['receiving_date']??$metadata['sr_date'];
                     $vendor_line['company_code']=$original['company_code']??$metadata['company_code'];
+                    if(isset($original['specification']))$vendor_line['specification']=$original['specification'];
                 }
                 $items_to_process[] = [
                     'item' => $current_item,
@@ -932,8 +934,8 @@ if (!function_exists('process_requisition_partial_receiving')) {
                         null, // Purbani sequence is generated when pending details are completed.
                         '', // Hardware serials must not become company asset tags.
                         $unit_serial,
-                        $item_name_clean,
-                        $item['specification'] ?? '',
+                        !empty($item['specification']) ? trim($item['specification']) : $item_name_clean,
+                        !empty($vendor_line['specification']) ? trim($vendor_line['specification']) : (!empty($item['specification']) ? trim($item['specification']) : ''),
                         $unit_serial,
                         $sr_date,
                         $row_company,

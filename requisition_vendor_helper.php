@@ -33,7 +33,8 @@ function normalize_requisition_vendor_lines(array $lines, int $quantity, array $
         if (strlen($invoice) > 255) throw new InvalidArgumentException('Invoice number is too long.');
         $result[] = ['upload_index'=>(string)$line_index,'quantity' => $qty, 'vendor' => $vendor, 'invoice' => $invoice,
             'unit_price' => $price === '' ? $defaults['unit_price'] : (float)$price,
-            'serial' => isset($line['unit_serials'])?requisition_serial_entries($line['unit_serials'],$qty):trim((string)($line['serial'] ?? ''))];
+            'serial' => isset($line['unit_serials'])?requisition_serial_entries($line['unit_serials'],$qty):trim((string)($line['serial'] ?? '')),
+            'specification' => trim((string)($line['specification'] ?? ($defaults['specification'] ?? '')))];
         $sum += $qty;
     }
     if ($sum !== $quantity) throw new InvalidArgumentException('Vendor quantities must equal the item receiving quantity.');

@@ -34,7 +34,8 @@ function build_due_receipt_entries(array $entries,int $item_id,int $due,array $u
         $upload=[];foreach(array_keys($files) as $field)$upload[$field]=$uploads[$field][$index]??[];
         if(!$saved&&!requisition_document_files($upload))throw new InvalidArgumentException('Upload a challan/invoice document for every entry.');
         foreach(array_keys($files) as $field)$files[$field][$item_id][$index]=$upload[$field];
-        $lines[$index]=['quantity'=>$qty,'vendor'=>$vendor,'invoice'=>$invoice,'unit_price'=>(float)$price,'serial'=>$serial,'receiving_date'=>$date,'company_code'=>$company,'invoice_id'=>$invoice_id,'invoice_coverage'=>$entry['invoice_coverage']??$qty];
+        $spec=trim((string)($entry['specification']??''));
+        $lines[$index]=['quantity'=>$qty,'vendor'=>$vendor,'invoice'=>$invoice,'unit_price'=>(float)$price,'specification'=>$spec,'serial'=>$serial,'receiving_date'=>$date,'company_code'=>$company,'invoice_id'=>$invoice_id,'invoice_coverage'=>$entry['invoice_coverage']??$qty];
     }
     $first=reset($lines);
     return ['receiving_now'=>[$item_id=>$sum],'vendor_files'=>$files,'metadata'=>['vendor_lines'=>[$item_id=>$lines],'challan_no'=>$first['invoice'],'purchase_from'=>$first['vendor'],'company_code'=>$first['company_code'],'sr_date'=>$first['receiving_date'],'comments'=>'','entry_fields_validated'=>true,'payment_documents'=>[]]];
