@@ -486,7 +486,7 @@ $factory_names = get_factory_names();
                 <?php endif; ?>
             </div>
             <div class="col-md-3"><label class="form-label">User / Required for</label><input type="text" name="required_for[]" class="form-control" value="<?= htmlspecialchars($item['required_for'] ?? '') ?>" placeholder="Target user"></div>
-            <div class="col-md-5"><label class="form-label">Specification</label><input type="text" name="specification[]" class="form-control" value="<?= htmlspecialchars($item['specification'] ?? '') ?>" placeholder="e.g. 16GB RAM, Intel i7..."></div>
+            <div class="col-md-5"><label class="form-label">Brand/Model</label><input type="text" name="specification[]" class="form-control" value="<?= htmlspecialchars($item['specification'] ?? '') ?>" placeholder="e.g. Dell Latitude 3420, HP ProBook 450 G8..."></div>
             <div class="col-md-5"><label class="form-label">Purpose / Reason</label><input type="text" name="purpose_reason[]" class="form-control" value="<?= htmlspecialchars($item['purpose_reason'] ?? '') ?>" placeholder="Reason for requisition"></div>
             <div class="col-md-2"><label class="form-label">Status</label>
                 <select name="product_status[]" class="form-select">
@@ -750,7 +750,7 @@ $factory_names = get_factory_names();
                     ${companyFieldHtml}
                 </div>
                 <div class="col-md-3"><label class="form-label">User / Required for</label><input type="text" name="required_for[]" class="form-control" placeholder="Target user"></div>
-                <div class="col-md-5"><label class="form-label">Specification</label><input type="text" name="specification[]" class="form-control" placeholder="e.g. 16GB RAM, Intel i7..."></div>
+                <div class="col-md-5"><label class="form-label">Brand/Model</label><input type="text" name="specification[]" class="form-control" placeholder="e.g. Dell Latitude 3420, HP ProBook 450 G8..."></div>
                 <div class="col-md-5"><label class="form-label">Purpose / Reason</label><input type="text" name="purpose_reason[]" class="form-control" placeholder="Reason for requisition"></div>
                 <div class="col-md-2"><label class="form-label">Status</label>
                     <select name="product_status[]" class="form-select"><option value="New">New</option><option value="Replacement">Replacement</option></select>

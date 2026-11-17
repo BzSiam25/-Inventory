@@ -1245,7 +1245,7 @@ $factory_names = get_factory_names();
             </div>
             <div>
                 <h3 class="module-title text-emerald-dark">SECTION 3 – Requisition Items & Allocation</h3>
-                <p class="module-subtitle">Specify items, quantities, specifications, and target beneficiary assignments</p>
+                <p class="module-subtitle">Specify items, quantities, brand/model, and target beneficiary assignments</p>
             </div>
         </div>
         <div class="d-flex align-items-center gap-2">
@@ -1296,7 +1296,7 @@ $factory_names = get_factory_names();
                     </select>
                     <div class="invalid-feedback-custom text-danger small mt-1 b-select-warning" style="display:none; font-size:0.72rem;"><i class="fas fa-exclamation-circle me-1"></i>Assigned beneficiary was removed.</div>
                 </div>
-                <div class="col-md-6"><label class="form-label">Specification</label><input type="text" name="specification[]" class="form-control" placeholder="e.g. 16GB RAM, Intel i7..."></div>
+                <div class="col-md-6"><label class="form-label">Brand/Model</label><input type="text" name="specification[]" class="form-control" placeholder="e.g. Dell Latitude 3420, HP ProBook 450 G8..."></div>
                 <div class="col-md-4"><label class="form-label">Purpose / Reason</label><input type="text" name="purpose_reason[]" class="form-control" placeholder="Reason for requisition"></div>
                 <div class="col-md-2"><label class="form-label">Status</label>
                     <select name="product_status[]" class="form-select"><option value="New">New</option><option value="Replacement">Replacement</option></select>
@@ -1904,7 +1904,7 @@ $factory_names = get_factory_names();
                     </select>
                     <div class="invalid-feedback-custom text-danger small mt-1 b-select-warning" style="display:none; font-size:0.72rem;"><i class="fas fa-exclamation-circle me-1"></i>Assigned allocation target was removed or changed.</div>
                 </div>
-                <div class="col-md-6"><label class="form-label">Specification</label><input type="text" name="specification[]" class="form-control" placeholder="e.g. 16GB RAM, Intel i7..."></div>
+                <div class="col-md-6"><label class="form-label">Brand/Model</label><input type="text" name="specification[]" class="form-control" placeholder="e.g. Dell Latitude 3420, HP ProBook 450 G8..."></div>
                 <div class="col-md-4"><label class="form-label">Purpose / Reason</label><input type="text" name="purpose_reason[]" class="form-control" placeholder="Reason for requisition"></div>
                 <div class="col-md-2"><label class="form-label">Status</label>
                     <select name="product_status[]" class="form-select"><option value="New">New</option><option value="Replacement">Replacement</option></select>
