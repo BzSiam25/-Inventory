@@ -980,15 +980,89 @@ $total_branches     = count(array_unique(array_filter(array_column($all_devices,
         border-radius: 0 0 var(--stripe-radius) var(--stripe-radius);
     }
 
-    /* Distinct Filled Field State in Modal Form */
+    /* ==========================================================================
+       MOVEABLE & RESIZABLE ASSET MODAL
+       ========================================================================== */
+    #editModalOverlay {
+        align-items: flex-start;
+        justify-content: flex-start;
+        overflow: hidden;
+    }
+    #editModalContainer {
+        position: absolute;
+        display: flex;
+        flex-direction: column;
+        background: #ffffff;
+        border-radius: var(--stripe-radius);
+        box-shadow: 0 25px 60px -15px rgba(15, 23, 42, 0.45), 0 0 0 1px rgba(15, 23, 42, 0.08);
+        min-width: 480px;
+        min-height: 380px;
+        max-width: 99vw;
+        max-height: 99vh;
+        overflow: hidden;
+        resize: both; /* Native resize support */
+        animation: none;
+    }
+    #editModalContainer.maximized {
+        top: 8px !important;
+        left: 8px !important;
+        width: calc(100vw - 16px) !important;
+        height: calc(100vh - 16px) !important;
+        max-width: calc(100vw - 16px) !important;
+        max-height: calc(100vh - 16px) !important;
+        resize: none !important;
+    }
+    #editModalHeader {
+        flex-shrink: 0;
+        cursor: move;
+        user-select: none;
+        background: #f8fafc;
+        border-bottom: 1px solid var(--stripe-border);
+    }
+    #editModalHeader:active {
+        cursor: grabbing;
+    }
+    #editModalBody {
+        flex: 1 1 auto;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+    }
+    #editModalFooter {
+        flex-shrink: 0;
+        position: relative;
+        background: #fafbfc;
+        border-top: 1px solid var(--stripe-border);
+    }
+    .modal-resize-handle {
+        position: absolute;
+        bottom: 3px;
+        right: 3px;
+        width: 18px;
+        height: 18px;
+        cursor: nwse-resize;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        user-select: none;
+        z-index: 10;
+        transition: transform 0.15s ease;
+    }
+    .modal-resize-handle:hover svg path {
+        stroke: #2563eb;
+    }
+
+    /* ==========================================================================
+       DISTINCT FILLED FIELD STATE IN ASSET MODAL
+       ========================================================================== */
     #editModalOverlay .form-control.is-filled,
     #editModalOverlay .form-select.is-filled,
     #editModalOverlay textarea.is-filled {
-        background-color: #f0f7ff !important;
-        border-color: #3b82f6 !important;
-        border-left: 4px solid #2563eb !important;
-        color: #0f172a !important;
+        background-color: #f0fdf4 !important;
+        border-color: #22c55e !important;
+        border-left: 5px solid #16a34a !important;
+        color: #064e3b !important;
         font-weight: 600 !important;
+        box-shadow: 0 0 0 1px rgba(34, 197, 94, 0.25) !important;
     }
     #editModalOverlay .form-control:focus,
     #editModalOverlay .form-select:focus,
@@ -997,16 +1071,31 @@ $total_branches     = count(array_unique(array_filter(array_column($all_devices,
         border-color: #2563eb !important;
         box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.18) !important;
     }
-    #editModalOverlay .has-filled-field > .form-label {
-        color: #1d4ed8 !important;
+    #editModalOverlay .has-filled-field > .form-label,
+    #editModalOverlay .has-filled-field > label.form-label {
+        color: #15803d !important;
         font-weight: 700 !important;
     }
-    #editModalOverlay .has-filled-field > .form-label::after {
-        content: " \2713";
-        color: #16a34a;
-        font-weight: 900;
-        font-size: 11px;
-        margin-left: 4px;
+    #editModalOverlay .has-filled-field > .form-label::after,
+    #editModalOverlay .has-filled-field > label.form-label::after {
+        content: " \2713 FILLED";
+        display: inline-block;
+        font-size: 10px;
+        font-weight: 800;
+        color: #15803d;
+        background: #dcfce7;
+        border: 1px solid #86efac;
+        padding: 1px 6px;
+        border-radius: 4px;
+        margin-left: 6px;
+        vertical-align: middle;
+        letter-spacing: 0.3px;
+        line-height: 1.3;
+    }
+    #editModalOverlay .input-group:has(.form-control.is-filled) .input-group-text {
+        border-color: #22c55e !important;
+        background-color: #f0fdf4 !important;
+        color: #16a34a !important;
     }
 
     .category-notice-bar {
@@ -1258,23 +1347,27 @@ $total_branches     = count(array_unique(array_filter(array_column($all_devices,
      EDIT MODAL (PRODUCT ADAPTIVE)
      ========================================================================== -->
 <div class="stripe-modal-overlay" id="editModalOverlay">
-  <div class="stripe-modal">
-    <div class="stripe-modal-header">
-      <div class="d-flex align-items-center gap-2 flex-wrap">
+  <div class="stripe-modal" id="editModalContainer">
+    <div class="stripe-modal-header" id="editModalHeader">
+      <div class="d-flex align-items-center gap-2 flex-wrap" style="pointer-events:none;">
+        <i class="fas fa-grip-vertical text-muted me-1" title="Drag to move modal" style="cursor:grab; pointer-events:auto;"></i>
         <h5 class="m-0"><i class="fas fa-pen text-primary me-2"></i> Edit Asset Record</h5>
         <span class="badge badge-stripe badge-stripe-blue" id="modalBadge">ID #--</span>
-        <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25" id="modalFilledCount" style="display:none;">
+        <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25" id="modalFilledCount" style="display:none; pointer-events:auto;">
           <i class="fas fa-check-circle text-success me-1"></i><span id="filledCountNum">0</span> Filled
         </span>
       </div>
-      <div class="d-flex align-items-center gap-2">
+      <div class="d-flex align-items-center gap-2" style="pointer-events:auto;">
         <button type="button" class="btn btn-sm btn-outline-primary" id="btnToggleAddCol" onclick="toggleModalColumnModule()" title="Add dynamic custom column to this form">
           <i class="fas fa-columns me-1"></i> + Add Custom Column
         </button>
-        <button type="button" class="btn-close" onclick="closeEditModal()"></button>
+        <button type="button" class="btn btn-sm btn-outline-secondary" id="btnMaximizeEditModal" onclick="toggleMaximizeEditModal()" title="Maximize / Restore Size">
+          <i class="fas fa-expand" id="maximizeIcon"></i>
+        </button>
+        <button type="button" class="btn-close" onclick="closeEditModal()" title="Close"></button>
       </div>
     </div>
-    <div class="stripe-modal-body">
+    <div class="stripe-modal-body" id="editModalBody">
 
       <!-- Dynamic Column Manager Drawer inside Popup -->
       <div id="modalAddColumnCard" class="card border-primary border-opacity-25 bg-primary bg-opacity-10 mb-3 shadow-sm rounded-3" style="display:none;">
@@ -1618,9 +1711,14 @@ $total_branches     = count(array_unique(array_filter(array_column($all_devices,
 
       </form>
     </div>
-    <div class="stripe-modal-footer">
+    <div class="stripe-modal-footer" id="editModalFooter">
       <button type="button" class="btn-stripe-secondary" onclick="closeEditModal()">Cancel</button>
       <button type="submit" form="editModalForm" id="btnSaveAsset" class="btn-stripe-primary px-4"><i class="fas fa-save"></i> Save Changes</button>
+      <div class="modal-resize-handle" id="editModalResizeHandle" title="Drag to resize width and height">
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M10 2L2 10M10 6L6 10M10 10L9.5 10.5" stroke="#94a3b8" stroke-width="1.5" stroke-linecap="round"/>
+        </svg>
+      </div>
     </div>
   </div>
 </div>
@@ -1748,22 +1846,26 @@ function assignCategoryUniqueCode(catName) {
     // Auto-assign primary code
     if (uInput) {
         uInput.value = codes[0];
+        updateFieldFillState(uInput);
         uInput.classList.add('is-valid');
         setTimeout(() => uInput.classList.remove('is-valid'), 1200);
     }
     
     updateUniqueCodeHints(catName, codes[0]);
+    if (typeof updateAllFieldFillStates === 'function') updateAllFieldFillStates();
 }
 
 function setUniqueCodeValue(code) {
     const uInput = document.getElementById('modal_unique_code');
     if (uInput) {
         uInput.value = code;
+        updateFieldFillState(uInput);
         uInput.classList.add('is-valid');
         setTimeout(() => uInput.classList.remove('is-valid'), 1200);
     }
     const devSelect = document.getElementById('modal_device_type');
     updateUniqueCodeHints(devSelect ? devSelect.value : '', code);
+    if (typeof updateAllFieldFillStates === 'function') updateAllFieldFillStates();
 }
 
 function updateUniqueCodeHints(catName, activeCode) {
@@ -2492,19 +2594,26 @@ function closeViewModal() {
 }
 
 // ── Form Field Fill State Tracking ──────────────────────────────────────────
+function isValueFilled(val) {
+    if (val === null || val === undefined) return false;
+    const str = String(val).trim();
+    return str !== '' && str !== 'Select Option' && str !== 'Select Company' && str !== 'Select Product Category';
+}
+
 function updateFieldFillState(input) {
     if (!input || input.type === 'hidden' || input.type === 'button' || input.type === 'submit') return;
-    const val = (input.value || '').trim();
-    const isFilled = val !== '';
+    const isFilled = isValueFilled(input.value);
+
     if (isFilled) {
         input.classList.add('is-filled');
     } else {
         input.classList.remove('is-filled');
     }
+
     const container = input.closest('[class*="col-"]') || input.parentElement;
     if (container) {
-        const inputsInContainer = Array.from(container.querySelectorAll('input:not([type="hidden"]), select, textarea'));
-        const anyFilled = inputsInContainer.some(el => (el.value || '').trim() !== '');
+        const inputsInContainer = Array.from(container.querySelectorAll('input:not([type="hidden"]):not([type="submit"]):not([type="button"]), select, textarea'));
+        const anyFilled = inputsInContainer.some(el => isValueFilled(el.value));
         if (anyFilled) {
             container.classList.add('has-filled-field');
         } else {
@@ -2518,40 +2627,233 @@ function updateAllFieldFillStates() {
     if (!form) return;
     const inputs = form.querySelectorAll('input:not([type="hidden"]):not([type="submit"]):not([type="button"]), select, textarea');
     let filledCount = 0;
+    const cardCounts = {};
+
     inputs.forEach(input => {
         const card = input.closest('.field-card');
         const isVisible = !card || card.style.display !== 'none';
-        const val = (input.value || '').trim();
-        const isFilled = val !== '';
+        const isFilled = isValueFilled(input.value);
+
         if (isFilled) {
             input.classList.add('is-filled');
         } else {
             input.classList.remove('is-filled');
         }
+
         const container = input.closest('[class*="col-"]') || input.parentElement;
         if (container) {
-            const inputsInContainer = Array.from(container.querySelectorAll('input:not([type="hidden"]), select, textarea'));
-            const anyFilled = inputsInContainer.some(el => (el.value || '').trim() !== '');
+            const inputsInContainer = Array.from(container.querySelectorAll('input:not([type="hidden"]):not([type="submit"]):not([type="button"]), select, textarea'));
+            const anyFilled = inputsInContainer.some(el => isValueFilled(el.value));
             if (anyFilled) {
                 container.classList.add('has-filled-field');
             } else {
                 container.classList.remove('has-filled-field');
             }
         }
+
         if (isVisible && isFilled) {
             filledCount++;
+            if (card && card.id) {
+                cardCounts[card.id] = (cardCounts[card.id] || 0) + 1;
+            }
+        }
+    });
+
+    // Update section card header badges
+    const allCards = form.querySelectorAll('.field-card');
+    allCards.forEach(card => {
+        const titleEl = card.querySelector('.field-card-title');
+        if (!titleEl) return;
+        let badge = titleEl.querySelector('.sec-filled-badge');
+        const c = cardCounts[card.id] || 0;
+        if (c > 0) {
+            if (!badge) {
+                badge = document.createElement('span');
+                badge.className = 'badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 ms-auto py-1 px-2 font-mono sec-filled-badge';
+                badge.style.fontSize = '11px';
+                titleEl.appendChild(badge);
+            }
+            badge.innerHTML = `<i class="fas fa-check-circle me-1"></i>${c} filled`;
+            badge.style.display = 'inline-flex';
+        } else if (badge) {
+            badge.style.display = 'none';
         }
     });
 
     const badge = document.getElementById('modalFilledCount');
+    const badgeNum = document.getElementById('filledCountNum');
     if (badge) {
-        badge.innerHTML = `<i class="fas fa-check-circle text-success me-1"></i>${filledCount} filled`;
+        if (badgeNum) badgeNum.textContent = filledCount;
         if (filledCount > 0) {
             badge.style.display = 'inline-flex';
         } else {
             badge.style.display = 'none';
         }
     }
+}
+
+// ── Draggable & Resizable Modal Controller ────────────────────────────────────
+let modalDragState = {
+    isDragging: false,
+    startX: 0,
+    startY: 0,
+    startLeft: 0,
+    startTop: 0
+};
+
+let modalResizeState = {
+    isResizing: false,
+    startX: 0,
+    startY: 0,
+    startWidth: 0,
+    startHeight: 0
+};
+
+let modalPreMaxBounds = null;
+
+function initDraggableAndResizableModal() {
+    const modal = document.getElementById('editModalContainer');
+    const header = document.getElementById('editModalHeader');
+    const resizer = document.getElementById('editModalResizeHandle');
+    if (!modal || !header) return;
+
+    // Header drag to move
+    header.addEventListener('mousedown', function(e) {
+        if (modal.classList.contains('maximized')) return;
+        if (e.target.closest('button') || e.target.closest('input') || e.target.closest('select') || e.target.closest('a') || e.target.closest('.badge')) {
+            return;
+        }
+
+        modalDragState.isDragging = true;
+        modalDragState.startX = e.clientX;
+        modalDragState.startY = e.clientY;
+        modalDragState.startLeft = modal.offsetLeft;
+        modalDragState.startTop = modal.offsetTop;
+
+        document.body.style.userSelect = 'none';
+
+        function onMouseMove(ev) {
+            if (!modalDragState.isDragging) return;
+            const dx = ev.clientX - modalDragState.startX;
+            const dy = ev.clientY - modalDragState.startY;
+
+            const maxLeft = Math.max(0, window.innerWidth - modal.offsetWidth);
+            const maxTop = Math.max(0, window.innerHeight - modal.offsetHeight);
+
+            const newLeft = Math.min(Math.max(0, modalDragState.startLeft + dx), maxLeft);
+            const newTop = Math.min(Math.max(0, modalDragState.startTop + dy), maxTop);
+
+            modal.style.left = newLeft + 'px';
+            modal.style.top = newTop + 'px';
+        }
+
+        function onMouseUp() {
+            modalDragState.isDragging = false;
+            document.body.style.userSelect = '';
+            document.removeEventListener('mousemove', onMouseMove);
+            document.removeEventListener('mouseup', onMouseUp);
+        }
+
+        document.addEventListener('mousemove', onMouseMove);
+        document.addEventListener('mouseup', onMouseUp);
+    });
+
+    // Custom corner handle drag to resize
+    if (resizer) {
+        resizer.addEventListener('mousedown', function(e) {
+            if (modal.classList.contains('maximized')) return;
+            e.preventDefault();
+            e.stopPropagation();
+
+            modalResizeState.isResizing = true;
+            modalResizeState.startX = e.clientX;
+            modalResizeState.startY = e.clientY;
+            modalResizeState.startWidth = modal.offsetWidth;
+            modalResizeState.startHeight = modal.offsetHeight;
+
+            document.body.style.userSelect = 'none';
+
+            function onMouseMove(ev) {
+                if (!modalResizeState.isResizing) return;
+                const dx = ev.clientX - modalResizeState.startX;
+                const dy = ev.clientY - modalResizeState.startY;
+
+                const minW = 420;
+                const minH = 320;
+                const maxW = Math.max(minW, window.innerWidth - modal.offsetLeft - 15);
+                const maxH = Math.max(minH, window.innerHeight - modal.offsetTop - 15);
+
+                const newW = Math.min(Math.max(minW, modalResizeState.startWidth + dx), maxW);
+                const newH = Math.min(Math.max(minH, modalResizeState.startHeight + dy), maxH);
+
+                modal.style.width = newW + 'px';
+                modal.style.height = newH + 'px';
+            }
+
+            function onMouseUp() {
+                modalResizeState.isResizing = false;
+                document.body.style.userSelect = '';
+                document.removeEventListener('mousemove', onMouseMove);
+                document.removeEventListener('mouseup', onMouseUp);
+            }
+
+            document.addEventListener('mousemove', onMouseMove);
+            document.addEventListener('mouseup', onMouseUp);
+        });
+    }
+}
+
+function toggleMaximizeEditModal() {
+    const modal = document.getElementById('editModalContainer');
+    const icon = document.getElementById('maximizeIcon');
+    if (!modal) return;
+
+    if (modal.classList.contains('maximized')) {
+        modal.classList.remove('maximized');
+        if (icon) {
+            icon.classList.replace('fa-compress', 'fa-expand');
+        }
+        if (modalPreMaxBounds) {
+            modal.style.left = modalPreMaxBounds.left;
+            modal.style.top = modalPreMaxBounds.top;
+            modal.style.width = modalPreMaxBounds.width;
+            modal.style.height = modalPreMaxBounds.height;
+        }
+    } else {
+        modalPreMaxBounds = {
+            left: modal.style.left || modal.offsetLeft + 'px',
+            top: modal.style.top || modal.offsetTop + 'px',
+            width: modal.style.width || modal.offsetWidth + 'px',
+            height: modal.style.height || modal.offsetHeight + 'px'
+        };
+        modal.classList.add('maximized');
+        if (icon) {
+            icon.classList.replace('fa-expand', 'fa-compress');
+        }
+    }
+}
+
+function centerAndResetEditModal() {
+    const modal = document.getElementById('editModalContainer');
+    if (!modal) return;
+
+    modal.classList.remove('maximized');
+    const icon = document.getElementById('maximizeIcon');
+    if (icon) icon.classList.replace('fa-compress', 'fa-expand');
+
+    const ww = window.innerWidth;
+    const wh = window.innerHeight;
+
+    const targetW = Math.min(920, Math.floor(ww * 0.85));
+    const targetH = Math.min(680, Math.floor(wh * 0.80));
+    const targetL = Math.max(10, Math.floor((ww - targetW) / 2));
+    const targetT = Math.max(10, Math.floor((wh - targetH) / 2));
+
+    modal.style.width = targetW + 'px';
+    modal.style.height = targetH + 'px';
+    modal.style.left = targetL + 'px';
+    modal.style.top = targetT + 'px';
+    modal.style.margin = '0';
 }
 
 // ── In-Modal Dynamic Custom Column Module ──────────────────────────────────
@@ -2710,6 +3012,7 @@ const allInputFields = [
 ];
 
 function openEditModal(data) {
+    centerAndResetEditModal();
     document.getElementById('modal_id').value = data.id;
 
     const setVal = (id, val) => {
@@ -2764,6 +3067,7 @@ function closeEditModal() {
 
 // ── Create & Duplicate Asset (Modal-Driven) ──────────────────────────────────
 function openAddModal() {
+    centerAndResetEditModal();
     const form = document.getElementById('editModalForm');
     if (form) form.reset();
     document.getElementById('modal_id').value = '';
@@ -2891,6 +3195,7 @@ function fetchEmployeeDetails(empId) {
                 setVal('modal_existing_dept', emp.department || '');
                 setVal('modal_existing_section', emp.section || '');
                 setVal('modal_existing_company', emp.company || '');
+                updateAllFieldFillStates();
 
                 if (feedbackEl) {
                     const infoLabel = [emp.name, emp.designation, emp.department].filter(Boolean).join(' • ');
@@ -3011,18 +3316,17 @@ function initEnterKeyAndSubmitGuards() {
 document.addEventListener('DOMContentLoaded', () => {
     initEmployeeAutofill();
     initEnterKeyAndSubmitGuards();
+    initDraggableAndResizableModal();
     renderDynamicLedgerTable();
 
     // Attach real-time field fill state listeners
     const editForm = document.getElementById('editModalForm');
     if (editForm) {
-        editForm.addEventListener('input', function(e) {
-            updateFieldFillState(e.target);
-            updateAllFieldFillStates();
-        });
-        editForm.addEventListener('change', function(e) {
-            updateFieldFillState(e.target);
-            updateAllFieldFillStates();
+        ['input', 'change', 'keyup', 'paste'].forEach(evt => {
+            editForm.addEventListener(evt, function(e) {
+                updateFieldFillState(e.target);
+                updateAllFieldFillStates();
+            });
         });
     }
 });
