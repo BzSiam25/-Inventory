@@ -116,6 +116,17 @@ if (!function_exists('get_custom_columns')) {
                     $stmt_cols = $pdo->query("SHOW COLUMNS FROM system_info");
                     if ($stmt_cols) {
                         $db_cols = $stmt_cols->fetchAll(PDO::FETCH_ASSOC);
+                        // Also fetch registered label and placement/section from custom_columns table if recorded
+                        $reg = [];
+                        try {
+                            $reg_stmt = $pdo->query("SELECT column_name, label, position_after FROM custom_columns WHERE category_slug = 'system_info'");
+                            if ($reg_stmt) {
+                                while ($r = $reg_stmt->fetch(PDO::FETCH_ASSOC)) {
+                                    $reg[strtolower($r['column_name'])] = $r;
+                                }
+                            }
+                        } catch (Exception $e) {}
+
                         foreach ($db_cols as $c) {
                             $f = strtolower(trim($c['Field']));
                             if (!isset($built_in[$f])) {
@@ -132,9 +143,10 @@ if (!function_exists('get_custom_columns')) {
                                     'id'          => $f,
                                     'table_name'  => 'system_info',
                                     'column_name' => $f,
-                                    'label'       => ucwords(str_replace(['_', '-'], ' ', $f)),
+                                    'label'       => !empty($reg[$f]['label']) ? $reg[$f]['label'] : ucwords(str_replace(['_', '-'], ' ', $f)),
                                     'data_type'   => $dt,
-                                    'company_code'=> null
+                                    'company_code'=> null,
+                                    'position_after' => !empty($reg[$f]['position_after']) ? $reg[$f]['position_after'] : 'additional'
                                 ];
                             }
                         }
@@ -237,6 +249,18 @@ if (!function_exists('get_custom_columns')) {
                     }
                     $pdo->exec("ALTER TABLE system_info ADD COLUMN `$base` $sql_type");
                 }
+                // Also record in custom_columns for label and section metadata
+                try {
+                    ensure_custom_columns_table($pdo);
+                    $sec = !empty($position_after) ? $position_after : 'additional';
+                    $stmt_ins = $pdo->prepare("
+                        INSERT INTO custom_columns (category_slug, company_code, column_name, label, data_type, position_after)
+                        VALUES ('system_info', NULL, ?, ?, ?, ?)
+                        ON DUPLICATE KEY UPDATE label = VALUES(label), data_type = VALUES(data_type), position_after = VALUES(position_after)
+                    ");
+                    $stmt_ins->execute([$base, $label, $data_type, $sec]);
+                } catch (Exception $e) {}
+
                 return [true, "Custom field '{$label}' added to system_info table."];
             }
 
@@ -310,6 +334,10 @@ if (!function_exists('get_custom_columns')) {
                 if ($check->fetch()) {
                     $pdo->exec("ALTER TABLE system_info DROP COLUMN `$col`");
                 }
+                try {
+                    $stmt_del = $pdo->prepare("DELETE FROM custom_columns WHERE category_slug = 'system_info' AND column_name = ?");
+                    $stmt_del->execute([$col]);
+                } catch (Exception $e) {}
                 return [true, "Custom field '{$column_name}' deleted from system_info table."];
             }
 

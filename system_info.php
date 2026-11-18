@@ -205,6 +205,15 @@ if (!function_exists('get_category_unique_codes')) {
 
 // ── 4. Dynamic Custom Columns for system_info ──────────────────────────────────
 $custom_cols = get_custom_columns($pdo, 'system_info');
+$custom_cols_by_sec = [];
+foreach ($custom_cols as $cc) {
+    $sec = !empty($cc['position_after']) ? strtolower(trim($cc['position_after'])) : 'additional';
+    $sec = str_replace(['modal_card_', 'card_', 'sec_'], '', $sec);
+    if (!in_array($sec, ['identity', 'hardware', 'user_alloc', 'network', 'auth', 'wireless', 'imaging', 'environment', 'maintenance', 'database', 'additional'], true)) {
+        $sec = 'additional';
+    }
+    $custom_cols_by_sec[$sec][] = $cc;
+}
 
 // ── 5. Flash Message Handler ───────────────────────────────────────────────────
 $message = '';
@@ -216,13 +225,38 @@ if (isset($_SESSION['message'])) {
 // ── 6. Custom Column Management (ADD / DROP) ───────────────────────────────────
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['cc_action'])) {
     if ($_POST['cc_action'] === 'add_column') {
-        $res = add_custom_column($pdo, 'system_info', $_POST['cc_label'] ?? '', $_POST['cc_type'] ?? 'text');
+        $section = trim($_POST['cc_section'] ?? 'additional');
+        $res = add_custom_column($pdo, 'system_info', $_POST['cc_label'] ?? '', $_POST['cc_type'] ?? 'text', null, $section);
+        if (!empty($_POST['ajax'])) {
+            header('Content-Type: application/json');
+            $base = strtolower(trim($_POST['cc_label'] ?? ''));
+            $base = preg_replace('/[^a-z0-9_]+/', '_', $base);
+            $base = trim($base, '_');
+            if ($base === '' || preg_match('/^[0-9]/', $base)) {
+                $base = 'custom_' . $base;
+            }
+            echo json_encode([
+                'success'     => $res[0],
+                'status'      => $res[0] ? 'success' : 'error',
+                'message'     => $res[1],
+                'column_name' => $base,
+                'label'       => trim($_POST['cc_label'] ?? ''),
+                'data_type'   => $_POST['cc_type'] ?? 'text',
+                'section'     => $section
+            ]);
+            exit();
+        }
         $_SESSION['message'] = $res[1];
         header("Location: system_info.php");
         exit();
     }
     if ($_POST['cc_action'] === 'drop_column') {
         $res = drop_custom_column($pdo, 'system_info', $_POST['cc_column'] ?? '');
+        if (!empty($_POST['ajax'])) {
+            header('Content-Type: application/json');
+            echo json_encode(['success' => $res[0], 'message' => $res[1]]);
+            exit();
+        }
         $_SESSION['message'] = $res[1];
         header("Location: system_info.php");
         exit();
@@ -946,6 +980,35 @@ $total_branches     = count(array_unique(array_filter(array_column($all_devices,
         border-radius: 0 0 var(--stripe-radius) var(--stripe-radius);
     }
 
+    /* Distinct Filled Field State in Modal Form */
+    #editModalOverlay .form-control.is-filled,
+    #editModalOverlay .form-select.is-filled,
+    #editModalOverlay textarea.is-filled {
+        background-color: #f0f7ff !important;
+        border-color: #3b82f6 !important;
+        border-left: 4px solid #2563eb !important;
+        color: #0f172a !important;
+        font-weight: 600 !important;
+    }
+    #editModalOverlay .form-control:focus,
+    #editModalOverlay .form-select:focus,
+    #editModalOverlay textarea:focus {
+        background-color: #ffffff !important;
+        border-color: #2563eb !important;
+        box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.18) !important;
+    }
+    #editModalOverlay .has-filled-field > .form-label {
+        color: #1d4ed8 !important;
+        font-weight: 700 !important;
+    }
+    #editModalOverlay .has-filled-field > .form-label::after {
+        content: " \2713";
+        color: #16a34a;
+        font-weight: 900;
+        font-size: 11px;
+        margin-left: 4px;
+    }
+
     .category-notice-bar {
         background: #eff6ff;
         border: 1px solid #bfdbfe;
@@ -1116,9 +1179,6 @@ $total_branches     = count(array_unique(array_filter(array_column($all_devices,
             <span class="badge badge-stripe badge-stripe-gray" id="tableRecordCount"><?= count($records) ?> Assets</span>
           </div>
           <div class="d-flex align-items-center gap-2 flex-wrap">
-            <button type="button" class="btn-stripe-primary btn-sm" onclick="openAddModal()">
-              <i class="fas fa-plus"></i> Add Asset
-            </button>
             <?php if ($is_super_admin): ?>
             <form method="POST" style="display:inline;" onsubmit="return confirm('Are you absolutely sure? This will permanently delete ALL records from the Infrastructure Ledger. This action cannot be undone.');">
               <input type="hidden" name="action" value="delete_all_system_info">
@@ -1200,12 +1260,70 @@ $total_branches     = count(array_unique(array_filter(array_column($all_devices,
 <div class="stripe-modal-overlay" id="editModalOverlay">
   <div class="stripe-modal">
     <div class="stripe-modal-header">
-      <h5><i class="fas fa-pen text-primary me-2"></i> Edit Asset Record
-        <span class="badge badge-stripe badge-stripe-blue ms-2" id="modalBadge">ID #--</span>
-      </h5>
-      <button type="button" class="btn-close" onclick="closeEditModal()"></button>
+      <div class="d-flex align-items-center gap-2 flex-wrap">
+        <h5 class="m-0"><i class="fas fa-pen text-primary me-2"></i> Edit Asset Record</h5>
+        <span class="badge badge-stripe badge-stripe-blue" id="modalBadge">ID #--</span>
+        <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25" id="modalFilledCount" style="display:none;">
+          <i class="fas fa-check-circle text-success me-1"></i><span id="filledCountNum">0</span> Filled
+        </span>
+      </div>
+      <div class="d-flex align-items-center gap-2">
+        <button type="button" class="btn btn-sm btn-outline-primary" id="btnToggleAddCol" onclick="toggleModalColumnModule()" title="Add dynamic custom column to this form">
+          <i class="fas fa-columns me-1"></i> + Add Custom Column
+        </button>
+        <button type="button" class="btn-close" onclick="closeEditModal()"></button>
+      </div>
     </div>
     <div class="stripe-modal-body">
+
+      <!-- Dynamic Column Manager Drawer inside Popup -->
+      <div id="modalAddColumnCard" class="card border-primary border-opacity-25 bg-primary bg-opacity-10 mb-3 shadow-sm rounded-3" style="display:none;">
+        <div class="card-body p-3">
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <h6 class="fw-bold m-0 text-primary fs-7">
+              <i class="fas fa-plus-circle me-1"></i> Add Custom Column to Form
+            </h6>
+            <button type="button" class="btn-close btn-sm" onclick="toggleModalColumnModule()"></button>
+          </div>
+          <div class="row g-2 align-items-end">
+            <div class="col-md-4 col-sm-6">
+              <label class="form-label small mb-1 fw-semibold text-dark">Column Label <span class="text-danger">*</span></label>
+              <input type="text" id="modal_new_cc_label" class="form-control form-control-sm" placeholder="e.g. Rack Slot / Project Code" />
+            </div>
+            <div class="col-md-3 col-sm-6">
+              <label class="form-label small mb-1 fw-semibold text-dark">Data Type</label>
+              <select id="modal_new_cc_type" class="form-select form-select-sm">
+                <option value="text">Text (String)</option>
+                <option value="number">Number</option>
+                <option value="date">Date</option>
+              </select>
+            </div>
+            <div class="col-md-3 col-sm-6">
+              <label class="form-label small mb-1 fw-semibold text-dark">Place / Section <span class="text-danger">*</span></label>
+              <select id="modal_new_cc_section" class="form-select form-select-sm">
+                <option value="identity">1. Asset Identification</option>
+                <option value="hardware">2. Hardware Specifications</option>
+                <option value="user_alloc">3. User Allocation</option>
+                <option value="network">4. Network Configuration</option>
+                <option value="auth">5. Credentials</option>
+                <option value="wireless">6. Wireless</option>
+                <option value="imaging">7. Imaging &amp; Consumables</option>
+                <option value="environment">8. System Environment</option>
+                <option value="maintenance">9. Maintenance &amp; Repair</option>
+                <option value="database">10. Database Engine</option>
+                <option value="additional" selected>11. Comments &amp; Custom Attributes</option>
+              </select>
+            </div>
+            <div class="col-md-2 col-sm-6">
+              <button type="button" class="btn btn-primary btn-sm w-100" id="btnConfirmAddColumn" onclick="submitModalNewColumn()">
+                <i class="fas fa-plus me-1"></i> Add
+              </button>
+            </div>
+          </div>
+          <div id="modal_new_cc_msg" class="mt-2 small" style="display:none;"></div>
+        </div>
+      </div>
+
       <form method="POST" id="editModalForm" autocomplete="off">
         <input type="hidden" name="id" id="modal_id" />
 
@@ -1263,6 +1381,12 @@ $total_branches     = count(array_unique(array_filter(array_column($all_devices,
             </div>
             <div class="col-sm-3" id="modal_f_installed_services"><label class="form-label">Installed Services / Role</label><input type="text" name="installed_services" id="modal_installed_services" class="form-control" /></div>
             <div class="col-12" id="modal_f_specification"><label class="form-label">Specification</label><input type="text" name="specification" id="modal_specification" class="form-control" /></div>
+            <?php foreach ($custom_cols_by_sec['identity'] ?? [] as $cc): ?>
+              <div class="col-sm-3" id="modal_f_<?= htmlspecialchars($cc['column_name']) ?>">
+                <label class="form-label" for="modal_<?= htmlspecialchars($cc['column_name']) ?>"><?= htmlspecialchars($cc['label']) ?> <span class="badge bg-light text-muted border font-mono ms-1" style="font-size:9px;">custom</span></label>
+                <input type="<?= $cc['data_type'] === 'number' ? 'number' : ($cc['data_type'] === 'date' ? 'date' : 'text') ?>" step="any" name="<?= htmlspecialchars($cc['column_name']) ?>" id="modal_<?= htmlspecialchars($cc['column_name']) ?>" class="form-control" />
+              </div>
+            <?php endforeach; ?>
           </div>
         </div>
 
@@ -1276,6 +1400,12 @@ $total_branches     = count(array_unique(array_filter(array_column($all_devices,
             <div class="col-sm-3" id="modal_f_nv"><label class="form-label">M.2 NVMe</label><input type="text" name="nv" id="modal_nv" class="form-control" /></div>
             <div class="col-sm-3" id="modal_f_hdd"><label class="form-label">HDD</label><input type="text" name="hdd" id="modal_hdd" class="form-control" /></div>
             <div class="col-sm-3" id="modal_f_display_size"><label class="form-label">Display Size inch.</label><input type="text" name="display_size" id="modal_display_size" class="form-control" /></div>
+            <?php foreach ($custom_cols_by_sec['hardware'] ?? [] as $cc): ?>
+              <div class="col-sm-3" id="modal_f_<?= htmlspecialchars($cc['column_name']) ?>">
+                <label class="form-label" for="modal_<?= htmlspecialchars($cc['column_name']) ?>"><?= htmlspecialchars($cc['label']) ?> <span class="badge bg-light text-muted border font-mono ms-1" style="font-size:9px;">custom</span></label>
+                <input type="<?= $cc['data_type'] === 'number' ? 'number' : ($cc['data_type'] === 'date' ? 'date' : 'text') ?>" step="any" name="<?= htmlspecialchars($cc['column_name']) ?>" id="modal_<?= htmlspecialchars($cc['column_name']) ?>" class="form-control" />
+              </div>
+            <?php endforeach; ?>
           </div>
         </div>
 
@@ -1298,6 +1428,12 @@ $total_branches     = count(array_unique(array_filter(array_column($all_devices,
             <div class="col-sm-4" id="modal_f_assign_date"><label class="form-label">Assign Date</label><input type="date" name="assign_date" id="modal_assign_date" class="form-control" /></div>
             <div class="col-sm-4" id="modal_f_installation_date"><label class="form-label">Installation Date</label><input type="date" name="installation_date" id="modal_installation_date" class="form-control" /></div>
             <div class="col-sm-4" id="modal_f_pabx_no"><label class="form-label">PABX No.</label><input type="text" name="pabx_no" id="modal_pabx_no" class="form-control mono" /></div>
+            <?php foreach ($custom_cols_by_sec['user_alloc'] ?? [] as $cc): ?>
+              <div class="col-sm-4" id="modal_f_<?= htmlspecialchars($cc['column_name']) ?>">
+                <label class="form-label" for="modal_<?= htmlspecialchars($cc['column_name']) ?>"><?= htmlspecialchars($cc['label']) ?> <span class="badge bg-light text-muted border font-mono ms-1" style="font-size:9px;">custom</span></label>
+                <input type="<?= $cc['data_type'] === 'number' ? 'number' : ($cc['data_type'] === 'date' ? 'date' : 'text') ?>" step="any" name="<?= htmlspecialchars($cc['column_name']) ?>" id="modal_<?= htmlspecialchars($cc['column_name']) ?>" class="form-control" />
+              </div>
+            <?php endforeach; ?>
           </div>
         </div>
 
@@ -1316,6 +1452,12 @@ $total_branches     = count(array_unique(array_filter(array_column($all_devices,
               </div>
             </div>
             <div class="col-sm-4" id="modal_f_rack_number"><label class="form-label">Rack Number</label><input type="text" name="rack_number" id="modal_rack_number" class="form-control mono" /></div>
+            <?php foreach ($custom_cols_by_sec['network'] ?? [] as $cc): ?>
+              <div class="col-sm-4" id="modal_f_<?= htmlspecialchars($cc['column_name']) ?>">
+                <label class="form-label" for="modal_<?= htmlspecialchars($cc['column_name']) ?>"><?= htmlspecialchars($cc['label']) ?> <span class="badge bg-light text-muted border font-mono ms-1" style="font-size:9px;">custom</span></label>
+                <input type="<?= $cc['data_type'] === 'number' ? 'number' : ($cc['data_type'] === 'date' ? 'date' : 'text') ?>" step="any" name="<?= htmlspecialchars($cc['column_name']) ?>" id="modal_<?= htmlspecialchars($cc['column_name']) ?>" class="form-control" />
+              </div>
+            <?php endforeach; ?>
           </div>
         </div>
 
@@ -1337,6 +1479,12 @@ $total_branches     = count(array_unique(array_filter(array_column($all_devices,
                 <span class="input-group-text bg-white border-start-0" style="cursor:pointer;" onclick="togglePassword('modal_vnc_password', this)"><i class="fas fa-eye text-muted"></i></span>
               </div>
             </div>
+            <?php foreach ($custom_cols_by_sec['auth'] ?? [] as $cc): ?>
+              <div class="col-sm-4" id="modal_f_<?= htmlspecialchars($cc['column_name']) ?>">
+                <label class="form-label" for="modal_<?= htmlspecialchars($cc['column_name']) ?>"><?= htmlspecialchars($cc['label']) ?> <span class="badge bg-light text-muted border font-mono ms-1" style="font-size:9px;">custom</span></label>
+                <input type="<?= $cc['data_type'] === 'number' ? 'number' : ($cc['data_type'] === 'date' ? 'date' : 'text') ?>" step="any" name="<?= htmlspecialchars($cc['column_name']) ?>" id="modal_<?= htmlspecialchars($cc['column_name']) ?>" class="form-control" />
+              </div>
+            <?php endforeach; ?>
           </div>
         </div>
 
@@ -1360,6 +1508,12 @@ $total_branches     = count(array_unique(array_filter(array_column($all_devices,
                 <span class="input-group-text bg-white border-start-0" style="cursor:pointer;" onclick="togglePassword('modal_ssid_password_5g', this)"><i class="fas fa-eye text-muted"></i></span>
               </div>
             </div>
+            <?php foreach ($custom_cols_by_sec['wireless'] ?? [] as $cc): ?>
+              <div class="col-sm-3" id="modal_f_<?= htmlspecialchars($cc['column_name']) ?>">
+                <label class="form-label" for="modal_<?= htmlspecialchars($cc['column_name']) ?>"><?= htmlspecialchars($cc['label']) ?> <span class="badge bg-light text-muted border font-mono ms-1" style="font-size:9px;">custom</span></label>
+                <input type="<?= $cc['data_type'] === 'number' ? 'number' : ($cc['data_type'] === 'date' ? 'date' : 'text') ?>" step="any" name="<?= htmlspecialchars($cc['column_name']) ?>" id="modal_<?= htmlspecialchars($cc['column_name']) ?>" class="form-control" />
+              </div>
+            <?php endforeach; ?>
           </div>
         </div>
 
@@ -1376,6 +1530,12 @@ $total_branches     = count(array_unique(array_filter(array_column($all_devices,
               </select>
             </div>
             <div class="col-sm-4" id="modal_f_toner_cartiage"><label class="form-label">Toner / Cartiage</label><input type="text" name="toner_cartiage" id="modal_toner_cartiage" class="form-control" /></div>
+            <?php foreach ($custom_cols_by_sec['imaging'] ?? [] as $cc): ?>
+              <div class="col-sm-4" id="modal_f_<?= htmlspecialchars($cc['column_name']) ?>">
+                <label class="form-label" for="modal_<?= htmlspecialchars($cc['column_name']) ?>"><?= htmlspecialchars($cc['label']) ?> <span class="badge bg-light text-muted border font-mono ms-1" style="font-size:9px;">custom</span></label>
+                <input type="<?= $cc['data_type'] === 'number' ? 'number' : ($cc['data_type'] === 'date' ? 'date' : 'text') ?>" step="any" name="<?= htmlspecialchars($cc['column_name']) ?>" id="modal_<?= htmlspecialchars($cc['column_name']) ?>" class="form-control" />
+              </div>
+            <?php endforeach; ?>
           </div>
         </div>
 
@@ -1387,6 +1547,12 @@ $total_branches     = count(array_unique(array_filter(array_column($all_devices,
             <div class="col-sm-4" id="modal_f_urbackup_status"><label class="form-label">UrBackup(Status)</label><input type="text" name="urbackup_status" id="modal_urbackup_status" class="form-control" /></div>
             <div class="col-sm-4" id="modal_f_local_printer"><label class="form-label">Local Printer (Yes/No)</label><input type="text" name="local_printer" id="modal_local_printer" class="form-control" /></div>
             <div class="col-sm-4" id="modal_f_ups"><label class="form-label">UPS (Yes/No)</label><input type="text" name="ups" id="modal_ups" class="form-control" /></div>
+            <?php foreach ($custom_cols_by_sec['environment'] ?? [] as $cc): ?>
+              <div class="col-sm-4" id="modal_f_<?= htmlspecialchars($cc['column_name']) ?>">
+                <label class="form-label" for="modal_<?= htmlspecialchars($cc['column_name']) ?>"><?= htmlspecialchars($cc['label']) ?> <span class="badge bg-light text-muted border font-mono ms-1" style="font-size:9px;">custom</span></label>
+                <input type="<?= $cc['data_type'] === 'number' ? 'number' : ($cc['data_type'] === 'date' ? 'date' : 'text') ?>" step="any" name="<?= htmlspecialchars($cc['column_name']) ?>" id="modal_<?= htmlspecialchars($cc['column_name']) ?>" class="form-control" />
+              </div>
+            <?php endforeach; ?>
           </div>
         </div>
 
@@ -1402,6 +1568,12 @@ $total_branches     = count(array_unique(array_filter(array_column($all_devices,
             <div class="col-sm-3" id="modal_f_replacement_cost"><label class="form-label">Replacement Cost</label><input type="number" step="0.01" name="replacement_cost" id="modal_replacement_cost" class="form-control" /></div>
             <div class="col-sm-3" id="modal_f_servicing_date"><label class="form-label">Servicing Date</label><input type="date" name="servicing_date" id="modal_servicing_date" class="form-control" /></div>
             <div class="col-12" id="modal_f_h_w_replace_history"><label class="form-label">Replacement History</label><input type="text" name="h_w_replace_history" id="modal_h_w_replace_history" class="form-control" /></div>
+            <?php foreach ($custom_cols_by_sec['maintenance'] ?? [] as $cc): ?>
+              <div class="col-sm-3" id="modal_f_<?= htmlspecialchars($cc['column_name']) ?>">
+                <label class="form-label" for="modal_<?= htmlspecialchars($cc['column_name']) ?>"><?= htmlspecialchars($cc['label']) ?> <span class="badge bg-light text-muted border font-mono ms-1" style="font-size:9px;">custom</span></label>
+                <input type="<?= $cc['data_type'] === 'number' ? 'number' : ($cc['data_type'] === 'date' ? 'date' : 'text') ?>" step="any" name="<?= htmlspecialchars($cc['column_name']) ?>" id="modal_<?= htmlspecialchars($cc['column_name']) ?>" class="form-control" />
+              </div>
+            <?php endforeach; ?>
           </div>
         </div>
 
@@ -1417,6 +1589,12 @@ $total_branches     = count(array_unique(array_filter(array_column($all_devices,
               </div>
             </div>
             <div class="col-sm-4" id="modal_f_db_version"><label class="form-label">DB Version</label><input type="text" name="db_version" id="modal_db_version" class="form-control" /></div>
+            <?php foreach ($custom_cols_by_sec['database'] ?? [] as $cc): ?>
+              <div class="col-sm-4" id="modal_f_<?= htmlspecialchars($cc['column_name']) ?>">
+                <label class="form-label" for="modal_<?= htmlspecialchars($cc['column_name']) ?>"><?= htmlspecialchars($cc['label']) ?> <span class="badge bg-light text-muted border font-mono ms-1" style="font-size:9px;">custom</span></label>
+                <input type="<?= $cc['data_type'] === 'number' ? 'number' : ($cc['data_type'] === 'date' ? 'date' : 'text') ?>" step="any" name="<?= htmlspecialchars($cc['column_name']) ?>" id="modal_<?= htmlspecialchars($cc['column_name']) ?>" class="form-control" />
+              </div>
+            <?php endforeach; ?>
           </div>
         </div>
 
@@ -1425,10 +1603,10 @@ $total_branches     = count(array_unique(array_filter(array_column($all_devices,
           <div class="row g-3">
             <div class="col-sm-6" id="modal_f_p2p"><label class="form-label">P2P Cloud UID</label><input type="text" name="p2p" id="modal_p2p" class="form-control" /></div>
             <div class="col-sm-6" id="modal_f_others_info"><label class="form-label">Others Info</label><input type="text" name="others_info" id="modal_others_info" class="form-control" /></div>
-            <?php foreach ($custom_cols as $cc): ?>
-              <div class="col-sm-6">
-                <label class="form-label" for="modal_<?= htmlspecialchars($cc['column_name']) ?>"><?= htmlspecialchars($cc['label']) ?></label>
-                <input type="text" name="<?= htmlspecialchars($cc['column_name']) ?>" id="modal_<?= htmlspecialchars($cc['column_name']) ?>" class="form-control" />
+            <?php foreach ($custom_cols_by_sec['additional'] ?? [] as $cc): ?>
+              <div class="col-sm-6" id="modal_f_<?= htmlspecialchars($cc['column_name']) ?>">
+                <label class="form-label" for="modal_<?= htmlspecialchars($cc['column_name']) ?>"><?= htmlspecialchars($cc['label']) ?> <span class="badge bg-light text-muted border font-mono ms-1" style="font-size:9px;">custom</span></label>
+                <input type="<?= $cc['data_type'] === 'number' ? 'number' : ($cc['data_type'] === 'date' ? 'date' : 'text') ?>" step="any" name="<?= htmlspecialchars($cc['column_name']) ?>" id="modal_<?= htmlspecialchars($cc['column_name']) ?>" class="form-control" />
               </div>
             <?php endforeach; ?>
             <div class="col-12" id="modal_f_remarks">
@@ -1473,6 +1651,22 @@ $total_branches     = count(array_unique(array_filter(array_column($all_devices,
               <option value="date">Date</option>
             </select>
           </div>
+          <div class="col-12 mt-2">
+            <label class="form-label">Place in Section</label>
+            <select name="cc_section" class="form-select">
+              <option value="identity">1. Asset Identification</option>
+              <option value="hardware">2. Hardware Specifications</option>
+              <option value="user_alloc">3. User Allocation</option>
+              <option value="network">4. Network Configuration</option>
+              <option value="auth">5. Credentials</option>
+              <option value="wireless">6. Wireless</option>
+              <option value="imaging">7. Imaging &amp; Consumables</option>
+              <option value="environment">8. System Environment</option>
+              <option value="maintenance">9. Maintenance &amp; Repair</option>
+              <option value="database">10. Database Engine</option>
+              <option value="additional" selected>11. Comments &amp; Custom Attributes</option>
+            </select>
+          </div>
           <div class="col-12 text-end mt-3">
             <button type="submit" class="btn-stripe-primary"><i class="fas fa-plus"></i> Add Column</button>
           </div>
@@ -1487,6 +1681,9 @@ $total_branches     = count(array_unique(array_filter(array_column($all_devices,
               <div>
                 <strong><?= htmlspecialchars($cc['label']) ?></strong>
                 <span class="badge badge-stripe badge-stripe-amber ms-2"><?= htmlspecialchars($cc['data_type']) ?></span>
+                <?php if (!empty($cc['section'])): ?>
+                  <span class="badge bg-light text-primary border ms-1" style="font-size:10px;"><i class="fas fa-layer-group me-1"></i><?= htmlspecialchars($cc['section']) ?></span>
+                <?php endif; ?>
                 <small class="text-muted font-mono ms-2">(<?= htmlspecialchars($cc['column_name']) ?>)</small>
               </div>
               <form method="POST" onsubmit="return confirm('Delete column \'<?= htmlspecialchars($cc['label']) ?>\'?');">
@@ -2294,6 +2491,209 @@ function closeViewModal() {
     document.body.style.overflow = '';
 }
 
+// ── Form Field Fill State Tracking ──────────────────────────────────────────
+function updateFieldFillState(input) {
+    if (!input || input.type === 'hidden' || input.type === 'button' || input.type === 'submit') return;
+    const val = (input.value || '').trim();
+    const isFilled = val !== '';
+    if (isFilled) {
+        input.classList.add('is-filled');
+    } else {
+        input.classList.remove('is-filled');
+    }
+    const container = input.closest('[class*="col-"]') || input.parentElement;
+    if (container) {
+        const inputsInContainer = Array.from(container.querySelectorAll('input:not([type="hidden"]), select, textarea'));
+        const anyFilled = inputsInContainer.some(el => (el.value || '').trim() !== '');
+        if (anyFilled) {
+            container.classList.add('has-filled-field');
+        } else {
+            container.classList.remove('has-filled-field');
+        }
+    }
+}
+
+function updateAllFieldFillStates() {
+    const form = document.getElementById('editModalForm');
+    if (!form) return;
+    const inputs = form.querySelectorAll('input:not([type="hidden"]):not([type="submit"]):not([type="button"]), select, textarea');
+    let filledCount = 0;
+    inputs.forEach(input => {
+        const card = input.closest('.field-card');
+        const isVisible = !card || card.style.display !== 'none';
+        const val = (input.value || '').trim();
+        const isFilled = val !== '';
+        if (isFilled) {
+            input.classList.add('is-filled');
+        } else {
+            input.classList.remove('is-filled');
+        }
+        const container = input.closest('[class*="col-"]') || input.parentElement;
+        if (container) {
+            const inputsInContainer = Array.from(container.querySelectorAll('input:not([type="hidden"]), select, textarea'));
+            const anyFilled = inputsInContainer.some(el => (el.value || '').trim() !== '');
+            if (anyFilled) {
+                container.classList.add('has-filled-field');
+            } else {
+                container.classList.remove('has-filled-field');
+            }
+        }
+        if (isVisible && isFilled) {
+            filledCount++;
+        }
+    });
+
+    const badge = document.getElementById('modalFilledCount');
+    if (badge) {
+        badge.innerHTML = `<i class="fas fa-check-circle text-success me-1"></i>${filledCount} filled`;
+        if (filledCount > 0) {
+            badge.style.display = 'inline-flex';
+        } else {
+            badge.style.display = 'none';
+        }
+    }
+}
+
+// ── In-Modal Dynamic Custom Column Module ──────────────────────────────────
+function toggleModalColumnModule() {
+    const card = document.getElementById('modalAddColumnCard');
+    const btn = document.getElementById('btnToggleAddCol');
+    if (!card) return;
+    const isHidden = card.style.display === 'none' || !card.style.display;
+    if (isHidden) {
+        card.style.display = 'block';
+        if (btn) btn.innerHTML = '<i class="fas fa-times me-1"></i> Close Column Module';
+        const labelInput = document.getElementById('modal_new_cc_label');
+        if (labelInput) labelInput.focus();
+    } else {
+        card.style.display = 'none';
+        if (btn) btn.innerHTML = '<i class="fas fa-plus me-1"></i> Add Custom Column';
+    }
+}
+
+function submitModalNewColumn() {
+    const labelInput = document.getElementById('modal_new_cc_label');
+    const typeSelect = document.getElementById('modal_new_cc_type');
+    const secSelect  = document.getElementById('modal_new_cc_section');
+    const feedback   = document.getElementById('modal_new_cc_msg');
+    const btnSubmit  = document.getElementById('btnConfirmAddColumn');
+
+    if (!labelInput || !labelInput.value.trim()) {
+        if (feedback) {
+            feedback.className = 'mt-2 small text-danger fw-bold';
+            feedback.textContent = 'Please enter a column label.';
+            feedback.style.display = 'block';
+        }
+        if (labelInput) labelInput.focus();
+        return;
+    }
+
+    const label   = labelInput.value.trim();
+    const type    = typeSelect ? typeSelect.value : 'text';
+    const section = secSelect ? secSelect.value : 'additional';
+
+    if (btnSubmit) {
+        btnSubmit.disabled = true;
+        btnSubmit.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i> Adding...';
+    }
+    if (feedback) {
+        feedback.className = 'mt-2 small text-primary';
+        feedback.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i> Adding column to database...';
+        feedback.style.display = 'block';
+    }
+
+    const formData = new FormData();
+    formData.append('cc_action', 'add_column');
+    formData.append('cc_label', label);
+    formData.append('cc_type', type);
+    formData.append('cc_section', section);
+    formData.append('ajax', '1');
+
+    fetch('system_info.php', {
+        method: 'POST',
+        body: formData
+    })
+    .then(r => r.json())
+    .then(res => {
+        if (btnSubmit) {
+            btnSubmit.disabled = false;
+            btnSubmit.innerHTML = '<i class="fas fa-plus me-1"></i> Add';
+        }
+        if (res.success || res.status === 'success') {
+            const colName = res.column_name;
+            const inputType = type === 'number' ? 'number' : (type === 'date' ? 'date' : 'text');
+            const stepAttr = type === 'number' ? 'step="any"' : '';
+
+            // Find target section card
+            const targetCard = document.getElementById('modal_card_' + section);
+            let row = targetCard ? targetCard.querySelector('.row') : null;
+            if (!row) {
+                row = document.querySelector('#modal_card_additional .row');
+            }
+
+            if (row) {
+                const colDiv = document.createElement('div');
+                colDiv.className = (section === 'hardware' || section === 'wireless' || section === 'maintenance') ? 'col-sm-3' : (section === 'additional' ? 'col-sm-6' : 'col-sm-4');
+                colDiv.id = 'modal_f_' + colName;
+                colDiv.innerHTML = `
+                    <label class="form-label" for="modal_${escapeHtml(colName)}">${escapeHtml(label)} <span class="badge bg-light text-primary border font-mono ms-1" style="font-size:9px;">custom</span></label>
+                    <input type="${inputType}" ${stepAttr} name="${escapeHtml(colName)}" id="modal_${escapeHtml(colName)}" class="form-control" />
+                `;
+
+                row.appendChild(colDiv);
+                allInputFields.push(colName);
+
+                const newInput = document.getElementById('modal_' + colName);
+                if (newInput) {
+                    newInput.addEventListener('input', () => {
+                        updateFieldFillState(newInput);
+                        updateAllFieldFillStates();
+                    });
+                    newInput.addEventListener('change', () => {
+                        updateFieldFillState(newInput);
+                        updateAllFieldFillStates();
+                    });
+                    newInput.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    newInput.focus();
+                }
+            }
+
+            if (feedback) {
+                feedback.className = 'mt-2 small text-success fw-bold';
+                feedback.innerHTML = `<i class="fas fa-check-circle me-1"></i> Column "<strong>${escapeHtml(label)}</strong>" successfully added!`;
+                feedback.style.display = 'block';
+            }
+            labelInput.value = '';
+
+            setTimeout(() => {
+                toggleModalColumnModule();
+                if (feedback) {
+                    feedback.style.display = 'none';
+                    feedback.innerHTML = '';
+                }
+            }, 1500);
+
+        } else {
+            if (feedback) {
+                feedback.className = 'mt-2 small text-danger fw-bold';
+                feedback.textContent = res.message || 'Failed to add column.';
+                feedback.style.display = 'block';
+            }
+        }
+    })
+    .catch(err => {
+        if (btnSubmit) {
+            btnSubmit.disabled = false;
+            btnSubmit.innerHTML = '<i class="fas fa-plus me-1"></i> Add';
+        }
+        if (feedback) {
+            feedback.className = 'mt-2 small text-danger fw-bold';
+            feedback.textContent = 'Server communication error while adding column.';
+            feedback.style.display = 'block';
+        }
+    });
+}
+
 // ── Edit Modal ─────────────────────────────────────────────────────────────────
 const allInputFields = [
     'company','unique_code','device_type','brand_model','specification','installed_services',
@@ -2346,6 +2746,7 @@ function openEditModal(data) {
     document.getElementById('modalBadge').textContent = 'ID #' + data.id;
     document.getElementById('editModalOverlay').classList.add('active');
     document.body.style.overflow = 'hidden';
+    setTimeout(updateAllFieldFillStates, 50);
 }
 
 function closeEditModal() {
@@ -2355,6 +2756,10 @@ function closeEditModal() {
     if (empFb) { empFb.innerHTML = ''; empFb.style.display = 'none'; }
     const hintsEl = document.getElementById('modal_unique_code_hints');
     if (hintsEl) hintsEl.style.display = 'none';
+    const addColCard = document.getElementById('modalAddColumnCard');
+    if (addColCard) addColCard.style.display = 'none';
+    const btnAddCol = document.getElementById('btnToggleAddCol');
+    if (btnAddCol) btnAddCol.innerHTML = '<i class="fas fa-plus me-1"></i> Add Custom Column';
 }
 
 // ── Create & Duplicate Asset (Modal-Driven) ──────────────────────────────────
@@ -2383,6 +2788,7 @@ function openAddModal() {
 
     document.getElementById('editModalOverlay').classList.add('active');
     document.body.style.overflow = 'hidden';
+    setTimeout(updateAllFieldFillStates, 50);
 }
 
 function duplicateRow(data) {
@@ -2395,6 +2801,7 @@ function duplicateRow(data) {
     if (sn) sn.value = '';
     const purb = document.getElementById('modal_purbani_serial_number');
     if (purb) purb.value = '';
+    setTimeout(updateAllFieldFillStates, 50);
 }
 
 // ── Modal Backdrop Click Handlers ──────────────────────────────────────────────
@@ -2605,6 +3012,19 @@ document.addEventListener('DOMContentLoaded', () => {
     initEmployeeAutofill();
     initEnterKeyAndSubmitGuards();
     renderDynamicLedgerTable();
+
+    // Attach real-time field fill state listeners
+    const editForm = document.getElementById('editModalForm');
+    if (editForm) {
+        editForm.addEventListener('input', function(e) {
+            updateFieldFillState(e.target);
+            updateAllFieldFillStates();
+        });
+        editForm.addEventListener('change', function(e) {
+            updateFieldFillState(e.target);
+            updateAllFieldFillStates();
+        });
+    }
 });
 </script>
 </body>
