@@ -52,7 +52,7 @@ if ($search_term !== '') {
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
     <link rel="stylesheet" href="css/dashboard.css">
-    <link rel="stylesheet" href="css/product_journey.css?v=20261117-4">
+    <link rel="stylesheet" href="css/product_journey.css?v=20261118-3">
 </head>
 <body class="product-journey-page">
 <div class="container-fluid p-0">
@@ -169,10 +169,10 @@ if ($search_term !== '') {
               <div class="text-muted small mt-0.5">
                 <i class="fas fa-building me-1 text-secondary"></i> Branch: <strong><?= htmlspecialchars($id['company_code']) ?></strong>
                 <?php if (!empty($id['purchase_date'])): ?>
-                  <span class="mx-1.5">•</span> <i class="fas fa-calendar-alt me-1 text-secondary"></i> Acquired: <?= htmlspecialchars($id['purchase_date']) ?>
+                  <span class="mx-1.5">&bull;</span> <i class="fas fa-calendar-alt me-1 text-secondary"></i> Acquired: <?= htmlspecialchars($id['purchase_date']) ?>
                 <?php endif; ?>
                 <?php if (!empty($id['unit_price']) && (float)$id['unit_price'] > 0): ?>
-                  <span class="mx-1.5">•</span> <i class="fas fa-receipt me-1 text-secondary"></i> ৳ <?= number_format((float)$id['unit_price'], 2) ?>
+                  <span class="mx-1.5">&bull;</span> <i class="fas fa-receipt me-1 text-secondary"></i> &#2547; <?= number_format((float)$id['unit_price'], 2) ?>
                 <?php endif; ?>
               </div>
             </div>
@@ -268,7 +268,7 @@ if ($search_term !== '') {
                           <i class="fas fa-file-pdf text-danger fs-5"></i>
                           <div class="overflow-hidden">
                             <div class="fw-semibold text-dark text-truncate" style="font-size: 0.8rem;"><?= htmlspecialchars($doc['original_file_name']) ?></div>
-                            <div class="text-muted" style="font-size: 0.7rem;"><?= htmlspecialchars($doc['document_type']) ?> • <?= htmlspecialchars(date('d M Y', strtotime($doc['uploaded_at']))) ?></div>
+                            <div class="text-muted" style="font-size: 0.7rem;"><?= htmlspecialchars($doc['document_type']) ?> &bull; <?= htmlspecialchars(date('d M Y', strtotime($doc['uploaded_at']))) ?></div>
                           </div>
                         </div>
                         <i class="fas fa-external-link-alt text-muted small"></i>
@@ -453,45 +453,31 @@ if ($search_term !== '') {
 
       <!-- Case 3: Empty Default State (Instructions & Fast Suggestions) -->
       <?php elseif (empty($matches) && empty($error_message)): ?>
-        <div class="row justify-content-center">
-          <div class="col-lg-8">
-            <div class="card-custom text-center py-5 px-4">
-              <div class="mb-3">
-                <span class="d-inline-flex align-items-center justify-content-center bg-primary bg-opacity-10 text-primary rounded-circle" style="width: 72px; height: 72px; font-size: 2rem;">
-                  <i class="fas fa-route"></i>
-                </span>
-              </div>
-              <h4 class="fw-bold text-dark mb-2">Track Any Product's Complete Journey</h4>
-              <p class="text-muted mx-auto mb-4" style="max-width: 540px;">
-                Enter any <strong>Purbani Serial (e.g. HO-LAP-12)</strong>, <strong>Hardware Serial Number</strong>, or <strong>Challan Number</strong> in the search bar above to see its chronological journey from Requisition and Procurement to its current User and Maintenance logs.
-              </p>
-
-              <?php if (!empty($recent_assets)): ?>
-                <div class="text-start mt-2 border-top pt-4">
-                  <h6 class="fw-bold text-dark mb-3"><i class="fas fa-bolt text-warning me-1.5"></i> Recently Active Assets</h6>
-                  <div class="row g-2">
-                    <?php foreach (array_slice($recent_assets, 0, 6) as $ra): 
-                        $sn = !empty($ra['purbani_serial_number']) ? $ra['purbani_serial_number'] : $ra['prd_serial_number'];
-                    ?>
-                      <div class="col-md-6">
-                        <a href="product_journey.php?search=<?= urlencode($sn) ?>" class="card p-2.5 text-decoration-none border rounded-3 h-100 hover-shadow transition">
-                          <div class="d-flex align-items-center justify-content-between mb-1">
-                            <span class="tag-pill tag-purbani" style="font-size:0.75rem;"><?= htmlspecialchars($ra['purbani_serial_number'] ?: 'Asset') ?></span>
-                            <span class="badge bg-light text-muted border" style="font-size:0.7rem;"><?= htmlspecialchars($ra['company_code']) ?></span>
-                          </div>
-                          <div class="fw-bold text-dark text-truncate" style="font-size:0.85rem;"><?= htmlspecialchars($ra['brand_model'] ?: $ra['item_name']) ?></div>
-                          <div class="text-muted text-truncate" style="font-size:0.75rem;">
-                            <?= !empty($ra['user_name']) ? "Assigned: " . htmlspecialchars($ra['user_name']) : "Status: " . htmlspecialchars($ra['status'] ?? 'In Stock') ?>
-                          </div>
-                        </a>
-                      </div>
-                    <?php endforeach; ?>
-                  </div>
-                </div>
-              <?php endif; ?>
-            </div>
+        <section class="journey-start">
+          <div class="journey-start-intro">
+            <span class="journey-eyebrow">YOUR ASSET, EVERY STEP</span>
+            <h2>One asset.<br>Its complete story.</h2>
+            <p>Find purchase records, ownership changes and service history in one place.</p>
+            <form method="get" class="journey-start-search">
+              <label for="start-asset-search">Asset tag, hardware serial or challan number</label>
+              <div class="journey-search-control"><i class="fas fa-search" aria-hidden="true"></i><input id="start-asset-search" name="search" placeholder="e.g. HO-LP-125" required><button class="btn btn-primary" type="submit">Find asset &rarr;</button></div>
+            </form>
+            <div class="journey-start-steps"><span>01 <b>Find your asset</b></span><span>02 <b>Explore its history</b></span><span>03 <b>View records</b></span></div>
           </div>
-        </div>
+          <div class="journey-start-guide"><span class="journey-guide-icon"><i class="fas fa-route" aria-hidden="true"></i></span><h3>From purchase<br>to present.</h3><p>Follow the records behind every device.</p><ul><li>Purchase &amp; stock entry</li><li>Assignment &amp; transfers</li><li>Repair &amp; maintenance</li><li>Current custody &amp; condition</li></ul></div>
+        </section>
+        <?php if (!empty($recent_assets)): ?>
+          <section class="journey-recent"><header><div><span class="journey-eyebrow">QUICK ACCESS</span><h2>Recently active assets</h2></div><span>Select an asset to explore its journey</span></header><div class="journey-recent-grid">
+          <?php foreach (array_slice($recent_assets, 0, 6) as $ra):
+              $sn = !empty($ra['purbani_serial_number']) ? $ra['purbani_serial_number'] : $ra['prd_serial_number']; ?>
+            <a href="product_journey.php?search=<?= urlencode($sn) ?>" class="journey-recent-asset">
+              <div class="journey-recent-top"><span class="tag-pill tag-purbani"><?= htmlspecialchars($sn) ?></span><span><?= htmlspecialchars($ra['company_code']) ?></span></div>
+              <h3><?= htmlspecialchars($ra['brand_model'] ?: $ra['item_name']) ?></h3>
+              <p><?= !empty($ra['user_name']) ? htmlspecialchars($ra['user_name']) : htmlspecialchars($ra['status'] ?? 'In Stock') ?></p><span class="journey-recent-arrow" aria-hidden="true">&nearr;</span>
+            </a>
+          <?php endforeach; ?>
+          </div></section>
+        <?php endif; ?>
       <?php endif; ?>
 
     </main>
