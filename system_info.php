@@ -1024,8 +1024,110 @@ $total_branches     = count(array_unique(array_filter(array_column($all_devices,
     }
     #editModalBody {
         flex: 1 1 auto;
+        display: flex;
+        flex-direction: row;
+        padding: 0;
+        overflow: hidden;
+        min-height: 0;
+    }
+    .modal-nav-sidebar {
+        width: 240px;
+        flex-shrink: 0;
+        background: #f8fafc;
+        border-right: 1px solid var(--stripe-border);
         overflow-y: auto;
-        overscroll-behavior: contain;
+        padding: 12px 8px;
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+        user-select: none;
+    }
+    .nav-sidebar-title {
+        font-size: 10px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: .06em;
+        color: #94a3b8;
+        padding: 6px 10px 4px 10px;
+        margin: 0;
+    }
+    .nav-sidebar-item {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 8px 10px;
+        border-radius: 6px;
+        font-size: 12px;
+        font-weight: 600;
+        color: #475569;
+        cursor: pointer;
+        transition: all .15s ease;
+        text-decoration: none;
+        border-left: 3px solid transparent;
+    }
+    .nav-sidebar-item:hover {
+        background: #f1f5f9;
+        color: var(--stripe-text-main);
+    }
+    .nav-sidebar-item.active {
+        background: #eff6ff;
+        color: #1d4ed8;
+        border-left: 3px solid #2563eb;
+        font-weight: 700;
+    }
+    .nav-sidebar-item-label {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .nav-sidebar-item-label i {
+        width: 16px;
+        text-align: center;
+        font-size: 11.5px;
+    }
+    .nav-sidebar-badge {
+        font-size: 9.5px;
+        font-weight: 700;
+        padding: 1px 5px;
+        border-radius: 4px;
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+    }
+    .modal-content-pane {
+        flex: 1 1 auto;
+        overflow-y: auto;
+        padding: 20px 24px;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+    }
+    .modal-content-pane #editModalForm {
+        flex: 1 1 auto;
+        display: flex;
+        flex-direction: column;
+    }
+    .section-pane {
+        display: none !important;
+    }
+    .section-pane.active-section-pane {
+        display: block !important;
+        animation: paneFadeIn .18s ease;
+    }
+    @keyframes paneFadeIn {
+        from { opacity: 0; transform: translateY(4px); }
+        to   { opacity: 1; transform: translateY(0); }
+    }
+    .modal-section-nav-bar {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-top: 20px;
+        padding-top: 14px;
+        border-top: 1px solid var(--stripe-border);
     }
     #editModalFooter {
         flex-shrink: 0;
@@ -1368,9 +1470,62 @@ $total_branches     = count(array_unique(array_filter(array_column($all_devices,
       </div>
     </div>
     <div class="stripe-modal-body" id="editModalBody">
+      <!-- Left Navigation Sidebar -->
+      <div class="modal-nav-sidebar" id="modalNavSidebar">
+        <div class="nav-sidebar-title">Form Sections</div>
+        <div id="modalNavList">
+          <div class="nav-sidebar-item active" data-sec="identity" onclick="switchModalSection('identity')">
+            <span class="nav-sidebar-item-label"><i class="fas fa-id-card text-primary"></i> 1. Identification</span>
+            <span class="nav-sidebar-badge" id="navBadge_identity"><i class="far fa-circle text-muted"></i></span>
+          </div>
+          <div class="nav-sidebar-item" data-sec="hardware" onclick="switchModalSection('hardware')">
+            <span class="nav-sidebar-item-label"><i class="fas fa-microchip" style="color:#6366f1;"></i> 2. Hardware Specs</span>
+            <span class="nav-sidebar-badge" id="navBadge_hardware"><i class="far fa-circle text-muted"></i></span>
+          </div>
+          <div class="nav-sidebar-item" data-sec="user_alloc" onclick="switchModalSection('user_alloc')">
+            <span class="nav-sidebar-item-label"><i class="fas fa-user-check text-success"></i> 3. User Allocation</span>
+            <span class="nav-sidebar-badge" id="navBadge_user_alloc"><i class="far fa-circle text-muted"></i></span>
+          </div>
+          <div class="nav-sidebar-item" data-sec="network" onclick="switchModalSection('network')">
+            <span class="nav-sidebar-item-label"><i class="fas fa-network-wired text-info"></i> 4. Network &amp; IP</span>
+            <span class="nav-sidebar-badge" id="navBadge_network"><i class="far fa-circle text-muted"></i></span>
+          </div>
+          <div class="nav-sidebar-item" data-sec="auth" onclick="switchModalSection('auth')">
+            <span class="nav-sidebar-item-label"><i class="fas fa-key text-warning"></i> 5. Credentials</span>
+            <span class="nav-sidebar-badge" id="navBadge_auth"><i class="far fa-circle text-muted"></i></span>
+          </div>
+          <div class="nav-sidebar-item" data-sec="wireless" onclick="switchModalSection('wireless')">
+            <span class="nav-sidebar-item-label"><i class="fas fa-wifi text-secondary"></i> 6. Wireless</span>
+            <span class="nav-sidebar-badge" id="navBadge_wireless"><i class="far fa-circle text-muted"></i></span>
+          </div>
+          <div class="nav-sidebar-item" data-sec="imaging" onclick="switchModalSection('imaging')">
+            <span class="nav-sidebar-item-label"><i class="fas fa-print text-danger"></i> 7. Imaging &amp; Toner</span>
+            <span class="nav-sidebar-badge" id="navBadge_imaging"><i class="far fa-circle text-muted"></i></span>
+          </div>
+          <div class="nav-sidebar-item" data-sec="environment" onclick="switchModalSection('environment')">
+            <span class="nav-sidebar-item-label"><i class="fas fa-desktop text-primary"></i> 8. Environment</span>
+            <span class="nav-sidebar-badge" id="navBadge_environment"><i class="far fa-circle text-muted"></i></span>
+          </div>
+          <div class="nav-sidebar-item" data-sec="maintenance" onclick="switchModalSection('maintenance')">
+            <span class="nav-sidebar-item-label"><i class="fas fa-tools" style="color:#ea580c;"></i> 9. Maintenance</span>
+            <span class="nav-sidebar-badge" id="navBadge_maintenance"><i class="far fa-circle text-muted"></i></span>
+          </div>
+          <div class="nav-sidebar-item" data-sec="database" onclick="switchModalSection('database')">
+            <span class="nav-sidebar-item-label"><i class="fas fa-database text-dark"></i> 10. Database Engine</span>
+            <span class="nav-sidebar-badge" id="navBadge_database"><i class="far fa-circle text-muted"></i></span>
+          </div>
+          <div class="nav-sidebar-item" data-sec="additional" onclick="switchModalSection('additional')">
+            <span class="nav-sidebar-item-label"><i class="fas fa-plus-circle text-primary"></i> 11. Custom Attributes</span>
+            <span class="nav-sidebar-badge" id="navBadge_additional"><i class="far fa-circle text-muted"></i></span>
+          </div>
+        </div>
+      </div>
 
-      <!-- Dynamic Column Manager Drawer inside Popup -->
-      <div id="modalAddColumnCard" class="card border-primary border-opacity-25 bg-primary bg-opacity-10 mb-3 shadow-sm rounded-3" style="display:none;">
+      <!-- Right Content Pane -->
+      <div class="modal-content-pane" id="modalContentPane">
+
+        <!-- Dynamic Column Manager Drawer inside Popup -->
+        <div id="modalAddColumnCard" class="card border-primary border-opacity-25 bg-primary bg-opacity-10 mb-3 shadow-sm rounded-3" style="display:none;">
         <div class="card-body p-3">
           <div class="d-flex justify-content-between align-items-center mb-2">
             <h6 class="fw-bold m-0 text-primary fs-7">
@@ -1449,7 +1604,7 @@ $total_branches     = count(array_unique(array_filter(array_column($all_devices,
         </div>
 
         <!-- Reusable Modal Fields -->
-        <div class="field-card" id="modal_card_identity">
+        <div class="field-card section-pane active-section-pane" id="modal_card_identity" data-sec="identity">
           <div class="field-card-title"><i class="fas fa-id-card"></i> 1. Asset Identification</div>
           <div class="row g-3">
             <div class="col-sm-3" id="modal_f_unique_code">
@@ -1483,7 +1638,7 @@ $total_branches     = count(array_unique(array_filter(array_column($all_devices,
           </div>
         </div>
 
-        <div class="field-card" id="modal_card_hardware">
+        <div class="field-card section-pane" id="modal_card_hardware" data-sec="hardware">
           <div class="field-card-title"><i class="fas fa-microchip"></i> 2. Hardware Specifications</div>
           <div class="row g-3">
             <div class="col-sm-4" id="modal_f_processor"><label class="form-label">Processor</label><input type="text" name="processor" id="modal_processor" class="form-control" /></div>
@@ -1502,7 +1657,7 @@ $total_branches     = count(array_unique(array_filter(array_column($all_devices,
           </div>
         </div>
 
-        <div class="field-card" id="modal_card_user_alloc">
+        <div class="field-card section-pane" id="modal_card_user_alloc" data-sec="user_alloc">
           <div class="field-card-title"><i class="fas fa-user-check"></i> 3. User Allocation</div>
           <div class="row g-3">
             <div class="col-sm-4" id="modal_f_existing_user"><label class="form-label">Existing User Name</label><input type="text" name="existing_user" id="modal_existing_user" class="form-control" /></div>
@@ -1530,7 +1685,7 @@ $total_branches     = count(array_unique(array_filter(array_column($all_devices,
           </div>
         </div>
 
-        <div class="field-card" id="modal_card_network">
+        <div class="field-card section-pane" id="modal_card_network" data-sec="network">
           <div class="field-card-title"><i class="fas fa-network-wired"></i> 4. Network Configuration</div>
           <div class="row g-3">
             <div class="col-sm-4" id="modal_f_ip_address"><label class="form-label">IP Address</label><input type="text" name="ip_address" id="modal_ip_address" class="form-control mono" /></div>
@@ -1554,7 +1709,7 @@ $total_branches     = count(array_unique(array_filter(array_column($all_devices,
           </div>
         </div>
 
-        <div class="field-card" id="modal_card_auth">
+        <div class="field-card section-pane" id="modal_card_auth" data-sec="auth">
           <div class="field-card-title"><i class="fas fa-key"></i> 5. Credentials</div>
           <div class="row g-3">
             <div class="col-sm-4" id="modal_f_login_user"><label class="form-label">Login User</label><input type="text" name="login_user" id="modal_login_user" class="form-control mono" /></div>
@@ -1581,7 +1736,7 @@ $total_branches     = count(array_unique(array_filter(array_column($all_devices,
           </div>
         </div>
 
-        <div class="field-card" id="modal_card_wireless">
+        <div class="field-card section-pane" id="modal_card_wireless" data-sec="wireless">
           <div class="field-card-title"><i class="fas fa-wifi"></i> 6. Wireless</div>
           <div class="row g-3">
             <div class="col-sm-3" id="modal_f_wifi_mode"><label class="form-label">Mode</label><input type="text" name="wifi_mode" id="modal_wifi_mode" class="form-control" /></div>
@@ -1610,7 +1765,7 @@ $total_branches     = count(array_unique(array_filter(array_column($all_devices,
           </div>
         </div>
 
-        <div class="field-card" id="modal_card_imaging">
+        <div class="field-card section-pane" id="modal_card_imaging" data-sec="imaging">
           <div class="field-card-title"><i class="fas fa-print"></i> 7. Imaging &amp; Consumables</div>
           <div class="row g-3">
             <div class="col-sm-4" id="modal_f_printer_type"><label class="form-label">Printer Type</label><input type="text" name="printer_type" id="modal_printer_type" class="form-control" /></div>
@@ -1632,7 +1787,7 @@ $total_branches     = count(array_unique(array_filter(array_column($all_devices,
           </div>
         </div>
 
-        <div class="field-card" id="modal_card_environment">
+        <div class="field-card section-pane" id="modal_card_environment" data-sec="environment">
           <div class="field-card-title"><i class="fas fa-desktop"></i> 8. System Environment</div>
           <div class="row g-3">
             <div class="col-sm-4" id="modal_f_os_version"><label class="form-label">OS Version</label><input type="text" name="os_version" id="modal_os_version" class="form-control" /></div>
@@ -1649,7 +1804,7 @@ $total_branches     = count(array_unique(array_filter(array_column($all_devices,
           </div>
         </div>
 
-        <div class="field-card" id="modal_card_maintenance">
+        <div class="field-card section-pane" id="modal_card_maintenance" data-sec="maintenance">
           <div class="field-card-title"><i class="fas fa-tools"></i> 9. Maintenance &amp; Repair</div>
           <div class="row g-3">
             <div class="col-sm-3" id="modal_f_last_repairing_date"><label class="form-label">Last Repairing Date</label><input type="date" name="last_repairing_date" id="modal_last_repairing_date" class="form-control" /></div>
@@ -1670,7 +1825,7 @@ $total_branches     = count(array_unique(array_filter(array_column($all_devices,
           </div>
         </div>
 
-        <div class="field-card" id="modal_card_database">
+        <div class="field-card section-pane" id="modal_card_database" data-sec="database">
           <div class="field-card-title"><i class="fas fa-database"></i> 10. Database Engine</div>
           <div class="row g-3">
             <div class="col-sm-4" id="modal_f_db_user"><label class="form-label">DB User</label><input type="text" name="db_user" id="modal_db_user" class="form-control mono" /></div>
@@ -1691,7 +1846,7 @@ $total_branches     = count(array_unique(array_filter(array_column($all_devices,
           </div>
         </div>
 
-        <div class="field-card" id="modal_card_additional">
+        <div class="field-card section-pane" id="modal_card_additional" data-sec="additional">
           <div class="field-card-title"><i class="fas fa-plus-circle"></i> 11. Comments &amp; Custom Attributes</div>
           <div class="row g-3">
             <div class="col-sm-6" id="modal_f_p2p"><label class="form-label">P2P Cloud UID</label><input type="text" name="p2p" id="modal_p2p" class="form-control" /></div>
@@ -1709,8 +1864,20 @@ $total_branches     = count(array_unique(array_filter(array_column($all_devices,
           </div>
         </div>
 
+        <!-- Section Linear Navigation Buttons -->
+        <div class="modal-section-nav-bar" id="modalSectionNavButtons">
+          <button type="button" class="btn btn-sm btn-outline-secondary" id="btnPrevSection" onclick="navigateSection(-1)" disabled>
+            <i class="fas fa-chevron-left me-1"></i> Previous Section
+          </button>
+          <span class="text-muted small fw-semibold" id="currentSectionIndicator">Section 1 of 11: Identification</span>
+          <button type="button" class="btn btn-sm btn-outline-primary" id="btnNextSection" onclick="navigateSection(1)">
+            Next Section <i class="fas fa-chevron-right ms-1"></i>
+          </button>
+        </div>
+
       </form>
-    </div>
+      </div><!-- /#modalContentPane -->
+    </div><!-- /#editModalBody -->
     <div class="stripe-modal-footer" id="editModalFooter">
       <button type="button" class="btn-stripe-secondary" onclick="closeEditModal()">Cancel</button>
       <button type="submit" form="editModalForm" id="btnSaveAsset" class="btn-stripe-primary px-4"><i class="fas fa-save"></i> Save Changes</button>
@@ -2211,6 +2378,106 @@ function switchCategoryDropdown(catName) {
     switchCategoryView(catName, null);
 }
 
+// ── Two-Pane Modal Section Navigation ─────────────────────────────────────────
+let currentModalSection = 'identity';
+
+const MODAL_SECTION_TITLES = {
+    identity: 'Asset Identification',
+    hardware: 'Hardware Specifications',
+    user_alloc: 'User Allocation',
+    network: 'Network Configuration',
+    auth: 'Credentials & Passwords',
+    wireless: 'Wireless Network',
+    imaging: 'Imaging & Software',
+    environment: 'Environmental Specs',
+    maintenance: 'Maintenance & Service',
+    database: 'Database Engine',
+    additional: 'Comments & Custom Attributes'
+};
+
+function switchModalSection(secKey) {
+    const secKeys = ['identity', 'hardware', 'user_alloc', 'network', 'auth', 'wireless', 'imaging', 'environment', 'maintenance', 'database', 'additional'];
+    const catSelect = document.getElementById('modal_device_type');
+    const catName = catSelect ? catSelect.value : (CURRENT_CATEGORY || 'Server');
+    const schema = resolveCategorySchema(catName);
+
+    const visibleSecs = secKeys.filter(s => !schema || !schema.form_sections || schema.form_sections[s] !== false);
+
+    if (!visibleSecs.includes(secKey)) {
+        secKey = visibleSecs.length > 0 ? visibleSecs[0] : 'identity';
+    }
+    currentModalSection = secKey;
+
+    // 1. Update Sidebar Nav Items
+    document.querySelectorAll('.nav-sidebar-item').forEach(item => {
+        if (item.dataset.sec === secKey) {
+            item.classList.add('active');
+        } else {
+            item.classList.remove('active');
+        }
+    });
+
+    // 2. Update Content Panes
+    document.querySelectorAll('.section-pane').forEach(pane => {
+        if (pane.dataset.sec === secKey) {
+            pane.classList.add('active-section-pane');
+        } else {
+            pane.classList.remove('active-section-pane');
+        }
+    });
+
+    // 3. Update Bottom Navigation Controls
+    const currIdx = visibleSecs.indexOf(secKey);
+    const totalVisible = visibleSecs.length;
+
+    const ind = document.getElementById('currentSectionIndicator');
+    const prevBtn = document.getElementById('btnPrevSection');
+    const nextBtn = document.getElementById('btnNextSection');
+
+    if (ind) {
+        ind.innerHTML = `<strong>Section ${currIdx + 1} of ${totalVisible}:</strong> <span class="text-dark">${MODAL_SECTION_TITLES[secKey] || secKey}</span>`;
+    }
+
+    if (prevBtn) {
+        prevBtn.disabled = (currIdx <= 0);
+    }
+
+    if (nextBtn) {
+        if (currIdx < totalVisible - 1) {
+            const nextKey = visibleSecs[currIdx + 1];
+            nextBtn.innerHTML = `Next: ${MODAL_SECTION_TITLES[nextKey] || 'Section'} <i class="fas fa-chevron-right ms-1"></i>`;
+        } else {
+            nextBtn.innerHTML = `<i class="fas fa-check-double me-1"></i> Review & Save`;
+        }
+    }
+
+    // 4. Scroll content pane to top
+    const pane = document.getElementById('modalContentPane');
+    if (pane) pane.scrollTop = 0;
+}
+
+function navigateSection(delta) {
+    const secKeys = ['identity', 'hardware', 'user_alloc', 'network', 'auth', 'wireless', 'imaging', 'environment', 'maintenance', 'database', 'additional'];
+    const catSelect = document.getElementById('modal_device_type');
+    const catName = catSelect ? catSelect.value : (CURRENT_CATEGORY || 'Server');
+    const schema = resolveCategorySchema(catName);
+    const visibleSecs = secKeys.filter(s => !schema || !schema.form_sections || schema.form_sections[s] !== false);
+
+    const currIdx = visibleSecs.indexOf(currentModalSection);
+    const targetIdx = currIdx + delta;
+
+    if (targetIdx >= 0 && targetIdx < visibleSecs.length) {
+        switchModalSection(visibleSecs[targetIdx]);
+    } else if (targetIdx >= visibleSecs.length) {
+        // If user clicks "Review & Save" when at the last section, focus save button
+        const saveBtn = document.getElementById('btnSaveAsset');
+        if (saveBtn) {
+            saveBtn.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            saveBtn.focus();
+        }
+    }
+}
+
 /**
  * Adapt Form Cards & Labels dynamically for the Modal
  */
@@ -2223,14 +2490,29 @@ function adaptProductFields(catName, context) {
         assignCategoryUniqueCode(catName);
     }
 
-    // Toggle Section Cards based on Excel Category Schema
+    // Toggle Sidebar Nav Items & Mark Cards based on Excel Category Schema
     const secKeys = ['identity', 'hardware', 'user_alloc', 'network', 'auth', 'wireless', 'imaging', 'environment', 'maintenance', 'database', 'additional'];
     secKeys.forEach(s => {
+        const isSecActive = !schema.form_sections || schema.form_sections[s] !== false;
+
+        const navItem = document.querySelector(`.nav-sidebar-item[data-sec="${s}"]`);
+        if (navItem) {
+            navItem.style.display = isSecActive ? 'flex' : 'none';
+        }
+
         const el = document.getElementById(prefix + 'card_' + s);
         if (el) {
-            el.style.display = schema.form_sections[s] ? '' : 'none';
+            el.dataset.schemaActive = isSecActive ? '1' : '0';
         }
     });
+
+    // Ensure active section is valid for this schema
+    const visibleSecs = secKeys.filter(s => !schema.form_sections || schema.form_sections[s] !== false);
+    if (!visibleSecs.includes(currentModalSection)) {
+        switchModalSection(visibleSecs[0] || 'identity');
+    } else {
+        switchModalSection(currentModalSection);
+    }
 
     // Adapt specific labels
     if (schema.form_labels) {
@@ -2239,6 +2521,8 @@ function adaptProductFields(catName, context) {
             if (lbl) lbl.textContent = labelText;
         }
     }
+
+    updateAllFieldFillStates();
 }
 
 /**
@@ -2627,11 +2911,11 @@ function updateAllFieldFillStates() {
     if (!form) return;
     const inputs = form.querySelectorAll('input:not([type="hidden"]):not([type="submit"]):not([type="button"]), select, textarea');
     let filledCount = 0;
-    const cardCounts = {};
+    const secCounts = {};
 
     inputs.forEach(input => {
         const card = input.closest('.field-card');
-        const isVisible = !card || card.style.display !== 'none';
+        const isSchemaActive = !card || card.dataset.schemaActive !== '0';
         const isFilled = isValueFilled(input.value);
 
         if (isFilled) {
@@ -2651,10 +2935,13 @@ function updateAllFieldFillStates() {
             }
         }
 
-        if (isVisible && isFilled) {
+        if (isSchemaActive && isFilled) {
             filledCount++;
-            if (card && card.id) {
-                cardCounts[card.id] = (cardCounts[card.id] || 0) + 1;
+            if (card) {
+                const sec = card.dataset.sec || (card.id ? card.id.replace('modal_card_', '') : '');
+                if (sec) {
+                    secCounts[sec] = (secCounts[sec] || 0) + 1;
+                }
             }
         }
     });
@@ -2662,10 +2949,11 @@ function updateAllFieldFillStates() {
     // Update section card header badges
     const allCards = form.querySelectorAll('.field-card');
     allCards.forEach(card => {
+        const sec = card.dataset.sec || (card.id ? card.id.replace('modal_card_', '') : '');
         const titleEl = card.querySelector('.field-card-title');
         if (!titleEl) return;
         let badge = titleEl.querySelector('.sec-filled-badge');
-        const c = cardCounts[card.id] || 0;
+        const c = secCounts[sec] || 0;
         if (c > 0) {
             if (!badge) {
                 badge = document.createElement('span');
@@ -2677,6 +2965,20 @@ function updateAllFieldFillStates() {
             badge.style.display = 'inline-flex';
         } else if (badge) {
             badge.style.display = 'none';
+        }
+    });
+
+    // Update Sidebar Navigation Badges
+    const secKeys = ['identity', 'hardware', 'user_alloc', 'network', 'auth', 'wireless', 'imaging', 'environment', 'maintenance', 'database', 'additional'];
+    secKeys.forEach(s => {
+        const badgeEl = document.getElementById('navBadge_' + s);
+        if (badgeEl) {
+            const c = secCounts[s] || 0;
+            if (c > 0) {
+                badgeEl.innerHTML = `<span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25" style="font-size:9.5px; padding:1px 5px;"><i class="fas fa-check me-1"></i>${c}</span>`;
+            } else {
+                badgeEl.innerHTML = `<i class="far fa-circle text-muted" style="font-size:8.5px; opacity:0.4;"></i>`;
+            }
         }
     });
 
@@ -2945,6 +3247,8 @@ function submitModalNewColumn() {
                 row.appendChild(colDiv);
                 allInputFields.push(colName);
 
+                switchModalSection(section);
+
                 const newInput = document.getElementById('modal_' + colName);
                 if (newInput) {
                     newInput.addEventListener('input', () => {
@@ -3034,6 +3338,7 @@ function openEditModal(data) {
     <?php endforeach; ?>
 
     adaptProductFields(data.device_type || 'Server', 'modal');
+    switchModalSection('identity');
 
     // Display unique code hints and preserve/auto-assign code
     if (!data.unique_code && data.device_type) {
@@ -3085,6 +3390,7 @@ function openAddModal() {
     }
     adaptProductFields(targetCat, 'modal');
     assignCategoryUniqueCode(targetCat);
+    switchModalSection('identity');
 
     // Reset employee feedback
     const empFb = document.getElementById('modal_emp_feedback');
