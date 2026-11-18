@@ -1,5 +1,45 @@
 # Changelog
 
+## [2.8.0] — 2026-11-18
+
+### Added
+
+- **Master Infrastructure Asset Management (`system_info.php`):**
+  - **Atlassian / Jira Service Management Style Two-Pane Navigation Modal:**
+    - Left Navigation Sidebar with 11 categorized sections (`Asset Identification`, `Hardware Specs`, `User Allocation`, `Network Config`, `Credentials`, `Wireless`, `Imaging & Software`, `Environmental Specs`, `Maintenance & Service`, `Database Engine`, `Custom & Additional`).
+    - Right Content Form Pane isolating active section fields for reduced cognitive load.
+    - Bottom Linear Navigation Bar with `Previous Section`, `Next Section`, and real-time `Section X of Y` indicator.
+  - **Moveable & Resizable Modal Window:**
+    - Header mousedown drag-to-move across screen coordinates with viewport collision bounds.
+    - Custom bottom-right corner grip handle (`#editModalResizeHandle`) with smooth mouse-tracking bidirectional resizing.
+    - Maximize / Restore toggle button (`#maximizeIcon`) saving pre-maximized dimensions.
+  - **Real-Time Field Fill Tracking & Visual Indicators:**
+    - Distinct green indicator styling on filled inputs (`.is-filled`).
+    - Parent column highlight (`.has-filled-field`) with green check badge indicator.
+    - Section card header badges (`[✓ N filled]`) showing per-section fill counts.
+    - Sidebar navigation status badges (`#navBadge_<sec>`) displaying live green checkmark counters.
+    - Header summary counter (`#modalFilledCount`) showing total active filled fields across the asset.
+  - **In-Modal Dynamic Custom Column Manager:**
+    - User-defined custom attribute addition directly inside the modal with target section placement.
+    - Automated live database schema migration (`custom_columns` table record + `ALTER TABLE system_info ADD COLUMN`).
+    - Instant form injection, auto-focusing the new input and switching to its target section.
+  - **Category Schema Reflection (11 Excel Workbooks Aligned):**
+    - Dynamic section and label adaptation based on official Excel master structures for Servers, Routers & APs, Switches, Desktops, Laptops, Printers, Photocopiers, CCTV/NVR, Attendance Terminals, IP Phones, and UPS units.
+    - Automatic sidebar item filtering hiding irrelevant sections per category (e.g., hiding hardware specs for server infrastructure).
+  - **Consolidated Single "Add Asset" Action:**
+    - Removed redundant dual buttons into one unified, modal-driven asset creation workflow.
+  - **Security & Data Privacy:**
+    - Masked secret visibility toggle (`••••••••` with eye icon) for sensitive credentials (`login_password`, `vnc_password`, `ssid_password`, `db_password`).
+    - In-modal Employee ID auto-lookup via `fetch_employee.php` with autofill for name, designation, department, section, and company.
+    - Screen unlock PIN protection guard (`system_info.php`).
+    - Explicit submit guards preventing accidental form submission on Enter key press.
+- **Product Lifecycle & Journey Hub (`product_journey.php`):**
+  - End-to-end lifecycle timeline tracing an asset across all stages: Procurement -> Stock-In -> User Allocation -> Internal Transfers -> Servicing/Repairs -> Office Transfers -> Return Stock -> Scrap/Retirement.
+  - Dual view modes: High-density compact asset overview cards vs expanded visual timeline.
+  - Real-time warranty monitoring, servicing history logs, and financial repair cost aggregation.
+
+---
+
 ## [2.7.0] — 2026-11-16
 
 ### Added

@@ -7,6 +7,15 @@ A PHP application for tracking IT devices, procurement and employee custody acro
 
 ## What the application does
 
+- **System Information & Master Asset Ledger (`system_info.php`):** Centralized physical IT infrastructure management across 11 Excel-aligned device categories (Servers, Routers & APs, Switches, Desktops, Laptops, Printers, Photocopiers, CCTV/NVR, Attendance Terminals, IP Phones, UPS).
+  - Modern Atlassian-style two-pane modal with left navigation sidebar and 11 distinct sections.
+  - Moveable (draggable header) & Resizable (custom corner drag handle + maximize toggle) popup.
+  - Real-time field fill tracking with green input styling, container highlight, section header badges, and sidebar live counters.
+  - In-modal dynamic custom column manager with target section placement and automatic database schema migration (`custom_columns` + `ALTER TABLE system_info ADD COLUMN`).
+  - Masked credential visibility toggle (passwords, VNC, Wi-Fi, database credentials) and employee ID autofill via `fetch_employee.php`.
+- **Product Lifecycle & Journey Hub (`product_journey.php`):** Visual end-to-end timeline tracing an asset through all lifecycle stages: Procurement -> Stock-In -> User Allocation -> Internal Transfers -> Servicing/Repairs -> Office Transfers -> Return Stock -> Scrap/Retirement.
+  - Dual view modes: High-density compact overview cards vs expanded visual lifecycle timeline.
+  - Financial repair aggregation, service history, and live warranty monitoring.
 - Company inventories with configurable categories, product fields and spreadsheet imports.
 - Product and email requisitions, multiple beneficiaries and department/office purchase targets.
 - Per-email fulfillment progress, actual Email Info account links and recorded creation/handover history.
@@ -23,6 +32,8 @@ A PHP application for tracking IT devices, procurement and employee custody acro
 
 | Module | Purpose | Changes regular stock? |
 | --- | --- | --- |
+| System Information Ledger (`system_info.php`) | Master physical IT infrastructure registry, IP/network config, credentials, and dynamic custom columns | No (physical infrastructure registry) |
+| Product Journey Hub (`product_journey.php`) | Complete lifecycle audit trail (procurement → allocation → transfers → repairs → retirement) | No (lifecycle & audit analytics) |
 | Stock In | Receive newly purchased devices and shipments | Yes |
 | Stock Out | Issue regular stock | Yes |
 | Requisition Due Items | Track partial arrivals, split shop invoices, and record per-unit serials | Yes (creates stock on receiving) |
@@ -32,6 +43,26 @@ A PHP application for tracking IT devices, procurement and employee custody acro
 | Office Transfer | Move assets between offices | Uses the office-transfer workflow |
 
 Returned devices retain their original asset ID, serials and recorded user history. Regular stock cards and their detail popups exclude returned devices, assigned units and incomplete pending details. Shared department/office assignment screens have been retired; existing assignment records remain stored.
+
+## Modern Infrastructure Management & Asset Lifecycle Hub
+
+### 1. System Information & Master Asset Ledger (`system_info.php`)
+- **Atlassian / Jira Service Management Style Two-Pane Modal:** Form fields are organized across 11 logical sections in a left-side navigation rail (`Asset Identification`, `Hardware Specs`, `User Allocation`, `Network Configuration`, `Credentials`, `Wireless`, `Imaging & Software`, `Environmental Specs`, `Maintenance & Repair`, `Database Engine`, `Comments & Custom Attributes`).
+- **Draggable & Resizable Window:** Modal can be dragged via its header across the viewport, resized smoothly via the custom bottom-right corner grip handle, or maximized to full-screen.
+- **Real-Time Field Fill Tracking:** 
+  - Inputs turn distinctly green (`.is-filled`) upon value entry.
+  - Column containers highlight with `.has-filled-field`.
+  - Section headers display `[✓ N filled]` counters.
+  - Left navigation sidebar displays live green checkmark counters (`#navBadge_<sec>`).
+  - Modal header displays a real-time global filled count badge.
+- **In-Modal Dynamic Custom Column Manager:** Directly create new custom attributes from inside the modal. The system automatically executes `ALTER TABLE system_info ADD COLUMN` and inserts metadata into `custom_columns`, instantly injecting the input field into the chosen section.
+- **Category Schema Reflection:** Section visibility and labels dynamically adjust based on 11 official Excel master workbook layouts (e.g., hiding hardware specs for Servers, showing wireless options for Routers & APs).
+- **Security & Efficiency:** One-click secret masking/revealing for passwords (`login_password`, `vnc_password`, `ssid_password`, `db_password`), instant employee ID autofill via `fetch_employee.php`, and a screen unlock PIN security guard.
+
+### 2. Product Lifecycle & Journey Hub (`product_journey.php`)
+- **End-to-End Asset Traceability:** Aggregates and traces the complete history of an asset from procurement, Stock-In batch, employee allocation, intra-office handovers, external servicing, office transfers, return stock holding, to retirement.
+- **Dual Presentation Modes:** High-density compact overview cards for rapid inventory checks and visual step-by-step chronological timeline view.
+- **Financial & Maintenance Metrics:** Aggregates servicing counts, parts replaced, total repair costs, replacement values, and active warranty statuses.
 
 ## Requirements
 
