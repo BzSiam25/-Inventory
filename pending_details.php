@@ -51,6 +51,225 @@ if (isset($_GET['action']) && $_GET['action'] == 'get_employee') {
     exit;
 }
 
+// ── AJAX: Save Unit Drafts or Approve Units ──────────────────────────────────
+if (isset($_GET['action']) && in_array($_GET['action'], ['save_draft_units', 'approve_units']) && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    header('Content-Type: application/json');
+    if (empty($_SESSION['user_id']) && empty($_SESSION['username'])) {
+        echo json_encode(['status' => 'error', 'message' => 'Unauthorized: Please log in to perform this action.']);
+        exit;
+    }
+
+    $raw_input = file_get_contents('php://input');
+    $input = json_decode($raw_input, true);
+    if (!$input || empty($input['units']) || !is_array($input['units'])) {
+        echo json_encode(['status' => 'error', 'message' => 'Invalid or missing unit data.']);
+        exit;
+    }
+
+    $units = $input['units'];
+    if (empty($units)) {
+        echo json_encode(['status' => 'error', 'message' => 'No units submitted for update.']);
+        exit;
+    }
+
+    $is_draft = ($_GET['action'] === 'save_draft_units');
+    $unit_ids = [];
+    $submitted_serials = [];
+    $submitted_tags = [];
+
+    foreach ($units as $idx => $u) {
+        $uid = (int)($u['id'] ?? 0);
+        $sn = trim((string)($u['prd_serial_number'] ?? ''));
+        $tag = trim((string)($u['purbani_serial_number'] ?? ''));
+        if ($uid <= 0) {
+            echo json_encode(['status' => 'error', 'message' => 'Invalid record ID at unit #' . ($idx + 1)]);
+            exit;
+        }
+        if (!$is_draft) {
+            if (empty($sn)) {
+                echo json_encode(['status' => 'error', 'message' => 'Hardware serial number is required on unit #' . ($idx + 1)]);
+                exit;
+            }
+            try {
+                requisition_unit_serials($sn, 1);
+            } catch (InvalidArgumentException $e) {
+                echo json_encode(['status' => 'error', 'message' => 'Unit #' . ($idx + 1) . ': enter one hardware serial per device.']);
+                exit;
+            }
+        }
+        $unit_ids[] = $uid;
+        if (!empty($sn)) {
+            $submitted_serials[$idx] = $sn;
+        }
+        if (!empty($tag)) {
+            $submitted_tags[] = $tag;
+        }
+    }
+
+    // Check existing rows & enforce company isolation & pending status
+    $placeholders = implode(',', array_fill(0, count($unit_ids), '?'));
+    $chk_stmt = $pdo->prepare("SELECT id, company_code, consignee_company, brand_model, product_id, details_status FROM stock_in WHERE id IN ($placeholders)");
+    $chk_stmt->execute($unit_ids);
+    $existing_rows = $chk_stmt->fetchAll(PDO::FETCH_ASSOC);
+
+    if (count($existing_rows) !== count($unit_ids)) {
+        echo json_encode(['status' => 'error', 'message' => 'Some submitted units do not exist in stock.']);
+        exit;
+    }
+
+    foreach ($existing_rows as $er) {
+        if (strtolower(trim($er['details_status'] ?? '')) !== 'pending') {
+            echo json_encode(['status' => 'error', 'message' => "Unit #{$er['id']} is no longer pending details or has already been saved."]);
+            exit;
+        }
+    }
+
+    if (!$is_super_admin) {
+        $user_comp = function_exists('get_user_company') ? get_user_company() : ($_SESSION['company'] ?? '');
+        foreach ($existing_rows as $er) {
+            $row_c = !empty($er['company_code']) ? $er['company_code'] : $er['consignee_company'];
+            $has_access = function_exists('check_company_access') ? check_company_access($row_c) : false;
+            if (!$has_access && !empty($user_comp) && strtoupper(trim($row_c)) === strtoupper(trim($user_comp))) {
+                $has_access = true;
+            }
+            if (!$has_access) {
+                echo json_encode(['status' => 'error', 'message' => 'Access Denied: You cannot update assets belonging to ' . htmlspecialchars($row_c)]);
+                exit;
+            }
+        }
+    }
+
+    // If approving, check internal duplicates and database uniqueness
+    if (!$is_draft && !empty($submitted_serials)) {
+        $seen_serials = [];
+        foreach ($submitted_serials as $idx => $s) {
+            $s_lower = strtolower($s);
+            if (isset($seen_serials[$s_lower])) {
+                echo json_encode(['status' => 'error', 'message' => "Duplicate serial number '" . htmlspecialchars($s) . "' on Row #" . ($idx + 1) . " (matches Row #" . ($seen_serials[$s_lower] + 1) . ")."]);
+                exit;
+            }
+            $seen_serials[$s_lower] = $idx;
+        }
+        $lower_serials = array_keys($seen_serials);
+
+        $sn_placeholders = implode(',', array_fill(0, count($lower_serials), '?'));
+        $dup_stmt = $pdo->prepare("
+            SELECT prd_serial_number 
+            FROM stock_in 
+            WHERE LOWER(TRIM(prd_serial_number)) IN ($sn_placeholders) 
+              AND id NOT IN ($placeholders)
+            LIMIT 1
+        ");
+        $dup_stmt->execute(array_merge($lower_serials, $unit_ids));
+        $dup_row = $dup_stmt->fetch(PDO::FETCH_ASSOC);
+        if ($dup_row) {
+            echo json_encode(['status' => 'error', 'message' => 'Hardware serial number already exists in stock: ' . htmlspecialchars($dup_row['prd_serial_number'])]);
+            exit;
+        }
+
+        try {
+            $dup_asset = $pdo->prepare("
+                SELECT prd_serial_number 
+                FROM assets 
+                WHERE LOWER(TRIM(prd_serial_number)) IN ($sn_placeholders) 
+                  AND delete_flag = 0 
+                LIMIT 1
+            ");
+            $dup_asset->execute($lower_serials);
+            $dup_a_row = $dup_asset->fetch(PDO::FETCH_ASSOC);
+            if ($dup_a_row) {
+                echo json_encode(['status' => 'error', 'message' => 'Hardware serial number already exists in active assets: ' . htmlspecialchars($dup_a_row['prd_serial_number'])]);
+                exit;
+            }
+        } catch (Exception $e) {}
+    }
+
+    $pdo->beginTransaction();
+    try {
+        $status_to_set = $is_draft ? 'pending' : 'completed';
+        $up_stmt = $pdo->prepare("
+            UPDATE stock_in SET
+                prd_serial_number = ?,
+                purbani_serial_number = ?,
+                unique_id = ?,
+                sl_no = ?,
+                purchase_for_user = ?,
+                purchased_for_user_id = ?,
+                assigned_employee_id = ?,
+                purchased_user_designation = ?,
+                purchased_user_dept = ?,
+                purchased_user_section = ?,
+                details_status = ?
+            WHERE id = ?
+        ");
+
+        foreach ($units as $u) {
+            $uid = (int)$u['id'];
+            $mfg_sn = trim((string)($u['prd_serial_number'] ?? ''));
+            $comp_tag = trim((string)($u['purbani_serial_number'] ?? ''));
+            $uniq_code = trim((string)($u['unique_id'] ?? ''));
+            foreach ($existing_rows as $source_unit) {
+                if ((int)$source_unit['id'] === $uid && preg_match('/\brf[ _-]*laptop\b/i', $source_unit['brand_model'] ?? '')) {
+                    $uniq_code = 'RFLP';
+                    $number = (int)($u['sl_no'] ?? 0);
+                    if ($number > 0) $comp_tag = ($source_unit['company_code'] ?: $source_unit['consignee_company']) . '-RFLP-' . $number;
+                    break;
+                }
+            }
+            $sl_num = !empty($u['sl_no']) ? (int)$u['sl_no'] : null;
+            if (!$is_draft && $comp_tag !== '') {
+                $tagCheck = $pdo->prepare('SELECT id FROM stock_in WHERE purbani_serial_number=? AND id<>? LIMIT 1 FOR UPDATE');
+                $tagCheck->execute([$comp_tag, $uid]);
+                if ($tagCheck->fetchColumn()) throw new RuntimeException('Asset tag ' . $comp_tag . ' already belongs to another stock unit. Refresh and select a unique tag.');
+            }
+
+            $emp_name = trim((string)($u['purchase_for_user'] ?? ''));
+            $emp_id = trim((string)($u['purchased_for_user_id'] ?? ($u['assigned_employee_id'] ?? '')));
+            $emp_desig = trim((string)($u['purchased_user_designation'] ?? ''));
+            $emp_dept = trim((string)($u['purchased_user_dept'] ?? ''));
+            $emp_sec = trim((string)($u['purchased_user_section'] ?? ''));
+
+            if (!empty($emp_id) && (empty($emp_desig) || empty($emp_dept))) {
+                try {
+                    $st_emp_lookup = $pdo->prepare("SELECT name, designation, department, section FROM employee_info WHERE emp_id = ? LIMIT 1");
+                    $st_emp_lookup->execute([$emp_id]);
+                    $emp_info_row = $st_emp_lookup->fetch(PDO::FETCH_ASSOC);
+                    if ($emp_info_row) {
+                        if (empty($emp_name)) $emp_name = $emp_info_row['name'];
+                        if (empty($emp_desig)) $emp_desig = $emp_info_row['designation'];
+                        if (empty($emp_dept)) $emp_dept = $emp_info_row['department'];
+                        if (empty($emp_sec)) $emp_sec = $emp_info_row['section'];
+                    }
+                } catch (Exception $e) {}
+            }
+
+            $up_stmt->execute([
+                $mfg_sn,
+                $comp_tag,
+                $uniq_code,
+                $sl_num,
+                $emp_name,
+                $emp_id ?: null,
+                null,
+                $emp_desig,
+                $emp_dept,
+                $emp_sec,
+                $status_to_set,
+                $uid
+            ]);
+        }
+        $pdo->commit();
+        $msg = $is_draft 
+            ? (count($units) === 1 ? 'Unit draft saved successfully.' : count($units) . ' unit drafts saved successfully.')
+            : (count($units) === 1 ? 'Unit approved and moved to Stock In.' : count($units) . ' units approved and moved to Stock In.');
+        echo json_encode(['status' => 'success', 'message' => $msg, 'mode' => $status_to_set]);
+    } catch (Exception $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        echo json_encode(['status' => 'error', 'message' => 'Failed to save: ' . $e->getMessage()]);
+    }
+    exit;
+}
+
 // ── Employee cache (company-isolated) ────────────────────────────────────────
 $employees_cache = [];
 $employees_by_id = [];
@@ -304,6 +523,16 @@ try {
             text-align: center;
             color: var(--slate-600);
         }
+        .btn-xs {
+            padding: 0.22rem 0.55rem;
+            font-size: 0.72rem;
+            border-radius: 0.25rem;
+            line-height: 1.2;
+        }
+        .row-saved-highlight > td {
+            background-color: #dcfce7 !important;
+            transition: background-color 1s ease;
+        }
     </style>
 <link rel="stylesheet" href="css/pending_details_premium.css?v=20261028-1">
 </head>
@@ -449,9 +678,9 @@ try {
                                     <th style="width:19%;">Assigned Employee Name</th>
                                     <th style="width:16%;">Designation &amp; Department</th>
                                     <?php endif; ?>
-                                    <th style="width:20%;">Hardware Serial Number (S/N) *</th>
-                                    <th style="width:15%;">Purbani Serial Number</th>
-                                    <th style="width:12%;">Warranty</th>
+                                    <th style="width:19%;">Hardware Serial Number (S/N) *</th>
+                                    <th style="width:16%;">Purbani Serial Number</th>
+                                    <th style="width:16%;" class="text-center">Action</th>
                                 </tr>
                             </thead>
                             <tbody class="pending-units-tbody">
@@ -541,14 +770,16 @@ try {
                                             <input type="hidden" class="unit-sl-no" value="<?= (int)$calc_sl ?>">
                                         </td>
 
-                                        <!-- Col: Warranty -->
-                                        <td>
-                                            <input type="text" class="form-control form-control-sm unit-rep-warranty mb-1"
-                                                   value="<?= htmlspecialchars($u['replacement_warranty'] ?? '') ?>"
-                                                   placeholder="Rep. Warranty" style="font-size:0.74rem;">
-                                            <input type="text" class="form-control form-control-sm unit-ser-warranty"
-                                                   value="<?= htmlspecialchars($u['service_warranty'] ?? '') ?>"
-                                                   placeholder="Serv. Warranty" style="font-size:0.74rem;">
+                                        <!-- Col: Action (Edit/Save Draft & Approve to Stock) -->
+                                        <td class="text-center align-middle">
+                                            <div class="d-flex justify-content-center align-items-center gap-1">
+                                                <button type="button" class="btn btn-xs btn-outline-primary btn-save-row" title="Save draft changes for this row" style="white-space:nowrap;">
+                                                    <i class="fas fa-save me-1"></i>Save
+                                                </button>
+                                                <button type="button" class="btn btn-xs btn-success btn-approve-row" title="Approve unit and move to Stock In" style="white-space:nowrap;">
+                                                    <i class="fas fa-check-circle me-1"></i>Approve
+                                                </button>
+                                            </div>
                                         </td>
                                     </tr>
                                 <?php endforeach; ?>
@@ -559,9 +790,14 @@ try {
                     <!-- Action Bar -->
                     <div class="d-flex justify-content-between align-items-center bg-light p-2 rounded-2 border">
                         <div class="group-msg-box" style="font-size:0.8rem;"></div>
-                        <button type="button" class="btn btn-sm btn-success px-3 fw-bold btn-save-group">
-                            <i class="fas fa-check-circle me-1"></i> <span class="btn-save-label">Save Selected Units</span>
-                        </button>
+                        <div class="d-flex align-items-center gap-2">
+                            <button type="button" class="btn btn-sm btn-outline-primary px-3 fw-semibold btn-save-drafts-group" title="Save draft values for selected units">
+                                <i class="fas fa-save me-1"></i> Save Selected Drafts
+                            </button>
+                            <button type="button" class="btn btn-sm btn-success px-3 fw-bold btn-save-group" title="Approve selected units and push to active Stock In">
+                                <i class="fas fa-check-circle me-1"></i> <span class="btn-save-label">Approve Selected to Stock</span>
+                            </button>
+                        </div>
                     </div>
                 </div>
             <?php endforeach; ?>
@@ -913,7 +1149,199 @@ $(document).ready(function () {
         updateCardSelectionState($card);
     });
 
-    // ── Save Selected / All Units ────────────────────────────────────────────
+    // ── Helper: Extract unit data from row ───────────────────────────────────
+    function getUnitDataFromRow($tr) {
+        var unitId = $tr.data('unit-id');
+        var sn     = $tr.find('.unit-hardware-serial').val().trim();
+        var purbaniSn = ($tr.find('.unit-purbani-serial').length ? $tr.find('.unit-purbani-serial').val() : $tr.find('.unit-company-tag').val()).trim();
+        var uniqCode = $tr.find('.unit-unique-code').val().trim();
+        var slNo = $tr.find('.unit-sl-no').val().trim();
+
+        if ((!slNo || !uniqCode) && purbaniSn) {
+            var pParts = purbaniSn.split('-');
+            if (pParts.length >= 3) {
+                if (!slNo && !isNaN(parseInt(pParts[pParts.length - 1], 10))) {
+                    slNo = parseInt(pParts[pParts.length - 1], 10);
+                }
+                if (!uniqCode && pParts[pParts.length - 2]) {
+                    uniqCode = pParts[pParts.length - 2];
+                }
+            }
+        }
+
+        var empId = $tr.find('.unit-emp-id').val().trim();
+        var empName = $tr.find('.unit-emp-name').val().trim();
+
+        return {
+            id: unitId,
+            prd_serial_number:          sn,
+            purbani_serial_number:      purbaniSn,
+            unique_id:                  uniqCode,
+            sl_no:                      slNo,
+            purchase_for_user:          empName,
+            purchased_for_user_id:      empId,
+            assigned_employee_id:       null,
+            purchased_user_designation: $tr.find('.unit-emp-desig').val().trim(),
+            purchased_user_dept:        $tr.find('.unit-emp-dept').val().trim(),
+            purchased_user_section:     $tr.find('.unit-emp-sec').val().trim()
+        };
+    }
+
+    // ── Row-Level: Save Draft ────────────────────────────────────────────────
+    $(document).on('click', '.btn-save-row', function () {
+        var $btn = $(this);
+        var $tr = $btn.closest('tr');
+        var unitData = getUnitDataFromRow($tr);
+        var originalHtml = $btn.html();
+
+        $btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin"></i>');
+
+        $.ajax({
+            url: 'pending_details.php?action=save_draft_units',
+            type: 'POST',
+            contentType: 'application/json',
+            data: JSON.stringify({ units: [unitData] }),
+            dataType: 'json',
+            success: function (resp) {
+                $btn.prop('disabled', false);
+                if (resp.status === 'success') {
+                    showToast(resp.message, 'success');
+                    $btn.html('<i class="fas fa-check text-success me-1"></i>Saved');
+                    $tr.addClass('row-saved-highlight');
+                    setTimeout(function () {
+                        $tr.removeClass('row-saved-highlight');
+                        $btn.html(originalHtml);
+                    }, 2000);
+                } else {
+                    $btn.html(originalHtml);
+                    showToast(resp.message || 'Error saving draft', 'error');
+                }
+            },
+            error: function () {
+                $btn.prop('disabled', false).html(originalHtml);
+                showToast('Network error while saving draft', 'error');
+            }
+        });
+    });
+
+    // ── Row-Level: Approve & Move to Stock ────────────────────────────────────
+    $(document).on('click', '.btn-approve-row', function () {
+        var $btn = $(this);
+        var $tr = $btn.closest('tr');
+        var $card = $tr.closest('.pending-group-card');
+        var rowNum = $tr.find('.unit-row-num').text().trim() || '1';
+        var sn = $tr.find('.unit-hardware-serial').val().trim();
+
+        if (!sn) {
+            $tr.find('.unit-hardware-serial').addClass('is-invalid').focus();
+            showToast('Hardware S/N is required to approve unit #' + rowNum, 'error');
+            return;
+        }
+        $tr.find('.unit-hardware-serial').removeClass('is-invalid');
+
+        var unitData = getUnitDataFromRow($tr);
+        var originalHtml = $btn.html();
+
+        $btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin"></i>');
+
+        $.ajax({
+            url: 'pending_details.php?action=approve_units',
+            type: 'POST',
+            contentType: 'application/json',
+            data: JSON.stringify({ units: [unitData] }),
+            dataType: 'json',
+            success: function (resp) {
+                if (resp.status === 'success') {
+                    showToast(resp.message, 'success');
+                    var totalRowsBefore = $card.find('.pending-units-tbody tr').length;
+                    var remainingCount = totalRowsBefore - 1;
+
+                    if (remainingCount <= 0) {
+                        $card.find('.group-status-badge')
+                            .removeClass('bg-warning text-dark').addClass('bg-success text-white')
+                            .html('<i class="fas fa-check me-1"></i>All units completed');
+                        $card.addClass('border-success').css('background', '#f0fdf4');
+                        setTimeout(function () {
+                            $card.slideUp(500, function () {
+                                $(this).remove();
+                                updateGlobalPendingCounts();
+                            });
+                        }, 1200);
+                    } else {
+                        $tr.addClass('table-success').fadeOut(400, function () {
+                            $(this).remove();
+                            $card.find('.pending-units-tbody tr').each(function (i) {
+                                $(this).find('.unit-row-num').text(i + 1);
+                            });
+                            $card.find('.group-status-badge').html(remainingCount + ' pending');
+                            updateCardSelectionState($card);
+                            updateGlobalPendingCounts();
+                        });
+                    }
+                } else {
+                    $btn.prop('disabled', false).html(originalHtml);
+                    showToast(resp.message || 'Error approving unit', 'error');
+                    $tr.find('.unit-hardware-serial').addClass('is-invalid').focus();
+                }
+            },
+            error: function () {
+                $btn.prop('disabled', false).html(originalHtml);
+                showToast('Network error while approving unit', 'error');
+            }
+        });
+    });
+
+    // ── Group Action: Save Selected Drafts ───────────────────────────────────
+    $(document).on('click', '.btn-save-drafts-group', function () {
+        var $btn = $(this);
+        var $card = $btn.closest('.pending-group-card');
+        var $checkedRows = $card.find('.pending-units-tbody tr').filter(function () {
+            var $cb = $(this).find('.unit-select-check');
+            return $cb.length === 0 || $cb.is(':checked');
+        });
+        var $msgBox = $card.find('.group-msg-box');
+
+        if ($checkedRows.length === 0) {
+            $msgBox.html('<span class="text-danger fw-semibold"><i class="fas fa-exclamation-circle me-1"></i>Please select at least one unit checkbox to save drafts.</span>');
+            return;
+        }
+
+        var units = [];
+        $checkedRows.each(function () {
+            units.push(getUnitDataFromRow($(this)));
+        });
+
+        var originalHtml = $btn.html();
+        $btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin me-1"></i>Saving Drafts...');
+        $msgBox.html('<span class="text-muted"><i class="fas fa-spinner fa-spin me-1"></i>Saving drafts...</span>');
+
+        $.ajax({
+            url: 'pending_details.php?action=save_draft_units',
+            type: 'POST',
+            contentType: 'application/json',
+            data: JSON.stringify({ units: units }),
+            dataType: 'json',
+            success: function (resp) {
+                $btn.prop('disabled', false).html(originalHtml);
+                if (resp.status === 'success') {
+                    showToast(resp.message, 'success');
+                    $msgBox.html('<span class="text-success fw-bold"><i class="fas fa-check-circle me-1"></i>' + escapeHtml(resp.message) + '</span>');
+                    $checkedRows.addClass('row-saved-highlight');
+                    setTimeout(function () {
+                        $checkedRows.removeClass('row-saved-highlight');
+                    }, 2000);
+                } else {
+                    $msgBox.html('<span class="text-danger fw-bold"><i class="fas fa-exclamation-triangle me-1"></i>' + escapeHtml(resp.message) + '</span>');
+                }
+            },
+            error: function () {
+                $btn.prop('disabled', false).html(originalHtml);
+                $msgBox.html('<span class="text-danger fw-bold"><i class="fas fa-exclamation-triangle me-1"></i>Network error while saving drafts.</span>');
+            }
+        });
+    });
+
+    // ── Group Action: Approve Selected to Stock ──────────────────────────────
     $(document).on('click', '.btn-save-group', function () {
         var $btn    = $(this);
         var $card   = $btn.closest('.pending-group-card');
@@ -935,7 +1363,6 @@ $(document).ready(function () {
 
         $checkedRows.each(function (idx) {
             var $tr    = $(this);
-            var unitId = $tr.data('unit-id');
             var rowNum = $tr.find('.unit-row-num').text().trim() || (idx + 1);
             var sn     = $tr.find('.unit-hardware-serial').val().trim();
 
@@ -955,55 +1382,23 @@ $(document).ready(function () {
             }
             serialsList.push(sn.toLowerCase());
 
-            var purbaniSn = ($tr.find('.unit-purbani-serial').length ? $tr.find('.unit-purbani-serial').val() : $tr.find('.unit-company-tag').val()).trim();
-            var uniqCode = $tr.find('.unit-unique-code').val().trim();
-            var slNo = $tr.find('.unit-sl-no').val().trim();
-
-            if ((!slNo || !uniqCode) && purbaniSn) {
-                var pParts = purbaniSn.split('-');
-                if (pParts.length >= 3) {
-                    if (!slNo && !isNaN(parseInt(pParts[pParts.length - 1], 10))) {
-                        slNo = parseInt(pParts[pParts.length - 1], 10);
-                    }
-                    if (!uniqCode && pParts[pParts.length - 2]) {
-                        uniqCode = pParts[pParts.length - 2];
-                    }
-                }
-            }
-
-            var empId = $tr.find('.unit-emp-id').val().trim();
-            var empName = $tr.find('.unit-emp-name').val().trim();
-
-            units.push({
-                id: unitId,
-                prd_serial_number:         sn,
-                purbani_serial_number:     purbaniSn,
-                unique_id:                 uniqCode,
-                sl_no:                     slNo,
-                replacement_warranty:      $tr.find('.unit-rep-warranty').val().trim(),
-                service_warranty:          $tr.find('.unit-ser-warranty').val().trim(),
-                purchase_for_user:         empName,
-                purchased_for_user_id:     empId,
-                assigned_employee_id:      null,
-                purchased_user_designation: $tr.find('.unit-emp-desig').val().trim(),
-                purchased_user_dept:       $tr.find('.unit-emp-dept').val().trim(),
-                purchased_user_section:    $tr.find('.unit-emp-sec').val().trim()
-            });
+            units.push(getUnitDataFromRow($tr));
         });
 
         if (hasError || !units.length) return;
 
-        $btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin me-1"></i>Saving...');
-        $msgBox.html('<span class="text-muted"><i class="fas fa-spinner fa-spin me-1"></i>Validating and saving...</span>');
+        var originalHtml = $btn.html();
+        $btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin me-1"></i>Approving...');
+        $msgBox.html('<span class="text-muted"><i class="fas fa-spinner fa-spin me-1"></i>Validating and approving...</span>');
 
         $.ajax({
-            url:         'stock_in.php?action=save_pending_units',
+            url:         'pending_details.php?action=approve_units',
             type:        'POST',
             contentType: 'application/json',
             data:        JSON.stringify({ units: units }),
             dataType:    'json',
             success: function (resp) {
-                $btn.prop('disabled', false);
+                $btn.prop('disabled', false).html(originalHtml);
                 if (resp.status === 'success') {
                     showToast(resp.message, 'success');
                     $msgBox.html('<span class="text-success fw-bold"><i class="fas fa-check-circle me-1"></i>' + escapeHtml(resp.message) + '</span>');
@@ -1013,7 +1408,6 @@ $(document).ready(function () {
                     var remainingCount = totalRowsBefore - savedCount;
 
                     if (remainingCount <= 0) {
-                        // All units in this card are completed
                         $card.find('.group-status-badge')
                             .removeClass('bg-warning text-dark').addClass('bg-success text-white')
                             .html('<i class="fas fa-check me-1"></i>' + totalRowsBefore + ' units completed');
@@ -1025,7 +1419,6 @@ $(document).ready(function () {
                             });
                         }, 1200);
                     } else {
-                        // Partial save: animate out saved rows and re-index remaining
                         $checkedRows.addClass('table-success').fadeOut(400, function () {
                             $(this).remove();
                             $card.find('.pending-units-tbody tr').each(function (i) {
@@ -1037,7 +1430,6 @@ $(document).ready(function () {
                         });
                     }
                 } else {
-                    $btn.html('<i class="fas fa-check-circle me-1"></i> <span class="btn-save-label">Save Units</span>');
                     updateCardSelectionState($card);
                     $msgBox.html('<span class="text-danger fw-bold"><i class="fas fa-exclamation-triangle me-1"></i>' + escapeHtml(resp.message) + '</span>');
                     var m = (resp.message || '').match(/Row #(\d+)/i);
@@ -1050,7 +1442,7 @@ $(document).ready(function () {
                 }
             },
             error: function () {
-                $btn.prop('disabled', false);
+                $btn.prop('disabled', false).html(originalHtml);
                 updateCardSelectionState($card);
                 $msgBox.html('<span class="text-danger fw-bold"><i class="fas fa-exclamation-triangle me-1"></i>Network error. Please try again.</span>');
             }

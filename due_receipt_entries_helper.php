@@ -37,7 +37,11 @@ function build_due_receipt_entries(array $entries,int $item_id,int $due,array $u
         if(isset($entry['specification'])&&!is_scalar($entry['specification']))throw new InvalidArgumentException('Enter a valid product specification.');
         $spec=trim((string)($entry['specification']??''));
         if(mb_strlen($spec)>4000)throw new InvalidArgumentException('Product specification must be within 4000 characters.');
-        $lines[$index]=['quantity'=>$qty,'vendor'=>$vendor,'invoice'=>$invoice,'unit_price'=>(float)$price,'specification'=>$spec,'serial'=>$serial,'receiving_date'=>$date,'company_code'=>$company,'invoice_id'=>$invoice_id,'invoice_coverage'=>$entry['invoice_coverage']??$qty];
+        $rep_war=trim((string)($entry['replacement_warranty']??''));
+        $ser_war=trim((string)($entry['service_warranty']??''));
+        if(mb_strlen($rep_war)>100)throw new InvalidArgumentException('Replacement warranty must be within 100 characters.');
+        if(mb_strlen($ser_war)>100)throw new InvalidArgumentException('Service warranty must be within 100 characters.');
+        $lines[$index]=['quantity'=>$qty,'vendor'=>$vendor,'invoice'=>$invoice,'unit_price'=>(float)$price,'specification'=>$spec,'serial'=>$serial,'receiving_date'=>$date,'company_code'=>$company,'invoice_id'=>$invoice_id,'invoice_coverage'=>$entry['invoice_coverage']??$qty,'replacement_warranty'=>$rep_war,'service_warranty'=>$ser_war];
     }
     $first=reset($lines);
     return ['receiving_now'=>[$item_id=>$sum],'vendor_files'=>$files,'metadata'=>['vendor_lines'=>[$item_id=>$lines],'challan_no'=>$first['invoice'],'purchase_from'=>$first['vendor'],'company_code'=>$first['company_code'],'sr_date'=>$first['receiving_date'],'comments'=>'','entry_fields_validated'=>true,'payment_documents'=>[]]];

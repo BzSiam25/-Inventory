@@ -175,6 +175,8 @@ function initReceiveDialog() {
             serial.value=[...serialPanel.querySelectorAll('[data-unit-serial]')].map(field=>field.value.trim()).join(', ');
         }
         qty.addEventListener('input',()=>renderSerials());
+        const repWarranty=field('replacement_warranty','Replacement Warranty','text',{optional:true});repWarranty.placeholder='e.g. 1 Year Replacement';repWarranty.maxLength=100;
+        const serWarranty=field('service_warranty','Service Warranty','text',{optional:true});serWarranty.placeholder='e.g. 2 Years Service';serWarranty.maxLength=100;
         const price=field('unit_price','Unit price','number');price.min='0';price.max='99999999.99';price.step='0.01';price.placeholder='0.00';
         const totalLabel=document.createElement('div');totalLabel.className='receipt-entry-field';const totalTitle=document.createElement('span');totalTitle.textContent='Total price';const output=document.createElement('output');output.className='receipt-entry-price-total';output.setAttribute('aria-label','Entry total price');output.textContent=money.format(0);totalLabel.append(totalTitle,output);grid.append(totalLabel);
         const upload=field('documents','Challan / Invoice Upload','file',{wide:true});upload.name='entry_documents['+index+'][]';upload.multiple=true;upload.accept='.pdf,.jpg,.jpeg,.png,.webp';
@@ -204,7 +206,7 @@ function initReceiveDialog() {
             useSavedInvoice();
         };
         savedInvoice.addEventListener('change',useSavedInvoice);
-        product.addEventListener('change',()=>{qty.value=product.value?1:'';qty.max=itemDue();price.value='';spec.value='';lastSelection='';renderSerials(true);card.refreshInvoices();refresh();});
+        product.addEventListener('change',()=>{qty.value=product.value?1:'';qty.max=itemDue();price.value='';spec.value='';repWarranty.value='';serWarranty.value='';lastSelection='';renderSerials(true);card.refreshInvoices();refresh();});
         card.querySelector('.receipt-entry-remove').addEventListener('click',()=>{if(list.children.length>1){card.remove();refresh();showError('');}});list.append(card);card.refreshInvoices();refresh();
     }
     dialog.querySelector('.due-dialog-close').addEventListener('click',()=>{if(!busy&&!context?.invoiceSaving)dialog.close();});document.getElementById('dialogCancelBtn').addEventListener('click',()=>{if(!busy&&!context?.invoiceSaving)dialog.close();});dialog.addEventListener('cancel',e=>{if(busy||context?.invoiceSaving)e.preventDefault();});

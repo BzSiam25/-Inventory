@@ -678,7 +678,7 @@ if (!function_exists('process_requisition_partial_receiving')) {
                 ) VALUES (
                     ?, 1, ?, '', ?, ?, ?,
                     ?, ?, ?, ?, ?,
-                    ?, ?, '', '',
+                    ?, ?, ?, ?,
                     ?, ?, ?,
                     ?, ?, ?,
                     'In Stock', ?, ?, ?,
@@ -941,6 +941,8 @@ if (!function_exists('process_requisition_partial_receiving')) {
                         $row_company,
                         $challan_no,
                         $purchase_from,
+                        trim((string)($vendor_line['replacement_warranty'] ?? '')),
+                        trim((string)($vendor_line['service_warranty'] ?? '')),
                         $unit_b_name,
                         $unit_b_emp,
                         $unit_b_desig,

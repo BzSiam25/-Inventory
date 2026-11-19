@@ -232,7 +232,7 @@ function build_due_url($params = []) {
   
   <!-- Vanilla JS Engine -->
   <script src="js/due_invoice_manager.js?v=20261116-9" defer></script>
-  <script src="js/due-tracking.js?v=20261117-2" defer></script>
+  <script src="js/due-tracking.js?v=20261119-1" defer></script>
   <script src="js/receive_window.js?v=20261116-8" defer></script>
   <script src="js/service_receiving.js?v=20261112-1" defer></script>
   <script src="js/due_live.js?v=20261116-1" defer></script>
