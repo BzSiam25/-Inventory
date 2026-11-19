@@ -1,6 +1,8 @@
 <?php
 include 'config.php';
-session_start(); // Start session to access session data
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
 
 // Check if emp_id is set in the session
 if (!isset($_SESSION['emp_id'])) {
