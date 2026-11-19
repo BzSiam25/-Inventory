@@ -535,45 +535,51 @@ if ($action == 'edit') {
       background: #ffffff;
       border: 1px solid #e2e8f0;
       border-radius: 8px;
-      padding: 10px 12px;
+      padding: 8px 12px;
       text-decoration: none;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 8px;
+      gap: 10px;
       transition: all 0.18s ease;
       cursor: pointer;
       box-shadow: 0 1px 3px rgba(0,0,0,0.02);
     }
-    .scrap-cat-card:hover {
-      transform: translateY(-2px);
+    .scrap-cat-card:hover:not(.active-cat) {
+      transform: translateY(-1px);
       box-shadow: 0 4px 12px rgba(0,0,0,0.06);
       border-color: #cbd5e1;
+      background: #f8fafc;
     }
     .scrap-cat-card.active-cat {
-      background: #0f172a;
-      border-color: #0f172a;
+      background: #2563eb !important;
+      border-color: #2563eb !important;
       color: #ffffff !important;
-      box-shadow: 0 3px 10px rgba(15,23,42,0.2);
+      box-shadow: 0 3px 10px rgba(37,99,235,0.25) !important;
+    }
+    .scrap-cat-card.active-cat .cat-icon-box {
+      background: rgba(255, 255, 255, 0.2) !important;
+      color: #ffffff !important;
     }
     .scrap-cat-card.active-cat .cat-card-name {
       color: #ffffff !important;
     }
     .scrap-cat-card.active-cat .cat-card-sub {
-      color: #94a3b8 !important;
+      color: rgba(255, 255, 255, 0.85) !important;
     }
     .scrap-cat-card.active-cat .cat-count-badge {
-      background: #2563eb;
-      color: #ffffff;
+      background: rgba(255, 255, 255, 0.25) !important;
+      color: #ffffff !important;
+      border: 1px solid rgba(255, 255, 255, 0.35) !important;
     }
     .cat-icon-box {
-      width: 34px;
-      height: 34px;
+      width: 32px;
+      height: 32px;
       border-radius: 7px;
       display: flex;
       align-items: center;
       justify-content: center;
-      font-size: 0.95rem;
+      font-size: 13px;
       flex-shrink: 0;
     }
     .cat-card-info {
@@ -581,7 +587,7 @@ if ($action == 'edit') {
       min-width: 0;
     }
     .cat-card-name {
-      font-size: 0.8rem;
+      font-size: 12.5px;
       font-weight: 700;
       color: #1e293b;
       margin: 0;
@@ -590,23 +596,27 @@ if ($action == 'edit') {
       text-overflow: ellipsis;
     }
     .cat-card-sub {
-      font-size: 0.69rem;
+      font-size: 10.5px;
       color: #64748b;
       margin: 0;
     }
     .cat-count-badge {
-      font-size: 0.72rem;
+      font-size: 11px;
       font-weight: 800;
       padding: 2px 7px;
-      border-radius: 10px;
+      border-radius: 12px;
       background: #f1f5f9;
-      color: #0f172a;
+      color: #475569;
       border: 1px solid #e2e8f0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 24px;
     }
     .cat-count-badge.has-items {
-      background: #dcfce7;
-      color: #15803d;
-      border-color: #bbf7d0;
+      background: #eff6ff;
+      color: #2563eb;
+      border-color: #bfdbfe;
     }
 
     /* Active Filter Banner */
