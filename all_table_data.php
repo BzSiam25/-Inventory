@@ -107,471 +107,15 @@ $icon_map = [
   <!-- DataTables CSS -->
   <link rel="stylesheet" href="https://cdn.datatables.net/1.13.6/css/dataTables.bootstrap5.min.css">
   <link rel="stylesheet" href="https://cdn.datatables.net/buttons/2.4.2/css/buttons.bootstrap5.min.css">
-  <style>
-      @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap');
-      
-      /* Hide default DataTables controls to prevent duplicate UI rendering */
-      .dataTables_wrapper .dt-buttons,
-      .dataTables_wrapper .dataTables_filter,
-      .dataTables_wrapper .dataTables_length,
-      .dataTables_wrapper .dataTables_info,
-      .dataTables_wrapper .dataTables_paginate {
-          display: none !important;
-      }
-
-      :root {
-          --bg-main: #F8FAFC;
-          --card-bg: #FFFFFF;
-          --border-color: #E2E8F0;
-          --text-primary: #0F172A;
-          --text-secondary: #64748B;
-          --text-muted: #94A3B8;
-          --primary: #3B82F6;
-          --primary-dark: #2563EB;
-          --primary-soft: #EFF6FF;
-          --success: #10B981;
-          --success-soft: #ECFDF5;
-          --purple: #8B5CF6;
-          --purple-soft: #F5F3FF;
-          --orange: #F97316;
-          --orange-soft: #FFF7ED;
-      }
-      
-      body {
-          font-family: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, sans-serif;
-          background-color: var(--bg-main);
-          color: var(--text-primary);
-          font-size: 0.85rem;
-          margin: 0;
-          padding: 0;
-      }
-
-      .dashboard-wrapper {
-          padding: 1rem 1.25rem;
-      }
-
-      /* Compact Modern Header */
-      .page-header-compact {
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          flex-wrap: wrap;
-          gap: 12px;
-          margin-bottom: 1rem;
-          padding-bottom: 0.75rem;
-          border-bottom: 1px solid var(--border-color);
-      }
-      .header-title-box {
-          display: flex;
-          align-items: center;
-          gap: 10px;
-      }
-      .header-icon-badge {
-          width: 38px;
-          height: 38px;
-          border-radius: 10px;
-          background: linear-gradient(135deg, #3B82F6, #2563EB);
-          color: #fff;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          font-size: 1.05rem;
-          box-shadow: 0 4px 10px rgba(37,99,235,0.2);
-      }
-      .page-header-compact h2 {
-          font-size: 1.2rem;
-          font-weight: 700;
-          color: var(--text-primary);
-          margin: 0;
-          letter-spacing: -0.01em;
-      }
-      .page-header-compact p {
-          color: var(--text-secondary);
-          font-size: 0.78rem;
-          margin: 0;
-      }
-      
-      /* Compact KPI Stat Cards */
-      .stat-card-compact {
-          background: var(--card-bg);
-          border-radius: 10px;
-          padding: 0.75rem 1rem;
-          box-shadow: 0 1px 3px rgba(0,0,0,0.03);
-          border: 1px solid var(--border-color);
-          display: flex;
-          align-items: center;
-          gap: 12px;
-          transition: transform 0.2s, box-shadow 0.2s, border-color 0.2s;
-          position: relative;
-          overflow: hidden;
-      }
-      .stat-card-compact:hover {
-          transform: translateY(-2px);
-          box-shadow: 0 6px 16px rgba(0,0,0,0.06);
-          border-color: #CBD5E1;
-      }
-      .stat-card-compact::before {
-          content: '';
-          position: absolute;
-          left: 0;
-          top: 0;
-          bottom: 0;
-          width: 3.5px;
-      }
-      .stat-card-compact.border-blue::before { background: #3B82F6; }
-      .stat-card-compact.border-green::before { background: #10B981; }
-      .stat-card-compact.border-purple::before { background: #8B5CF6; }
-      .stat-card-compact.border-orange::before { background: #F97316; }
-
-      .stat-icon-compact {
-          width: 38px;
-          height: 38px;
-          border-radius: 8px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          font-size: 1.05rem;
-          flex-shrink: 0;
-      }
-      .stat-blue { background: var(--primary-soft); color: var(--primary); }
-      .stat-green { background: var(--success-soft); color: var(--success); }
-      .stat-purple { background: var(--purple-soft); color: var(--purple); }
-      .stat-orange { background: var(--orange-soft); color: var(--orange); }
-
-      .stat-details-compact h6 {
-          color: var(--text-secondary);
-          font-size: 0.68rem;
-          margin: 0 0 2px 0;
-          font-weight: 700;
-          text-transform: uppercase;
-          letter-spacing: 0.5px;
-      }
-      .stat-details-compact h3 {
-          color: var(--text-primary);
-          font-size: 1.15rem;
-          font-weight: 700;
-          margin: 0;
-          line-height: 1.2;
-      }
-
-      /* Compact Recent Strip */
-      .recent-strip {
-          display: flex;
-          align-items: center;
-          gap: 8px;
-          overflow-x: auto;
-          padding: 6px 0;
-          margin-bottom: 0.85rem;
-          white-space: nowrap;
-          scrollbar-width: none;
-      }
-      .recent-strip::-webkit-scrollbar { display: none; }
-      .recent-strip-label {
-          font-size: 0.72rem;
-          font-weight: 700;
-          color: var(--text-secondary);
-          text-transform: uppercase;
-          letter-spacing: 0.5px;
-          display: flex;
-          align-items: center;
-          gap: 5px;
-          margin-right: 4px;
-          flex-shrink: 0;
-      }
-      .recent-chip {
-          background: #FFFFFF;
-          border: 1px solid var(--border-color);
-          border-radius: 20px;
-          padding: 4px 10px;
-          font-size: 0.75rem;
-          font-weight: 600;
-          color: var(--text-primary);
-          text-decoration: none;
-          display: inline-flex;
-          align-items: center;
-          gap: 6px;
-          transition: all 0.2s ease;
-          box-shadow: 0 1px 2px rgba(0,0,0,0.02);
-      }
-      .recent-chip:hover {
-          background: var(--primary-soft);
-          border-color: #BFDBFE;
-          color: var(--primary-dark);
-          transform: translateY(-1px);
-      }
-      .recent-chip i {
-          color: var(--primary);
-          font-size: 0.72rem;
-      }
-      .recent-chip .chip-time {
-          font-size: 0.68rem;
-          color: var(--text-muted);
-          font-weight: 500;
-      }
-
-      /* Content Cards */
-      .content-card-compact {
-          background: var(--card-bg);
-          border-radius: 10px;
-          box-shadow: 0 1px 4px rgba(0,0,0,0.04);
-          border: 1px solid var(--border-color);
-          overflow: hidden;
-          display: flex;
-          flex-direction: column;
-      }
-      
-      .card-header-compact {
-          padding: 0.65rem 0.9rem;
-          border-bottom: 1px solid var(--border-color);
-          background: #FFFFFF;
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          gap: 8px;
-      }
-      .card-header-compact h5 {
-          margin: 0;
-          font-size: 0.85rem;
-          font-weight: 700;
-          color: var(--text-primary);
-          display: flex;
-          align-items: center;
-          gap: 6px;
-      }
-
-      /* Category Search Input */
-      .category-search-box {
-          position: relative;
-          padding: 8px 10px;
-          border-bottom: 1px solid #F1F5F9;
-          background: #FAFBFD;
-      }
-      .category-search-box input {
-          font-size: 0.78rem;
-          padding-left: 28px;
-          height: 30px;
-          border-radius: 6px;
-          border: 1px solid #CBD5E1;
-          background: #FFFFFF;
-      }
-      .category-search-box input:focus {
-          border-color: var(--primary);
-          box-shadow: 0 0 0 2px rgba(59,130,246,0.15);
-      }
-      .category-search-box i {
-          position: absolute;
-          left: 19px;
-          top: 50%;
-          transform: translateY(-50%);
-          color: #94A3B8;
-          font-size: 0.75rem;
-      }
-
-      /* Category List */
-      .category-list-compact {
-          list-style: none;
-          padding: 0;
-          margin: 0;
-          overflow-y: auto;
-          max-height: calc(100vh - 250px);
-          scrollbar-width: thin;
-          scrollbar-color: #CBD5E1 #F8FAFC;
-      }
-      .category-list-compact::-webkit-scrollbar {
-          width: 5px;
-      }
-      .category-list-compact::-webkit-scrollbar-thumb {
-          background-color: #CBD5E1;
-          border-radius: 4px;
-      }
-      
-      .category-item {
-          padding: 0.48rem 0.85rem;
-          border-bottom: 1px solid #F8FAFC;
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          text-decoration: none;
-          color: #334155;
-          transition: all 0.15s ease;
-          border-left: 3px solid transparent;
-      }
-      .category-item:hover {
-          background: #F1F5F9;
-          color: var(--primary-dark);
-      }
-      .category-item:last-child {
-          border-bottom: none;
-      }
-      .category-item.active-category {
-          background: #EFF6FF !important;
-          color: var(--primary-dark) !important;
-          border-left: 3px solid var(--primary-dark);
-          font-weight: 600;
-      }
-      .category-item.active-category .category-icon-compact {
-          background: var(--primary) !important;
-          color: #FFFFFF !important;
-      }
-      .category-info-compact {
-          display: flex;
-          align-items: center;
-          gap: 9px;
-      }
-      .category-icon-compact {
-          width: 28px;
-          height: 28px;
-          background: #F1F5F9;
-          border-radius: 6px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          color: #64748B;
-          font-size: 0.82rem;
-          flex-shrink: 0;
-          transition: all 0.15s ease;
-      }
-      .category-item:hover .category-icon-compact {
-          background: #DBEAFE;
-          color: var(--primary-dark);
-      }
-      .category-name-compact {
-          font-size: 0.82rem;
-          font-weight: 500;
-          white-space: nowrap;
-          overflow: hidden;
-          text-overflow: ellipsis;
-      }
-      .record-badge-compact {
-          background: #F1F5F9;
-          color: #64748B;
-          padding: 0.15rem 0.5rem;
-          border-radius: 12px;
-          font-size: 0.7rem;
-          font-weight: 600;
-          border: 1px solid #E2E8F0;
-      }
-      .category-item.active-category .record-badge-compact {
-          background: var(--primary);
-          color: #FFFFFF;
-          border-color: var(--primary);
-      }
-
-      /* Empty State */
-      .empty-state-compact {
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          justify-content: center;
-          height: 100%;
-          min-height: calc(100vh - 250px);
-          text-align: center;
-          padding: 2rem 1.5rem;
-      }
-      .empty-icon-wrap {
-          width: 72px;
-          height: 72px;
-          border-radius: 50%;
-          background: #EFF6FF;
-          color: #3B82F6;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          font-size: 2rem;
-          margin-bottom: 1rem;
-          box-shadow: 0 4px 12px rgba(59,130,246,0.12);
-      }
-      .empty-state-compact h4 {
-          color: var(--text-primary);
-          font-weight: 700;
-          font-size: 1.1rem;
-          margin-bottom: 0.4rem;
-      }
-      .empty-state-compact p {
-          color: var(--text-secondary);
-          font-size: 0.82rem;
-          max-width: 360px;
-          margin-bottom: 1.25rem;
-      }
-      .quick-chips-title {
-          font-size: 0.72rem;
-          font-weight: 700;
-          color: #94A3B8;
-          text-transform: uppercase;
-          letter-spacing: 0.5px;
-          margin-bottom: 8px;
-      }
-      .quick-category-pills {
-          display: flex;
-          flex-wrap: wrap;
-          gap: 6px;
-          justify-content: center;
-          max-width: 480px;
-      }
-      .quick-pill {
-          padding: 4px 10px;
-          background: #F8FAFC;
-          border: 1px solid #E2E8F0;
-          border-radius: 16px;
-          font-size: 0.75rem;
-          font-weight: 600;
-          color: #475569;
-          text-decoration: none;
-          transition: all 0.2s;
-      }
-      .quick-pill:hover {
-          background: var(--primary-soft);
-          border-color: var(--primary);
-          color: var(--primary-dark);
-      }
-
-      /* Company picker */
-      .company-picker {
-          position: relative;
-          display: flex;
-          align-items: center;
-      }
-      .company-picker i {
-          position: absolute;
-          left: 10px;
-          color: var(--primary);
-          font-size: 0.75rem;
-          pointer-events: none;
-      }
-      .company-picker select {
-          padding-left: 28px;
-          font-size: 0.78rem;
-          font-weight: 600;
-          min-width: 220px;
-          height: 31px;
-          border-radius: 8px;
-          border-color: #CBD5E1;
-      }
-      .company-picker select:disabled {
-          background-color: #F8FAFC;
-      }
-      #myTable tbody tr.table-primary > td {
-          --bs-table-bg-state: #EFF6FF;
-      }
-
-      /* Loader */
-      .loading-state-compact {
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          justify-content: center;
-          min-height: calc(100vh - 250px);
-          padding: 2rem;
-      }
-  </style>
+  <link rel="stylesheet" href="css/all_table_workspace.css?v=20261119-3">
 </head>
-<body>
+<body class="all-table-page">
 <div class="container-fluid p-0">
 <div class="row g-0">
 <!-- SIDEBAR MUST BE FIRST -->
 <?php include 'sidebar.php'; ?>
 <!-- MAIN CONTENT MUST BE SECOND -->
-<div class="col-md-9 col-lg-10 p-0" style="height: 100vh; overflow-y: auto; background-color: #F8FAFC;">
+<div class="col-md-9 col-lg-10 p-0 all-table-workspace">
 
   <div class="dashboard-wrapper">
       
@@ -583,6 +127,7 @@ $icon_map = [
       <?php unset($_SESSION['message'], $_SESSION['alert_type']); ?>
       <?php endif; ?>
 
+      <nav class="all-table-breadcrumb" aria-label="Breadcrumb"><a href="dashboard.php">Dashboard</a><span>/</span><span>Inventory records</span></nav>
       <!-- Compact Page Header -->
       <div class="page-header-compact">
           <div class="header-title-box">
@@ -591,13 +136,13 @@ $icon_map = [
               </div>
               <div>
                   <h2>All Table Data</h2>
-                  <p>Browse and explore live master records across all hardware & IT categories</p>
+                  <p>Browse asset records by category and company.</p>
               </div>
           </div>
           <div class="d-flex align-items-center gap-2 flex-wrap">
               <div class="company-picker">
                   <i class="fas fa-building"></i>
-                  <select id="companyFilter" class="form-select form-select-sm" <?= !$is_super_admin ? 'disabled' : '' ?> title="Company">
+                  <select aria-label="Company filter" id="companyFilter" class="form-select form-select-sm" <?= !$is_super_admin ? 'disabled' : '' ?> title="Company">
                       <?php if ($is_super_admin): ?>
                       <option value="" <?= $selected_company === '' ? 'selected' : '' ?>>All Companies</option>
                       <?php endif; ?>
@@ -672,10 +217,10 @@ $icon_map = [
       <?php endif; ?>
 
       <!-- Main Two-Column Layout -->
-      <div class="row g-3">
+      <div class="row g-3 all-table-layout">
           <!-- Left Column: Available Categories (Compact Sidebar) -->
-          <div class="col-lg-4 col-xl-3">
-              <div class="content-card-compact">
+          <aside class="col-lg-4 col-xl-3 all-table-categories" aria-label="Asset categories">
+              <div class="content-card-compact h-100">
                   <div class="card-header-compact">
                       <h5><i class="fas fa-list-ul text-primary"></i> Categories</h5>
                       <span class="badge bg-light text-dark border"><?= count($categories_list) ?></span>
@@ -684,10 +229,10 @@ $icon_map = [
                   <!-- Instant Search Filter -->
                   <div class="category-search-box">
                       <i class="fas fa-search"></i>
-                      <input type="text" id="categorySearch" class="form-control" placeholder="Filter category..." autocomplete="off">
+                      <input type="text" aria-label="Find a category" id="categorySearch" class="form-control" placeholder="Filter category..." autocomplete="off">
                   </div>
 
-                  <ul class="category-list-compact" id="categoryList">
+                  <nav class="category-list-compact" id="categoryList" aria-label="Categories">
                       <?php foreach ($categories_list as $cat) : ?>
                           <?php
                           $cat_name = $cat['name'];
@@ -706,9 +251,9 @@ $icon_map = [
                               <span class="record-badge-compact"><?= number_format($count) ?></span>
                           </a>
                       <?php endforeach; ?>
-                  </ul>
+                  </nav>
               </div>
-          </div>
+          </aside>
           
           <!-- Right Column: Interactive Data Display Panel -->
           <div class="col-lg-8 col-xl-9" id="rightPanel">
@@ -718,9 +263,9 @@ $icon_map = [
                           <i class="fas fa-folder-open"></i>
                       </div>
                       <h4>Select a Category</h4>
-                      <p>Pick any asset category from the left sidebar to inspect and filter comprehensive master inventory records.</p>
+                      <p>Choose a category to view its records, search individual assets and export the data you need.</p>
                       
-                      <div class="quick-chips-title">Quick Select:</div>
+                      <div class="quick-chips-title">Start with a category</div>
                       <div class="quick-category-pills">
                           <?php 
                           $quick_preview = array_slice($categories_list, 0, 6);
