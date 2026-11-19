@@ -826,9 +826,6 @@ $user_initials     = strtoupper(substr($current_user_name, 0, 1) . (strpos($curr
     <!-- TOP NAVBAR -->
     <header class="vd-topbar">
       <div class="vd-topbar-left">
-        <button class="vd-topbar-toggle" id="sidebarToggle" aria-label="Toggle sidebar">
-          <i data-lucide="menu" class="lucide-icon"></i>
-        </button>
         <div class="vd-topbar-breadcrumb">
           <span class="vd-breadcrumb-company"><?= htmlspecialchars($company_name) ?></span>
           <span class="vd-breadcrumb-sep">/</span>
@@ -1016,10 +1013,6 @@ function updateClock() {
 }
 updateClock();
 setInterval(updateClock, 60000);
-
-document.getElementById('sidebarToggle')?.addEventListener('click', function() {
-  document.getElementById('wrapper').classList.toggle('toggled');
-});
 
 document.querySelectorAll('.vd-dots-btn').forEach(btn => {
   btn.addEventListener('click', function(e) {
