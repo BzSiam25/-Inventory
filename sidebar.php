@@ -280,6 +280,7 @@ body {
 <?php $currentPage = basename($_SERVER['PHP_SELF']); ?>
 <li class="nav-item"><a href="dashboard.php" class="nav-link <?= $currentPage == 'dashboard.php' ? 'active' : '' ?>"><i class="fas fa-home"></i> <span>Dashboard</span></a></li>
 <li class="nav-item"><a href="profile.php" class="nav-link <?= $currentPage == 'profile.php' ? 'active' : '' ?>"><i class="fas fa-user-circle"></i> <span>My Profile</span></a></li>
+<li class="nav-item"><a href="index.php" class="nav-link"><i class="fas fa-globe"></i> <span>Homepage</span></a></li>
 <li class="nav-item"><a href="upload.php" class="nav-link <?= $currentPage == 'upload.php' ? 'active' : '' ?>"><i class="fas fa-upload"></i> <span>Upload</span></a></li>
 <li class="nav-item"><a href="recyclebin.php" class="nav-link <?= $currentPage == 'recyclebin.php' ? 'active' : '' ?>"><i class="fas fa-trash-restore"></i> <span>Recycle Item</span></a></li>
 <li class="nav-item"><a href="all_table_data.php" class="nav-link <?= $currentPage == 'all_table_data.php' ? 'active' : '' ?>"><i class="fas fa-table"></i> <span>ALL Table Data</span></a></li>
@@ -359,30 +360,7 @@ $moduleNav=ob_get_clean();
 $moduleNav=preg_replace_callback('~<li class="nav-item"><a href="([^"?]+)(?:[^"]*)"[\s\S]*?</a></li>~',function($match)use($pdo){$keys=inventory_route_modules(basename($match[1]));foreach($keys as $key)if(inventory_can_module($pdo,$key))return $match[0];return $keys?'':$match[0];},$moduleNav);
 echo $moduleNav;
 ?>
-<?php
-$side_user_name = $_SESSION['name'] ?? ($_SESSION['user_name'] ?? ($_SESSION['emp_id'] ?? 'User'));
-$side_role_label = $is_super_admin ? 'Super Admin' : ($is_admin ? 'Company Admin' : 'Moderator');
-$side_company_badge = $_SESSION['factory_name'] ?? '';
-$side_initial = strtoupper(substr($side_user_name, 0, 1));
-?>
-<div class="sidebar-user-card mt-auto mx-2 mb-1 p-2 rounded-3 border" style="background: rgba(255,255,255,0.04); border-color: rgba(255,255,255,0.08)!important;">
-    <a href="profile.php" class="d-flex align-items-center gap-2 text-decoration-none text-reset" title="View My Profile">
-        <div class="sidebar-user-avatar" style="width: 32px; height: 32px; border-radius: 50%; background: <?= $is_admin ? '#2563EB' : '#334155' ?>; color: #fff; display: grid; place-items: center; font-weight: 700; font-size: 0.8rem; flex-shrink: 0;">
-            <?= htmlspecialchars($side_initial) ?>
-        </div>
-        <div style="min-width: 0; flex: 1;">
-            <div class="text-truncate text-white fw-semibold" style="font-size: 0.78rem;" title="<?= htmlspecialchars($side_user_name) ?>"><?= htmlspecialchars($side_user_name) ?></div>
-            <div class="d-flex align-items-center gap-1 text-truncate" style="font-size: 0.68rem; color: #94a3b8;">
-                <span><?= htmlspecialchars($side_role_label) ?></span>
-                <?php if ($side_company_badge): ?>
-                <span class="badge" style="font-size: 0.62rem; background: rgba(59, 130, 246, 0.2); color: #93c5fd; padding: 1px 4px;"><?= htmlspecialchars($side_company_badge) ?></span>
-                <?php endif; ?>
-            </div>
-        </div>
-        <i class="fas fa-chevron-right text-muted" style="font-size: 0.65rem;"></i>
-    </a>
-</div>
-<a href="logout.php" class="btn btn-danger" style="font-size: 14px; padding: 10px; margin: 4px 15px 12px; font-weight: bold; border-radius: 8px;"><i class="fas fa-sign-out-alt"></i> Logout</a>
+<a href="logout.php" class="btn btn-danger mt-auto" style="font-size: 14px; padding: 10px; margin: 10px 15px; font-weight: bold; border-radius: 8px;"><i class="fas fa-sign-out-alt"></i> Logout</a>
 </div>
 <?php include 'toast.php'; ?>
 <script>

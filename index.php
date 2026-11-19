@@ -1,7 +1,11 @@
 <?php
-session_start();
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
 include('config.php');
-if(isset($_SESSION['user_id'])){header("Location: dashboard.php");exit();}
+
+$is_logged_in = !empty($_SESSION['logged_in']) && !empty($_SESSION['emp_id']);
+$user_display_name = $_SESSION['name'] ?? ($_SESSION['user_name'] ?? 'User');
 
 // --- Live Stats from DB ---
 $total_assets     = 0;
@@ -94,12 +98,22 @@ $category_icon_fallback = [
     <li><a href="#modules">Features</a></li>
     <li><a href="#companies">Companies</a></li>
     <li><a href="contact.php">Contact</a></li>
+    <?php if ($is_logged_in): ?>
+    <li class="mobile-action-item" style="display:none;"><a href="dashboard.php" style="color:var(--p);font-weight:700;"><i class="fas fa-th-large me-1"></i> Dashboard</a></li>
+    <li class="mobile-action-item" style="display:none;"><a href="profile.php" style="color:var(--p);font-weight:700;"><i class="fas fa-user-circle me-1"></i> My Profile</a></li>
+    <?php else: ?>
     <li class="mobile-action-item" style="display:none;"><a href="login.php" style="color:var(--p);font-weight:700;"><i class="fas fa-sign-in-alt me-1"></i> Sign In</a></li>
     <li class="mobile-action-item" style="display:none;"><a href="register.php" style="color:var(--p);font-weight:700;"><i class="fas fa-user-plus me-1"></i> Get Access</a></li>
+    <?php endif; ?>
   </ul>
   <div class="nav-actions">
+    <?php if ($is_logged_in): ?>
+    <a href="profile.php" class="btn-ghost"><i class="fas fa-user-circle me-1"></i> <?= htmlspecialchars($user_display_name) ?></a>
+    <a href="dashboard.php" class="btn-primary-nav"><i class="fas fa-th-large me-1"></i> Dashboard</a>
+    <?php else: ?>
     <a href="login.php" class="btn-ghost">Sign In</a>
     <a href="register.php" class="btn-primary-nav">Get Access</a>
+    <?php endif; ?>
     <button class="nav-toggle" id="navToggle" aria-controls="navLinks" aria-expanded="false" aria-label="Open menu"><i class="fas fa-bars"></i></button>
   </div>
 </nav>
@@ -111,8 +125,13 @@ $category_icon_fallback = [
       <h1>Centralized IT Asset<br><span class="accent">Management Platform</span></h1>
       <p class="hero-sub">One platform to track, manage, and maintain every IT asset across all Purbani Group companies &mdash; from procurement to retirement.</p>
       <div class="hero-btns">
+        <?php if ($is_logged_in): ?>
+        <a href="dashboard.php" class="btn-hero-p"><i class="fas fa-th-large"></i> Go to Dashboard</a>
+        <a href="profile.php" class="btn-hero-o"><i class="fas fa-user-circle"></i> View My Profile</a>
+        <?php else: ?>
         <a href="login.php" class="btn-hero-p"><i class="fas fa-sign-in-alt"></i> Sign In to Dashboard</a>
         <a href="#modules" class="btn-hero-o"><i class="fas fa-layer-group"></i> Explore Features</a>
+        <?php endif; ?>
       </div>
     </div>
     <div class="hero-visual">

@@ -1,183 +1,483 @@
 <?php
-session_start();include('config.php');
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+include('config.php');
+
+$is_logged_in = !empty($_SESSION['logged_in']) && !empty($_SESSION['emp_id']);
+$user_display_name = $_SESSION['name'] ?? ($_SESSION['user_name'] ?? 'User');
 ?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1.0">
-<title>Contact Us | Purbani Group IT Asset Management</title>
-<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/css/bootstrap.min.css" rel="stylesheet">
-<link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" rel="stylesheet">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Contact Us — Purbani Group IT Asset Management</title>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+<link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="icon" href="img/logo_purbani.png">
 <style>
-*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
-:root{--p:#2563EB;--pd:#1D4ED8;--nv:#0F172A;--ac:#4F46E5;--bg:#F8FAFC;--cd:#FFFFFF;--bd:#E2E8F0;--mu:#64748B;--tx:#111827}
-html{scroll-behavior:smooth}body{font-family:Inter,system-ui,sans-serif;background:var(--bg);color:var(--tx);-webkit-font-smoothing:antialiased;overflow-x:hidden}
-.nav{position:fixed;top:18px;left:50%;transform:translateX(-50%);width:calc(100% - 36px);max-width:1320px;height:80px;background:#fff;border-radius:16px;box-shadow:0 4px 24px rgba(0,0,0,.06);z-index:1050;display:flex;align-items:center;justify-content:space-between;padding:0 32px;transition:all .3s;border:1px solid rgba(226,232,240,.4)}
-.nav.scrolled{top:0;border-radius:0 0 16px 16px;box-shadow:0 8px 32px rgba(0,0,0,.1)}
-.nav .brand{display:flex;align-items:center;gap:12px;text-decoration:none}
-.nav .brand img{height:30px;width:auto}
-.nav .brand span{font-weight:800;font-size:1.15rem;letter-spacing:.04em;color:var(--nv)}
-.nav-links{display:flex;align-items:center;gap:2px;list-style:none;margin:0;padding:0}
-.nav-links a{text-decoration:none;font-size:.875rem;font-weight:500;color:var(--mu);padding:8px 18px;border-radius:8px;transition:all .2s}
-.nav-links a:hover{color:var(--p);background:rgba(37,99,235,.06)}
-.nav-links a.active{color:var(--p);font-weight:600}
-.nav-actions{display:flex;align-items:center;gap:10px}
-.nav-actions .btn-ghost{background:none;border:none;font-size:.875rem;font-weight:600;color:var(--tx);padding:10px 20px;border-radius:10px;text-decoration:none;transition:all .2s}
-.nav-actions .btn-ghost:hover{background:rgba(37,99,235,.06);color:var(--p)}
-.nav-actions .btn-primary-custom{background:var(--p);color:#fff;font-size:.875rem;font-weight:600;padding:10px 24px;border-radius:10px;text-decoration:none;transition:all .25s;box-shadow:0 4px 12px rgba(37,99,235,.2)}
-.nav-actions .btn-primary-custom:hover{background:var(--pd);transform:translateY(-1px);box-shadow:0 8px 20px rgba(37,99,235,.3)}
-.nav-toggle{display:none;background:none;border:none;font-size:1.4rem;color:var(--nv);cursor:pointer;padding:4px}
-.contact{min-height:100vh;padding:150px 0 80px;background:#fff}
-.contact-grid{max-width:1320px;margin:0 auto;padding:0 32px;display:grid;grid-template-columns:1fr 1fr;gap:56px;align-items:start}
-.contact-info h3{font-size:1.3rem;font-weight:700;color:var(--tx);margin-bottom:24px}
-.contact-item{display:flex;align-items:flex-start;gap:16px;padding:18px 0;border-bottom:1px solid var(--bd)}
-.contact-item:last-child{border-bottom:none}
-.contact-item .ci-icon{width:48px;height:48px;border-radius:12px;background:rgba(37,99,235,.08);color:var(--p);display:flex;align-items:center;justify-content:center;font-size:1.1rem;flex-shrink:0}
-.contact-item .ci-label{font-size:.75rem;font-weight:700;color:var(--mu);text-transform:uppercase;letter-spacing:.05em;margin-bottom:4px}
-.contact-item .ci-value{font-size:1rem;font-weight:600;color:var(--tx);line-height:1.5}
-.contact-item .ci-value a{color:var(--tx);text-decoration:none;transition:color .2s}
-.contact-item .ci-value a:hover{color:var(--p)}
-.contact-form-wrap{background:#fff;border:1px solid var(--bd);border-radius:18px;padding:36px;box-shadow:0 20px 40px rgba(0,0,0,.05)}
-.contact-form-wrap h3{font-size:1.25rem;font-weight:700;color:var(--tx);margin-bottom:6px}
-.contact-form-wrap .form-sub{font-size:.9rem;color:var(--mu);margin-bottom:24px}
-.contact-form-wrap .form-label{font-size:.82rem;font-weight:600;color:var(--tx);margin-bottom:6px}
-.contact-form-wrap .form-control{border:1px solid var(--bd);border-radius:10px;padding:12px 14px;font-size:.92rem;color:var(--tx);transition:border-color .2s,box-shadow .2s}
-.contact-form-wrap .form-control:focus{border-color:var(--p);box-shadow:0 0 0 3px rgba(37,99,235,.1);outline:none}
-.contact-form-wrap .btn-send{background:var(--p);color:#fff;font-size:.95rem;font-weight:600;padding:13px 32px;border-radius:10px;border:none;transition:all .25s;box-shadow:0 4px 14px rgba(37,99,235,.25)}
-.contact-form-wrap .btn-send:hover{background:var(--pd);transform:translateY(-1px);box-shadow:0 8px 24px rgba(37,99,235,.35)}
-.footer{background:#fff;border-top:1px solid var(--bd);padding:48px 0 32px}
-.footer-inner{max-width:1320px;margin:0 auto;padding:0 32px}
-.footer-brand .logo-wrap{display:flex;align-items:center;gap:12px;margin-bottom:14px}
-.footer-brand .logo-wrap img{height:26px;width:auto}
-.footer-brand p{font-size:.88rem;color:var(--mu);line-height:1.6;max-width:360px}
-.footer-bottom{border-top:1px solid var(--bd);padding-top:20px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px}
-.footer-bottom p{font-size:.82rem;color:var(--mu);margin:0}
-@media(max-width:1024px){.contact-grid{grid-template-columns:1fr;gap:40px}}
-@media(max-width:768px){
-.nav{padding:0 20px;width:calc(100% - 20px)}.nav-links{display:none}
-.nav-links.open{display:flex;flex-direction:column;position:absolute;top:100%;left:0;right:0;background:rgba(255,255,255,.98);backdrop-filter:blur(18px);border-radius:0 0 16px 16px;padding:12px 16px;box-shadow:0 12px 32px rgba(0,0,0,.08);gap:2px;margin-top:4px;border:1px solid var(--bd)}
-.nav-toggle{display:block}.nav-actions .btn-ghost{padding:8px 12px;font-size:.82rem}
-.nav-actions .btn-primary-custom{padding:8px 16px;font-size:.82rem}.contact-page{padding:130px 0 60px;min-height:auto}
-}
-@media(max-width:480px){
-.nav{padding:0 16px;height:68px}.nav .brand span{display:none}.nav-actions .btn-ghost{display:none}
-}
+    *, *::before, *::after { box-sizing: border-box; }
+    body {
+        font-family: 'Inter', system-ui, -apple-system, sans-serif;
+        background-color: #f8fafc;
+        color: #0f172a;
+        margin: 0;
+        font-size: 0.9rem;
+        -webkit-font-smoothing: antialiased;
+    }
+
+    /* Modern Crisp Sticky Navbar */
+    .contact-navbar {
+        position: sticky;
+        top: 0;
+        z-index: 1050;
+        background: #ffffff;
+        border-bottom: 1px solid #e2e8f0;
+        box-shadow: 0 2px 10px rgba(0, 0, 0, 0.03);
+        padding: 12px 0;
+    }
+    .navbar-container {
+        max-width: 1280px;
+        margin: 0 auto;
+        padding: 0 24px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+    }
+    .nav-brand {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        text-decoration: none;
+    }
+    .nav-brand img {
+        height: 36px;
+        width: auto;
+    }
+    .nav-menu-links {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        list-style: none;
+        margin: 0;
+        padding: 0;
+    }
+    .nav-menu-links a {
+        text-decoration: none;
+        color: #64748b;
+        font-weight: 500;
+        font-size: 0.88rem;
+        padding: 8px 16px;
+        border-radius: 8px;
+        transition: all 0.2s ease;
+    }
+    .nav-menu-links a:hover {
+        color: #2563eb;
+        background: #f1f5f9;
+    }
+    .nav-menu-links a.active {
+        color: #2563eb;
+        background: #eff6ff;
+        font-weight: 600;
+    }
+    .nav-action-btns {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+    }
+    .btn-nav-ghost {
+        color: #334155;
+        text-decoration: none;
+        font-weight: 600;
+        font-size: 0.86rem;
+        padding: 8px 16px;
+        border-radius: 8px;
+        transition: all 0.2s ease;
+        border: 1px solid transparent;
+    }
+    .btn-nav-ghost:hover {
+        background: #f1f5f9;
+        color: #0f172a;
+    }
+    .btn-nav-primary {
+        background: #2563eb;
+        color: #ffffff;
+        text-decoration: none;
+        font-weight: 600;
+        font-size: 0.86rem;
+        padding: 8px 18px;
+        border-radius: 8px;
+        transition: all 0.2s ease;
+        box-shadow: 0 2px 6px rgba(37, 99, 235, 0.2);
+    }
+    .btn-nav-primary:hover {
+        background: #1d4ed8;
+        color: #ffffff;
+        box-shadow: 0 4px 10px rgba(37, 99, 235, 0.3);
+    }
+    .nav-mobile-toggle {
+        display: none;
+        background: none;
+        border: 1px solid #e2e8f0;
+        border-radius: 8px;
+        padding: 6px 10px;
+        color: #334155;
+        font-size: 1.1rem;
+    }
+
+    /* Hero Banner */
+    .contact-hero {
+        background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+        border-bottom: 1px solid #e2e8f0;
+        padding: 56px 24px 44px;
+        text-align: center;
+    }
+    .hero-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        background: #eff6ff;
+        color: #2563eb;
+        border: 1px solid #bfdbfe;
+        font-size: 0.76rem;
+        font-weight: 700;
+        padding: 4px 12px;
+        border-radius: 20px;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+        margin-bottom: 14px;
+    }
+    .contact-hero h1 {
+        font-size: 2.25rem;
+        font-weight: 800;
+        color: #0f172a;
+        margin-bottom: 12px;
+        letter-spacing: -0.02em;
+    }
+    .contact-hero p {
+        font-size: 1rem;
+        color: #64748b;
+        max-width: 620px;
+        margin: 0 auto;
+        line-height: 1.6;
+    }
+
+    /* Main Grid */
+    .contact-main {
+        max-width: 1280px;
+        margin: 0 auto;
+        padding: 48px 24px 80px;
+    }
+    .contact-card {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 14px;
+        box-shadow: 0 1px 4px rgba(0, 0, 0, 0.03);
+        padding: 28px;
+        height: 100%;
+    }
+    .contact-item-box {
+        display: flex;
+        align-items: flex-start;
+        gap: 16px;
+        padding: 16px 0;
+        border-bottom: 1px solid #f1f5f9;
+    }
+    .contact-item-box:last-child {
+        border-bottom: none;
+    }
+    .ci-icon-box {
+        width: 44px;
+        height: 44px;
+        border-radius: 10px;
+        background: #eff6ff;
+        color: #2563eb;
+        display: grid;
+        place-items: center;
+        font-size: 1.1rem;
+        flex-shrink: 0;
+        border: 1px solid #dbeafe;
+    }
+    .ci-label {
+        font-size: 0.72rem;
+        font-weight: 700;
+        color: #64748b;
+        text-transform: uppercase;
+        letter-spacing: 0.4px;
+        margin-bottom: 3px;
+    }
+    .ci-val {
+        font-size: 0.95rem;
+        font-weight: 600;
+        color: #0f172a;
+        line-height: 1.45;
+    }
+    .ci-val a {
+        color: #0f172a;
+        text-decoration: none;
+        transition: color 0.15s ease;
+    }
+    .ci-val a:hover {
+        color: #2563eb;
+    }
+
+    /* Form Styles */
+    .form-label {
+        font-size: 0.82rem;
+        font-weight: 600;
+        color: #334155;
+        margin-bottom: 6px;
+    }
+    .form-control {
+        border: 1px solid #cbd5e1;
+        border-radius: 8px;
+        padding: 10px 14px;
+        font-size: 0.9rem;
+        color: #0f172a;
+        transition: all 0.2s ease;
+    }
+    .form-control:focus {
+        border-color: #2563eb;
+        box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+        outline: none;
+    }
+    .btn-submit-contact {
+        background: #2563eb;
+        color: #ffffff;
+        border: none;
+        padding: 12px 28px;
+        border-radius: 8px;
+        font-weight: 600;
+        font-size: 0.92rem;
+        transition: all 0.2s ease;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        box-shadow: 0 2px 6px rgba(37, 99, 235, 0.2);
+    }
+    .btn-submit-contact:hover {
+        background: #1d4ed8;
+        transform: translateY(-1px);
+        box-shadow: 0 4px 12px rgba(37, 99, 235, 0.3);
+    }
+
+    /* Footer */
+    .contact-footer {
+        background: #ffffff;
+        border-top: 1px solid #e2e8f0;
+        padding: 36px 0;
+    }
+    .footer-container {
+        max-width: 1280px;
+        margin: 0 auto;
+        padding: 0 24px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        font-size: 0.82rem;
+        color: #64748b;
+    }
+
+    @media (max-width: 991px) {
+        .nav-menu-links {
+            display: none;
+            flex-direction: column;
+            position: absolute;
+            top: 100%;
+            left: 0;
+            right: 0;
+            background: #ffffff;
+            border-bottom: 1px solid #e2e8f0;
+            padding: 16px 24px;
+            box-shadow: 0 10px 20px rgba(0,0,0,0.06);
+            gap: 4px;
+        }
+        .nav-menu-links.show {
+            display: flex;
+        }
+        .nav-mobile-toggle {
+            display: block;
+        }
+    }
 </style>
 </head>
 <body>
 
-<nav class="nav" id="navbar">
-<a href="index.php" class="brand"><img src="img/logo_purbani.png" alt="Purbani Group"></a>
-<ul class="nav-links" id="navLinks">
-<li><a href="index.php#features">Features</a></li>
-<li><a href="index.php#about">About</a></li>
-<li><a href="contact.php" class="active">Contact</a></li>
-</ul>
-<div class="nav-actions">
-<a href="login.php" class="btn-ghost">Sign In</a>
-<a href="register.php" class="btn-primary-custom">Sign Up</a>
-<button class="nav-toggle" onclick="document.getElementById('navLinks').classList.toggle('open')" aria-label="Menu"><i class="fas fa-bars"></i></button>
-</div>
+<!-- Modern Sticky Header Navigation Bar -->
+<nav class="contact-navbar">
+    <div class="navbar-container">
+        <a href="index.php" class="nav-brand">
+            <img src="img/logo_purbani.png" alt="Purbani Group">
+        </a>
+
+        <ul class="nav-menu-links" id="contactNavMenu">
+            <li><a href="index.php#home">Home</a></li>
+            <li><a href="index.php#assets">Assets</a></li>
+            <li><a href="index.php#modules">Features</a></li>
+            <li><a href="index.php#companies">Companies</a></li>
+            <li><a href="contact.php" class="active">Contact</a></li>
+        </ul>
+
+        <div class="nav-action-btns">
+            <?php if ($is_logged_in): ?>
+                <a href="profile.php" class="btn-nav-ghost">
+                    <i class="fas fa-user-circle me-1 text-primary"></i> <?= htmlspecialchars($user_display_name) ?>
+                </a>
+                <a href="dashboard.php" class="btn-nav-primary">
+                    <i class="fas fa-th-large me-1"></i> Dashboard
+                </a>
+            <?php else: ?>
+                <a href="login.php" class="btn-nav-ghost">Sign In</a>
+                <a href="register.php" class="btn-nav-primary">Get Access</a>
+            <?php endif; ?>
+            <button class="nav-mobile-toggle" onclick="document.getElementById('contactNavMenu').classList.toggle('show')" aria-label="Toggle Navigation">
+                <i class="fas fa-bars"></i>
+            </button>
+        </div>
+    </div>
 </nav>
 
-<section class="contact-page">
-<div class="section-header" style="text-align:center;max-width:720px;margin:0 auto 52px;padding:0 24px;">
-<div class="sub" style="font-size:.78rem;font-weight:700;color:var(--p);letter-spacing:.08em;text-transform:uppercase;margin-bottom:12px;">Get In Touch</div>
-<h2 style="font-size:2.4rem;font-weight:800;color:var(--tx);letter-spacing:-.5px;margin-bottom:16px;">Contact Us</h2>
-<div style="width:56px;height:4px;background:var(--p);border-radius:4px;margin:0 auto 16px;"></div>
-<p style="color:var(--mu);font-size:1rem;line-height:1.6;margin-top:12px;">Have a question about the platform or need assistance from the IT team? Reach out to us anytime.</p>
-</div>
-<div class="contact-grid">
-<div class="contact-info">
-<h3><i class="fas fa-building me-2" style="color:var(--p)"></i>Purbani Group — Head Office</h3>
-<div class="contact-item">
-<div class="ci-icon"><i class="fas fa-map-marker-alt"></i></div>
-<div>
-<div class="ci-label">Head Office</div>
-<div class="ci-value">Purbani Group, Dhaka, Bangladesh</div>
-</div>
-</div>
-<div class="contact-item">
-<div class="ci-icon"><i class="fas fa-phone-alt"></i></div>
-<div>
-<div class="ci-label">Phone / Hotline</div>
-<div class="ci-value"><a href="tel:+880255000000">+880 2 5500 0000</a></div>
-</div>
-</div>
-<div class="contact-item">
-<div class="ci-icon"><i class="fas fa-envelope"></i></div>
-<div>
-<div class="ci-label">Email</div>
-<div class="ci-value"><a href="mailto:info@purbanigroup.com">info@purbanigroup.com</a></div>
-</div>
-</div>
-<div class="contact-item">
-<div class="ci-icon"><i class="fas fa-headset"></i></div>
-<div>
-<div class="ci-label">IT Helpdesk</div>
-<div class="ci-value"><a href="mailto:helpdesk@purbanigroup.com">helpdesk@purbanigroup.com</a></div>
-</div>
-</div>
-<div class="contact-item">
-<div class="ci-icon"><i class="fas fa-clock"></i></div>
-<div>
-<div class="ci-label">Office Hours</div>
-<div class="ci-value">Sat: 10:00 - 14:00<br>Sun - Thu: 9:30 - 17:30<br>Friday: Closed</div>
-</div>
-</div>
-</div>
-<div class="contact-form-wrap">
-<h3>Send a Message</h3>
-<p class="form-sub">Fill in the form and the IT team will get back to you.</p>
-<form id="contactForm" method="POST" action="contact.php#contact">
-<input type="hidden" name="contact_submit" value="1">
-<div class="mb-3">
-<label class="form-label" for="cname">Full Name</label>
-<input type="text" class="form-control" id="cname" name="cname" required>
-</div>
-<div class="mb-3">
-<label class="form-label" for="cemail">Email</label>
-<input type="email" class="form-control" id="cemail" name="cemail" required>
-</div>
-<div class="mb-3">
-<label class="form-label" for="csubject">Subject</label>
-<input type="text" class="form-control" id="csubject" name="csubject" required>
-</div>
-<div class="mb-3">
-<label class="form-label" for="cmessage">Message</label>
-<textarea class="form-control" id="cmessage" name="cmessage" rows="5" required></textarea>
-</div>
-<?php if (isset($_POST['contact_submit'])): ?>
-<div id="contactAlert" style="background:rgba(16,185,129,.1);border:1px solid rgba(16,185,129,.3);color:#065F46;border-radius:10px;padding:12px 16px;font-size:.9rem;margin-bottom:16px;">
-<i class="fas fa-check-circle me-1"></i> Thank you! Your message has been submitted to the Purbani Group IT team.
-</div>
-<?php endif; ?>
-<button type="submit" class="btn-send"><i class="fas fa-paper-plane me-2"></i>Send Message</button>
-</form>
-</div>
-</div>
-</section>
+<!-- Hero Banner -->
+<header class="contact-hero">
+    <div class="hero-badge">
+        <i class="fas fa-headset"></i> Purbani Group IT Division &middot; Helpdesk
+    </div>
+    <h1>Get in Touch with Our IT Team</h1>
+    <p>Have questions about the IT Inventory Management system, need technical support, or want to report equipment issues? We are here to help.</p>
+</header>
 
-<footer class="footer">
-<div class="footer-inner">
-<div class="footer-brand">
-<div class="logo-wrap"><img src="img/logo_purbani.png" alt="Purbani Group"></div>
-<p>Enterprise-grade IT Asset Management system powering inventory tracking, lifecycle management, and compliance across all companies.</p>
-</div>
-<div class="footer-bottom" style="border-top:1px solid var(--bd);padding-top:20px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-top:32px;">
-<p style="font-size:.82rem;color:var(--mu);margin:0;">&copy; 2026 Purbani Group. All rights reserved.</p>
-<p style="font-size:.82rem;color:var(--mu);margin:0;"><i class="far fa-heart"></i> Powered by IT Asset Management System</p>
-</div>
-</div>
+<!-- Main Contact Section -->
+<main class="contact-main">
+    <div class="row g-4">
+        <!-- Left: Official Contact Channels -->
+        <div class="col-lg-5">
+            <div class="contact-card">
+                <h4 class="fw-bold mb-1 text-dark" style="font-size:1.15rem;">
+                    <i class="fas fa-building text-primary me-2"></i>Head Office &amp; Helpdesk
+                </h4>
+                <p class="text-muted small mb-4">Direct contact information for the Central IT Department.</p>
+
+                <div class="contact-item-box">
+                    <div class="ci-icon-box">
+                        <i class="fas fa-location-dot"></i>
+                    </div>
+                    <div>
+                        <div class="ci-label">Corporate Office</div>
+                        <div class="ci-val">Purbani Group, Dhaka, Bangladesh</div>
+                    </div>
+                </div>
+
+                <div class="contact-item-box">
+                    <div class="ci-icon-box">
+                        <i class="fas fa-phone"></i>
+                    </div>
+                    <div>
+                        <div class="ci-label">Hotline &amp; Telephone</div>
+                        <div class="ci-val"><a href="tel:+880255000000">+880 2 5500 0000</a></div>
+                    </div>
+                </div>
+
+                <div class="contact-item-box">
+                    <div class="ci-icon-box">
+                        <i class="fas fa-envelope"></i>
+                    </div>
+                    <div>
+                        <div class="ci-label">Official Email</div>
+                        <div class="ci-val"><a href="mailto:info@purbanigroup.com">info@purbanigroup.com</a></div>
+                    </div>
+                </div>
+
+                <div class="contact-item-box">
+                    <div class="ci-icon-box">
+                        <i class="fas fa-screwdriver-wrench"></i>
+                    </div>
+                    <div>
+                        <div class="ci-label">IT Support Desk</div>
+                        <div class="ci-val"><a href="mailto:helpdesk@purbanigroup.com">helpdesk@purbanigroup.com</a></div>
+                    </div>
+                </div>
+
+                <div class="contact-item-box">
+                    <div class="ci-icon-box">
+                        <i class="fas fa-clock"></i>
+                    </div>
+                    <div>
+                        <div class="ci-label">Operating Hours</div>
+                        <div class="ci-val">
+                            Saturday: 10:00 AM &ndash; 2:00 PM<br>
+                            Sunday &ndash; Thursday: 9:30 AM &ndash; 5:30 PM<br>
+                            <span class="text-danger small fw-semibold">Friday: Closed</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Right: Message Form -->
+        <div class="col-lg-7">
+            <div class="contact-card">
+                <h4 class="fw-bold mb-1 text-dark" style="font-size:1.15rem;">
+                    <i class="fas fa-paper-plane text-primary me-2"></i>Send an Inquiry
+                </h4>
+                <p class="text-muted small mb-4">Complete the form below and an IT representative will respond promptly.</p>
+
+                <?php if (isset($_POST['contact_submit'])): ?>
+                <div class="alert alert-success d-flex align-items-center gap-2 mb-4" role="alert">
+                    <i class="fas fa-check-circle fs-5"></i>
+                    <div>Thank you! Your message has been received by the IT support team.</div>
+                </div>
+                <?php endif; ?>
+
+                <form method="POST" action="contact.php" autocomplete="off">
+                    <input type="hidden" name="contact_submit" value="1">
+                    
+                    <div class="row g-3 mb-3">
+                        <div class="col-sm-6">
+                            <label class="form-label" for="cname">Full Name *</label>
+                            <input type="text" class="form-control" id="cname" name="cname" required placeholder="Your full name">
+                        </div>
+                        <div class="col-sm-6">
+                            <label class="form-label" for="cemail">Email Address *</label>
+                            <input type="email" class="form-control" id="cemail" name="cemail" required placeholder="name@purbanigroup.com">
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label" for="csubject">Subject / Department *</label>
+                        <input type="text" class="form-control" id="csubject" name="csubject" required placeholder="e.g. Asset Inquiries, Requisition Assistance">
+                    </div>
+
+                    <div class="mb-4">
+                        <label class="form-label" for="cmessage">Message *</label>
+                        <textarea class="form-control" id="cmessage" name="cmessage" rows="5" required placeholder="Describe your question or technical support request in detail..."></textarea>
+                    </div>
+
+                    <button type="submit" class="btn-submit-contact">
+                        <i class="fas fa-paper-plane"></i> Send Message
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+</main>
+
+<!-- Modern Footer -->
+<footer class="contact-footer">
+    <div class="footer-container">
+        <div>
+            <img src="img/logo_purbani.png" alt="Purbani Group" style="height: 24px; opacity: 0.85;" class="me-2">
+            <span>&copy; <?= date('Y') ?> Purbani Group. All rights reserved.</span>
+        </div>
+        <div>
+            <i class="fas fa-shield-alt text-primary me-1"></i> Centralized IT Asset Management System
+        </div>
+    </div>
 </footer>
 
-<script>
-window.addEventListener('scroll',function(){document.getElementById('navbar').classList.toggle('scrolled',window.scrollY>20)});
-document.querySelectorAll('.nav-links a').forEach(function(a){a.addEventListener('click',function(){document.getElementById('navLinks').classList.remove('open')})});
-</script>
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 </body>
 </html>

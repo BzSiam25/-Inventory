@@ -173,12 +173,15 @@ if (function_exists('inventory_modules')) {
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="icon" href="img/logo_purbani.png">
     <style>
+        *, *::before, *::after { box-sizing: border-box; }
         body {
             font-family: 'Inter', system-ui, -apple-system, sans-serif;
-            background-color: #f1f5f9;
+            background-color: #f8fafc;
             color: #1e293b;
             font-size: 0.85rem;
+            line-height: 1.5;
         }
         .profile-container {
             padding: 24px 28px;
@@ -186,37 +189,38 @@ if (function_exists('inventory_modules')) {
             margin: 0 auto;
         }
         .profile-header-card {
-            background: linear-gradient(135deg, #0F172A 0%, #1E293B 100%);
-            border-radius: 14px;
-            padding: 28px;
+            background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 12px;
+            padding: 24px 28px;
             color: #ffffff;
-            margin-bottom: 24px;
-            box-shadow: 0 4px 16px rgba(15, 23, 42, 0.08);
+            margin-bottom: 22px;
+            box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
             position: relative;
             overflow: hidden;
         }
-        .profile-header-card::before {
+        .profile-header-card::after {
             content: '';
             position: absolute;
-            top: -40px;
-            right: -40px;
-            width: 220px;
-            height: 220px;
+            top: -60px;
+            right: -60px;
+            width: 240px;
+            height: 240px;
             border-radius: 50%;
-            background: radial-gradient(circle, rgba(59, 130, 246, 0.25) 0%, rgba(59, 130, 246, 0) 70%);
+            background: radial-gradient(circle, rgba(59, 130, 246, 0.2) 0%, rgba(59, 130, 246, 0) 70%);
             pointer-events: none;
         }
         .profile-avatar {
-            width: 72px;
-            height: 72px;
+            width: 66px;
+            height: 66px;
             border-radius: 50%;
-            background: <?= $is_admin ? 'linear-gradient(135deg, #3B82F6, #2563EB)' : 'linear-gradient(135deg, #475569, #334155)' ?>;
+            background: <?= $is_admin ? 'linear-gradient(135deg, #3B82F6, #1D4ED8)' : 'linear-gradient(135deg, #475569, #334155)' ?>;
             color: #ffffff;
             display: grid;
             place-items: center;
-            font-size: 1.8rem;
+            font-size: 1.75rem;
             font-weight: 700;
-            border: 3px solid rgba(255, 255, 255, 0.15);
+            border: 3px solid rgba(255, 255, 255, 0.18);
             box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
             flex-shrink: 0;
         }
@@ -224,17 +228,17 @@ if (function_exists('inventory_modules')) {
             background: #ffffff;
             border: 1px solid #e2e8f0;
             border-radius: 12px;
-            padding: 22px;
-            margin-bottom: 22px;
-            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+            padding: 20px 22px;
+            margin-bottom: 20px;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
         }
         .profile-card-header {
             display: flex;
             align-items: center;
             justify-content: space-between;
             border-bottom: 1px solid #f1f5f9;
-            padding-bottom: 14px;
-            margin-bottom: 18px;
+            padding-bottom: 12px;
+            margin-bottom: 16px;
         }
         .profile-card-header h5 {
             font-size: 0.95rem;
@@ -245,16 +249,32 @@ if (function_exists('inventory_modules')) {
             align-items: center;
             gap: 8px;
         }
+        .info-box {
+            background: #f8fafc;
+            border: 1px solid #f1f5f9;
+            border-radius: 8px;
+            padding: 10px 14px;
+            height: 100%;
+            transition: all 0.2s ease;
+        }
+        .info-box:hover {
+            border-color: #e2e8f0;
+            background: #ffffff;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.02);
+        }
         .info-label {
-            font-size: 0.74rem;
+            font-size: 0.72rem;
             color: #64748b;
             font-weight: 600;
             text-transform: uppercase;
             letter-spacing: 0.4px;
-            margin-bottom: 4px;
+            margin-bottom: 3px;
+            display: flex;
+            align-items: center;
+            gap: 5px;
         }
         .info-value {
-            font-size: 0.9rem;
+            font-size: 0.88rem;
             color: #0f172a;
             font-weight: 600;
             word-break: break-word;
@@ -293,20 +313,35 @@ if (function_exists('inventory_modules')) {
             background: #f8fafc;
             border: 1px solid #e2e8f0;
             border-radius: 6px;
-            padding: 5px 9px;
+            padding: 5px 10px;
             font-size: 0.76rem;
             color: #334155;
             margin: 3px;
+            transition: all 0.15s ease;
+        }
+        .perm-chip:hover {
+            border-color: #cbd5e1;
+            background: #f1f5f9;
         }
         .device-badge-purbani {
             background: #f1f5f9;
             color: #0f172a;
             font-family: monospace;
             font-weight: 700;
-            padding: 2px 7px;
-            border-radius: 4px;
+            padding: 3px 8px;
+            border-radius: 5px;
             font-size: 0.78rem;
             border: 1px solid #cbd5e1;
+        }
+        .form-control:focus {
+            border-color: #3b82f6;
+            box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.15);
+        }
+        .log-item {
+            transition: background-color 0.15s ease;
+        }
+        .log-item:hover {
+            background-color: #f8fafc;
         }
     </style>
 </head>
@@ -331,30 +366,43 @@ if (function_exists('inventory_modules')) {
 
                 <!-- Profile Header Banner -->
                 <div class="profile-header-card">
-                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 position-relative" style="z-index: 1;">
                         <div class="d-flex align-items-center gap-3">
                             <div class="profile-avatar">
                                 <?= htmlspecialchars($user_initial) ?>
                             </div>
                             <div>
-                                <h3 class="mb-1 fw-bold text-white"><?= htmlspecialchars($display_name) ?></h3>
+                                <h3 class="mb-1 fw-bold text-white" style="font-size: 1.35rem;"><?= htmlspecialchars($display_name) ?></h3>
                                 <div class="d-flex align-items-center gap-2 flex-wrap">
-                                    <span class="badge bg-light text-dark fw-bold font-monospace">
+                                    <span class="badge bg-white text-dark fw-bold font-monospace px-2 py-1 shadow-sm">
                                         <i class="fas fa-id-badge text-primary me-1"></i><?= htmlspecialchars($emp_id) ?>
                                     </span>
                                     <span class="<?= $is_super_admin ? 'badge-role-super' : ($is_admin ? 'badge-role-admin' : 'badge-role-mod') ?>">
                                         <i class="<?= $is_super_admin ? 'fas fa-shield-halved' : ($is_admin ? 'fas fa-user-shield' : 'fas fa-user') ?> me-1"></i>
                                         <?= htmlspecialchars($role_title) ?>
                                     </span>
-                                    <span class="badge" style="background: rgba(255,255,255,0.15); border: 1px solid rgba(255,255,255,0.25);">
+                                    <span class="badge" style="background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.2); font-size: 0.74rem;">
                                         <i class="fas fa-building me-1"></i><?= htmlspecialchars($company_full_name) ?> (<?= htmlspecialchars($session_company) ?>)
                                     </span>
                                 </div>
                             </div>
                         </div>
-                        <div class="text-md-end text-white-50 small">
-                            <div><i class="fas fa-circle text-success me-1" style="font-size:0.55rem;"></i> Active System Session</div>
-                            <div class="mt-1">Logged in since: <strong><?= date('Y-M-d h:i A') ?></strong></div>
+                        <div class="d-flex flex-column flex-md-row align-items-md-center gap-3">
+                            <div class="text-md-end text-white-50" style="font-size: 0.78rem;">
+                                <div class="text-white d-flex align-items-center justify-content-md-end gap-1 mb-1">
+                                    <span class="d-inline-block rounded-circle bg-success" style="width: 8px; height: 8px;"></span>
+                                    <span class="fw-semibold">Active Session</span>
+                                </div>
+                                <div>Signed in: <strong><?= date('d M Y, h:i A') ?></strong></div>
+                            </div>
+                            <div class="d-flex align-items-center gap-2">
+                                <a href="index.php" class="btn btn-sm btn-outline-light px-3 py-1 fw-semibold d-inline-flex align-items-center gap-1" style="font-size:0.8rem; border-color: rgba(255,255,255,0.25);">
+                                    <i class="fas fa-globe"></i> Homepage
+                                </a>
+                                <a href="dashboard.php" class="btn btn-sm btn-light px-3 py-1 fw-semibold text-dark d-inline-flex align-items-center gap-1" style="font-size:0.8rem;">
+                                    <i class="fas fa-th-large"></i> Dashboard
+                                </a>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -369,46 +417,66 @@ if (function_exists('inventory_modules')) {
                                 <span class="badge bg-light text-muted border">ID: <?= htmlspecialchars($emp_id) ?></span>
                             </div>
 
-                            <div class="row g-3">
+                            <div class="row g-2">
                                 <div class="col-sm-6">
-                                    <div class="info-label">Full Name</div>
-                                    <div class="info-value"><?= htmlspecialchars($display_name) ?></div>
+                                    <div class="info-box">
+                                        <div class="info-label"><i class="fas fa-user text-muted"></i> Full Name</div>
+                                        <div class="info-value"><?= htmlspecialchars($display_name) ?></div>
+                                    </div>
                                 </div>
                                 <div class="col-sm-6">
-                                    <div class="info-label">Employee ID</div>
-                                    <div class="info-value font-monospace text-primary"><?= htmlspecialchars($emp_id) ?></div>
+                                    <div class="info-box">
+                                        <div class="info-label"><i class="fas fa-id-card text-muted"></i> Employee ID</div>
+                                        <div class="info-value font-monospace text-primary"><?= htmlspecialchars($emp_id) ?></div>
+                                    </div>
                                 </div>
                                 <div class="col-sm-6">
-                                    <div class="info-label">System Role</div>
-                                    <div class="info-value"><?= htmlspecialchars($role_title) ?></div>
+                                    <div class="info-box">
+                                        <div class="info-label"><i class="fas fa-user-tag text-muted"></i> System Role</div>
+                                        <div class="info-value"><?= htmlspecialchars($role_title) ?></div>
+                                    </div>
                                 </div>
                                 <div class="col-sm-6">
-                                    <div class="info-label">Assigned Company</div>
-                                    <div class="info-value"><?= htmlspecialchars($company_full_name) ?> (<?= htmlspecialchars($session_company) ?>)</div>
+                                    <div class="info-box">
+                                        <div class="info-label"><i class="fas fa-building text-muted"></i> Assigned Company</div>
+                                        <div class="info-value"><?= htmlspecialchars($company_full_name) ?> (<?= htmlspecialchars($session_company) ?>)</div>
+                                    </div>
                                 </div>
                                 <div class="col-sm-6">
-                                    <div class="info-label">Designation</div>
-                                    <div class="info-value"><?= htmlspecialchars($display_desig) ?></div>
+                                    <div class="info-box">
+                                        <div class="info-label"><i class="fas fa-briefcase text-muted"></i> Designation</div>
+                                        <div class="info-value"><?= htmlspecialchars($display_desig) ?></div>
+                                    </div>
                                 </div>
                                 <div class="col-sm-6">
-                                    <div class="info-label">Department</div>
-                                    <div class="info-value"><?= htmlspecialchars($display_dept) ?></div>
+                                    <div class="info-box">
+                                        <div class="info-label"><i class="fas fa-sitemap text-muted"></i> Department</div>
+                                        <div class="info-value"><?= htmlspecialchars($display_dept) ?></div>
+                                    </div>
                                 </div>
                                 <div class="col-sm-6">
-                                    <div class="info-label">Official Email</div>
-                                    <div class="info-value text-muted"><?= htmlspecialchars($display_email) ?></div>
+                                    <div class="info-box">
+                                        <div class="info-label"><i class="fas fa-envelope text-muted"></i> Official Email</div>
+                                        <div class="info-value text-muted"><?= htmlspecialchars($display_email) ?></div>
+                                    </div>
                                 </div>
                                 <div class="col-sm-6">
-                                    <div class="info-label">Section / Office</div>
-                                    <div class="info-value text-muted"><?= htmlspecialchars($display_section) ?></div>
+                                    <div class="info-box">
+                                        <div class="info-label"><i class="fas fa-map-marker-alt text-muted"></i> Section / Office</div>
+                                        <div class="info-value text-muted"><?= htmlspecialchars($display_section) ?></div>
+                                    </div>
                                 </div>
                                 <div class="col-sm-6">
-                                    <div class="info-label">Date of Joining</div>
-                                    <div class="info-value text-muted"><?= htmlspecialchars($display_joining) ?></div>
+                                    <div class="info-box">
+                                        <div class="info-label"><i class="fas fa-calendar-alt text-muted"></i> Date of Joining</div>
+                                        <div class="info-value text-muted"><?= htmlspecialchars($display_joining) ?></div>
+                                    </div>
                                 </div>
                                 <div class="col-sm-6">
-                                    <div class="info-label">Account Created</div>
-                                    <div class="info-value text-muted"><?= htmlspecialchars($display_created) ?></div>
+                                    <div class="info-box">
+                                        <div class="info-label"><i class="fas fa-clock text-muted"></i> Account Created</div>
+                                        <div class="info-value text-muted"><?= htmlspecialchars($display_created) ?></div>
+                                    </div>
                                 </div>
                             </div>
                         </div>
@@ -456,7 +524,7 @@ if (function_exists('inventory_modules')) {
                                     <label class="form-label small fw-semibold text-secondary">Current Password</label>
                                     <div class="input-group input-group-sm">
                                         <input type="password" name="current_password" id="currPw" class="form-control" required placeholder="Enter current password">
-                                        <button class="btn btn-outline-secondary" type="button" onclick="togglePw('currPw', this)">
+                                        <button class="btn btn-outline-secondary" type="button" onclick="togglePw('currPw', this)" title="Show/Hide Password">
                                             <i class="far fa-eye"></i>
                                         </button>
                                     </div>
@@ -466,7 +534,7 @@ if (function_exists('inventory_modules')) {
                                     <label class="form-label small fw-semibold text-secondary">New Password</label>
                                     <div class="input-group input-group-sm">
                                         <input type="password" name="new_password" id="newPw" class="form-control" required minlength="4" placeholder="Enter new password (min. 4 chars)">
-                                        <button class="btn btn-outline-secondary" type="button" onclick="togglePw('newPw', this)">
+                                        <button class="btn btn-outline-secondary" type="button" onclick="togglePw('newPw', this)" title="Show/Hide Password">
                                             <i class="far fa-eye"></i>
                                         </button>
                                     </div>
@@ -476,14 +544,14 @@ if (function_exists('inventory_modules')) {
                                     <label class="form-label small fw-semibold text-secondary">Confirm New Password</label>
                                     <div class="input-group input-group-sm">
                                         <input type="password" name="confirm_password" id="confirmPw" class="form-control" required minlength="4" placeholder="Re-type new password">
-                                        <button class="btn btn-outline-secondary" type="button" onclick="togglePw('confirmPw', this)">
+                                        <button class="btn btn-outline-secondary" type="button" onclick="togglePw('confirmPw', this)" title="Show/Hide Password">
                                             <i class="far fa-eye"></i>
                                         </button>
                                     </div>
                                 </div>
 
-                                <button type="submit" class="btn btn-primary btn-sm w-100 fw-semibold">
-                                    <i class="fas fa-save me-1"></i> Update Password
+                                <button type="submit" class="btn btn-primary btn-sm w-100 fw-semibold py-2">
+                                    <i class="fas fa-lock me-1"></i> Update Password
                                 </button>
                             </form>
                         </div>
@@ -498,28 +566,28 @@ if (function_exists('inventory_modules')) {
                             <?php if (!empty($recent_logs)): ?>
                                 <div class="list-group list-group-flush small">
                                     <?php foreach ($recent_logs as $lg): ?>
-                                        <div class="list-group-item px-0 py-2 d-flex align-items-center justify-content-between border-bottom">
+                                        <div class="list-group-item log-item px-2 py-2 d-flex align-items-center justify-content-between border-bottom">
                                             <div>
                                                 <div class="fw-semibold text-dark">
                                                     <i class="fas fa-desktop text-muted me-1"></i> <?= htmlspecialchars($lg['description'] ?? 'Login session') ?>
                                                 </div>
-                                                <div class="text-muted" style="font-size:0.7rem;">IP: <?= htmlspecialchars($lg['ip_address'] ?? '127.0.0.1') ?></div>
+                                                <div class="text-muted" style="font-size:0.72rem;">IP: <span class="font-monospace"><?= htmlspecialchars($lg['ip_address'] ?? '127.0.0.1') ?></span></div>
                                             </div>
                                             <div class="text-end text-muted" style="font-size:0.72rem;">
-                                                <?= fmt_date_time($lg['created_at']) ?>
+                                                <i class="far fa-clock me-1"></i><?= fmt_date_time($lg['created_at']) ?>
                                             </div>
                                         </div>
                                     <?php endforeach; ?>
                                 </div>
                             <?php else: ?>
-                                <p class="text-muted small mb-0">No prior log records recorded for this account.</p>
+                                <p class="text-muted small mb-0 py-2">No prior activity recorded for this account.</p>
                             <?php endif; ?>
                         </div>
                     </div>
                 </div>
 
                 <!-- Assigned Devices Section (Custody) -->
-                <div class="profile-card mt-2">
+                <div class="profile-card">
                     <div class="profile-card-header">
                         <h5>
                             <i class="fas fa-laptop-house text-primary"></i> 
@@ -531,14 +599,14 @@ if (function_exists('inventory_modules')) {
                     <?php if (!empty($assigned_devices)): ?>
                         <div class="table-responsive">
                             <table class="table table-hover align-middle mb-0">
-                                <thead class="table-light small">
+                                <thead style="background: #f8fafc; font-size: 0.76rem; text-transform: uppercase; letter-spacing: 0.5px; color: #64748b;">
                                     <tr>
-                                        <th style="width: 50px;">#</th>
-                                        <th>Category</th>
-                                        <th>Brand &amp; Model</th>
-                                        <th>Purbani Serial Number</th>
-                                        <th>Hardware S/N</th>
-                                        <th>Condition</th>
+                                        <th style="width: 50px;" class="py-2">#</th>
+                                        <th class="py-2">Category</th>
+                                        <th class="py-2">Brand &amp; Model</th>
+                                        <th class="py-2">Purbani Serial Number</th>
+                                        <th class="py-2">Hardware S/N</th>
+                                        <th class="py-2">Condition</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -551,9 +619,9 @@ if (function_exists('inventory_modules')) {
                                             </span>
                                         </td>
                                         <td>
-                                            <strong><?= htmlspecialchars($dev['item_name']) ?></strong>
+                                            <div class="fw-semibold text-dark"><?= htmlspecialchars($dev['item_name']) ?></div>
                                             <?php if (!empty($dev['brand_model'])): ?>
-                                                <small class="text-muted d-block"><?= htmlspecialchars($dev['brand_model']) ?></small>
+                                                <small class="text-muted"><?= htmlspecialchars($dev['brand_model']) ?></small>
                                             <?php endif; ?>
                                         </td>
                                         <td>
@@ -564,7 +632,7 @@ if (function_exists('inventory_modules')) {
                                         </td>
                                         <td>
                                             <span class="badge bg-light text-dark border">
-                                                <?= htmlspecialchars($dev['present_condition'] ?? 'Good') ?>
+                                                <i class="fas fa-check-circle text-success me-1" style="font-size:0.65rem;"></i><?= htmlspecialchars($dev['present_condition'] ?? 'Good') ?>
                                             </span>
                                         </td>
                                     </tr>
@@ -574,7 +642,7 @@ if (function_exists('inventory_modules')) {
                         </div>
                     <?php else: ?>
                         <div class="text-center py-4 text-muted">
-                            <i class="fas fa-laptop text-secondary mb-2" style="font-size:2rem; opacity:0.4;"></i>
+                            <i class="fas fa-laptop text-secondary mb-2" style="font-size:2rem; opacity:0.35;"></i>
                             <h6 class="mb-1 fw-bold text-dark">No Devices Assigned</h6>
                             <p class="small text-muted mb-0">There are currently no company hardware assets assigned to Employee ID <?= htmlspecialchars($emp_id) ?>.</p>
                         </div>
