@@ -584,6 +584,10 @@ if ($is_admin && isset($pdo)) {
             <span><?= date('M d, Y') ?></span>
           </div>
           <div class="pt-1">
+            <a href="profile.php" class="user-menu-item">
+              <i class="fas fa-user-circle text-primary"></i>
+              <span>My Profile</span>
+            </a>
             <a href="logout.php" class="user-menu-item logout-item">
               <i class="fas fa-sign-out-alt"></i>
               <span>Logout</span>

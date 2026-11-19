@@ -842,13 +842,13 @@ $user_initials     = strtoupper(substr($current_user_name, 0, 1) . (strpos($curr
         <button class="vd-topbar-iconbtn" title="Notifications">
           <i data-lucide="bell" class="lucide-icon"></i>
         </button>
-        <div class="vd-topbar-user">
+        <a href="profile.php" class="vd-topbar-user" style="text-decoration: none;" title="View My Profile">
           <div class="vd-user-avatar"><?= htmlspecialchars($user_initials ?: 'U') ?></div>
           <div class="vd-user-info">
             <span class="vd-user-name"><?= htmlspecialchars($current_user_name) ?></span>
             <span class="vd-user-role"><?= htmlspecialchars($current_user_role) ?></span>
           </div>
-        </div>
+        </a>
       </div>
     </header>
 
