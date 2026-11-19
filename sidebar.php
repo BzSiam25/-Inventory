@@ -272,15 +272,13 @@ body {
 })();
 </script>
 <div class="sidebar-logo-container">
-<img src="img/logo.png" alt="Purbani Logo">
+<a href="index.php" title="Go to Landing Homepage"><img src="img/logo.png" alt="Purbani Logo"></a>
 <button type="button" class="btn-close btn-close-white d-md-none ms-auto me-1" id="closeSidebarBtn" aria-label="Close menu"></button>
 </div>
 <?php ob_start(); ?>
 <ul class="nav flex-column mb-auto">
 <?php $currentPage = basename($_SERVER['PHP_SELF']); ?>
 <li class="nav-item"><a href="dashboard.php" class="nav-link <?= $currentPage == 'dashboard.php' ? 'active' : '' ?>"><i class="fas fa-home"></i> <span>Dashboard</span></a></li>
-<li class="nav-item"><a href="profile.php" class="nav-link <?= $currentPage == 'profile.php' ? 'active' : '' ?>"><i class="fas fa-user-circle"></i> <span>My Profile</span></a></li>
-<li class="nav-item"><a href="index.php" class="nav-link"><i class="fas fa-globe"></i> <span>Homepage</span></a></li>
 <li class="nav-item"><a href="upload.php" class="nav-link <?= $currentPage == 'upload.php' ? 'active' : '' ?>"><i class="fas fa-upload"></i> <span>Upload</span></a></li>
 <li class="nav-item"><a href="recyclebin.php" class="nav-link <?= $currentPage == 'recyclebin.php' ? 'active' : '' ?>"><i class="fas fa-trash-restore"></i> <span>Recycle Item</span></a></li>
 <li class="nav-item"><a href="all_table_data.php" class="nav-link <?= $currentPage == 'all_table_data.php' ? 'active' : '' ?>"><i class="fas fa-table"></i> <span>ALL Table Data</span></a></li>
