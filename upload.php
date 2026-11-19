@@ -1,7 +1,7 @@
 <?php
 // upload.php
 // Dual-Mode Bulk Upload: Single Category Upload & Master Multi-Sheet Ledger Upload
-session_start();
+if (session_status() === PHP_SESSION_NONE) session_start();
 header("Cache-Control: no-cache, no-store, must-revalidate");
 header("Pragma: no-cache");
 
@@ -186,10 +186,12 @@ try {
       .page-desc { font-size: .78rem; color: #64748b; margin: 0; }
 
       /* Mode switcher pills */
-      .mode-switcher-wrap { background: #f1f5f9; padding: 3px; border-radius: 8px; border: 1px solid #e2e8f0; display: inline-flex; max-width: 440px; width: 100%; }
-      .mode-tab-btn { border: none; background: transparent; padding: 6px 14px; border-radius: 6px; font-weight: 600; font-size: .78rem; color: #64748b; transition: all .15s; flex: 1; text-align: center; }
-      .mode-tab-btn:hover { color: #0f172a; }
-      .mode-tab-btn.active { background: #fff; color: #2563eb; font-weight: 700; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+      .mode-switcher-wrap { background: #f1f5f9; padding: 4px; border-radius: 8px; border: 1px solid #e2e8f0; display: inline-flex; max-width: 440px; width: 100%; gap: 4px; }
+      .mode-tab-btn { border: none; background: transparent; padding: 7px 14px; border-radius: 6px; font-weight: 600; font-size: .78rem; color: #64748b; transition: all .15s; flex: 1; text-align: center; }
+      .mode-tab-btn:hover:not(.active) { color: #0f172a; background: rgba(255,255,255,0.7); }
+      .mode-tab-btn.active { background: #2563eb !important; color: #ffffff !important; font-weight: 700; box-shadow: 0 2px 6px rgba(37,99,235,0.25) !important; }
+      .mode-tab-btn.active i, .mode-tab-btn.active .text-primary { color: #ffffff !important; }
+      .mode-tab-btn.active .badge { background: rgba(255, 255, 255, 0.25) !important; color: #ffffff !important; }
 
       /* Step Wizard Cards */
       .step-card { border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px 10px; text-align: center; cursor: pointer; transition: all .2s; background: #fff; }
@@ -248,14 +250,15 @@ try {
       .dashboard-header .search-bar { display: none !important; }
   </style>
   <link rel="stylesheet" href="css/upload_premium.css?v=20261029-1">
+  <link rel="stylesheet" href="css/upload_header.css?v=20261119-1">
   <script src="js/upload_history_pagination.js?v=20261028-1" defer></script>
 </head>
 <body class="upload-premium-page">
 <div class="container-fluid p-0">
   <div class="row g-0">
       <?php include 'sidebar.php'; ?>
-      <div class="col-md-9 col-lg-10 p-0 d-flex flex-column" style="height: 100vh; overflow-y: auto;">
-          <?php $page_icon = 'fas fa-upload'; $hide_header_search = true; include 'header.php'; ?>
+      <div class="col-md-9 col-lg-10 p-0 d-flex flex-column upload-workspace" style="height: 100vh; overflow-y: auto;">
+          <?php $page_title = 'Upload & Import'; $page_subtitle = 'Import asset records from Excel spreadsheets.'; $page_icon = 'fas fa-upload'; $hide_header_search = true; include 'header.php'; ?>
           <div class="pw">
               
               <!-- Header Bar -->

@@ -1,0 +1,20 @@
+/* Upload navigation uses the same header proportions as the dashboard. */
+.upload-premium-page .upload-workspace{min-width:0;background:#edf2f9}
+.upload-premium-page .dashboard-header{padding:15px 23px!important;display:flex;justify-content:space-between;align-items:center;gap:18px;background:#f9fbff;border-bottom:1px solid #d5e0ef;box-shadow:0 2px 6px #193b6004;position:sticky;top:0;z-index:1025;min-height:78px;height:auto!important;flex:0 0 auto!important}
+.upload-premium-page .header-title{min-width:0}
+.upload-premium-page .header-title h2{font-size:19px!important;font-weight:700!important;letter-spacing:-.5px!important;text-transform:none!important;color:#193b60!important;line-height:1.5;margin:0!important;padding:0!important;border:0!important}
+.upload-premium-page .header-title h2 i{font-size:16px;color:#4776b4}
+.upload-premium-page .header-title p{font-size:10px!important;color:#607894;line-height:1.6;margin:3px 0 0!important}
+.upload-premium-page .header-actions{display:flex;align-items:center;gap:11px;min-width:0}
+.upload-premium-page .notification-btn{width:35px;height:35px;background:#edf3fc;border:1px solid #d4e0f1;color:#5d7da5;border-radius:9px}
+.upload-premium-page .date-pill{padding:7px 10px;font-size:10px;border:1px solid #dce5f1;background:#f2f6fc;border-radius:7px;white-space:nowrap;color:#607c9e}
+.upload-premium-page .user-profile{padding:4px 0 4px 12px;gap:9px;border:0;border-left:1px solid #dce5f1;border-radius:0;background:transparent}
+.upload-premium-page .user-avatar{width:34px;height:34px;flex-shrink:0;background:#193b60!important;color:#edf4ff;box-shadow:none}
+.upload-premium-page .user-name{font-size:11px;max-width:175px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#23466e;font-weight:650}
+.upload-premium-page .user-role{font-size:9px;color:#6b83a2}
+.upload-premium-page .user-chevron{font-size:9px;color:#8ba0bc}
+.upload-premium-page .pw{flex:0 0 auto;min-width:0}
+.upload-premium-page .notification-btn:focus-visible,.upload-premium-page .user-profile:focus-visible{outline:2px solid #8bace0;outline-offset:2px}
+@media(min-width:769px){body.upload-premium-page #mainSidebar{position:fixed!important;top:0;height:100dvh!important;overflow-y:auto!important;overscroll-behavior-y:contain}body.upload-premium-page #mainSidebar~.upload-workspace{margin-left:var(--inventory-sidebar-width,205px)!important;width:calc(100% - var(--inventory-sidebar-width,205px))!important;max-width:none!important;flex:0 0 auto!important}}
+@media(max-width:1100px){.upload-premium-page .date-pill{display:none}.upload-premium-page .dashboard-header{gap:12px;padding:13px 18px!important}.upload-premium-page .header-title h2{font-size:18px!important}.upload-premium-page .user-name{max-width:145px}}
+@media(max-width:768px){.upload-premium-page .upload-workspace{margin:0!important;width:100%!important;max-width:100%!important}.upload-premium-page .dashboard-header{padding:12px 16px!important;gap:8px;flex-wrap:wrap;min-height:0}.upload-premium-page .dashboard-header>.d-flex{flex:1;min-width:0}.upload-premium-page .user-info{display:none}.upload-premium-page .header-title p{display:none!important}.upload-premium-page .header-actions{width:auto;flex-shrink:0;gap:8px!important}.upload-premium-page .user-profile{padding-left:8px}.upload-premium-page .user-chevron{display:none}}
