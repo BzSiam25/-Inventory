@@ -845,9 +845,6 @@ try {
                     <div class="d-flex justify-content-between align-items-center bg-light p-2 rounded-2 border">
                         <div class="group-msg-box" style="font-size:0.8rem;"></div>
                         <div class="d-flex align-items-center gap-2">
-                            <button type="button" class="btn btn-sm btn-outline-primary px-3 fw-semibold btn-save-drafts-group" title="Save draft values for selected units">
-                                <i class="fas fa-save me-1"></i> Save Selected Drafts
-                            </button>
                             <button type="button" class="btn btn-sm btn-success px-3 fw-bold btn-save-group" title="Approve selected units and push to active Stock In">
                                 <i class="fas fa-check-circle me-1"></i> <span class="btn-save-label">Approve Selected to Stock</span>
                             </button>
@@ -1446,63 +1443,6 @@ $(document).ready(function () {
             error: function () {
                 $btn.prop('disabled', false).html(originalHtml);
                 showToast('Network error while approving unit', 'error');
-            }
-        });
-    });
-
-    // ── Group Action: Save Selected Drafts ───────────────────────────────────
-    $(document).on('click', '.btn-save-drafts-group', function () {
-        var $btn = $(this);
-        var $card = $btn.closest('.pending-group-card');
-        var $checkedRows = $card.find('.pending-units-tbody tr').filter(function () {
-            var $cb = $(this).find('.unit-select-check');
-            return $cb.length === 0 || $cb.is(':checked');
-        });
-        var $msgBox = $card.find('.group-msg-box');
-
-        if ($checkedRows.length === 0) {
-            $msgBox.html('<span class="text-danger fw-semibold"><i class="fas fa-exclamation-circle me-1"></i>Please select at least one unit checkbox to save drafts.</span>');
-            return;
-        }
-
-        var units = [];
-        $checkedRows.each(function () {
-            units.push(getUnitDataFromRow($(this)));
-        });
-
-        var originalHtml = $btn.html();
-        $btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin me-1"></i>Saving Drafts...');
-        $msgBox.html('<span class="text-muted"><i class="fas fa-spinner fa-spin me-1"></i>Saving drafts...</span>');
-
-        $.ajax({
-            url: 'pending_details.php?action=save_draft_units',
-            type: 'POST',
-            contentType: 'application/json',
-            data: JSON.stringify({ units: units }),
-            dataType: 'json',
-            success: function (resp) {
-                $btn.prop('disabled', false).html(originalHtml);
-                if (resp.status === 'success') {
-                    showToast(resp.message, 'success');
-                    $msgBox.html('<span class="text-success fw-bold"><i class="fas fa-check-circle me-1"></i>' + escapeHtml(resp.message) + '</span>');
-                    $checkedRows.addClass('row-saved-highlight');
-                    $checkedRows.attr('data-is-draft', '1');
-                    $checkedRows.find('.unit-draft-status-badge').html(
-                        '<span class="badge badge-draft-saved" title="Draft saved in database">' +
-                        '<i class="fas fa-bookmark me-0.5"></i> Draft</span>'
-                    );
-                    updateFilterCounts();
-                    applyFilter();
-                    setTimeout(function () {
-                        $checkedRows.removeClass('row-saved-highlight');
-                    }, 2000);
-                } else {
-                    $msgBox.html('<span class="text-danger fw-bold"><i class="fas fa-exclamation-triangle me-1"></i>' + escapeHtml(resp.message) + '</span>');
-                }
-            },
-            error: function () {
-                $btn.prop('disabled', false).html(originalHtml);
-                $msgBox.html('<span class="text-danger fw-bold"><i class="fas fa-exclamation-triangle me-1"></i>Network error while saving drafts.</span>');
             }
         });
     });
