@@ -533,6 +533,23 @@ try {
             background-color: #dcfce7 !important;
             transition: background-color 1s ease;
         }
+        .badge-draft-saved {
+            background-color: #eff6ff !important;
+            color: #1d4ed8 !important;
+            border: 1px solid #bfdbfe !important;
+            font-size: 0.65rem !important;
+            font-weight: 600;
+        }
+        .badge-draft-new {
+            background-color: #f8fafc !important;
+            color: #64748b !important;
+            border: 1px solid #e2e8f0 !important;
+            font-size: 0.65rem !important;
+        }
+        .btn-global-filter {
+            font-size: 0.76rem !important;
+            padding: 0.35rem 0.75rem !important;
+        }
     </style>
 <link rel="stylesheet" href="css/pending_details_premium.css?v=20261028-1">
 </head>
@@ -572,6 +589,29 @@ try {
             <a href="stock_in.php" class="btn btn-sm btn-outline-primary">
                 <i class="fas fa-arrow-left me-1"></i> Back to Stock In
             </a>
+        </div>
+    </div>
+
+    <!-- Quick Filter Bar -->
+    <div class="card border mb-3 shadow-sm bg-white" style="border-radius:10px;">
+        <div class="card-body py-2 px-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <span class="fw-bold text-dark small me-1"><i class="fas fa-filter text-primary me-1"></i>Filter Units:</span>
+                <div class="btn-group btn-group-sm" role="group" id="global-filter-buttons">
+                    <button type="button" class="btn btn-outline-secondary active btn-global-filter" data-filter="all">
+                        <i class="fas fa-list me-1"></i>All Units <span class="badge bg-secondary ms-1" id="global-count-all"><?= $pending_units_total ?></span>
+                    </button>
+                    <button type="button" class="btn btn-outline-primary btn-global-filter" data-filter="draft">
+                        <i class="fas fa-bookmark me-1 text-primary"></i>Drafts Saved <span class="badge bg-primary ms-1" id="global-count-draft">0</span>
+                    </button>
+                    <button type="button" class="btn btn-outline-warning text-dark btn-global-filter" data-filter="pending">
+                        <i class="fas fa-clock me-1 text-warning"></i>Awaiting Details <span class="badge bg-warning text-dark ms-1" id="global-count-pending"><?= $pending_units_total ?></span>
+                    </button>
+                </div>
+            </div>
+            <div class="text-muted small" id="filter-status-hint">
+                Showing all <strong><?= $pending_units_total ?></strong> pending units
+            </div>
         </div>
     </div>
 
@@ -699,12 +739,26 @@ try {
                                     $emp_desig_val = htmlspecialchars($u['purchased_user_designation'] ?? '');
                                     $emp_dept_val = htmlspecialchars($u['purchased_user_dept'] ?? '');
                                     $emp_sec_val = htmlspecialchars($u['purchased_user_section'] ?? '');
+                                    $is_draft_saved = (!empty($u['purbani_serial_number']) || !empty($u['sl_no']));
                                 ?>
-                                    <tr data-unit-id="<?= (int)$u['id'] ?>">
+                                    <tr data-unit-id="<?= (int)$u['id'] ?>" data-is-draft="<?= $is_draft_saved ? '1' : '0' ?>">
                                         <td class="text-center">
                                             <input type="checkbox" class="form-check-input unit-select-check m-0" value="<?= (int)$u['id'] ?>" title="Select this unit">
                                         </td>
-                                        <td class="text-center fw-bold text-muted unit-row-num" style="font-size:0.8rem;"><?= $u_idx + 1 ?></td>
+                                        <td class="text-center fw-bold text-muted unit-row-num" style="font-size:0.8rem;">
+                                            <div><?= $u_idx + 1 ?></div>
+                                            <div class="unit-draft-status-badge mt-1">
+                                                <?php if ($is_draft_saved): ?>
+                                                    <span class="badge badge-draft-saved" title="Draft saved in database">
+                                                        <i class="fas fa-bookmark me-0.5"></i> Draft
+                                                    </span>
+                                                <?php else: ?>
+                                                    <span class="badge badge-draft-new" title="Awaiting draft save or approval">
+                                                        <i class="fas fa-clock me-0.5"></i> New
+                                                    </span>
+                                                <?php endif; ?>
+                                            </div>
+                                        </td>
                                         <?php if (!empty($g['is_shared_target'])):
                                             $shared_label = requisition_shared_target_label($g['allocation_target']);
                                             $shared_parts = preg_split('/\s+\/\s+|\s+-\s+/', $shared_label, 2);
@@ -1133,6 +1187,104 @@ $(document).ready(function () {
             );
             $('#pending-header-badge').text('0 lines · 0 units pending');
         }
+        updateFilterCounts();
+    }
+
+    function updateFilterCounts() {
+        var totalUnits = 0;
+        var draftUnits = 0;
+        var pendingUnits = 0;
+
+        $('.pending-group-card').each(function () {
+            var $card = $(this);
+            var $rows = $card.find('.pending-units-tbody tr');
+            var cardDrafts = 0;
+            var cardPending = 0;
+
+            $rows.each(function () {
+                var isDraft = $(this).attr('data-is-draft') === '1';
+                if (isDraft) {
+                    draftUnits++;
+                    cardDrafts++;
+                } else {
+                    pendingUnits++;
+                    cardPending++;
+                }
+                totalUnits++;
+            });
+
+            var $cardDraftBadge = $card.find('.group-draft-badge');
+            if (cardDrafts > 0) {
+                if ($cardDraftBadge.length === 0) {
+                    $card.find('.group-status-badge').before(
+                        '<span class="badge badge-draft-saved group-draft-badge me-1" style="font-size:0.74rem;">' +
+                        '<i class="fas fa-bookmark me-1"></i>' + cardDrafts + ' draft' + (cardDrafts === 1 ? '' : 's') + '</span>'
+                    );
+                } else {
+                    $cardDraftBadge.html('<i class="fas fa-bookmark me-1"></i>' + cardDrafts + ' draft' + (cardDrafts === 1 ? '' : 's')).show();
+                }
+            } else if ($cardDraftBadge.length > 0) {
+                $cardDraftBadge.hide();
+            }
+        });
+
+        $('#global-count-all').text(totalUnits);
+        $('#global-count-draft').text(draftUnits);
+        $('#global-count-pending').text(pendingUnits);
+    }
+
+    // Filter switching
+    $(document).on('click', '.btn-global-filter', function () {
+        $('.btn-global-filter').removeClass('active');
+        $(this).addClass('active');
+        applyFilter($(this).data('filter'));
+    });
+
+    function applyFilter(filter) {
+        if (!filter) filter = $('.btn-global-filter.active').data('filter') || 'all';
+
+        var visibleCards = 0;
+
+        $('.pending-group-card').each(function () {
+            var $card = $(this);
+            var $rows = $card.find('.pending-units-tbody tr');
+            var visibleInCard = 0;
+
+            $rows.each(function () {
+                var $row = $(this);
+                var isDraft = $row.attr('data-is-draft') === '1';
+
+                if (filter === 'all') {
+                    $row.show();
+                    visibleInCard++;
+                } else if (filter === 'draft') {
+                    if (isDraft) {
+                        $row.show();
+                        visibleInCard++;
+                    } else {
+                        $row.hide();
+                    }
+                } else if (filter === 'pending') {
+                    if (!isDraft) {
+                        $row.show();
+                        visibleInCard++;
+                    } else {
+                        $row.hide();
+                    }
+                }
+            });
+
+            if (visibleInCard > 0) {
+                $card.show();
+                visibleCards++;
+            } else {
+                $card.hide();
+            }
+        });
+
+        var label = filter === 'all' ? 'all' : (filter === 'draft' ? 'draft saved' : 'awaiting details');
+        var count = filter === 'all' ? $('#global-count-all').text() : (filter === 'draft' ? $('#global-count-draft').text() : $('#global-count-pending').text());
+        $('#filter-status-hint').html('Showing <strong>' + count + '</strong> ' + label + ' units across ' + visibleCards + ' lines');
     }
 
     // Toggle select all in a card
@@ -1208,6 +1360,13 @@ $(document).ready(function () {
                     showToast(resp.message, 'success');
                     $btn.html('<i class="fas fa-check text-success me-1"></i>Saved');
                     $tr.addClass('row-saved-highlight');
+                    $tr.attr('data-is-draft', '1');
+                    $tr.find('.unit-draft-status-badge').html(
+                        '<span class="badge badge-draft-saved" title="Draft saved in database">' +
+                        '<i class="fas fa-bookmark me-0.5"></i> Draft</span>'
+                    );
+                    updateFilterCounts();
+                    applyFilter();
                     setTimeout(function () {
                         $tr.removeClass('row-saved-highlight');
                         $btn.html(originalHtml);
@@ -1327,6 +1486,13 @@ $(document).ready(function () {
                     showToast(resp.message, 'success');
                     $msgBox.html('<span class="text-success fw-bold"><i class="fas fa-check-circle me-1"></i>' + escapeHtml(resp.message) + '</span>');
                     $checkedRows.addClass('row-saved-highlight');
+                    $checkedRows.attr('data-is-draft', '1');
+                    $checkedRows.find('.unit-draft-status-badge').html(
+                        '<span class="badge badge-draft-saved" title="Draft saved in database">' +
+                        '<i class="fas fa-bookmark me-0.5"></i> Draft</span>'
+                    );
+                    updateFilterCounts();
+                    applyFilter();
                     setTimeout(function () {
                         $checkedRows.removeClass('row-saved-highlight');
                     }, 2000);
@@ -1453,6 +1619,7 @@ $(document).ready(function () {
     $('.pending-group-card').each(function () {
         updateCardSelectionState($(this));
     });
+    updateFilterCounts();
 
     // ── Refresh button ───────────────────────────────────────────────────────
     $('#btn-refresh-pending').on('click', function () {
