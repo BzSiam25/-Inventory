@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__.'/category_icon_helper.php';
+require_once __DIR__.'/stock_purchase_provenance.php';
 require_once __DIR__.'/requisition_number_helper.php';
 // config.php
 require_once __DIR__ . '/config/app.php';
@@ -830,6 +831,10 @@ class SQLRewriter {
             if ($col === 'id' || $col === 'category_id') continue;
             if (in_array($col, $standard)) {
                 $select_parts[] = "a.`$col`";
+            } elseif ($col === 'service_warranty') {
+                $select_parts[] = "COALESCE(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(a.custom_fields, '$.service_warranty')), 'null'), NULLIF(a.`warranty_period`,''), '') AS `service_warranty`";
+            } elseif ($col === 'replacement_warranty') {
+                $select_parts[] = "COALESCE(NULLIF(a.`warranty_period`,''), NULLIF(JSON_UNQUOTE(JSON_EXTRACT(a.custom_fields, '$.replacement_warranty')), 'null'), '') AS `replacement_warranty`";
             } elseif (isset($mapped[$col])) {
                 $select_parts[] = "a.`{$mapped[$col]}` AS `$col`";
             } else {
@@ -1749,7 +1754,7 @@ if (!function_exists('insert_asset_record')) {
         // 12. Warranties
         $replacement_warranty = $data['replacement_warranty'] ?? $data['warranty_period'] ?? '';
         $service_warranty = $data['service_warranty'] ?? $data['warranty_period'] ?? '';
-        $warranty_period = $data['warranty_period'] ?? ($service_warranty ?: $replacement_warranty);
+        $warranty_period = $data['warranty_period'] ?? (($replacement_warranty && $service_warranty && $replacement_warranty !== $service_warranty) ? ($replacement_warranty . ' (Replacement) | ' . $service_warranty . ' (Service)') : ($replacement_warranty ?: $service_warranty));
 
         if ($has('replacement_warranty')) {
             $insert_data[$get_col('replacement_warranty')] = $replacement_warranty;
@@ -1909,71 +1914,46 @@ if (!function_exists('insert_binned_or_scrapped_record')) {
 if (!function_exists('record_stock_out_assignment')) {
     function record_stock_out_assignment($pdo, $product_id, $company_code, $emp_id = null, $remarks = 'Assigned via Category Entry Form', $stock_in_id = null) {
         if (!$product_id) return false;
+        $ownsTransaction=!$pdo->inTransaction();
         try {
+            if($ownsTransaction)$pdo->beginTransaction();else $pdo->exec("SAVEPOINT assignment_stockout");
             $out_date = date('Y-m-d');
             $emp_val = !empty($emp_id) ? (string)$emp_id : 'N/A';
             
-            // 1. Insert into stock_out history table
-            $stmt_out = $pdo->prepare("INSERT INTO stock_out (product_id, quantity, out_date, emp_id, remarks, company_code) VALUES (?, 1, ?, ?, ?, ?)");
-            $stmt_out->execute([$product_id, $out_date, $emp_val, $remarks, $company_code]);
-
-            // 2. Deduct from stock_in table
-            $st_id_to_deduct = !empty($_POST['stock_in_id']) ? (int)$_POST['stock_in_id'] : $stock_in_id;
-            $purbani_sn = trim($_POST['purbani_serial_number'] ?? $_POST['prd_serial_number'] ?? '');
-            $mfg_sn = trim($_POST['prd_serial_number'] ?? '');
-
-            if ($st_id_to_deduct) {
-                $stmt_st = $pdo->prepare("SELECT id, quantity FROM stock_in WHERE id = ?");
-                $stmt_st->execute([$st_id_to_deduct]);
-                $st_row = $stmt_st->fetch(PDO::FETCH_ASSOC);
-                if ($st_row) {
-                    if ((int)$st_row['quantity'] > 1) {
-                        $upd_st = $pdo->prepare("UPDATE stock_in SET quantity = quantity - 1 WHERE id = ?");
-                        $upd_st->execute([$st_id_to_deduct]);
-                    } else {
-                        $del_st = $pdo->prepare("DELETE FROM stock_in WHERE id = ?");
-                        $del_st->execute([$st_id_to_deduct]);
-                    }
-                }
-            } elseif (!empty($purbani_sn) || !empty($mfg_sn)) {
-                $stmt_st = $pdo->prepare("SELECT id, quantity FROM stock_in WHERE (purbani_serial_number = ? OR prd_serial_number = ?) AND company_code = ? ORDER BY id DESC LIMIT 1");
-                $stmt_st->execute([$purbani_sn, $mfg_sn, $company_code]);
-                $st_row = $stmt_st->fetch(PDO::FETCH_ASSOC);
-                if ($st_row) {
-                    if ((int)$st_row['quantity'] > 1) {
-                        $upd_st = $pdo->prepare("UPDATE stock_in SET quantity = quantity - 1 WHERE id = ?");
-                        $upd_st->execute([$st_row['id']]);
-                    } else {
-                        $del_st = $pdo->prepare("DELETE FROM stock_in WHERE id = ?");
-                        $del_st->execute([$st_row['id']]);
-                    }
-                }
-            } else {
-                // Deduct from the latest available stock_in record matching product & branch
-                $stmt_st = $pdo->prepare("SELECT id, quantity FROM stock_in WHERE product_id = ? AND company_code = ? ORDER BY id DESC LIMIT 1");
-                $stmt_st->execute([$product_id, $company_code]);
-                $st_row = $stmt_st->fetch(PDO::FETCH_ASSOC);
-                if ($st_row) {
-                    if ((int)$st_row['quantity'] > 1) {
-                        $upd_st = $pdo->prepare("UPDATE stock_in SET quantity = quantity - 1 WHERE id = ?");
-                        $upd_st->execute([$st_row['id']]);
-                    } else {
-                        $del_st = $pdo->prepare("DELETE FROM stock_in WHERE id = ?");
-                        $del_st->execute([$st_row['id']]);
-                    }
-                }
+            // 1. Consume availability while retaining the source row and attached documents.
+            $stockId=!empty($_POST['stock_in_id'])?(int)$_POST['stock_in_id']:(int)$stock_in_id;
+            $assetTag=trim($_POST['purbani_serial_number']??'');$hardware=trim($_POST['prd_serial_number']??'');
+            if($stockId){$q=$pdo->prepare('SELECT * FROM stock_in WHERE id=? AND (company_code=? OR consignee_company=?) FOR UPDATE');$q->execute([$stockId,$company_code,$company_code]);}
+            else{
+                $parts=[];$args=[$company_code];if($assetTag!==''){$parts[]='purbani_serial_number=?';$args[]=$assetTag;}if($hardware!==''&&!in_array(strtolower($hardware),['n/a','na','0','-'])){$parts[]='prd_serial_number=?';$args[]=$hardware;}
+                $q=null;if($parts){$q=$pdo->prepare("SELECT * FROM stock_in WHERE company_code=? AND (".implode(' OR ',$parts).") AND quantity>0 AND present_status IN ('In Stock','Available','Assigned') ORDER BY id DESC LIMIT 2 FOR UPDATE");$q->execute($args);}
+            }
+            $rows=$q?$q->fetchAll(PDO::FETCH_ASSOC):[];
+            if(count($rows)>1)throw new RuntimeException('Select the exact Stock In unit before assigning.');
+            if($stockId&&!$rows)throw new RuntimeException('Selected stock unit is unavailable for this company.');
+            if($rows){$stock=$rows[0];if((int)$stock['quantity']<1)throw new RuntimeException('This stock unit has already been assigned.');
+                preserve_assigned_stock_purchase($pdo,$stock,$company_code,$assetTag,$hardware);
+                $remaining=max(0,(int)$stock['quantity']-1);
+                if((float)$stock['unit_price']<=0&&(float)$stock['total_cost']>0)$pdo->prepare('UPDATE stock_in SET unit_price=? WHERE id=?')->execute([(float)$stock['total_cost']/(int)$stock['quantity'],$stock['id']]);
+                $pdo->prepare('UPDATE stock_in SET quantity=?,present_status=? WHERE id=?')->execute([$remaining,$remaining>0?'In Stock':'Assigned',$stock['id']]);
             }
 
-            // 3. Deduct from specific branch stock
+            // 2. Deduct from specific branch stock
             $stmt_b = $pdo->prepare("UPDATE branch_stocks SET current_stock = GREATEST(0, current_stock - 1) WHERE product_id = ? AND company_name = ?");
             $stmt_b->execute([$product_id, $company_code]);
 
-            // 4. Deduct from master overall stock
+            // 3. Deduct from master overall stock
             $stmt_m = $pdo->prepare("UPDATE products SET current_stock = GREATEST(0, current_stock - 1) WHERE id = ?");
             $stmt_m->execute([$product_id]);
 
+            // 4. Insert into stock_out history table
+            $stmt_out = $pdo->prepare("INSERT INTO stock_out (product_id, quantity, out_date, emp_id, remarks, company_code) VALUES (?, 1, ?, ?, ?, ?)");
+            $stmt_out->execute([$product_id, $out_date, $emp_val, $remarks, $company_code]);
+
+            if($ownsTransaction)$pdo->commit();else $pdo->exec("RELEASE SAVEPOINT assignment_stockout");
             return true;
         } catch (Exception $e) {
+            if($pdo->inTransaction()){if($ownsTransaction)$pdo->rollBack();else {$pdo->exec("ROLLBACK TO SAVEPOINT assignment_stockout");$pdo->exec("RELEASE SAVEPOINT assignment_stockout");}}
             error_log("Error in record_stock_out_assignment: " . $e->getMessage());
             return false;
         }

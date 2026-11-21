@@ -76,6 +76,29 @@ try {
         if (empty($item['brand_model']) && !empty($item['product_name'])) {
             $item['brand_model'] = $item['product_name'];
         }
+        $specData = isset($item['specification_data']) ? (is_array($item['specification_data']) ? $item['specification_data'] : json_decode($item['specification_data'], true)) : null;
+        $rep_w = trim((string)($item['replacement_warranty'] ?? ''));
+        $svc_w = trim((string)($item['service_warranty'] ?? ''));
+        if ($rep_w === '' && !empty($specData['replacement_warranty'])) $rep_w = trim((string)$specData['replacement_warranty']);
+        if ($svc_w === '' && !empty($specData['service_warranty'])) $svc_w = trim((string)$specData['service_warranty']);
+
+        $w_period = '';
+        if ($rep_w !== '' && $svc_w !== '') {
+            $w_period = ($rep_w === $svc_w) ? $rep_w : ($rep_w . ' (Replacement) | ' . $svc_w . ' (Service)');
+        } elseif ($rep_w !== '') {
+            $w_period = $rep_w;
+        } elseif ($svc_w !== '') {
+            $w_period = $svc_w;
+        } elseif (!empty($specData['warranty_period'])) {
+            $w_period = trim((string)$specData['warranty_period']);
+            $rep_w = $w_period;
+        } elseif (!empty($item['specification']) && preg_match('/(?:warranty|warrenty)\s*[:=-]?\s*([^|\n;,]+)/i', $item['specification'], $m_war)) {
+            $w_period = trim($m_war[1]);
+            $rep_w = $w_period;
+        }
+        $item['replacement_warranty'] = $rep_w;
+        $item['service_warranty'] = $svc_w;
+        $item['warranty_period'] = $w_period;
         if (empty($item['purchase_date']) && !empty($item['sr_date'])) {
             $item['purchase_date'] = $item['sr_date'];
         }

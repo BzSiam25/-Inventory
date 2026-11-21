@@ -61,7 +61,10 @@ function assign_stock_to_shared_target($pdo, array $ids, array $target): int {
                 if($value!=='')$extra['shared_assignment_fields'][$key]=$value;
             }
             $asset = $pdo->prepare('INSERT INTO assets (category_id,company_code,unique_code,serial_no,purbani_serial_number,prd_serial_number,item_name,brand_model,purchase_from,purchase_date,warranty_period,present_condition,comments,location,date_and_time,custom_fields,unit_price) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,NOW(),?,?)');
-            $asset->execute([$category['id'],$company,$stock['unique_id'] ?: $category['short_name'],is_numeric($stock['sl_no'])?(int)$stock['sl_no']:null,$stock['purbani_serial_number'],$stock['prd_serial_number'],$stock['product_name'],$stock['brand_model'],$stock['purchase_from'],$stock['sr_date'] ?: null,$stock['replacement_warranty'],'Running',$stock['comments'],$company,json_encode($extra,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR),$stock['unit_price']]);
+            $warRep = trim((string)($stock['replacement_warranty'] ?? ''));
+            $warSvc = trim((string)($stock['service_warranty'] ?? ''));
+            $warVal = ($warRep !== '' && $warSvc !== '') ? (($warRep === $warSvc) ? $warRep : ($warRep . ' (Replacement) | ' . $warSvc . ' (Service)')) : ($warRep ?: $warSvc);
+            $asset->execute([$category['id'],$company,$stock['unique_id'] ?: $category['short_name'],is_numeric($stock['sl_no'])?(int)$stock['sl_no']:null,$stock['purbani_serial_number'],$stock['prd_serial_number'],$stock['product_name'],$stock['brand_model'],$stock['purchase_from'],$stock['sr_date'] ?: null,$warVal,'Running',$stock['comments'],$company,json_encode($extra,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR),$stock['unit_price']]);
             $asset_id = (int)$pdo->lastInsertId();
             $remarks = 'Shared assignment: ' . $label . ($section ? ' / '.$section : '') . ($room ? ' / '.$room : '') . ' | Asset #'.$asset_id.' | S/N: '.$stock['purbani_serial_number'];
             $pdo->prepare("INSERT INTO stock_out (product_id,quantity,out_date,emp_id,remarks,company_code) VALUES (?,1,CURDATE(),'N/A',?,?)")->execute([$stock['product_id'],$remarks,$company]);

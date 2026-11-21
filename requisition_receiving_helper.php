@@ -589,7 +589,9 @@ if (!function_exists('process_requisition_partial_receiving')) {
                     'invoice' => trim($metadata['challan_no'] ?? ''),
                     'unit_price' => (float)($metadata['unit_price'][$item_id] ?? 0),
                     'serial' => isset($metadata['unit_serials'][$item_id])?requisition_serial_entries($metadata['unit_serials'][$item_id],$qty_num):trim($metadata['serial_no'][$item_id] ?? ($current_item['serial_no'] ?? '')),
-                    'specification' => trim((string)($metadata['specification'][$item_id] ?? ''))
+                    'specification' => trim((string)($metadata['specification'][$item_id] ?? '')),
+                    'replacement_warranty' => trim((string)($metadata['replacement_warranty'][$item_id] ?? ($metadata['replacement_warranty'] ?? ''))),
+                    'service_warranty' => trim((string)($metadata['service_warranty'][$item_id] ?? ($metadata['service_warranty'] ?? '')))
                 ]);
                 $seen_serials=[];foreach($vendor_lines as $line){foreach(requisition_unit_serials($line['serial'],$line['quantity']) as $serial){if($serial==='')continue;$key=strtolower($serial);if(isset($seen_serials[$key]))throw new InvalidArgumentException('A hardware serial cannot be repeated across vendor allocations.');$seen_serials[$key]=true;}}
                 foreach ($vendor_lines as $vendor_line) {
@@ -600,6 +602,8 @@ if (!function_exists('process_requisition_partial_receiving')) {
                     $vendor_line['company_code']=$original['company_code']??$metadata['company_code'];
                     if(isset($original['unit_specs']))$vendor_line['unit_specs']=$original['unit_specs'];
                     if(isset($original['specification']))$vendor_line['specification']=$original['specification'];
+                    if(isset($original['replacement_warranty']))$vendor_line['replacement_warranty']=$original['replacement_warranty'];
+                    if(isset($original['service_warranty']))$vendor_line['service_warranty']=$original['service_warranty'];
                 }
                 $items_to_process[] = [
                     'item' => $current_item,
@@ -945,8 +949,8 @@ if (!function_exists('process_requisition_partial_receiving')) {
                         $row_company,
                         $challan_no,
                         $purchase_from,
-                        trim((string)($vendor_line['replacement_warranty'] ?? '')),
-                        trim((string)($vendor_line['service_warranty'] ?? '')),
+                        trim((string)($vendor_line['replacement_warranty'] ?? ($metadata['replacement_warranty'][$item['id']] ?? ($metadata['replacement_warranty'] ?? '')))),
+                        trim((string)($vendor_line['service_warranty'] ?? ($metadata['service_warranty'][$item['id']] ?? ($metadata['service_warranty'] ?? '')))),
                         $unit_b_name,
                         $unit_b_emp,
                         $unit_b_desig,

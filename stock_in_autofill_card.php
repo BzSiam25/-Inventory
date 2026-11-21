@@ -299,13 +299,24 @@ $card_company = $company_code ?? ($short_code ?? ($_GET['company'] ?? ''));
                 var wSvc = item.service_warranty || '';
                 var wPer = item.warranty_period || '';
                 if (!wPer) {
-                    if (wRep && wSvc) wPer = wRep + ' (Replacement) | ' + wSvc + ' (Service)';
+                    if (wRep && wSvc) wPer = (wRep === wSvc) ? wRep : (wRep + ' (Replacement) | ' + wSvc + ' (Service)');
                     else if (wRep) wPer = wRep;
                     else if (wSvc) wPer = wSvc;
                 }
-                if (wPer) setVal('warranty_period', wPer);
-                if (wRep) setVal('replacement_warranty', wRep);
-                if (wSvc) setVal('service_warranty', wSvc);
+                if (!wRep && !wSvc && wPer) {
+                    if (/replacement/i.test(wPer) || /service/i.test(wPer)) {
+                        var repPart = wPer.match(/([^|;,/]+)\s*(?:\(Replacement\)|Replacement)/i);
+                        var svcPart = wPer.match(/([^|;,/]+)\s*(?:\(Service\)|Service)/i);
+                        if (repPart) wRep = repPart[1].trim();
+                        if (svcPart) wSvc = svcPart[1].trim();
+                    }
+                    if (!wRep && !wSvc) {
+                        wRep = wPer;
+                    }
+                }
+                setVal('warranty_period', wPer, true);
+                setVal('replacement_warranty', wRep, true);
+                setVal('service_warranty', wSvc, true);
 
                 // 6. User Details
                 var user = item.purchased_for_user || item.purchase_for_user || item.purchase_for || item.existing_user || item.existing_user_name || '';

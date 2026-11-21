@@ -145,86 +145,60 @@ $where_sql = implode(' AND ', $where_clauses);
 // Unified Raw Query Block
 $base_union_sql = "
     SELECT 
-        'asset' AS src_type,
-        a.id AS raw_id,
-        a.purchase_date AS purchase_date,
-        a.item_name AS product_name,
-        a.brand_model AS brand_model,
-        COALESCE(c.name, a.item_name, 'General') AS category_name,
-        a.company_code AS company_code,
-        COALESCE((
-            SELECT s2.challan_no FROM stock_in s2 
-            WHERE (
-                (a.purbani_serial_number IS NOT NULL AND a.purbani_serial_number != '' AND s2.purbani_serial_number = a.purbani_serial_number)
-                OR (a.prd_serial_number IS NOT NULL AND a.prd_serial_number != '' AND s2.prd_serial_number = a.prd_serial_number)
-            ) AND s2.challan_no IS NOT NULL AND s2.challan_no != '' LIMIT 1
-        ), '') AS challan_no,
-        a.purchase_from AS purchase_from,
+        ('asset') COLLATE utf8mb4_unicode_ci AS src_type,a.id AS raw_id,
+        COALESCE(NULLIF(a.purchase_date,'0000-00-00'),ps.sr_date,vr.received_date) AS purchase_date,
+        (a.item_name) COLLATE utf8mb4_unicode_ci AS product_name,
+        a.brand_model COLLATE utf8mb4_unicode_ci AS brand_model,
+        (COALESCE(c.name,a.item_name,'General')) COLLATE utf8mb4_unicode_ci AS category_name,
+        a.company_code COLLATE utf8mb4_unicode_ci AS company_code,
+        (COALESCE(NULLIF(ps.challan_no,''),vr.invoice_no,'')) COLLATE utf8mb4_unicode_ci AS challan_no,
+        (COALESCE(NULLIF(a.purchase_from,''),ps.purchase_from,vr.vendor_name,'')) COLLATE utf8mb4_unicode_ci AS purchase_from,
         1 AS quantity,
-        COALESCE(a.unit_price, 0.00) AS unit_price,
-        COALESCE(a.unit_price, 0.00) AS total_cost,
-        a.purbani_serial_number AS asset_tag,
-        a.prd_serial_number AS serial_no,
-        a.warranty_period AS warranty_period,
-        a.present_condition AS present_condition,
-        a.comments AS comments,
-        CONCAT_WS(' | ', 
-            COALESCE(a.custom_fields, ''),
-            (SELECT s2.requisition_id FROM stock_in s2 WHERE (
-                (a.purbani_serial_number IS NOT NULL AND a.purbani_serial_number != '' AND s2.purbani_serial_number = a.purbani_serial_number)
-                OR (a.prd_serial_number IS NOT NULL AND a.prd_serial_number != '' AND s2.prd_serial_number = a.prd_serial_number)
-            ) AND s2.requisition_id IS NOT NULL AND s2.requisition_id != '' LIMIT 1)
-        ) AS custom_data,
-        CONCAT_WS(' | ', a.unique_code, a.serial_no, a.emp_id, a.location) AS search_metadata,
-        (
-            SELECT COUNT(DISTINCT d.id) 
-            FROM stock_in s2 
-            JOIN stock_in_documents d ON d.stock_in_id = s2.id AND d.status = 'active'
-            WHERE (
-                (a.purbani_serial_number IS NOT NULL AND a.purbani_serial_number != '' AND s2.purbani_serial_number = a.purbani_serial_number)
-                OR (a.prd_serial_number IS NOT NULL AND a.prd_serial_number != '' AND s2.prd_serial_number = a.prd_serial_number)
-            )
-        ) AS doc_count,
-        (
-            SELECT GROUP_CONCAT(DISTINCT CONCAT(d.id, ':', COALESCE(NULLIF(d.document_type, ''), 'Document'), ':', COALESCE(NULLIF(d.original_file_name, ''), d.stored_file_name, 'Attachment')) SEPARATOR '||') 
-            FROM stock_in s2 
-            JOIN stock_in_documents d ON d.stock_in_id = s2.id AND d.status = 'active'
-            WHERE (
-                (a.purbani_serial_number IS NOT NULL AND a.purbani_serial_number != '' AND s2.purbani_serial_number = a.purbani_serial_number)
-                OR (a.prd_serial_number IS NOT NULL AND a.prd_serial_number != '' AND s2.prd_serial_number = a.prd_serial_number)
-            )
-        ) AS doc_list
-    FROM assets a
-    LEFT JOIN categories c ON a.category_id = c.id
-    WHERE a.delete_flag = 0
-
+        COALESCE(NULLIF(a.unit_price,0),NULLIF(ps.unit_price,0),vr.unit_price,0) AS unit_price,
+        COALESCE(NULLIF(a.unit_price,0),NULLIF(ps.unit_price,0),vr.unit_price,0) AS total_cost,
+        (a.purbani_serial_number) COLLATE utf8mb4_unicode_ci AS asset_tag,
+        (a.prd_serial_number) COLLATE utf8mb4_unicode_ci AS serial_no,
+        a.warranty_period COLLATE utf8mb4_unicode_ci AS warranty_period,
+        a.present_condition COLLATE utf8mb4_unicode_ci AS present_condition,
+        a.comments COLLATE utf8mb4_unicode_ci AS comments,
+        (a.custom_fields) COLLATE utf8mb4_unicode_ci AS custom_data,
+        (CONCAT_WS(' | ',a.unique_code,a.serial_no,a.emp_id,a.location,ps.requisition_id,vr.requisition_id)) COLLATE utf8mb4_unicode_ci AS search_metadata,
+        (SELECT COUNT(*) FROM stock_in_documents d WHERE d.stock_in_id=ps.id AND d.status='active') AS doc_count,
+        ((SELECT GROUP_CONCAT(CONCAT(d.id,':',COALESCE(NULLIF(d.document_type,''),'Document'),':',COALESCE(NULLIF(d.original_file_name,''),d.stored_file_name,'Attachment')) SEPARATOR '||') FROM stock_in_documents d WHERE d.stock_in_id=ps.id AND d.status='active')) COLLATE utf8mb4_unicode_ci AS doc_list,
+        CONVERT(JSON_EXTRACT(IF(JSON_VALID(a.custom_fields),a.custom_fields,'{}'),'$.purchase_documents') USING utf8mb4) COLLATE utf8mb4_unicode_ci AS recovered_documents
+    FROM assets a LEFT JOIN categories c ON c.id=a.category_id
+    LEFT JOIN stock_in ps ON ps.id=(
+        SELECT s2.id FROM stock_in s2 WHERE (s2.company_code COLLATE utf8mb4_unicode_ci=a.company_code COLLATE utf8mb4_unicode_ci OR s2.consignee_company COLLATE utf8mb4_unicode_ci=a.company_code COLLATE utf8mb4_unicode_ci) AND (
+          s2.id=CAST(JSON_UNQUOTE(JSON_EXTRACT(IF(JSON_VALID(a.custom_fields),a.custom_fields,'{}'),'$.stock_in_id')) AS UNSIGNED)
+          OR (NULLIF(a.purbani_serial_number,'') IS NOT NULL AND s2.purbani_serial_number COLLATE utf8mb4_unicode_ci=a.purbani_serial_number COLLATE utf8mb4_unicode_ci AND (NULLIF(a.prd_serial_number,'') IS NULL OR s2.prd_serial_number COLLATE utf8mb4_unicode_ci=a.prd_serial_number COLLATE utf8mb4_unicode_ci))
+          OR (NULLIF(a.prd_serial_number,'') IS NOT NULL AND a.prd_serial_number NOT IN ('N/A','NA','0','-') AND s2.prd_serial_number COLLATE utf8mb4_unicode_ci=a.prd_serial_number COLLATE utf8mb4_unicode_ci)
+        ) ORDER BY (s2.id=CAST(JSON_UNQUOTE(JSON_EXTRACT(IF(JSON_VALID(a.custom_fields),a.custom_fields,'{}'),'$.stock_in_id')) AS UNSIGNED)) DESC,s2.id DESC LIMIT 1
+    )
+    LEFT JOIN requisition_vendor_receipts vr ON vr.id=CAST(JSON_UNQUOTE(JSON_EXTRACT(IF(JSON_VALID(a.custom_fields),a.custom_fields,'{}'),'$.purchase_receipt_id')) AS UNSIGNED) AND vr.company_code COLLATE utf8mb4_unicode_ci=a.company_code COLLATE utf8mb4_unicode_ci
+    WHERE a.delete_flag=0
     UNION ALL
-
     SELECT 
-        'stock_in' AS src_type,
-        s.id AS raw_id,
-        s.sr_date AS purchase_date,
-        COALESCE(p.product_name, s.brand_model, 'General Product') AS product_name,
-        s.brand_model AS brand_model,
-        COALESCE(p.category, 'General') AS category_name,
-        COALESCE(s.company_code, s.consignee_company, 'HO') AS company_code,
-        s.challan_no AS challan_no,
-        s.purchase_from AS purchase_from,
-        s.quantity AS quantity,
-        COALESCE(s.unit_price, 0.00) AS unit_price,
-        COALESCE(s.total_cost, s.unit_price * s.quantity, 0.00) AS total_cost,
-        COALESCE(s.purbani_serial_number, s.product_prd_serial_number, '') AS asset_tag,
-        s.prd_serial_number AS serial_no,
-        COALESCE(s.service_warranty, s.replacement_warranty, '') AS warranty_period,
-        s.present_status AS present_condition,
-        s.comments AS comments,
-        CONCAT_WS(' | ', s.specification, s.purchase_for_user, s.purchased_for_user_id, s.purchased_user_dept, s.purchased_user_designation, s.requisition_id, s.sl_no, s.unique_id) AS custom_data,
-        CONCAT_WS(' | ', s.product_prd_serial_number, s.purbani_serial_number, s.prd_serial_number) AS search_metadata,
-        (SELECT COUNT(*) FROM stock_in_documents d WHERE d.stock_in_id = s.id AND d.status = 'active') AS doc_count,
-        (SELECT GROUP_CONCAT(DISTINCT CONCAT(d.id, ':', COALESCE(NULLIF(d.document_type, ''), 'Document'), ':', COALESCE(NULLIF(d.original_file_name, ''), d.stored_file_name, 'Attachment')) SEPARATOR '||') FROM stock_in_documents d WHERE d.stock_in_id = s.id AND d.status = 'active') AS doc_list
-    FROM stock_in s
-    LEFT JOIN products p ON s.product_id = p.id
-    WHERE s.purbani_serial_number IS NULL OR s.purbani_serial_number = '' OR s.purbani_serial_number NOT IN (SELECT purbani_serial_number FROM assets WHERE purbani_serial_number IS NOT NULL AND purbani_serial_number != '')
+        ('stock_in') COLLATE utf8mb4_unicode_ci AS src_type,s.id AS raw_id,s.sr_date AS purchase_date,
+        (COALESCE(p.product_name,s.brand_model,'General Product')) COLLATE utf8mb4_unicode_ci AS product_name,
+        s.brand_model COLLATE utf8mb4_unicode_ci AS brand_model,
+        (COALESCE(p.category,'General')) COLLATE utf8mb4_unicode_ci AS category_name,
+        (COALESCE(s.company_code,s.consignee_company,'HO')) COLLATE utf8mb4_unicode_ci AS company_code,
+        s.challan_no COLLATE utf8mb4_unicode_ci AS challan_no,
+        s.purchase_from COLLATE utf8mb4_unicode_ci AS purchase_from,s.quantity,
+        COALESCE(NULLIF(s.unit_price,0),s.total_cost/NULLIF(s.quantity,0),0) AS unit_price,
+        COALESCE(NULLIF(s.unit_price,0)*s.quantity,s.total_cost,0) AS total_cost,
+        (COALESCE(NULLIF(s.purbani_serial_number,''),s.product_prd_serial_number,'')) COLLATE utf8mb4_unicode_ci AS asset_tag,
+        (s.prd_serial_number) COLLATE utf8mb4_unicode_ci AS serial_no,
+        (CONCAT_WS(' | ',NULLIF(s.replacement_warranty,''),NULLIF(s.service_warranty,''))) COLLATE utf8mb4_unicode_ci AS warranty_period,
+        (s.present_status) COLLATE utf8mb4_unicode_ci AS present_condition,
+        s.comments COLLATE utf8mb4_unicode_ci AS comments,
+        (CONCAT_WS(' | ',s.specification,s.purchase_for_user,s.purchased_for_user_id,s.purchased_user_dept,s.purchased_user_designation,s.requisition_id,s.sl_no,s.unique_id)) COLLATE utf8mb4_unicode_ci AS custom_data,
+        (CONCAT_WS(' | ',s.product_prd_serial_number,s.purbani_serial_number,s.prd_serial_number)) COLLATE utf8mb4_unicode_ci AS search_metadata,
+        (SELECT COUNT(*) FROM stock_in_documents d WHERE d.stock_in_id=s.id AND d.status='active') AS doc_count,
+        ((SELECT GROUP_CONCAT(CONCAT(d.id,':',COALESCE(NULLIF(d.document_type,''),'Document'),':',COALESCE(NULLIF(d.original_file_name,''),d.stored_file_name,'Attachment')) SEPARATOR '||') FROM stock_in_documents d WHERE d.stock_in_id=s.id AND d.status='active')) COLLATE utf8mb4_unicode_ci AS doc_list,
+        CONVERT(NULL USING utf8mb4) COLLATE utf8mb4_unicode_ci AS recovered_documents
+    FROM stock_in s LEFT JOIN products p ON p.id=s.product_id
+    WHERE s.quantity>0 AND (COALESCE(s.returned_asset_id,0)=0 OR NOT EXISTS (SELECT 1 FROM assets returned_asset WHERE returned_asset.id=s.returned_asset_id AND returned_asset.delete_flag=0))
 ";
 
 // 4. Summary Key Performance Metrics
@@ -277,6 +251,12 @@ if ($per_page_param !== 'all') {
 $stmt = $pdo->prepare($data_sql);
 $stmt->execute($params);
 $purchases = $stmt->fetchAll(PDO::FETCH_ASSOC);
+foreach($purchases as &$purchase){
+    $documents=json_decode($purchase['recovered_documents']??'[]',true)?:[];$extra=[];
+    foreach($documents as $index=>$document){if(empty($document['payment_slip_path']))continue;$name=$document['payment_slip_original_name']??basename($document['payment_slip_path']);$extra[]='asset-'.$purchase['raw_id'].'-'.$index.':Invoice:'.str_replace('||',' ',$name);}
+    if($extra){$purchase['doc_list']=implode('||',array_filter([$purchase['doc_list']??'',implode('||',$extra)]));$purchase['doc_count']=(int)$purchase['doc_count']+count($extra);}
+}unset($purchase);
+
 
 // 6. CSV Export Handler
 if (isset($_GET['export']) && $_GET['export'] === 'csv') {
@@ -1233,74 +1213,6 @@ if ($search_query !== '') $active_filters_count++;
         <div class="alert alert-<?=$level?> py-2 small" role="status"><?=htmlspecialchars($_SESSION[$flash])?></div>
         <?php unset($_SESSION[$flash]);endif;endforeach;?>
         <?php if($is_admin):?><div class="d-flex align-items-center justify-content-between mb-2 no-print"><span class="small text-muted"><?=$show_deleted?'Deleted purchase history — restore any record below.':'Delete removes history only. Stock and devices stay unchanged.'?></span><a class="btn-stripe-secondary" href="purchase_history.php?<?=htmlspecialchars(http_build_query(array_merge($_GET,['history_view'=>$show_deleted?'active':'deleted','page'=>1])))?>"><?=$show_deleted?'Active History':'Deleted History'?></a></div><?php endif;?>
-        <!-- 2. Stripe Financial KPI Cards -->
-        <div class="stripe-kpi-grid">
-            <!-- Metric 1: Total Spend -->
-            <div class="stripe-kpi-card">
-                <div>
-                    <div class="stripe-kpi-header">
-                        <span class="stripe-kpi-title">Gross Procurement Spend</span>
-                        <i class="fas fa-wallet stripe-kpi-icon" style="color: var(--stripe-brand);"></i>
-                    </div>
-                    <div class="stripe-kpi-amount font-mono" style="color: var(--stripe-brand);">
-                        ৳ <?= number_format($total_spend, 2) ?>
-                    </div>
-                </div>
-                <div class="stripe-kpi-subtext">
-                    <i class="fas fa-circle-check" style="color: #00875a; font-size: 11px;"></i>
-                    <span><?= $priced_records_count > 0 ? "Priced purchases: $priced_records_count" : "Dynamic procurement log" ?></span>
-                </div>
-            </div>
-
-            <!-- Metric 2: Procured Units -->
-            <div class="stripe-kpi-card">
-                <div>
-                    <div class="stripe-kpi-header">
-                        <span class="stripe-kpi-title">Units Procured</span>
-                        <i class="fas fa-boxes-stacked stripe-kpi-icon" style="color: #00875a;"></i>
-                    </div>
-                    <div class="stripe-kpi-amount font-mono" style="color: var(--stripe-text-primary);">
-                        <?= number_format($total_quantity) ?> <span style="font-size: 14px; font-weight: 500; color: var(--stripe-text-secondary);">Units</span>
-                    </div>
-                </div>
-                <div class="stripe-kpi-subtext">
-                    <span>Total physical inventory received</span>
-                </div>
-            </div>
-
-            <!-- Metric 3: Purchase Entries -->
-            <div class="stripe-kpi-card">
-                <div>
-                    <div class="stripe-kpi-header">
-                        <span class="stripe-kpi-title">Procurement Entries</span>
-                        <i class="fas fa-receipt stripe-kpi-icon"></i>
-                    </div>
-                    <div class="stripe-kpi-amount font-mono" style="color: var(--stripe-text-primary);">
-                        <?= number_format($total_records) ?> <span style="font-size: 14px; font-weight: 500; color: var(--stripe-text-secondary);">Records</span>
-                    </div>
-                </div>
-                <div class="stripe-kpi-subtext">
-                    <span>Audit ledger entries</span>
-                </div>
-            </div>
-
-            <!-- Metric 4: Active Suppliers -->
-            <div class="stripe-kpi-card">
-                <div>
-                    <div class="stripe-kpi-header">
-                        <span class="stripe-kpi-title">Active Suppliers</span>
-                        <i class="fas fa-handshake stripe-kpi-icon" style="color: var(--stripe-amber);"></i>
-                    </div>
-                    <div class="stripe-kpi-amount font-mono" style="color: var(--stripe-text-primary);">
-                        <?= number_format($total_vendors) ?> <span style="font-size: 14px; font-weight: 500; color: var(--stripe-text-secondary);">Vendors</span>
-                    </div>
-                </div>
-                <div class="stripe-kpi-subtext">
-                    <span><?= $avg_unit_price > 0 ? "Avg: ৳ " . number_format($avg_unit_price, 2) : "Verified supplier network" ?></span>
-                </div>
-            </div>
-        </div>
-
         <!-- 3. Stripe Pill-Shaped Filter Control Panel -->
         <div class="stripe-filter-card no-print">
             <div class="stripe-filter-header">

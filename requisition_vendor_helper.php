@@ -34,7 +34,9 @@ function normalize_requisition_vendor_lines(array $lines, int $quantity, array $
         $result[] = ['upload_index'=>(string)$line_index,'quantity' => $qty, 'vendor' => $vendor, 'invoice' => $invoice,
             'unit_price' => $price === '' ? $defaults['unit_price'] : (float)$price,
             'serial' => isset($line['unit_serials'])?requisition_serial_entries($line['unit_serials'],$qty):trim((string)($line['serial'] ?? '')),
-            'specification' => trim((string)($line['specification'] ?? ($defaults['specification'] ?? '')))];
+            'specification' => trim((string)($line['specification'] ?? ($defaults['specification'] ?? ''))),
+            'replacement_warranty'=>trim((string)($line['replacement_warranty']??$defaults['replacement_warranty']??'')),
+            'service_warranty'=>trim((string)($line['service_warranty']??$defaults['service_warranty']??''))];
         $sum += $qty;
     }
     if ($sum !== $quantity) throw new InvalidArgumentException('Vendor quantities must equal the item receiving quantity.');

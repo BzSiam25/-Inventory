@@ -11,20 +11,16 @@ require 'config.php';
 $is_admin = (isset($_SESSION['is_admin']) && $_SESSION['is_admin']) || (function_exists('is_super_admin') && is_super_admin()) || (function_exists('is_company_admin') && is_company_admin());
 $user_branch = function_exists('get_user_company') ? get_user_company() : (isset($_SESSION['factory_name']) ? $_SESSION['factory_name'] : 'HO');
 
-$doc_id = (int)($_GET['id'] ?? 0);
-if ($doc_id <= 0) {
-    http_response_code(400);
-    die("Invalid document ID.");
+$documentToken=(string)($_GET['id']??'');
+if(preg_match('/^asset-([1-9][0-9]*)-([0-9]+)$/',$documentToken,$match)){
+    $stmt=$pdo->prepare('SELECT company_code,custom_fields FROM assets WHERE id=? AND delete_flag=0');$stmt->execute([(int)$match[1]]);$asset=$stmt->fetch(PDO::FETCH_ASSOC);
+    if(!$asset||!check_company_access($asset['company_code'])){http_response_code(403);exit('Document access denied.');}
+    $custom=json_decode($asset['custom_fields']??'{}',true)?:[];$saved=$custom['purchase_documents'][(int)$match[2]]??null;
+    $doc=$saved?['file_path'=>$saved['payment_slip_path']??'','original_file_name'=>$saved['payment_slip_original_name']??'Invoice','file_extension'=>$saved['payment_slip_ext']??'','mime_type'=>$saved['payment_slip_mime']??'','company_code'=>$asset['company_code']]:null;
+}else{
+    $doc_id=(int)$documentToken;if($doc_id<=0){http_response_code(400);exit('Invalid document ID.');}
+    $stmt=$pdo->prepare("SELECT d.*,s.company_code FROM stock_in_documents d LEFT JOIN stock_in s ON d.stock_in_id=s.id WHERE d.id=? AND d.status='active'");$stmt->execute([$doc_id]);$doc=$stmt->fetch(PDO::FETCH_ASSOC);
 }
-
-$stmt = $pdo->prepare("
-    SELECT d.*, s.company_code 
-    FROM stock_in_documents d 
-    LEFT JOIN stock_in s ON d.stock_in_id = s.id 
-    WHERE d.id = ? AND d.status = 'active'
-");
-$stmt->execute([$doc_id]);
-$doc = $stmt->fetch(PDO::FETCH_ASSOC);
 
 if (!$doc) {
     http_response_code(404);

@@ -206,12 +206,28 @@ document.addEventListener('DOMContentLoaded', function() {
             if (rawDate) {
                 setVal('purchase_date', rawDate.split(' ')[0]);
             }
-            var w = item.replacement_warranty || item.service_warranty || item.warranty_period || '';
-            if (w) {
-                setVal('warranty_period', w);
-                if (item.replacement_warranty) setVal('replacement_warranty', item.replacement_warranty);
-                if (item.service_warranty) setVal('service_warranty', item.service_warranty);
+            var rep = item.replacement_warranty || '';
+            var svc = item.service_warranty || '';
+            var warranty = item.warranty_period || '';
+            if (!warranty) {
+                if (rep && svc) warranty = (rep === svc) ? rep : (rep + ' (Replacement) | ' + svc + ' (Service)');
+                else if (rep) warranty = rep;
+                else if (svc) warranty = svc;
             }
+            if (!rep && !svc && warranty) {
+                if (/replacement/i.test(warranty) || /service/i.test(warranty)) {
+                    var repPart = warranty.match(/([^|;,/]+)\s*(?:\(Replacement\)|Replacement)/i);
+                    var svcPart = warranty.match(/([^|;,/]+)\s*(?:\(Service\)|Service)/i);
+                    if (repPart) rep = repPart[1].trim();
+                    if (svcPart) svc = svcPart[1].trim();
+                }
+                if (!rep && !svc) {
+                    rep = warranty;
+                }
+            }
+            setVal('warranty_period', warranty, true);
+            setVal('replacement_warranty', rep, true);
+            setVal('service_warranty', svc, true);
             if (item.product_serial_number || item.serial_number || item.sl_no) {
                 var sn = item.product_serial_number || item.serial_number || item.sl_no;
                 setVal('serial_number', sn);

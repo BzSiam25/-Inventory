@@ -71,6 +71,27 @@ try {
         if (strcasecmp($effectiveCompany, $company) !== 0) continue;
         $brand_val = !empty($row['brand_model']) ? $row['brand_model'] : (!empty($row['product_name']) ? $row['product_name'] : '');
         $psn = !empty($row['purbani_serial_number']) ? $row['purbani_serial_number'] : (!empty($row['product_prd_serial_number']) ? $row['product_prd_serial_number'] : ($row['company_code'] . '-' . ($row['unique_id'] ?: 'ASSET') . '-' . ($row['sl_no'] ?? $row['id'])));
+        $specData = isset($row['specification_data']) ? (is_array($row['specification_data']) ? $row['specification_data'] : json_decode($row['specification_data'], true)) : null;
+        $rep_w = trim((string)($row['replacement_warranty'] ?? ''));
+        $svc_w = trim((string)($row['service_warranty'] ?? ''));
+        if ($rep_w === '' && !empty($specData['replacement_warranty'])) $rep_w = trim((string)$specData['replacement_warranty']);
+        if ($svc_w === '' && !empty($specData['service_warranty'])) $svc_w = trim((string)$specData['service_warranty']);
+
+        $w_period = '';
+        if ($rep_w !== '' && $svc_w !== '') {
+            $w_period = ($rep_w === $svc_w) ? $rep_w : ($rep_w . ' (Replacement) | ' . $svc_w . ' (Service)');
+        } elseif ($rep_w !== '') {
+            $w_period = $rep_w;
+        } elseif ($svc_w !== '') {
+            $w_period = $svc_w;
+        } elseif (!empty($specData['warranty_period'])) {
+            $w_period = trim((string)$specData['warranty_period']);
+            $rep_w = $w_period;
+        } elseif (!empty($row['specification']) && preg_match('/(?:warranty|warrenty)\s*[:=-]?\s*([^|\n;,]+)/i', $row['specification'], $m_war)) {
+            $w_period = trim($m_war[1]);
+            $rep_w = $w_period;
+        }
+
         $items[] = [
             'stock_in_id' => $row['id'],
             'product_id' => $row['product_id'],
@@ -84,13 +105,13 @@ try {
             'brand_model' => $brand_val,
             'product_name' => $row['product_name'],
             'specification' => $row['specification'] ?? '',
-            'specification_data' => isset($row['specification_data']) ? json_decode($row['specification_data'],true) : null,
+            'specification_data' => $specData,
             'purchase_date' => $row['sr_date'] ?? '',
             'purchase_from' => $row['purchase_from'] ?? '',
             'purchase_from_vendor' => $row['purchase_from'] ?? '',
-            'replacement_warranty' => $row['replacement_warranty'] ?? '',
-            'service_warranty' => $row['service_warranty'] ?? '',
-            'warranty_period' => !empty($row['replacement_warranty']) ? $row['replacement_warranty'] : ($row['service_warranty'] ?? ''),
+            'replacement_warranty' => $rep_w,
+            'service_warranty' => $svc_w,
+            'warranty_period' => $w_period,
             'purchase_for' => $row['purchase_for_user'] ?? ($row['purchased_for_user'] ?? ''),
             'purchased_for_user' => $row['purchase_for_user'] ?? ($row['purchased_for_user'] ?? ''),
             'purchased_for_user_id' => $row['purchased_for_user_id'] ?? '',
