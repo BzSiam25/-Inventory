@@ -73,7 +73,7 @@ if (!empty($emp_id) && isset($pdo)) {
 }
 
 // Strictly Super Admin and Admin only. Moderators are completely blocked from System Info.
-if (!$is_super_admin && !$is_admin) {
+if (!$is_super_admin && !$is_admin && !inventory_can_module($pdo,'system')) {
     $_SESSION['error'] = "Access Denied: System Information module is restricted to Administrators only.";
     header("Location: dashboard.php");
     exit();

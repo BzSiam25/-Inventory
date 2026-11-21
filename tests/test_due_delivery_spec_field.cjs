@@ -13,8 +13,8 @@ assert(
 );
 
 assert(
-    /field\(['"]specification['"]/i.test(dueTrackingContent),
-    'due-tracking.js must invoke field() for specification'
+    dueTrackingContent.includes('[unit_specs]'),
+    'due-tracking.js must submit specification fields per device'
 );
 
 assert(

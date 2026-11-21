@@ -4,6 +4,7 @@
 
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/notification_helper.php';
+require_once __DIR__ . '/asset_spec_schema.php';
 require_once __DIR__ . '/requisition_vendor_helper.php';
 require_once __DIR__ . '/requisition_allocation_helper.php';
 require_once __DIR__ . '/service_receiving_helper.php';
@@ -65,6 +66,7 @@ if (!function_exists('ensure_requisition_receiving_schema')) {
 
             // 2C. Columns for stock_in table to support multi-unit requisition tracking
             $stock_in_cols = [
+                'specification_data' => "LONGTEXT NULL",
                 'requisition_id' => "VARCHAR(100) NULL DEFAULT NULL",
                 'requisition_item_id' => "INT NULL DEFAULT NULL",
                 'assigned_employee_id' => "VARCHAR(100) NULL DEFAULT NULL",
@@ -596,6 +598,7 @@ if (!function_exists('process_requisition_partial_receiving')) {
                     $original=$metadata['vendor_lines'][$item_id][$vendor_line['upload_index']]??[];
                     $vendor_line['receiving_date']=$original['receiving_date']??$metadata['sr_date'];
                     $vendor_line['company_code']=$original['company_code']??$metadata['company_code'];
+                    if(isset($original['unit_specs']))$vendor_line['unit_specs']=$original['unit_specs'];
                     if(isset($original['specification']))$vendor_line['specification']=$original['specification'];
                 }
                 $items_to_process[] = [
@@ -927,6 +930,7 @@ if (!function_exists('process_requisition_partial_receiving')) {
                     }
 
                     $unit_serial = $serial_parts[$u];
+                    $unitSpec = $vendor_line['unit_specs'][$u] ?? null;
 
                     $stock_in_stmt->execute([
                         $product_id,
@@ -934,8 +938,8 @@ if (!function_exists('process_requisition_partial_receiving')) {
                         null, // Purbani sequence is generated when pending details are completed.
                         '', // Hardware serials must not become company asset tags.
                         $unit_serial,
-                        !empty($item['specification']) ? trim($item['specification']) : $item_name_clean,
-                        !empty($metadata['entry_fields_validated']) ? trim((string)($vendor_line['specification'] ?? '')) : (!empty($vendor_line['specification']) ? trim($vendor_line['specification']) : (!empty($item['specification']) ? trim($item['specification']) : '')),
+                        $unitSpec !== null ? ($unitSpec['brand_model'] ?? '') : (!empty($item['specification']) ? trim($item['specification']) : $item_name_clean),
+                        $unitSpec !== null ? asset_spec_summary($unitSpec,asset_spec_fields($category_name)) : (!empty($metadata['entry_fields_validated']) ? trim((string)($vendor_line['specification'] ?? '')) : (!empty($vendor_line['specification']) ? trim($vendor_line['specification']) : (!empty($item['specification']) ? trim($item['specification']) : ''))),
                         $unit_serial,
                         $sr_date,
                         $row_company,
@@ -957,6 +961,7 @@ if (!function_exists('process_requisition_partial_receiving')) {
                         $assigned_emp_id
                     ]);
                     $created_id = (int)$pdo->lastInsertId();
+                    if($unitSpec !== null){$pdo->prepare('UPDATE stock_in SET specification_data=? WHERE id=?')->execute([json_encode($unitSpec,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR),$created_id]);}
                     $created_stock_in_ids[] = $created_id;
                     $stock_vendor_document_keys[$created_id]=$vendor_document_key;
                     $link_vendor_receipt->execute([$vendor_receipt_id, $created_id]);

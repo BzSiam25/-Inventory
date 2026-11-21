@@ -53,7 +53,7 @@ try {
         $asset_counts[$row['category_id']] = $row['cnt'];
     }
     // Scrap count
-    $s_stmt = $pdo->prepare("SELECT COUNT(*) FROM assets WHERE scrap_flag = 1 AND delete_flag = 0$comp_sql$return_stock_visibility");
+    $s_stmt = $pdo->prepare("SELECT COUNT(*) FROM scrap WHERE 1=1$comp_sql");
     $s_stmt->execute($comp_args);
     $asset_counts['scrap'] = $s_stmt->fetchColumn();
 } catch (Exception $e) {}

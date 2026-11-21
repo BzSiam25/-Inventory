@@ -1,0 +1,17 @@
+/* Landing navigation, using the inventory navy/blue palette. */
+body.homepage #navbar{display:flex;justify-content:space-between;align-items:center;gap:24px;padding:13px max(24px,calc((100% - 1220px)/2));min-height:78px;background:#f9fbff;border-bottom:1px solid #d4e0f0;box-shadow:0 3px 12px #193b6005;z-index:1030}
+.homepage #navbar .brand img{height:33px;width:auto;max-width:160px}
+.homepage #navbar .nav-links{gap:4px;padding:5px;background:#eaf0fa;border:1px solid #dce5f3;border-radius:9px}
+.homepage #navbar .nav-links a{display:block;padding:7px 12px;border:1px solid transparent;border-radius:6px;font-size:12px;font-weight:550;color:#536b8b;white-space:nowrap;line-height:1.5}
+.homepage #navbar .nav-links a:hover{background:#e0eafa;color:#2459ba}.homepage #navbar .nav-links a.active{background:#fff;border-color:#d1def0;color:#2459ba;box-shadow:0 2px 3px #193b6005}
+.homepage #navbar .nav-actions{display:flex;align-items:center;gap:12px;min-width:0}
+.homepage #navbar .btn-primary-nav{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:38px;padding:9px 14px;background:#2459ba;color:white;border:1px solid #2459ba;border-radius:7px;font-size:12px;line-height:1.5;white-space:nowrap;box-shadow:0 2px 4px #193b6009}
+.homepage #navbar .btn-ghost{font-size:11px;color:#4b6587;font-weight:550;padding:7px 0;text-decoration:none}
+.homepage #navbar .home-user-link{display:flex;align-items:center;gap:8px;max-width:185px}
+.homepage #navbar .home-user-link>i{display:grid;place-items:center;width:29px;height:29px;flex-shrink:0;border-radius:50%;background:#e6eefb;color:#587caf;font-size:13px}
+.homepage #navbar .home-user-link>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.homepage #navbar .nav-toggle{border:1px solid #d1def0;background:#eff4fc;color:#315b90;border-radius:7px;width:36px;height:36px;padding:0;font-size:15px;align-items:center;justify-content:center}
+.homepage :is(#home,#assets,#modules,#companies){scroll-margin-top:100px}
+@media(max-width:1120px){body.homepage #navbar{padding:12px 22px;gap:16px}.homepage #navbar .nav-links a{font-size:11px;padding:7px 9px}.homepage #navbar .brand img{max-width:125px;height:30px}.homepage #navbar .home-user-link{max-width:145px}}
+@media(max-width:900px){body.homepage #navbar{min-height:68px;padding:12px 20px}.homepage #navbar .nav-links{display:none}.homepage #navbar .nav-toggle{display:flex}.homepage #navbar .nav-links.open{display:flex;position:absolute;top:calc(100% + 8px);left:16px;right:16px;flex-direction:column;align-items:stretch;gap:3px;padding:10px;background:#f8fbff;border:1px solid #d4e0f0;box-shadow:0 12px 30px #193b6012;border-radius:10px}.homepage #navbar .nav-links a{padding:10px 12px;font-size:12px}.homepage #navbar .mobile-action-item{display:block!important}.homepage #navbar .home-user-link{max-width:180px}}
+@media(max-width:580px){body.homepage #navbar{padding:12px 16px;gap:10px}.homepage #navbar .home-user-link{display:none}.homepage #navbar .nav-actions{gap:8px}.homepage #navbar .btn-primary-nav{font-size:10px;min-height:35px;padding:8px 10px}.homepage #navbar .brand img{max-width:112px;height:28px}.homepage #navbar .btn-ghost:not(.home-user-link){font-size:10px}}

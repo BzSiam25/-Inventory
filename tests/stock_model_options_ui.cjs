@@ -18,6 +18,12 @@ const script=source.slice(source.indexOf('<script>')+8,source.lastIndexOf('</scr
   if(await page.locator('#stock_in_id').inputValue()!=='12'||await page.locator('#brand_model option:checked').getAttribute('data-index')!=='1')throw Error('Identical model selected the wrong stock unit');
   if(await page.locator('#specification').inputValue()!=='Processor: Core i5 | RAM: 16GB | SSD: 512GB')throw Error('Receiving specification did not auto-fill');
   await page.locator('#brand_model').selectOption({index:1});if(await page.locator('#specification').inputValue()!=='')throw Error('Previous product specification retained');
+  await page.evaluate(()=>{for(const key of ['processor','ram','ssd','display_size']){const input=document.createElement('input');input.id=key;document.querySelector('form').append(input);}window.stockRows[1].specification_data={processor:'Core i7 exact',ram:'16',ssd:'512 GB',display_size:'14',specification:''};document.getElementById('brand_model').dispatchEvent(new Event('focus'));});
+  await page.waitForTimeout(100);
+  await page.locator('#brand_model').selectOption({index:2});
+  if(await page.locator('#ram').inputValue()!=='16'||await page.locator('#processor').inputValue()!=='Core i7 exact'||await page.locator('#specification').inputValue()!=='')throw Error('Structured specification did not override legacy parser');
+  if(await page.locator('#stock_in_id').inputValue()!=='12')throw Error('Structured spec changed stock identity');
+  await page.locator('#brand_model').selectOption({index:1});if(await page.locator('#ram').inputValue()!=='')throw Error('Stale structured RAM retained');
   await page.locator('#brand_model').selectOption({index:2});
   await page.evaluate(()=>{window.stockRows=window.stockRows.slice(0,1);document.getElementById('brand_model').dispatchEvent(new Event('focus'));});
   await page.waitForFunction(()=>document.querySelectorAll('#brand_model option').length===2);

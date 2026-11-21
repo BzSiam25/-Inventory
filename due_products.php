@@ -28,7 +28,7 @@ if(empty($_SESSION['due_receive_csrf']))$_SESSION['due_receive_csrf']=bin2hex(ra
 if (isset($_GET['action']) && $_GET['action'] === 'get_service_receive_data') {
     header('Content-Type: application/json; charset=utf-8'); header('Cache-Control: no-store');
     try {
-        if (!(is_super_admin() || is_company_admin())) throw new RuntimeException('Administrator access required.');
+        if (!inventory_can_manage_module($pdo,'receiving')) throw new RuntimeException('Administrator access required.');
         $request = get_service_requisition($pdo,trim((string)($_GET['req_id']??'')));
         $selected = null;
         foreach ($request['items'] as $item) if ((int)$item['id']===(int)($_GET['item_id']??0)) $selected=$item;
@@ -75,6 +75,7 @@ if (isset($_GET['action']) && $_GET['action'] === 'get_req_receive_data') {
     $data = get_product_requisition_receiving_data($pdo, $req_id);
     if ($data) {
         $parent = $data['requisition'];
+        foreach($data['items'] as &$specItem){$specItem['resolved_category']=requisition_spec_category($pdo,$specItem);$specItem['spec_fields']=asset_spec_fields($specItem['resolved_category']);}unset($specItem);
         $items = $data['items'];
         $req_company = !empty($parent['company_name']) ? $parent['company_name'] : (!empty($items[0]['company_name']) ? $items[0]['company_name'] : 'HO');
         if (function_exists('check_company_access') && !check_company_access($req_company)) {
@@ -101,7 +102,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['action']) && 
     $target_company = $is_sa_post ? trim($_POST['company_code'] ?? 'HO') : $user_comp_post;
 
     $receive_ajax=strpos($_SERVER['HTTP_ACCEPT']??'','application/json')!==false;
-    if(!(is_super_admin()||is_company_admin())||!hash_equals($_SESSION['due_receive_csrf'],(string)($_POST['csrf']??''))){http_response_code(403);if($receive_ajax){header('Content-Type: application/json');echo json_encode(['success'=>false,'message'=>'Access denied or session expired. Refresh and try again.']);}else echo 'Access denied or session expired.';exit;}
+    if(!inventory_can_manage_module($pdo,'receiving')||!hash_equals($_SESSION['due_receive_csrf'],(string)($_POST['csrf']??''))){http_response_code(403);if($receive_ajax){header('Content-Type: application/json');echo json_encode(['success'=>false,'message'=>'Access denied or session expired. Refresh and try again.']);}else echo 'Access denied or session expired.';exit;}
     $metadata=['payment_documents'=>[]];
     try {
         $request=get_product_requisition_receiving_data($pdo,$req_id);
@@ -110,6 +111,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['action']) && 
         foreach($request['items'] as $item)if((int)$item['id']===$item_id){$selected_item=$item;break;}
         if(!$selected_item)throw new InvalidArgumentException('Requisition item not found.');
         $due=max(0,(int)($selected_item['requested_qty']?:$selected_item['quantity'])-(int)$selected_item['received_qty']);
+        foreach($request['items'] as &$specItem){$specItem['resolved_category']=requisition_spec_category($pdo,$specItem);}unset($specItem);
         $entry_data=build_due_product_receipts($_POST['entries']??[],$request['items'],$item_id,$_FILES['entry_documents']??[],get_factory_names(),fn($company)=>check_company_access($company),get_requisition_invoices($pdo,$req_id));
         $recv_qtys=$entry_data['receiving_now'];$metadata=$entry_data['metadata'];
         $metadata['payment_documents']=store_requisition_receipt_documents([],$entry_data['vendor_files'],$metadata['vendor_lines'],$recv_qtys);
@@ -142,7 +144,7 @@ $flash_error = $_SESSION['flash_error'] ?? '';
 if(!$dueLiveRequest)unset($_SESSION['flash_success'], $_SESSION['flash_error']);
 
 $is_super_admin = is_super_admin();
-$is_admin       = is_company_admin() || $is_super_admin;
+$is_admin       = inventory_can_manage_module($pdo,'receiving');
 $user_company   = get_user_company();
 
 $q = trim($_GET['q'] ?? '');
@@ -232,12 +234,12 @@ function build_due_url($params = []) {
   
   <!-- Vanilla JS Engine -->
   <script src="js/due_invoice_manager.js?v=20261116-9" defer></script>
-  <script src="js/due-tracking.js?v=20261119-1" defer></script>
+  <script src="js/due-tracking.js?v=20261119-3" defer></script>
   <script src="js/receive_window.js?v=20261116-8" defer></script>
   <script src="js/service_receiving.js?v=20261112-1" defer></script>
   <script src="js/due_live.js?v=20261116-1" defer></script>
 
-<link rel="stylesheet" href="css/due_receiving_entries.css?v=20261117-1">
+<link rel="stylesheet" href="css/due_receiving_entries.css?v=20261119-2">
 <link rel="stylesheet" href="css/receive_window.css?v=20261116-8">
 </head>
 <body>

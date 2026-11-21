@@ -25,7 +25,7 @@ function ensure_requisition_invoice_schema(PDO $pdo): void {
     $ready[$key]=true;
 }
 function requisition_invoice_access(PDO $pdo,string $req,bool $write=false): array {
-    if($write&&!is_super_admin()&&!is_company_admin())throw new RuntimeException('Administrator access required.');
+    if($write&&!inventory_can_manage_module($pdo,'receiving'))throw new RuntimeException('Administrator access required.');
     $q=$pdo->prepare('SELECT * FROM product_requisition WHERE requisition_id=?'.($write?' FOR UPDATE':''));$q->execute([$req]);$parent=$q->fetch(PDO::FETCH_ASSOC);
     if(!$parent||!check_company_access($parent['company_name']?:'HO'))throw new RuntimeException('Requisition unavailable or company access denied.');
     return $parent;

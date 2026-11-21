@@ -63,7 +63,7 @@ if (!empty($emp_id) && isset($pdo)) {
 }
 
 // Strictly Super Admin and Admin only. Moderators are completely blocked from Email Info.
-if (!$is_super_admin && !$is_admin) {
+if (!$is_super_admin && !$is_admin && !inventory_can_module($pdo,'email')) {
     $_SESSION['error'] = "Access Denied: Email Information module is restricted to Administrators only.";
     header("Location: dashboard.php");
     exit();

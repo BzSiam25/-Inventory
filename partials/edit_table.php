@@ -106,8 +106,23 @@ foreach ($EDIT_COLUMNS as $_ec) {
               $key = $ec['key'];
               $typ = $ec['type'] ?? 'text';
               $val = $item[$key] ?? '';
-              if ($key === 'purchase_condition' && empty($val)) {
-                $val = 'New Laptop';
+              if ($key === 'purchase_condition') {
+                $u_code = strtoupper(trim($item['unique_code'] ?? ''));
+                if ($u_code === 'RFLP' || stripos($val, 'rf') !== false) {
+                  $val = 'RF Laptop';
+                } elseif (empty($val)) {
+                  if (stripos($item['brand_model'] ?? '', 'RF') !== false) {
+                    $val = 'RF Laptop';
+                  } else {
+                    $val = 'New Laptop';
+                  }
+                }
+              }
+              if ($key === 'purchased_for_user_designation' && empty($val) && !empty($item['purchased_for_user_id']) && function_exists('get_employee_designation_by_id')) {
+                $val = get_employee_designation_by_id($pdo ?? null, $item['purchased_for_user_id']);
+              }
+              if ($key === 'existing_user_designation' && empty($val) && !empty($item['existing_user_id']) && function_exists('get_employee_designation_by_id')) {
+                $val = get_employee_designation_by_id($pdo ?? null, $item['existing_user_id']);
               }
             ?>
             <?php if ($typ === 'date'): ?>

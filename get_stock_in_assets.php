@@ -84,6 +84,7 @@ try {
             'brand_model' => $brand_val,
             'product_name' => $row['product_name'],
             'specification' => $row['specification'] ?? '',
+            'specification_data' => isset($row['specification_data']) ? json_decode($row['specification_data'],true) : null,
             'purchase_date' => $row['sr_date'] ?? '',
             'purchase_from' => $row['purchase_from'] ?? '',
             'purchase_from_vendor' => $row['purchase_from'] ?? '',

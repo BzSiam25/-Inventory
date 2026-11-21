@@ -157,20 +157,34 @@ function initReceiveDialog() {
         const branch=field('company','Target branch','select');for(const [code,name] of Object.entries(config.companies)){if(config.restrictedCompany&&code!==config.restrictedCompany)continue;branch.add(new Option(name+' ('+code+')',code));}branch.value=config.restrictedCompany||context.company;
         const qty=field('quantity','Quantity to receive now','number');qty.min='1';qty.max=itemDue();qty.step='1';qty.value=first?itemDue():1;qty.dataset.receiptQuantity='1';
         const invoiceCoverage=field('invoice_coverage','Total quantity on this invoice (including later deliveries)','number');invoiceCoverage.min='1';invoiceCoverage.max=itemUncovered();invoiceCoverage.value=first?Math.max(1,itemUncovered()):1;
-        const spec=field('specification','Specification','textarea',{wide:true,optional:true});spec.rows=3;spec.maxLength=4000;spec.placeholder='e.g. Core i5 11th Gen, 16GB RAM, 512GB SSD';
+        // Specifications are recorded alongside each individual hardware serial.
         const serial=document.createElement('input');serial.type='hidden';serial.name='entries['+index+'][serial]';grid.append(serial);
         const serialPanel=document.createElement('section');serialPanel.className='receipt-unit-serials receipt-entry-wide';serialPanel.hidden=!product.value;grid.append(serialPanel);
         function renderSerials(clear=false){
             const values=clear?[]:[...serialPanel.querySelectorAll('[data-unit-serial]')].map(input=>input.value);
+            const previousSpecs=clear?[]:[...serialPanel.querySelectorAll('[data-unit-specs]')].map(group=>Object.fromEntries([...group.querySelectorAll('[data-spec-key]')].map(input=>[input.dataset.specKey,input.value])));
             serialPanel.replaceChildren();serialPanel.hidden=!product.value;
             const item=selectedItem();if(!item){serial.value='';return;}
             const title=document.createElement('strong');title.textContent='Hardware serials · '+(item.item_name||'Selected product');serialPanel.append(title);
-            const help=document.createElement('small');help.dataset.serialHelp='1';help.textContent='Each box belongs to one '+(item.item_name||'product')+'. These serials will be saved only against this product.';serialPanel.append(help);
+            const help=document.createElement('small');help.dataset.serialHelp='1';help.textContent='Each box belongs to one '+(item.item_name||'product')+'. Each device keeps its own specification when assigned.';serialPanel.append(help);
+            const fields=item.spec_fields||{brand_model:'Brand / Model',specification:'Specification'};
+            const copy=document.createElement('button');copy.type='button';copy.className='btn btn-sm btn-outline-primary';copy.textContent='Copy first device specifications to all';
+            copy.addEventListener('click',()=>{const groups=[...serialPanel.querySelectorAll('[data-unit-specs]')];const source=Object.fromEntries([...groups[0].querySelectorAll('[data-spec-key]')].map(input=>[input.dataset.specKey,input.value]));for(const group of groups.slice(1))for(const input of group.querySelectorAll('[data-spec-key]'))input.value=source[input.dataset.specKey]??'';refresh();});
             const count=Math.max(0,Math.min(Number(qty.max)||itemDue(),Math.floor(Number(qty.value)||0)));
+            if(count>1)serialPanel.append(copy);
             for(let unit=0;unit<count;unit++){
                 const label=document.createElement('label');label.className='receipt-unit-serial-row';const name=document.createElement('span');name.textContent=(item.item_name||'Product')+' · Unit '+(unit+1);
                 const input=document.createElement('input');input.type='text';input.name='entries['+index+'][unit_serials][]';input.required=true;input.maxLength=150;input.dataset.unitSerial='1';input.placeholder='Hardware serial for unit '+(unit+1);input.value=values[unit]||'';
-                input.addEventListener('input',()=>{serial.value=[...serialPanel.querySelectorAll('[data-unit-serial]')].map(field=>field.value.trim()).join(', ');input.setCustomValidity(/[,;\r\n\uFF0C\u060C]/.test(input.value)?'Enter only one serial number in this box.':'');});label.append(name,input);serialPanel.append(label);
+                input.addEventListener('input',()=>{serial.value=[...serialPanel.querySelectorAll('[data-unit-serial]')].map(field=>field.value.trim()).join(', ');input.setCustomValidity(/[,;\r\n\uFF0C\u060C]/.test(input.value)?'Enter only one serial number in this box.':'');});label.append(name,input);
+                const device=document.createElement('fieldset');device.className='receipt-device-spec';const legend=document.createElement('legend');legend.textContent=(item.item_name||'Product')+' - Device '+(unit+1);device.append(legend,label);
+                const fieldsGrid=document.createElement('div');fieldsGrid.className='receipt-entry-grid';fieldsGrid.dataset.unitSpecs=String(unit);
+                for(const [key,title] of Object.entries(fields)){
+                    const fieldLabel=document.createElement('label');fieldLabel.className='receipt-entry-field';const caption=document.createElement('span');caption.textContent=title;
+                    const control=document.createElement(key==='specification'?'textarea':'input');control.dataset.specKey=key;control.name='entries['+index+'][unit_specs]['+unit+']['+key+']';control.maxLength=key==='specification'?4000:255;
+                    if(key==='display_size'){control.type='number';control.min='0.01';control.step='any';}else if(key!=='specification')control.type='text';else control.rows=2;
+                    control.value=previousSpecs[unit]?.[key]??(key==='brand_model'?(item.specification||''):'');fieldLabel.append(caption,control);fieldsGrid.append(fieldLabel);
+                }
+                device.append(fieldsGrid);serialPanel.append(device);
             }
             serial.value=[...serialPanel.querySelectorAll('[data-unit-serial]')].map(field=>field.value.trim()).join(', ');
         }
@@ -206,7 +220,7 @@ function initReceiveDialog() {
             useSavedInvoice();
         };
         savedInvoice.addEventListener('change',useSavedInvoice);
-        product.addEventListener('change',()=>{qty.value=product.value?1:'';qty.max=itemDue();price.value='';spec.value='';repWarranty.value='';serWarranty.value='';lastSelection='';renderSerials(true);card.refreshInvoices();refresh();});
+        product.addEventListener('change',()=>{qty.value=product.value?1:'';qty.max=itemDue();price.value='';repWarranty.value='';serWarranty.value='';lastSelection='';renderSerials(true);card.refreshInvoices();refresh();});
         card.querySelector('.receipt-entry-remove').addEventListener('click',()=>{if(list.children.length>1){card.remove();refresh();showError('');}});list.append(card);card.refreshInvoices();refresh();
     }
     dialog.querySelector('.due-dialog-close').addEventListener('click',()=>{if(!busy&&!context?.invoiceSaving)dialog.close();});document.getElementById('dialogCancelBtn').addEventListener('click',()=>{if(!busy&&!context?.invoiceSaving)dialog.close();});dialog.addEventListener('cancel',e=>{if(busy||context?.invoiceSaving)e.preventDefault();});

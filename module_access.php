@@ -1,6 +1,6 @@
 <?php
 function inventory_modules(): array { return [
-    'assets'=>['label'=>'Asset management','routes'=>['item.php','view_details.php','view_details_category_rows.php','server.php','laptop.php','desktop_pc.php','printer.php','scanner.php','router_and_ap.php','switch.php','photocopier.php','dvr_nvr.php','cctv.php','projector.php','pabx.php','attendance_device.php','accessories_and_others.php','category_template.php','list.php','shared_assets.php','shared_assignment_table.php','shared_asset_assignment.php','all_data.php','asset_profiles_view.php']],
+    'assets'=>['label'=>'Asset management','routes'=>['item.php','view_details.php','view_details_category_rows.php','server.php','laptop.php','rf_laptop.php','desktop_pc.php','printer.php','scanner.php','router_and_ap.php','switch.php','photocopier.php','dvr_nvr.php','cctv.php','projector.php','pabx.php','attendance_device.php','accessories_and_others.php','category_template.php','list.php','shared_assets.php','shared_assignment_table.php','shared_asset_assignment.php','all_data.php','asset_profiles_view.php']],
     'upload'=>['label'=>'Upload & import','routes'=>['upload.php','process_upload.php','bulk_import.php','import_batch.php','validate_batch.php']],
     'recycle'=>['label'=>'Recycle bin','routes'=>['recyclebin.php','scrap.php']],
     'all_data'=>['label'=>'All table data','routes'=>['all_table_data.php']],

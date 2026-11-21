@@ -246,6 +246,7 @@ try {
     .col-md-9.col-lg-10 { background-color: #f8fafc !important; }
   </style>
   <link rel="stylesheet" href="css/dashboard_home.css?v=20261101-2">
+  <link rel="stylesheet" href="css/dashboard_workspace.css?v=20261119-3">
 
   <script>
     setTimeout(() => {
@@ -326,7 +327,7 @@ try {
     <?php include 'sidebar.php'; ?>
     
     <!-- MAIN CONTENT MUST BE SECOND -->
-    <div class="col-md-9 col-lg-10 p-0 d-flex flex-column" style="height: 100vh; background-color: #f8fafc; overflow-y: auto; overflow-x: hidden;">
+    <div class="col-md-9 col-lg-10 p-0 d-flex flex-column dashboard-workspace">
 
       <?php $page_icon = 'fas fa-home'; include 'header.php'; ?>
 
@@ -337,7 +338,7 @@ try {
           <a href="due_products.php" class="dashboard-due-link"><i class="fas fa-clipboard-list" aria-hidden="true"></i> Due products <span><?= number_format((int)$due_metrics['total_due_qty']) ?></span><i class="fas fa-arrow-right" aria-hidden="true"></i></a>
         </section>
 <?php if ($is_super_admin): ?>
-        <details class="dashboard-security"><summary><span><i class="fas fa-shield-halved" aria-hidden="true"></i> Administrator access <small>Super admin only</small></span><span class="security-summary-action">Registration key <i class="fas fa-chevron-down" aria-hidden="true"></i></span></summary>
+        <details class="dashboard-security"><summary><span class="registration-key-heading"><span class="registration-key-icon"><i class="fas fa-key" aria-hidden="true"></i></span><span class="registration-key-copy"><span class="registration-key-title">Admin Registration Key <small>Super Admin only</small></span><span class="registration-key-description">Use this key to authorize a new administrator account.</span></span></span><span class="security-summary-action"><span class="registration-key-open-label">View key</span><span class="registration-key-close-label">Close</span><i class="fas fa-chevron-down" aria-hidden="true"></i></span></summary>
         <!-- Super Admin Security Secret Key Card -->
         <div class="card mb-4" style="background: linear-gradient(135deg, #1E3A8A 0%, #1E40AF 50%, #2563EB 100%); border: none; border-radius: 14px; box-shadow: 0 4px 20px rgba(37,99,235,0.15); color: #fff;">
           <div class="card-body p-3 p-md-3">
@@ -510,6 +511,7 @@ try {
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/js/bootstrap.bundle.min.js"></script>
 <?php include 'footer.php'; ?>
 <script src="js/dashboard_office_live.js?v=20261029-1"></script>
+<script src="js/dashboard_sticky_heading.js?v=20261119-1"></script>
 </body>
 </html>
 

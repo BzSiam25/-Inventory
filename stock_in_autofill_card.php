@@ -136,7 +136,7 @@ $card_company = $company_code ?? ($short_code ?? ($_GET['company'] ?? ''));
                 if (resetBtn) resetBtn.style.display = 'inline-block';
 
                 // Each selection describes one physical stock unit.
-                ['processor','ram','display_size','nv','nvme','ssd','hdd','motherboard','psu','graphics_card'].forEach(function(key) {
+                ['processor','ram','display_size','nv','nvme','ssd','hdd','motherboard','psu','graphics_card','specification','type','color_bw','toner_cartiage','mode'].forEach(function(key) {
                     setVal(key, '', true);
                 });
                 // 1. Direct and normalized property assignment
@@ -203,7 +203,7 @@ $card_company = $company_code ?? ($short_code ?? ($_GET['company'] ?? ''));
 
                 // 4. Dynamic Specification string parser
                 setVal('specification', item.specification || '', true);
-            if (item.specification) {
+            if (item.specification && !item.specification_data) {
                     setVal('specification', item.specification);
 
                     var rawParts = item.specification.split(/[|\n;]/);
@@ -278,6 +278,11 @@ $card_company = $company_code ?? ($short_code ?? ($_GET['company'] ?? ''));
                     }
                 }
 
+                // Structured per-unit values take precedence; never infer from free text.
+                if(item.specification_data && typeof item.specification_data === 'object'){
+                    Object.keys(item.specification_data).forEach(function(key){if(key!=='brand_model' && /^[a-z][a-z0-9_]*$/.test(key))setVal(key,item.specification_data[key],true);});
+                }
+
                 // 5. Purchase & Warranty info
                 var vendor = item.purchase_from_vendor || item.purchase_from || '';
                 if (vendor) {
@@ -347,6 +352,20 @@ $card_company = $company_code ?? ($short_code ?? ($_GET['company'] ?? ''));
                 // 7. Present Condition & Comments (Default to 'Running' when assigning on entry form)
                 var targetCondition = (item.present_condition && item.present_condition.toLowerCase() !== 'in stock') ? item.present_condition : 'Running';
                 setVal('present_condition', targetCondition);
+
+                // Purchase Condition resolution
+                var pCond = item.purchase_condition || '';
+                if (!pCond) {
+                    var isRf = (item.unique_code && item.unique_code.toUpperCase() === 'RFLP') ||
+                               (item.product_name && /rf\b/i.test(item.product_name)) ||
+                               (item.brand_model && /rf\b/i.test(item.brand_model)) ||
+                               (item.category && /rf/i.test(item.category));
+                    pCond = isRf ? 'RF Laptop' : 'New Laptop';
+                } else if (/rf/i.test(pCond)) {
+                    pCond = 'RF Laptop';
+                }
+                setVal('purchase_condition', pCond);
+
                 if (item.installed_location) setVal('installed_location', item.installed_location);
                 if (item.used_for) setVal('used_for', item.used_for);
                 if (item.comments) setVal('comments', item.comments);

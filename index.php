@@ -87,8 +87,9 @@ $category_icon_fallback = [
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
 <link rel="icon" href="img/logo_purbani.png">
 <link rel="stylesheet" href="css/index.css?v=20261027-4">
+<link rel="stylesheet" href="css/home_navigation.css?v=20261119-1">
 </head>
-<body>
+<body class="homepage">
 
 <nav class="nav" id="navbar">
   <a href="index.php" class="brand"><img src="img/logo_purbani.png" alt="Purbani Group"></a>
@@ -108,7 +109,7 @@ $category_icon_fallback = [
   </ul>
   <div class="nav-actions">
     <?php if ($is_logged_in): ?>
-    <a href="profile.php" class="btn-ghost"><i class="fas fa-user-circle me-1"></i> <?= htmlspecialchars($user_display_name) ?></a>
+    <a href="profile.php" class="btn-ghost home-user-link" title="<?= htmlspecialchars($user_display_name) ?>"><i class="fas fa-user-circle" aria-hidden="true"></i><span><?= htmlspecialchars($user_display_name) ?></span></a>
     <a href="dashboard.php" class="btn-primary-nav"><i class="fas fa-th-large me-1"></i> Dashboard</a>
     <?php else: ?>
     <a href="login.php" class="btn-ghost">Sign In</a>
@@ -279,6 +280,7 @@ $category_icon_fallback = [
   </div>
 </section>
 
+<?php if (!$is_logged_in): ?>
 <section class="cta-section">
   <div class="cta-inner">
     <h2>Ready to Access the System?</h2>
@@ -289,6 +291,7 @@ $category_icon_fallback = [
     </div>
   </div>
 </section>
+<?php endif; ?>
 
 <footer class="footer">
   <div class="footer-inner">

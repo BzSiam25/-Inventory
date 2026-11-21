@@ -34,6 +34,31 @@ if (!function_exists('fmt_date_time')) {
     }
 }
 
+if (!function_exists('get_employee_designation_by_id')) {
+    function get_employee_designation_by_id($pdo, $emp_id) {
+        static $cache = [];
+        $emp_id = trim((string)$emp_id);
+        if ($emp_id === '' || strtolower($emp_id) === 'n/a' || strtolower($emp_id) === 'none' || strtolower($emp_id) === 'null') {
+            return '';
+        }
+        if (array_key_exists($emp_id, $cache)) {
+            return $cache[$emp_id];
+        }
+        $cache[$emp_id] = '';
+        try {
+            if ($pdo instanceof PDO) {
+                $stmt = $pdo->prepare("SELECT designation FROM employee_info WHERE emp_id = ? LIMIT 1");
+                $stmt->execute([$emp_id]);
+                $val = $stmt->fetchColumn();
+                if ($val !== false && $val !== null) {
+                    $cache[$emp_id] = trim((string)$val);
+                }
+            }
+        } catch (\Throwable $e) {}
+        return $cache[$emp_id];
+    }
+}
+
 // === CENTRALIZED DATABASE VIRTUALIZATION LAYER (PHASE 4) ===
 
 if (!class_exists('MockStatement')) {
@@ -595,6 +620,7 @@ class SQLRewriter {
                 'existing_company', 'purchased_for_user', 'purchased_for_user_id', 'purchased_for_user_designation', 'purchased_for_dept',
                 'purchase_date', 'replacement_warranty', 'service_warranty', 'purchase_from_vendor',
                 'present_condition', 'servicing_date', 'comments', 'emp_id', 'h_w_replace_history',
+                'purchase_condition',
                 'delete_flag', 'transfer_flag', 'scrap_flag', 'location', 'date_and_time',
                 'existing_section', 'purchased_for_user_section', 'purchased_for_user_company',
                 'return_status', 'item_condition', 'old_user'
@@ -606,6 +632,7 @@ class SQLRewriter {
                 'existing_company', 'purchased_for_user', 'purchased_for_user_id', 'purchased_for_user_designation', 'purchased_for_dept',
                 'purchase_date', 'replacement_warranty', 'service_warranty', 'purchase_from_vendor',
                 'present_condition', 'servicing_date', 'comments', 'emp_id', 'h_w_replace_history',
+                'purchase_condition',
                 'delete_flag', 'transfer_flag', 'scrap_flag', 'location', 'date_and_time',
                 'existing_section', 'purchased_for_user_section', 'purchased_for_user_company',
                 'return_status', 'item_condition', 'old_user'
@@ -2022,4 +2049,6 @@ if(isset($pdo)&&$pdo instanceof PDO){
   if(isset($_POST[$key])&&is_string($_POST[$key]))$_POST[$key]=resolve_requisition_number($pdo,trim($_POST[$key]));
  }
 }
+require_once __DIR__.'/module_access.php';
+if(isset($pdo))inventory_enforce_route($pdo);
 ?>

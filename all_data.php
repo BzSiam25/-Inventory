@@ -62,12 +62,19 @@ try {
 
   // Handle Delete All Action (move matching records to Recycle Bin)
   if (isset($_REQUEST['delete_all']) && $_REQUEST['delete_all'] === 'true' && ($is_admin || $is_super_admin)) {
+      if($item==='scrap'){
+          $message='Manage scrap removal from the Scrap Item page.';
+          if($is_ajax){header('Content-Type: application/json');echo json_encode(['success'=>false,'message'=>$message]);}
+          else{$_SESSION['message']=$message;$_SESSION['alert_type']='warning';header('Location: all_table_data.php?item=scrap');}
+          exit;
+      }
+
       $target_company = isset($_REQUEST['target_company']) ? trim($_REQUEST['target_company']) : '__ALL__';
       if (!$is_super_admin) {
           $target_company = $user_company;
       }
 
-      $del_where = [all_data_return_stock_exclusion()];
+      $del_where = [all_data_record_exclusion($item)];
       $del_params = [];
 
       if (in_array('delete_flag', $all_columns)) {
@@ -160,7 +167,7 @@ try {
   $item_name_filter = isset($_GET['item_name']) ? trim($_GET['item_name']) : '';
   $date_range = isset($_GET['date_range']) ? trim($_GET['date_range']) : '';
 
-  $where_clauses = [all_data_return_stock_exclusion()];
+  $where_clauses = [all_data_record_exclusion($item)];
   $params = [];
 
   if (in_array('delete_flag', $all_columns)) {
@@ -510,7 +517,7 @@ body, .main-content, .container-fluid {
                   </div>
                   <button id="btn-export" class="btn btn-sm btn-outline-success" type="button" style="font-size: 0.8rem;"><i class="fas fa-file-export me-1"></i> Export</button>
                   <button id="btn-refresh" class="btn btn-sm btn-outline-primary" type="button" style="font-size: 0.8rem;"><i class="fas fa-sync-alt"></i></button>
-                  <?php if ($total_rows > 0 && ($is_admin || $is_super_admin)): ?>
+                  <?php if ($total_rows > 0 && ($is_admin || $is_super_admin) && $item !== 'scrap'): ?>
                   <button type="button" class="btn btn-sm btn-danger ms-1" id="btn-delete-all"
                           data-item="<?= htmlspecialchars($item) ?>"
                           data-item-title="<?= htmlspecialchars($item_title) ?>"

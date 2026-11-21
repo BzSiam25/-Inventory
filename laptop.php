@@ -107,6 +107,10 @@ if ($action == 'entry') {
     $existing_company = $_POST['existing_company'];
     $purchased_for_user = $_POST['purchased_for_user'];
     $purchased_for_user_id = empty($_POST['purchased_for_user_id']) ? null : $_POST['purchased_for_user_id'];
+    $purchased_for_user_designation = trim($_POST['purchased_for_user_designation'] ?? '');
+    if (empty($purchased_for_user_designation) && !empty($purchased_for_user_id) && function_exists('get_employee_designation_by_id')) {
+        $purchased_for_user_designation = get_employee_designation_by_id($pdo, $purchased_for_user_id);
+    }
     $purchased_for_user_section = $_POST['purchased_for_user_section'];
     $purchased_for_user_company = $_POST['purchased_for_user_company'];
     $purchased_for_dept = $_POST['purchased_for_dept'];
@@ -115,7 +119,23 @@ if ($action == 'entry') {
     $service_warranty = $_POST['service_warranty'];
     $purchase_from_vendor = $_POST['purchase_from_vendor'];
     $present_condition = $_POST['present_condition'];
-    $purchase_condition = !empty($_POST['purchase_condition']) ? trim($_POST['purchase_condition']) : 'New Laptop';
+
+    $raw_pc = trim($_POST['purchase_condition'] ?? '');
+    if (stripos($raw_pc, 'rf') !== false) {
+        $purchase_condition = 'RF Laptop';
+    } elseif (stripos($raw_pc, 'new') !== false) {
+        $purchase_condition = 'New Laptop';
+    } elseif (!empty($raw_pc)) {
+        $purchase_condition = $raw_pc;
+    } else {
+        $u_code = strtoupper(trim($unique_code ?? ''));
+        $cat_norm = strtolower(str_replace(['-', '_', ' '], '', $category ?? ''));
+        if ($u_code === 'RFLP' || strpos($cat_norm, 'rf') !== false) {
+            $purchase_condition = 'RF Laptop';
+        } else {
+            $purchase_condition = 'New Laptop';
+        }
+    }
     $servicing_date = empty($_POST['servicing_date']) ? '0000-00-00' : $_POST['servicing_date'];
     $comments = $_POST['comments'];
     $emp_id = $_SESSION['emp_id'];
@@ -142,12 +162,12 @@ if ($action == 'entry') {
     $sql = "INSERT INTO laptop (company_code, unique_code, purbani_serial_number, item_name, prd_serial_number, 
                                      brand_model, processor, ram, nv, ssd, hdd, display_size, existing_user, existing_user_id, 
                                      existing_user_designation, existing_section, existing_dept, existing_company, purchased_for_user, 
-                                     purchased_for_user_id, purchased_for_user_section, purchased_for_user_company, purchased_for_dept, purchase_date, replacement_warranty, service_warranty, 
+                                     purchased_for_user_id, purchased_for_user_designation, purchased_for_user_section, purchased_for_user_company, purchased_for_dept, purchase_date, replacement_warranty, service_warranty, 
                                   purchase_from_vendor, present_condition, purchase_condition, servicing_date, comments, serial_no, emp_id, date_and_time$extra_cols) 
               VALUES (:company_code, :unique_code, :purbani_serial_number, :item_name, :prd_serial_number, 
                       :brand_model, :processor, :ram, :nv, :ssd, :hdd, :display_size, :existing_user, :existing_user_id, 
                       :existing_user_designation, :existing_section, :existing_dept, :existing_company, :purchased_for_user, 
-                      :purchased_for_user_id, :purchased_for_user_section, :purchased_for_user_company, :purchased_for_dept, :purchase_date, :replacement_warranty, :service_warranty, 
+                      :purchased_for_user_id, :purchased_for_user_designation, :purchased_for_user_section, :purchased_for_user_company, :purchased_for_dept, :purchase_date, :replacement_warranty, :service_warranty, 
                       :purchase_from_vendor, :present_condition, :purchase_condition,
                       :servicing_date, :comments, :serial_no, :emp_id, NOW()$extra_placeholders)";
 
@@ -172,6 +192,7 @@ if ($action == 'entry') {
     $stmt->bindParam(':existing_company', $existing_company);
     $stmt->bindParam(':purchased_for_user', $purchased_for_user);
     $stmt->bindParam(':purchased_for_user_id', $purchased_for_user_id);
+    $stmt->bindParam(':purchased_for_user_designation', $purchased_for_user_designation);
     $stmt->bindParam(':purchased_for_user_section', $purchased_for_user_section);
     $stmt->bindParam(':purchased_for_user_company', $purchased_for_user_company);
     $stmt->bindParam(':purchased_for_dept', $purchased_for_dept);
@@ -481,6 +502,10 @@ if ($action == 'entry') {
       $servicing_date = empty($_POST['servicing_date']) ? '0000-00-00' : $_POST['servicing_date'];
       $existing_user_id = empty($_POST['existing_user_id']) ? null : $_POST['existing_user_id'];
       $purchased_for_user_id = empty($_POST['purchased_for_user_id']) ? null : $_POST['purchased_for_user_id'];
+      $purchased_for_user_designation = trim($_POST['purchased_for_user_designation'] ?? '');
+      if (empty($purchased_for_user_designation) && !empty($purchased_for_user_id) && function_exists('get_employee_designation_by_id')) {
+          $purchased_for_user_designation = get_employee_designation_by_id($pdo, $purchased_for_user_id);
+      }
       $display_size = floatval($_POST['display_size']); 
       $display_size = number_format($display_size, 2, '.', '');
 
@@ -493,14 +518,29 @@ if ($action == 'entry') {
         $extra_binds_u[":$ccol"] = $cval;
       }
 
-      $purchase_condition = !empty($_POST['purchase_condition']) ? trim($_POST['purchase_condition']) : 'New Laptop';
+      $raw_pc = trim($_POST['purchase_condition'] ?? '');
+      if (stripos($raw_pc, 'rf') !== false) {
+          $purchase_condition = 'RF Laptop';
+      } elseif (stripos($raw_pc, 'new') !== false) {
+          $purchase_condition = 'New Laptop';
+      } elseif (!empty($raw_pc)) {
+          $purchase_condition = $raw_pc;
+      } else {
+          $u_code = strtoupper(trim($_POST['unique_code'] ?? ''));
+          $cat_norm = strtolower(str_replace(['-', '_', ' '], '', $category ?? ''));
+          if ($u_code === 'RFLP' || strpos($cat_norm, 'rf') !== false) {
+              $purchase_condition = 'RF Laptop';
+          } else {
+              $purchase_condition = 'New Laptop';
+          }
+      }
 
       $sql = "UPDATE `$table_name` SET company_code = :company_code,unique_code = :unique_code,
       purbani_serial_number = :purbani_serial_number,item_name = :item_name,prd_serial_number = :prd_serial_number,
       brand_model = :brand_model,processor = :processor,ram = :ram,nv = :nv,ssd = :ssd,hdd = :hdd,display_size = :display_size,
       existing_user = :existing_user,existing_user_id = :existing_user_id,existing_user_designation = :existing_user_designation,
       existing_section = :existing_section,existing_dept = :existing_dept,existing_company = :existing_company,purchased_for_user = :purchased_for_user,
-      purchased_for_user_id = :purchased_for_user_id,purchased_for_user_section = :purchased_for_user_section,purchased_for_user_company = :purchased_for_user_company,purchased_for_dept = :purchased_for_dept, purchase_date = :purchase_date,replacement_warranty = :replacement_warranty,
+      purchased_for_user_id = :purchased_for_user_id,purchased_for_user_designation = :purchased_for_user_designation,purchased_for_user_section = :purchased_for_user_section,purchased_for_user_company = :purchased_for_user_company,purchased_for_dept = :purchased_for_dept, purchase_date = :purchase_date,replacement_warranty = :replacement_warranty,
       service_warranty = :service_warranty,purchase_from_vendor = :purchase_from_vendor,
       present_condition = :present_condition,purchase_condition = :purchase_condition,servicing_date = :servicing_date,comments = :comments,
       h_w_replace_history = :final_hw_history$extra_set
@@ -530,6 +570,7 @@ if ($action == 'entry') {
       $stmt->bindParam(':existing_company', $_POST['existing_company']);
       $stmt->bindParam(':purchased_for_user', $_POST['purchased_for_user']);
       $stmt->bindParam(':purchased_for_user_id', $purchased_for_user_id);
+      $stmt->bindParam(':purchased_for_user_designation', $purchased_for_user_designation);
       $stmt->bindParam(':purchased_for_user_section', $_POST['purchased_for_user_section']);
       $stmt->bindParam(':purchased_for_user_company', $_POST['purchased_for_user_company']);
       $stmt->bindParam(':purchased_for_dept', $_POST['purchased_for_dept']);
@@ -822,6 +863,21 @@ body, .main-content, .container-fluid {
         dropdown.setAttribute("name", "unique_code"); // Restore name to dropdown
       }
     }
+
+    document.addEventListener("DOMContentLoaded", () => {
+      const ucSelect = document.getElementById("unique_code");
+      const pcSelect = document.getElementById("purchase_condition");
+      if (ucSelect && pcSelect) {
+        ucSelect.addEventListener("change", function() {
+          const val = (this.value || '').toUpperCase();
+          if (val === 'RFLP') {
+            pcSelect.value = 'RF Laptop';
+          } else if (val === 'LP') {
+            pcSelect.value = 'New Laptop';
+          }
+        });
+      }
+    });
     // Refresh the page after 3 seconds if a message is displayed
     document.addEventListener("DOMContentLoaded", () => {
       const flashMessage = document.getElementById("flashMessage");
@@ -1124,8 +1180,8 @@ body, .main-content, .container-fluid {
               </div>
               <div class="col-md-4">
                 <div class="form-floating">
-                  <input type="text" class="form-control" id="purchased_for_user_company" name="purchased_for_user_company" placeholder="Purchased for User Company" readonly>
-                  <label for="purchased_for_user_company">Purchased for User Company</label>
+                  <input type="text" class="form-control" id="purchased_for_user_company" name="purchased_for_user_company" placeholder="Purchase for User Company" readonly>
+                  <label for="purchased_for_user_company">Purchase for User Company</label>
                 </div>
               </div>
 
@@ -1164,9 +1220,11 @@ body, .main-content, .container-fluid {
               </div>
               <div class="col-md-4">
                 <div class="form-floating">
+                  <?php $is_rf_entry = (stripos($category, 'rf') !== false || ($short_names === ['RFLP'])); ?>
                   <select class="form-select" id="purchase_condition" name="purchase_condition">
-                    <option value="New Laptop" selected>New Laptop</option>
-                    <option value="RF Laptop">RF Laptop</option>
+                    <option value="New Laptop" <?= !$is_rf_entry ? 'selected' : '' ?>>New Laptop</option>
+                    <option value="RF Laptop" <?= $is_rf_entry ? 'selected' : '' ?>>RF Laptop</option>
+                    <option value="RF">RF</option>
                   </select>
                   <label for="purchase_condition">Purchase Condition</label>
                 </div>
@@ -1278,6 +1336,16 @@ body, .main-content, .container-fluid {
         $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
         
       }
+
+      foreach ($items as &$it) {
+        if ((empty($it['purchased_for_user_designation']) || $it['purchased_for_user_designation'] === 'null') && !empty($it['purchased_for_user_id']) && function_exists('get_employee_designation_by_id')) {
+          $it['purchased_for_user_designation'] = get_employee_designation_by_id($pdo, $it['purchased_for_user_id']);
+        }
+        if ((empty($it['existing_user_designation']) || $it['existing_user_designation'] === 'null') && !empty($it['existing_user_id']) && function_exists('get_employee_designation_by_id')) {
+          $it['existing_user_designation'] = get_employee_designation_by_id($pdo, $it['existing_user_id']);
+        }
+      }
+      unset($it);
       ?>
 
       <!-- Your HTML code remains the same, below is where the company code is printed in the page -->
@@ -1330,8 +1398,8 @@ body, .main-content, .container-fluid {
               <th>Purchased For User ID</th>
               <th>Purchased For User Designation</th>
               <th>Purchased For User Section</th>
-              <th>Purchased For User Company</th>
-              <th>Purchased For Dept</th>
+              <th>Purchased For User Dept</th>
+              <th>Purchase for User Company</th>
               <th>Purchase Date</th>
               <th>Replacement Warranty</th>
               <th>Service Warranty</th>
@@ -1368,16 +1436,34 @@ body, .main-content, .container-fluid {
                 <td><?= (isset($item['existing_company']) && $item['existing_company'] !== 'null') ? htmlspecialchars($item['existing_company']) : '' ?></td>
                 <td><?= (isset($item['purchased_for_user']) && $item['purchased_for_user'] !== 'null') ? htmlspecialchars($item['purchased_for_user']) : '' ?></td>
                 <td><?= (isset($item['purchased_for_user_id']) && $item['purchased_for_user_id'] !== 'null') ? htmlspecialchars($item['purchased_for_user_id']) : '' ?></td>
-                <td><?= (isset($item['purchased_for_user_designation']) && $item['purchased_for_user_designation'] !== 'null') ? htmlspecialchars($item['purchased_for_user_designation']) : '' ?></td>
+                <?php
+                  $p_desig = (isset($item['purchased_for_user_designation']) && $item['purchased_for_user_designation'] !== 'null' && trim((string)$item['purchased_for_user_designation']) !== '')
+                    ? trim((string)$item['purchased_for_user_designation'])
+                    : (!empty($item['purchased_for_user_id']) && function_exists('get_employee_designation_by_id') ? get_employee_designation_by_id($pdo, $item['purchased_for_user_id']) : '');
+                ?>
+                <td><?= htmlspecialchars($p_desig) ?></td>
                 <td><?= (isset($item['purchased_for_user_section']) && $item['purchased_for_user_section'] !== 'null') ? htmlspecialchars($item['purchased_for_user_section']) : '' ?></td>
-                <td><?= (isset($item['purchased_for_user_company']) && $item['purchased_for_user_company'] !== 'null') ? htmlspecialchars($item['purchased_for_user_company']) : '' ?></td>
                 <td><?= (isset($item['purchased_for_dept']) && $item['purchased_for_dept'] !== 'null') ? htmlspecialchars($item['purchased_for_dept']) : '' ?></td>
+                <td><?= (isset($item['purchased_for_user_company']) && $item['purchased_for_user_company'] !== 'null') ? htmlspecialchars($item['purchased_for_user_company']) : '' ?></td>
                 <td><?= isset($item['purchase_date']) ? htmlspecialchars(fmt_date($item['purchase_date'])) : '' ?></td>
                 <td><?= isset($item['replacement_warranty']) ? htmlspecialchars($item['replacement_warranty']) : '' ?></td>
                 <td><?= isset($item['service_warranty']) ? htmlspecialchars($item['service_warranty']) : '' ?></td>
                 <td><?= isset($item['purchase_from_vendor']) ? htmlspecialchars($item['purchase_from_vendor']) : '' ?></td>
                 <td><?= isset($item['present_condition']) ? htmlspecialchars($item['present_condition']) : '' ?></td>
-                <td><span class="badge bg-light text-dark border"><?= htmlspecialchars(!empty($item['purchase_condition']) ? $item['purchase_condition'] : 'New Laptop') ?></span></td>
+                <?php
+                  $disp_pc = !empty($item['purchase_condition']) ? trim($item['purchase_condition']) : '';
+                  $u_code = strtoupper(trim($item['unique_code'] ?? ''));
+                  if ($u_code === 'RFLP' || stripos($disp_pc, 'rf') !== false) {
+                    $disp_pc = 'RF Laptop';
+                  } elseif (empty($disp_pc)) {
+                    if (stripos($item['brand_model'] ?? '', 'RF') !== false || stripos($item['item_name'] ?? '', 'RF') !== false) {
+                      $disp_pc = 'RF Laptop';
+                    } else {
+                      $disp_pc = 'New Laptop';
+                    }
+                  }
+                ?>
+                <td><span class="badge bg-light text-dark border"><?= htmlspecialchars($disp_pc) ?></span></td>
                 <td><?= isset($item['servicing_date']) ? htmlspecialchars(fmt_date($item['servicing_date'])) : '' ?></td>
                 <td>
                   <button class="btn btn-link" data-bs-toggle="modal" data-bs-target="#historyModal" data-history="<?= !empty($item['h_w_replace_history']) ? str_replace("\n", '<br>', htmlspecialchars($item['h_w_replace_history'])) : '' ?>">
@@ -1544,6 +1630,16 @@ body, .main-content, .container-fluid {
         $stmt->execute();
         $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
       }
+
+      foreach ($items as &$it) {
+        if ((empty($it['purchased_for_user_designation']) || $it['purchased_for_user_designation'] === 'null') && !empty($it['purchased_for_user_id']) && function_exists('get_employee_designation_by_id')) {
+          $it['purchased_for_user_designation'] = get_employee_designation_by_id($pdo, $it['purchased_for_user_id']);
+        }
+        if ((empty($it['existing_user_designation']) || $it['existing_user_designation'] === 'null') && !empty($it['existing_user_id']) && function_exists('get_employee_designation_by_id')) {
+          $it['existing_user_designation'] = get_employee_designation_by_id($pdo, $it['existing_user_id']);
+        }
+      }
+      unset($it);
       ?>
 
       <!-- Your HTML code remains the same, below is where the company code is printed in the page -->

@@ -1,7 +1,8 @@
 <?php
 require_once __DIR__.'/requisition_vendor_helper.php';
+require_once __DIR__.'/asset_spec_schema.php';
 require_once __DIR__.'/requisition_documents_helper.php';
-function build_due_receipt_entries(array $entries,int $item_id,int $due,array $uploads,array $companies,callable $allowed,array $saved_invoices=[]):array {
+function build_due_receipt_entries(array $entries,int $item_id,int $due,array $uploads,array $companies,callable $allowed,array $saved_invoices=[],array $specFields=[]):array {
     if(!$entries||count($entries)>50)throw new InvalidArgumentException('Add between 1 and 50 receiving entries.');
     $lines=[];$files=['name'=>[],'tmp_name'=>[],'error'=>[],'size'=>[]];$sum=0;$seen=[];
     foreach($entries as $index=>$entry){
@@ -41,7 +42,9 @@ function build_due_receipt_entries(array $entries,int $item_id,int $due,array $u
         $ser_war=trim((string)($entry['service_warranty']??''));
         if(mb_strlen($rep_war)>100)throw new InvalidArgumentException('Replacement warranty must be within 100 characters.');
         if(mb_strlen($ser_war)>100)throw new InvalidArgumentException('Service warranty must be within 100 characters.');
+        $unitSpecs=array_key_exists('unit_specs',$entry)?validate_unit_specs($entry['unit_specs'],$qty,$specFields):null;
         $lines[$index]=['quantity'=>$qty,'vendor'=>$vendor,'invoice'=>$invoice,'unit_price'=>(float)$price,'specification'=>$spec,'serial'=>$serial,'receiving_date'=>$date,'company_code'=>$company,'invoice_id'=>$invoice_id,'invoice_coverage'=>$entry['invoice_coverage']??$qty,'replacement_warranty'=>$rep_war,'service_warranty'=>$ser_war];
+        if($unitSpecs!==null)$lines[$index]['unit_specs']=$unitSpecs;
     }
     $first=reset($lines);
     return ['receiving_now'=>[$item_id=>$sum],'vendor_files'=>$files,'metadata'=>['vendor_lines'=>[$item_id=>$lines],'challan_no'=>$first['invoice'],'purchase_from'=>$first['vendor'],'company_code'=>$first['company_code'],'sr_date'=>$first['receiving_date'],'comments'=>'','entry_fields_validated'=>true,'payment_documents'=>[]]];
@@ -60,7 +63,7 @@ function build_due_product_receipts(array $entries,array $items,int $fallbackIte
     $result=null;$seen=[];
     foreach($groups as $id=>$group){
         $item=$byId[$id];$due=max(0,(int)($item['requested_qty']?:$item['quantity'])-(int)$item['received_qty']);
-        $built=build_due_receipt_entries($group,$id,$due,$uploads,$companies,$allowed,$invoices);
+        $built=build_due_receipt_entries($group,$id,$due,$uploads,$companies,$allowed,$invoices,asset_spec_fields($item['resolved_category']??$item['item_name']??''));
         foreach($built['metadata']['vendor_lines'][$id] as $line)foreach(requisition_unit_serials($line['serial'],$line['quantity']) as $serial){$key=mb_strtolower($serial);if(isset($seen[$key]))throw new InvalidArgumentException('The same hardware serial cannot be used for different products.');$seen[$key]=true;}
         if($result===null)$result=$built;
         else{

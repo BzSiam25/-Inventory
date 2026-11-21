@@ -12,6 +12,14 @@ if (!isset($_SESSION['logged_in']) || !is_super_admin()) {
     exit();
 }
 
+if(($_GET['action']??'')==='employee_profile'){
+    header('Content-Type: application/json; charset=utf-8');header('Cache-Control: no-store, private');
+    $query=$pdo->prepare('SELECT emp_id,name,email,designation,department,section,company,date_of_joining FROM employee_info WHERE emp_id=?');$query->execute([trim((string)($_GET['emp_id']??''))]);$profile=$query->fetch(PDO::FETCH_ASSOC);
+    if(!$profile){http_response_code(404);echo json_encode(['success'=>false,'message'=>'This account has no matching record in Manage Employees.']);}
+    else echo json_encode(['success'=>true,'employee'=>$profile],JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT);exit;
+}
+inventory_permission_schema($pdo);
+$_SESSION['admin_access_csrf'] ??= bin2hex(random_bytes(32));
 $emp_id = $_SESSION['emp_id'] ?? '';
 $is_admin = true;
 
@@ -48,6 +56,7 @@ if (!function_exists('get_avatar_color_style')) {
 
 // Handle Dynamic Moderator Creation / Assignment
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
+    if(!hash_equals($_SESSION['admin_access_csrf'],(string)($_POST['csrf']??''))){http_response_code(403);exit('Session expired. Refresh and try again.');}
     if ($_POST['action'] === 'assign_moderator') {
         $emp_id_post = trim($_POST['emp_id'] ?? '');
         $name_post = trim($_POST['name'] ?? '');
@@ -61,6 +70,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
 
         if (!empty($emp_id_post) && !empty($name_post) && !empty($factory_post)) {
             try {
+                $permissions=inventory_validate_permissions($_POST['modules']??[]);
+                if(!array_key_exists($factory_post,get_factory_names()))throw new RuntimeException('Select a valid company.');
+                $sa=$pdo->prepare('SELECT id FROM admin WHERE emp_id=?');$sa->execute([$emp_id_post]);if($sa->fetchColumn())throw new RuntimeException('Super Admin accounts cannot be changed here.');
+                if($user_db_id){$target=$pdo->prepare('SELECT emp_id FROM users WHERE id=?');$target->execute([$user_db_id]);$oldEmp=$target->fetchColumn();if(!$oldEmp)throw new RuntimeException('Account no longer exists.');$sa->execute([$oldEmp]);if($sa->fetchColumn())throw new RuntimeException('Super Admin accounts cannot be changed here.');}
+                $pdo->beginTransaction();
                 // 1. First upsert employee_info to satisfy foreign key constraints
                 $chk_emp = $pdo->prepare("SELECT emp_id, name, designation, department, section, company FROM employee_info WHERE emp_id = ?");
                 $chk_emp->execute([$emp_id_post]);
@@ -106,8 +120,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     $pwd_to_use = !empty($password_post) ? $password_post : '123456';
                     $ins_stmt = $pdo->prepare("INSERT INTO users (emp_id, name, designation, department, password, role, factory_name) VALUES (?, ?, ?, ?, ?, ?, ?)");
                     $ins_stmt->execute([$emp_id_post, $name_post, $designation_post, $department_post, $pwd_to_use, $role_post, $factory_post]);
+                    $target_uid=(int)$pdo->lastInsertId();
                 }
 
+                $pdo->prepare('UPDATE users SET module_permissions=? WHERE id=?')->execute([json_encode($permissions,JSON_THROW_ON_ERROR),$target_uid]);
                 // 3. Log event into user_logs
                 try {
                     $ip = $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
@@ -115,15 +131,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     $admin_name = $_SESSION['name'] ?? $_SESSION['user_name'] ?? 'Super Admin';
                     $log_stmt = $pdo->prepare("INSERT INTO user_logs (emp_id, user_name, role, company_code, action_type, description, ip_address) VALUES (?, ?, 'Super Admin', ?, 'Assign User', ?, ?)");
                     $sec_info = !empty($section_post) ? ", Section: {$section_post}" : "";
-                    $desc = "Assigned {$name_post} (ID: {$emp_id_post}{$sec_info}) as {$role_title} for {$factory_post}";
+                    $desc = "Assigned {$name_post} (ID: {$emp_id_post}{$sec_info}) as {$role_title} for {$factory_post}. Module access: ".implode(', ',$permissions);
                     $log_stmt->execute([$emp_id, $admin_name, $factory_post, $desc, $ip]);
                 } catch (Exception $e) {}
 
                 $role_title = ($role_post === 'admin') ? 'Company Admin' : 'Company Moderator';
+                $pdo->commit();
                 $_SESSION['success'] = "{$role_title} '{$name_post}' assigned successfully to {$factory_post}!";
                 header("Location: company_admins_logs.php?tab=directory");
                 exit();
             } catch (Exception $e) {
+                if($pdo->inTransaction())$pdo->rollBack();
                 $_SESSION['error'] = "Error assigning user: " . $e->getMessage();
                 header("Location: company_admins_logs.php?tab=directory");
                 exit();
@@ -142,6 +160,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 $user = $stmt_u->fetch(PDO::FETCH_ASSOC);
 
                 if ($user) {
+                    $sa=$pdo->prepare('SELECT id FROM admin WHERE emp_id=?');$sa->execute([$user['emp_id']]);if($sa->fetchColumn())throw new RuntimeException('Super Admin accounts cannot be removed here.');
                     $pdo->prepare("DELETE FROM users WHERE id = ?")->execute([$user_id]);
 
                     $ip = $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
@@ -168,7 +187,7 @@ $factory_names = get_factory_names();
 // 2. Fetch Super Admins
 $super_admins = [];
 try {
-    $stmt_admin = $pdo->query("SELECT id, emp_id, name, created_at, updated_at FROM admin ORDER BY id ASC");
+    $stmt_admin = $pdo->query("SELECT a.id,a.emp_id,COALESCE(NULLIF(e.name,''),a.name) AS name,a.created_at,a.updated_at FROM admin a LEFT JOIN employee_info e ON a.emp_id=e.emp_id ORDER BY a.id ASC");
     $super_admins = $stmt_admin->fetchAll(PDO::FETCH_ASSOC);
 } catch (Exception $e) {}
 
@@ -187,7 +206,7 @@ foreach ($factory_names as $code => $name) {
 
 try {
     $stmt_users = $pdo->query("
-        SELECT u.id, u.emp_id, u.name, u.designation, u.department, u.factory_name, u.role, u.created_at,
+        SELECT u.id, u.emp_id, u.name, u.designation, u.department, u.factory_name, u.role, u.module_permissions, u.created_at,
                e.email, e.section
         FROM users u
         LEFT JOIN employee_info e ON u.emp_id = e.emp_id
@@ -425,7 +444,7 @@ $total_companies_count = count($factory_names);
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
-  
+
   <style>
     :root {
       --primary: #2563eb;
@@ -619,21 +638,21 @@ $total_companies_count = count($factory_names);
     .icon-mod { background: var(--primary-soft); color: var(--primary); }
     .icon-units { background: var(--emerald-soft); color: #059669; }
     .icon-logs { background: #fff7ed; color: #c2410c; }
-    
-    .stat-info h5 { 
-      margin: 0 0 1px 0; 
-      font-size: 0.66rem; 
-      color: var(--slate-600); 
-      font-weight: 700; 
-      text-transform: uppercase; 
-      letter-spacing: 0.3px; 
+
+    .stat-info h5 {
+      margin: 0 0 1px 0;
+      font-size: 0.66rem;
+      color: var(--slate-600);
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.3px;
     }
-    .stat-info .value { 
-      font-size: 1.15rem; 
-      font-weight: 800; 
-      color: var(--dark-slate); 
-      margin: 0; 
-      line-height: 1.1; 
+    .stat-info .value {
+      font-size: 1.15rem;
+      font-weight: 800;
+      color: var(--dark-slate);
+      margin: 0;
+      line-height: 1.1;
     }
 
     /* Tab Switcher */
@@ -820,17 +839,18 @@ $total_companies_count = count($factory_names);
     .badge-create { background: #f0fdf4; color: #15803d; border: 1px solid #bbf7d0; }
   </style>
     <link rel="stylesheet" href="css/admin_workspace_premium.css?v=20261028-3">
+<link rel="stylesheet" href="css/company_access.css?v=20261119-3">
 </head>
 <body class="premium-admin-page">
 <div class="container-fluid p-0">
   <div class="row g-0">
     <!-- Sidebar -->
     <?php include 'sidebar.php'; ?>
-    
+
     <!-- Main Content -->
     <div class="col-md-9 col-lg-10 main-content-logs">
       <div style="max-width: 1300px; margin: 0 auto;">
-        
+
         <!-- HEADER BANNER -->
         <div class="page-header-banner d-flex justify-content-between align-items-center">
           <div>
@@ -839,9 +859,9 @@ $total_companies_count = count($factory_names);
             </div>
             <h4 class="page-title">
               <span class="page-title-icon"><i class="fas fa-users-cog"></i></span>
-              Company Admins & System Audit Logs
+              People & Access
             </h4>
-            <p class="page-subtitle">Directory of branch moderators, master administrators, and unified operational audit logs</p>
+            <p class="page-subtitle">Manage company accounts, choose their modules and review account activity.</p>
           </div>
           <div class="d-flex gap-2">
             <a href="company_admins_logs.php?<?= http_build_query(array_merge($_GET, ['export' => 'csv'])) ?>" class="btn-secondary-outline">
@@ -865,7 +885,7 @@ $total_companies_count = count($factory_names);
           <div class="stat-card">
             <div class="stat-icon icon-mod"><i class="fas fa-users-gear"></i></div>
             <div class="stat-info">
-              <h5>Moderators</h5>
+              <h5>Company accounts</h5>
               <p class="value"><?= $total_moderators_count ?></p>
             </div>
           </div>
@@ -888,116 +908,52 @@ $total_companies_count = count($factory_names);
         <!-- TAB NAVIGATION -->
         <div class="tab-nav-container" id="moduleTab" role="tablist">
           <button class="tab-nav-btn <?= $current_tab === 'directory' ? 'active' : '' ?>" id="directory-tab" data-bs-toggle="tab" data-bs-target="#directory-content" type="button" role="tab">
-            <i class="fas fa-sitemap"></i> Company Directory (<?= $total_companies_count ?>)
+            <i class="fas fa-sitemap"></i> Company access (<?= $total_companies_count ?>)
           </button>
           <button class="tab-nav-btn <?= $current_tab === 'logs' ? 'active' : '' ?>" id="logs-tab" data-bs-toggle="tab" data-bs-target="#logs-content" type="button" role="tab">
-            <i class="fas fa-clipboard-list"></i> System Audit Logs (<?= number_format($total_logs_count) ?>)
+            <i class="fas fa-clipboard-list"></i> Activity log (<?= number_format($total_logs_count) ?>)
           </button>
           <button class="tab-nav-btn <?= $current_tab === 'superadmins' ? 'active' : '' ?>" id="superadmins-tab" data-bs-toggle="tab" data-bs-target="#superadmins-content" type="button" role="tab">
-            <i class="fas fa-user-shield"></i> Master Admins (<?= $total_super_admins_count ?>)
+            <i class="fas fa-user-shield"></i> Super Admins (<?= $total_super_admins_count ?>)
           </button>
         </div>
 
         <!-- TAB CONTENT -->
         <div class="tab-content" id="moduleTabContent">
-          
+
           <!-- TAB 1: COMPANY DIRECTORY -->
           <div class="tab-pane fade <?= $current_tab === 'directory' ? 'show active' : '' ?>" id="directory-content" role="tabpanel">
-            <div class="row g-2 mb-2 align-items-center">
-              <div class="col-md-7">
-                <span class="text-secondary" style="font-size: 0.80rem;">Branch units and designated inventory moderators across Purbani Group.</span>
-              </div>
-              <div class="col-md-5">
-                <input type="text" id="directorySearchInput" class="form-control filter-input" placeholder="Search company or moderator name...">
-              </div>
-            </div>
-
-            <div class="row g-2" id="companyCardsGrid">
-              <?php foreach ($company_moderators as $code => $data): ?>
-                <?php 
-                  $comp_name = $data['info']['name'];
-                  $users = $data['users'];
-                  $assets = (int)$data['asset_count'];
-                  $search_terms = strtolower($code . ' ' . $comp_name . ' ' . implode(' ', array_column($users, 'name')) . ' ' . implode(' ', array_column($users, 'emp_id')) . ' ' . implode(' ', array_filter(array_column($users, 'section'))));
-                ?>
-                <div class="col-sm-6 col-md-4 col-xl-3 company-card-item" data-search="<?= htmlspecialchars($search_terms) ?>">
-                  <div class="company-box">
-                    <div class="company-box-header">
-                      <div style="overflow: hidden; padding-right: 6px;">
-                        <span class="fw-bold text-dark text-truncate d-block" style="font-size: 0.85rem;" title="<?= htmlspecialchars($comp_name) ?>"><?= htmlspecialchars($comp_name) ?></span>
-                        <div style="font-size: 0.72rem; color: var(--slate-600); margin-top: 1px;">
-                          <span class="text-primary fw-semibold"><i class="fas fa-boxes me-1"></i><?= number_format($assets) ?> Assets</span> • 
-                          <span><i class="fas fa-users me-1"></i><?= count($users) ?> Assigned</span>
-                        </div>
-                      </div>
-                      <span class="sn-chip"><?= htmlspecialchars($code) ?></span>
-                    </div>
-
-                    <div class="company-box-body">
-                      <?php if (!empty($users)): ?>
-                        <?php foreach ($users as $u): ?>
-                          <?php 
-                            $c_style = get_avatar_color_style($u['name'] . $u['emp_id']);
-                            $initials = get_user_initials($u['name']);
-                            $u_is_ca = (($u['role'] ?? '') === 'admin');
-                          ?>
-                          <div class="mod-card-row">
-                            <div class="mod-circle-avatar" style="background: <?= $c_style['bg'] ?>; color: <?= $c_style['text'] ?>; border: 1px solid <?= $c_style['border'] ?>;">
-                              <?= htmlspecialchars($initials) ?>
-                            </div>
-                            <div style="overflow: hidden; flex: 1;">
-                              <div class="fw-semibold text-dark text-truncate" style="font-size: 0.80rem;" title="<?= htmlspecialchars($u['name']) ?>"><?= htmlspecialchars($u['name']) ?></div>
-                              <div class="text-muted text-truncate" style="font-size: 0.72rem;">
-                                ID: <?= htmlspecialchars($u['emp_id']) ?> • <?= htmlspecialchars($u['designation'] ?: ($u_is_ca ? 'Company Admin' : 'Moderator')) ?><?= !empty($u['section']) ? ' • ' . htmlspecialchars($u['section']) : '' ?>
-                              </div>
-                            </div>
-                            <?php if ($u_is_ca): ?>
-                              <span class="badge bg-primary text-white border" style="font-size: 0.65rem; padding: 2px 5px;">Admin</span>
-                            <?php else: ?>
-                              <span class="badge bg-light text-secondary border" style="font-size: 0.65rem; padding: 2px 5px;">Mod</span>
-                            <?php endif; ?>
-                            <div class="d-flex align-items-center gap-1 ms-1">
-                              <button type="button" class="btn btn-link btn-sm p-0 text-primary edit-user-btn" 
-                                data-bs-toggle="modal" 
+            <div class="company-switchbar"><label for="companyAccessSelect">Company workspace<select id="companyAccessSelect"><?php foreach($company_moderators as $code=>$data): ?><option value="<?= htmlspecialchars($code) ?>"><?= htmlspecialchars($data['info']['name']) ?> (<?= htmlspecialchars($code) ?>) - <?= count($data['users']) ?> accounts</option><?php endforeach; ?></select></label><label for="directorySearchInput">Find an account<input type="search" id="directorySearchInput" placeholder="Search name or employee ID"></label></div>
+            <div id="companyAccessWorkspace">
+            <?php foreach($company_moderators as $code=>$data): $users=$data['users']; ?>
+            <section class="company-access-panel" data-company-panel="<?= htmlspecialchars($code) ?>" <?= $code!==array_key_first($company_moderators)?'hidden':'' ?>>
+                <header class="company-panel-heading"><div><h2><?= htmlspecialchars($data['info']['name']) ?><span><?= htmlspecialchars($code) ?></span></h2><p><?= count($users) ?> accounts <span>&middot;</span> <?= number_format($data['asset_count']) ?> assets</p></div><button type="button" class="btn-primary-action open-assign-modal-btn" data-bs-toggle="modal" data-bs-target="#assignModeratorModal" data-company="<?= htmlspecialchars($code) ?>"><i class="fas fa-plus" aria-hidden="true"></i> Add account</button></header>
+                <div class="company-access-table-wrap"><table class="company-access-table"><thead><tr><th>Account</th><th>Role</th><th>Module access</th><th>Actions</th></tr></thead><tbody>
+                <?php foreach($users as $u): ?>
+                <tr data-account-search="<?= htmlspecialchars(strtolower($u['name'].' '.$u['emp_id'])) ?>"><td><button type="button" class="account-profile-trigger" data-employee-profile="<?= htmlspecialchars($u['emp_id']) ?>"><span class="compact-avatar"><?= htmlspecialchars(get_user_initials($u['name'])) ?></span><span><strong><?= htmlspecialchars($u['name']) ?></strong><small><?= htmlspecialchars($u['emp_id']) ?> - <?= htmlspecialchars($u['designation']?:'Designation not recorded') ?></small></span></button></td><td><span class="account-role"><?= ($u['role']??'')==='admin'?'Admin':'Moderator' ?></span></td><td><span class="access-count"><?= $u['module_permissions']===null?'Role defaults':count(json_decode($u['module_permissions'],true)??[]).' modules' ?></span></td><td><div class="account-row-actions"><button type="button" class="btn btn-link btn-sm p-0 text-primary edit-user-btn"
+                                data-bs-toggle="modal"
                                 data-bs-target="#assignModeratorModal"
                                 data-id="<?= $u['id'] ?>"
                                 data-company="<?= htmlspecialchars($code) ?>"
                                 data-empid="<?= htmlspecialchars($u['emp_id'] ?? '') ?>"
                                 data-name="<?= htmlspecialchars($u['name'] ?? '') ?>"
-                                data-role="<?= htmlspecialchars($u['role'] ?? 'moderator') ?>"
+                                data-role="<?= htmlspecialchars($u['role'] ?? 'moderator') ?>" data-modules="<?= htmlspecialchars($u['module_permissions'] ?? 'null',ENT_QUOTES) ?>"
                                 data-desig="<?= htmlspecialchars($u['designation'] ?? '') ?>"
                                 data-dept="<?= htmlspecialchars($u['department'] ?? '') ?>"
                                 data-sec="<?= htmlspecialchars($u['section'] ?? '') ?>"
                                 title="Edit User Assignment">
                                 <i class="fas fa-pen-to-square" style="font-size: 0.8rem;"></i>
-                              </button>
-                              <form method="POST" onsubmit="return confirm('Are you sure you want to remove this user from the system?');" style="display:inline;">
+                              </button><form method="POST" onsubmit="return confirm('Are you sure you want to remove this user from the system?');" style="display:inline;"><input type="hidden" name="csrf" value="<?= htmlspecialchars($_SESSION['admin_access_csrf']) ?>">
                                   <input type="hidden" name="action" value="remove_user">
                                   <input type="hidden" name="user_id" value="<?= $u['id'] ?>">
                                   <button type="submit" class="btn btn-link btn-sm p-0 text-danger" title="Remove User">
                                       <i class="fas fa-trash-alt" style="font-size: 0.8rem;"></i>
                                   </button>
-                              </form>
-                            </div>
-                          </div>
-                        <?php endforeach; ?>
-                        <div class="text-end mt-auto pt-1">
-                          <button type="button" class="btn btn-outline-primary btn-sm px-2 py-0 open-assign-modal-btn" data-bs-toggle="modal" data-bs-target="#assignModeratorModal" data-company="<?= htmlspecialchars($code) ?>" style="font-size: 0.75rem; border-radius: 4px; height: 24px;">
-                            <i class="fas fa-plus me-1"></i> Add
-                          </button>
-                        </div>
-                      <?php else: ?>
-                        <div class="text-center py-2 bg-light rounded-2 border border-dashed text-muted my-auto" style="font-size: 0.76rem;">
-                          <div class="text-secondary mb-1">No dedicated moderator</div>
-                          <button type="button" class="btn btn-outline-primary btn-sm px-2 py-0 open-assign-modal-btn" data-bs-toggle="modal" data-bs-target="#assignModeratorModal" data-company="<?= htmlspecialchars($code) ?>" style="font-size: 0.75rem; border-radius: 4px; height: 24px;">
-                            <i class="fas fa-user-plus me-1"></i> + Assign
-                          </button>
-                        </div>
-                      <?php endif; ?>
-                    </div>
-                  </div>
-                </div>
-              <?php endforeach; ?>
+                              </form></div></td></tr>
+                <?php endforeach; ?>
+                </tbody></table></div><p class="company-account-empty" <?= $users?'hidden':'' ?>>No accounts assigned to this company. Use Add account to get started.</p>
+            </section>
+            <?php endforeach; ?>
             </div>
           </div>
 
@@ -1006,7 +962,7 @@ $total_companies_count = count($factory_names);
             <div class="filter-card">
               <form method="GET" action="company_admins_logs.php" class="row g-2 align-items-end">
                 <input type="hidden" name="tab" value="logs">
-                
+
                 <div class="col-12 col-md-4">
                   <label class="form-label" style="font-size: 0.68rem; text-transform: uppercase; font-weight: 700; color: var(--slate-700); margin-bottom: 2px;">Search Keyword</label>
                   <input type="text" name="search" class="form-control filter-input" placeholder="Search user, ID, serial, action..." value="<?= htmlspecialchars($filter_search) ?>">
@@ -1129,30 +1085,12 @@ $total_companies_count = count($factory_names);
 
           <!-- TAB 3: SUPER ADMINS -->
           <div class="tab-pane fade <?= $current_tab === 'superadmins' ? 'show active' : '' ?>" id="superadmins-content" role="tabpanel">
-            <div class="row g-2">
-              <?php foreach ($super_admins as $sa): ?>
-                <?php 
-                  $sa_style = get_avatar_color_style($sa['name'] . $sa['emp_id']);
-                  $sa_initials = get_user_initials($sa['name']);
-                ?>
-                <div class="col-sm-6 col-md-4 col-xl-3">
-                  <div class="stat-card" style="padding: 8px 12px;">
-                    <div class="mod-circle-avatar" style="width: 32px; height: 32px; font-size: 0.80rem; background: <?= $sa_style['bg'] ?>; color: <?= $sa_style['text'] ?>; border: 1px solid <?= $sa_style['border'] ?>;">
-                      <?= htmlspecialchars($sa_initials) ?>
-                    </div>
-                    <div style="overflow: hidden; flex: 1;">
-                      <div class="fw-bold text-dark text-truncate" style="font-size: 0.85rem;" title="<?= htmlspecialchars($sa['name']) ?>">
-                        <?= htmlspecialchars($sa['name']) ?>
-                      </div>
-                      <div class="text-muted" style="font-size: 0.72rem;">
-                        ID: <?= htmlspecialchars($sa['emp_id']) ?>
-                      </div>
-                      <span class="badge bg-danger bg-opacity-10 text-danger border border-danger-subtle mt-1" style="font-size: 0.65rem; padding: 2px 5px;">
-                        <i class="fas fa-shield-halved me-1"></i> Master Admin
-                      </span>
-                    </div>
-                  </div>
-                </div>
+            <header class="superadmin-compact-heading"><h2>Super administrators</h2><span>Full access across all companies</span></header>
+            <div class="superadmin-compact-directory">
+              <?php foreach($super_admins as $sa): ?>
+              <button type="button" class="superadmin-person" data-employee-profile="<?= htmlspecialchars($sa['emp_id']) ?>">
+                <span class="compact-avatar"><?= htmlspecialchars(get_user_initials($sa['name'])) ?></span><span class="superadmin-person-info"><strong><?= htmlspecialchars($sa['name']) ?></strong><small><?= htmlspecialchars($sa['emp_id']) ?></small></span><span class="superadmin-person-role">Super Admin</span><span class="profile-open-indicator" aria-hidden="true">&nearr;</span>
+              </button>
               <?php endforeach; ?>
             </div>
           </div>
@@ -1166,7 +1104,7 @@ $total_companies_count = count($factory_names);
 
 <!-- MODAL: ASSIGN / ADD COMPANY USER (ADMIN / MODERATOR) -->
 <div class="modal fade" id="assignModeratorModal" tabindex="-1" aria-hidden="true">
-  <div class="modal-dialog modal-dialog-centered">
+  <div class="modal-dialog modal-dialog-centered modal-xl">
     <div class="modal-content" style="border-radius: 10px; border: 1px solid var(--slate-200); box-shadow: 0 10px 25px rgba(0,0,0,0.1);">
       <div class="modal-header py-2 px-3 bg-light border-bottom">
         <h6 class="modal-title fw-bold text-dark mb-0" id="assignModalTitle" style="font-size: 0.95rem;">
@@ -1175,11 +1113,11 @@ $total_companies_count = count($factory_names);
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
       </div>
 
-      <form method="POST" action="company_admins_logs.php" id="assignModeratorForm">
+      <form method="POST" action="company_admins_logs.php" id="assignModeratorForm"><input type="hidden" name="csrf" value="<?= htmlspecialchars($_SESSION['admin_access_csrf']) ?>">
         <input type="hidden" name="action" value="assign_moderator">
         <input type="hidden" name="user_db_id" id="modal_user_db_id" value="">
-        
-        <div class="modal-body p-3" style="font-size: 0.85rem;">
+
+        <div class="modal-body p-3 account-access-layout" style="font-size: 0.85rem;"><section class="account-details"><div class="access-section-heading"><span>01</span><div><h3>Account details</h3><p>Choose a company and assign a role.</p></div></div><div class="account-panel-scroll" tabindex="0" aria-label="Account details fields">
           <div class="row g-2">
             <!-- Company Selection -->
             <div class="col-12">
@@ -1196,8 +1134,8 @@ $total_companies_count = count($factory_names);
             <div class="col-12">
               <label class="form-label fw-bold" style="font-size: 0.68rem; text-transform: uppercase; color: var(--slate-700); margin-bottom: 2px;">Assigned Role *</label>
               <select name="role" id="modal_role" class="form-select" style="height: 32px; font-size: 0.82rem; border-radius: 6px;" required>
-                <option value="admin">Company Admin (Full Company Access, System & Email Info)</option>
-                <option value="moderator" selected>Company Moderator (Standard Inventory Access Only)</option>
+                <option value="admin">Company Admin</option>
+                <option value="moderator" selected>Company Moderator</option>
               </select>
             </div>
 
@@ -1244,7 +1182,12 @@ $total_companies_count = count($factory_names);
                 </button>
               </div>
             </div>
-          </div>
+          </div></div></section>
+          <section class="account-modules"><div class="access-section-heading"><span>02</span><div><h3>Module access</h3><p>Select the modules this account can open.</p></div></div>
+          <div class="access-toolbar"><span id="moduleSelectionCount" role="status"></span><div class="access-selection-actions"><button type="button" data-access-select="all"><i class="far fa-check-square" aria-hidden="true"></i> Select all</button><button type="button" data-access-select="none"><i class="fas fa-minus" aria-hidden="true"></i> Clear</button></div></div>
+          <div class="access-dashboard">Dashboard <span>Always available</span></div>
+          <div class="account-panel-scroll" tabindex="0" aria-label="Available modules"><div class="access-module-grid"><?php foreach(inventory_modules() as $key=>$module): ?><label class="access-module"><input type="checkbox" name="modules[]" value="<?= htmlspecialchars($key) ?>"><span><?= htmlspecialchars($module['label']) ?></span></label><?php endforeach; ?></div>
+          <p class="access-footnote">Company restrictions still apply. Super Admin controls are reserved for Super Admins.</p></div></section>
         </div>
 
         <div class="modal-footer py-2 px-3 bg-light border-top">
@@ -1262,17 +1205,9 @@ $total_companies_count = count($factory_names);
 document.addEventListener("DOMContentLoaded", () => {
     // 1. Live Directory Search
     const directorySearch = document.getElementById('directorySearchInput');
-    const cards = document.querySelectorAll('.company-card-item');
-
-    if (directorySearch) {
-        directorySearch.addEventListener('input', (e) => {
-            const term = e.target.value.toLowerCase().trim();
-            cards.forEach(card => {
-                const searchData = card.getAttribute('data-search') || '';
-                card.style.display = searchData.includes(term) ? '' : 'none';
-            });
-        });
-    }
+    const companySelectView=document.getElementById('companyAccessSelect');
+    function filterDirectory(){const term=(directorySearch?.value||'').toLowerCase().trim();for(const panel of document.querySelectorAll('[data-company-panel]')){panel.hidden=panel.dataset.companyPanel!==companySelectView?.value;let shown=0;for(const row of panel.querySelectorAll('[data-account-search]')){row.hidden=!(row.dataset.accountSearch||'').includes(term);if(!row.hidden)shown++;}const empty=panel.querySelector('.company-account-empty');empty.hidden=shown>0;empty.textContent=panel.querySelectorAll('[data-account-search]').length?'No accounts match your search.':'No accounts assigned to this company. Use Add account to get started.';}}
+    directorySearch?.addEventListener('input',filterDirectory);companySelectView?.addEventListener('change',()=>{directorySearch.value='';filterDirectory();});filterDirectory();
 
     // 2. Elements
     const assignModalEl = document.getElementById('assignModeratorModal');
@@ -1320,6 +1255,7 @@ document.addEventListener("DOMContentLoaded", () => {
             }
         }
         if (roleSelect) roleSelect.value = 'moderator';
+        window.setAccountModules?.([]);
         if (empInput) empInput.value = '';
         if (nameInput) nameInput.value = '';
         if (desigInput) desigInput.value = '';
@@ -1342,6 +1278,9 @@ document.addEventListener("DOMContentLoaded", () => {
         const comp = btn.getAttribute('data-company') || '';
         if (companySelect) selectCompanyOption(comp);
         if (roleSelect) roleSelect.value = btn.getAttribute('data-role') || 'moderator';
+        let granted=JSON.parse(btn.dataset.modules||'null');
+        if(granted===null)granted=Array.from(document.querySelectorAll('[name="modules[]"]')).map(e=>e.value).filter(key=>roleSelect.value==='admin'||!['email','system'].includes(key));
+        window.setAccountModules?.(granted);
         if (empInput) empInput.value = btn.getAttribute('data-empid') || '';
         if (nameInput) nameInput.value = btn.getAttribute('data-name') || '';
         if (desigInput) desigInput.value = btn.getAttribute('data-desig') || '';
@@ -1420,7 +1359,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 if (desigInput) desigInput.value = data.designation || '';
                 if (deptInput) deptInput.value = data.department || '';
                 if (secInput) secInput.value = data.section || '';
-                
+
                 // Auto match company if company dropdown is not chosen yet
                 if (data.company && companySelect && (!companySelect.value || companySelect.value === '')) {
                     selectCompanyOption(data.company);
@@ -1511,5 +1450,8 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 });
 </script>
+
+<div class="modal fade employee-profile-modal" id="employeeAccountProfile" tabindex="-1" aria-labelledby="employeeAccountProfileTitle" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content"><div class="modal-header"><div><span class="access-eyebrow">MANAGE EMPLOYEES</span><h2 id="employeeAccountProfileTitle">Employee information</h2></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div><div class="modal-body"><p id="employeeAccountProfileStatus" role="status"></p><dl id="employeeAccountProfileFields"></dl></div></div></div></div>
+<script src="js/company_access.js?v=20261119-3"></script>
 </body>
 </html>

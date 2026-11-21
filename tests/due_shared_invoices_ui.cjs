@@ -1,13 +1,14 @@
 const fs=require('fs'),assert=require('node:assert/strict'),{chromium}=require('playwright');
+const schemas=JSON.parse(require('child_process').execFileSync('C:/xampp/php/php.exe',['tests/asset_spec_schema.php','--json'],{encoding:'utf8'}));
 (async()=>{const browser=await chromium.launch({headless:true,executablePath:'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'});try{
  for(const scenario of ['new-shared','extend-shared','five-shops','new-different']){
   const source=fs.readFileSync('due_products.php','utf8'),start=source.indexOf('<dialog id="receiveDialog"');const dialog=source.slice(start,source.indexOf('</dialog>',start)+9).replace(/<\?=[\s\S]*?\?>/g,'TEST-CSRF');
   const page=await browser.newPage({viewport:{width:1366,height:768}});const errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.setContent('<button data-action="open-receive" data-req-id="TEST-REQ" data-item-id="11" data-due-qty="2" data-company="HO" data-item-name="Laptop">Receive</button>'+dialog);
   await page.addStyleTag({path:'css/due-tracking.css'});await page.addStyleTag({path:'css/due_receiving_entries.css'});await page.addStyleTag({path:'css/receive_window.css'});
-  await page.evaluate(scenario=>{
+  await page.evaluate(({scenario,schemas})=>{
    window.dueReceiptConfig={companies:{HO:'Head Office'},today:'2026-11-16'};window.savedBodies=[];window.receiptBodies=[];
-   const items=['Laptop','Printer','Scanner','Mouse','Switch'].map((item_name,i)=>({id:i+11,item_name,quantity:2,requested_qty:2,received_qty:0,due_qty:2}));
+   const items=['Laptop','Printer','Scanner','Mouse','Switch'].map((item_name,i)=>({id:i+11,item_name,quantity:2,requested_qty:2,received_qty:0,due_qty:2,spec_fields:schemas[item_name]}));
    const invoice=(id,ids)=>({id,vendor_name:'Shop '+id,invoice_no:'INV-'+id,invoice_date:'2026-11-16',documents:[{payment_slip_path:'uploads/shop-'+id+'.pdf'}],items:Object.fromEntries(ids.map(item=>[item,{quantity:2,received:0,remaining:2,total_covered:2,last_receipt:null}]))});
    let invoices=scenario==='extend-shared'?[invoice(1,[11])]:scenario==='five-shops'?items.map((item,i)=>invoice(i+1,[item.id])):[];
    window.fetch=async(url,options={})=>{
@@ -22,7 +23,7 @@ const fs=require('fs'),assert=require('node:assert/strict'),{chromium}=require('
     if(url==='due_products.php'){window.receiptBodies.push([...body.entries()].map(([key,value])=>[key,typeof value==='string'?value:value.size]));return{ok:true,json:async()=>({success:false,message:'TEST: receipt accepted without committing fixture'})};}
     throw Error('Unexpected request');
    };
-  },scenario);
+  },{scenario,schemas});
   await page.addScriptTag({path:'js/receive_window.js'});await page.addScriptTag({path:'js/due_invoice_manager.js'});await page.addScriptTag({path:'js/due-tracking.js'});await page.evaluate(()=>initReceiveDialog());await page.getByRole('button',{name:'Receive',exact:true}).click();await page.locator('[data-shop-mode="same"]').waitFor();assert.equal(await page.locator('.receive-delivery-panel').isVisible(),false);await page.locator('[data-shop-mode="'+(scenario==='five-shops'||scenario==='new-different'?'different':'same')+'"]').click();await page.locator('.receipt-entry').waitFor({state:'attached'});if(scenario==='new-shared'||scenario==='new-different'){assert.equal(await page.locator('.receive-invoice-first').isVisible(),true);assert.equal(await page.locator('#dialogConfirmBtn').isDisabled(),true);}
   if(scenario==='five-shops'){
    assert.equal(await page.locator('.due-invoice-summary').count(),5);assert.equal(await page.locator('[name="entries[0][invoice_id]"] option').count(),2);assert.equal(await page.locator('[name="entries[0][invoice_id]"]').inputValue(),'1');
@@ -38,6 +39,14 @@ const fs=require('fs'),assert=require('node:assert/strict'),{chromium}=require('
    if(scenario==='new-shared'||scenario==='new-different')assert.equal(sent.filter(([key])=>key==='documents[]').length,1);else assert.equal(sent.some(([key])=>key==='documents[]'),false);
   }
   assert.equal(await page.locator('[name="entry_documents[0][]"]').isVisible(),false);
+  if(scenario==='five-shops'){
+   await page.locator('[name="entries[0][unit_specs][0][ram]"]').fill('8');await page.locator('[name="entries[0][unit_specs][0][processor]"]').fill('Core i5');
+   await page.getByRole('button',{name:'Copy first device specifications to all'}).click();assert.equal(await page.locator('[name="entries[0][unit_specs][1][ram]"]').inputValue(),'8');
+   await page.locator('[name="entries[0][unit_specs][1][ram]"]').fill('16');await page.locator('[name="entries[0][unit_specs][1][processor]"]').fill('Core i7');
+   await page.locator('[data-unit-serial]').nth(0).fill('SPEC-A');await page.locator('[data-unit-serial]').nth(1).fill('SPEC-B');await page.locator('[name="entries[0][unit_price]"]').fill('50');
+   await page.locator('#dialogConfirmBtn').click();await page.waitForFunction(()=>window.receiptBodies.length===1);const posted=await page.evaluate(()=>Object.fromEntries(window.receiptBodies[0]));assert.equal(posted['entries[0][unit_specs][0][ram]'],'8');assert.equal(posted['entries[0][unit_specs][1][ram]'],'16');await page.evaluate(()=>window.receiptBodies=[]);
+  }
+
   await page.locator('[name="entries[0][quantity]"]').fill('1');await page.locator('[data-unit-serial]').first().fill('SN-ONE');await page.locator('[name="entries[0][unit_price]"]').fill('50');if(scenario==='new-shared'){await page.locator('#addReceiptEntry').click();await page.locator('[name="entries[1][item_id]"]').selectOption('12');assert.equal(await page.locator('.receipt-unit-serials').nth(1).locator('strong').innerText(),'Hardware serials · Printer');await page.locator('[name="entries[1][unit_serials][]"]').fill('PRINTER-SECOND');await page.locator('[name="entries[1][unit_price]"]').fill('25');}
   await page.locator('#dialogConfirmBtn').click();await page.waitForFunction(()=>window.receiptBodies.length===1);
   const receipt=await page.evaluate(()=>window.receiptBodies[0]);assert.ok(receipt.some(([key,value])=>key==='entries[0][invoice_id]'&&value==='1'));assert.equal(receipt.some(([key])=>key.startsWith('entry_documents')),false);if(scenario==='new-shared'){assert.ok(receipt.some(([key,value])=>key==='entries[0][item_id]'&&value==='11'));assert.ok(receipt.some(([key,value])=>key==='entries[1][item_id]'&&value==='12'));assert.ok(receipt.some(([key,value])=>key==='entries[1][unit_serials][]'&&value==='PRINTER-SECOND'));}

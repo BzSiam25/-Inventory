@@ -43,7 +43,7 @@ try {
 } catch (Exception $e) {}
 
 // Resolve display values
-$display_name = $user_account['name'] ?? ($emp_info['name'] ?? ($_SESSION['name'] ?? 'User'));
+$display_name = $emp_info['name'] ?? ($user_account['name'] ?? ($_SESSION['name'] ?? 'User'));
 $display_desig = $emp_info['designation'] ?? ($user_account['designation'] ?? ($is_super_admin ? 'System Administrator' : 'Staff Member'));
 $display_dept = $emp_info['department'] ?? ($user_account['department'] ?? 'IT Department');
 $display_email = $emp_info['email'] ?? 'N/A';
@@ -51,7 +51,8 @@ $display_section = $emp_info['section'] ?? 'N/A';
 $display_joining = !empty($emp_info['date_of_joining']) ? fmt_date($emp_info['date_of_joining']) : 'N/A';
 $display_created = !empty($user_account['created_at']) ? fmt_date_time($user_account['created_at']) : 'N/A';
 $role_title = $is_super_admin ? 'Super Admin' : ($is_admin ? 'Company Admin' : 'Company Moderator');
-$user_initial = strtoupper(substr($display_name, 0, 1));
+$name_parts=preg_split('/\s+/',trim($display_name));
+$user_initial=strtoupper(substr($name_parts[0]??'U',0,1).(count($name_parts)>1?substr(end($name_parts),0,1):''));
 
 // 3. Handle Password Change POST
 $pw_message = '';
@@ -144,25 +145,9 @@ try {
     $recent_logs = $stmt_l->fetchAll(PDO::FETCH_ASSOC);
 } catch (Exception $e) {}
 
-// 6. User Module Permissions
-$user_modules = [];
-if (function_exists('inventory_modules')) {
-    $all_mods = inventory_modules();
-    if ($is_super_admin) {
-        $user_modules = $all_mods;
-    } elseif ($is_admin) {
-        foreach ($all_mods as $k => $m) {
-            $user_modules[$k] = $m;
-        }
-    } else {
-        $raw_perms = json_decode($user_account['module_permissions'] ?? '[]', true) ?: [];
-        foreach ($raw_perms as $pk) {
-            if (isset($all_mods[$pk])) {
-                $user_modules[$pk] = $all_mods[$pk];
-            }
-        }
-    }
-}
+// Show the effective module policy for this signed-in account.
+$user_modules=[];
+if(function_exists('inventory_modules'))foreach(inventory_modules() as $key=>$module)if(inventory_can_module($pdo,$key))$user_modules[$key]=$module;
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -174,245 +159,19 @@ if (function_exists('inventory_modules')) {
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="icon" href="img/logo_purbani.png">
-    <style>
-        *, *::before, *::after { box-sizing: border-box; }
-        body {
-            font-family: 'Inter', system-ui, -apple-system, sans-serif;
-            background-color: #f8fafc;
-            color: #1e293b;
-            font-size: 0.85rem;
-            line-height: 1.5;
-        }
-        .profile-container {
-            padding: 24px 28px;
-            max-width: 1320px;
-            margin: 0 auto;
-        }
-        
-        /* Top Identity Card */
-        .profile-header-card {
-            background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
-            border: 1px solid rgba(255, 255, 255, 0.08);
-            border-radius: 14px;
-            padding: 24px 28px;
-            color: #ffffff;
-            margin-bottom: 20px;
-            box-shadow: 0 4px 18px rgba(15, 23, 42, 0.06);
-            position: relative;
-            overflow: hidden;
-        }
-        .profile-header-card::after {
-            content: '';
-            position: absolute;
-            top: -60px;
-            right: -60px;
-            width: 240px;
-            height: 240px;
-            border-radius: 50%;
-            background: radial-gradient(circle, rgba(59, 130, 246, 0.22) 0%, rgba(59, 130, 246, 0) 70%);
-            pointer-events: none;
-        }
-        .profile-avatar {
-            width: 68px;
-            height: 68px;
-            border-radius: 50%;
-            background: <?= $is_admin ? 'linear-gradient(135deg, #3B82F6, #1D4ED8)' : 'linear-gradient(135deg, #475569, #334155)' ?>;
-            color: #ffffff;
-            display: grid;
-            place-items: center;
-            font-size: 1.75rem;
-            font-weight: 700;
-            border: 3px solid rgba(255, 255, 255, 0.2);
-            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
-            flex-shrink: 0;
-        }
-        
-        /* Segmented Navigation Tab Bar */
-        .profile-tabs-wrapper {
-            background: #ffffff;
-            border: 1px solid #e2e8f0;
-            border-radius: 12px;
-            padding: 6px;
-            margin-bottom: 22px;
-            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
-            display: flex;
-            flex-wrap: wrap;
-            gap: 6px;
-        }
-        .profile-nav-btn {
-            background: transparent;
-            border: none;
-            padding: 9px 18px;
-            border-radius: 8px;
-            font-size: 0.84rem;
-            font-weight: 600;
-            color: #64748b;
-            display: inline-flex;
-            align-items: center;
-            gap: 8px;
-            cursor: pointer;
-            transition: all 0.2s ease;
-            text-decoration: none;
-        }
-        .profile-nav-btn:hover {
-            color: #0f172a;
-            background: #f1f5f9;
-        }
-        .profile-nav-btn.active {
-            background: #2563eb;
-            color: #ffffff;
-            box-shadow: 0 2px 6px rgba(37, 99, 235, 0.25);
-        }
-        .profile-nav-btn.active .tab-badge {
-            background: rgba(255, 255, 255, 0.25) !important;
-            color: #ffffff !important;
-        }
-        .tab-badge {
-            font-size: 0.7rem;
-            padding: 2px 7px;
-            border-radius: 20px;
-            background: #eff6ff;
-            color: #2563eb;
-            font-weight: 700;
-            transition: all 0.2s ease;
-        }
-        
-        /* Profile Cards */
-        .profile-card {
-            background: #ffffff;
-            border: 1px solid #e2e8f0;
-            border-radius: 12px;
-            padding: 22px;
-            margin-bottom: 20px;
-            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
-        }
-        .profile-card-header {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            border-bottom: 1px solid #f1f5f9;
-            padding-bottom: 14px;
-            margin-bottom: 18px;
-        }
-        .profile-card-header h5 {
-            font-size: 0.95rem;
-            font-weight: 700;
-            margin: 0;
-            color: #0f172a;
-            display: flex;
-            align-items: center;
-            gap: 8px;
-        }
-        
-        /* Info Tiles */
-        .info-box {
-            background: #f8fafc;
-            border: 1px solid #f1f5f9;
-            border-radius: 8px;
-            padding: 12px 14px;
-            height: 100%;
-            transition: all 0.2s ease;
-        }
-        .info-box:hover {
-            border-color: #e2e8f0;
-            background: #ffffff;
-            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.02);
-        }
-        .info-label {
-            font-size: 0.72rem;
-            color: #64748b;
-            font-weight: 600;
-            text-transform: uppercase;
-            letter-spacing: 0.4px;
-            margin-bottom: 3px;
-            display: flex;
-            align-items: center;
-            gap: 6px;
-        }
-        .info-value {
-            font-size: 0.88rem;
-            color: #0f172a;
-            font-weight: 600;
-            word-break: break-word;
-        }
-        
-        /* Badges */
-        .badge-role-super {
-            background: #EFF6FF;
-            color: #1D4ED8;
-            border: 1px solid #BFDBFE;
-            font-size: 0.72rem;
-            font-weight: 700;
-            padding: 4px 10px;
-            border-radius: 20px;
-        }
-        .badge-role-admin {
-            background: #F0FDF4;
-            color: #15803D;
-            border: 1px solid #BBF7D0;
-            font-size: 0.72rem;
-            font-weight: 700;
-            padding: 4px 10px;
-            border-radius: 20px;
-        }
-        .badge-role-mod {
-            background: #FAF5FF;
-            color: #7E22CE;
-            border: 1px solid #E9D5FF;
-            font-size: 0.72rem;
-            font-weight: 700;
-            padding: 4px 10px;
-            border-radius: 20px;
-        }
-        .perm-chip {
-            display: inline-flex;
-            align-items: center;
-            gap: 6px;
-            background: #f8fafc;
-            border: 1px solid #e2e8f0;
-            border-radius: 6px;
-            padding: 6px 12px;
-            font-size: 0.76rem;
-            color: #334155;
-            margin: 3px;
-            transition: all 0.15s ease;
-        }
-        .perm-chip:hover {
-            border-color: #cbd5e1;
-            background: #f1f5f9;
-        }
-        .device-badge-purbani {
-            background: #f1f5f9;
-            color: #0f172a;
-            font-family: monospace;
-            font-weight: 700;
-            padding: 3px 8px;
-            border-radius: 5px;
-            font-size: 0.78rem;
-            border: 1px solid #cbd5e1;
-        }
-        .form-control:focus {
-            border-color: #3b82f6;
-            box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.15);
-        }
-        .log-item {
-            transition: background-color 0.15s ease;
-        }
-        .log-item:hover {
-            background-color: #f8fafc;
-        }
-    </style>
+    <link rel="stylesheet" href="css/profile_workspace.css?v=20261119-4">
 </head>
-<body>
+<body class="profile-page">
 <div class="container-fluid p-0">
     <div class="row g-0">
         <!-- Sidebar -->
         <?php include 'sidebar.php'; ?>
 
         <!-- Main Content Workspace -->
-        <div class="col-md-9 col-lg-10 p-0" style="min-height: 100vh; overflow-y: auto;">
+        <div class="col-md-9 col-lg-10 p-0 profile-workspace">
             <div class="profile-container">
 
+                <header class="profile-page-heading"><div><nav aria-label="Breadcrumb"><a href="dashboard.php">Dashboard</a><span>/</span>My account</nav><h1>My profile</h1><p>Your employee details, assigned devices and account settings.</p></div></header>
                 <!-- Alert Messages -->
                 <?php if (!empty($pw_message)): ?>
                 <div class="alert alert-<?= $pw_status ?> alert-dismissible fade show mb-4 shadow-sm" role="alert">
@@ -422,46 +181,11 @@ if (function_exists('inventory_modules')) {
                 </div>
                 <?php endif; ?>
 
-                <!-- Top Identity Card -->
-                <div class="profile-header-card">
-                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 position-relative" style="z-index: 1;">
-                        <div class="d-flex align-items-center gap-3">
-                            <div class="profile-avatar">
-                                <?= htmlspecialchars($user_initial) ?>
-                            </div>
-                            <div>
-                                <h3 class="mb-1 fw-bold text-white" style="font-size: 1.35rem;"><?= htmlspecialchars($display_name) ?></h3>
-                                <div class="d-flex align-items-center gap-2 flex-wrap">
-                                    <span class="badge bg-white text-dark fw-bold font-monospace px-2 py-1 shadow-sm">
-                                        <i class="fas fa-id-badge text-primary me-1"></i><?= htmlspecialchars($emp_id) ?>
-                                    </span>
-                                    <span class="<?= $is_super_admin ? 'badge-role-super' : ($is_admin ? 'badge-role-admin' : 'badge-role-mod') ?>">
-                                        <i class="<?= $is_super_admin ? 'fas fa-shield-halved' : ($is_admin ? 'fas fa-user-shield' : 'fas fa-user') ?> me-1"></i>
-                                        <?= htmlspecialchars($role_title) ?>
-                                    </span>
-                                    <span class="badge" style="background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.2); font-size: 0.74rem;">
-                                        <i class="fas fa-building me-1"></i><?= htmlspecialchars($company_full_name) ?> (<?= htmlspecialchars($session_company) ?>)
-                                    </span>
-                                </div>
-                            </div>
-                        </div>
-                        <div class="d-flex flex-column flex-md-row align-items-md-center gap-3">
-                            <div class="text-md-end text-white-50" style="font-size: 0.78rem;">
-                                <div class="text-white d-flex align-items-center justify-content-md-end gap-1 mb-1">
-                                    <span class="d-inline-block rounded-circle bg-success" style="width: 8px; height: 8px;"></span>
-                                    <span class="fw-semibold">Active Session</span>
-                                </div>
-                                <div>Signed in: <strong><?= date('d M Y, h:i A') ?></strong></div>
-                            </div>
-                            <div class="d-flex align-items-center gap-2">
-                                <a href="dashboard.php" class="btn btn-sm btn-light px-3 py-1 fw-semibold text-dark d-inline-flex align-items-center gap-1" style="font-size:0.8rem;">
-                                    <i class="fas fa-th-large"></i> Dashboard
-                                </a>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
+                <section class="profile-identity" aria-label="Account identity">
+                    <div class="profile-identity-person"><span class="profile-avatar" aria-hidden="true"><?= htmlspecialchars($user_initial) ?></span><div><div class="profile-identity-title"><h2><?= htmlspecialchars($display_name) ?></h2><span class="profile-role-label"><?= htmlspecialchars($role_title) ?></span></div><p><?= htmlspecialchars($display_desig) ?> <span>&middot;</span> <?= htmlspecialchars($display_dept) ?></p><div class="profile-identity-tags"><span><i class="far fa-id-badge" aria-hidden="true"></i> <?= htmlspecialchars($emp_id) ?></span><span><i class="far fa-building" aria-hidden="true"></i> <?= htmlspecialchars($company_full_name) ?></span></div></div></div>
+                    <div class="profile-identity-summary"><div><strong><?= count($assigned_devices) ?></strong><span>Assigned devices</span></div><div><strong><?= $is_super_admin?'All':count($user_modules) ?></strong><span>Module access</span></div><span class="profile-session-status">Session active</span></div>
+                </section>
+                <div class="profile-workbench">
                 <!-- Modern Segmented Tab Bar -->
                 <div class="profile-tabs-wrapper" role="tablist">
                     <button class="profile-nav-btn active" id="btn-tab-overview" data-bs-toggle="tab" data-bs-target="#tab-overview" type="button" role="tab" aria-controls="tab-overview" aria-selected="true">
@@ -575,7 +299,7 @@ if (function_exists('inventory_modules')) {
                                         </span>
                                     <?php endforeach; ?>
                                 <?php else: ?>
-                                    <span class="text-muted small">Standard basic user access.</span>
+                                    <span class="text-muted small">No optional modules assigned. Dashboard remains available.</span>
                                 <?php endif; ?>
                             </div>
                         </div>
@@ -659,9 +383,9 @@ if (function_exists('inventory_modules')) {
                                         <input type="hidden" name="action" value="change_password">
 
                                         <div class="mb-3">
-                                            <label class="form-label small fw-semibold text-secondary">Current Password</label>
+                                            <label for="currPw" class="form-label small fw-semibold text-secondary">Current Password</label>
                                             <div class="input-group">
-                                                <input type="password" name="current_password" id="currPw" class="form-control" required placeholder="Enter current password">
+                                                <input type="password" name="current_password" autocomplete="current-password" id="currPw" class="form-control" required placeholder="Enter current password">
                                                 <button class="btn btn-outline-secondary" type="button" onclick="togglePw('currPw', this)" title="Show/Hide Password">
                                                     <i class="far fa-eye"></i>
                                                 </button>
@@ -669,9 +393,9 @@ if (function_exists('inventory_modules')) {
                                         </div>
 
                                         <div class="mb-3">
-                                            <label class="form-label small fw-semibold text-secondary">New Password</label>
+                                            <label for="newPw" class="form-label small fw-semibold text-secondary">New Password</label>
                                             <div class="input-group">
-                                                <input type="password" name="new_password" id="newPw" class="form-control" required minlength="4" placeholder="Enter new password (min. 4 chars)">
+                                                <input type="password" name="new_password" autocomplete="new-password" id="newPw" class="form-control" required minlength="4" placeholder="Enter new password (min. 4 chars)">
                                                 <button class="btn btn-outline-secondary" type="button" onclick="togglePw('newPw', this)" title="Show/Hide Password">
                                                     <i class="far fa-eye"></i>
                                                 </button>
@@ -680,9 +404,9 @@ if (function_exists('inventory_modules')) {
                                         </div>
 
                                         <div class="mb-3">
-                                            <label class="form-label small fw-semibold text-secondary">Confirm New Password</label>
+                                            <label for="confirmPw" class="form-label small fw-semibold text-secondary">Confirm New Password</label>
                                             <div class="input-group">
-                                                <input type="password" name="confirm_password" id="confirmPw" class="form-control" required minlength="4" placeholder="Re-type new password">
+                                                <input type="password" name="confirm_password" autocomplete="new-password" id="confirmPw" class="form-control" required minlength="4" placeholder="Re-type new password">
                                                 <button class="btn btn-outline-secondary" type="button" onclick="togglePw('confirmPw', this)" title="Show/Hide Password">
                                                     <i class="far fa-eye"></i>
                                                 </button>
@@ -759,6 +483,7 @@ if (function_exists('inventory_modules')) {
                     </div>
 
                 </div><!-- /tab-content -->
+                </div><!-- /profile-workbench -->
 
             </div><!-- /profile-container -->
         </div><!-- /col -->
@@ -792,7 +517,7 @@ document.addEventListener('DOMContentLoaded', function () {
             tab.show();
         }
     } else if (hash) {
-        var triggerEl = document.querySelector('[data-bs-target="' + hash + '"]');
+        var triggerEl = Array.from(document.querySelectorAll('.profile-nav-btn')).find(function(button){return button.getAttribute('data-bs-target')===hash;});
         if (triggerEl) {
             var tab = new bootstrap.Tab(triggerEl);
             tab.show();
@@ -809,6 +534,10 @@ document.addEventListener('DOMContentLoaded', function () {
             }
         });
     });
+});
+window.addEventListener('hashchange',function(){
+    var button=Array.from(document.querySelectorAll('.profile-nav-btn')).find(function(item){return item.getAttribute('data-bs-target')===window.location.hash;});
+    if(button)bootstrap.Tab.getOrCreateInstance(button).show();
 });
 </script>
 </body>
