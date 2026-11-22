@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__.'/stock_availability_helper.php';
+require_once __DIR__.'/main_stock_helper.php';
 require_once 'config.php';
 require_once __DIR__ . '/requisition_receiving_helper.php';
 if (session_status() === PHP_SESSION_NONE) {
@@ -979,120 +980,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['submit_stock_in'])) {
 $products_result = $pdo->query("SELECT id, product_name, current_stock FROM products ORDER BY product_name ASC");
 
 // Define structured category metadata for bottom dashboard & drill-down modal
-$categories_meta = [
-    'laptop' => [
-        'title' => 'Laptop',
-        'icon' => 'fa-laptop',
-        'class' => 'kpi-laptop',
-        'slug' => 'laptop',
-        'short_name' => 'LP',
-        'aliases' => ['laptop', 'rf_laptop', 'rf-laptop', 'rf laptop']
-    ],
-    'desktop' => [
-        'title' => 'Desktop PC',
-        'icon' => 'fa-desktop',
-        'class' => 'kpi-desktop',
-        'slug' => 'desktop_pc',
-        'short_name' => 'DC',
-        'aliases' => ['desktop_pc', 'desktop-pc', 'desktop pc', 'desktop']
-    ],
-    'server' => [
-        'title' => 'Server',
-        'icon' => 'fa-server',
-        'class' => 'kpi-server',
-        'slug' => 'server',
-        'short_name' => 'SVR',
-        'aliases' => ['server']
-    ],
-    'printer' => [
-        'title' => 'Printer',
-        'icon' => 'fa-print',
-        'class' => 'kpi-printer',
-        'slug' => 'printer',
-        'short_name' => 'PNTR',
-        'aliases' => ['printer']
-    ],
-    'scanner' => [
-        'title' => 'Scanner',
-        'icon' => 'fa-qrcode',
-        'class' => 'kpi-scanner',
-        'slug' => 'scanner',
-        'short_name' => 'SCN',
-        'aliases' => ['scanner']
-    ],
-    'router-ap' => [
-        'title' => 'Router & AP',
-        'icon' => 'fa-wifi',
-        'class' => 'kpi-router',
-        'slug' => 'router_and_ap',
-        'short_name' => 'RT',
-        'aliases' => ['router and ap', 'router_and_ap', 'router-ap', 'router ap', 'router']
-    ],
-    'switch' => [
-        'title' => 'Switch',
-        'icon' => 'fa-network-wired',
-        'class' => 'kpi-switch',
-        'slug' => 'switch',
-        'short_name' => 'SW',
-        'aliases' => ['switch']
-    ],
-    'cctv' => [
-        'title' => 'CCTV Camera',
-        'icon' => 'fa-video',
-        'class' => 'kpi-cctv',
-        'slug' => 'cctv',
-        'short_name' => 'CCTV',
-        'aliases' => ['cctv', 'cctv camera', 'cctv_camera']
-    ],
-    'dvr-nvr' => [
-        'title' => 'DVR / NVR',
-        'icon' => 'fa-hard-drive',
-        'class' => 'kpi-dvr',
-        'slug' => 'dvr_nvr',
-        'short_name' => 'DVR',
-        'aliases' => ['dvr_nvr', 'dvr-nvr', 'dvr nvr', 'dvr', 'nvr']
-    ],
-    'photocopier' => [
-        'title' => 'Photocopier',
-        'icon' => 'fa-copy',
-        'class' => 'kpi-photocopier',
-        'slug' => 'photocopier',
-        'short_name' => 'PHTR',
-        'aliases' => ['photocopier']
-    ],
-    'projector' => [
-        'title' => 'Projector',
-        'icon' => 'fa-film',
-        'class' => 'kpi-projector',
-        'slug' => 'projector',
-        'short_name' => 'PRJ',
-        'aliases' => ['projector']
-    ],
-    'pabx' => [
-        'title' => 'PABX',
-        'icon' => 'fa-phone-volume',
-        'class' => 'kpi-pabx',
-        'slug' => 'pabx',
-        'short_name' => 'PBX',
-        'aliases' => ['pabx']
-    ],
-    'attendance' => [
-        'title' => 'Attendance',
-        'icon' => 'fa-fingerprint',
-        'class' => 'kpi-attendance',
-        'slug' => 'attendance_device',
-        'short_name' => 'ATT',
-        'aliases' => ['attendance_device', 'attendance-device', 'attendance device', 'attendance']
-    ],
-    'accessories' => [
-        'title' => 'Accessories',
-        'icon' => 'fa-boxes-stacked',
-        'class' => 'kpi-accessories',
-        'slug' => 'accessories_and_others',
-        'short_name' => 'OTH',
-        'aliases' => ['accessories_and_others', 'accessories and others', 'accessories']
-    ]
-];
+$categories_meta = inventory_stock_categories();
 
 // Fetch dynamic category counts for the bottom dashboard.
 // Counts are sourced directly from stock_in SUM(quantity) per category,
@@ -1147,41 +1035,9 @@ try {
 
     foreach ($all_stock_entries as $s_entry) {
         $qty = stock_unit_availability($s_entry)['available'];
-        $p_cat  = strtolower(trim((string)($s_entry['category'] ?? '')));
-        $p_norm = strtolower(preg_replace('/[^a-z0-9]/i', '', $p_cat));
-        $u_id   = strtoupper(trim((string)($s_entry['unique_id'] ?? '')));
-        $psn    = strtoupper(trim((string)($s_entry['purbani_serial_number'] ?? '')));
-        $p_name = strtolower(trim((string)($s_entry['product_name'] ?? '')));
-        $b_name = strtolower(trim((string)($s_entry['brand_model'] ?? '')));
-
-        foreach ($categories_meta as $cfg_key => $cfg) {
-            $matched = false;
-            // A. Match short name / serial prefix (e.g. 'LP', '%-LP-%')
-            if (!empty($cfg['short_name']) && ($u_id === $cfg['short_name'] || strpos($psn, '-' . $cfg['short_name'] . '-') !== false)) {
-                $matched = true;
-            }
-            // B. Match category aliases
-            if (!$matched) {
-                foreach ($cfg['aliases'] as $alias) {
-                    $a_norm = strtolower(preg_replace('/[^a-z0-9]/i', '', $alias));
-                    if ($p_cat === strtolower($alias) || $p_norm === $a_norm) {
-                        $matched = true;
-                        break;
-                    }
-                }
-            }
-            // C. Fallback match by product name or brand model keyword
-            if (!$matched && (!empty($p_name) || !empty($b_name))) {
-                $target_slug = str_replace('_', '', $cfg['slug']);
-                if (strpos(str_replace([' ', '_', '-'], '', $p_name), $target_slug) !== false || 
-                    strpos(str_replace([' ', '_', '-'], '', $b_name), $target_slug) !== false) {
-                    $matched = true;
-                }
-            }
-            if ($matched) {
-                $dash_counts[$cfg_key] += $qty;
-                break;
-            }
+        $cfg_key = inventory_stock_entry_category($s_entry, $categories_meta);
+        if ($cfg_key !== null) {
+            $dash_counts[$cfg_key] += $qty;
         }
     }
 
@@ -1215,7 +1071,7 @@ if(($_GET['action']??'')==='live_stock_overview'){
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Detailed Asset Stock In - IT Asset Management</title>
+    <title>New Stock In - IT Asset Management</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
@@ -1652,13 +1508,13 @@ if(($_GET['action']??'')==='live_stock_overview'){
                 <span class="mx-1">/</span>
                 <span>Inventory</span>
                 <span class="mx-1">/</span>
-                <span class="text-slate-600">Stock In</span>
+                <span class="text-slate-600">New Stock In</span>
             </div>
             <h4 class="page-title">
                 <span class="page-title-icon"><i class="fas fa-dolly-flatbed"></i></span>
-                Detailed Asset Stock In
+                New Stock In
             </h4>
-            <p class="page-subtitle">Receive inventory items, configure hardware specifications, allocate tags, and upload procurement files.</p>
+            <p class="page-subtitle">New products received from requisitions: configure hardware specifications, allocate tags and upload procurement files. <a href="main_stock_in.php">See Main Stock In</a> for old and new stock together.</p>
         </div>
         <div class="d-flex align-items-center gap-2">
             <a href="purchase_history.php" class="btn btn-secondary-outline">

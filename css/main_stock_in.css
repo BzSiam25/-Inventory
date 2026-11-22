@@ -1,0 +1,61 @@
+/* Main Stock In — site navy/blue palette (matches Old Stock In). */
+.ms-page{--ink:#193b60;--accent:#2459ba;--line:#dce5f1;--muted:#596f89;padding:24px;background:#f3f6fb;min-height:100vh;min-width:0;color:var(--ink);font:13px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+.ms-heading{display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap;margin:0 0 20px;padding:6px 0 20px;border-bottom:1px solid #d7e2f0}
+.ms-title-group{display:flex;align-items:center;gap:14px;min-width:0}
+.ms-title-icon{display:grid;place-items:center;width:44px;height:44px;flex-shrink:0;background:#1c3c64;color:#fff;border-radius:11px;font-size:19px;box-shadow:0 3px 9px #193b6014}
+.ms-heading h1{font-size:25px;font-weight:750;letter-spacing:-.035em;margin:2px 0 4px;color:#173654}
+.ms-heading p{font-size:12px;color:#546b85;margin:0}
+.ms-eyebrow{font-size:10px!important;font-weight:650;letter-spacing:.09em;color:#476789!important}
+.ms-eyebrow span{font-weight:500;letter-spacing:0;color:#2459ba}
+.ms-heading-actions{display:flex;align-items:center;gap:10px}
+.ms-heading-actions .form-select{min-width:230px;border-color:#cddbed;font-size:12.5px}
+.ms-live{display:inline-flex;align-items:center;gap:7px;padding:5px 11px;border-radius:999px;background:#e9f6ef;color:#1d6b43;font-size:11.5px;font-weight:600;white-space:nowrap}
+.ms-live-dot{width:8px;height:8px;border-radius:50%;background:#22a05a;box-shadow:0 0 0 0 #22a05a66;animation:ms-pulse 2s infinite}
+.ms-live.offline{background:#fdf1e7;color:#9a4b12}.ms-live.offline .ms-live-dot{background:#e07a24;animation:none}
+@keyframes ms-pulse{0%{box-shadow:0 0 0 0 #22a05a55}70%{box-shadow:0 0 0 7px #22a05a00}100%{box-shadow:0 0 0 0 #22a05a00}}
+.ms-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.ms-kpi{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:2px}
+.ms-kpi span{font-size:11.5px;font-weight:600;color:var(--muted)}.ms-kpi span i{color:var(--accent);margin-right:4px}
+.ms-kpi strong{font-size:28px;font-weight:800;letter-spacing:-.03em;color:#173654;line-height:1.2}
+.ms-kpi small{font-size:11px;color:#7b8ea6}
+.ms-kpi-total{background:#193b66;border-color:#193b66}.ms-kpi-total span,.ms-kpi-total small{color:#c8d6ec}.ms-kpi-total strong{color:#fff}
+.ms-card,.ms-companies{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px}
+.ms-section-head{margin-bottom:12px}.ms-section-head h2{font-size:15px;font-weight:700;margin:0;color:#173654}.ms-section-head p{font-size:11.5px;color:var(--muted);margin:2px 0 0}
+.ms-company-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
+.ms-company{display:flex;flex-direction:column;align-items:flex-start;gap:1px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#f8fbff;text-align:left;transition:border-color .15s,box-shadow .15s}
+.ms-company:hover{border-color:#5286df;box-shadow:0 2px 8px #2459ba14}
+.ms-company-code{font-size:11px;font-weight:700;color:var(--accent);letter-spacing:.03em}.ms-company strong{font-size:20px;color:#173654}.ms-company small{font-size:10.5px;color:var(--muted)}
+.ms-scroll{overflow:auto}
+.ms-table{width:100%;border-collapse:separate;border-spacing:0;font-size:12.5px}
+.ms-table th{position:sticky;top:0;background:#f5f8fc;color:#42607f;font-size:11px;font-weight:650;text-transform:uppercase;letter-spacing:.04em;padding:9px 10px;border-bottom:1px solid var(--line);white-space:nowrap;z-index:1}
+.ms-table td{padding:9px 10px;border-bottom:1px solid #edf2f8;vertical-align:middle}
+.ms-table .num{text-align:right;font-variant-numeric:tabular-nums}
+.ms-table tfoot th{position:static;background:#eef3fa;color:#173654;font-size:12px;text-transform:none;letter-spacing:0;border-top:1px solid var(--line)}
+.ms-device-table tbody tr{cursor:pointer}.ms-device-table tbody tr:hover td{background:#f6f9fe}
+.ms-device-table tbody tr.selected td{background:#e8f0fd}.ms-device-table tbody tr:focus-visible{outline:2px solid #5286df;outline-offset:-2px}
+.ms-device-name i{width:22px;color:var(--accent)}.ms-device-name span{font-weight:600}
+.ms-device-companies{display:block;margin-left:22px;font-size:10.5px;color:var(--muted)}
+.ms-total{font-weight:800;color:#173654}.ms-zero{color:#b3c0d1}.ms-repair{color:#a45a12}
+.ms-share-col{width:22%;min-width:120px}
+.ms-bar{display:flex;height:8px;border-radius:4px;background:#edf2f8;overflow:hidden}.ms-bar-new{background:#2459ba}.ms-bar-old{background:#8fb0e6}
+.ms-units-head{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap}
+.ms-count{font-size:11px;font-weight:600;color:var(--accent);background:#e8f0fd;border-radius:999px;padding:2px 8px;margin-left:4px}
+.ms-toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.ms-tabs{display:flex;gap:3px;padding:3px;background:#edf3fc;border:1px solid #d6e2f3;border-radius:8px}
+.ms-tab{border:0;background:none;padding:5px 11px;border-radius:6px;font-size:12px;font-weight:600;color:#526d8e}
+.ms-tab.active{background:#fff;color:var(--accent);box-shadow:0 1px 4px #19345414}
+.ms-search{position:relative;margin:0}.ms-search i{position:absolute;left:10px;top:50%;transform:translateY(-50%);color:#7189a7;font-size:12px}
+.ms-search input{height:32px;width:250px;padding:0 10px 0 30px;border:1px solid #cddbed;border-radius:7px;font-size:12.5px}
+.ms-search input:focus{outline:none;border-color:#5286df;box-shadow:0 0 0 3px #2459ba14}
+.ms-units-scroll{max-height:520px}
+.ms-units-table td small{display:block;font-size:11px;color:var(--muted)}
+.ms-mono{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:11.5px}
+.ms-muted{color:var(--muted)}
+.ms-badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:10.5px;font-weight:700}
+.ms-badge-new{background:#e8f0fd;color:#2459ba}.ms-badge-old{background:#eef1f5;color:#4a5d75}
+.ms-state{display:inline-block;padding:2px 8px;border-radius:6px;font-size:11px;font-weight:600}
+.ms-state-ok{background:#e9f6ef;color:#1d6b43}.ms-state-repair{background:#fdf1e7;color:#9a4b12}
+.ms-empty{text-align:center;color:var(--muted);padding:18px 0 4px;margin:0}
+@media(max-width:1100px){.ms-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.ms-page{padding:16px}.ms-kpis{grid-template-columns:1fr}.ms-search input{width:100%}.ms-heading-actions{width:100%}.ms-heading-actions .form-select{flex:1;min-width:0}}
+@media(prefers-reduced-motion:reduce){.ms-live-dot{animation:none}}

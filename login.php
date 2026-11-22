@@ -53,7 +53,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
 <link rel="icon" href="img/logo_purbani.png">
 <link rel="stylesheet" href="css/login_base.css?v=20261122-1">
 <link rel="stylesheet" href="css/login_premium.css?v=20261122-1">
-<link rel="stylesheet" href="css/login_portals.css?v=20261122-2">
+<link rel="stylesheet" href="css/login_portals.css?v=20261122-3">
 </head>
 <body class="login-workspace-page login-portal-company">
 <div class="split">

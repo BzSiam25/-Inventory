@@ -567,7 +567,7 @@ try {
             <div class="breadcrumb-nav">
                 <a href="dashboard.php"><i class="fas fa-home me-1"></i>Dashboard</a>
                 <span class="mx-1">/</span>
-                <a href="stock_in.php">Stock In</a>
+                <a href="stock_in.php">New Stock In</a>
                 <span class="mx-1">/</span>
                 <span class="text-slate-600">Pending Requisition Details</span>
             </div>
@@ -830,7 +830,7 @@ try {
                                                 <button type="button" class="btn btn-xs btn-outline-primary btn-save-row" title="Save draft changes for this row" style="white-space:nowrap;">
                                                     <i class="fas fa-save me-1"></i>Save
                                                 </button>
-                                                <button type="button" class="btn btn-xs btn-success btn-approve-row" title="Approve unit and move to Stock In" style="white-space:nowrap;">
+                                                <button type="button" class="btn btn-xs btn-success btn-approve-row" title="Approve unit and move to New Stock In" style="white-space:nowrap;">
                                                     <i class="fas fa-check-circle me-1"></i>Approve
                                                 </button>
                                             </div>
@@ -845,7 +845,7 @@ try {
                     <div class="d-flex justify-content-between align-items-center bg-light p-2 rounded-2 border">
                         <div class="group-msg-box" style="font-size:0.8rem;"></div>
                         <div class="d-flex align-items-center gap-2">
-                            <button type="button" class="btn btn-sm btn-success px-3 fw-bold btn-save-group" title="Approve selected units and push to active Stock In">
+                            <button type="button" class="btn btn-sm btn-success px-3 fw-bold btn-save-group" title="Approve selected units and push to active New Stock In">
                                 <i class="fas fa-check-circle me-1"></i> <span class="btn-save-label">Approve Selected to Stock</span>
                             </button>
                         </div>
@@ -1179,7 +1179,7 @@ $(document).ready(function () {
                 '<i class="fas fa-circle-check text-success fa-3x mb-3 d-block"></i>' +
                 '<h5 class="fw-bold text-success mb-1">All caught up!</h5>' +
                 '<p class="mb-3 text-muted">All requisition shipments are fully serialized and assigned.</p>' +
-                '<a href="stock_in.php" class="btn btn-primary btn-sm"><i class="fas fa-arrow-left me-1"></i>Back to Stock In</a>' +
+                '<a href="stock_in.php" class="btn btn-primary btn-sm"><i class="fas fa-arrow-left me-1"></i>Back to New Stock In</a>' +
                 '</div>'
             );
             $('#pending-header-badge').text('0 lines · 0 units pending');

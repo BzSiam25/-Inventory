@@ -36,7 +36,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
 <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" rel="stylesheet">
 <link rel="icon" href="img/logo_purbani.png">
 <link rel="stylesheet" href="css/login_base.css?v=20261122-1">
-<link rel="stylesheet" href="css/login_portals.css?v=20261122-2">
+<link rel="stylesheet" href="css/login_portals.css?v=20261122-3">
 </head>
 <body class="login-portal-super">
 <main class="super-shell">

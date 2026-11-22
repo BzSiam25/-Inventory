@@ -231,7 +231,7 @@ $category_icon_fallback = [
         <div class="m-icon" style="background:rgba(16,185,129,.08);color:#059669"><i class="fas fa-boxes"></i></div>
         <h3>Product Tracking</h3>
         <p>Manage the complete stock lifecycle &mdash; from stock-in upon receipt to stock-out when issued to an employee or department.</p>
-        <div class="mod-tags"><span class="mod-tag">Stock In</span><span class="mod-tag">Stock Out</span><span class="mod-tag">Product List</span></div>
+        <div class="mod-tags"><span class="mod-tag">New Stock In</span><span class="mod-tag">Main Stock In</span><span class="mod-tag">Stock Out</span><span class="mod-tag">Product List</span></div>
       </div>
       <div class="mod-card">
         <div class="m-icon" style="background:rgba(245,158,11,.08);color:#D97706"><i class="fas fa-clipboard-list"></i></div>

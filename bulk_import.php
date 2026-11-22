@@ -827,7 +827,7 @@ body > div {
         <div class="entry-info-card">
             <div class="card-icon green"><i class="fas fa-check-circle"></i></div>
             <div class="card-body">
-                <div class="card-label">Available in Stock In</div>
+                <div class="card-label">Available in New Stock In</div>
                 <div class="card-value"><?= $stock_in_available ?> In Stock</div>
             </div>
         </div>

@@ -24,30 +24,30 @@ body.login-portal-super{min-height:100vh;min-height:100dvh;margin:0;color:#19345
 .login-portal-super::before{content:'';position:fixed;inset:0 0 auto 0;height:300px;pointer-events:none;opacity:.5;
   background-image:linear-gradient(#ffffff0d 1px,transparent 1px),linear-gradient(90deg,#ffffff0d 1px,transparent 1px);background-size:40px 40px}
 .super-shell{position:relative;display:flex;align-items:center;justify-content:center;min-height:100vh;min-height:100dvh;padding:32px 18px}
-.super-card{width:100%;max-width:410px;padding:32px 32px 24px;border-radius:16px;background:#fff;border:1px solid #d6e2f3;
+.super-card{width:100%;max-width:350px;padding:22px 24px 18px;border-radius:14px;background:#fff;border:1px solid #d6e2f3;
   box-shadow:0 24px 60px #19345426,0 2px 6px #1934540f;text-align:center}
-.super-mark{width:56px;height:56px;margin:0 auto 14px;border-radius:15px;display:flex;align-items:center;justify-content:center;font-size:23px;color:#fff;
+.super-mark{width:42px;height:42px;margin:0 auto 10px;border-radius:11px;display:flex;align-items:center;justify-content:center;font-size:17px;color:#fff;
   background:linear-gradient(135deg,#2459ba,#193b66);box-shadow:0 10px 24px #2459ba33}
-.portal-badge-super{background:#edf3fc;color:#193b66;border:1px solid #cddbed}
-.super-card h1{font-size:26px;font-weight:800;letter-spacing:-.03em;color:#193b66;margin:2px 0 6px}
-.super-sub{font-size:12px;color:#62758d;margin:0 0 22px}
+.portal-badge-super{background:#edf3fc;color:#193b66;border:1px solid #cddbed;font-size:9.5px;padding:3px 9px;margin-bottom:8px}
+.super-card h1{font-size:20px;font-weight:800;letter-spacing:-.02em;color:#193b66;margin:0 0 4px}
+.super-sub{font-size:11px;color:#62758d;margin:0 0 14px}
 .super-card form{text-align:left}
-.super-card .form-group{margin-bottom:16px}
-.super-card .form-group label{font-size:11px;font-weight:600;color:#334f70;margin-bottom:6px}
-.super-card .input-wrap .field{height:44px;font-size:13px;padding-left:38px;padding-right:38px;border-radius:8px;background:#fff;border:1px solid #cddbed;color:#193454}
+.super-card .form-group{margin-bottom:11px}
+.super-card .form-group label{font-size:10.5px;font-weight:600;color:#334f70;margin-bottom:4px}
+.super-card .input-wrap .field{height:38px;font-size:12.5px;padding-left:34px;padding-right:34px;border-radius:7px;background:#fff;border:1px solid #cddbed;color:#193454}
 .super-card .input-wrap .field::placeholder{color:#8a9bb2}
 .super-card .input-wrap .field:focus{background:#fff;border-color:#5286df;box-shadow:0 0 0 3px #2459ba14}
-.super-card .input-wrap .input-icon{left:14px;font-size:13px;color:#7189a7}
-.super-card .input-wrap .toggle-pw{right:11px;font-size:13px;padding:7px;color:#7189a7}
+.super-card .input-wrap .input-icon{left:12px;font-size:12px;color:#7189a7}
+.super-card .input-wrap .toggle-pw{right:8px;font-size:12px;padding:6px;color:#7189a7}
 .super-card .input-wrap .toggle-pw:hover{color:#2459ba}
-.super-card .btn-gradient{height:44px;border-radius:24px;font-size:13px;color:#fff;background:#2459ba;box-shadow:0 6px 16px #2459ba2e;margin-top:4px}
+.super-card .btn-gradient{height:38px;border-radius:20px;font-size:12.5px;color:#fff;background:#2459ba;box-shadow:0 4px 12px #2459ba2e;margin-top:2px}
 .super-card .btn-gradient:hover{background:#193b66;transform:translateY(-1px)}
-.super-card .alert-box{text-align:left;font-size:12px}
-.super-card .portal-note{color:#62758d;text-align:left;margin:16px 0 0}
-.super-links{display:flex;flex-direction:column;gap:8px;margin-top:18px;padding-top:16px;border-top:1px solid #dce5ef;font-size:12px}
+.super-card .alert-box{text-align:left;font-size:11.5px;padding:7px 10px;margin-bottom:10px}
+.super-card .portal-note{color:#62758d;text-align:left;font-size:10.5px;margin:11px 0 0}
+.super-links{display:flex;flex-direction:column;gap:6px;margin-top:12px;padding-top:11px;border-top:1px solid #dce5ef;font-size:11.5px}
 .super-links a{color:#2459ba;text-decoration:none;font-weight:600}
 .super-links a:hover{color:#193b66;text-decoration:underline}
 .login-portal-super :is(button,a,input):focus-visible{outline:2px solid #5286df;outline-offset:3px}
 @media(prefers-reduced-motion:no-preference){.super-card{animation:login-enter .35s ease-out}}
 @keyframes login-enter{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
-@media(max-width:480px){body.login-portal-super{background:linear-gradient(180deg,#193b66 0 220px,#f3f6fa 220px)}.super-card{padding:26px 20px 22px}.super-card h1{font-size:23px}}
+@media(max-width:480px){body.login-portal-super{background:linear-gradient(180deg,#193b66 0 200px,#f3f6fa 200px)}.super-card{padding:20px 18px 16px}.super-card h1{font-size:19px}}

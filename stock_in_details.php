@@ -138,7 +138,7 @@ if (isset($_GET['msg']) && $_GET['msg'] == 'deleted') {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Stock In Entry #<?= $stock_in_id ?> Details | Inventory</title>
+    <title>New Stock In Entry #<?= $stock_in_id ?> Details | Inventory</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
@@ -226,9 +226,9 @@ if (isset($_GET['msg']) && $_GET['msg'] == 'deleted') {
                     <span class="text-muted small">Recorded on <?= htmlspecialchars(date('F d, Y \a\t h:i A', strtotime($stock_in['created_at']))) ?></span>
                 </div>
                 <div>
-                    <a href="stock_in.php" class="btn btn-outline-secondary btn-sm me-2"><i class="fas fa-arrow-left me-1"></i> Back to Stock In</a>
+                    <a href="stock_in.php" class="btn btn-outline-secondary btn-sm me-2"><i class="fas fa-arrow-left me-1"></i> Back to New Stock In</a>
                     <a href="print_stock_in.php?id=<?= $stock_in_id ?>" target="_blank" class="btn btn-success btn-sm me-2"><i class="fas fa-print me-1"></i> Print Voucher</a>
-                    <a href="stock_in.php" class="btn btn-primary btn-sm"><i class="fas fa-plus me-1"></i> New Stock In</a>
+                    <a href="stock_in.php" class="btn btn-primary btn-sm"><i class="fas fa-plus me-1"></i> Add New Stock In</a>
                 </div>
             </div>
             

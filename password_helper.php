@@ -54,3 +54,33 @@ if (!function_exists('inventory_password_hash')) {
         return null;
     }
 }
+
+/**
+ * Account password policy (Super Admin, Company Admin, Moderator).
+ * Must match js/password_strength.js, which shows the same rules with a progress bar.
+ */
+if (!function_exists('inventory_password_rules')) {
+    function inventory_password_rules(): array {
+        return [
+            'length'  => ['label' => 'At least 8 characters',            'test' => fn(string $p) => strlen($p) >= 8],
+            'upper'   => ['label' => 'An uppercase letter (A-Z)',         'test' => fn(string $p) => (bool)preg_match('/[A-Z]/', $p)],
+            'lower'   => ['label' => 'A lowercase letter (a-z)',          'test' => fn(string $p) => (bool)preg_match('/[a-z]/', $p)],
+            'number'  => ['label' => 'A number (0-9)',                    'test' => fn(string $p) => (bool)preg_match('/[0-9]/', $p)],
+            'special' => ['label' => 'A special character (e.g. @ # $ !)', 'test' => fn(string $p) => (bool)preg_match('/[^A-Za-z0-9\s]/', $p)],
+        ];
+    }
+
+    /** Unmet rule labels; empty array means the password is acceptable. */
+    function inventory_password_policy_errors(string $password): array {
+        $missing = [];
+        foreach (inventory_password_rules() as $rule) if (!($rule['test'])($password)) $missing[] = $rule['label'];
+        if ($password !== trim($password)) $missing[] = 'No spaces at the start or end';
+        return $missing;
+    }
+
+    /** Throws with a readable message when the password does not meet the policy. */
+    function inventory_password_assert_policy(string $password): void {
+        $missing = inventory_password_policy_errors($password);
+        if ($missing) throw new InvalidArgumentException('Password needs: ' . implode(', ', $missing) . '.');
+    }
+}

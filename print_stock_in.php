@@ -130,7 +130,7 @@ $has_seq = (!empty($co) && !empty($uniq) && is_numeric($sl));
 
     <div class="voucher-header d-flex justify-content-between align-items-center">
         <div>
-            <h4 class="voucher-title m-0">Stock In Receipt Voucher</h4>
+            <h4 class="voucher-title m-0">New Stock In Receipt Voucher</h4>
             <small class="text-muted">Purbani Group IT Asset &amp; Inventory Management System</small>
         </div>
         <div class="text-end">

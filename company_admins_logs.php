@@ -63,7 +63,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     if ($_POST['action'] === 'assign_moderator') {
         $emp_id_post = trim($_POST['emp_id'] ?? '');
         $name_post = trim($_POST['name'] ?? '');
-        $password_post = trim($_POST['password'] ?? '');
+        $password_post = (string)($_POST['password'] ?? '');
         $factory_post = trim($_POST['factory_name'] ?? '');
         $designation_post = trim($_POST['designation'] ?? '');
         $department_post = trim($_POST['department'] ?? '');
@@ -114,7 +114,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
 
                 if ($existing_user) {
                     $target_uid = $existing_user['id'];
-                    if (!empty($password_post)) {
+                    if ($password_post !== '') {
+                        inventory_password_assert_policy($password_post);
                         $upd_stmt = $pdo->prepare("UPDATE users SET emp_id = ?, name = ?, designation = ?, department = ?, factory_name = ?, role = ?, password = ?, updated_at = NOW() WHERE id = ?");
                         $upd_stmt->execute([$emp_id_post, $name_post, $designation_post, $department_post, $factory_post, $role_post, inventory_password_hash($password_post), $target_uid]);
                     } else {
@@ -123,7 +124,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     }
                 } else {
                     // New accounts need their own password; a shared default would let anyone sign in as them.
-                    if (strlen($password_post) < 6) throw new RuntimeException('Set a password of at least 6 characters for the new account.');
+                    if ($password_post === '') throw new RuntimeException('Set a password for the new account.');
+                    inventory_password_assert_policy($password_post);
                     $pwd_to_use = inventory_password_hash($password_post);
                     $ins_stmt = $pdo->prepare("INSERT INTO users (emp_id, name, designation, department, password, role, factory_name) VALUES (?, ?, ?, ?, ?, ?, ?)");
                     $ins_stmt->execute([$emp_id_post, $name_post, $designation_post, $department_post, $pwd_to_use, $role_post, $factory_post]);
@@ -852,6 +854,7 @@ $total_companies_count = count($factory_names);
   </style>
     <link rel="stylesheet" href="css/admin_workspace_premium.css?v=20261028-3">
 <link rel="stylesheet" href="css/company_access.css?v=20261119-3">
+<link rel="stylesheet" href="css/password_strength.css?v=20261122-1">
 </head>
 <body class="premium-admin-page">
 <div class="container-fluid p-0">
@@ -1186,9 +1189,9 @@ $total_companies_count = count($factory_names);
 
             <!-- Login Password -->
             <div class="col-12">
-              <label class="form-label fw-bold" style="font-size: 0.68rem; text-transform: uppercase; color: var(--slate-700); margin-bottom: 2px;">Login Password <span class="text-muted fw-normal">(Default: 123456)</span></label>
+              <label class="form-label fw-bold" style="font-size: 0.68rem; text-transform: uppercase; color: var(--slate-700); margin-bottom: 2px;">Login Password <span class="text-muted fw-normal" id="modal_password_hint">(required for new accounts)</span></label>
               <div class="input-group">
-                <input type="password" name="password" id="modal_password" class="form-control" style="height: 32px; font-size: 0.82rem;" placeholder="Required for new accounts (min 6). Leave blank to keep when editing.">
+                <input type="password" name="password" id="modal_password" class="form-control" style="height: 32px; font-size: 0.82rem;" placeholder="Upper, lower, number &amp; special character" autocomplete="new-password" data-password-policy>
                 <button class="btn btn-outline-secondary" type="button" id="togglePasswordBtn" style="padding: 0 10px;">
                   <i class="fas fa-eye" id="togglePasswordIcon" style="font-size: 0.78rem;"></i>
                 </button>
@@ -1276,7 +1279,13 @@ document.addEventListener("DOMContentLoaded", () => {
         if (passInput) {
             passInput.value = '';
             passInput.type = 'password';
+            passInput.required = true;
+            passInput.dataset.passwordOptional = '0';
+            passInput.placeholder = 'Upper, lower, number & special character';
+            passInput.passwordPolicyUpdate?.();
         }
+        const passHint = document.getElementById('modal_password_hint');
+        if (passHint) passHint.textContent = '(required for new accounts)';
         if (passIcon) passIcon.className = 'fas fa-eye';
         if (statusText) statusText.innerHTML = '<span class="text-muted">Type Employee ID to auto-fetch details from Manage Employees.</span>';
     }
@@ -1301,7 +1310,13 @@ document.addEventListener("DOMContentLoaded", () => {
         if (passInput) {
             passInput.value = '';
             passInput.type = 'password';
+            passInput.required = false;
+            passInput.dataset.passwordOptional = '1';
+            passInput.placeholder = 'Leave blank to keep the current password';
+            passInput.passwordPolicyUpdate?.();
         }
+        const passHintEdit = document.getElementById('modal_password_hint');
+        if (passHintEdit) passHintEdit.textContent = '(optional — only to change it)';
         if (passIcon) passIcon.className = 'fas fa-eye';
         if (statusText) statusText.innerHTML = '<span class="text-info"><i class="fas fa-info-circle me-1"></i> Editing existing user assignment.</span>';
     }
@@ -1465,5 +1480,6 @@ document.addEventListener("DOMContentLoaded", () => {
 
 <div class="modal fade employee-profile-modal" id="employeeAccountProfile" tabindex="-1" aria-labelledby="employeeAccountProfileTitle" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content"><div class="modal-header"><div><span class="access-eyebrow">MANAGE EMPLOYEES</span><h2 id="employeeAccountProfileTitle">Employee information</h2></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div><div class="modal-body"><p id="employeeAccountProfileStatus" role="status"></p><dl id="employeeAccountProfileFields"></dl></div></div></div></div>
 <script src="js/company_access.js?v=20261119-3"></script>
+<script src="js/password_strength.js?v=20261122-1"></script>
 </body>
 </html>

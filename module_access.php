@@ -5,9 +5,10 @@ function inventory_modules(): array { return [
     'recycle'=>['label'=>'Recycle bin','routes'=>['recyclebin.php','scrap.php']],
     'all_data'=>['label'=>'All table data','routes'=>['all_table_data.php']],
     'transfers'=>['label'=>'Transfer center','routes'=>['transfer_center.php','transfer_history.php','internal_transfers.php','employee_returns.php']],
+    'main_stock'=>['label'=>'Main Stock In (old + new, device-wise)','routes'=>[]],
     'returns'=>['label'=>'Old Stock In','routes'=>['return_stock_in.php','old_stock_in.php']],
     'journey'=>['label'=>'Product history','routes'=>['product_journey.php']],
-    'stock_in'=>['label'=>'Stock in & pending details','routes'=>['stock_in.php','pending_details.php','stock_in_details.php','print_stock_in.php']],
+    'stock_in'=>['label'=>'New Stock In & pending details','routes'=>['stock_in.php','pending_details.php','stock_in_details.php','print_stock_in.php']],
     'stock_out'=>['label'=>'Stock out','routes'=>['stock_out.php']],
     'purchases'=>['label'=>'Purchase history','routes'=>['purchase_history.php']],
     'product_req'=>['label'=>'Product requisition','routes'=>['product_requisition.php','edit_product_req.php','print_product_req.php','print_requisition.php']],
@@ -56,6 +57,8 @@ function inventory_can_manage_module($pdo,string $key): bool {
 function inventory_route_modules(string $route): array {
     foreach(inventory_modules() as $key=>$module)if(in_array($route,$module['routes'],true))return [$key];
     $shared=[
+        // Main Stock In combines New and Old Stock In, so either of those also opens it.
+        'main_stock_in.php'=>['main_stock','stock_in','returns'],
         'fetch_employee.php'=>['assets','employees','product_req','email_req','service_req','receiving','stock_in','transfers','returns'],
         'get_user_info.php'=>['assets','employees','email','system','product_req','email_req','service_req'],
         'get_stock_in_assets.php'=>['assets','stock_in'], 'get_stock_in_items.php'=>['assets','stock_in'],
@@ -78,7 +81,7 @@ function inventory_enforce_route($pdo): void {
     if(is_super_admin())return;
     if($route==='company_admins_logs.php' && is_company_admin())return;
     $route=basename($_SERVER['SCRIPT_FILENAME']??'');
-    if(in_array($route,['index.php','dashboard.php','login.php','super_admin_login.php','process_login.php','logout.php','register.php','forget_password.php','ajax_notifications.php','notification_history.php','contact.php','profile.php'],true))return;
+    if(in_array($route,['index.php','dashboard.php','login.php','super_admin_login.php','process_login.php','logout.php','register.php','forget_password.php','ajax_notifications.php','notification_history.php','contact.php','profile.php','password_reset.php'],true))return;
     $keys=inventory_route_modules($route);
     if($route==='fetch_employee.php' && is_company_admin())return;
     // Unregistered routes are never a permission bypass for legacy accounts.

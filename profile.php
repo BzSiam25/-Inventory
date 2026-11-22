@@ -58,9 +58,9 @@ $user_initial=strtoupper(substr($name_parts[0]??'U',0,1).(count($name_parts)>1?s
 $pw_message = '';
 $pw_status = '';
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['action']) && $_POST['action'] === 'change_password') {
-    $current_pw = trim($_POST['current_password'] ?? '');
-    $new_pw = trim($_POST['new_password'] ?? '');
-    $confirm_pw = trim($_POST['confirm_password'] ?? '');
+    $current_pw = (string)($_POST['current_password'] ?? '');
+    $new_pw = (string)($_POST['new_password'] ?? '');
+    $confirm_pw = (string)($_POST['confirm_password'] ?? '');
 
     if (empty($current_pw) || empty($new_pw) || empty($confirm_pw)) {
         $pw_message = 'All password fields are required.';
@@ -68,8 +68,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['action']) && 
     } elseif ($new_pw !== $confirm_pw) {
         $pw_message = 'New password and confirm password do not match.';
         $pw_status = 'danger';
-    } elseif (strlen($new_pw) < 4) {
-        $pw_message = 'Password must be at least 4 characters long.';
+    } elseif ($policy_missing = inventory_password_policy_errors($new_pw)) {
+        $pw_message = 'Password needs: ' . implode(', ', $policy_missing) . '.';
         $pw_status = 'danger';
     } else {
         $db_pw = $user_account['password'] ?? '';
@@ -162,6 +162,7 @@ if(function_exists('inventory_modules'))foreach(inventory_modules() as $key=>$mo
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="icon" href="img/logo_purbani.png">
     <link rel="stylesheet" href="css/profile_workspace.css?v=20261119-4">
+<link rel="stylesheet" href="css/password_strength.css?v=20261122-1">
 </head>
 <body class="profile-page">
 <div class="container-fluid p-0">
@@ -397,18 +398,18 @@ if(function_exists('inventory_modules'))foreach(inventory_modules() as $key=>$mo
                                         <div class="mb-3">
                                             <label for="newPw" class="form-label small fw-semibold text-secondary">New Password</label>
                                             <div class="input-group">
-                                                <input type="password" name="new_password" autocomplete="new-password" id="newPw" class="form-control" required minlength="4" placeholder="Enter new password (min. 4 chars)">
+                                                <input type="password" name="new_password" autocomplete="new-password" id="newPw" class="form-control" required minlength="8" placeholder="Upper, lower, number &amp; special character" data-password-policy>
                                                 <button class="btn btn-outline-secondary" type="button" onclick="togglePw('newPw', this)" title="Show/Hide Password">
                                                     <i class="far fa-eye"></i>
                                                 </button>
                                             </div>
-                                            <div class="form-text text-muted" style="font-size: 0.72rem;">Minimum 4 characters. We recommend a strong mix of letters and numbers.</div>
+                                            
                                         </div>
 
                                         <div class="mb-3">
                                             <label for="confirmPw" class="form-label small fw-semibold text-secondary">Confirm New Password</label>
                                             <div class="input-group">
-                                                <input type="password" name="confirm_password" autocomplete="new-password" id="confirmPw" class="form-control" required minlength="4" placeholder="Re-type new password">
+                                                <input type="password" name="confirm_password" autocomplete="new-password" id="confirmPw" class="form-control" required minlength="8" placeholder="Re-type new password">
                                                 <button class="btn btn-outline-secondary" type="button" onclick="togglePw('confirmPw', this)" title="Show/Hide Password">
                                                     <i class="far fa-eye"></i>
                                                 </button>
@@ -542,5 +543,6 @@ window.addEventListener('hashchange',function(){
     if(button)bootstrap.Tab.getOrCreateInstance(button).show();
 });
 </script>
+<script src="js/password_strength.js?v=20261122-1"></script>
 </body>
 </html>

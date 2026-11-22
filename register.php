@@ -40,6 +40,11 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
             exit;
         }
     }
+    if ($policy_missing = inventory_password_policy_errors((string)$password)) {
+        $_SESSION['error'] = 'Password needs: ' . implode(', ', $policy_missing) . '.';
+        header("Location: register.php");
+        exit;
+    }
 
     $data = [
         'emp_id' => $emp_id,
@@ -197,6 +202,7 @@ body{font-family:Inter,system-ui,sans-serif;background:var(--bg);-webkit-font-sm
 </style>
 <link rel="stylesheet" href="css/login_premium.css?v=20261028-4">
 <link rel="stylesheet" href="css/register_premium.css?v=20261028-1">
+<link rel="stylesheet" href="css/password_strength.css?v=20261122-1">
 </head>
 <body class="register-premium-page">
 <div class="split">
@@ -257,7 +263,7 @@ body{font-family:Inter,system-ui,sans-serif;background:var(--bg);-webkit-font-sm
 
 <div class="form-group">
 <label for="password">Password</label>
-<div class="input-wrap"><span class="input-icon"><i class="fas fa-lock"></i></span><input type="password" class="field" id="password" name="password" placeholder="Enter your password" required><button type="button" class="toggle-pw" onclick="tp()" aria-label="Toggle password"><i class="far fa-eye" id="pwi"></i></button></div>
+<div class="input-wrap"><span class="input-icon"><i class="fas fa-lock"></i></span><input type="password" class="field" id="password" name="password" placeholder="Upper, lower, number & special character" autocomplete="new-password" required data-password-policy><button type="button" class="toggle-pw" onclick="tp()" aria-label="Toggle password"><i class="far fa-eye" id="pwi"></i></button></div>
 </div>
 
 <div class="form-group" id="factory-select">
@@ -412,5 +418,6 @@ function disableAdminState(){
   isAdminVerified = false;
 }
 </script>
+<script src="js/password_strength.js?v=20261122-1"></script>
 </body>
 </html>

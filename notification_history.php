@@ -42,8 +42,8 @@ $category_items = [
     ],
     [
         'key' => 'Stock In',
-        'label' => 'Stock In',
-        'short_label' => 'Stock In',
+        'label' => 'New Stock In',
+        'short_label' => 'New Stock In',
         'count' => $count_stock_in,
         'icon' => 'fas fa-box-archive',
         'icon_bg' => '#ecfdf5',

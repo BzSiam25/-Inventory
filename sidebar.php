@@ -296,6 +296,7 @@ $isTransferMenuActive=in_array($currentPage,['transfer_center.php','internal_tra
 <li class="nav-item"><a href="internal_transfers.php?company=<?=urlencode($navigation_company)?>" class="nav-link <?= $currentPage==='internal_transfers.php'?'active':'' ?>" style="padding-left:35px!important;font-size:13.5px!important"><i class="fas fa-people-arrows"></i><span>Internal Device Transfer</span></a></li>
 <li class="nav-item"><a href="transfer_history.php" class="nav-link <?= $currentPage == 'transfer_history.php' ? 'active' : '' ?>"><i class="fas fa-history"></i> <span>Transfer History</span></a></li>
 </ul></div></li>
+<li class="nav-item"><a href="main_stock_in.php" class="nav-link <?= $currentPage==='main_stock_in.php'?'active':'' ?>"><i class="fas fa-warehouse"></i><span>Main Stock In</span></a></li>
 <li class="nav-item"><a href="old_stock_in.php?company=<?=urlencode($navigation_company)?>" class="nav-link <?= in_array($currentPage,['return_stock_in.php','old_stock_in.php'],true)?'active':'' ?>"><i class="fas fa-box-open"></i><span>Old Stock In</span></a></li>
 
 
@@ -311,7 +312,7 @@ $isTrackingActive = in_array($currentPage, $trackingPages);
 <div class="collapse <?= $isTrackingActive ? 'show' : '' ?>" id="trackingMenu">
 <ul class="nav flex-column">
 <li class="nav-item"><a href="product_journey.php" class="nav-link <?= $currentPage == 'product_journey.php' ? 'active' : '' ?>" style="padding-left: 35px !important; font-size: 13.5px !important;"><i class="fas fa-route text-info"></i> <span>Product History</span></a></li>
-<li class="nav-item"><a href="stock_in.php" class="nav-link <?= $currentPage == 'stock_in.php' ? 'active' : '' ?>" style="padding-left: 35px !important; font-size: 13.5px !important;"><i class="fas fa-box-open"></i> <span>Stock In</span></a></li>
+<li class="nav-item"><a href="stock_in.php" class="nav-link <?= $currentPage == 'stock_in.php' ? 'active' : '' ?>" style="padding-left: 35px !important; font-size: 13.5px !important;"><i class="fas fa-box-open"></i> <span>New Stock In</span></a></li>
 
 <li class="nav-item"><a href="stock_out.php" class="nav-link <?= $currentPage == 'stock_out.php' ? 'active' : '' ?>" style="padding-left: 35px !important; font-size: 13.5px !important;"><i class="fas fa-box"></i> <span>Stock Out</span></a></li>
 <li class="nav-item"><a href="purchase_history.php" class="nav-link <?= $currentPage == 'purchase_history.php' ? 'active' : '' ?>" style="padding-left: 35px !important; font-size: 13.5px !important;"><i class="fas fa-chart-pie"></i> <span>Purchase History</span></a></li>
@@ -353,6 +354,7 @@ $isRequisitionActive = in_array($currentPage, $requisitionPages);
 <li class="nav-item"><a href="company_admins_logs.php" class="nav-link <?= $currentPage == 'company_admins_logs.php' ? 'active' : '' ?>"><i class="fas fa-user-shield"></i> <span>Company Admins & Logs</span></a></li>
 <?php endif; ?>
 <?php if (!$is_super_admin && is_company_admin()): ?><li class="nav-item"><a href="company_admins_logs.php" class="nav-link <?= $currentPage === 'company_admins_logs.php' ? 'active' : '' ?>"><i class="fas fa-user-shield"></i><span>Manage Moderators</span></a></li><?php endif; ?>
+<li class="nav-item"><a href="password_reset.php" class="nav-link <?= $currentPage === 'password_reset.php' ? 'active' : '' ?>"><i class="fas fa-key"></i> <span>Password Reset</span></a></li>
 </ul>
 <?php
 $moduleNav=ob_get_clean();
