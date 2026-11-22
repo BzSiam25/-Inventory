@@ -19,6 +19,7 @@ function process_return_stock_action($pdo,string $action,int $id,string $company
         $q=$pdo->prepare('SELECT a.*,c.name category_name,c.slug FROM assets a JOIN categories c ON c.id=a.category_id WHERE a.id=? AND a.company_code=? AND a.delete_flag=0 AND a.scrap_flag=0 AND a.transfer_flag=0 FOR UPDATE');$q->execute([$id,$company]);$asset=$q->fetch(PDO::FETCH_ASSOC);
         if(!$asset||!hash_equals(internal_asset_version($asset),$input['version']??''))throw new RuntimeException('Asset changed or is unavailable. Refresh and try again.');
         $fields=json_decode($asset['custom_fields']??'{}',true)?:[];$return=$fields['return_stock']??[];
+        if(empty($fields['old_stock_assignment'])&&($return['reassigned_from']??'')==='old_stock_in')$fields['old_stock_assignment']=['source'=>'old_stock_in','assigned_on'=>$return['reassigned_on']??'','company'=>$return['returned_from_company']??$company,'employee'=>$return['assigned_to']??[]];
         $source=($context['source_module']??'')==='it_clearance'?'it_clearance':'internal_transfer';
         $active=in_array($return['state']??'',['available','repair'],true);
         $employee=null;
@@ -55,7 +56,7 @@ function process_return_stock_action($pdo,string $action,int $id,string $company
                 $employee=find_company_employee($pdo,$company,trim($input['employee_id']??''),true);
                 $after=['emp_id'=>(string)$employee['emp_id'],'name'=>$employee['name'],'designation'=>$employee['designation']??'','department'=>$employee['department']??'','section'=>$employee['section']??'','email'=>$employee['email']??'','date_of_joining'=>$employee['date_of_joining']??null];
                 $fields=array_merge($fields,$return['procurement_assignment']??[],['existing_user'=>$after['name'],'existing_user_name'=>$after['name'],'existing_user_id'=>$after['emp_id'],'existing_user_designation'=>$after['designation'],'existing_dept'=>$after['department'],'existing_section'=>$after['section'],'existing_company'=>$company,'existing_user_email'=>$after['email'],'existing_user_joining_date'=>$after['date_of_joining'],'purchase_for'=>$after['name'],'allocation_scope'=>'employee','assign_date'=>$date]);
-                $return['state']='reassigned';$return['reassigned_on']=$date;$return['assigned_to']=$after;$return['reassigned_from']='old_stock_in';$condition_value='Running';$asset_emp_id=$return['asset_emp_id']??null;
+                $return['state']='reassigned';$return['reassigned_on']=$date;$return['assigned_to']=$after;$return['reassigned_from']='old_stock_in';$fields['old_stock_assignment']=['source'=>'old_stock_in','assigned_on'=>$date,'company'=>$company,'employee'=>$after];$condition_value='Running';$asset_emp_id=$return['asset_emp_id']??null;
 
             }
         }

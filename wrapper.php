@@ -1,4 +1,4 @@
 <?php
-session_start();
-$_SESSION['logged_in'] = true;
-include 'product_requisition.php';
+// Legacy URL; authentication is enforced by the destination page.
+header('Location: product_requisition.php');
+exit;

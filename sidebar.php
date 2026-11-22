@@ -32,7 +32,7 @@ if (!empty($_SESSION['emp_id']) && isset($pdo)) {
             $u_row = $chk_u->fetch(PDO::FETCH_ASSOC);
             if ($u_row) {
                 if (!empty($u_row['factory_name'])) {
-                    $_SESSION['factory_name'] = $u_row['factory_name'];
+                    $_SESSION['factory_name'] = function_exists('employee_company_code')?employee_company_code($u_row['factory_name']):$u_row['factory_name'];
                 }
                 if (($u_row['role'] ?? '') === 'admin') {
                     $is_admin             = true;

@@ -7,6 +7,7 @@ function tenant_reject($run,$message){try{$run();}catch(RuntimeException|Invalid
 $pdo->beginTransaction();
 try{
     $token='SCOPE-'.bin2hex(random_bytes(6));$employees=[];$assets=[];$stocks=[];$users=[];$invoices=[];$items=[];$requests=[];$docs=[];$paths=[];
+    tenant_check(get_table_for_category($pdo,'users')===''&&get_table_for_category($pdo,'admin')==='','Non-asset database table accepted as a category.');
     $category=$pdo->query("SELECT id FROM categories WHERE slug='laptop'")->fetchColumn();
     $product=$pdo->query('SELECT id FROM products LIMIT 1')->fetchColumn();
     foreach(['HO','KTL'] as $company){

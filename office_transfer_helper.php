@@ -64,7 +64,7 @@ function process_office_asset_transfer($pdo,int $assetId,string $destination,str
 function old_stock_assets($pdo,string $company): array {
     if(!check_company_access($company))throw new RuntimeException('Company access denied.');
     $q=$pdo->prepare('SELECT a.*,c.name category_name,c.slug FROM assets a JOIN categories c ON c.id=a.category_id WHERE a.company_code=? AND a.delete_flag=0 AND a.scrap_flag=0 ORDER BY a.id DESC');$q->execute([$company]);$rows=[];
-    foreach($q->fetchAll(PDO::FETCH_ASSOC) as $asset){$fields=json_decode($asset['custom_fields']??'{}',true)?:[];$office=$fields['office_transfer']??[];$returned=$fields['return_stock']??[];if($returned&&($returned['returned_from_company']??$company)!==$company)$returned=[];
+    foreach($q->fetchAll(PDO::FETCH_ASSOC) as $asset){$fields=json_decode($asset['custom_fields']??'{}',true)?:[];$office=$fields['office_transfer']??[];$returned=$fields['return_stock']??[];if($returned&&($returned['returned_from_company']??$company)!==$company)$returned=[];if(($returned['state']??'')==='reassigned')continue;
         if($returned){$office=['from_company'=>$company,'to_company'=>$company,'received_on'=>$returned['returned_on']??'','source'=>($returned['source_module']??'')==='it_clearance'?'it_clearance':'internal_return'];}
         if(($office['to_company']??'')!==$company){
             // Older office transfers have no user snapshot. Match only the exact destination tag/category.

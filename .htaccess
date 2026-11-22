@@ -1,5 +1,6 @@
 Options -Indexes
 RewriteEngine On
+RewriteRule (^|/)\.(?!well-known(?:/|$)) - [F,L]
 
 # Source, maintenance tools and database consoles are not public application routes.
 RewriteRule ^(?:\.git|\.codex|\.agents|config|database|migrations|tools|tests|test-results|vendor|phpmyadmin)(?:/|$) - [F,L,NC]

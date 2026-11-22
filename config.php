@@ -1242,7 +1242,8 @@ if (!function_exists('get_user_company')) {
         if (session_status() === PHP_SESSION_NONE) {
             @session_start();
         }
-        return trim($_SESSION['factory_name'] ?? $_SESSION['branch'] ?? '');
+        $company=trim($_SESSION['factory_name'] ?? $_SESSION['branch'] ?? '');
+        return function_exists('employee_company_code')?employee_company_code($company):$company;
     }
 }
 
@@ -1251,7 +1252,8 @@ if (!function_exists('check_company_access')) {
         if (is_super_admin()) {
             return true;
         }
-        $target = strtoupper(trim((string)$target_company));
+        $target = function_exists('employee_company_code')?employee_company_code((string)$target_company):trim((string)$target_company);
+        $target=strtoupper($target);
         $user_comp = strtoupper(trim((string)get_user_company()));
         return (!empty($target) && !empty($user_comp) && $target === $user_comp);
     }
@@ -1534,15 +1536,10 @@ if (!function_exists('get_table_for_category')) {
                 return str_replace('-', '_', strtolower(trim($db_slug)));
             }
             
-            // Fallback: check if the table actually exists
-            $stmt = $pdo->prepare("SHOW TABLES LIKE ?");
-            $stmt->execute([$normalized]);
-            if ($stmt->rowCount() > 0) {
-                return $normalized;
-            }
         } catch (Exception $e) {}
 
-        return $normalized;
+        // Only category tables and the two asset archives are valid here.
+        return in_array($normalized,['scrap','recycle_bin'],true)?$normalized:'';
     }
 }
 

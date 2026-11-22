@@ -18,6 +18,7 @@ const {spawn}=require('child_process'),assert=require('node:assert/strict'),fs=r
    const response=await fetch(base+'/'+route);const html=await response.text();assert.equal(response.status,200,route);assert.ok(!/Fatal error|<b>Warning<\/b>|Parse error/.test(html),route+' '+html.match(/.{0,100}(?:Fatal error|Warning:).{0,300}/s)?.[0]);
   }
   const anonymous=await fetch(base+'/stock_in.php?_role=anonymous');assert.equal(anonymous.status,401);
+  const reset=await fetch(base+'/forget_password.php?_role=anonymous',{method:'POST',body:new URLSearchParams({emp_id:'89998001',new_password:'not-applied'})});assert.equal(reset.status,403,'Anonymous password reset bypass');
   const post=async(overrides)=>{
    const body=new URLSearchParams({action:'assign_moderator',csrf:'fixture-csrf',emp_id:'89998003',name:'Access fixture New',password:'Fixture-Pass-1',factory_name:'HO',role:'moderator',...overrides});body.append('modules[]','assets');
    const response=await fetch(base+'/company_admins_logs.php',{method:'POST',redirect:'manual',headers:{'Content-Type':'application/x-www-form-urlencoded'},body});assert.equal(response.status,302);
@@ -26,6 +27,6 @@ const {spawn}=require('child_process'),assert=require('node:assert/strict'),fs=r
   let result=await post({});assert.ok(result.success,result.error);let created=result.users.find(u=>String(u.emp_id)==='89998003');assert.equal(created.role,'moderator');assert.equal(created.factory_name,'HO');assert.deepEqual(JSON.parse(created.module_permissions),['assets']);
   for(const attack of [{role:'admin'},{factory_name:'KTL',emp_id:'89998002'},{emp_id:'89998001'}]){result=await post(attack);assert.ok(result.error,'Forged account request was accepted');assert.ok(!result.users.some(u=>String(u.emp_id)==='89998003'),'An unauthorized account was saved');assert.equal(result.users.find(u=>String(u.emp_id)==='89998002').factory_name,'KTL');}
   assert.ok(!/Fatal error|Uncaught/.test(errors),errors);
-  console.log('PASS: database identity replaces stale super flags; own-company admin UI, non-delegable modules, cross-company employee lookup, protected routes and representative inventory pages. Fixtures rolled back.');
+  console.log('PASS: database identity replaces stale super flags; own-company admin UI, non-delegable modules, cross-company employee lookup, protected routes and representative inventory pages. Test accounts and logs cleaned.');
  }finally{server.kill();if(process.env.DEBUG_SCOPE)console.error(errors);}
 })().catch(error=>{console.error(error);process.exitCode=1});

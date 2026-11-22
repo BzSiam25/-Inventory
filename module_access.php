@@ -68,6 +68,7 @@ function inventory_route_modules(string $route): array {
         'download_doc.php'=>['assets','stock_in','receiving','purchases','req_history'],
         'download.php'=>['assets','stock_in','purchases','email','system'],
         'download_csv.php'=>['assets','all_data','purchases','stock_in','stock_out'],
+        'asset_history.php'=>['assets','returns','transfers','journey'],
         'all_activity.php'=>['all_data'], 'new_frontend.php'=>['assets'],
     ];return $shared[$route]??[];
 }
