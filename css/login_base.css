@@ -1,0 +1,75 @@
+/* Shared base for the Company and Super Admin sign-in pages. */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{--p:#2563EB;--pd:#1D4ED8;--nv:#0F172A;--ac:#4F46E5;--bg:#F8FAFC;--cd:#ffffff;--bd:#E2E8F0;--mu:#64748B}
+body{font-family:Inter,system-ui,sans-serif;background:var(--bg);-webkit-font-smoothing:antialiased;overflow-x:hidden;min-height:100vh}
+.split{display:flex;min-height:100vh}
+
+/* Left Hero Section */
+.left{position:fixed;top:0;left:0;width:45%;height:100vh;background:#0B1329;display:flex;align-items:center;justify-content:center;overflow:hidden;z-index:10}
+.left-img{width:100%;height:100%;object-fit:cover;object-position:center;display:block;transition:transform 0.8s ease}
+.left:hover .left-img{transform:scale(1.03)}
+
+/* Right Area */
+.right{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;background:var(--bg);position:relative;margin-left:45%}
+.right::before{content:'';position:absolute;top:-100px;right:-100px;width:400px;height:400px;border-radius:50%;background:radial-gradient(circle,rgba(37,99,235,.04),transparent 70%);pointer-events:none}
+.right::after{content:'';position:absolute;bottom:-80px;left:-80px;width:300px;height:300px;border-radius:50%;background:radial-gradient(circle,rgba(79,70,229,.03),transparent 70%);pointer-events:none}
+
+/* Sign In Card */
+.card-wrapper{width:100%;max-width:350px;position:relative;z-index:2}
+.card-glass{background:var(--cd);border-radius:16px;padding:22px 24px 20px;box-shadow:0 4px 24px rgba(0,0,0,.04),0 1px 3px rgba(0,0,0,.02);border:1px solid rgba(226,232,240,.8);transition:box-shadow .25s ease}
+.card-glass:hover{box-shadow:0 8px 32px rgba(0,0,0,.06),0 2px 6px rgba(0,0,0,.03)}
+
+/* Card Header & Purbani Brand */
+.card-header{text-align:center;margin-bottom:14px}
+.card-logo-wrap{display:inline-flex;align-items:center;justify-content:center;padding:7px 14px;background:#fff;border-radius:12px;box-shadow:0 2px 8px rgba(0,0,0,.04),0 0 0 1px #E2E8F0;margin-bottom:8px}
+.card-logo-wrap img{height:32px;width:auto;object-fit:contain}
+.card-header h2{font-size:1.15rem;font-weight:800;color:var(--nv);letter-spacing:-.3px;margin-bottom:2px}
+.card-header p{font-size:.73rem;color:var(--mu);margin:0}
+
+/* Role Segmented Switch */
+.segmented{display:flex;background:#F1F5F9;border-radius:8px;padding:2.5px;margin-bottom:13px}
+.segmented .seg-option{flex:1;text-align:center;padding:5.5px 0;border-radius:6px;cursor:pointer;font-size:.76rem;font-weight:600;color:var(--mu);transition:all .2s;border:none;background:none}
+.segmented .seg-option.active{color:#fff;background:var(--p);box-shadow:0 2px 8px rgba(37,99,235,.2)}
+.sr-only{display:none}
+
+/* Form Group & Inputs */
+.alert-box{background:rgba(239,68,68,.06);border:1px solid rgba(239,68,68,.15);border-radius:8px;color:#B91C1C;font-size:.74rem;font-weight:500;padding:6px 10px;margin-bottom:11px;display:flex;align-items:center;gap:6px}
+.alert-box i{font-size:.72rem}
+.form-group{margin-bottom:11px}
+.form-group label{display:block;font-size:.7rem;font-weight:600;color:#1E293B;margin-bottom:4px}
+.input-wrap{position:relative;display:flex;align-items:center}
+.input-wrap .input-icon{position:absolute;left:11px;color:#94A3B8;font-size:.74rem;pointer-events:none;z-index:3}
+.input-wrap .field,.input-wrap .select-field{padding-left:32px;height:36px;font-size:.78rem;border:1.5px solid #E2E8F0;border-radius:8px;background:#FAFBFC;color:var(--nv);transition:all .2s;width:100%}
+.input-wrap .field:focus,.input-wrap .select-field:focus{background:#fff;border-color:var(--p);box-shadow:0 0 0 3px rgba(37,99,235,.1);outline:none}
+.input-wrap .field::placeholder{color:#94A3B8}
+.input-wrap .select-field{padding-right:32px;appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%2394A3B8' d='M6 8L1 3h10z'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center}
+.input-wrap .toggle-pw{position:absolute;right:10px;background:none;border:none;color:#94A3B8;cursor:pointer;font-size:.78rem;padding:4px;z-index:3;transition:color .2s}
+.input-wrap .toggle-pw:hover{color:var(--p)}
+.options-row{display:flex;justify-content:space-between;align-items:center;margin:10px 0 12px;font-size:.74rem}
+.options-row .checkbox-label{display:flex;align-items:center;gap:6px;cursor:pointer;color:#475569;font-weight:500}
+.options-row .checkbox-label input[type=checkbox]{accent-color:var(--p);width:13px;height:13px;cursor:pointer}
+.options-row a{color:var(--p);text-decoration:none;font-weight:600;transition:color .2s}
+.options-row a:hover{color:var(--pd);text-decoration:underline}
+
+/* Buttons */
+.btn-gradient{display:flex;align-items:center;justify-content:center;gap:7px;width:100%;height:37px;background:linear-gradient(135deg,var(--p),var(--ac));color:#fff;border:none;border-radius:8px;font-size:.8rem;font-weight:700;letter-spacing:.02em;cursor:pointer;transition:all .2s;box-shadow:0 3px 10px rgba(37,99,235,.22)}
+.btn-gradient:hover{transform:translateY(-1px);box-shadow:0 5px 15px rgba(37,99,235,.3)}
+.btn-outlined{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;padding:7px;margin-top:9px;border:1.5px solid #E2E8F0;border-radius:8px;color:#475569;font-size:.76rem;font-weight:600;text-decoration:none;transition:all .2s;background:transparent}
+.btn-outlined:hover{background:#F8FAFC;border-color:#CBD5E1;color:var(--nv)}
+.links-row{display:flex;justify-content:center;gap:18px;margin-top:10px;font-size:.75rem}
+.links-row a{color:var(--mu);text-decoration:none;font-weight:500;transition:color .2s}
+.links-row a:hover{color:var(--p)}
+
+/* Responsive */
+@media(max-width:1024px){.left{width:50%}.right{margin-left:50%}}
+@media(max-width:768px){
+.split{flex-direction:column}
+.left{position:relative;width:100%;height:280px;border-radius:0 0 24px 24px}
+.right{margin-left:0;padding:24px 16px 32px}
+.card-glass{padding:22px 20px}
+}
+@media(max-width:480px){
+.left{height:200px;border-radius:0 0 16px 16px}
+.card-glass{padding:20px 16px;border-radius:14px}
+.options-row{flex-direction:column;gap:8px;align-items:flex-start}
+}

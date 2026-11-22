@@ -269,7 +269,7 @@ body{font-family:Inter,system-ui,sans-serif;background:var(--bg);-webkit-font-sm
 </form>
 
 <a href="index.php" class="btn-outlined"><i class="fas fa-arrow-left"></i> Return to Homepage</a>
-<div class="links-row"><a href="login.php">Already have an account? Sign In</a></div>
+<div class="links-row"><a href="super_admin_login.php">Already have an account? Sign In</a></div>
 </div>
 </div>
 </div>
@@ -356,7 +356,7 @@ document.addEventListener("DOMContentLoaded", function(){
 
   // Redirect after success
   <?php if(isset($_GET['success'])): ?>
-  setTimeout(function(){ window.location.href = 'login.php'; }, 2000);
+  setTimeout(function(){ window.location.href = 'super_admin_login.php'; }, 2000);
   <?php endif; ?>
 });
 

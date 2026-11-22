@@ -24,7 +24,7 @@ try{
     $pdo->prepare('INSERT INTO admin(emp_id,name,password) VALUES (?,?,?)')->execute([$aemp,'pw-admin',inventory_password_hash($strong)]);
     pw_check(valid_admin_registration_secret($pdo,$strong),'Hashed Super Admin password does not unlock registration');
     pw_check(!valid_admin_registration_secret($pdo,inventory_password_hash($strong)),'Hash string itself unlocks registration');
-    $src=file_get_contents(__DIR__.'/../login.php').file_get_contents(__DIR__.'/../process_login.php');
+    $src=file_get_contents(__DIR__.'/../login.php').file_get_contents(__DIR__.'/../super_admin_login.php').file_get_contents(__DIR__.'/../login_auth_helper.php').file_get_contents(__DIR__.'/../process_login.php');
     pw_check(!preg_match('/password\s*=\s*[?:]/i',$src),'Login still compares password in SQL');
     pw_check(!preg_match('/\$_SESSION\s*\+=/',$src),'Login keeps a previous session role');
     echo "PASS: hashing, legacy upgrade, company-bound login, registration secret via hashed password.\n";

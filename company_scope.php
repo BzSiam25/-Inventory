@@ -15,7 +15,7 @@ final class InventoryCompanyScope {
         if (session_status() === PHP_SESSION_NONE) session_start();
         // Login must be able to authenticate an account before a company is known.
         $route = basename($_SERVER['SCRIPT_FILENAME'] ?? '');
-        if (in_array($route, ['process_login.php','login.php','register.php'], true)) return;
+        if (in_array($route, ['process_login.php','login.php','super_admin_login.php','register.php'], true)) return;
         if (!empty($_SESSION['logged_in']) && !empty($_SESSION['emp_id'])) {
             $q = $pdo->prepare('SELECT emp_id FROM admin WHERE emp_id=?');
             $q->execute([$_SESSION['emp_id']]);

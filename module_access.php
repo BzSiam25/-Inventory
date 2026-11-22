@@ -72,13 +72,13 @@ function inventory_enforce_route($pdo): void {
     if(PHP_SAPI==='cli')return;
     if(session_status()===PHP_SESSION_NONE)session_start();
     $route=basename($_SERVER['SCRIPT_FILENAME']??'');
-    $public=['index.php','login.php','process_login.php','register.php','forget_password.php','contact.php'];
+    $public=['index.php','login.php','super_admin_login.php','process_login.php','register.php','forget_password.php','contact.php'];
     if(in_array($route,$public,true))return;
     if(empty($_SESSION['logged_in'])){http_response_code(401);exit('Please sign in to access the inventory.');}
     if(is_super_admin())return;
     if($route==='company_admins_logs.php' && is_company_admin())return;
     $route=basename($_SERVER['SCRIPT_FILENAME']??'');
-    if(in_array($route,['index.php','dashboard.php','login.php','process_login.php','logout.php','register.php','forget_password.php','ajax_notifications.php','notification_history.php','contact.php','profile.php'],true))return;
+    if(in_array($route,['index.php','dashboard.php','login.php','super_admin_login.php','process_login.php','logout.php','register.php','forget_password.php','ajax_notifications.php','notification_history.php','contact.php','profile.php'],true))return;
     $keys=inventory_route_modules($route);
     if($route==='fetch_employee.php' && is_company_admin())return;
     // Unregistered routes are never a permission bypass for legacy accounts.
