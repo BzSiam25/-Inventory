@@ -274,6 +274,15 @@ if (!function_exists('get_product_complete_journey')) {
             'emp_company' => $asset['emp_company'] ?? $company_code
         ];
 
+        // Current custody is the saved Existing User, not the original entry/purchase employee.
+        if(!empty($specs['existing_user_id'])||!empty($specs['existing_user'])||!empty($specs['existing_user_name'])){
+            $custody['emp_name']=$specs['existing_user']??$specs['existing_user_name']??'';
+            $custody['emp_id']=$specs['existing_user_id']??'';
+            $custody['emp_designation']=$specs['existing_user_designation']??'';
+            $custody['emp_dept']=$specs['existing_dept']??'';
+            $custody['emp_section']=$specs['existing_section']??'';
+            $custody['emp_email']=$specs['existing_user_email']??'';
+        }
         if (!empty($custody['emp_name']) || !empty($custody['emp_id'])) {
             $custody['type'] = 'assigned';
         }
@@ -285,13 +294,13 @@ if (!function_exists('get_product_complete_journey')) {
                 SELECT th.*, COALESCE(e.name, '') AS transferred_emp_name
                 FROM transfer_history th
                 LEFT JOIN employee_info e ON th.emp_id = e.emp_id
-                WHERE th.purbani_serial_number = :psn OR th.serial_no = :sno
+                WHERE JSON_UNQUOTE(JSON_EXTRACT(IF(JSON_VALID(th.internal_transfer_details),th.internal_transfer_details,'{}'),'$.asset_id'))=:transfer_asset_id OR (th.internal_transfer_details IS NULL AND th.purbani_serial_number=:psn)
                 ORDER BY th.transfer_date ASC, th.id ASC
             ");
             $sno = preg_replace('/[^0-9]/', '', (string)$purbani_serial);
             $stmt_trans->execute([
                 ':psn' => $purbani_serial,
-                ':sno' => $sno !== '' ? (int)$sno : 0
+                ':transfer_asset_id' => (string)($asset['id']??0)
             ]);
             $transfers = $stmt_trans->fetchAll(PDO::FETCH_ASSOC);
         } catch (Exception $e) {}

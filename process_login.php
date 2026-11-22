@@ -13,48 +13,34 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
         $password = $_POST['password'];
         $is_admin = isset($_POST['login_role']) && $_POST['login_role'] === 'admin';
 
-        if ($is_admin) {
-            // Check in the admin table
-            $sql = "SELECT * FROM admin WHERE emp_id = :emp_id AND password = :password";
-            $stmt = $pdo->prepare($sql);
-            $stmt->bindParam(':emp_id', $emp_id);
-            $stmt->bindParam(':password', $password);
-        } else {
-            // Check in the users table
-            $factory_name = $_POST['factory_name'] ?? '';
-            $sql = "SELECT * FROM users WHERE emp_id = :emp_id AND password = :password AND factory_name = :factory_name";
-            $stmt = $pdo->prepare($sql);
-            $stmt->bindParam(':emp_id', $emp_id);
-            $stmt->bindParam(':password', $password);
-            $stmt->bindParam(':factory_name', $factory_name);
-        }
-
-        $stmt->execute();
-        $user = $stmt->fetch(PDO::FETCH_ASSOC);
-
-        // Fallback for Admin tab: if not found in admin table, check users table for role='admin'
         $is_company_admin_login = false;
-        if (!$user && $is_admin) {
-            $stmt_ca = $pdo->prepare("SELECT * FROM users WHERE emp_id = :emp_id AND password = :password AND role = 'admin'");
-            $stmt_ca->bindParam(':emp_id', $emp_id);
-            $stmt_ca->bindParam(':password', $password);
-            $stmt_ca->execute();
-            $user = $stmt_ca->fetch(PDO::FETCH_ASSOC);
-            if ($user) {
-                $is_company_admin_login = true;
-                $factory_name = $user['factory_name'] ?? 'HO';
+        if ($is_admin) {
+            $user = inventory_password_match($pdo, 'admin', "SELECT * FROM admin WHERE emp_id = ?", [$emp_id], (string)$password);
+            // Admin tab also accepts a Company Admin (users.role = 'admin').
+            if (!$user) {
+                $user = inventory_password_match($pdo, 'users', "SELECT * FROM users WHERE emp_id = ? AND role = 'admin'", [$emp_id], (string)$password);
+                if ($user) {
+                    $is_company_admin_login = true;
+                    $factory_name = $user['factory_name'] ?? 'HO';
+                }
             }
+        } else {
+            $factory_name = $_POST['factory_name'] ?? '';
+            $user = inventory_password_match($pdo, 'users', "SELECT * FROM users WHERE emp_id = ? AND factory_name = ?", [$emp_id, $factory_name], (string)$password);
         }
 
         // If user is found
         if ($user) {
             // Start a session and set session variables
-            session_start();
+            if(session_status()===PHP_SESSION_NONE)session_start();
+            session_regenerate_id(true);
+            $_SESSION = [];
             $_SESSION['logged_in'] = true;
             $_SESSION['emp_id'] = $emp_id;
 
             if ($is_admin && !$is_company_admin_login) {
                 $_SESSION['is_admin'] = 1;
+                $_SESSION['auth_source'] = 'admin';
                 $_SESSION['is_super_admin'] = 1;
                 $_SESSION['role'] = 'super_admin';
                 $_SESSION['factory_name'] = 'HO';
@@ -71,6 +57,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                 $user_role = ($user['role'] ?? '') === 'admin' ? 'admin' : 'moderator';
                 $is_ca = ($user_role === 'admin') ? 1 : 0;
                 $_SESSION['is_admin'] = $is_ca;
+                $_SESSION['auth_source'] = 'users';
                 $_SESSION['is_super_admin'] = 0;
                 $_SESSION['role'] = $user_role;
                 $_SESSION['factory_name'] = $user['factory_name'] ?? ($factory_name ?? '');

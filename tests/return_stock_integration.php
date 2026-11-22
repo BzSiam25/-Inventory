@@ -1,7 +1,7 @@
 <?php
 if(PHP_SAPI!=='cli')exit;
 session_set_save_handler(function(){return true;},function(){return true;},function(){return '';},function(){return true;},function(){return true;},function(){return 0;});session_start();
-require __DIR__.'/../config.php';require __DIR__.'/../return_stock_helper.php';
+require __DIR__.'/../config.php';require __DIR__.'/../return_stock_helper.php';require __DIR__.'/../office_transfer_helper.php';
 $_SESSION=['logged_in'=>true,'is_super_admin'=>true,'role'=>'super_admin','factory_name'=>'HO','emp_id'=>'0'];
 ensure_return_stock_schema($pdo);
 require __DIR__.'/../all_data_visibility_helper.php';
@@ -25,13 +25,18 @@ try{
     $regular_snapshot=function()use($pdo){$state=[];foreach(['stock_in','stock_out','products','branch_stocks'] as $table)$state[$table]=$pdo->query('SELECT * FROM '.$table.' ORDER BY 1')->fetchAll(PDO::FETCH_ASSOC);return hash('sha256',json_encode($state));};$regular_before=$regular_snapshot();
     $visible=function()use($pdo,$asset_id){$q=$pdo->prepare('SELECT COUNT(*) FROM assets WHERE id=? AND '.all_data_return_stock_exclusion());$q->execute([$asset_id]);return (int)$q->fetchColumn();};
     it_check($visible()===1,'Assigned asset hidden from All Table Data');
+    $pdo->prepare('UPDATE employee_info SET date_of_joining=? WHERE emp_id=?')->execute(['2020-05-16',$ids[1]]);
     $run('return');it_check($visible()===0,'Returned asset still visible in All Table Data');it_check($balance()===$start,'Return changed regular stock');
     it_check(internal_asset_holder(json_decode($read()['custom_fields'],true))===[],'Returned device still assigned');
+    $returnedFields=json_decode($read()['custom_fields'],true);it_check($returnedFields['purchased_for_user']===$token.' Original purchase','Purchase beneficiary cleared on return');
+    $oldRows=old_stock_assets($pdo,'HO');$oldRow=array_values(array_filter($oldRows,fn($r)=>$r['id']===$asset_id))[0]??null;it_check($oldRow&&$oldRow['office']['source']==='internal_return'&&$oldRow['return']['state']==='available'&&$oldRow['previous']['emp_id']===$ids[0],'Internal return missing from Old Stock In or previous user lost');
     $usage=get_internal_asset_usage($pdo,$asset_id,'HO');it_check(count($usage['timeline'])===2&&$usage['timeline'][1]['employee']['kind']==='stock'&&$usage['timeline'][1]['current'],'Stock period missing');
     it_reject(fn()=>$run('return'),'Duplicate return accepted');
     it_reject(fn()=>$run('reassign',['employee_id'=>$ids[2]]),'Cross-office assignment accepted');
     $run('reassign',['employee_id'=>$ids[1]]);it_check($balance()===$start,'Reassignment count incorrect');
     it_check($visible()===1,'Reassigned asset not restored to All Table Data');
+    $oldRows=old_stock_assets($pdo,'HO');$oldRow=array_values(array_filter($oldRows,fn($r)=>$r['id']===$asset_id))[0]??null;it_check($oldRow&&$oldRow['return']['state']==='reassigned'&&$oldRow['return']['reassigned_from']==='old_stock_in'&&$oldRow['current']['emp_id']===$ids[1],'Old Stock reassignment marker or current user missing');
+    $assignedFields=json_decode($read()['custom_fields'],true);it_check($assignedFields['existing_user_joining_date']==='2020-05-16','Joining date not saved on Old Stock reassignment');
     $a=$read();$f=json_decode($a['custom_fields'],true);it_check($f['existing_user_id']===$ids[1]&&$f['processor']==='Test processor'&&$f['purchased_for_user']===$token.' Original purchase','Identity or metadata lost');
     $run('return',['state'=>'repair','condition'=>'Needs Repair']);it_check($visible()===0,'Repair asset visible in All Table Data');it_check($balance()===$start,'Repair counted available');
     it_reject(fn()=>$run('reassign',['employee_id'=>$ids[0]]),'Repair device assigned');

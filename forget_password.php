@@ -2,6 +2,16 @@
 session_start();
 include('config.php');
 
+// Password recovery must not bypass company ownership or administrator authentication.
+if(empty($_SESSION['logged_in']) || !is_super_admin()){
+    http_response_code(($_SERVER['REQUEST_METHOD']??'GET')==='POST'?403:200);
+    echo '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Password assistance</title><body style="font:15px system-ui;background:#f4f6fa;color:#193b60;margin:0;padding:10vh 8vw"><main style="max-width:540px;margin:auto;background:white;border:1px solid #d6e2f1;border-radius:12px;padding:32px"><h1>Password assistance</h1><p>Contact your Company Admin to reset a moderator password. Company Admins should contact the Super Admin.</p><p>If you are already signed in, you can change your own password from My Profile.</p><a href="login.php">Sign in</a> &middot; <a href="profile.php">My Profile</a></main></body></html>';
+    exit;
+}
+$_SESSION['password_reset_csrf']??=bin2hex(random_bytes(32));
+if(($_SERVER['REQUEST_METHOD']??'GET')==='POST' && !hash_equals($_SESSION['password_reset_csrf'],(string)($_POST['csrf']??''))){http_response_code(403);exit('Refresh the form and try again.');}
+
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $emp_id = trim($_POST['emp_id'] ?? '');
     $new_password = $_POST['new_password'] ?? '';
@@ -43,10 +53,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     // Check if the new password is the same as the old password
     $all_matching_old = true;
-    if ($admin_acc && $admin_acc['password'] !== $new_password) {
+    if ($admin_acc && !inventory_password_verify($new_password, $admin_acc['password'])) {
         $all_matching_old = false;
     }
-    if ($user_acc && $user_acc['password'] !== $new_password) {
+    if ($user_acc && !inventory_password_verify($new_password, $user_acc['password'])) {
         $all_matching_old = false;
     }
 
@@ -87,7 +97,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     try {
         if ($update_admin && $admin_acc) {
             $stmt = $pdo->prepare("UPDATE admin SET password = ?, updated_at = CURRENT_TIMESTAMP WHERE emp_id = ?");
-            if ($stmt->execute([$new_password, $emp_id])) {
+            if ($stmt->execute([inventory_password_hash($new_password), $emp_id])) {
                 $updated = true;
                 $updated_roles[] = 'Admin';
             }
@@ -95,7 +105,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if ($update_user && $user_acc) {
             $stmt = $pdo->prepare("UPDATE users SET password = ?, updated_at = CURRENT_TIMESTAMP WHERE emp_id = ?");
-            if ($stmt->execute([$new_password, $emp_id])) {
+            if ($stmt->execute([inventory_password_hash($new_password), $emp_id])) {
                 $updated = true;
                 $updated_roles[] = ($user_acc['role'] === 'admin') ? 'Company Admin' : 'User';
             }
@@ -242,7 +252,7 @@ body{font-family:Inter,system-ui,sans-serif;background:var(--bg);-webkit-font-sm
   <?php unset($_SESSION['error']); ?>
 <?php endif; ?>
 
-<form action="forget_password.php" method="POST" id="resetPasswordForm">
+<form action="forget_password.php" method="POST" id="resetPasswordForm"><input type="hidden" name="csrf" value="<?= htmlspecialchars($_SESSION['password_reset_csrf']) ?>">
   <div class="form-group">
     <label for="emp_id">Employee ID</label>
     <div class="input-wrap">

@@ -23,6 +23,8 @@ function get_asset_details($pdo, $category_or_history, $serial_no = null, $purba
         $from_company_code = $history['from_company_code'] ?? null;
         $to_location = $history['to_location'] ?? null;
         $row_id = $history['id'] ?? 0;
+        $movement=json_decode($history['internal_transfer_details']??'{}',true)?:[];
+        $exact_asset_id=(int)($movement['asset_id']??0);
     } else {
         $category = (string)$category_or_history;
         $row_id = 0;
@@ -116,9 +118,10 @@ function get_asset_details($pdo, $category_or_history, $serial_no = null, $purba
             $sql .= " ORDER BY (transfer_flag = 1) DESC, id DESC LIMIT 1";
         }
 
-        $stmt = $pdo->prepare($sql);
-        $stmt->execute($params);
-        $asset = $stmt->fetch(PDO::FETCH_ASSOC);
+        if(!empty($exact_asset_id)){
+            $stmt=$pdo->prepare('SELECT * FROM assets WHERE id=?');$stmt->execute([$exact_asset_id]);
+        }else{$stmt=$pdo->prepare($sql);$stmt->execute($params);}
+        $asset=$stmt->fetch(PDO::FETCH_ASSOC);
 
         if ($asset) {
             $custom = [];
@@ -141,6 +144,7 @@ function get_asset_details($pdo, $category_or_history, $serial_no = null, $purba
                 $user = $custom['user'];
             }
 
+            if(!empty($movement['to']))$user=$movement['to']['name']??$user;
             // Extract product serial number
             $prd_sn = $asset['prd_serial_number'];
             if (empty($prd_sn) || strtolower($prd_sn) === 'null' || strtolower($prd_sn) === 'n/a') {
@@ -163,7 +167,7 @@ function get_asset_details($pdo, $category_or_history, $serial_no = null, $purba
             $brand_model = !empty($asset['brand_model']) ? $asset['brand_model'] : 'N/A';
 
             // New purbani serial
-            $new_psn = $asset['purbani_serial_number'];
+            $new_psn = $movement['new_asset_tag']??$asset['purbani_serial_number'];
             if (!empty($to_location) && (empty($new_psn) || strpos($new_psn, $to_location) !== 0)) {
                 $code_part = !empty($asset['unique_code']) ? $asset['unique_code'] . '-' : '';
                 $sn_part = $serial_no ?? $asset['serial_no'];

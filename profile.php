@@ -73,17 +73,17 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['action']) && 
         $pw_status = 'danger';
     } else {
         $db_pw = $user_account['password'] ?? '';
-        if ($current_pw !== $db_pw) {
+        if (!inventory_password_verify($current_pw, $db_pw)) {
             $pw_message = 'Current password is incorrect. Please verify and try again.';
             $pw_status = 'danger';
         } else {
             try {
                 if ($is_super_admin) {
-                    $upd = $pdo->prepare("UPDATE admin SET password = ? WHERE emp_id = ?");
-                    $upd->execute([$new_pw, $emp_id]);
+                    $upd = $pdo->prepare("UPDATE admin SET password = ? WHERE id = ?");
+                    $upd->execute([inventory_password_hash($new_pw), $user_account['id']]);
                 } else {
-                    $upd = $pdo->prepare("UPDATE users SET password = ? WHERE emp_id = ?");
-                    $upd->execute([$new_pw, $emp_id]);
+                    $upd = $pdo->prepare("UPDATE users SET password = ? WHERE id = ?");
+                    $upd->execute([inventory_password_hash($new_pw), $user_account['id']]);
                 }
 
                 // Log activity in user_logs
@@ -131,6 +131,8 @@ try {
               AND a.delete_flag = 0 
               AND a.scrap_flag = 0 
               AND a.transfer_flag = 0
+              AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(IF(JSON_VALID(a.custom_fields),a.custom_fields,'{}'),'$.allocation_scope')),'') <> 'stock'
+              AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(IF(JSON_VALID(a.custom_fields),a.custom_fields,'{}'),'$.return_stock.state')),'') NOT IN ('available','repair')
               ORDER BY a.id DESC";
     $stmt_dev = $pdo->prepare($q_dev);
     $stmt_dev->execute([':emp_id' => $emp_id]);

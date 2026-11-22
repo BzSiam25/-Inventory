@@ -7,15 +7,18 @@ if($_SERVER["REQUEST_METHOD"]=="POST"){
 $reconnectLoginDatabase = function () use ($host, $port, $db_name, $username, $password, $pdo_options) {
     return new CentralizedPDOWrapper("mysql:host=$host;port=$port;dbname=$db_name", $username, $password, $pdo_options);
 };
+$loginRead = function (string $sql, array $params) use (&$pdo, $reconnectLoginDatabase) {
+    return login_database_read_all($pdo, $sql, $params, $reconnectLoginDatabase);
+};
 try {
 $role=isset($_POST['login_role'])?$_POST['login_role']:(isset($_POST['role'])?$_POST['role']:'user');
 $eid=isset($_POST['emp_id'])?$_POST['emp_id']:(isset($_POST['employee_id'])?$_POST['employee_id']:'');
 $pwd=$_POST['password']??'';
 $cmp=isset($_POST['factory_name'])?$_POST['factory_name']:(isset($_POST['company_name'])?$_POST['company_name']:'');
 if($role==='admin'){
-    $admin_row = login_database_read($pdo, "SELECT * FROM admin WHERE emp_id=? AND password=?", [$eid, $pwd], $reconnectLoginDatabase);
+    $admin_row = inventory_password_match($pdo, 'admin', "SELECT * FROM admin WHERE emp_id=?", [$eid], $pwd, $loginRead);
     if($admin_row){
-        $_SESSION+=['logged_in'=>1,'emp_id'=>$eid,'is_admin'=>1,'is_super_admin'=>1,'user_id'=>'admin','role'=>'super_admin','branch'=>'HO','factory_name'=>'HO','name'=>$admin_row['name']??'Admin User'];
+        session_regenerate_id(true);$_SESSION=['auth_source'=>'admin','logged_in'=>1,'emp_id'=>$eid,'is_admin'=>1,'is_super_admin'=>1,'user_id'=>'admin','role'=>'super_admin','branch'=>'HO','factory_name'=>'HO','name'=>$admin_row['name']??'Admin User'];
         try {
             $ip = $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
             $ua = substr($_SERVER['HTTP_USER_AGENT'] ?? '', 0, 250);
@@ -25,10 +28,10 @@ if($role==='admin'){
         header("Location: dashboard.php");exit();
     } else {
         // Allow company admin with role='admin' in users table to also sign in via admin tab
-        $ca_row = login_database_read($pdo, "SELECT * FROM users WHERE emp_id=? AND password=? AND role='admin'", [$eid, $pwd], $reconnectLoginDatabase);
+        $ca_row = inventory_password_match($pdo, 'users', "SELECT * FROM users WHERE emp_id=? AND role='admin'", [$eid], $pwd, $loginRead);
         if($ca_row){
             $cmp_ca = $ca_row['factory_name'] ?? 'HO';
-            $_SESSION+=['logged_in'=>1,'emp_id'=>$eid,'is_admin'=>1,'is_super_admin'=>0,'factory_name'=>$cmp_ca,'user_id'=>$eid,'role'=>'admin','branch'=>$cmp_ca,'name'=>$ca_row['name']??'Company Admin'];
+            session_regenerate_id(true);$_SESSION=['auth_source'=>'users','logged_in'=>1,'emp_id'=>$eid,'is_admin'=>1,'is_super_admin'=>0,'factory_name'=>$cmp_ca,'user_id'=>$eid,'role'=>'admin','branch'=>$cmp_ca,'name'=>$ca_row['name']??'Company Admin'];
             try {
                 $ip = $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
                 $ua = substr($_SERVER['HTTP_USER_AGENT'] ?? '', 0, 250);
@@ -40,11 +43,11 @@ if($role==='admin'){
         $error="Invalid Admin Credentials.";
     }
 }else{
-    $user_row = login_database_read($pdo, "SELECT * FROM users WHERE emp_id=? AND password=? AND factory_name=?", [$eid, $pwd, $cmp], $reconnectLoginDatabase);
+    $user_row = inventory_password_match($pdo, 'users', "SELECT * FROM users WHERE emp_id=? AND factory_name=?", [$eid, $cmp], $pwd, $loginRead);
     if($user_row){
         $user_role = (isset($user_row['role']) && $user_row['role'] === 'admin') ? 'admin' : 'moderator';
         $is_ca = ($user_role === 'admin') ? 1 : 0;
-        $_SESSION+=['logged_in'=>1,'emp_id'=>$eid,'is_admin'=>$is_ca,'is_super_admin'=>0,'factory_name'=>$cmp,'user_id'=>$eid,'role'=>$user_role,'branch'=>$cmp,'name'=>$user_row['name']??'Company User'];
+        session_regenerate_id(true);$_SESSION=['auth_source'=>'users','logged_in'=>1,'emp_id'=>$eid,'is_admin'=>$is_ca,'is_super_admin'=>0,'factory_name'=>$cmp,'user_id'=>$eid,'role'=>$user_role,'branch'=>$cmp,'name'=>$user_row['name']??'Company User'];
         try {
             $ip = $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
             $ua = substr($_SERVER['HTTP_USER_AGENT'] ?? '', 0, 250);

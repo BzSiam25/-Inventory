@@ -23,7 +23,7 @@ function assign_stock_to_shared_target($pdo, array $ids, array $target): int {
         foreach ($ids as $id) {
             $stock_query->execute([$id]);
             $stock = $stock_query->fetch(PDO::FETCH_ASSOC);
-            if(!empty($stock['returned_asset_id']))throw new RuntimeException('Use Return Transfer Stock In to reassign this device.');
+            if(!empty($stock['returned_asset_id']))throw new RuntimeException('Use Employee Returns in Internal Device Transfer to reassign this device.');
             if (!$stock || $stock['company_code'] !== $company || !check_company_access($stock['company_code'])) throw new RuntimeException('Stock unit is unavailable or belongs to another company.');
             $allocation_query = $pdo->prepare('SELECT required_for FROM requisition_items WHERE id=? AND requisition_id=?');
             $allocation_query->execute([$stock['requisition_item_id'] ?? 0,$stock['requisition_id'] ?? '']);

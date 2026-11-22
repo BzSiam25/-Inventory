@@ -296,7 +296,7 @@ $isTransferMenuActive=in_array($currentPage,['transfer_center.php','internal_tra
 <li class="nav-item"><a href="internal_transfers.php?company=<?=urlencode($navigation_company)?>" class="nav-link <?= $currentPage==='internal_transfers.php'?'active':'' ?>" style="padding-left:35px!important;font-size:13.5px!important"><i class="fas fa-people-arrows"></i><span>Internal Device Transfer</span></a></li>
 <li class="nav-item"><a href="transfer_history.php" class="nav-link <?= $currentPage == 'transfer_history.php' ? 'active' : '' ?>"><i class="fas fa-history"></i> <span>Transfer History</span></a></li>
 </ul></div></li>
-<li class="nav-item"><a href="return_stock_in.php?company=<?=urlencode($navigation_company)?>" class="nav-link <?= $currentPage==='return_stock_in.php'?'active':'' ?>"><i class="fas fa-box-open"></i><span>Return Transfer Stock In</span></a></li>
+<li class="nav-item"><a href="old_stock_in.php?company=<?=urlencode($navigation_company)?>" class="nav-link <?= in_array($currentPage,['return_stock_in.php','old_stock_in.php'],true)?'active':'' ?>"><i class="fas fa-box-open"></i><span>Old Stock In</span></a></li>
 
 
 <li class="nav-item">
@@ -352,6 +352,7 @@ $isRequisitionActive = in_array($currentPage, $requisitionPages);
 <li class="nav-item"><a href="manage_companies.php" class="nav-link <?= $currentPage == 'manage_companies.php' ? 'active' : '' ?>"><i class="fas fa-building"></i> <span>Manage Companies</span></a></li>
 <li class="nav-item"><a href="company_admins_logs.php" class="nav-link <?= $currentPage == 'company_admins_logs.php' ? 'active' : '' ?>"><i class="fas fa-user-shield"></i> <span>Company Admins & Logs</span></a></li>
 <?php endif; ?>
+<?php if (!$is_super_admin && is_company_admin()): ?><li class="nav-item"><a href="company_admins_logs.php" class="nav-link <?= $currentPage === 'company_admins_logs.php' ? 'active' : '' ?>"><i class="fas fa-user-shield"></i><span>Manage Moderators</span></a></li><?php endif; ?>
 </ul>
 <?php
 $moduleNav=ob_get_clean();

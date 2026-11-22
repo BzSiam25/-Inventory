@@ -5,9 +5,11 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
-// Strictly Super Admin only
-if (!isset($_SESSION['logged_in']) || !is_super_admin()) {
-    $_SESSION['error'] = "Access Denied: Only Super Administrators can access Company Admins & Logs.";
+require_once __DIR__.'/account_access_helper.php';
+$access_super = is_super_admin();
+// Company administrators manage only their own moderators.
+if (!isset($_SESSION['logged_in']) || (!is_super_admin() && !is_company_admin())) {
+    $_SESSION['error'] = "Access Denied: Only Super Admins and Company Admins can manage accounts.";
     header("Location: dashboard.php");
     exit();
 }
@@ -15,6 +17,7 @@ if (!isset($_SESSION['logged_in']) || !is_super_admin()) {
 if(($_GET['action']??'')==='employee_profile'){
     header('Content-Type: application/json; charset=utf-8');header('Cache-Control: no-store, private');
     $query=$pdo->prepare('SELECT emp_id,name,email,designation,department,section,company,date_of_joining FROM employee_info WHERE emp_id=?');$query->execute([trim((string)($_GET['emp_id']??''))]);$profile=$query->fetch(PDO::FETCH_ASSOC);
+    if($profile && !$access_super && !check_company_access(employee_company_code($profile['company'])))$profile=false;
     if(!$profile){http_response_code(404);echo json_encode(['success'=>false,'message'=>'This account has no matching record in Manage Employees.']);}
     else echo json_encode(['success'=>true,'employee'=>$profile],JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT);exit;
 }
@@ -71,6 +74,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         if (!empty($emp_id_post) && !empty($name_post) && !empty($factory_post)) {
             try {
                 $permissions=inventory_validate_permissions($_POST['modules']??[]);
+                $employee=inventory_assert_moderator_target($pdo,$emp_id_post,$factory_post,$role_post,$user_db_id,$permissions);
+                if($employee){$name_post=$employee['name'];$designation_post=$employee['designation'];$department_post=$employee['department'];$section_post=$employee['section'];}
                 if(!array_key_exists($factory_post,get_factory_names()))throw new RuntimeException('Select a valid company.');
                 $sa=$pdo->prepare('SELECT id FROM admin WHERE emp_id=?');$sa->execute([$emp_id_post]);if($sa->fetchColumn())throw new RuntimeException('Super Admin accounts cannot be changed here.');
                 if($user_db_id){$target=$pdo->prepare('SELECT emp_id FROM users WHERE id=?');$target->execute([$user_db_id]);$oldEmp=$target->fetchColumn();if(!$oldEmp)throw new RuntimeException('Account no longer exists.');$sa->execute([$oldEmp]);if($sa->fetchColumn())throw new RuntimeException('Super Admin accounts cannot be changed here.');}
@@ -111,13 +116,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     $target_uid = $existing_user['id'];
                     if (!empty($password_post)) {
                         $upd_stmt = $pdo->prepare("UPDATE users SET emp_id = ?, name = ?, designation = ?, department = ?, factory_name = ?, role = ?, password = ?, updated_at = NOW() WHERE id = ?");
-                        $upd_stmt->execute([$emp_id_post, $name_post, $designation_post, $department_post, $factory_post, $role_post, $password_post, $target_uid]);
+                        $upd_stmt->execute([$emp_id_post, $name_post, $designation_post, $department_post, $factory_post, $role_post, inventory_password_hash($password_post), $target_uid]);
                     } else {
                         $upd_stmt = $pdo->prepare("UPDATE users SET emp_id = ?, name = ?, designation = ?, department = ?, factory_name = ?, role = ?, updated_at = NOW() WHERE id = ?");
                         $upd_stmt->execute([$emp_id_post, $name_post, $designation_post, $department_post, $factory_post, $role_post, $target_uid]);
                     }
                 } else {
-                    $pwd_to_use = !empty($password_post) ? $password_post : '123456';
+                    // New accounts need their own password; a shared default would let anyone sign in as them.
+                    if (strlen($password_post) < 6) throw new RuntimeException('Set a password of at least 6 characters for the new account.');
+                    $pwd_to_use = inventory_password_hash($password_post);
                     $ins_stmt = $pdo->prepare("INSERT INTO users (emp_id, name, designation, department, password, role, factory_name) VALUES (?, ?, ?, ?, ?, ?, ?)");
                     $ins_stmt->execute([$emp_id_post, $name_post, $designation_post, $department_post, $pwd_to_use, $role_post, $factory_post]);
                     $target_uid=(int)$pdo->lastInsertId();
@@ -129,10 +136,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     $ip = $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
                     $role_title = ($role_post === 'admin') ? 'Company Admin' : 'Company Moderator';
                     $admin_name = $_SESSION['name'] ?? $_SESSION['user_name'] ?? 'Super Admin';
-                    $log_stmt = $pdo->prepare("INSERT INTO user_logs (emp_id, user_name, role, company_code, action_type, description, ip_address) VALUES (?, ?, 'Super Admin', ?, 'Assign User', ?, ?)");
+                    $log_stmt = $pdo->prepare("INSERT INTO user_logs (emp_id, user_name, role, company_code, action_type, description, ip_address) VALUES (?, ?, ?, ?, 'Assign User', ?, ?)");
                     $sec_info = !empty($section_post) ? ", Section: {$section_post}" : "";
                     $desc = "Assigned {$name_post} (ID: {$emp_id_post}{$sec_info}) as {$role_title} for {$factory_post}. Module access: ".implode(', ',$permissions);
-                    $log_stmt->execute([$emp_id, $admin_name, $factory_post, $desc, $ip]);
+                    $log_stmt->execute([$emp_id, $admin_name, $access_super?'Super Admin':'Company Admin', $factory_post, $desc, $ip]);
                 } catch (Exception $e) {}
 
                 $role_title = ($role_post === 'admin') ? 'Company Admin' : 'Company Moderator';
@@ -160,13 +167,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 $user = $stmt_u->fetch(PDO::FETCH_ASSOC);
 
                 if ($user) {
+                    inventory_assert_moderator_removal($user);
                     $sa=$pdo->prepare('SELECT id FROM admin WHERE emp_id=?');$sa->execute([$user['emp_id']]);if($sa->fetchColumn())throw new RuntimeException('Super Admin accounts cannot be removed here.');
                     $pdo->prepare("DELETE FROM users WHERE id = ?")->execute([$user_id]);
 
                     $ip = $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
-                    $log_stmt = $pdo->prepare("INSERT INTO user_logs (emp_id, user_name, role, company_code, action_type, description, ip_address) VALUES (?, ?, 'Super Admin', ?, 'Remove User', ?, ?)");
+                    $log_stmt = $pdo->prepare("INSERT INTO user_logs (emp_id, user_name, role, company_code, action_type, description, ip_address) VALUES (?, ?, ?, ?, 'Remove User', ?, ?)");
                     $desc = "Removed user {$user['name']} (ID: {$user['emp_id']}) from {$user['factory_name']}";
-                    $log_stmt->execute([$emp_id, 'Admin User', $user['factory_name'], $desc, $ip]);
+                    $log_stmt->execute([$emp_id, $_SESSION['name']??'Company Admin', $access_super?'Super Admin':'Company Admin', $user['factory_name'], $desc, $ip]);
 
                     $_SESSION['success'] = "User '{$user['name']}' has been removed successfully.";
                 } else {
@@ -183,10 +191,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
 
 // 1. Fetch Companies
 $factory_names = get_factory_names();
+if(!$access_super)$factory_names=array_intersect_key($factory_names,[employee_company_code(get_user_company())=>true]);
 
 // 2. Fetch Super Admins
 $super_admins = [];
 try {
+    if(!$access_super)throw new RuntimeException("Reserved for Super Admins.");
     $stmt_admin = $pdo->query("SELECT a.id,a.emp_id,COALESCE(NULLIF(e.name,''),a.name) AS name,a.created_at,a.updated_at FROM admin a LEFT JOIN employee_info e ON a.emp_id=e.emp_id ORDER BY a.id ASC");
     $super_admins = $stmt_admin->fetchAll(PDO::FETCH_ASSOC);
 } catch (Exception $e) {}
@@ -213,7 +223,8 @@ try {
         ORDER BY u.factory_name ASC, u.name ASC
     ");
     while ($u = $stmt_users->fetch(PDO::FETCH_ASSOC)) {
-        $f_code = $u['factory_name'];
+        $f_code = employee_company_code($u['factory_name']);
+        if(!$access_super && ($f_code!==employee_company_code(get_user_company()) || $u['role']!=='moderator'))continue;
         if (isset($company_moderators[$f_code])) {
             $company_moderators[$f_code]['users'][] = $u;
         } else {
@@ -242,10 +253,11 @@ try {
 } catch (Exception $e) {}
 
 // 4. Handle Filters for Activity Logs
-$filter_company = trim($_GET['company'] ?? '');
+$filter_company = $access_super ? trim($_GET['company'] ?? '') : get_user_company();
 $filter_action = trim($_GET['action_type'] ?? '');
 $filter_search = trim($_GET['search'] ?? '');
 $current_tab = trim($_GET['tab'] ?? 'directory');
+if(!$access_super && $current_tab==='superadmins')$current_tab='directory';
 $page = max(1, (int)($_GET['page'] ?? 1));
 $limit = 25;
 $offset = ($page - 1) * $limit;
@@ -868,7 +880,7 @@ $total_companies_count = count($factory_names);
               <i class="fas fa-file-csv text-success"></i> Export CSV
             </a>
             <button type="button" class="btn-primary-action" data-bs-toggle="modal" data-bs-target="#assignModeratorModal">
-              <i class="fas fa-user-plus"></i> Add Admin / Moderator
+              <i class="fas fa-user-plus"></i> <?= $access_super?'Add Admin / Moderator':'Add Moderator' ?>
             </button>
           </div>
         </div>
@@ -878,8 +890,8 @@ $total_companies_count = count($factory_names);
           <div class="stat-card">
             <div class="stat-icon icon-sa"><i class="fas fa-shield-alt"></i></div>
             <div class="stat-info">
-              <h5>Super Admins</h5>
-              <p class="value"><?= $total_super_admins_count ?></p>
+              <h5><?= $access_super?'Super Admins':'Company' ?></h5>
+              <p class="value"><?= $access_super?$total_super_admins_count:htmlspecialchars(get_user_company()) ?></p>
             </div>
           </div>
           <div class="stat-card">
@@ -913,9 +925,9 @@ $total_companies_count = count($factory_names);
           <button class="tab-nav-btn <?= $current_tab === 'logs' ? 'active' : '' ?>" id="logs-tab" data-bs-toggle="tab" data-bs-target="#logs-content" type="button" role="tab">
             <i class="fas fa-clipboard-list"></i> Activity log (<?= number_format($total_logs_count) ?>)
           </button>
-          <button class="tab-nav-btn <?= $current_tab === 'superadmins' ? 'active' : '' ?>" id="superadmins-tab" data-bs-toggle="tab" data-bs-target="#superadmins-content" type="button" role="tab">
+          <?php if($access_super): ?><button class="tab-nav-btn <?= $current_tab === 'superadmins' ? 'active' : '' ?>" id="superadmins-tab" data-bs-toggle="tab" data-bs-target="#superadmins-content" type="button" role="tab">
             <i class="fas fa-user-shield"></i> Super Admins (<?= $total_super_admins_count ?>)
-          </button>
+          </button><?php endif; ?>
         </div>
 
         <!-- TAB CONTENT -->
@@ -1125,7 +1137,7 @@ $total_companies_count = count($factory_names);
               <select name="factory_name" id="modal_factory_name" class="form-select" style="height: 32px; font-size: 0.82rem; border-radius: 6px;" required>
                 <option value="">-- Select Company --</option>
                 <?php foreach ($factory_names as $c_code => $c_name): ?>
-                  <option value="<?= htmlspecialchars($c_code) ?>"><?= htmlspecialchars($c_code) ?> - <?= htmlspecialchars($c_name) ?></option>
+                  <option value="<?= htmlspecialchars($c_code) ?>" <?= !$access_super?'selected':'' ?>><?= htmlspecialchars($c_code) ?> - <?= htmlspecialchars($c_name) ?></option>
                 <?php endforeach; ?>
               </select>
             </div>
@@ -1134,7 +1146,7 @@ $total_companies_count = count($factory_names);
             <div class="col-12">
               <label class="form-label fw-bold" style="font-size: 0.68rem; text-transform: uppercase; color: var(--slate-700); margin-bottom: 2px;">Assigned Role *</label>
               <select name="role" id="modal_role" class="form-select" style="height: 32px; font-size: 0.82rem; border-radius: 6px;" required>
-                <option value="admin">Company Admin</option>
+                <?php if($access_super): ?><option value="admin">Company Admin</option><?php endif; ?>
                 <option value="moderator" selected>Company Moderator</option>
               </select>
             </div>
@@ -1176,7 +1188,7 @@ $total_companies_count = count($factory_names);
             <div class="col-12">
               <label class="form-label fw-bold" style="font-size: 0.68rem; text-transform: uppercase; color: var(--slate-700); margin-bottom: 2px;">Login Password <span class="text-muted fw-normal">(Default: 123456)</span></label>
               <div class="input-group">
-                <input type="password" name="password" id="modal_password" class="form-control" style="height: 32px; font-size: 0.82rem;" placeholder="Leave blank for default (123456)">
+                <input type="password" name="password" id="modal_password" class="form-control" style="height: 32px; font-size: 0.82rem;" placeholder="Required for new accounts (min 6). Leave blank to keep when editing.">
                 <button class="btn btn-outline-secondary" type="button" id="togglePasswordBtn" style="padding: 0 10px;">
                   <i class="fas fa-eye" id="togglePasswordIcon" style="font-size: 0.78rem;"></i>
                 </button>
@@ -1186,7 +1198,7 @@ $total_companies_count = count($factory_names);
           <section class="account-modules"><div class="access-section-heading"><span>02</span><div><h3>Module access</h3><p>Select the modules this account can open.</p></div></div>
           <div class="access-toolbar"><span id="moduleSelectionCount" role="status"></span><div class="access-selection-actions"><button type="button" data-access-select="all"><i class="far fa-check-square" aria-hidden="true"></i> Select all</button><button type="button" data-access-select="none"><i class="fas fa-minus" aria-hidden="true"></i> Clear</button></div></div>
           <div class="access-dashboard">Dashboard <span>Always available</span></div>
-          <div class="account-panel-scroll" tabindex="0" aria-label="Available modules"><div class="access-module-grid"><?php foreach(inventory_modules() as $key=>$module): ?><label class="access-module"><input type="checkbox" name="modules[]" value="<?= htmlspecialchars($key) ?>"><span><?= htmlspecialchars($module['label']) ?></span></label><?php endforeach; ?></div>
+          <div class="account-panel-scroll" tabindex="0" aria-label="Available modules"><div class="access-module-grid"><?php foreach(inventory_modules() as $key=>$module): if(!$access_super && !inventory_can_module($pdo,$key))continue; ?><label class="access-module"><input type="checkbox" name="modules[]" value="<?= htmlspecialchars($key) ?>"><span><?= htmlspecialchars($module['label']) ?></span></label><?php endforeach; ?></div>
           <p class="access-footnote">Company restrictions still apply. Super Admin controls are reserved for Super Admins.</p></div></section>
         </div>
 
@@ -1244,14 +1256,14 @@ document.addEventListener("DOMContentLoaded", () => {
     // Helper: Reset Modal for Add
     function resetAssignModal(targetCompany = '') {
         if (assignModalTitle) {
-            assignModalTitle.innerHTML = '<i class="fas fa-user-shield text-primary me-2"></i> Add Company Admin / Moderator';
+            assignModalTitle.innerHTML = '<i class="fas fa-user-shield text-primary me-2"></i> <?= $access_super?'Add Company Admin / Moderator':'Add Company Moderator' ?>';
         }
         if (userDbIdInput) userDbIdInput.value = '';
         if (companySelect) {
             if (targetCompany) {
                 selectCompanyOption(targetCompany);
             } else {
-                companySelect.selectedIndex = 0;
+                companySelect.value = <?= json_encode($access_super?'':get_user_company()) ?>;
             }
         }
         if (roleSelect) roleSelect.value = 'moderator';

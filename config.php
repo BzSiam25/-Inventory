@@ -1,4 +1,7 @@
 <?php
+if(defined('INVENTORY_CONFIG_LOADED'))return;
+define('INVENTORY_CONFIG_LOADED',true);
+require_once __DIR__.'/password_helper.php';
 require_once __DIR__.'/category_icon_helper.php';
 require_once __DIR__.'/stock_purchase_provenance.php';
 require_once __DIR__.'/requisition_number_helper.php';
@@ -122,6 +125,8 @@ if (!class_exists('InventorySchemaException')) {
     class InventorySchemaException extends RuntimeException {}
 }
 
+require_once __DIR__.'/company_scope.php';
+
 if (!class_exists('CentralizedPDOWrapper')) {
 class CentralizedPDOWrapper extends PDO {
     private $category_tables = [];
@@ -146,6 +151,15 @@ class CentralizedPDOWrapper extends PDO {
             throw $e;
         }
         $this->category_tables = $this->getCategoryTablesList();
+    }
+
+    public function isSuperAdminEmployee(string $employee): bool {
+        $q=parent::prepare('SELECT 1 FROM admin WHERE emp_id=? LIMIT 1');$q->execute([$employee]);return (bool)$q->fetchColumn();
+    }
+
+    public function officeTransferTagExists(string $tag, int $exceptId): bool {
+        $q=parent::prepare('SELECT 1 FROM assets WHERE purbani_serial_number=? AND id<>? LIMIT 1');
+        $q->execute([$tag,$exceptId]);return (bool)$q->fetchColumn();
     }
 
     private function getCategoryTablesList() {
@@ -214,10 +228,11 @@ class CentralizedPDOWrapper extends PDO {
         $rewriter = new SQLRewriter($this, $this->getCategoryTablesList());
         $res = $rewriter->rewrite($sql);
         if ($res['rewritten']) {
-            $stmt = parent::prepare($res['sql'], $options);
+            $stmt = parent::prepare(InventoryCompanyScope::sql($this, $res['sql']), $options);
+            $stmt = new InventoryCompanyStatement($stmt,$this,$res['sql'],fn($query)=>parent::prepare($query));
             return new CentralizedPDOStatementWrapper($stmt, $res['mapping'], $this);
         }
-        return parent::prepare($sql, $options);
+        return new InventoryCompanyStatement(parent::prepare(InventoryCompanyScope::sql($this, $sql), $options),$this,$sql,fn($query)=>parent::prepare($query));
     }
 
     public function query($sql, $fetchMode = null, ...$fetchModeArgs) {
@@ -235,10 +250,11 @@ class CentralizedPDOWrapper extends PDO {
 
         $rewriter = new SQLRewriter($this, $this->getCategoryTablesList());
         $res = $rewriter->rewrite($sql);
+        InventoryCompanyScope::guard($this,$res['sql'],[],fn($query)=>parent::prepare($query));
         if ($fetchMode !== null) {
-            return parent::query($res['sql'], $fetchMode, ...$fetchModeArgs);
+            return parent::query(InventoryCompanyScope::sql($this, $res['sql']), $fetchMode, ...$fetchModeArgs);
         }
-        return parent::query($res['sql']);
+        return parent::query(InventoryCompanyScope::sql($this, $res['sql']));
     }
 
     public function exec($sql) {
@@ -254,7 +270,8 @@ class CentralizedPDOWrapper extends PDO {
 
         $rewriter = new SQLRewriter($this, $this->getCategoryTablesList());
         $res = $rewriter->rewrite($sql);
-        return parent::exec($res['sql']);
+        InventoryCompanyScope::guard($this,$res['sql'],[],fn($query)=>parent::prepare($query));
+        return parent::exec(InventoryCompanyScope::sql($this, $res['sql']));
     }
 }
 }
@@ -412,7 +429,7 @@ class CentralizedPDOStatementWrapper {
 
                 if ($existing_asset) {
                     $return_state=json_decode($existing_asset['custom_fields']??'{}',true)['return_stock']['state']??'';
-                    if(in_array($return_state,['available','repair'],true))throw new RuntimeException('Use Return Transfer Stock In to reassign this returned device.');
+                    if(in_array($return_state,['available','repair'],true))throw new RuntimeException('Use Employee Returns in Internal Device Transfer to reassign this returned device.');
                     $is_assigned = (
                         !empty($custom_data['existing_user']) || 
                         !empty($custom_data['existing_user_id']) || 
@@ -1175,6 +1192,7 @@ if (!function_exists('get_factory_names')) {
  */
 if (!function_exists('is_super_admin')) {
     function is_super_admin() {
+        if(InventoryCompanyScope::$initialized)return InventoryCompanyScope::$super;
         if (session_status() === PHP_SESSION_NONE) {
             @session_start();
         }
@@ -1312,30 +1330,12 @@ if (!function_exists('check_sensitive_page_auth')) {
 
             if (!empty($emp_id) && $entered_password !== '') {
                 try {
-                    if ($is_admin) {
-                        $stmt = $pdo->prepare("SELECT id, name, password FROM admin WHERE emp_id = ? LIMIT 1");
-                        $stmt->execute([$emp_id]);
-                        $row = $stmt->fetch(PDO::FETCH_ASSOC);
-                        if ($row && $row['password'] === $entered_password) {
-                            $authenticated = true;
-                        }
+                    // Each account re-authenticates with its own password only.
+                    if (is_super_admin()) {
+                        $authenticated = inventory_password_match($pdo, 'admin', "SELECT id, name, password FROM admin WHERE emp_id = ?", [$emp_id], $entered_password) !== null;
                     } else {
-                        $stmt = $pdo->prepare("SELECT id, name, password FROM users WHERE emp_id = ? LIMIT 1");
-                        $stmt->execute([$emp_id]);
-                        $row = $stmt->fetch(PDO::FETCH_ASSOC);
-                        if ($row && $row['password'] === $entered_password) {
-                            $authenticated = true;
-                        }
-                    }
-
-                    // Fallback check in case session role differs from table
-                    if (!$authenticated) {
-                        $stmt_fallback = $pdo->prepare("SELECT password FROM admin WHERE emp_id = ? UNION SELECT password FROM users WHERE emp_id = ? LIMIT 1");
-                        $stmt_fallback->execute([$emp_id, $emp_id]);
-                        $fb_row = $stmt_fallback->fetch(PDO::FETCH_ASSOC);
-                        if ($fb_row && $fb_row['password'] === $entered_password) {
-                            $authenticated = true;
-                        }
+                        // users reads are limited to the signed-in company by the company scope.
+                        $authenticated = inventory_password_match($pdo, 'users', "SELECT id, name, password FROM users WHERE emp_id = ?", [$emp_id], $entered_password) !== null;
                     }
                 } catch (Exception $e) {}
             }
@@ -2022,6 +2022,7 @@ if (!function_exists('handle_asset_assignment_stock_out')) {
         return record_stock_out_assignment($pdo, $stock_product_id, $company_code, $assigned_emp, $remarks, $stock_in_id);
     }
 }
+if(isset($pdo)) InventoryCompanyScope::bootstrap($pdo);
 // Old print/edit/progress URLs remain valid after yearly renumbering.
 if(isset($pdo)&&$pdo instanceof PDO){
  foreach(['req_id','requisition_id','delete_req_id'] as $key){

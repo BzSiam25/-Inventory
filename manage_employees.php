@@ -1,6 +1,7 @@
 <?php
-session_start();
-require 'config.php';
+if(session_status()===PHP_SESSION_NONE)session_start();
+require_once 'config.php';
+require_once __DIR__.'/employee_lookup_helper.php';
 require 'vendor/autoload.php'; // Required for PhpSpreadsheet
 
 use PhpOffice\PhpSpreadsheet\IOFactory;
@@ -16,7 +17,9 @@ $emp_id_logged_in = $_SESSION['emp_id'];
 // Check user roles
 $is_super_admin = is_super_admin();
 $is_admin = is_company_admin() || $is_super_admin;
-$factory_name_user = get_user_company();
+$factory_name_user = employee_company_code(get_user_company());
+try{$employee_company_scope=employee_company_aliases($factory_name_user);}catch(InvalidArgumentException $e){$employee_company_scope=[$factory_name_user];}
+$employee_company_placeholders=implode(',',array_fill(0,count($employee_company_scope),'?'));
 
 $all_companies = function_exists('get_factory_names') ? get_factory_names() : [];
 
@@ -36,7 +39,7 @@ if (isset($_GET['delete_id']) && $is_admin) {
                 $chk_c = $pdo->prepare("SELECT company FROM employee_info WHERE emp_id = ?");
                 $chk_c->execute([$delete_id]);
                 $emp_c = $chk_c->fetchColumn();
-                if ($emp_c && strcasecmp($emp_c, $factory_name_user) !== 0) {
+                if ($emp_c && employee_company_code((string)$emp_c) !== $factory_name_user) {
                     throw new Exception("Unauthorized: You can only delete employees belonging to your company ({$factory_name_user}).");
                 }
             }
@@ -83,6 +86,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && in_array
 
     if (!empty($emp_id) && !empty($name)) {
         try {
+            if(!$is_super_admin){
+                $owner=$pdo->prepare('SELECT company FROM employee_info WHERE emp_id=?');$owner->execute([$emp_id]);$existing_company=$owner->fetchColumn();
+                if($existing_company!==false&&employee_company_code((string)$existing_company)!==$factory_name_user)throw new RuntimeException('You can only manage employees in your own company.');
+            }
             $stmt = $pdo->prepare("
                 INSERT INTO employee_info (emp_id, name, email, designation, section, department, company, date_of_joining) 
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
@@ -99,7 +106,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && in_array
             
             // If this employee is also a user or admin, keep name/designation/department/company in sync
             try {
-                $pdo->prepare("UPDATE users SET name = IF(? != '', ?, name), designation = IF(? != '', ?, designation), department = IF(? != '', ?, department), factory_name = IF(? != '', ?, factory_name) WHERE emp_id = ?")->execute([$name, $name, $designation, $designation, $department, $department, $company, $company, $emp_id]);
+                $pdo->prepare("UPDATE users SET name = IF(? != '', ?, name), designation = IF(? != '', ?, designation), department = IF(? != '', ?, department), factory_name = ? WHERE emp_id = ?")->execute([$name, $name, $designation, $designation, $department, $department, $company, $emp_id]);
                 $pdo->prepare("UPDATE admin SET name = IF(? != '', ?, name) WHERE emp_id = ?")->execute([$name, $name, $emp_id]);
             } catch (Exception $e) {}
 
@@ -117,7 +124,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && in_array
             );
 
             $message = "<div class='alert alert-success'><i class='fa-solid fa-circle-check me-2'></i>Employee record saved successfully.</div>";
-        } catch (PDOException $e) {
+        } catch (Throwable $e) {
             $message = "<div class='alert alert-danger'>Database Error: " . htmlspecialchars($e->getMessage()) . "</div>";
         }
     } else {
@@ -264,6 +271,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                 }
 
                 try {
+                    if(!$is_super_admin){$owner=$pdo->prepare('SELECT company FROM employee_info WHERE emp_id=?');$owner->execute([$emp_id_val]);$existing_company=$owner->fetchColumn();if($existing_company!==false&&employee_company_code((string)$existing_company)!==$factory_name_user)continue;}
                     $insert_stmt->execute([$emp_id_val, $name_val, $email_val, $designation_val, $dept_val, $company_val, $doj_val, $section_val]);
                     $inserted++;
                 } catch (PDOException $e) {
@@ -308,8 +316,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $is_admi
                         $pdo->prepare("DELETE FROM admin WHERE emp_id IN ($placeholders)")->execute($emp_ids);
                         $pdo->prepare("DELETE FROM users WHERE emp_id IN ($placeholders)")->execute($emp_ids);
                     } else {
-                        $pdo->prepare("DELETE FROM employee_info WHERE emp_id IN ($placeholders) AND company = ?")->execute(array_merge($emp_ids, [$factory_name_user]));
-                        $pdo->prepare("DELETE FROM users WHERE emp_id IN ($placeholders) AND factory_name = ?")->execute(array_merge($emp_ids, [$factory_name_user]));
+                        $pdo->prepare("DELETE FROM employee_info WHERE emp_id IN ($placeholders) AND TRIM(company) IN ($employee_company_placeholders)")->execute(array_merge($emp_ids, $employee_company_scope));
+                        $pdo->prepare("DELETE FROM users WHERE emp_id IN ($placeholders) AND TRIM(factory_name) IN ($employee_company_placeholders)")->execute(array_merge($emp_ids, $employee_company_scope));
                     }
                     $pdo->commit();
                     $message = "<div class='alert alert-success'><i class='fa-solid fa-circle-check me-2'></i>Selected employee record(s) and any associated system roles deleted successfully.</div>";
@@ -335,8 +343,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $is_admi
                 $pdo->prepare("DELETE FROM users WHERE emp_id != ?")->execute([$emp_id_logged_in]);
             } else {
                 // Only delete employees for their company!
-                $pdo->prepare("DELETE FROM employee_info WHERE emp_id != ? AND company = ?")->execute([$emp_id_logged_in, $factory_name_user]);
-                $pdo->prepare("DELETE FROM users WHERE emp_id != ? AND factory_name = ?")->execute([$emp_id_logged_in, $factory_name_user]);
+                $pdo->prepare("DELETE FROM employee_info WHERE emp_id != ? AND TRIM(company) IN ($employee_company_placeholders)")->execute(array_merge([$emp_id_logged_in],$employee_company_scope));
+                $pdo->prepare("DELETE FROM users WHERE emp_id != ? AND TRIM(factory_name) IN ($employee_company_placeholders)")->execute(array_merge([$emp_id_logged_in],$employee_company_scope));
             }
             $pdo->commit();
             $message = "<div class='alert alert-success'><i class='fa-solid fa-circle-check me-2'></i>All employee records (excluding your logged-in account) have been deleted successfully.</div>";
@@ -424,19 +432,14 @@ try {
     }
 } catch (Exception $e) {}
 
-// Fetch employee records
+// Company Admins and Moderators see only their office; Super Admins see all offices.
 try {
-    if ($is_super_admin) {
-        $stmt = $pdo->query("SELECT * FROM employee_info ORDER BY emp_id ASC");
-        $employees = $stmt->fetchAll(PDO::FETCH_ASSOC);
-    } else {
-        $stmt = $pdo->prepare("SELECT * FROM employee_info WHERE company = ? ORDER BY emp_id ASC");
-        $stmt->execute([$factory_name_user]);
-        $employees = $stmt->fetchAll(PDO::FETCH_ASSOC);
-    }
-} catch (PDOException $e) {
-    $employees = [];
-    $message = "<div class='alert alert-danger'>Database error: " . htmlspecialchars($e->getMessage()) . "</div>";
+    $employees=$is_super_admin
+        ? $pdo->query('SELECT * FROM employee_info ORDER BY emp_id ASC')->fetchAll(PDO::FETCH_ASSOC)
+        : list_company_employees($pdo,$factory_name_user);
+} catch(Throwable $e){
+    $employees=[];
+    $message="<div class='alert alert-danger'>Database error: ".htmlspecialchars($e->getMessage())."</div>";
 }
 
 // Extract unique values for dynamic dropdown filters
@@ -449,7 +452,7 @@ sort($distinct_sections);
 $distinct_departments = array_values(array_filter(array_unique(array_column($employees, 'department'))));
 sort($distinct_departments);
 
-$distinct_companies = array_values(array_filter(array_unique(array_column($employees, 'company'))));
+$distinct_companies = array_values(array_filter(array_unique(array_map('employee_company_code',array_column($employees, 'company')))));
 sort($distinct_companies);
 
 // Ensure all distinct companies from database are available in $all_companies
@@ -783,7 +786,7 @@ foreach ($distinct_companies as $dc) {
                     <label class="form-label">Company</label>
                     <select id="filter_company" class="form-select filter-input">
                         <option value="">All Companies</option>
-                        <?php foreach ($all_companies as $code => $c_name): ?>
+                        <?php foreach ($all_companies as $code => $c_name): if(!$is_super_admin&&$code!==$factory_name_user)continue; ?>
                             <option value="<?= htmlspecialchars($code) ?>"><?= htmlspecialchars($code) ?> - <?= htmlspecialchars($c_name) ?></option>
                         <?php endforeach; ?>
                     </select>
@@ -853,7 +856,7 @@ foreach ($distinct_companies as $dc) {
                         </thead>
                         <tbody>
                             <?php if (count($employees) > 0): ?>
-                                <?php foreach ($employees as $emp): ?>
+                                <?php foreach ($employees as $emp): $can_manage_employee=$is_super_admin||employee_company_code($emp['company']??'')===$factory_name_user; ?>
                                     <tr class="emp-row"
                                         data-emp-id="<?= htmlspecialchars(strtolower($emp['emp_id'] ?? '')) ?>"
                                         data-name="<?= htmlspecialchars(strtolower($emp['name'] ?? '')) ?>"
@@ -861,14 +864,14 @@ foreach ($distinct_companies as $dc) {
                                         data-designation="<?= htmlspecialchars(strtolower($emp['designation'] ?? '')) ?>"
                                         data-section="<?= htmlspecialchars(strtolower($emp['section'] ?? '')) ?>"
                                         data-department="<?= htmlspecialchars(strtolower($emp['department'] ?? '')) ?>"
-                                        data-company="<?= htmlspecialchars(strtolower($emp['company'] ?? '')) ?>"
+                                        data-company="<?= htmlspecialchars(strtolower(employee_company_code($emp['company'] ?? ''))) ?>"
                                         data-doj="<?= htmlspecialchars(!empty($emp['date_of_joining']) ? date('Y-m-d', strtotime($emp['date_of_joining'])) : '') ?>">
                                         <?php if ($is_admin): ?>
                                         <td style="text-align: center;">
-                                            <?php if ((string)$emp['emp_id'] !== (string)$emp_id_logged_in): ?>
+                                            <?php if ($can_manage_employee&&(string)$emp['emp_id'] !== (string)$emp_id_logged_in): ?>
                                                 <input type="checkbox" name="emp_ids[]" value="<?= htmlspecialchars($emp['emp_id']) ?>" class="emp-checkbox form-check-input mt-0">
                                             <?php else: ?>
-                                                <input type="checkbox" class="form-check-input mt-0" disabled title="Logged-in account cannot be selected">
+                                                <input type="checkbox" class="form-check-input mt-0" disabled title="Only other employees in your own company can be selected">
                                             <?php endif; ?>
                                         </td>
                                         <?php endif; ?>
@@ -890,6 +893,7 @@ foreach ($distinct_companies as $dc) {
                                         <td><span class="badge-company"><?= htmlspecialchars($emp['company'] ?? '—') ?></span></td>
                                         <td style="font-size: 0.78rem;"><?= !empty($emp['date_of_joining']) ? htmlspecialchars($emp['date_of_joining']) : '—' ?></td>
                                         <td class="text-end text-nowrap">
+                                            <?php if($can_manage_employee): ?>
                                             <button type="button" class="btn btn-outline-primary btn-sm py-0 px-1.5 rounded-1 me-1" style="font-size: 0.72rem; height: 26px;"
                                                     data-emp-id="<?= htmlspecialchars($emp['emp_id'] ?? '') ?>"
                                                     data-name="<?= htmlspecialchars($emp['name'] ?? '') ?>"
@@ -897,12 +901,14 @@ foreach ($distinct_companies as $dc) {
                                                     data-designation="<?= htmlspecialchars($emp['designation'] ?? '') ?>"
                                                     data-section="<?= htmlspecialchars($emp['section'] ?? '') ?>"
                                                     data-department="<?= htmlspecialchars($emp['department'] ?? '') ?>"
-                                                    data-company="<?= htmlspecialchars($emp['company'] ?? '') ?>"
+                                                    data-company="<?= htmlspecialchars(employee_company_code($emp['company'] ?? '')) ?>"
                                                     data-doj="<?= htmlspecialchars($emp['date_of_joining'] ?? '') ?>"
                                                     onclick="openEditEmpModal(this)" title="Edit Employee">
                                                 <i class="fa-solid fa-pen-to-square"></i>
                                             </button>
-                                            <?php if ($is_admin): ?>
+                                            <?php endif; ?>
+                                            <?php if(!$can_manage_employee): ?><span class="text-muted" style="font-size:11px;">View only</span><?php endif; ?>
+                                            <?php if ($is_admin&&$can_manage_employee): ?>
                                                 <?php if ((string)$emp['emp_id'] === (string)$emp_id_logged_in): ?>
                                                     <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1.5 rounded-1 opacity-50" style="font-size: 0.72rem; height: 26px;" disabled title="Cannot delete currently logged-in account">
                                                         <i class="fa-solid fa-lock"></i>

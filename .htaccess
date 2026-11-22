@@ -1,0 +1,8 @@
+Options -Indexes
+RewriteEngine On
+
+# Source, maintenance tools and database consoles are not public application routes.
+RewriteRule ^(?:\.git|\.codex|\.agents|config|database|migrations|tools|tests|test-results|vendor|phpmyadmin)(?:/|$) - [F,L,NC]
+
+# Existing invoice and gate-pass links keep working, but require company authorization.
+RewriteRule ^uploads/(requisition_docs|stock_in_docs|stock_documents|receipts)/(.+)$ protected_document.php?path=uploads/$1/$2 [B,QSA,END]

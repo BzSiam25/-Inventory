@@ -1,5 +1,6 @@
 <?php
-include('config.php');
+require_once __DIR__.'/config.php';
+require_once __DIR__.'/it_clearance_helper.php';
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
@@ -14,192 +15,24 @@ $assigned_assets = [];
 $searched_emp_id = "";
 $emp_details = null;
 
-if ($_SERVER['REQUEST_METHOD'] == 'POST') {
-    if (isset($_POST['action']) && $_POST['action'] == 'search') {
-        $searched_emp_id = trim($_POST['emp_id']);
-
-        // 1. Fetch employee details from employee_info
-        try {
-            $stmt_emp = $pdo->prepare("SELECT name, department, designation FROM employee_info WHERE emp_id = ? LIMIT 1");
-            $stmt_emp->execute([$searched_emp_id]);
-            $emp_row = $stmt_emp->fetch(PDO::FETCH_ASSOC);
-            if ($emp_row) {
-                $emp_details = [
-                    'name' => $emp_row['name'],
-                    'dept' => $emp_row['department'] ?? 'N/A',
-                    'desig' => $emp_row['designation'] ?? 'N/A'
-                ];
-            }
-        } catch (Exception $e) {}
-
-        // 2. Direct Query on Master assets table
-        try {
-            $query = "SELECT 
-                        a.id,
-                        a.category_id,
-                        COALESCE(c.name, c.slug, a.item_name, 'Device') AS category_display,
-                        a.purbani_serial_number,
-                        a.prd_serial_number,
-                        a.item_name,
-                        a.brand_model,
-                        JSON_UNQUOTE(JSON_EXTRACT(a.custom_fields, '$.existing_user')) AS existing_user,
-                        JSON_UNQUOTE(JSON_EXTRACT(a.custom_fields, '$.existing_dept')) AS existing_dept,
-                        JSON_UNQUOTE(JSON_EXTRACT(a.custom_fields, '$.existing_user_designation')) AS existing_user_designation
-                      FROM assets a
-                      LEFT JOIN categories c ON a.category_id = c.id
-                      WHERE (
-                          JSON_UNQUOTE(JSON_EXTRACT(a.custom_fields, '$.existing_user_id')) = :emp_id
-                          OR JSON_UNQUOTE(JSON_EXTRACT(a.custom_fields, '$.purchased_for_user_id')) = :emp_id
-                          OR JSON_UNQUOTE(JSON_EXTRACT(a.custom_fields, '$.user_id')) = :emp_id
-                          OR a.emp_id = :emp_id" . ($emp_details && !empty($emp_details['name']) ? " OR JSON_UNQUOTE(JSON_EXTRACT(a.custom_fields, '$.existing_user')) = :emp_name OR JSON_UNQUOTE(JSON_EXTRACT(a.custom_fields, '$.existing_user_name')) = :emp_name" : "") . "
-                      )
-                      AND a.delete_flag = 0 
-                      AND a.scrap_flag = 0 
-                      AND a.transfer_flag = 0";
-
-            $stmt = $pdo->prepare($query);
-            $params = [':emp_id' => $searched_emp_id];
-            if ($emp_details && !empty($emp_details['name'])) {
-                $params[':emp_name'] = $emp_details['name'];
-            }
-            $stmt->execute($params);
-            $results = $stmt->fetchAll(PDO::FETCH_ASSOC);
-
-            if ($results) {
-                foreach ($results as $row) {
-                    $assigned_assets[] = [
-                        'table' => $row['category_display'],
-                        'purbani_serial_number' => $row['purbani_serial_number'],
-                        'item_name' => $row['item_name'],
-                        'brand_model' => $row['brand_model']
-                    ];
-                    if (!$emp_details && !empty($row['existing_user'])) {
-                        $emp_details = [
-                            'name' => $row['existing_user'],
-                            'dept' => $row['existing_dept'] ?? 'N/A',
-                            'desig' => $row['existing_user_designation'] ?? 'N/A'
-                        ];
-                    }
-                }
-            }
-        } catch (Exception $e) {
-            error_log("Search assets error: " . $e->getMessage());
+$_SESSION['it_clearance_csrf']??=bin2hex(random_bytes(32));
+if($_SERVER['REQUEST_METHOD']==='POST'){
+    $searched_emp_id=trim($_POST['emp_id']??'');
+    try{
+        if(($_POST['action']??'')==='release'){
+            if(!hash_equals($_SESSION['it_clearance_csrf'],(string)($_POST['csrf']??'')))throw new RuntimeException('Session expired. Search the employee again.');
+            foreach(['asset_ids','asset_versions','return_status','item_condition'] as $key)if(!is_array($_POST[$key]??null))throw new InvalidArgumentException('Invalid clearance device selection. Search the employee again.');
+            $entries=[];foreach(($_POST['asset_ids']??[]) as $tag=>$id)$entries[]=['asset_id'=>(int)$id,'version'=>$_POST['asset_versions'][$tag]??'','return_status'=>$_POST['return_status'][$tag]??'','item_condition'=>$_POST['item_condition'][$tag]??''];
+            $result=process_it_clearance($pdo,$searched_emp_id,$entries,$_POST);
+            $message='Clearance saved: '.$result['returned'].' device(s) received into Old Stock In, '.$result['pending'].' pending, '.$result['missing'].' missing. Original purchase details and user history are preserved.';$alert_type='success';
+            if($result['returned']>0){$clearanceOffice=clearance_employee($pdo,$searched_emp_id)['office'];$message.=' <a href="old_stock_in.php?company='.urlencode($clearanceOffice).'">Open Old Stock In</a>';}
         }
-
-        if (empty($assigned_assets)) {
-            $message = "No active assets found for Employee ID: " . htmlspecialchars($searched_emp_id);
-            $alert_type = "warning";
+        if(in_array($_POST['action']??'',['search','release'],true)){
+            $employee=clearance_employee($pdo,$searched_emp_id);$emp_details=['name'=>$employee['name'],'dept'=>$employee['department']??'','desig'=>$employee['designation']??''];
+            foreach(clearance_assets_for_employee($pdo,$employee) as $row)$assigned_assets[]=['id'=>(int)$row['id'],'version'=>internal_asset_version($row),'table'=>$row['category_display'],'purbani_serial_number'=>$row['purbani_serial_number'],'item_name'=>$row['item_name'],'brand_model'=>$row['brand_model'],'pending'=>json_decode($row['custom_fields']??'{}',true)['clearance_pending']??[]];
+            if(!$assigned_assets&&$message===''){$message='No active assigned assets found for Employee ID: '.htmlspecialchars($searched_emp_id);$alert_type='warning';}
         }
-    } elseif (isset($_POST['action']) && $_POST['action'] == 'release') {
-        $searched_emp_id = trim($_POST['emp_id']);
-        $resign_date = !empty($_POST['resign_date']) ? $_POST['resign_date'] : null;
-        $last_working_date = !empty($_POST['last_working_date']) ? $_POST['last_working_date'] : null;
-        $release_date_str = date('Y-M-d h:i A');
-        $comment_append = "[Cleared to IT Stock on $release_date_str]";
-        $released_count = 0;
-
-        $return_status_arr = $_POST['return_status'] ?? [];
-        $item_condition_arr = $_POST['item_condition'] ?? [];
-        $asset_tables = $_POST['asset_tables'] ?? [];
-
-        foreach ($asset_tables as $psn => $cat_name) {
-            $r_status = $return_status_arr[$psn] ?? 'Returned to IT';
-            $i_condition = $item_condition_arr[$psn] ?? 'Good';
-
-            try {
-                // Fetch asset record from master table
-                $stmt_fetch = $pdo->prepare("
-                    SELECT 
-                        a.id,
-                        a.purbani_serial_number,
-                        a.prd_serial_number,
-                        a.item_name,
-                        a.comments,
-                        JSON_UNQUOTE(JSON_EXTRACT(a.custom_fields, '$.existing_user')) AS existing_user,
-                        JSON_UNQUOTE(JSON_EXTRACT(a.custom_fields, '$.existing_dept')) AS existing_dept,
-                        JSON_UNQUOTE(JSON_EXTRACT(a.custom_fields, '$.existing_user_designation')) AS existing_user_designation
-                    FROM assets a
-                    WHERE a.purbani_serial_number = :psn
-                    LIMIT 1
-                ");
-                $stmt_fetch->execute([':psn' => $psn]);
-                $item = $stmt_fetch->fetch(PDO::FETCH_ASSOC);
-
-                if ($item) {
-                    // Record into user_history
-                    $stmt_hist = $pdo->prepare("
-                        INSERT INTO user_history (
-                            emp_id, emp_name, designation, department, 
-                            resign_date, last_working_date, device_category, 
-                            purbani_serial_number, original_prd_serial_number, 
-                            return_status, item_condition
-                        ) VALUES (
-                            :emp_id, :emp_name, :designation, :department, 
-                            :resign_date, :last_working_date, :device_category, 
-                            :purbani_serial_number, :original_prd_serial_number, 
-                            :return_status, :item_condition
-                        )
-                    ");
-                    $stmt_hist->execute([
-                        ':emp_id' => $searched_emp_id,
-                        ':emp_name' => $item['existing_user'] ?? 'N/A',
-                        ':designation' => $item['existing_user_designation'] ?? 'N/A',
-                        ':department' => $item['existing_dept'] ?? 'N/A',
-                        ':resign_date' => $resign_date,
-                        ':last_working_date' => $last_working_date,
-                        ':device_category' => !empty($item['item_name']) ? $item['item_name'] : $cat_name,
-                        ':purbani_serial_number' => $psn,
-                        ':original_prd_serial_number' => $item['prd_serial_number'] ?? 'N/A',
-                        ':return_status' => $r_status,
-                        ':item_condition' => $i_condition
-                    ]);
-
-                    // Update master assets record (set user fields to IT Stock / NULL and append clearance note)
-                    $new_comments = trim(($item['comments'] ?? '') . ' | ' . $comment_append, ' |');
-                    $stmt_upd = $pdo->prepare("
-                        UPDATE assets 
-                        SET 
-                            present_condition = :i_condition,
-                            comments = :comments,
-                            custom_fields = JSON_SET(
-                                COALESCE(custom_fields, '{}'),
-                                '$.existing_user_id', NULL,
-                                '$.existing_user', 'IT Stock',
-                                '$.existing_user_designation', 'N/A',
-                                '$.existing_dept', 'IT',
-                                '$.purchased_for_user_id', NULL,
-                                '$.purchased_for_user', 'IT Stock',
-                                '$.user_id', NULL,
-                                '$.return_status', :r_status,
-                                '$.item_condition', :i_condition_json
-                            )
-                        WHERE purbani_serial_number = :psn
-                    ");
-                    $stmt_upd->execute([
-                        ':i_condition' => $i_condition,
-                        ':comments' => $new_comments,
-                        ':r_status' => $r_status,
-                        ':i_condition_json' => $i_condition,
-                        ':psn' => $psn
-                    ]);
-
-                    $released_count += $stmt_upd->rowCount();
-                }
-            } catch (Exception $e) {
-                error_log("Clearance error for asset $psn: " . $e->getMessage());
-                $message .= " Error clearing asset $psn: " . $e->getMessage() . ".";
-            }
-        }
-
-        if ($released_count > 0) {
-            $message = "Successfully released $released_count asset(s) and saved to User History!";
-            $alert_type = "success";
-        } elseif (!$message) {
-            $message = "Error: No assets found to release.";
-            $alert_type = "danger";
-        }
-        $searched_emp_id = "";
-    }
+    }catch(Throwable $e){$message=htmlspecialchars($e->getMessage());$alert_type='danger';}
 }
 // Calculate Stats
 $total_processed = 0;
@@ -585,7 +418,7 @@ try {
                 </div>
                 <div>
                     <h1 class="dashboard-title">IT Asset Clearance & Release</h1>
-                    <p class="dashboard-subtitle">Search resigning employee, inspect assigned IT assets, and process clearance handover</p>
+                    <p class="dashboard-subtitle">Receive cleared devices into Old Stock In while preserving their original purchaser and user history.</p>
                 </div>
             </div>
         </div>
@@ -656,7 +489,7 @@ try {
                 </div>
 
                 <form action="resign.php" method="POST" id="releaseForm">
-                    <input type="hidden" name="action" value="release">
+                    <input type="hidden" name="action" value="release"><input type="hidden" name="csrf" value="<?=htmlspecialchars($_SESSION['it_clearance_csrf'])?>">
                     <input type="hidden" name="emp_id" value="<?= htmlspecialchars($searched_emp_id) ?>">
                     
                     <div class="section-label d-flex justify-content-between align-items-center mb-2">
@@ -686,20 +519,20 @@ try {
                                         </td>
                                         <td>
                                             <select name="return_status[<?= htmlspecialchars($asset['purbani_serial_number']) ?>]" class="form-select form-select-sm-compact">
-                                                <option value="Returned to IT">Returned to IT</option>
-                                                <option value="Missing">Missing</option>
-                                                <option value="Pending">Pending</option>
+                                                <option value="Returned to IT" <?=($asset['pending']['return_status']??'')==='Returned to IT'?'selected':''?>>Returned to IT</option>
+                                                <option value="Missing" <?=($asset['pending']['return_status']??'')==='Missing'?'selected':''?>>Missing</option>
+                                                <option value="Pending" <?=($asset['pending']['return_status']??'')==='Pending'?'selected':''?>>Pending</option>
                                             </select>
                                         </td>
                                         <td>
                                             <select name="item_condition[<?= htmlspecialchars($asset['purbani_serial_number']) ?>]" class="form-select form-select-sm-compact">
-                                                <option value="Good">Good</option>
-                                                <option value="Minor Wear">Minor Wear</option>
-                                                <option value="Damaged">Damaged</option>
-                                                <option value="Scrap">Scrap</option>
+                                                <option value="Good" <?=($asset['pending']['item_condition']??'')==='Good'?'selected':''?>>Good</option>
+                                                <option value="Minor Wear" <?=($asset['pending']['item_condition']??'')==='Minor Wear'?'selected':''?>>Minor Wear</option>
+                                                <option value="Damaged" <?=($asset['pending']['item_condition']??'')==='Damaged'?'selected':''?>>Damaged</option>
+                                                <option value="Scrap" <?=($asset['pending']['item_condition']??'')==='Scrap'?'selected':''?>>Scrap</option>
                                             </select>
                                         </td>
-                                        <input type="hidden" name="asset_tables[<?= htmlspecialchars($asset['purbani_serial_number']) ?>]" value="<?= htmlspecialchars($asset['table']) ?>">
+                                        <input type="hidden" name="asset_ids[<?=htmlspecialchars($asset['purbani_serial_number'])?>]" value="<?=(int)$asset['id']?>"><input type="hidden" name="asset_versions[<?=htmlspecialchars($asset['purbani_serial_number'])?>]" value="<?=htmlspecialchars($asset['version'])?>">
                                     </tr>
                                 <?php endforeach; ?>
                             </tbody>
@@ -717,9 +550,11 @@ try {
                         </div>
                     </div>
 
+                    <div class="row g-2 mb-3"><div class="col-md-6"><label class="form-label">IT receiving date</label><input type="date" name="received_date" class="form-control" value="<?=(new DateTimeImmutable('now',new DateTimeZone('Asia/Dhaka')))->format('Y-m-d')?>" max="<?=(new DateTimeImmutable('now',new DateTimeZone('Asia/Dhaka')))->format('Y-m-d')?>" required></div><div class="col-md-6"><label class="form-label">Old Stock location</label><input name="stock_location" class="form-control" maxlength="150" value="IT Store" required></div></div>
+                    <p class="small text-muted">Only <strong>Returned to IT</strong> devices enter Old Stock In with an <strong>IT Clearance</strong> tag. Pending/Missing devices stay with their current user. Damaged/Scrap devices are held Under Repair.</p>
                     <div class="text-end border-top pt-2">
-                        <button type="submit" class="btn-release" onclick="return confirm('Are you sure you want to release these assets and process clearance?');">
-                            <i class="fa-solid fa-clipboard-check"></i> Finalize Clearance
+                        <button type="submit" class="btn-release" onclick="return confirm('Save clearance? Only devices marked Returned to IT will move to Old Stock In.');">
+                            <i class="fa-solid fa-clipboard-check"></i> Save Clearance &amp; Receive Returns
                         </button>
                     </div>
                 </form>

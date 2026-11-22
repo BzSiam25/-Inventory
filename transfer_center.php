@@ -1,6 +1,6 @@
 <?php
 // transfer_center.php - Perform asset transfers across companies/categories
-include('config.php');
+require_once __DIR__.'/config.php';
 
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
@@ -12,6 +12,9 @@ if (!isset($_SESSION['emp_id'])) {
   header("Location: login.php");
   exit();
 }
+require_once __DIR__.'/office_transfer_helper.php';
+ensure_internal_transfer_schema($pdo);
+$_SESSION['office_transfer_csrf']??=bin2hex(random_bytes(32));
 $emp_id = $_SESSION['emp_id'];
 $is_super_admin = is_super_admin();
 $user_company = get_user_company();
@@ -48,157 +51,34 @@ $records_per_page = 25;
 if ($category !== '' && !in_array($category, $allowed_tables)) $category = '';
 if ($is_super_admin && $company_code !== '' && !isset($factory_names[$company_code])) $company_code = '';
 
-// -----------------------------
-// Handle transfer POST
-// -----------------------------
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['transfer']) && $_POST['transfer'] == 'true') {
-    $purbani_serial_number = trim($_POST['purbani_serial_number'] ?? '');
-    $new_company_code = trim($_POST['new_location'] ?? '');
-    $post_category = strtolower(trim($_POST['category'] ?? ''));
-
-    if ($purbani_serial_number === '' || $new_company_code === '' || !in_array($post_category, $allowed_tables)) {
-        $_SESSION['message'] = "Invalid transfer request.";
-        $_SESSION['alert_type'] = "danger";
-        $back = "transfer_center.php?back=1";
-    } else {
-        $table_name = $post_category;
-        try {
-            // 1. Fetch existing item
-            $stmt = $pdo->prepare("SELECT * FROM `$table_name` WHERE purbani_serial_number = :purbani_serial_number LIMIT 1");
-            $stmt->execute([':purbani_serial_number' => $purbani_serial_number]);
-            $item = $stmt->fetch(PDO::FETCH_ASSOC);
-
-            if (!$item) {
-                throw new Exception("Item not found.");
-            }
-
-            if (!$is_super_admin) {
-                if ($item['company_code'] !== $user_company && ($item['location'] ?? '') !== $user_company) {
-                    throw new Exception("Permission denied: You can only transfer assets belonging to your assigned company ({$user_company}).");
-                }
-            }
-
-            $old_company_code = $item['company_code'];
-            $unique_code = $item['unique_code'];
-            $serial_no = $item['serial_no'];
-            $old_purbani_serial = $item['purbani_serial_number'];
-
-            // 2. Generate new purbani_serial_number (keeping old serial_no / keep original serial)
-            $check = $pdo->prepare("SELECT COUNT(*) FROM `$table_name` WHERE purbani_serial_number = :psn");
-            $exists = true;
-            $new_serial_no = $serial_no;
-            while ($exists) {
-                $check->execute([':psn' => "$new_company_code-$unique_code-$new_serial_no"]);
-                if ($check->fetchColumn() > 0) {
-                    $max_stmt = $pdo->prepare("SELECT MAX(serial_no) AS max_sn FROM `$table_name`");
-                    $max_stmt->execute();
-                    $max_result = $max_stmt->fetch();
-                    $max_sn = (int)($max_result['max_sn'] ?? 0);
-                    if ($max_sn >= $new_serial_no) {
-                        $new_serial_no = $max_sn + 1;
-                    } else {
-                        $new_serial_no++;
-                    }
-                } else {
-                    $exists = false;
-                }
-            }
-            $new_purbani_serial = "$new_company_code-$unique_code-$new_serial_no";
-
-            // 3. Update item (company_code, purbani_serial_number, serial_no, location, transfer_flag)
-            $update = $pdo->prepare("UPDATE `$table_name` SET company_code = :new_company, purbani_serial_number = :new_purbani, serial_no = :new_serial_no, location = :new_company, transfer_flag = 1 WHERE purbani_serial_number = :old_purbani");
-            $update->execute([
-                ':new_company' => $new_company_code,
-                ':new_purbani' => $new_purbani_serial,
-                ':new_serial_no' => $new_serial_no,
-                ':old_purbani' => $old_purbani_serial
-            ]);
-
-            // 4. Insert transfer history
-            $insert = $pdo->prepare("
-                INSERT INTO transfer_history (
-                    transfer_date, from_company_code, to_location, category,
-                    purbani_serial_number, serial_no, emp_id
-                ) VALUES (
-                    NOW(), :from_code, :to_code, :category,
-                    :old_purbani, :serial_no, :emp_id
-                )
-            ");
-            $insert->execute([
-                ':from_code' => $old_company_code,
-                ':to_code' => $new_company_code,
-                ':category' => $table_name,
-                ':old_purbani' => $old_purbani_serial,
-                ':serial_no' => $new_serial_no,
-                ':emp_id' => $emp_id
-            ]);
-
-            require_once 'notification_helper.php';
-            create_notification(
-                $pdo,
-                'Transfer',
-                'Asset Transferred',
-                "Transferred asset (PSN: {$old_purbani_serial}) from {$old_company_code} to {$new_company_code}",
-                $old_purbani_serial,
-                'Transfer',
-                null,
-                $emp_id ?? 'Admin User',
-                'transfer_history.php'
-            );
-
-            $_SESSION['message'] = "Asset transferred successfully to " . $new_company_code . ".";
-            $_SESSION['alert_type'] = "success";
-        } catch (Exception $e) {
-            $_SESSION['message'] = "Transfer failed: " . $e->getMessage();
-            $_SESSION['alert_type'] = "danger";
-        }
-    }
-    $back = $_POST['return_url'] ?? 'transfer_center.php';
-    header("Location: $back");
-    exit;
+if(($_GET['action']??'')==='employee_lookup'){
+    header('Content-Type: application/json');
+    try{
+        if(!check_company_access(trim($_GET['source']??'')))throw new RuntimeException('Source office access denied.');
+        echo json_encode(['success'=>true,'employee'=>office_receiving_employee($pdo,trim($_GET['destination']??''),trim($_GET['employee_id']??''))],JSON_HEX_TAG|JSON_HEX_AMP);
+    }catch(Throwable $e){http_response_code(422);echo json_encode(['success'=>false,'message'=>$e->getMessage()]);}exit;
 }
-
-// -------------------------
-// Build query conditions
-// -------------------------
-$conditions = [];
-$bindings = [];
-if ($company_code !== '') {
-    $conditions[] = "(company_code = :company_code AND transfer_flag = 0 AND delete_flag = 0 AND scrap_flag = 0) OR (location = :company_code AND delete_flag = 0 AND scrap_flag = 0)";
-    $bindings[':company_code'] = $company_code;
-} else {
-    $conditions[] = "(transfer_flag = 0 AND delete_flag = 0 AND scrap_flag = 0)";
+if($_SERVER['REQUEST_METHOD']==='POST'){
+    try{
+        if(!hash_equals($_SESSION['office_transfer_csrf'],(string)($_POST['csrf']??'')))throw new RuntimeException('Session expired. Refresh the transfer page and try again.');
+        $result=process_office_asset_transfer($pdo,(int)($_POST['asset_id']??0),trim($_POST['new_location']??''),trim($_POST['employee_id']??''),$_POST['version']??'',$_POST['handover_date']??'',$_POST['note']??'');
+        try{
+            require_once __DIR__.'/notification_helper.php';
+            create_notification($pdo,'Transfer','Asset Transferred','Transferred '.$result['asset_tag'].' from '.$result['from_company'].' to '.$result['company'].' with a verified receiving employee.',$result['asset_tag'],'Transfer',null,$emp_id,'transfer_history.php');
+        }catch(Throwable $notificationError){error_log('Office transfer notification: '.$notificationError->getMessage());}
+        $_SESSION['message']='Transferred to '.$result['company'].'. The device and its user history are now in that office’s Old Stock In.';$_SESSION['alert_type']='success';
+    }catch(Throwable $e){$_SESSION['message']='Transfer failed: '.$e->getMessage();$_SESSION['alert_type']='danger';}
+    $query=[];if($company_code!=='')$query['company']=$company_code;if($category!=='')$query['category']=$category;
+    header('Location: transfer_center.php'.($query?'?'.http_build_query($query):''));exit;
 }
-if ($category !== '') {
-    $table_name = $category;
-} else {
-    $table_name = 'laptop';
-}
-if ($search_param !== '') {
-    $conditions[] = "(purbani_serial_number LIKE :search OR prd_serial_number LIKE :search OR brand_model LIKE :search OR existing_user LIKE :search)";
-    $bindings[':search'] = "%$search_param%";
-}
-$where_clause = implode(' AND ', $conditions);
-
-$items = [];
-$total_pages = 1;
-$total_records = 0;
-if ($table_name !== '') {
-    $count_sql = "SELECT COUNT(*) FROM `$table_name` WHERE $where_clause";
-    $count_stmt = $pdo->prepare($count_sql);
-    foreach ($bindings as $k => $v) $count_stmt->bindValue($k, $v);
-    $count_stmt->execute();
-    $total_records = (int)$count_stmt->fetchColumn();
-    $total_pages = max(1, (int)ceil($total_records / $records_per_page));
-    $offset = ($page - 1) * $records_per_page;
-
-    $data_sql = "SELECT * FROM `$table_name` WHERE $where_clause ORDER BY purbani_serial_number ASC LIMIT $offset, $records_per_page";
-    $stmt = $pdo->prepare($data_sql);
-    foreach ($bindings as $k => $val) $stmt->bindValue($k, $val);
-    $stmt->execute();
-    $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
-}
-
+$conditions=['a.delete_flag=0','a.scrap_flag=0'];$bindings=[];
+if($company_code!==''){$conditions[]='a.company_code=:company_code';$bindings[':company_code']=$company_code;}
+if($category!==''){$conditions[]="REPLACE(c.slug,'-','_')=:category";$bindings[':category']=str_replace('-','_',$category);}
+if($search_param!==''){$conditions[]="CONCAT_WS(' ',a.purbani_serial_number,a.prd_serial_number,a.brand_model,a.custom_fields) LIKE :search";$bindings[':search']='%'.$search_param.'%';}
+$where_clause=implode(' AND ',$conditions);$table_name=$category;
+$count_stmt=$pdo->prepare("SELECT COUNT(*) FROM assets a JOIN categories c ON c.id=a.category_id WHERE $where_clause");$count_stmt->execute($bindings);$total_records=(int)$count_stmt->fetchColumn();$total_pages=max(1,(int)ceil($total_records/$records_per_page));$page=min($page,$total_pages);$offset=($page-1)*$records_per_page;
+$stmt=$pdo->prepare("SELECT a.*,c.slug category_slug FROM assets a JOIN categories c ON c.id=a.category_id WHERE $where_clause ORDER BY a.purbani_serial_number LIMIT $records_per_page OFFSET $offset");$stmt->execute($bindings);$items=$stmt->fetchAll(PDO::FETCH_ASSOC);
+foreach($items as &$item){$fields=json_decode($item['custom_fields']??'{}',true)?:[];$item['existing_user']=internal_asset_holder($fields)['name']??'Not assigned';}unset($item);
 $message = $_SESSION['message'] ?? '';
 $alert_type = $_SESSION['alert_type'] ?? '';
 unset($_SESSION['message'], $_SESSION['alert_type']);
@@ -213,6 +93,7 @@ unset($_SESSION['message'], $_SESSION['alert_type']);
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" />
   <link rel="stylesheet" href="css/transfer.css">
   <link rel="stylesheet" href="css/transfer_workspace.css?v=20261028-3">
+<style>#transferModal .modal-content-modern form{display:flex;flex-direction:column;min-height:0;overflow:hidden}#transferModal .modal-body-modern{overflow-y:auto}#transferModal .modal-footer-modern,#transferModal .modal-header-modern{flex-shrink:0}</style>
 </head>
 <body class="transfer-workspace transfer-workspace-center">
 <div class="container-fluid p-0">
@@ -229,12 +110,12 @@ unset($_SESSION['message'], $_SESSION['alert_type']);
           <div>
             <span class="transfer-eyebrow">ASSET MOVEMENT / OPERATIONS</span>
             <h1 class="dashboard-title">Transfer Center</h1>
-            <p class="dashboard-subtitle">Select company & category to reassign and transfer asset locations</p>
+            <p class="dashboard-subtitle">Transfer devices between offices with a verified receiving employee</p>
           </div>
         </div>
         <div class="d-flex align-items-center gap-2">
           <span class="badge bg-white text-secondary border px-2.5 py-1.5 rounded-pill shadow-xs" style="font-size: 0.78rem;">
-            <i class="fas fa-layer-group text-primary me-1"></i><?= htmlspecialchars(ucwords(str_replace('_', ' ', $table_name))) ?>
+            <i class="fas fa-layer-group text-primary me-1"></i><?= htmlspecialchars($table_name!==''?ucwords(str_replace('_',' ',$table_name)):'All categories') ?>
           </span>
           <span class="badge bg-primary bg-opacity-10 text-primary border border-primary-subtle px-2.5 py-1.5 rounded-pill shadow-xs" style="font-size: 0.78rem;">
             <i class="fas fa-box-open me-1"></i><?= number_format($total_records) ?> Ready
@@ -338,7 +219,8 @@ unset($_SESSION['message'], $_SESSION['alert_type']);
                               data-bs-toggle="modal" data-bs-target="#transferModal"
                               data-purbani="<?= htmlspecialchars($item['purbani_serial_number'] ?? '') ?>"
                               data-company="<?= htmlspecialchars($item['company_code'] ?? '') ?>"
-                              data-category="<?= htmlspecialchars($table_name) ?>"
+                              data-category="<?= htmlspecialchars($item['category_slug']) ?>"
+                              data-asset-id="<?=(int)$item['id']?>" data-version="<?=htmlspecialchars(internal_asset_version($item))?>"
                               data-return="<?= htmlspecialchars($_SERVER['REQUEST_URI']) ?>">
                         <i class="fas fa-exchange-alt"></i> Transfer
                       </button>
@@ -397,15 +279,18 @@ unset($_SESSION['message'], $_SESSION['alert_type']);
 
 <!-- Modern Transfer Modal -->
 <div class="modal fade" id="transferModal" tabindex="-1" aria-labelledby="transferModalLabel" aria-hidden="true">
-  <div class="modal-dialog modal-dialog-centered">
+  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
     <div class="modal-content modal-content-modern">
       <form id="transferForm" method="POST" action="transfer_center.php">
         <input type="hidden" name="transfer" value="true">
+        <input type="hidden" name="csrf" value="<?=htmlspecialchars($_SESSION['office_transfer_csrf'])?>">
+        <input type="hidden" name="asset_id" id="officeAssetId">
+        <input type="hidden" name="version" id="officeAssetVersion">
         <input type="hidden" name="purbani_serial_number" id="transferPurbani">
         <input type="hidden" name="category" id="transferCategory">
         <input type="hidden" name="return_url" id="transferReturn">
         <div class="modal-header modal-header-modern">
-          <h5 class="modal-title" id="transferModalLabel"><i class="fas fa-exchange-alt text-primary me-2"></i>Transfer Asset Location</h5>
+          <h5 class="modal-title" id="transferModalLabel"><i class="fas fa-exchange-alt text-primary me-2"></i>Office-to-office Transfer</h5>
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
         </div>
         <div class="modal-body modal-body-modern">
@@ -423,10 +308,15 @@ unset($_SESSION['message'], $_SESSION['alert_type']);
               ?>
             </select>
           </div>
+          <div class="mb-3"><label class="form-label" for="officeEmployeeId">Receiving employee ID <span class="text-danger">*</span></label><div class="input-group"><input id="officeEmployeeId" name="employee_id" class="form-control" autocomplete="off" required placeholder="Employee ID from Manage Employees"><button id="officeEmployeeLookup" type="button" class="btn btn-outline-primary">Find</button></div><small id="officeEmployeeStatus" class="text-secondary" role="status">Choose the receiving office, then enter its employee ID.</small></div>
+          <div class="office-employee-preview border rounded p-3 bg-light mb-3" id="officeEmployeePreview" hidden><strong id="officeEmployeeName"></strong><div id="officeEmployeeDesignation" class="small"></div><div id="officeEmployeeDepartment" class="small"></div></div>
+          <div class="mb-3"><label for="officeTransferDate" class="form-label">Transfer date</label><input type="date" id="officeTransferDate" name="handover_date" class="form-control" value="<?=(new DateTimeImmutable('now',new DateTimeZone('Asia/Dhaka')))->format('Y-m-d')?>" max="<?=(new DateTimeImmutable('now',new DateTimeZone('Asia/Dhaka')))->format('Y-m-d')?>" required></div>
+          <label class="form-label" for="officeTransferNote">Handover note</label><textarea id="officeTransferNote" name="note" class="form-control" maxlength="1000" rows="2"></textarea>
+          <p class="small text-secondary mt-3 mb-0">Purchased For User remains unchanged. The receiving employee becomes the Existing User. All earlier users stay in device history.</p>
         </div>
         <div class="modal-footer modal-footer-modern">
           <button type="button" class="btn btn-light border btn-sm px-3" data-bs-dismiss="modal">Cancel</button>
-          <button type="submit" class="btn btn-primary btn-sm px-4 fw-semibold"><i class="fas fa-check me-1"></i> Confirm Transfer</button>
+          <button type="submit" id="officeTransferSubmit" disabled class="btn btn-primary btn-sm px-4 fw-semibold"><i class="fas fa-check me-1"></i> Confirm Transfer</button>
         </div>
       </form>
     </div>
@@ -434,28 +324,7 @@ unset($_SESSION['message'], $_SESSION['alert_type']);
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/js/bootstrap.bundle.min.js"></script>
-<script>
-document.addEventListener('DOMContentLoaded', () => {
-  const modal = document.getElementById('transferModal');
-  modal.addEventListener('show.bs.modal', (event) => {
-    const btn = event.relatedTarget;
-    const currentCompany = btn.getAttribute('data-company');
-    document.getElementById('transferPurbani').value = btn.getAttribute('data-purbani');
-    document.getElementById('transferCategory').value = btn.getAttribute('data-category');
-    document.getElementById('transferReturn').value = btn.getAttribute('data-return');
-    document.getElementById('transferPurbaniDisplay').value = btn.getAttribute('data-purbani');
-    const sel = document.getElementById('transferLocation');
-    sel.innerHTML = '';
-    const options = <?= json_encode($factory_names) ?>;
-    for (const [code, name] of Object.entries(options)) {
-      if (code === currentCompany) continue;
-      const opt = document.createElement('option');
-      opt.value = code;
-      opt.textContent = name + ' (' + code + ')';
-      sel.appendChild(opt);
-    }
-  });
-});
-</script>
+<script>window.officeTransferCompanies=<?=json_encode($factory_names,JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT)?>;</script>
+<script src="js/office_transfer.js?v=20261122-1"></script>
 </body>
 </html>

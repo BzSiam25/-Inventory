@@ -18,6 +18,12 @@ try{
     $fields=['existing_user'=>$token.' Employee 0','existing_user_id'=>$ids[0],'existing_user_designation'=>'Officer','existing_dept'=>'IT','existing_section'=>'Infrastructure','existing_company'=>'HO','purchased_for_user'=>$token.' Original purchase','processor'=>'Test processor','shared_assignment_fields'=>['sa_test'=>'preserved']];
     $pdo->prepare("INSERT INTO assets (category_id,company_code,purbani_serial_number,prd_serial_number,item_name,brand_model,present_condition,custom_fields) VALUES (?,'HO',?,?,?,?,'Running',?)")->execute([$category,$token.'-TAG',$token.'-HW',$token,$token,json_encode($fields)]);$asset_id=(int)$pdo->lastInsertId();
     $read=function()use($pdo,$asset_id){$q=$pdo->prepare('SELECT * FROM assets WHERE id=?');$q->execute([$asset_id]);return $q->fetch(PDO::FETCH_ASSOC);};
+    $pdo->prepare('UPDATE employee_info SET date_of_joining=? WHERE emp_id=?')->execute(['2020-05-16',$ids[1]]);
+    $lookup=find_company_employee($pdo,'HO',$ids[1]);
+    it_check($lookup['name']===$token.' Employee 1'&&$lookup['department']==='Finance'&&$lookup['section']==='Accounts','Manage Employees lookup did not return exact fields');
+    it_check($lookup['date_of_joining']==='2020-05-16','Joining date missing from lookup');
+    it_reject(fn()=>find_company_employee($pdo,'HO',$ids[2]),'Lookup exposed another office employee');
+    it_reject(fn()=>find_company_employee($pdo,'HO',$ids[1].'x'),'Malformed ID was coerced into an employee');
     $version=internal_asset_version($read());$today=(new DateTimeImmutable('now',new DateTimeZone('Asia/Dhaka')))->format('Y-m-d');
     it_reject(fn()=>process_internal_asset_transfer($pdo,$asset_id,'HO',$ids[0],$version,$today,''),'Same employee accepted');
     it_reject(fn()=>process_internal_asset_transfer($pdo,$asset_id,'HO',$ids[2],$version,$today,''),'Cross-office recipient accepted');
@@ -27,6 +33,7 @@ try{
     $history_id=process_internal_asset_transfer($pdo,$asset_id,'HO',$ids[1],$version,$today,'Replacement handover');
     $after=$read();$new=json_decode($after['custom_fields'],true);
     it_check($new['existing_user_id']===$ids[1]&&$new['existing_dept']==='Finance'&&$new['existing_section']==='Accounts','Holder details not updated');
+    it_check($new['existing_user_joining_date']==='2020-05-16','Joining date missing from saved assignment');
     it_check($after['company_code']==='HO'&&$after['purbani_serial_number']===$token.'-TAG'&&$after['prd_serial_number']===$token.'-HW','Office/serial changed');
     it_check($new['processor']==='Test processor'&&$new['purchased_for_user']===$token.' Original purchase'&&$new['shared_assignment_fields']['sa_test']==='preserved','Unrelated metadata lost');
     it_check($stock_before===$pdo->query('SELECT COALESCE(SUM(current_stock),0) FROM products')->fetchColumn(),'Stock quantity changed');

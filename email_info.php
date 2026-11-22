@@ -16,50 +16,20 @@ $emp_id       = $_SESSION['emp_id'] ?? '';
 $factory_name = $_SESSION['factory_name'] ?? null;
 $admin_user   = null;
 
-$is_super_admin = !empty($_SESSION['is_super_admin']) || (isset($_SESSION['role']) && $_SESSION['role'] === 'super_admin');
-$is_admin       = !empty($_SESSION['is_admin']) || (isset($_SESSION['role']) && $_SESSION['role'] === 'admin') || $is_super_admin;
-
-if (!empty($emp_id) && isset($pdo)) {
-    if (!$is_super_admin) {
-        try {
-            $stmt_admin = $pdo->prepare("SELECT * FROM admin WHERE emp_id = ?");
-            $stmt_admin->execute([$emp_id]);
-            $admin_user = $stmt_admin->fetch(PDO::FETCH_ASSOC);
-            if ($admin_user) {
-                $is_super_admin            = true;
-                $is_admin                  = true;
-                $_SESSION['is_super_admin'] = 1;
-                $_SESSION['is_admin']      = 1;
-                $_SESSION['role']          = 'super_admin';
-                if (empty($factory_name)) {
-                    $factory_name             = 'HO';
-                    $_SESSION['factory_name'] = 'HO';
-                }
-            }
-        } catch (Exception $e) {}
-    }
-    if (!$is_super_admin && isset($pdo)) {
-        try {
-            $stmt_user = $pdo->prepare("SELECT role, factory_name FROM users WHERE emp_id = ?");
-            $stmt_user->execute([$emp_id]);
-            $user = $stmt_user->fetch(PDO::FETCH_ASSOC);
-            if ($user) {
-                if (!empty($user['factory_name'])) {
-                    $factory_name             = $user['factory_name'];
-                    $_SESSION['factory_name'] = $factory_name;
-                }
-                if (($user['role'] ?? '') === 'admin') {
-                    $is_admin             = true;
-                    $_SESSION['is_admin'] = 1;
-                    $_SESSION['role']     = 'admin';
-                } else {
-                    $is_admin             = false;
-                    $_SESSION['is_admin'] = 0;
-                    $_SESSION['role']     = 'moderator';
-                }
-            }
-        } catch (Exception $e) {}
-    }
+// Use the central role helpers; never rewrite the session role or company from this page.
+$is_super_admin = is_super_admin();
+$is_admin       = $is_super_admin || is_company_admin();
+// The signed-in account: Super Admin from `admin`, Company Admin from `users` (company-scoped).
+$own_account_table = $is_super_admin ? 'admin' : 'users';
+if ($is_admin && !empty($emp_id) && isset($pdo)) {
+    try {
+        $stmt_admin = $pdo->prepare($is_super_admin ? "SELECT * FROM admin WHERE emp_id = ? LIMIT 1" : "SELECT * FROM users WHERE emp_id = ? AND role = 'admin' LIMIT 1");
+        $stmt_admin->execute([$emp_id]);
+        $admin_user = $stmt_admin->fetch(PDO::FETCH_ASSOC) ?: null;
+    } catch (Exception $e) {}
+}
+if (!$is_super_admin) {
+    $factory_name = get_user_company();
 }
 
 // Strictly Super Admin and Admin only. Moderators are completely blocked from Email Info.
@@ -77,37 +47,21 @@ require_once __DIR__.'/email_directory_sync.php';
 ensure_email_progress_schema($pdo);
 $_SESSION['email_request_save_csrf'] ??= bin2hex(random_bytes(32));
 
-// AJAX Handler for Super Admin Password Reveal / Lock / Change Master Password
+// AJAX Handler for Super Admin Password Reveal / Lock / Change My Password
 if (isset($_POST['ajax_action'])) {
   header('Content-Type: application/json');
   $action = $_POST['ajax_action'];
 
   if ($action === 'unlock_passwords') {
     $pin = trim($_POST['auth_pin'] ?? '');
-    $authorized = false;
-    $master_pin_session = $_SESSION['master_password'] ?? null;
-
-    // Check if user is an admin and matches current admin's password or master PIN
-    if ($is_admin && !empty($admin_user)) {
-      if ($pin === $admin_user['password'] || $pin === '2026' || $pin === 'admin123' || $pin === 'pgadmin' || ($master_pin_session && $pin === $master_pin_session)) {
-        $authorized = true;
-      }
-    }
-
-    // Also verify against any admin table credential or master PIN
-    if (!$authorized && !empty($pin)) {
-      $check_admin = $pdo->prepare("SELECT id FROM admin WHERE password = ? LIMIT 1");
-      $check_admin->execute([$pin]);
-      if ($check_admin->fetch() || $pin === '2026' || $pin === 'admin123' || $pin === 'pgadmin' || ($master_pin_session && $pin === $master_pin_session)) {
-        $authorized = true;
-      }
-    }
+    // Super Admin or Company Admin, using their own account password, can reveal stored passwords.
+    $authorized = $is_admin && !empty($admin_user) && inventory_password_verify($pin, (string)$admin_user['password']);
 
     if ($authorized) {
       $_SESSION['super_admin_unlocked'] = true;
-      echo json_encode(['status' => 'success', 'message' => 'Super Admin authorized. Passwords revealed for this session.']);
+      echo json_encode(['status' => 'success', 'message' => 'Verified. Passwords revealed for this session.']);
     } else {
-      echo json_encode(['status' => 'error', 'message' => 'Invalid Super Admin authorization PIN or password.']);
+      echo json_encode(['status' => 'error', 'message' => 'Incorrect password. Use your own account password.']);
     }
     exit;
   }
@@ -139,47 +93,27 @@ if (isset($_POST['ajax_action'])) {
       exit;
     }
 
-    $authorized = false;
-    $master_pin_session = $_SESSION['master_password'] ?? null;
-
-    // Validate current credentials against logged in admin or master credentials
-    if ($is_admin && !empty($admin_user)) {
-      if ($current_password === $admin_user['password'] || $current_password === '2026' || $current_password === 'admin123' || $current_password === 'pgadmin' || ($master_pin_session && $current_password === $master_pin_session)) {
-        $authorized = true;
-      }
+    if (!$is_admin || empty($admin_user)) {
+      http_response_code(403);
+      echo json_encode(['status' => 'error', 'message' => 'Only an administrator can change this password.']);
+      exit;
     }
-
-    if (!$authorized) {
-      $check_curr = $pdo->prepare("SELECT id FROM admin WHERE password = ? LIMIT 1");
-      $check_curr->execute([$current_password]);
-      if ($check_curr->fetch() || $current_password === '2026' || $current_password === 'admin123' || $current_password === 'pgadmin' || ($master_pin_session && $current_password === $master_pin_session)) {
-        $authorized = true;
-      }
-    }
-
-    if (!$authorized) {
-      echo json_encode(['status' => 'error', 'message' => 'Current password/PIN is incorrect.']);
+    if (!inventory_password_verify($current_password, (string)$admin_user['password'])) {
+      echo json_encode(['status' => 'error', 'message' => 'Current password is incorrect.']);
       exit;
     }
 
     try {
-      // 1. Update current logged-in admin password if exists
-      if ($is_admin && !empty($admin_user)) {
-        $upd_admin = $pdo->prepare("UPDATE admin SET password = ? WHERE id = ?");
-        $upd_admin->execute([$new_password, $admin_user['id']]);
-      }
-
-      // 2. Update the default master admin account (emp_id '2026') if present in admin table
-      $upd_master = $pdo->prepare("UPDATE admin SET password = ? WHERE emp_id = '2026'");
-      $upd_master->execute([$new_password]);
+      // Update only the signed-in administrator's own account.
+      $upd_admin = $pdo->prepare("UPDATE `$own_account_table` SET password = ? WHERE id = ?");
+      $upd_admin->execute([inventory_password_hash($new_password), $admin_user['id']]);
 
       // 3. Store the new master password in session and grant unlocked status
-      $_SESSION['master_password'] = $new_password;
       $_SESSION['super_admin_unlocked'] = true;
 
       echo json_encode([
         'status' => 'success',
-        'message' => 'Master password updated successfully! Passwords are now unlocked for this session.'
+        'message' => 'Your password was updated. Passwords are unlocked for this session.'
       ]);
     } catch (PDOException $e) {
       echo json_encode(['status' => 'error', 'message' => 'Database error updating password: ' . $e->getMessage()]);
@@ -188,7 +122,7 @@ if (isset($_POST['ajax_action'])) {
   }
 }
 
-$passwords_unlocked = !empty($_SESSION['super_admin_unlocked']);
+$passwords_unlocked = $is_admin && !empty($_SESSION['super_admin_unlocked']);
 
 // Handle delete single record
 if (isset($_GET['delete_id'])) {
@@ -986,7 +920,8 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
                             <?php endforeach; ?>
                         </select>
 
-                        <?php if ($passwords_unlocked): ?>
+                        <?php if (!$is_admin): ?>
+                        <?php elseif ($passwords_unlocked): ?>
                             <button type="button" class="btn-custom btn-custom-danger" onclick="togglePasswordLock(false)" title="Lock Passwords">
                                 <i class="fas fa-lock"></i> Lock Passwords
                             </button>
@@ -1190,7 +1125,7 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
                     <div class="rounded-circle bg-primary bg-opacity-10 text-primary p-2 d-flex align-items-center justify-content-center" style="width: 32px; height: 32px;">
                         <i class="fas fa-shield-alt"></i>
                     </div>
-                    <span>Super Admin Auth</span>
+                    <span>Administrator Verification</span>
                 </h6>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
@@ -1198,15 +1133,15 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
                 <!-- VIEW 1: UNLOCK / REVEAL PASSWORDS -->
                 <div id="modalUnlockView">
                     <p class="small text-muted mb-3">
-                        Enter the Super Admin Password or master verification PIN (e.g. <code>2026</code>) to reveal stored passwords.
+                        Enter your own account password to reveal stored email passwords.
                     </p>
                     <div id="unlockError" class="alert alert-danger py-2 px-3 small d-none rounded-3 mb-3"></div>
                     <form id="unlockForm" onsubmit="submitUnlockPassword(event)">
                         <div class="mb-3">
-                            <label class="form-label small fw-semibold text-dark">Super Admin PIN / Password</label>
+                            <label class="form-label small fw-semibold text-dark">Your Account Password</label>
                             <div class="input-icon-wrapper">
                                 <i class="fas fa-key"></i>
-                                <input type="password" id="authPinInput" class="form-control" placeholder="Enter PIN or password..." required autocomplete="current-password" autofocus />
+                                <input type="password" id="authPinInput" class="form-control" placeholder="Your account password..." required autocomplete="current-password" autofocus />
                             </div>
                         </div>
                         <div class="d-grid mb-3">
@@ -1216,7 +1151,7 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
                         </div>
                         <div class="text-center pt-2 border-top">
                             <button type="button" class="btn btn-link btn-sm text-decoration-none text-primary p-0 fw-semibold" onclick="toggleMasterPasswordView('change')">
-                                <i class="fas fa-cog me-1"></i> Change Master Password
+                                <i class="fas fa-cog me-1"></i> Change My Password
                             </button>
                         </div>
                     </form>
@@ -1225,20 +1160,20 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
                 <!-- VIEW 2: CHANGE MASTER PASSWORD -->
                 <div id="modalChangeView" class="d-none">
                     <p class="small text-muted mb-3">
-                        Update the Super Admin master password. Provide the current verification credential followed by your new password.
+                        Change your own account password. This also changes the password you sign in with.
                     </p>
                     <div id="changeError" class="alert alert-danger py-2 px-3 small d-none rounded-3 mb-3"></div>
                     <div id="changeSuccess" class="alert alert-success py-2 px-3 small d-none rounded-3 mb-3"></div>
                     <form id="changeMasterForm" onsubmit="submitChangeMasterPassword(event)">
                         <div class="mb-3">
-                            <label class="form-label small fw-semibold text-dark">Current Password / PIN</label>
+                            <label class="form-label small fw-semibold text-dark">Current Password</label>
                             <div class="input-icon-wrapper">
                                 <i class="fas fa-lock"></i>
-                                <input type="password" id="currMasterPass" class="form-control" placeholder="Current PIN or password..." required autocomplete="current-password" />
+                                <input type="password" id="currMasterPass" class="form-control" placeholder="Current password..." required autocomplete="current-password" />
                             </div>
                         </div>
                         <div class="mb-3">
-                            <label class="form-label small fw-semibold text-dark">New Master Password</label>
+                            <label class="form-label small fw-semibold text-dark">New Password</label>
                             <div class="input-icon-wrapper">
                                 <i class="fas fa-key"></i>
                                 <input type="password" id="newMasterPass" class="form-control" placeholder="Min. 4 characters..." required minlength="4" autocomplete="new-password" />
@@ -1253,7 +1188,7 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
                         </div>
                         <div class="d-grid mb-3">
                             <button type="submit" id="btnSubmitChangePass" class="btn btn-primary-modern justify-content-center py-2">
-                                <i class="fas fa-save me-1"></i> Update Master Password
+                                <i class="fas fa-save me-1"></i> Update Password
                             </button>
                         </div>
                         <div class="text-center pt-2 border-top">
@@ -1303,7 +1238,7 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
                     <div class="rounded-circle bg-warning bg-opacity-10 text-warning p-2 d-flex align-items-center justify-content-center" style="width: 32px; height: 32px;">
                         <i class="fas fa-key"></i>
                     </div>
-                    <span>Change Master Password</span>
+                    <span>Change My Password</span>
                 `;
             }
             setTimeout(() => {
@@ -1318,7 +1253,7 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
                     <div class="rounded-circle bg-primary bg-opacity-10 text-primary p-2 d-flex align-items-center justify-content-center" style="width: 32px; height: 32px;">
                         <i class="fas fa-shield-alt"></i>
                     </div>
-                    <span>Super Admin Auth</span>
+                    <span>Administrator Verification</span>
                 `;
             }
             setTimeout(() => {
@@ -1402,7 +1337,7 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
             confirm_password: confirmPass
         }, function(res) {
             btn.disabled = false;
-            btn.innerHTML = '<i class="fas fa-save me-1"></i> Update Master Password';
+            btn.innerHTML = '<i class="fas fa-save me-1"></i> Update Password';
             if (res.status === 'success') {
                 succDiv.innerText = res.message || 'Master password updated successfully!';
                 succDiv.classList.remove('d-none');
@@ -1415,7 +1350,7 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
             }
         }, 'json').fail(function() {
             btn.disabled = false;
-            btn.innerHTML = '<i class="fas fa-save me-1"></i> Update Master Password';
+            btn.innerHTML = '<i class="fas fa-save me-1"></i> Update Password';
             errDiv.innerText = 'Network error during password update.';
             errDiv.classList.remove('d-none');
         });

@@ -12,7 +12,10 @@ $is_admin = (isset($_SESSION['is_admin']) && $_SESSION['is_admin']) || (function
 $user_branch = function_exists('get_user_company') ? get_user_company() : (isset($_SESSION['factory_name']) ? $_SESSION['factory_name'] : 'HO');
 
 $documentToken=(string)($_GET['id']??'');
-if(preg_match('/^asset-([1-9][0-9]*)-([0-9]+)$/',$documentToken,$match)){
+if(isset($_GET['path'])){
+    require_once __DIR__.'/company_document_access.php';
+    $doc=inventory_find_company_document($pdo,(string)$_GET['path']);
+}elseif(preg_match('/^asset-([1-9][0-9]*)-([0-9]+)$/',$documentToken,$match)){
     $stmt=$pdo->prepare('SELECT company_code,custom_fields FROM assets WHERE id=? AND delete_flag=0');$stmt->execute([(int)$match[1]]);$asset=$stmt->fetch(PDO::FETCH_ASSOC);
     if(!$asset||!check_company_access($asset['company_code'])){http_response_code(403);exit('Document access denied.');}
     $custom=json_decode($asset['custom_fields']??'{}',true)?:[];$saved=$custom['purchase_documents'][(int)$match[2]]??null;
@@ -28,7 +31,7 @@ if (!$doc) {
 }
 
 // RBAC check
-if (!$is_admin && !empty($doc['company_code']) && strtoupper(trim($doc['company_code'])) !== strtoupper(trim($user_branch))) {
+if (!check_company_access($doc['company_code'] ?? '')) {
     http_response_code(403);
     die("Access denied. You do not have permission to access this document.");
 }

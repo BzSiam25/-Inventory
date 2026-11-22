@@ -28,6 +28,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     $department = isset($_POST['department']) ? trim($_POST['department']) : '';
 
     $is_admin = !empty($_POST['is_admin']) ? true : false;
+    if(!$is_admin){http_response_code(403);exit('Company accounts are created by your Company Admin. Please contact your administrator.');}
     $admin_secret = trim($_POST['admin_secret_key'] ?? '');
 
     // Server-side security check for admin creation
@@ -43,7 +44,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     $data = [
         'emp_id' => $emp_id,
         'name' => $name,
-        'password' => $password,
+        'password' => inventory_password_hash((string)$password),
         'factory_name' => $is_admin ? 'HO' : $factory_name,
         'designation' => $designation,
         'department' => $department

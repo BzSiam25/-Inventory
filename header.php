@@ -348,110 +348,90 @@ if ($is_admin && isset($pdo)) {
 }
 
 .user-menu {
-  width: 270px;
-  border-radius: 12px;
-  border: 1px solid #e2e8f0;
-  box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.12), 0 8px 10px -6px rgba(15, 23, 42, 0.08);
+  width: 308px;
+  max-width: calc(100vw - 24px);
+  border-radius: 14px;
+  border: 1px solid #d7e2f0;
+  box-shadow: 0 16px 44px rgba(18, 42, 76, .16), 0 2px 6px rgba(18, 42, 76, .05);
+  background: #fff;
   padding: 0;
   overflow: hidden;
-  margin-top: 8px !important;
+  margin-top: 10px !important;
   z-index: 1060;
+  white-space: normal;
 }
-
 .user-menu-header {
-  padding: 16px;
-  background: linear-gradient(to bottom, #f8fafc, #ffffff);
-  border-bottom: 1px solid #f1f5f9;
+  padding: 18px 18px 15px;
+  background: linear-gradient(125deg, #eef4fc, #f8faff);
+  border-bottom: 1px solid #e2eaf5;
 }
+.user-menu-identity { display: flex; align-items: center; gap: 12px; }
+.user-menu-details { min-width: 0; flex: 1; }
 .user-menu-avatar {
   width: 44px;
   height: 44px;
-  border-radius: 50%;
-  background: #eff6ff;
-  color: #2563eb;
+  border-radius: 12px;
+  background: #1b3d65;
+  color: #fff;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 1.25rem;
-  font-weight: 700;
-  border: 2px solid #bfdbfe;
+  font-size: 18px;
   flex-shrink: 0;
+  box-shadow: 0 3px 8px rgba(27, 61, 101, .14);
 }
-.user-menu-avatar.admin-menu-avatar {
-  background: #eff6ff;
-  color: #1d4ed8;
-  border-color: #93c5fd;
-}
+.user-menu-avatar.admin-menu-avatar { background: #2457ad; }
 .user-menu-name {
   font-weight: 700;
-  font-size: 0.95rem;
-  color: #0f172a;
-  margin-bottom: 2px;
-  line-height: 1.25;
+  font-size: 14px;
+  color: #173654;
+  margin-bottom: 5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
 }
-.user-menu-id {
-  font-size: 0.78rem;
-  color: #64748b;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
+.user-menu-id { font-size: 11.5px; color: #52657c; display: flex; align-items: center; gap: 6px; }
+.user-menu-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 13px; }
 .user-badge-pill {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  font-size: 0.72rem;
+  gap: 5px;
+  font-size: 10.5px;
   font-weight: 600;
-  padding: 3px 8px;
-  border-radius: 12px;
-  margin-top: 6px;
+  padding: 4px 8px;
+  line-height: 1.3;
+  border-radius: 5px;
+  border: 1px solid #d5e2f4;
+  color: #29558a;
+  background: #fff;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
-.badge-admin {
-  background: #eff6ff;
-  color: #1d4ed8;
-  border: 1px solid #dbeafe;
-}
-.badge-employee {
-  background: #f0fdf4;
-  color: #15803d;
-  border: 1px solid #dcfce7;
-}
-
-.user-menu-body {
-  padding: 8px;
-}
+.user-badge-pill.badge-admin { background: #e4edff; color: #1d4da0; border-color: #cadbfa; }
+.user-badge-pill.badge-employee { background: #edf7f3; color: #24674f; border-color: #d4e9df; }
+.user-menu-body { padding: 8px; }
 .user-menu-item {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 9px 12px;
+  gap: 11px;
+  min-height: 43px;
+  padding: 8px 10px;
   border-radius: 8px;
-  font-size: 0.85rem;
-  font-weight: 500;
-  color: #334155;
-  text-decoration: none;
-  transition: all 0.15s ease;
-}
-.user-menu-item i {
-  width: 18px;
-  font-size: 0.95rem;
-  text-align: center;
-}
-.user-menu-item:hover {
-  background: #f8fafc;
-  color: #0f172a;
-}
-.user-menu-item.logout-item {
-  color: #dc2626;
+  font-size: 12.5px;
   font-weight: 600;
+  color: #24415f;
+  text-decoration: none;
+  transition: background .15s ease, color .15s ease;
 }
-.user-menu-item.logout-item i {
-  color: #dc2626;
-}
-.user-menu-item.logout-item:hover {
-  background: #fef2f2;
-  color: #b91c1c;
-}
+.user-menu-item .user-menu-icon { width: 30px; height: 30px; border-radius: 8px; display: flex; align-items: center; justify-content: center; background: #edf3fd; color: #285eb9; flex-shrink: 0; }
+.user-menu-item .user-menu-arrow { margin-left: auto; color: #7a91af; font-size: 10px; }
+.user-menu-item:hover, .user-menu-item:focus-visible { background: #eef4ff; color: #1d4da0; }
+.user-menu-item:focus-visible { outline: 2px solid #7ca5ea; outline-offset: -2px; }
+.user-menu-item.logout-item { color: #b83442; }
+.user-menu-item.logout-item .user-menu-icon { color: #b83442; background: #fff0f1; }
+.user-menu-item.logout-item:hover, .user-menu-item.logout-item:focus-visible { background: #fff2f3; color: #a52634; }
+.user-menu-session { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 11px 18px; background: #f8fafd; border-top: 1px solid #e7edf5; color: #607086; font-size: 10.5px; }
+.user-menu-session-status { display: inline-flex; align-items: center; gap: 6px; color: #35634e; }
+.user-menu-session-dot { width: 6px; height: 6px; border-radius: 50%; background: #26966a; }
 </style>
 
 <div class="dashboard-header">
@@ -546,32 +526,32 @@ if ($is_admin && isset($pdo)) {
 
       <div class="dropdown-menu dropdown-menu-end user-menu" id="userDropdownMenu" aria-labelledby="userDropdownToggle">
         <div class="user-menu-header">
-          <div class="d-flex align-items-center gap-3">
+          <div class="user-menu-identity">
             <div class="user-menu-avatar <?= $is_admin ? 'admin-menu-avatar' : '' ?>">
               <i class="<?= $is_admin ? 'fas fa-user-shield' : 'fas fa-user' ?>"></i>
             </div>
-            <div style="overflow: hidden;">
-              <div class="user-menu-name text-truncate" title="<?= htmlspecialchars($current_user_name) ?>"><?= htmlspecialchars($current_user_name) ?></div>
+            <div class="user-menu-details">
+              <div class="user-menu-name" title="<?= htmlspecialchars($current_user_name) ?>"><?= htmlspecialchars($current_user_name) ?></div>
               <?php if (!empty($emp_id)): ?>
                 <div class="user-menu-id"><i class="fas fa-id-badge text-muted"></i> ID: <?= htmlspecialchars($emp_id) ?></div>
               <?php endif; ?>
             </div>
           </div>
-          <div class="d-flex flex-wrap gap-1 mt-2">
+          <div class="user-menu-badges">
             <span class="user-badge-pill <?= $is_admin ? 'badge-admin' : 'badge-employee' ?>">
               <i class="<?= $is_admin ? 'fas fa-shield-alt' : 'fas fa-user-tag' ?>"></i> <?= htmlspecialchars($current_user_role) ?>
             </span>
             <?php if (!empty($session_factory)): ?>
-              <span class="user-badge-pill" style="background:#fef3c7; color:#b45309; border:1px solid #fde68a;" title="<?= htmlspecialchars($current_user_company_name) ?>">
+              <span class="user-badge-pill" title="<?= htmlspecialchars($current_user_company_name) ?>">
                 <i class="fas fa-building"></i> <?= htmlspecialchars($session_factory) ?>
               </span>
             <?php elseif ($is_admin): ?>
-              <span class="user-badge-pill" style="background:#f1f5f9; color:#475569; border:1px solid #e2e8f0;">
+              <span class="user-badge-pill">
                 <i class="fas fa-globe"></i> All Companies
               </span>
             <?php endif; ?>
             <?php if (!empty($current_user_dept)): ?>
-              <span class="user-badge-pill" style="background:#f3e8ff; color:#7e22ce; border:1px solid #e9d5ff;">
+              <span class="user-badge-pill">
                 <i class="fas fa-sitemap"></i> <?= htmlspecialchars($current_user_dept) ?>
               </span>
             <?php endif; ?>
@@ -579,20 +559,19 @@ if ($is_admin && isset($pdo)) {
         </div>
 
         <div class="user-menu-body">
-          <div class="px-3 py-2 text-muted small d-flex align-items-center justify-content-between" style="font-size:0.75rem; border-bottom:1px solid #f1f5f9;">
-            <span><i class="fas fa-circle text-success me-1" style="font-size:0.55rem;"></i> Active Session</span>
-            <span><?= date('M d, Y') ?></span>
-          </div>
-          <div class="pt-1">
-            <a href="profile.php" class="user-menu-item">
-              <i class="fas fa-user-circle text-primary"></i>
-              <span>My Profile</span>
-            </a>
-            <a href="logout.php" class="user-menu-item logout-item">
-              <i class="fas fa-sign-out-alt"></i>
-              <span>Logout</span>
-            </a>
-          </div>
+          <a href="profile.php" class="user-menu-item">
+            <span class="user-menu-icon" aria-hidden="true"><i class="fas fa-user-circle"></i></span>
+            <span>My Profile</span>
+            <i class="fas fa-chevron-right user-menu-arrow" aria-hidden="true"></i>
+          </a>
+          <a href="logout.php" class="user-menu-item logout-item">
+            <span class="user-menu-icon" aria-hidden="true"><i class="fas fa-sign-out-alt"></i></span>
+            <span>Logout</span>
+          </a>
+        </div>
+        <div class="user-menu-session">
+          <span class="user-menu-session-status"><span class="user-menu-session-dot" aria-hidden="true"></span>Active session</span>
+          <span><?= date('M d, Y') ?></span>
         </div>
       </div>
     </div>
