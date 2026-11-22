@@ -34,10 +34,10 @@ function inventory_login_super_admin(PDO $pdo, string $empId, string $password, 
     return true;
 }
 
-/** Company Admin / Moderator sign-in for one company. Role comes from the account, not the form. */
-function inventory_login_company_user(PDO $pdo, string $empId, string $password, string $company, callable $read): bool {
-    if ($company === '') return false;
-    $row = inventory_password_match($pdo, 'users', "SELECT * FROM users WHERE emp_id = ? AND factory_name = ? AND role IN ('admin','moderator')", [$empId, $company], $password, $read);
+/** Company Admin ('admin') or Moderator ('moderator') sign-in for one company; the account must have the chosen role. */
+function inventory_login_company_user(PDO $pdo, string $empId, string $password, string $company, string $role, callable $read): bool {
+    if ($company === '' || !in_array($role, ['admin', 'moderator'], true)) return false;
+    $row = inventory_password_match($pdo, 'users', "SELECT * FROM users WHERE emp_id = ? AND factory_name = ? AND role = ?", [$empId, $company, $role], $password, $read);
     if (!$row) return false;
     $role = $row['role'] === 'admin' ? 'admin' : 'moderator';
     session_regenerate_id(true);

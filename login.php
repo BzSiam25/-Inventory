@@ -14,20 +14,25 @@ $companies = get_factory_names();
 $error = '';
 $entered_emp = '';
 $entered_company = '';
+$entered_role = 'moderator';
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     $reconnectLoginDatabase = function () use ($host, $port, $db_name, $username, $password, $pdo_options) {
         return new CentralizedPDOWrapper("mysql:host=$host;port=$port;dbname=$db_name", $username, $password, $pdo_options);
     };
     $entered_emp = trim((string)($_POST['emp_id'] ?? ''));
     $entered_company = trim((string)($_POST['factory_name'] ?? ''));
+    $entered_role = ($_POST['account_role'] ?? '') === 'admin' ? 'admin' : 'moderator';
+    $role_label = $entered_role === 'admin' ? 'Company Admin' : 'Moderator';
     try {
-        if (!array_key_exists($entered_company, $companies)) {
+        if (!in_array($_POST['account_role'] ?? '', ['admin', 'moderator'], true)) {
+            $error = 'Select Company Admin or Moderator.';
+        } elseif (!array_key_exists($entered_company, $companies)) {
             $error = 'Select your company.';
-        } elseif (inventory_login_company_user($pdo, $entered_emp, (string)($_POST['password'] ?? ''), $entered_company, inventory_login_reader($pdo, $reconnectLoginDatabase))) {
+        } elseif (inventory_login_company_user($pdo, $entered_emp, (string)($_POST['password'] ?? ''), $entered_company, $entered_role, inventory_login_reader($pdo, $reconnectLoginDatabase))) {
             header('Location: dashboard.php');
             exit();
         } else {
-            $error = 'Employee ID, password or company is incorrect.';
+            $error = "No {$role_label} account matches this Employee ID, password and company.";
         }
     } catch (PDOException | InventorySchemaException $exception) {
         error_log('Login database failure: ' . $exception->getMessage());
@@ -48,7 +53,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
 <link rel="icon" href="img/logo_purbani.png">
 <link rel="stylesheet" href="css/login_base.css?v=20261122-1">
 <link rel="stylesheet" href="css/login_premium.css?v=20261122-1">
-<link rel="stylesheet" href="css/login_portals.css?v=20261122-1">
+<link rel="stylesheet" href="css/login_portals.css?v=20261122-2">
 </head>
 <body class="login-workspace-page login-portal-company">
 <div class="split">
@@ -65,6 +70,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
 </div>
 <?php if ($error !== ''): ?><div class="alert-box" role="alert"><i class="fas fa-circle-exclamation"></i> <?= htmlspecialchars($error) ?></div><?php endif; ?>
 <form id="loginForm" action="login.php" method="POST" autocomplete="on">
+<div class="role-switch" role="radiogroup" aria-label="Sign in as">
+  <label class="role-option"><input type="radio" name="account_role" value="admin" <?= $entered_role === 'admin' ? 'checked' : '' ?> required><span><i class="fas fa-user-tie"></i> Company Admin</span></label>
+  <label class="role-option"><input type="radio" name="account_role" value="moderator" <?= $entered_role === 'moderator' ? 'checked' : '' ?>><span><i class="fas fa-user-gear"></i> Moderator</span></label>
+</div>
 <div class="form-group"><label for="factory_name">Company</label><div class="input-wrap"><span class="input-icon"><i class="fas fa-building"></i></span>
 <select class="select-field" id="factory_name" name="factory_name" required>
 <option value="" disabled <?= $entered_company === '' ? 'selected' : '' ?>>Select your company</option>

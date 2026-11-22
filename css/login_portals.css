@@ -9,6 +9,15 @@
 .login-portal-company .links-row a{text-decoration:none;font-weight:600}
 .login-portal-company .links-row a:hover{text-decoration:underline}
 
+/* Company Admin / Moderator choice */
+.role-switch{display:flex;gap:4px;padding:4px;margin-bottom:18px;background:#edf3fc;border:1px solid #d6e2f3;border-radius:10px}
+.role-option{flex:1;margin:0;cursor:pointer}
+.role-option input{position:absolute;opacity:0;pointer-events:none}
+.role-option span{display:flex;align-items:center;justify-content:center;gap:7px;height:38px;border-radius:7px;font-size:12.5px;font-weight:600;color:#526d8e;transition:background .15s,color .15s,box-shadow .15s}
+.role-option:hover span{color:#193b66}
+.role-option input:checked+span{background:#fff;color:#2459ba;box-shadow:0 1px 5px #19345418}
+.role-option input:focus-visible+span{outline:2px solid #5286df;outline-offset:2px}
+
 /* Super Admin portal: same navy/blue workspace palette as the rest of the site. */
 body.login-portal-super{min-height:100vh;min-height:100dvh;margin:0;color:#193454;font-family:Inter,system-ui,sans-serif;
   background:linear-gradient(180deg,#193b66 0 300px,#f3f6fa 300px)}
