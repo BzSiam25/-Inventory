@@ -21,7 +21,7 @@
   }
   function settle(item) {
     item.classList.remove('is-unread');
-    item.classList.add('just-read');
+    
     var dot = item.querySelector('.nh-unread-dot'); if (dot) dot.remove();
     var btn = item.querySelector('.nh-mark'); if (btn) btn.remove();
   }

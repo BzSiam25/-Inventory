@@ -38,8 +38,6 @@ $category_items = [
     ['key' => 'Stock Out',           'label' => 'Dispatches',           'short_label' => 'Dispatches',   'count' => $count_dispatches, 'icon' => 'fas fa-truck-ramp-box','tone' => 'amber'],
     ['key' => 'Employee',            'label' => 'Employees',            'short_label' => 'Employees',    'count' => $count_employees,  'icon' => 'fas fa-user-tie',      'tone' => 'rose'],
 ];
-$count_today = (int)$pdo->query("SELECT COUNT(*) FROM notifications WHERE created_at >= CURDATE()")->fetchColumn();
-$count_week = (int)$pdo->query("SELECT COUNT(*) FROM notifications WHERE created_at >= CURDATE() - INTERVAL 6 DAY")->fetchColumn();
 
 /** Category entry for a notification type (falls back to a neutral style). */
 function nh_category(string $type, array $items): array {
@@ -121,7 +119,7 @@ $hide_header_search = true;
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/css/bootstrap.min.css" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
   <link rel="stylesheet" href="css/dashboard.css">
-  <link rel="stylesheet" href="css/notification_history.css?v=20261123-2">
+  <link rel="stylesheet" href="css/notification_history.css?v=20261123-3">
 </head>
 <body>
 <div class="container-fluid p-0">
@@ -132,90 +130,62 @@ $hide_header_search = true;
 <?php include 'header.php'; ?>
 
 <div class="nh-page">
-  <section class="nh-hero" aria-label="Notification summary">
-    <div class="nh-hero-text">
-      <p class="nh-eyebrow">ACTIVITY CENTRE</p>
-      <h2>Stay on top of every change</h2>
-      <p>Stock, requisitions, transfers and employee updates in one place.</p>
-    </div>
-    <dl class="nh-stats">
-      <div><dt>Unread</dt><dd id="nhUnreadCount"><?= number_format($count_unread) ?></dd></div>
-      <div><dt>Today</dt><dd><?= number_format($count_today) ?></dd></div>
-      <div><dt>Last 7 days</dt><dd><?= number_format($count_week) ?></dd></div>
-      <div><dt>All time</dt><dd><?= number_format($count_all) ?></dd></div>
-    </dl>
-    <button type="button" id="historyMarkAllBtn" class="nh-markall" <?= $count_unread ? '' : 'disabled' ?>><i class="fas fa-check-double" aria-hidden="true"></i> Mark all as read</button>
-  </section>
-
-  <nav class="nh-categories" aria-label="Notification categories">
-    <?php foreach ($category_items as $cat): $active = $type_filter === $cat['key']; ?>
-      <a href="<?= htmlspecialchars(nh_url(['type' => $cat['key'], 'page' => null])) ?>" class="nh-chip tone-<?= $cat['tone'] ?> <?= $active ? 'active' : '' ?>" <?= $active ? 'aria-current="page"' : '' ?>>
-        <span class="nh-chip-icon"><i class="<?= $cat['icon'] ?>" aria-hidden="true"></i></span>
-        <span class="nh-chip-label"><?= htmlspecialchars($cat['short_label']) ?></span>
-        <span class="nh-chip-count"><?= number_format($cat['count']) ?></span>
-      </a>
-    <?php endforeach; ?>
-  </nav>
-
   <section class="nh-panel" aria-label="Notification list">
     <div class="nh-toolbar">
       <div class="nh-tabs" role="group" aria-label="Read status">
         <?php foreach ([['', 'All', $count_all], ['unread', 'Unread', $count_unread], ['read', 'Read', $count_all - $count_unread]] as [$tab_status, $tab_label, $tab_count]): $on = $status_filter === $tab_status; ?>
-          <a href="<?= htmlspecialchars(nh_url(['status' => $tab_status, 'page' => null])) ?>" class="<?= $on ? 'active' : '' ?>" <?= $on ? 'aria-current="page"' : '' ?>><?= $tab_label ?> <span><?= number_format($tab_count) ?></span></a>
+          <a href="<?= htmlspecialchars(nh_url(['status' => $tab_status, 'page' => null])) ?>" class="<?= $on ? 'active' : '' ?>" <?= $on ? 'aria-current="page"' : '' ?>><?= $tab_label ?> <span<?= $tab_status === 'unread' ? ' id="nhUnreadCount"' : '' ?>><?= number_format($tab_count) ?></span></a>
         <?php endforeach; ?>
       </div>
-      <form method="GET" action="notification_history.php" class="nh-search" role="search">
+      <form method="GET" action="notification_history.php" class="nh-filters" role="search">
         <input type="hidden" name="status" value="<?= htmlspecialchars($status_filter) ?>">
-        <input type="hidden" name="type" value="<?= htmlspecialchars($type_filter) ?>">
+        <label class="visually-hidden" for="history-type">Category</label>
+        <select id="history-type" name="type" onchange="this.form.submit()">
+          <?php foreach ($category_items as $cat): ?><option value="<?= htmlspecialchars($cat['key']) ?>" <?= $type_filter === $cat['key'] ? 'selected' : '' ?>><?= htmlspecialchars($cat['label']) ?> (<?= number_format($cat['count']) ?>)</option><?php endforeach; ?>
+        </select>
         <label class="visually-hidden" for="history-search">Search notifications</label>
-        <i class="fas fa-search" aria-hidden="true"></i>
-        <input id="history-search" type="search" name="search" placeholder="Search title, message, reference or person" value="<?= htmlspecialchars($search_query) ?>">
-        <?php if ($search_query !== '' || $type_filter !== '' || $status_filter !== ''): ?><a href="notification_history.php" class="nh-reset">Clear filters</a><?php endif; ?>
+        <span class="nh-search"><i class="fas fa-search" aria-hidden="true"></i><input id="history-search" type="search" name="search" placeholder="Search notifications" value="<?= htmlspecialchars($search_query) ?>"></span>
+        <?php if ($search_query !== '' || $type_filter !== '' || $status_filter !== ''): ?><a href="notification_history.php" class="nh-reset">Clear</a><?php endif; ?>
       </form>
+      <button type="button" id="historyMarkAllBtn" class="nh-markall" <?= $count_unread ? '' : 'disabled' ?>><i class="fas fa-check-double" aria-hidden="true"></i> Mark all as read</button>
     </div>
     <div id="historyFeedback" class="nh-feedback" role="status" hidden></div>
 
-    <div class="nh-list">
+    <ul class="nh-list">
     <?php $current_day = null; foreach ($paged_notifications as $notif):
         $cat = nh_category((string)$notif['type'], $category_items);
         $day = nh_day_label($notif['created_at']);
         $unread = empty($notif['is_read']);
         if ($day !== $current_day): $current_day = $day; ?>
-        <h3 class="nh-day"><span><?= htmlspecialchars($day) ?></span></h3>
+      <li class="nh-day"><?= htmlspecialchars($day) ?></li>
     <?php endif; ?>
-      <article class="nh-item tone-<?= $cat['tone'] ?> <?= $unread ? 'is-unread' : '' ?>" data-id="<?= (int)$notif['id'] ?>">
+      <li class="nh-item tone-<?= $cat['tone'] ?> <?= $unread ? 'is-unread' : '' ?>" data-id="<?= (int)$notif['id'] ?>">
         <span class="nh-item-icon" aria-hidden="true"><i class="<?= $cat['icon'] ?>"></i></span>
         <div class="nh-item-body">
-          <div class="nh-item-head">
-            <h4><?php if ($unread): ?><span class="nh-unread-dot" title="Unread"><span class="visually-hidden">Unread: </span></span><?php endif; ?><?= htmlspecialchars($notif['title']) ?></h4>
-            <time datetime="<?= htmlspecialchars(str_replace(' ', 'T', (string)$notif['created_at'])) ?>" title="<?= htmlspecialchars((string)$notif['created_at']) ?>"><?= htmlspecialchars(get_relative_time($notif['created_at'])) ?></time>
-          </div>
+          <p class="nh-item-title"><?php if ($unread): ?><span class="nh-unread-dot" title="Unread"><span class="visually-hidden">Unread: </span></span><?php endif; ?><?= htmlspecialchars($notif['title']) ?></p>
           <p class="nh-item-message"><?= htmlspecialchars($notif['message']) ?></p>
-          <div class="nh-meta">
-            <span class="nh-tag"><?= htmlspecialchars($cat['key'] !== '' ? $cat['short_label'] : $notif['type']) ?></span>
-            <?php if (!empty($notif['reference_no'])): ?><span><i class="fas fa-hashtag" aria-hidden="true"></i><?= htmlspecialchars($notif['reference_no']) ?></span><?php endif; ?>
-            <?php if (!empty($notif['person_name'])): ?><span><i class="far fa-user" aria-hidden="true"></i><?= htmlspecialchars($notif['person_name']) ?></span><?php endif; ?>
-            <span><i class="far fa-clock" aria-hidden="true"></i><?= htmlspecialchars(date('j M Y, g:i A', strtotime((string)$notif['created_at']) ?: time())) ?></span>
-          </div>
+          <p class="nh-meta">
+            <span><?= htmlspecialchars($cat['key'] !== '' ? $cat['short_label'] : $notif['type']) ?></span>
+            <?php if (!empty($notif['reference_no'])): ?><span><?= htmlspecialchars($notif['reference_no']) ?></span><?php endif; ?>
+            <?php if (!empty($notif['person_name'])): ?><span><?= htmlspecialchars($notif['person_name']) ?></span><?php endif; ?>
+          </p>
         </div>
-        <div class="nh-actions">
-          <?php if ($unread): ?><button type="button" class="nh-action nh-mark" data-mark="<?= (int)$notif['id'] ?>" title="Mark as read"><i class="fas fa-check" aria-hidden="true"></i><span>Mark read</span></button><?php endif; ?>
-          <?php if (!empty($notif['target_url'])): ?><a class="nh-action nh-open" href="<?= htmlspecialchars($notif['target_url']) ?>" data-open="<?= (int)$notif['id'] ?>"><span>Open</span><i class="fas fa-arrow-right" aria-hidden="true"></i></a><?php endif; ?>
+        <div class="nh-side">
+          <time datetime="<?= htmlspecialchars(str_replace(' ', 'T', (string)$notif['created_at'])) ?>" title="<?= htmlspecialchars(date('j M Y, g:i A', strtotime((string)$notif['created_at']) ?: time())) ?>"><?= htmlspecialchars(get_relative_time($notif['created_at'])) ?></time>
+          <span class="nh-actions">
+            <?php if ($unread): ?><button type="button" class="nh-link nh-mark" data-mark="<?= (int)$notif['id'] ?>">Mark read</button><?php endif; ?>
+            <?php if (!empty($notif['target_url'])): ?><a class="nh-link" href="<?= htmlspecialchars($notif['target_url']) ?>" data-open="<?= (int)$notif['id'] ?>">Open</a><?php endif; ?>
+          </span>
         </div>
-      </article>
+      </li>
     <?php endforeach; ?>
+    </ul>
     <?php if (!$paged_notifications): ?>
-      <div class="nh-empty">
-        <span class="nh-empty-icon"><i class="far fa-bell-slash" aria-hidden="true"></i></span>
-        <h3><?= $status_filter === 'unread' && $search_query === '' && $type_filter === '' ? 'You are all caught up' : 'No notifications found' ?></h3>
-        <p><?= $status_filter === 'unread' && $search_query === '' && $type_filter === '' ? 'There are no unread notifications.' : 'Try another search, category or status.' ?></p>
-        <?php if ($search_query !== '' || $type_filter !== '' || $status_filter !== ''): ?><a href="notification_history.php">Show all notifications</a><?php endif; ?>
-      </div>
+      <div class="nh-empty"><i class="far fa-bell-slash" aria-hidden="true"></i><p>No notifications found.</p><?php if ($search_query !== '' || $type_filter !== '' || $status_filter !== ''): ?><a href="notification_history.php">Show all</a><?php endif; ?></div>
     <?php endif; ?>
-    </div>
 
     <footer class="nh-footer">
-      <span>Showing <strong><?= $total_records > 0 ? $offset + 1 : 0 ?>–<?= min($offset + $limit, $total_records) ?></strong> of <strong><?= number_format($total_records) ?></strong></span>
+      <span>Showing <?= $total_records > 0 ? $offset + 1 : 0 ?>–<?= min($offset + $limit, $total_records) ?> of <?= number_format($total_records) ?></span>
       <?php if ($total_pages > 1): ?>
       <nav class="nh-pages" aria-label="Pages">
         <a class="<?= $page <= 1 ? 'disabled' : '' ?>" href="<?= htmlspecialchars(nh_url(['page' => max(1, $page - 1)])) ?>" aria-label="Previous page"><i class="fas fa-chevron-left" aria-hidden="true"></i></a>
@@ -235,6 +205,6 @@ $hide_header_search = true;
 </div>
 <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/js/bootstrap.bundle.min.js"></script>
-<script src="js/notification_history.js?v=20261123-1"></script>
+<script src="js/notification_history.js?v=20261123-2"></script>
 </body>
 </html>
