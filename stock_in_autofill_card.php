@@ -76,7 +76,43 @@ $card_company = $company_code ?? ($short_code ?? ($_GET['company'] ?? ''));
         }
 
         if (brandSelect) brandSelect.required = true;
+        var stockForm = selector ? selector.closest('form') : null;
+        var filledControls = new Set();
+        function fieldKey(value) {
+            var key = String(value || '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+            key = key.replace(/^purchase_for_user(?=_|$)/, 'purchased_for_user');
+            var aliases = {
+                purchased_user_id:'purchased_for_user_id', purchased_user_designation:'purchased_for_user_designation',
+                purchased_user_dept:'purchased_for_dept', purchased_user_department:'purchased_for_dept',
+                purchased_for_user_department:'purchased_for_dept', purchased_for_user_dept:'purchased_for_dept',
+                purchased_user_section:'purchased_for_user_section', purchased_user_company:'purchased_for_user_company',
+                existing_user_department:'existing_dept', existing_user_dept:'existing_dept',
+                existing_user_section:'existing_section', existing_user_company:'existing_company', nvme:'nv',
+                toner_cartridge:'toner_cartiage'
+            };
+            return aliases[key] || key;
+        }
+        function notifyField(el) {
+            var eventName = el.tagName === 'SELECT' ? 'change' : 'input';
+            el.dispatchEvent(new CustomEvent(eventName, {bubbles:true,detail:{source:'stock-in'}}));
+        }
+        function clearFilledControls() {
+            if (stockForm) stockForm.dataset.stockSelectionVersion = String((Number(stockForm.dataset.stockSelectionVersion) || 0) + 1);
+            var previous = stockForm ? stockForm.dataset.stockAutofilling : undefined;
+            if (stockForm) stockForm.dataset.stockAutofilling = 'true';
+            try {
+                filledControls.forEach(function(el) {
+                    if (!el.isConnected || fieldKey(el.name || el.id) === 'company_code') return;
+                    el.value = '';
+                    if (!['brand_model','stock_in_item_selector'].includes(el.id)) notifyField(el);
+                });
+                filledControls.clear();
+            } finally {
+                if (stockForm) { if (previous === undefined) delete stockForm.dataset.stockAutofilling; else stockForm.dataset.stockAutofilling = previous; }
+            }
+        }
         function clearStockSelection() {
+            clearFilledControls();
             ['stock_in_id','stock_in_product_id','stock_in_ref_serial'].forEach(function(id) {
                 var input = document.getElementById(id); if (input) input.value = '';
             });
@@ -86,53 +122,35 @@ $card_company = $company_code ?? ($short_code ?? ($_GET['company'] ?? ''));
         }
 
         function setVal(idOrName, val, allowEmpty = false) {
-            if (val === null || val === undefined || (val === '' && !allowEmpty)) return;
-            var els = document.querySelectorAll('#' + idOrName + ', [name="' + idOrName + '"]');
+            if (val === null || val === undefined || (val === '' && !allowEmpty) || typeof val === 'object') return;
+            var key = fieldKey(idOrName), root = stockForm || document;
+            var els = Array.from(root.querySelectorAll('input,select,textarea')).filter(function(el) {
+                return fieldKey(el.name) === key || fieldKey(el.id) === key;
+            });
             els.forEach(function(el) {
-                // Do not dispatch change event on company_code, stock_in_item_selector, or brand_model to prevent loop
-                if (el.id === 'company_code' || el.id === 'stock_in_item_selector' || el.id === 'brand_model') {
-                    if (el.tagName === 'SELECT') {
-                        for (var i = 0; i < el.options.length; i++) {
-                            if (el.options[i].value == val || el.options[i].textContent.trim().toLowerCase() == String(val).trim().toLowerCase()) {
-                                el.selectedIndex = i;
-                                break;
-                            }
-                        }
-                    } else {
-                        el.value = val;
-                    }
-                    return;
-                }
-
+                if (el.type === 'file' || el.type === 'submit' || el.type === 'button') return;
+                var value = String(val);
                 if (el.tagName === 'SELECT') {
-                    var found = false;
-                    for (var i = 0; i < el.options.length; i++) {
-                        if (el.options[i].value == val || el.options[i].textContent.trim().toLowerCase() == String(val).trim().toLowerCase()) {
-                            el.selectedIndex = i;
-                            found = true;
-                            break;
-                        }
-                    }
-                    if (!found && val) {
-                        var opt = document.createElement('option');
-                        opt.value = val;
-                        opt.textContent = val;
-                        opt.selected = true;
-                        el.appendChild(opt);
-                    }
-                    try { el.dispatchEvent(new Event('change')); } catch(e) {}
-                } else if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') {
-                    el.value = val;
-                    try { el.dispatchEvent(new Event('input')); } catch(e) {}
-                }
+                    var match = Array.from(el.options).find(function(option) {
+                        return option.value === value || option.value.toLowerCase() === value.toLowerCase() || option.textContent.trim().toLowerCase() === value.trim().toLowerCase();
+                    });
+                    if (!match && value) { match = new Option(value, value); el.appendChild(match); }
+                    el.value = match ? match.value : '';
+                } else el.value = value;
+                filledControls.add(el);
+                // Company/model changes must not trigger dependent-list resets while applying a unit.
+                if (!['company_code','brand_model','stock_in_item_selector'].includes(el.id) && key !== 'company_code') notifyField(el);
             });
         }
 
         function applyAutoFill(item) {
             if (!item || isAutoFilling) return;
             isAutoFilling = true;
+            if (stockForm) stockForm.dataset.stockAutofilling = 'true';
 
             try {
+                clearFilledControls();
+                setVal('company_code', item.company_code || item.consignee_company || company);
                 if (resetBtn) resetBtn.style.display = 'inline-block';
 
                 // Each selection describes one physical stock unit.
@@ -141,7 +159,7 @@ $card_company = $company_code ?? ($short_code ?? ($_GET['company'] ?? ''));
                 });
                 // 1. Direct and normalized property assignment
                 Object.keys(item).forEach(function(key) {
-                    if (key === 'purbani_serial_number' || key === 'company_code' || key === 'stock_in_ref_serial' || key === 'prd_serial_number') return;
+                    if (['purbani_serial_number','company_code','stock_in_ref_serial','prd_serial_number','brand_model','specification_data'].includes(key)) return;
                     if (item[key] !== null && item[key] !== undefined && item[key] !== '') {
                         setVal(key, item[key]);
                         var normKey = key.toLowerCase().replace(/[^a-z0-9]/g, '_');
@@ -280,7 +298,7 @@ $card_company = $company_code ?? ($short_code ?? ($_GET['company'] ?? ''));
 
                 // Structured per-unit values take precedence; never infer from free text.
                 if(item.specification_data && typeof item.specification_data === 'object'){
-                    Object.keys(item.specification_data).forEach(function(key){if(key!=='brand_model' && /^[a-z][a-z0-9_]*$/.test(key))setVal(key,item.specification_data[key],true);});
+                    Object.keys(item.specification_data).forEach(function(key){if(!['brand_model','company_code','unique_code','unique_id','serial_no','sl_no','purbani_serial_number','prd_serial_number','stock_in_id','stock_in_product_id','stock_in_ref_serial','emp_id','csrf','csrf_token','action','category'].includes(key) && /^[a-z][a-z0-9_]*$/.test(key))setVal(key,item.specification_data[key],true);});
                 }
 
                 // 5. Purchase & Warranty info
@@ -387,6 +405,7 @@ $card_company = $company_code ?? ($short_code ?? ($_GET['company'] ?? ''));
                 if (item.purbani_serial_number) setVal('stock_in_ref_serial', item.purbani_serial_number);
 
             } finally {
+                if (stockForm) delete stockForm.dataset.stockAutofilling;
                 isAutoFilling = false;
             }
         }
@@ -478,7 +497,7 @@ $card_company = $company_code ?? ($short_code ?? ($_GET['company'] ?? ''));
         if (companySelect) {
             companySelect.addEventListener('change', function() {
                 if (!isAutoFilling) {
-                    clearStockSelection();
+                    if (String(this.value).trim().toLowerCase() !== String(company).trim().toLowerCase()) clearStockSelection();
                     loadStockInItems(this.value);
                 }
             });

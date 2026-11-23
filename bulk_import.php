@@ -1258,3 +1258,6 @@ document.addEventListener("DOMContentLoaded", () => {
 
 });
 </script>
+
+<link rel="stylesheet" href="css/custom_column_modal.css?v=20261123-1">
+<script src="js/custom_column_modal.js?v=20261123-1"></script>

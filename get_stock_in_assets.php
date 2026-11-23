@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/stock_availability_helper.php';
+require_once __DIR__ . '/stock_unit_employee_snapshot.php';
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
@@ -72,6 +73,7 @@ try {
         $brand_val = !empty($row['brand_model']) ? $row['brand_model'] : (!empty($row['product_name']) ? $row['product_name'] : '');
         $psn = !empty($row['purbani_serial_number']) ? $row['purbani_serial_number'] : (!empty($row['product_prd_serial_number']) ? $row['product_prd_serial_number'] : ($row['company_code'] . '-' . ($row['unique_id'] ?: 'ASSET') . '-' . ($row['sl_no'] ?? $row['id'])));
         $specData = isset($row['specification_data']) ? (is_array($row['specification_data']) ? $row['specification_data'] : json_decode($row['specification_data'], true)) : null;
+        $person = stock_unit_employee_snapshot($pdo,$row,is_array($specData)?$specData:null);
         $rep_w = trim((string)($row['replacement_warranty'] ?? ''));
         $svc_w = trim((string)($row['service_warranty'] ?? ''));
         if ($rep_w === '' && !empty($specData['replacement_warranty'])) $rep_w = trim((string)$specData['replacement_warranty']);
@@ -112,17 +114,18 @@ try {
             'replacement_warranty' => $rep_w,
             'service_warranty' => $svc_w,
             'warranty_period' => $w_period,
-            'purchase_for' => $row['purchase_for_user'] ?? ($row['purchased_for_user'] ?? ''),
-            'purchased_for_user' => $row['purchase_for_user'] ?? ($row['purchased_for_user'] ?? ''),
-            'purchased_for_user_id' => $row['purchased_for_user_id'] ?? '',
-            'purchased_user_designation' => $row['purchased_user_designation'] ?? '',
-            'purchased_for_user_designation' => $row['purchased_user_designation'] ?? '',
-            'purchased_user_dept' => $row['purchased_user_dept'] ?? '',
-            'purchased_for_dept' => $row['purchased_user_dept'] ?? '',
-            'purchased_user_section' => $row['purchased_user_section'] ?? '',
-            'purchased_for_user_section' => $row['purchased_user_section'] ?? '',
-            'existing_user_company' => $row['existing_user_company'] ?? '',
-            'purchased_for_user_company' => $row['existing_user_company'] ?? '',
+            'purchase_for' => $person['name'],
+            'purchased_for_user' => $person['name'],
+            'purchased_for_user_id' => $person['emp_id'],
+            'purchased_user_designation' => $person['designation'],
+            'purchased_for_user_designation' => $person['designation'],
+            'purchased_user_dept' => $person['department'],
+            'purchased_for_dept' => $person['department'],
+            'purchased_user_section' => $person['section'],
+            'purchased_for_user_section' => $person['section'],
+            'existing_user_company' => $person['company'],
+            'purchased_for_user_company' => $person['company'],
+            'unit_price' => $row['unit_price'] ?? null,
             'present_condition' => 'Running',
             'comments' => $row['comments'] ?? ''
         ];

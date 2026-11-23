@@ -47,8 +47,50 @@ if (!function_exists('get_category_built_in_fields')) {
             'total_repairing_cost', 'replacement_cost', 'h_w_replace_history', 'repair_count',
             'servicing_date', 'unique_code', 'existing_company', 'source', 'system_info_id'
         ];
-        return array_flip($common);
+        $table = strtolower(trim(str_replace(['-', ' '], '_', (string)$table_name)));
+        // Infrastructure and provenance keys must never be exposed as editable custom fields.
+        $protected = [
+            'id','category_id','company_code','unique_code','serial_no','purbani_serial_number',
+            'prd_serial_number','item_name','brand_model','purchase_from','purchase_date','warranty_period',
+            'present_condition','comments','emp_id','delete_flag','transfer_flag','scrap_flag','location',
+            'date_and_time','custom_fields','created_at','updated_at','unit_price',
+            'stock_in_id','stock_in_product_id','stock_in_ref_serial','stock_in_source_id',
+            'purchase_documents','purchase_source','procurement_source','procurement_assignment',
+            'return_stock','office_transfer','old_stock_assignment','it_clearance','clearance_pending',
+            'shared_assignment_fields','requisition_id','requisition_item_id','vendor_receipt_id',
+            'original_asset_id','source_asset_id',
+        ];
+        if ($table === '' || $table === 'system_info') return array_flip(array_merge($common,$protected));
+
+        $file = $table === 'rf_laptop' ? 'laptop' : $table;
+        $physical = preg_match('/^[a-z0-9_]+$/D',$file) && $file !== 'category_template' && is_file(__DIR__.'/'.$file.'.php');
+        $source = __DIR__.'/'.($physical?$file:'category_template').'.php';
+        static $formFields=[];
+        if (!isset($formFields[$source])) {
+            $html=file_get_contents($source);
+            preg_match_all('/<(?:input|select|textarea)\b[^>]*\bname="([a-zA-Z][a-zA-Z0-9_]*)"/i',$html,$matches);
+            $formFields[$source]=array_values(array_unique(array_map('strtolower',$matches[1])));
+        }
+        // New categories use the generic form. Standard business fields missing from that
+        // form can be registered explicitly, instead of being blocked or silently hidden.
+        return array_flip(array_merge($physical?$common:[], $protected, $formFields[$source]));
     }
+}
+
+if (!function_exists('custom_column_key')) {
+function custom_column_key(string $label): string {
+    $base=trim(preg_replace('/[^a-z0-9_]+/','_',strtolower(trim($label))),'_');
+    $aliases=[
+        'purchase_for_user_id'=>'purchased_for_user_id',
+        'purchased_user_id'=>'purchased_for_user_id',
+        'purchase_for_user'=>'purchased_for_user',
+        'purchase_for_user_designation'=>'purchased_for_user_designation',
+        'purchase_for_user_department'=>'purchased_for_dept',
+        'purchased_for_user_department'=>'purchased_for_dept',
+    ];
+    $base=$aliases[$base]??$base;
+    return $base===''||preg_match('/^[0-9]/',$base)?'custom_'.$base:$base;
+}
 }
 
 if (!function_exists('ensure_custom_columns_table')) {
@@ -218,16 +260,12 @@ if (!function_exists('get_custom_columns')) {
         }
 
         // Generate a clean column name from the label (e.g. "Rack Number" -> rack_number)
-        $base = strtolower(trim($label));
-        $base = preg_replace('/[^a-z0-9_]+/', '_', $base);
-        $base = trim($base, '_');
-        if ($base === '' || preg_match('/^[0-9]/', $base)) {
-            $base = 'custom_' . $base;
-        }
+        $base = custom_column_key($label);
 
         $table = strtolower(trim(str_replace(['-', ' '], '_', $table_name)));
         $slug  = strtolower(trim(str_replace('_', '-', $table_name)));
         $company_code = !empty($company_code) ? trim($company_code) : 'HO';
+        if (!preg_match('/^[a-z][a-z0-9_]*$/D',$table)) return [false,'Select a valid category before adding a field.'];
 
         // Guard against adding built-in core columns
         $built_in = get_category_built_in_fields($table);
@@ -282,14 +320,14 @@ if (!function_exists('get_custom_columns')) {
                 if (!empty($company_code)) {
                     $stmt = $pdo->prepare("
                         UPDATE assets
-                        SET custom_fields = JSON_SET(COALESCE(custom_fields, '{}'), ?, '')
+                        SET custom_fields = JSON_INSERT(COALESCE(custom_fields, '{}'), ?, '')
                         WHERE category_id = ? AND company_code = ?
                     ");
                     $stmt->execute(['$.' . $base, $cat_id, $company_code]);
                 } else {
                     $stmt = $pdo->prepare("
                         UPDATE assets
-                        SET custom_fields = JSON_SET(COALESCE(custom_fields, '{}'), ?, '')
+                        SET custom_fields = JSON_INSERT(COALESCE(custom_fields, '{}'), ?, '')
                         WHERE category_id = ?
                     ");
                     $stmt->execute(['$.' . $base, $cat_id]);
@@ -358,6 +396,11 @@ if (!function_exists('get_custom_columns')) {
                 $stmt_del->execute([$table, $slug, $col]);
             }
 
+            // Removing a displayed standard business field must retain historical values.
+            // Its registry entry controls visibility, while provenance remains with the asset.
+            if (isset(get_category_built_in_fields()[$col])) {
+                return [true, "Custom field '{$column_name}' removed from this category's form."];
+            }
             // Also remove from assets custom_fields
             $stmt_cat = $pdo->prepare("SELECT id FROM categories WHERE slug = ? OR slug = ? LIMIT 1");
             $stmt_cat->execute([$table, $slug]);

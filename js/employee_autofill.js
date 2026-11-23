@@ -18,7 +18,7 @@
     var ID_MATCH_REGEX = /^(existing_user_id|purchased_for_user_id|purchased_user_id|user_id|emp_id|beneficiary_emp_id(\[\])?|modal_existing_user_id|edit_existing_user_id)$/i;
 
     function isIdElement(el) {
-        if (!el || el.tagName !== 'INPUT') return false;
+        if (!el || el.tagName !== 'INPUT' || el.closest('form')?.dataset.stockAutofilling === 'true') return false;
         var name = (el.getAttribute('name') || '').trim();
         var id = (el.getAttribute('id') || '').trim();
         var cls = el.className || '';
@@ -73,11 +73,13 @@
     window.performEmployeeAutofill = function(inputEl) {
         // Unpack jQuery object if passed
         var el = (inputEl && inputEl.jquery) ? inputEl[0] : inputEl;
-        if (!el || !el.value) return;
+        if (!el || !el.value || el.closest('form')?.dataset.stockAutofilling === 'true') return;
 
         var emp_id = el.value.trim();
         if (!emp_id) return;
 
+        var requestForm = el.closest('form');
+        var stockVersion = requestForm?.dataset.stockSelectionVersion || '';
         var nameAttr = (el.getAttribute('name') || '').toLowerCase();
         var idAttr = (el.getAttribute('id') || '').toLowerCase();
         var isBeneficiary = (el.className && el.className.indexOf('b-emp-id') !== -1) || nameAttr.indexOf('beneficiary') !== -1;
@@ -133,6 +135,7 @@
             return response.json();
         })
         .then(function(res) {
+            if (el.value.trim() !== emp_id || (requestForm?.dataset.stockSelectionVersion || '') !== stockVersion) return;
             if (res && res.status === 'success' && res.data) {
                 var data = res.data;
 
@@ -171,7 +174,7 @@
                     populate('input[name="existing_company"], input[name="existing_user_company"], select[name="existing_company"], select[name="existing_user_company"], #existing_company, #existing_user_company, #edit_existing_company, #edit_existing_user_company', data.company);
                 } else if (isPurchasedFor) {
                     // 1. Purchased for User Name
-                    populate('input[name="purchased_for_user"], input[name="purchase_for_user"], #purchased_for_user, #purchase_for_user, #edit_purchased_for_user', data.name);
+                    populate('input[name="purchased_for_user"], input[name="purchase_for_user"], input[name="purchase_for"], #purchased_for_user, #purchase_for_user, #purchase_for, #edit_purchased_for_user', data.name);
                     
                     // 2. Designation
                     populate('input[name="purchased_for_user_designation"], input[name="purchased_user_designation"], #purchased_for_user_designation, #purchased_user_designation, #edit_purchased_for_user_designation', data.designation);
