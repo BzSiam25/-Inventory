@@ -97,10 +97,11 @@ if ($is_admin && isset($pdo)) {
   width: 100%;
 }
 .header-title { display: flex; flex-direction: column; justify-content: center; }
-.header-title h2 { font-size: 1.22rem; font-weight: 700; color: #111827; margin: 0; border: none; padding: 0; display: flex; align-items: center; gap: 8px; }
-.header-title h2 i { color: #2563EB; font-size: 1.15rem; }
+/* Page title: normal case in the site's navy/blue; overrides the generic h2 rule in dashboard.css. */
+.header-title h2 { font-size: 1.15rem; font-weight: 700; letter-spacing: -0.01em; text-transform: none; color: #193b66; margin: 0; border: none; padding: 0; display: flex; align-items: center; gap: 9px; line-height: 1.3; animation: none; }
+.header-title h2 i { color: #2459ba; font-size: 1rem; }
 .header-title h2::after { display: none; }
-.header-title p { color: #9ca3af; font-size: 0.76rem; margin: 1px 0 0 0; }
+.header-title p { color: #64798f; font-size: 0.76rem; margin: 2px 0 0 0; }
 
 .header-actions { display: flex; align-items: center; gap: 14px; }
 .search-bar { position: relative; width: 190px; }
