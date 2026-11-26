@@ -973,22 +973,24 @@ if ($action == 'entry') {
       ?>
 
       <!-- Your HTML code remains the same, below is where the company code is printed in the page -->
-      <div class="search-container search-container-modern" style="padding: 5px 15px !important; margin-bottom: 10px !important;">
-        <form class="search-form d-flex align-items-center" action="server.php" method="GET" style="margin-bottom: 0;">
-          <input type="text" class="form-control form-control-sm me-2" placeholder="Search" name="search" value="<?= htmlspecialchars($search) ?>" required style="height: 30px; font-size: 13px;">
+      <div class="search-container search-container-modern">
+        <form class="search-form" action="server.php" method="GET">
+          <input type="text" placeholder="Search" name="search" value="<?= htmlspecialchars($search) ?>" required>
           <input type="hidden" name="action" value="view">
           <input type="hidden" name="company" value="<?= htmlspecialchars($company_code) ?>">
           <input type="hidden" name="category" value="<?= htmlspecialchars($category) ?>">
-          <button type="submit" class="btn btn-sm btn-secondary d-flex align-items-center" style="height: 30px; padding: 0 10px; font-size: 13px;"><i class="fa fa-search me-1"></i> Search</button>
+          <button type="submit"><i class="fa fa-search"></i> Search</button>
         </form>
         <!-- Total Servers Count -->
-        <span class="badge bg-success" style="font-size: 13px; padding: 6px 12px; font-weight: 500;">Total <?= htmlspecialchars($category) ?>: <?= $total_items ?></span>
+        <h3 style="color: green;">Total <?= htmlspecialchars($category) ?> for Company <?= htmlspecialchars($company_code) ?>: <?= $total_items ?></h3>
         <?php if ($total_items > 0): ?>
-          <button type="button" class="btn btn-danger btn-sm ms-2" onclick="confirmDeleteAll()" style="height: 30px; font-size: 13px;"><i class="fa fa-trash-alt"></i> Delete All</button>
+          <button type="button" class="btn btn-danger btn-sm ms-2" onclick="confirmDeleteAll()">
+            <i class="fa fa-trash-alt"></i> Delete All
+          </button>
         <?php endif; ?>
         <!-- Save as CSV Button -->
-        <button type="button" class="btn btn-sm btn-secondary d-flex align-items-center" onclick="downloadCSV()" style="height: 30px; padding: 0 12px; font-size: 13px;">
-          <i class="fa fa-file-csv me-1"></i> Save CSV
+        <button type="button" class="btn btn-secondary" onclick="downloadCSV()">
+          <i class="fa fa-file-csv"></i> Save as CSV
         </button>
       </div>
 
