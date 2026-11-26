@@ -88,3 +88,5 @@ body{background:#f3f6fa;color:#29415e;font:12px Inter,-apple-system,BlinkMacSyst
 #internalDevicePanel td:nth-child(7){white-space:nowrap;min-width:0}
 #internalDevicePanel td:nth-child(7) .btn{display:inline-block;width:auto;margin:0 4px 0 0;padding:5px 9px;font-size:11px;line-height:1.3}
 #internalDevicePanel td:nth-child(7) .btn:last-child{margin-right:0}
+
+.internal-empty{color:#a7b4c5}
