@@ -70,3 +70,13 @@ body{background:#f3f6fa;color:#29415e;font:12px Inter,-apple-system,BlinkMacSyst
 #internalEmployeeDetails{font-size:12px;line-height:1.5;margin:0}
 #internalEmployeeLookup{font-size:12px}
 @media(max-width:520px){.internal-receiver-fields{grid-template-columns:1fr}}
+
+/* Current user column: avatar + name + ID + designation. */
+.internal-ledger td.internal-holder-cell{min-width:210px}
+.internal-holder{display:flex;align-items:flex-start;gap:10px}
+.internal-holder-avatar{flex-shrink:0;display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:#e3edfc;color:#2459ba;font-size:12px;font-weight:700;letter-spacing:.02em}
+.internal-holder>div{min-width:0}
+.internal-ledger td .internal-holder strong{display:block;font-size:12.5px;line-height:1.35;color:#173e6f}
+.internal-ledger td .internal-holder small{display:block;margin-top:2px;font-size:11px;line-height:1.35;color:#5f7590}
+.internal-holder .internal-field-label{margin-right:3px}
+.internal-holder-none{display:inline-block;padding:3px 9px;border-radius:999px;background:#eef1f5;color:#5f7590;font-size:11px;font-weight:600}
