@@ -61,20 +61,30 @@
 @media(max-width:767px){.upload-premium-page .pw{padding:14px!important}.upload-premium-page .page-title{font-size:20px!important}.upload-premium-page .step-card{flex-direction:column;gap:6px;padding:9px 6px!important;align-items:center}.upload-premium-page .step-label{text-align:center;font-size:9px}.upload-premium-page .upload-main-card{padding:14px!important}.upload-premium-page .mode-tab-btn{padding:7px 9px!important;font-size:10px!important}}
 @media(prefers-reduced-motion:reduce){.upload-premium-page *{animation:none!important;transition:none!important}}
 
-/* Compact import header and wizard controls. */
-.upload-premium-page .pw{padding:12px 16px!important}
-.upload-premium-page .page-title{font-size:18px!important;margin-bottom:2px}
-.upload-premium-page .page-desc{font-size:10px!important;line-height:1.4}
-.upload-premium-page .mode-switcher-wrap{padding:3px;border-radius:6px}
-.upload-premium-page .mode-tab-btn{padding:5px 10px!important;font-size:10px!important}
-.upload-premium-page #stepIndicators{margin-bottom:9px!important}
-.upload-premium-page .step-card{padding:6px 10px!important;min-height:33px;gap:7px;border-radius:5px}
-.upload-premium-page .step-circle{width:20px;height:20px;font-size:9px}
-.upload-premium-page .step-label{font-size:9px}
-.upload-premium-page .upload-main-card{padding:12px!important;margin-bottom:10px;border-radius:7px}
-.upload-premium-page .section-heading{font-size:12px!important;margin-bottom:3px}
-.upload-premium-page .section-sub{font-size:10px;line-height:1.4;margin-bottom:9px}
-.upload-premium-page .form-label{font-size:9px;margin-bottom:3px}
-.upload-premium-page :is(.form-control,.form-select){height:30px;font-size:10px}
-.upload-premium-page .btn-custom{padding:6px 10px!important;font-size:10px!important}
-.upload-premium-page .upload-main-card .mt-3{margin-top:9px!important}
+/* Readable import workspace: narrower column, comfortable controls. */
+.upload-premium-page .pw{max-width:1080px;padding:20px 24px!important}
+.upload-premium-page .page-title{font-size:20px!important;margin-bottom:3px}
+.upload-premium-page .page-desc{font-size:12.5px!important;line-height:1.5}
+.upload-premium-page .mode-switcher-wrap{padding:4px;border-radius:9px;width:auto}
+.upload-premium-page .mode-tab-btn{padding:8px 16px!important;font-size:13px!important;flex:0 0 auto}
+.upload-premium-page #stepIndicators{margin-bottom:14px!important}
+.upload-premium-page .step-card{padding:10px 14px!important;min-height:46px;gap:10px;border-radius:8px}
+.upload-premium-page .step-circle{width:26px;height:26px;font-size:12px}
+.upload-premium-page .step-label{font-size:13px}
+.upload-premium-page .upload-main-card{padding:22px 24px!important;margin-bottom:16px;border-radius:10px}
+.upload-premium-page .section-heading{font-size:15px!important;margin-bottom:4px}
+.upload-premium-page .section-sub{font-size:12.5px;line-height:1.5;margin-bottom:16px}
+.upload-premium-page .form-label{font-size:12.5px;font-weight:600;color:#334f70;margin-bottom:6px}
+.upload-premium-page :is(.form-control,.form-select){height:42px;font-size:14px;padding-left:12px;border-radius:8px;border-color:#cddbed;background-color:#fff}
+.upload-premium-page .form-select{padding-right:36px;background-position:right 12px center}
+.upload-premium-page #step1Content .row{max-width:640px!important;--bs-gutter-x:16px;--bs-gutter-y:14px}
+.upload-premium-page #ledgerCompany{max-width:420px}
+.upload-premium-page .btn-custom{padding:9px 16px!important;font-size:13px!important;border-radius:8px}
+.upload-premium-page .upload-main-card .mt-3{margin-top:18px!important}
+.upload-premium-page .dropzone{max-width:640px}
+.upload-premium-page .dropzone p{font-size:14px}
+.upload-premium-page .dropzone span{font-size:12px}
+.upload-premium-page :is(.preview-wrap,.history-table) th{font-size:11.5px!important}
+.upload-premium-page :is(.preview-wrap,.history-table) td{font-size:12.5px}
+.upload-premium-page .upload-history-pagination,.upload-premium-page .upload-history-pagination button{font-size:12px}
+@media(max-width:767px){.upload-premium-page .pw{padding:14px!important}.upload-premium-page .step-label{font-size:11px}.upload-premium-page .mode-tab-btn{flex:1}}
