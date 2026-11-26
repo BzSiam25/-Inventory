@@ -80,3 +80,16 @@ body{background:#f3f6fa;color:#29415e;font:12px Inter,-apple-system,BlinkMacSyst
 .internal-ledger td .internal-holder small{display:block;margin-top:2px;font-size:11px;line-height:1.35;color:#5f7590}
 .internal-holder .internal-field-label{margin-right:3px}
 .internal-holder-none{display:inline-block;padding:3px 9px;border-radius:999px;background:#eef1f5;color:#5f7590;font-size:11px;font-weight:600}
+
+/* Keep the sticky action column narrow so it never covers the Current user column. */
+#internalDevicePanel .table{min-width:1180px}
+#internalDevicePanel th:nth-child(1),#internalDevicePanel td:nth-child(1){min-width:150px;width:14%}
+#internalDevicePanel th:nth-child(2),#internalDevicePanel td:nth-child(2){min-width:120px;width:11%}
+#internalDevicePanel th:nth-child(3),#internalDevicePanel td:nth-child(3){min-width:170px;width:15%}
+#internalDevicePanel th:nth-child(4),#internalDevicePanel td:nth-child(4){min-width:220px;width:20%}
+#internalDevicePanel th:nth-child(5),#internalDevicePanel td:nth-child(5){min-width:150px}
+#internalDevicePanel th:nth-child(6),#internalDevicePanel td:nth-child(6){min-width:130px}
+#internalDevicePanel th:nth-child(7),#internalDevicePanel td:nth-child(7){min-width:156px;width:156px;max-width:156px}
+#internalDevicePanel td:nth-child(7){padding:10px 12px}
+#internalDevicePanel td:nth-child(7) .btn{display:block;width:100%;margin:0 0 6px;padding:5px 8px;font-size:11px;line-height:1.3;text-align:center;white-space:nowrap}
+#internalDevicePanel td:nth-child(7) .btn:last-child{margin-bottom:0}
