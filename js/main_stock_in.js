@@ -38,7 +38,12 @@
       var tr = el('tr', d.key === device ? 'selected' : ''); tr.tabIndex = 0;
       tr.setAttribute('aria-label', d.title + ': ' + d.total + ' in stock');
       var name = el('td', 'ms-device-name'), icon = el('i', 'fas ' + d.icon); icon.setAttribute('aria-hidden', 'true');
-      name.appendChild(icon); name.appendChild(el('span', '', d.title));
+      var link = el('a', 'ms-device-link', d.title);
+      var productUrl = 'main_stock_product.php?device=' + encodeURIComponent(d.key) + (cfg.company ? '&company=' + encodeURIComponent(cfg.company) : '');
+      link.href = productUrl;
+      name.appendChild(icon); name.appendChild(link);
+      var arrow = el('i', 'fas fa-arrow-up-right-from-square ms-device-open-icon'); arrow.setAttribute('aria-hidden', 'true');
+      name.appendChild(arrow);
       if (cfg.multi) {
         var parts = Object.keys(d.companies).filter(function (k) { return d.companies[k] > 0; }).map(function (k) { return k + ' ' + d.companies[k]; });
         if (parts.length) name.appendChild(el('small', 'ms-device-companies', parts.join(' · ')));
@@ -49,9 +54,9 @@
       var share = el('td', 'ms-share-col'), bar = el('div', 'ms-bar'), fillNew = el('span', 'ms-bar-new'), fillOld = el('span', 'ms-bar-old');
       fillNew.style.width = (d.new / max * 100) + '%'; fillOld.style.width = ((d.old_available + d.old_repair) / max * 100) + '%';
       bar.appendChild(fillNew); bar.appendChild(fillOld); share.appendChild(bar); tr.appendChild(share);
-      var pick = function () { device = device === d.key ? '' : d.key; renderDevices(); renderUnits(); };
-      tr.addEventListener('click', pick);
-      tr.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } });
+      var openProductPage = function () { window.location.href = productUrl; };
+      tr.addEventListener('click', function (e) { if (e.target.closest('a')) return; openProductPage(); });
+      tr.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openProductPage(); } });
       body.appendChild(tr);
     });
   }

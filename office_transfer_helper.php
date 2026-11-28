@@ -32,7 +32,7 @@ function process_office_asset_transfer($pdo,int $assetId,string $destination,str
     $note=trim($note);if(strlen($note)>1000)throw new InvalidArgumentException('Keep transfer notes within 1000 characters.');
     $own=!$pdo->inTransaction();if($own)$pdo->beginTransaction();else $pdo->exec('SAVEPOINT office_transfer');
     try {
-        $q=$pdo->prepare('SELECT a.*,c.slug FROM assets a JOIN categories c ON c.id=a.category_id WHERE a.id=? AND a.delete_flag=0 AND a.scrap_flag=0 FOR UPDATE');$q->execute([$assetId]);$asset=$q->fetch(PDO::FETCH_ASSOC);
+        $q=$pdo->prepare('SELECT a.*,c.slug,c.short_name FROM assets a JOIN categories c ON c.id=a.category_id WHERE a.id=? AND a.delete_flag=0 AND a.scrap_flag=0 FOR UPDATE');$q->execute([$assetId]);$asset=$q->fetch(PDO::FETCH_ASSOC);
         if(!$asset||!check_company_access($asset['company_code']))throw new RuntimeException('This asset is not available in an office you can manage.');
         $source=$asset['company_code'];if($source===$destination)throw new InvalidArgumentException('Use Internal Device Transfer for handovers within the same office.');
         if(!hash_equals(internal_asset_version($asset),$version))throw new RuntimeException('Asset details changed. Refresh the transfer list and try again.');
@@ -46,9 +46,10 @@ function process_office_asset_transfer($pdo,int $assetId,string $destination,str
         $origin=office_purchase_origin($fields,$asset);
         $last=$pdo->prepare("SELECT JSON_UNQUOTE(JSON_EXTRACT(internal_transfer_details,'$.handover_date')) FROM transfer_history WHERE JSON_VALID(internal_transfer_details) AND JSON_UNQUOTE(JSON_EXTRACT(internal_transfer_details,'$.asset_id'))=? ORDER BY id DESC LIMIT 1");$last->execute([(string)$assetId]);$lastDate=$last->fetchColumn();
         if($lastDate&&$date<$lastDate)throw new InvalidArgumentException('Transfer date cannot precede the last recorded handover.');
-        // Serialize target-office tag allocation while retaining the permanent asset ID and hardware serial.
+        // Serialize target-office tag allocation using the destination office's latest serial + 1.
         $q=$pdo->prepare('SELECT company_code FROM companies WHERE company_code=? FOR UPDATE');$q->execute([$destination]);$q->fetchColumn();
-        $serial=max(1,(int)$asset['serial_no']);$code=$asset['unique_code']?:'ASSET';
+        $code=trim((string)($asset['unique_code']??''))?:(trim((string)($asset['short_name']??''))?:'ASSET');
+        $serial=$pdo->officeTransferNextSerial($destination,(int)$asset['category_id'],$code,$assetId);
         do{$tag=$destination.'-'.$code.'-'.$serial;$collision=$pdo->officeTransferTagExists($tag,$assetId);if($collision)$serial++;}while($collision);
         foreach(['name'=>'purchased_for_user','emp_id'=>'purchased_for_user_id','designation'=>'purchased_for_user_designation','department'=>'purchased_for_dept','section'=>'purchased_for_user_section','company'=>'purchased_for_user_company'] as $key=>$column){if(!isset($fields[$column])||trim((string)$fields[$column])==='')$fields[$column]=$origin[$key]??'';}
         $fields=array_replace($fields,['existing_user'=>$after['name'],'existing_user_name'=>$after['name'],'existing_user_id'=>$after['emp_id'],'existing_user_designation'=>$after['designation'],'existing_dept'=>$after['department'],'existing_section'=>$after['section'],'existing_company'=>$destination,'existing_user_email'=>$after['email'],'allocation_scope'=>'employee','old_user'=>$before['name'],'assign_date'=>$date]);

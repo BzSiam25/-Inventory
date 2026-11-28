@@ -46,7 +46,7 @@ function ms_h($v) { return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8'); }
 <title>Main Stock In — IT Asset Management</title>
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
 <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" rel="stylesheet">
-<link href="css/main_stock_in.css?v=20261122-1" rel="stylesheet">
+<link href="css/main_stock_in.css?v=<?= filemtime(__DIR__ . '/css/main_stock_in.css') ?>" rel="stylesheet">
 </head>
 <body>
 <div class="container-fluid p-0"><div class="row g-0">
@@ -88,7 +88,7 @@ function ms_h($v) { return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8'); }
   </section>
 
   <section class="ms-card" aria-label="Stock by device">
-    <div class="ms-section-head"><h2>Device-wise stock</h2><p>Select a device to list its units below.</p></div>
+    <div class="ms-section-head"><h2>Device-wise stock</h2><p>Click any product to open its dedicated real-time stock-in page.</p></div>
     <div class="ms-scroll">
       <table class="ms-table ms-device-table">
         <thead><tr><th>Device</th><th class="num">New Stock In</th><th class="num">Old · available</th><th class="num">Old · repair</th><th class="num">Total</th><th class="ms-share-col">Share</th></tr></thead>
@@ -122,7 +122,7 @@ function ms_h($v) { return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8'); }
 </main>
 </div></div>
 <script>window.mainStockConfig=<?= json_encode(['snapshot' => $snapshot, 'company' => count($scope) > 1 ? 'ALL' : array_key_first($scope), 'multi' => count($scope) > 1, 'super' => $isSuper], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;</script>
-<script src="js/main_stock_in.js?v=20261122-1"></script>
+<script src="js/main_stock_in.js?v=<?= filemtime(__DIR__ . '/js/main_stock_in.js') ?>"></script>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 </body>
 </html>

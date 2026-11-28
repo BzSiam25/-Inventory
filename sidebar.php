@@ -238,7 +238,9 @@ body {
 #mainSidebar .nav-link.active>i{color:#80b3ff!important}
 #mainSidebar .sidebar-collapse-toggle[aria-expanded="true"]:not(.active){background:#17253d;color:#e5edfa!important}
 #mainSidebar .collapse>.nav{margin:4px 10px 7px 25px;padding:0 0 0 7px;border-left:1px solid #30445f;max-width:calc(100% - 35px)}
+#mainSidebar .collapse .collapse>.nav{margin:2px 0 4px 14px;padding:0 0 0 7px;border-left:1px solid #3c5476;max-width:calc(100% - 14px)}
 #mainSidebar .nav-item .collapse .nav-link{margin:2px 0!important;padding:7px 8px!important;font-size:11.5px!important;min-height:33px;color:#a9bdd8!important;gap:8px}
+#mainSidebar .nav-item .collapse .collapse .nav-link{padding:5px 7px!important;font-size:11px!important;min-height:29px}
 #mainSidebar .nav-item .collapse .nav-link>i{flex-basis:14px;width:14px!important;font-size:11px!important;color:#7e9abd}
 #mainSidebar .nav-item .collapse .nav-link.active{background:#1d3557!important;color:#fff!important;border-color:#2c4c77;box-shadow:inset 2px 0 #5799ff}
 #mainSidebar .btn-danger{margin:8px!important;width:calc(100% - 16px);font-size:12px!important;padding:9px 12px!important;background:#401e2b!important;border-color:#673044!important;color:#ffadb6!important}
@@ -296,24 +298,38 @@ $isTransferMenuActive=in_array($currentPage,['transfer_center.php','internal_tra
 <li class="nav-item"><a href="internal_transfers.php?company=<?=urlencode($navigation_company)?>" class="nav-link <?= $currentPage==='internal_transfers.php'?'active':'' ?>" style="padding-left:35px!important;font-size:13.5px!important"><i class="fas fa-people-arrows"></i><span>Internal Device Transfer</span></a></li>
 <li class="nav-item"><a href="transfer_history.php" class="nav-link <?= $currentPage == 'transfer_history.php' ? 'active' : '' ?>"><i class="fas fa-history"></i> <span>Transfer History</span></a></li>
 </ul></div></li>
-<li class="nav-item"><a href="main_stock_in.php" class="nav-link <?= $currentPage==='main_stock_in.php'?'active':'' ?>"><i class="fas fa-warehouse"></i><span>Main Stock In</span></a></li>
-<li class="nav-item"><a href="old_stock_in.php?company=<?=urlencode($navigation_company)?>" class="nav-link <?= in_array($currentPage,['return_stock_in.php','old_stock_in.php'],true)?'active':'' ?>"><i class="fas fa-box-open"></i><span>Old Stock In</span></a></li>
 
 
 <li class="nav-item">
 <?php
-$trackingPages = ['product_journey.php', 'stock_in.php', 'stock_out.php', 'purchase_history.php'];
-$isTrackingActive = in_array($currentPage, $trackingPages);
+$stockInSubPages = ['main_stock_in.php', 'main_stock_product.php', 'stock_in.php', 'pending_details.php', 'stock_in_details.php', 'print_stock_in.php', 'old_stock_in.php', 'return_stock_in.php'];
+$isStockInSubActive = in_array($currentPage, $stockInSubPages, true);
+$trackingPages = array_merge(['product_journey.php', 'stock_out.php', 'purchase_history.php'], $stockInSubPages);
+$isTrackingActive = in_array($currentPage, $trackingPages, true);
+$canAnyStockIn = inventory_can_module($pdo, 'main_stock') || inventory_can_module($pdo, 'stock_in') || inventory_can_module($pdo, 'returns');
 ?>
-<a class="nav-link sidebar-collapse-toggle <?= $isTrackingActive ? 'active' : '' ?>" href="#trackingMenu" role="button" aria-expanded="<?= $isTrackingActive ? 'true' : 'false' ?>">
+<a class="nav-link sidebar-collapse-toggle <?= $isTrackingActive ? 'active' : '' ?>" href="#trackingMenu" role="button" aria-controls="trackingMenu" aria-expanded="<?= $isTrackingActive ? 'true' : 'false' ?>">
 <i class="fas fa-boxes"></i> <span>Product Tracking</span>
 <i class="fas fa-chevron-down ms-auto" style="font-size: 12px; transition: transform 0.3s ease;"></i>
 </a>
 <div class="collapse <?= $isTrackingActive ? 'show' : '' ?>" id="trackingMenu">
 <ul class="nav flex-column">
 <li class="nav-item"><a href="product_journey.php" class="nav-link <?= $currentPage == 'product_journey.php' ? 'active' : '' ?>" style="padding-left: 35px !important; font-size: 13.5px !important;"><i class="fas fa-route text-info"></i> <span>Product History</span></a></li>
-<li class="nav-item"><a href="stock_in.php" class="nav-link <?= $currentPage == 'stock_in.php' ? 'active' : '' ?>" style="padding-left: 35px !important; font-size: 13.5px !important;"><i class="fas fa-box-open"></i> <span>New Stock In</span></a></li>
-
+<?php if ($canAnyStockIn): ?>
+<li class="nav-item">
+<a class="nav-link sidebar-collapse-toggle <?= $isStockInSubActive ? 'active' : '' ?>" href="#stockInSubMenu" role="button" aria-controls="stockInSubMenu" aria-expanded="<?= $isStockInSubActive ? 'true' : 'false' ?>">
+<i class="fas fa-warehouse"></i> <span>Stock In</span>
+<i class="fas fa-chevron-down ms-auto" style="font-size: 10px; transition: transform 0.3s ease;"></i>
+</a>
+<div class="collapse <?= $isStockInSubActive ? 'show' : '' ?>" id="stockInSubMenu">
+<ul class="nav flex-column">
+<li class="nav-item"><a href="main_stock_in.php" class="nav-link <?= in_array($currentPage, ['main_stock_in.php', 'main_stock_product.php'], true) ? 'active' : '' ?>"><i class="fas fa-layer-group"></i> <span>View Main Stock In</span></a></li>
+<li class="nav-item"><a href="stock_in.php" class="nav-link <?= in_array($currentPage, ['stock_in.php', 'pending_details.php', 'stock_in_details.php', 'print_stock_in.php'], true) ? 'active' : '' ?>"><i class="fas fa-box-open"></i> <span>New Stock In</span></a></li>
+<li class="nav-item"><a href="old_stock_in.php?company=<?=urlencode($navigation_company)?>" class="nav-link <?= in_array($currentPage, ['return_stock_in.php', 'old_stock_in.php'], true) ? 'active' : '' ?>"><i class="fas fa-rotate-left"></i> <span>Old Stock In</span></a></li>
+</ul>
+</div>
+</li>
+<?php endif; ?>
 <li class="nav-item"><a href="stock_out.php" class="nav-link <?= $currentPage == 'stock_out.php' ? 'active' : '' ?>" style="padding-left: 35px !important; font-size: 13.5px !important;"><i class="fas fa-box"></i> <span>Stock Out</span></a></li>
 <li class="nav-item"><a href="purchase_history.php" class="nav-link <?= $currentPage == 'purchase_history.php' ? 'active' : '' ?>" style="padding-left: 35px !important; font-size: 13.5px !important;"><i class="fas fa-chart-pie"></i> <span>Purchase History</span></a></li>
 </ul>

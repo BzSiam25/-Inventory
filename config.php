@@ -162,6 +162,46 @@ class CentralizedPDOWrapper extends PDO {
         $q->execute([$tag,$exceptId]);return (bool)$q->fetchColumn();
     }
 
+    /** Next sequential serial number for a product category/code in the destination office (unscoped). */
+    public function officeTransferNextSerial(string $company, int $categoryId, string $code, int $exceptId): int {
+        $prefix = $company . '-' . $code . '-';
+        $like = $prefix . '%';
+        $q = parent::prepare("
+            SELECT GREATEST(
+                COALESCE((
+                    SELECT MAX(CASE
+                        WHEN serial_no IS NOT NULL AND serial_no > 0 THEN serial_no
+                        WHEN purbani_serial_number LIKE ? AND SUBSTRING_INDEX(purbani_serial_number, '-', -1) REGEXP '^[0-9]+$'
+                            THEN CAST(SUBSTRING_INDEX(purbani_serial_number, '-', -1) AS UNSIGNED)
+                        ELSE 0
+                    END)
+                    FROM assets
+                    WHERE id <> ? AND company_code = ? AND (category_id = ? OR UPPER(unique_code) = UPPER(?))
+                ), 0),
+                COALESCE((
+                    SELECT MAX(CASE
+                        WHEN SUBSTRING_INDEX(purbani_serial_number, '-', -1) REGEXP '^[0-9]+$'
+                            THEN CAST(SUBSTRING_INDEX(purbani_serial_number, '-', -1) AS UNSIGNED)
+                        ELSE 0
+                    END)
+                    FROM assets
+                    WHERE id <> ? AND purbani_serial_number LIKE ?
+                ), 0),
+                COALESCE((
+                    SELECT MAX(CASE
+                        WHEN SUBSTRING_INDEX(purbani_serial_number, '-', -1) REGEXP '^[0-9]+$'
+                            THEN CAST(SUBSTRING_INDEX(purbani_serial_number, '-', -1) AS UNSIGNED)
+                        ELSE 0
+                    END)
+                    FROM stock_in
+                    WHERE purbani_serial_number LIKE ?
+                ), 0)
+            )
+        ");
+        $q->execute([$like, $exceptId, $company, $categoryId, $code, $exceptId, $like, $like]);
+        return max(1, ((int)$q->fetchColumn()) + 1);
+    }
+
     private function getCategoryTablesList() {
         static $tables = null;
         if ($tables === null) {

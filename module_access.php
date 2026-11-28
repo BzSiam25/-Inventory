@@ -59,6 +59,7 @@ function inventory_route_modules(string $route): array {
     $shared=[
         // Main Stock In combines New and Old Stock In, so either of those also opens it.
         'main_stock_in.php'=>['main_stock','stock_in','returns'],
+        'main_stock_product.php'=>['main_stock','stock_in','returns'],
         'fetch_employee.php'=>['assets','employees','product_req','email_req','service_req','receiving','stock_in','transfers','returns'],
         'get_user_info.php'=>['assets','employees','email','system','product_req','email_req','service_req'],
         'get_stock_in_assets.php'=>['assets','stock_in'], 'get_stock_in_items.php'=>['assets','stock_in'],

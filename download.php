@@ -15,6 +15,10 @@ $documentToken=(string)($_GET['id']??'');
 if(isset($_GET['path'])){
     require_once __DIR__.'/company_document_access.php';
     $doc=inventory_find_company_document($pdo,(string)$_GET['path']);
+}elseif(preg_match('/^clearance-([1-9][0-9]*)$/',$documentToken,$match)){
+    $stmt=$pdo->prepare("SELECT id,file_path,original_file_name,stored_file_name,file_extension,mime_type,company_code FROM it_clearance_documents WHERE id=? AND status='active' LIMIT 1");
+    $stmt->execute([(int)$match[1]]);
+    $doc=$stmt->fetch(PDO::FETCH_ASSOC);
 }elseif(preg_match('/^asset-([1-9][0-9]*)-([0-9]+)$/',$documentToken,$match)){
     $stmt=$pdo->prepare('SELECT company_code,custom_fields FROM assets WHERE id=? AND delete_flag=0');$stmt->execute([(int)$match[1]]);$asset=$stmt->fetch(PDO::FETCH_ASSOC);
     if(!$asset||!check_company_access($asset['company_code'])){http_response_code(403);exit('Document access denied.');}
@@ -87,6 +91,7 @@ if (empty($mime_type)) {
         'png'  => 'image/png',
         'jpg'  => 'image/jpeg',
         'jpeg' => 'image/jpeg',
+        'webp' => 'image/webp',
         'gif'  => 'image/gif',
         'txt'  => 'text/plain',
         'csv'  => 'text/csv',

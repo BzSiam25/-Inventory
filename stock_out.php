@@ -109,6 +109,8 @@ if (isset($_SESSION['flash_message'])) {
 // --------------------------------------------------------------------
 // 3. Build Filter Conditions & Company Boundary Scoping
 // --------------------------------------------------------------------
+require_once __DIR__ . '/stock_out_ledger_helper.php';
+
 $selected_company = 'ALL';
 if ($is_super_admin) {
     if (isset($_GET['company']) && trim($_GET['company']) !== '' && strtoupper(trim($_GET['company'])) !== 'ALL') {
@@ -120,6 +122,10 @@ if ($is_super_admin) {
     $selected_company = $user_branch;
 }
 
+$source_filter = strtolower(trim($_GET['source'] ?? 'all'));
+if (!in_array($source_filter, ['all', 'new_stock', 'old_stock'], true)) {
+    $source_filter = 'all';
+}
 $search = trim($_GET['search'] ?? '');
 $category_filter = trim($_GET['category'] ?? '');
 $start_date = trim($_GET['start_date'] ?? '');
@@ -127,87 +133,59 @@ $end_date = trim($_GET['end_date'] ?? '');
 $per_page_param = trim($_GET['per_page'] ?? '25');
 $per_page = ($per_page_param === 'all') ? 999999 : max(5, min(500, (int)$per_page_param));
 $page = max(1, (int)($_GET['page'] ?? 1));
-$offset = ($page - 1) * $per_page;
 
-$where_clauses = ["1=1"];
-$params = [];
+$ledger = stock_out_collect_ledger($pdo, [
+    'company' => $selected_company,
+    'source' => $source_filter,
+    'search' => $search,
+    'category' => $category_filter,
+    'start_date' => $start_date,
+    'end_date' => $end_date,
+], $company_names_map);
 
-// Company filter enforcement
-if ($selected_company !== 'ALL') {
-    $where_clauses[] = "s.company_code = :company_code";
-    $params[':company_code'] = $selected_company;
-}
-
-// Search filter
-if ($search !== '') {
-    $where_clauses[] = "(
-        p.product_name LIKE :search
-        OR p.category LIKE :search
-        OR s.emp_id LIKE :search
-        OR e.name LIKE :search
-        OR e.department LIKE :search
-        OR e.designation LIKE :search
-        OR s.remarks LIKE :search
-        OR s.company_code LIKE :search
-    )";
-    $params[':search'] = '%' . $search . '%';
-}
-
-// Category filter
-if ($category_filter !== '' && strtoupper($category_filter) !== 'ALL') {
-    $where_clauses[] = "p.category = :category";
-    $params[':category'] = $category_filter;
-}
-
-// Date Range filter
-if ($start_date !== '') {
-    $where_clauses[] = "s.out_date >= :start_date";
-    $params[':start_date'] = $start_date;
-}
-if ($end_date !== '') {
-    $where_clauses[] = "s.out_date <= :end_date";
-    $params[':end_date'] = $end_date;
-}
-
-$where_sql = implode(' AND ', $where_clauses);
+$allFilteredRows = $ledger['records'];
+$metrics = $ledger['metrics'];
+$distinct_categories = $ledger['categories'];
 
 // --------------------------------------------------------------------
-// 4. CSV Export Action
+// 4. CSV Export Action (Unified New Stock In + Old Stock In)
 // --------------------------------------------------------------------
 if (isset($_GET['action']) && $_GET['action'] === 'export_csv') {
-    $csv_sql = "
-        SELECT
-            s.id, s.out_date, s.company_code, p.product_name, p.category,
-            s.quantity, s.emp_id, e.name AS receiver_name,
-            e.designation, e.department, s.remarks, s.created_at
-        FROM stock_out s
-        LEFT JOIN products p ON s.product_id = p.id
-        LEFT JOIN employee_info e ON s.emp_id = e.emp_id
-        WHERE {$where_sql}
-        ORDER BY s.out_date DESC, s.id DESC
-    ";
-    $csv_stmt = $pdo->prepare($csv_sql);
-    $csv_stmt->execute($params);
-    $csv_rows = $csv_stmt->fetchAll(PDO::FETCH_ASSOC);
-
     header('Content-Type: text/csv; charset=utf-8');
     header('Content-Disposition: attachment; filename=stock_out_ledger_' . date('Ymd_His') . '.csv');
     $output = fopen('php://output', 'w');
-    fputcsv($output, ['ID', 'Date', 'Company', 'Product Name', 'Category', 'Quantity Issued', 'Employee ID', 'Receiver Name', 'Designation', 'Department', 'Remarks', 'Recorded At']);
-    foreach ($csv_rows as $cr) {
+    fwrite($output, "\xEF\xBB\xBF");
+    fputcsv($output, [
+        'Record ID', 'Source', 'Issue Date', 'Company', 'Product Name', 'Brand / Model',
+        'Category', 'Purbani Serial', 'Hardware Serial', 'Quantity Issued', 'Employee ID',
+        'Receiver Name', 'Designation', 'Department', 'Stock Location', 'Condition',
+        'Origin / Return Source', 'Previous Holder', 'Original Purchaser', 'Recorded By',
+        'Remarks', 'Recorded At'
+    ]);
+    foreach ($allFilteredRows as $cr) {
         fputcsv($output, [
-            $cr['id'],
+            $cr['record_key'],
+            $cr['source_label'],
             $cr['out_date'],
             $cr['company_code'],
-            $cr['product_name'] ?? 'N/A',
-            $cr['category'] ?? 'General',
+            $cr['product_name'],
+            $cr['brand_model'],
+            $cr['category'],
+            $cr['purbani_serial_number'],
+            $cr['hardware_serial'],
             $cr['quantity'],
             $cr['emp_id'],
-            $cr['receiver_name'] ?? 'N/A',
-            $cr['designation'] ?? 'N/A',
-            $cr['department'] ?? 'N/A',
-            $cr['remarks'] ?? '',
-            $cr['created_at']
+            $cr['receiver_name'],
+            $cr['receiver_designation'],
+            $cr['receiver_department'],
+            $cr['stock_location'],
+            $cr['condition'],
+            $cr['source_origin'],
+            $cr['previous_holder'],
+            $cr['purchase_origin'],
+            $cr['recorded_by'],
+            $cr['remarks'],
+            $cr['created_at'],
         ]);
     }
     fclose($output);
@@ -215,82 +193,24 @@ if (isset($_GET['action']) && $_GET['action'] === 'export_csv') {
 }
 
 // --------------------------------------------------------------------
-// 5. Summary Metrics (Scoped by RBAC company boundary)
+// 5. Summary Metrics & Pagination
 // --------------------------------------------------------------------
-$metric_company_sql = "";
-$metric_company_params = [];
-if ($selected_company !== 'ALL') {
-    $metric_company_sql = " WHERE company_code = :m_comp ";
-    $metric_company_params[':m_comp'] = $selected_company;
-}
+$total_out_records = $metrics['total_records'];
+$total_units_dispatched = $metrics['total_units'];
+$new_stock_units = $metrics['new_stock_units'];
+$new_stock_records = $metrics['new_stock_records'];
+$old_stock_units = $metrics['old_stock_units'];
+$old_stock_records = $metrics['old_stock_records'];
+$distinct_products_out = $metrics['distinct_products'];
+$month_units_dispatched = $metrics['month_units'];
 
-// Total Dispatched Records & Units
-$m_stmt1 = $pdo->prepare("SELECT COUNT(*) AS total_records, COALESCE(SUM(quantity), 0) AS total_units FROM stock_out {$metric_company_sql}");
-$m_stmt1->execute($metric_company_params);
-$m_res1 = $m_stmt1->fetch(PDO::FETCH_ASSOC);
-$total_out_records = (int)($m_res1['total_records'] ?? 0);
-$total_units_dispatched = (int)($m_res1['total_units'] ?? 0);
-
-// Distinct Products Issued
-$m_stmt2 = $pdo->prepare("SELECT COUNT(DISTINCT product_id) FROM stock_out {$metric_company_sql}");
-$m_stmt2->execute($metric_company_params);
-$distinct_products_out = (int)$m_stmt2->fetchColumn();
-
-// Units Dispatched This Month
-$cur_month_start = date('Y-m-01');
-$m_stmt3_sql = "SELECT COALESCE(SUM(quantity), 0) FROM stock_out WHERE out_date >= :month_start " . ($selected_company !== 'ALL' ? "AND company_code = :m_comp2" : "");
-$m_stmt3_params = [':month_start' => $cur_month_start];
-if ($selected_company !== 'ALL') {
-    $m_stmt3_params[':m_comp2'] = $selected_company;
-}
-$m_stmt3 = $pdo->prepare($m_stmt3_sql);
-$m_stmt3->execute($m_stmt3_params);
-$month_units_dispatched = (int)$m_stmt3->fetchColumn();
-
-// --------------------------------------------------------------------
-// 6. Fetch Paginated Stock Out Ledger History
-// --------------------------------------------------------------------
-$count_sql = "
-    SELECT COUNT(*)
-    FROM stock_out s
-    LEFT JOIN products p ON s.product_id = p.id
-    LEFT JOIN employee_info e ON s.emp_id = e.emp_id
-    WHERE {$where_sql}
-";
-$count_stmt = $pdo->prepare($count_sql);
-$count_stmt->execute($params);
-$filtered_count = (int)$count_stmt->fetchColumn();
+$filtered_count = count($allFilteredRows);
 $total_pages = ($per_page_param === 'all') ? 1 : max(1, (int)ceil($filtered_count / $per_page));
-
-$ledger_sql = "
-    SELECT
-        s.*,
-        p.product_name,
-        p.category,
-        e.name AS receiver_name,
-        e.designation AS receiver_designation,
-        e.department AS receiver_department,
-        e.company AS receiver_company
-    FROM stock_out s
-    LEFT JOIN products p ON s.product_id = p.id
-    LEFT JOIN employee_info e ON s.emp_id = e.emp_id
-    WHERE {$where_sql}
-    ORDER BY s.out_date DESC, s.id DESC
-";
-if ($per_page_param !== 'all') {
-    $ledger_sql .= " LIMIT {$per_page} OFFSET {$offset} ";
-}
-
-$historyStmt = $pdo->prepare($ledger_sql);
-$historyStmt->execute($params);
-$stockHistory = $historyStmt->fetchAll(PDO::FETCH_ASSOC);
-
-// Distinct categories for filter dropdown
-$distinct_categories = [];
-try {
-    $dc_stmt = $pdo->query("SELECT DISTINCT category FROM products WHERE category IS NOT NULL AND category != '' ORDER BY category ASC");
-    $distinct_categories = $dc_stmt->fetchAll(PDO::FETCH_COLUMN);
-} catch (Exception $e) {}
+$page = min($page, $total_pages);
+$offset = ($page - 1) * $per_page;
+$stockHistory = ($per_page_param === 'all')
+    ? $allFilteredRows
+    : array_slice($allFilteredRows, $offset, $per_page);
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -315,6 +235,7 @@ try {
             $export_params['action'] = 'export_csv';
             $export_url = 'stock_out.php?' . http_build_query($export_params);
             $active_filter_count = (int)($search !== '')
+                + (int)($source_filter !== 'all')
                 + (int)($category_filter !== '' && strtoupper($category_filter) !== 'ALL')
                 + (int)($start_date !== '')
                 + (int)($end_date !== '')
@@ -348,8 +269,11 @@ try {
                     </div>
                 </div>
                 <div class="so-header-actions">
-                    <a href="stock_in.php" class="so-btn" title="Navigate to Stock In page">
-                        <i class="fas fa-box-open text-primary"></i> Stock In
+                    <a href="stock_in.php" class="so-btn" title="Navigate to New Stock In page">
+                        <i class="fas fa-box-open text-primary"></i> New Stock In
+                    </a>
+                    <a href="old_stock_in.php" class="so-btn" title="Navigate to Old Stock In page">
+                        <i class="fas fa-rotate-left text-warning"></i> Old Stock In
                     </a>
                     <a href="<?= htmlspecialchars($export_url) ?>" class="so-btn so-btn-primary" id="exportStockOut" title="Export current filtered list to CSV">
                         <i class="fas fa-file-csv"></i> Export CSV
@@ -363,37 +287,37 @@ try {
             <section class="so-metrics-row" aria-label="Stock out summary metrics">
                 <article class="so-metric-tile">
                     <div class="so-metric-info">
-                        <span class="so-metric-label">Total Units Issued</span>
-                        <strong class="so-metric-num"><?= number_format($total_units_dispatched) ?></strong>
+                        <span class="so-metric-label">Total Stocked Out</span>
+                        <strong class="so-metric-num"><?= number_format($total_units_dispatched) ?> <small class="so-metric-sub">(<?= number_format($total_out_records) ?> rec)</small></strong>
                     </div>
-                    <div class="so-metric-icon-box so-icon-blue" title="Total equipment issued">
+                    <div class="so-metric-icon-box so-icon-blue" title="Combined units issued from New Stock In and Old Stock In">
                         <i class="fas fa-boxes-stacked"></i>
                     </div>
                 </article>
                 <article class="so-metric-tile">
                     <div class="so-metric-info">
-                        <span class="so-metric-label">Stock Out Records</span>
-                        <strong class="so-metric-num"><?= number_format($total_out_records) ?></strong>
+                        <span class="so-metric-label">From New Stock In</span>
+                        <strong class="so-metric-num"><?= number_format($new_stock_units) ?> <small class="so-metric-sub">(<?= number_format($new_stock_records) ?> rec)</small></strong>
                     </div>
-                    <div class="so-metric-icon-box so-icon-emerald" title="Total transaction records">
-                        <i class="fas fa-receipt"></i>
-                    </div>
-                </article>
-                <article class="so-metric-tile">
-                    <div class="so-metric-info">
-                        <span class="so-metric-label">Distinct Products</span>
-                        <strong class="so-metric-num"><?= number_format($distinct_products_out) ?></strong>
-                    </div>
-                    <div class="so-metric-icon-box so-icon-purple" title="Unique product models dispatched">
-                        <i class="fas fa-layer-group"></i>
+                    <div class="so-metric-icon-box so-icon-emerald" title="Dispatched from New Stock In">
+                        <i class="fas fa-box-open"></i>
                     </div>
                 </article>
                 <article class="so-metric-tile">
                     <div class="so-metric-info">
-                        <span class="so-metric-label">Units Issued This Month</span>
+                        <span class="so-metric-label">From Old Stock In</span>
+                        <strong class="so-metric-num"><?= number_format($old_stock_units) ?> <small class="so-metric-sub">(<?= number_format($old_stock_records) ?> rec)</small></strong>
+                    </div>
+                    <div class="so-metric-icon-box so-icon-purple" title="Reassigned / stocked out from Old Stock In">
+                        <i class="fas fa-rotate-left"></i>
+                    </div>
+                </article>
+                <article class="so-metric-tile">
+                    <div class="so-metric-info">
+                        <span class="so-metric-label">Issued This Month</span>
                         <strong class="so-metric-num"><?= number_format($month_units_dispatched) ?></strong>
                     </div>
-                    <div class="so-metric-icon-box so-icon-amber" title="<?= date('F Y') ?> units dispatched">
+                    <div class="so-metric-icon-box so-icon-amber" title="<?= date('F Y') ?> units dispatched (New + Old)">
                         <i class="fas fa-calendar-check"></i>
                     </div>
                 </article>
@@ -407,7 +331,16 @@ try {
                         <div class="so-filter-search">
                             <label for="stockSearch" class="so-filter-label">Search records</label>
                             <i class="fas fa-search" aria-hidden="true"></i>
-                            <input id="stockSearch" type="search" name="search" class="form-control so-form-control" placeholder="Search product, employee ID/name, remarks..." value="<?= htmlspecialchars($search) ?>">
+                            <input id="stockSearch" type="search" name="search" class="form-control so-form-control" placeholder="Search product, serial, employee ID/name, remarks..." value="<?= htmlspecialchars($search) ?>">
+                        </div>
+
+                        <div class="so-filter-item">
+                            <label for="stockSource" class="so-filter-label">Stock source</label>
+                            <select name="source" id="stockSource" class="form-select so-form-select" title="Filter by New Stock In or Old Stock In">
+                                <option value="all" <?= $source_filter === 'all' ? 'selected' : '' ?>>All Sources (New + Old)</option>
+                                <option value="new_stock" <?= $source_filter === 'new_stock' ? 'selected' : '' ?>>New Stock In</option>
+                                <option value="old_stock" <?= $source_filter === 'old_stock' ? 'selected' : '' ?>>Old Stock In</option>
+                            </select>
                         </div>
 
                         <?php if ($is_super_admin): ?>
@@ -466,11 +399,30 @@ try {
             <!-- Ledger Table Card (Fixed Viewport, Internal Scroll Only) -->
             <div class="so-table-card">
                 <div class="so-table-card-header">
-                    <h2 class="so-table-card-title">
-                        <i class="fas fa-clock-rotate-left text-primary"></i>
-                        Dispatch History
-                        <span class="so-badge-count"><?= number_format($filtered_count) ?> records</span>
-                    </h2>
+                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                        <h2 class="so-table-card-title">
+                            <i class="fas fa-clock-rotate-left text-primary"></i>
+                            Dispatch History
+                            <span class="so-badge-count"><?= number_format($filtered_count) ?> records</span>
+                        </h2>
+                        <div class="so-source-tabs" role="navigation" aria-label="Filter by stock source">
+                            <?php
+                            $tabBase = $_GET;
+                            unset($tabBase['page'], $tabBase['action']);
+                            foreach ([
+                                'all' => ['All', $total_out_records],
+                                'new_stock' => ['New Stock In', $new_stock_records],
+                                'old_stock' => ['Old Stock In', $old_stock_records],
+                            ] as $sKey => [$sTitle, $sCnt]):
+                                $tabBase['source'] = $sKey;
+                                $tabHref = 'stock_out.php?' . http_build_query($tabBase);
+                            ?>
+                            <a href="<?= htmlspecialchars($tabHref) ?>" class="so-source-tab <?= $source_filter === $sKey ? 'active' : '' ?>">
+                                <?= htmlspecialchars($sTitle) ?> <span><?= number_format($sCnt) ?></span>
+                            </a>
+                            <?php endforeach; ?>
+                        </div>
+                    </div>
                     <span class="so-sort-indicator">
                         <i class="fas fa-arrow-down-wide-short text-primary"></i> Newest First
                     </span>
@@ -478,15 +430,16 @@ try {
 
                 <div class="ledger-table-container" tabindex="0" role="region" aria-label="Stock out records. Scroll here to view more rows; column headings remain visible.">
                     <table class="table table-hover align-middle ledger-table">
-                        <caption class="visually-hidden">Stock out history records</caption>
+                        <caption class="visually-hidden">Stock out history records from New Stock In and Old Stock In</caption>
                         <thead>
                             <tr>
-                                <th scope="col" style="width: 12%;">Issue date</th>
-                                <th scope="col" style="width: 24%;">Product</th>
-                                <th scope="col" style="width: 16%;">Category</th>
-                                <th scope="col" style="width: 9%;">Company</th>
-                                <th scope="col" style="width: 7%;" class="text-center">Quantity</th>
-                                <th scope="col" style="width: 24%;">Received by</th>
+                                <th scope="col" style="width: 10%;">Issue date</th>
+                                <th scope="col" style="width: 12%;">Source</th>
+                                <th scope="col" style="width: 24%;">Product &amp; Serial</th>
+                                <th scope="col" style="width: 13%;">Category</th>
+                                <th scope="col" style="width: 7%;">Company</th>
+                                <th scope="col" style="width: 5%;" class="text-center">Qty</th>
+                                <th scope="col" style="width: 21%;">Received by</th>
                                 <th scope="col" style="width: 8%;" class="text-center">Details</th>
                             </tr>
                         </thead>
@@ -494,40 +447,88 @@ try {
                             <?php if (!empty($stockHistory)): ?>
                                 <?php
                                 foreach ($stockHistory as $row):
-                                    $rec_name = !empty($row['receiver_name']) ? $row['receiver_name'] : 'Unknown';
-                                    $rec_dept = !empty($row['receiver_department']) ? $row['receiver_department'] : '';
-                                    $rec_desig = !empty($row['receiver_designation']) ? $row['receiver_designation'] : '';
-                                    $co = $row['company_code'] ?? 'HO';
-                                    $product_label = $row['product_name'] ?? 'Product #' . $row['product_id'];
+                                    $is_old = ($row['source_type'] === 'old_stock');
+                                    $rec_name = $row['receiver_name'] ?: 'Unknown';
+                                    $rec_dept = $row['receiver_department'] ?: '';
+                                    $rec_desig = $row['receiver_designation'] ?: '';
+                                    $co = $row['company_code'] ?: 'HO';
+                                    $product_label = $row['product_name'] ?: 'Device';
+                                    $brand_label = $row['brand_model'] ?: '';
+                                    $psn_label = $row['purbani_serial_number'] ?: '';
+                                    $hw_label = $row['hardware_serial'] ?: '';
+                                    $date_label = !empty($row['out_date']) ? date('d M Y', strtotime($row['out_date'])) : 'N/A';
 
-                                    $rem = $row['remarks'] ?? '';
-                                    if (empty($rem) && !empty($row['requisition_id'])) {
-                                        $rem = 'Requisition #' . $row['requisition_id'];
-                                    }
+                                    $detail_payload = [
+                                        'id' => $row['record_key'],
+                                        'source_type' => $row['source_type'],
+                                        'source_label' => $row['source_label'],
+                                        'source_origin' => $row['source_origin'],
+                                        'date' => $date_label,
+                                        'company' => $co . ' (' . ($company_names_map[$co] ?? $co) . ')',
+                                        'product' => $product_label,
+                                        'brand_model' => $brand_label,
+                                        'category' => $row['category'] ?: 'General',
+                                        'qty' => (int)$row['quantity'],
+                                        'purbani_serial' => $psn_label,
+                                        'current_tag' => $row['current_asset_tag'] ?: '',
+                                        'hardware_serial' => $hw_label,
+                                        'empid' => $row['emp_id'] ?: '',
+                                        'empname' => $rec_name,
+                                        'desig' => $rec_desig,
+                                        'dept' => trim($rec_dept . ($row['receiver_section'] ? ' / ' . $row['receiver_section'] : '')),
+                                        'stock_location' => $row['stock_location'] ?: '',
+                                        'condition' => $row['condition'] ?: '',
+                                        'cycle' => (int)($row['cycle'] ?? 0),
+                                        'previous_holder' => $row['previous_holder'] ?: '',
+                                        'purchase_origin' => $row['purchase_origin'] ?: '',
+                                        'vendor' => $row['vendor'] ?: '',
+                                        'challan_no' => $row['challan_no'] ?: '',
+                                        'requisition_id' => $row['requisition_id'] ?: '',
+                                        'warranty_period' => $row['warranty_period'] ?: '',
+                                        'recorded_by' => $row['recorded_by'] ?: '',
+                                        'remarks' => $row['remarks'] ?: '',
+                                        'created' => $row['created_at'] ?: '',
+                                    ];
                                 ?>
                                 <tr>
-                                    <td class="so-clean-date" title="Record #<?= (int)$row['id'] ?>"><?= htmlspecialchars(date('d M Y', strtotime($row['out_date']))) ?></td>
-                                    <td><div class="so-clean-product" title="<?= htmlspecialchars($product_label) ?>"><?= htmlspecialchars($product_label) ?></div></td>
-                                    <td><div class="so-clean-category" title="<?= htmlspecialchars($row['category'] ?? 'General') ?>"><?= htmlspecialchars($row['category'] ?? 'General') ?></div></td>
+                                    <td class="so-clean-date" title="Record #<?= htmlspecialchars($row['record_key']) ?>"><?= htmlspecialchars($date_label) ?></td>
+                                    <td>
+                                        <span class="so-source-badge <?= $is_old ? 'so-source-old' : 'so-source-new' ?>">
+                                            <i class="fas <?= $is_old ? 'fa-rotate-left' : 'fa-box-open' ?>"></i>
+                                            <?= htmlspecialchars($row['source_label']) ?>
+                                        </span>
+                                    </td>
+                                    <td>
+                                        <div class="so-clean-product" title="<?= htmlspecialchars($product_label . ($brand_label ? ' · ' . $brand_label : '')) ?>">
+                                            <?= htmlspecialchars($product_label) ?>
+                                            <?php if ($brand_label !== ''): ?>
+                                                <span class="so-product-model">· <?= htmlspecialchars($brand_label) ?></span>
+                                            <?php endif; ?>
+                                        </div>
+                                        <?php if ($psn_label !== '' || $hw_label !== ''): ?>
+                                            <div class="so-serial-sub">
+                                                <?php if ($psn_label !== ''): ?><span class="so-serial-chip"><?= htmlspecialchars($psn_label) ?></span><?php endif; ?>
+                                                <?php if ($hw_label !== ''): ?><span class="so-hw-chip" title="Hardware S/N">S/N: <?= htmlspecialchars($hw_label) ?></span><?php endif; ?>
+                                            </div>
+                                        <?php endif; ?>
+                                    </td>
+                                    <td><div class="so-clean-category" title="<?= htmlspecialchars($row['category'] ?: 'General') ?>"><?= htmlspecialchars($row['category'] ?: 'General') ?></div></td>
                                     <td title="<?= htmlspecialchars($company_names_map[$co] ?? $co) ?>"><?= htmlspecialchars($co) ?></td>
-                                    <td class="text-center so-clean-quantity"><?= htmlspecialchars($row['quantity']) ?></td>
-                                    <td><div class="so-clean-receiver" title="<?= htmlspecialchars('Employee ID: ' . ($row['emp_id'] ?: 'N/A') . ($rec_dept ? ' · ' . $rec_dept : '')) ?>"><?= htmlspecialchars($rec_name) ?></div></td>
+                                    <td class="text-center so-clean-quantity"><?= (int)$row['quantity'] ?></td>
+                                    <td>
+                                        <div class="so-clean-receiver" title="<?= htmlspecialchars('ID: ' . ($row['emp_id'] ?: 'N/A') . ($rec_dept ? ' · ' . $rec_dept : '')) ?>"><?= htmlspecialchars($rec_name) ?></div>
+                                        <div class="so-receiver-sub">
+                                            <?= htmlspecialchars(implode(' · ', array_filter([
+                                                $row['emp_id'] ? 'ID: ' . $row['emp_id'] : '',
+                                                $rec_dept ?: $rec_desig,
+                                            ]))) ?>
+                                        </div>
+                                    </td>
                                     <td class="text-center">
                                         <button type="button" class="btn-action-view btn-view-details"
-                                                title="View transaction details"
-                                                aria-label="View details for dispatch #<?= (int)$row['id'] ?>"
-                                                data-id="<?= htmlspecialchars($row['id']) ?>"
-                                                data-date="<?= htmlspecialchars(date('d M Y', strtotime($row['out_date']))) ?>"
-                                                data-company="<?= htmlspecialchars($co) ?> (<?= htmlspecialchars($company_names_map[$co] ?? $co) ?>)"
-                                                data-product="<?= htmlspecialchars($product_label) ?>"
-                                                data-category="<?= htmlspecialchars($row['category'] ?? 'General') ?>"
-                                                data-qty="<?= htmlspecialchars($row['quantity']) ?>"
-                                                data-empid="<?= htmlspecialchars($row['emp_id']) ?>"
-                                                data-empname="<?= htmlspecialchars($rec_name) ?>"
-                                                data-desig="<?= htmlspecialchars($rec_desig) ?>"
-                                                data-dept="<?= htmlspecialchars($rec_dept) ?>"
-                                                data-remarks="<?= htmlspecialchars($rem) ?>"
-                                                data-created="<?= htmlspecialchars($row['created_at'] ?? '') ?>">
+                                                title="View full stock-out details"
+                                                aria-label="View details for dispatch #<?= htmlspecialchars($row['record_key']) ?>"
+                                                data-detail="<?= htmlspecialchars(json_encode($detail_payload, JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8') ?>">
                                             View
                                         </button>
                                     </td>
@@ -535,11 +536,11 @@ try {
                                 <?php endforeach; ?>
                             <?php else: ?>
                                 <tr>
-                                    <td colspan="7">
+                                    <td colspan="8">
                                         <div class="so-empty-state">
                                             <div class="so-empty-icon"><i class="fas fa-box-open"></i></div>
                                             <h3 class="so-empty-title">No dispatches found</h3>
-                                            <p class="so-empty-desc">No records match your selected search criteria or date filters.</p>
+                                            <p class="so-empty-desc">No New Stock In or Old Stock In stock-out records match your selected filters.</p>
                                             <a href="stock_out.php" class="so-btn so-btn-primary">Clear all filters</a>
                                         </div>
                                     </td>
@@ -637,11 +638,11 @@ try {
 <!-- MODAL: TRANSACTION DETAILS VIEW -->
 <!-- ============================================================================== -->
 <div class="modal fade" id="viewDetailsModal" tabindex="-1" aria-labelledby="dispatchDetailsTitle" aria-hidden="true">
-    <div class="modal-dialog modal-md modal-dialog-centered">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content so-modal-content">
             <div class="modal-header so-modal-header">
                 <h5 class="modal-title" id="dispatchDetailsTitle">
-                    <i class="fas fa-file-invoice text-info"></i> Dispatch Record #<span id="dtl_id"></span>
+                    <i class="fas fa-file-invoice text-info"></i> Stock Out Record #<span id="dtl_id"></span>
                 </h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
@@ -649,7 +650,11 @@ try {
                 <table class="table table-bordered so-modal-table">
                     <tbody>
                         <tr>
-                            <th scope="row">Dispatch Date</th>
+                            <th scope="row" style="width: 30%;">Stock Source</th>
+                            <td id="dtl_source"></td>
+                        </tr>
+                        <tr>
+                            <th scope="row">Dispatch / Handover Date</th>
                             <td id="dtl_date" class="fw-semibold"></td>
                         </tr>
                         <tr>
@@ -657,26 +662,49 @@ try {
                             <td id="dtl_company"></td>
                         </tr>
                         <tr>
-                            <th scope="row">Product Name</th>
-                            <td id="dtl_product" class="fw-bold text-dark"></td>
+                            <th scope="row">Product &amp; Model</th>
+                            <td>
+                                <div id="dtl_product" class="fw-bold text-dark"></div>
+                                <div id="dtl_brand_model" class="text-muted small"></div>
+                            </td>
                         </tr>
                         <tr>
-                            <th scope="row">Category</th>
-                            <td id="dtl_category"></td>
+                            <th scope="row">Category &amp; Quantity</th>
+                            <td id="dtl_category_qty"></td>
+                        </tr>
+                        <tr id="dtl_serial_row">
+                            <th scope="row">Asset Tag / Hardware S/N</th>
+                            <td id="dtl_serials"></td>
+                        </tr>
+                        <tr id="dtl_condition_row">
+                            <th scope="row">Condition &amp; Stock Location</th>
+                            <td id="dtl_condition_loc"></td>
                         </tr>
                         <tr>
-                            <th scope="row">Quantity Issued</th>
-                            <td id="dtl_qty"></td>
-                        </tr>
-                        <tr>
-                            <th scope="row">Recipient</th>
+                            <th scope="row">Received By (Employee)</th>
                             <td>
                                 <div id="dtl_empname" class="fw-bold text-dark"></div>
                                 <div id="dtl_empmeta" class="text-muted small"></div>
                             </td>
                         </tr>
+                        <tr id="dtl_prev_holder_row" class="d-none">
+                            <th scope="row">Returned By (Previous User)</th>
+                            <td id="dtl_prev_holder"></td>
+                        </tr>
+                        <tr id="dtl_purchase_origin_row" class="d-none">
+                            <th scope="row">Original Purchased For</th>
+                            <td id="dtl_purchase_origin"></td>
+                        </tr>
+                        <tr id="dtl_procurement_row" class="d-none">
+                            <th scope="row">Vendor / Challan / Warranty</th>
+                            <td id="dtl_procurement"></td>
+                        </tr>
+                        <tr id="dtl_recorded_by_row" class="d-none">
+                            <th scope="row">Recorded By</th>
+                            <td id="dtl_recorded_by"></td>
+                        </tr>
                         <tr>
-                            <th scope="row">Remarks / Details</th>
+                            <th scope="row">Remarks / Handover Note</th>
                             <td id="dtl_remarks" style="word-break: break-word;"></td>
                         </tr>
                         <tr>
@@ -711,27 +739,83 @@ $(document).ready(function() {
         $('#filterPerPage').val($('#quickPerPage').val());
     });
 
-    // Populate and open details modal
+    // Populate and open full details modal
     $('.btn-view-details').on('click', function() {
         lastDispatchButton = this;
-        var btn = $(this);
-        $('#dtl_id').text(btn.data('id'));
-        $('#dtl_date').text(btn.data('date'));
-        $('#dtl_company').empty().append(
-            $('<span>').addClass('badge-company-pill').text(btn.data('company'))
-        );
-        $('#dtl_product').text(btn.data('product'));
-        $('#dtl_category').empty().append($('<span>').addClass('so-cat-pill').text(btn.data('category')));
-        $('#dtl_qty').empty().append($('<span>').addClass('badge-qty-pill').text(btn.data('qty') + ' unit(s) issued'));
-        $('#dtl_empname').text(btn.data('empname'));
+        var d = {};
+        try {
+            d = JSON.parse($(this).attr('data-detail') || '{}');
+        } catch (e) {}
 
-        var meta = 'ID: ' + (btn.data('empid') || 'N/A');
-        if (btn.data('desig')) meta += ' · ' + btn.data('desig');
-        if (btn.data('dept')) meta += ' · ' + btn.data('dept');
+        $('#dtl_id').text(d.id || '');
+        var isOld = d.source_type === 'old_stock';
+        var srcWrap = $('#dtl_source').empty();
+        srcWrap.append(
+            $('<span>').addClass('so-source-badge ' + (isOld ? 'so-source-old' : 'so-source-new')).text(d.source_label || '')
+        );
+        if (d.source_origin && d.source_origin !== d.source_label) {
+            srcWrap.append($('<span>').addClass('text-muted small ms-2').text(d.source_origin));
+        }
+        if (d.cycle && d.cycle > 0) {
+            srcWrap.append($('<span>').addClass('badge bg-light text-secondary border ms-2').text('Cycle #' + d.cycle));
+        }
+
+        $('#dtl_date').text(d.date || 'N/A');
+        $('#dtl_company').empty().append($('<span>').addClass('badge-company-pill').text(d.company || ''));
+        $('#dtl_product').text(d.product || 'N/A');
+        $('#dtl_brand_model').text(d.brand_model ? ('Brand / Model: ' + d.brand_model) : '');
+
+        var catQty = $('#dtl_category_qty').empty();
+        catQty.append($('<span>').addClass('so-cat-pill me-2').text(d.category || 'General'));
+        catQty.append($('<span>').addClass('badge-qty-pill').text((d.qty || 1) + ' unit(s) issued'));
+
+        var serCell = $('#dtl_serials').empty();
+        var hasSerial = false;
+        if (d.purbani_serial) {
+            hasSerial = true;
+            serCell.append($('<span>').addClass('so-serial-chip me-2').text('Tag: ' + d.purbani_serial));
+        }
+        if (d.current_tag && d.current_tag !== d.purbani_serial) {
+            hasSerial = true;
+            serCell.append($('<span>').addClass('badge bg-info-subtle text-info-emphasis border me-2').text('Current Tag: ' + d.current_tag));
+        }
+        if (d.hardware_serial) {
+            hasSerial = true;
+            serCell.append($('<span>').addClass('so-hw-chip').text('Hardware S/N: ' + d.hardware_serial));
+        }
+        $('#dtl_serial_row').toggleClass('d-none', !hasSerial);
+
+        var condParts = [];
+        if (d.condition) condParts.push('Condition: ' + d.condition);
+        if (d.stock_location) condParts.push('From: ' + d.stock_location);
+        $('#dtl_condition_loc').text(condParts.join(' · '));
+        $('#dtl_condition_row').toggleClass('d-none', condParts.length === 0);
+
+        $('#dtl_empname').text(d.empname || 'Unknown');
+        var meta = 'ID: ' + (d.empid || 'N/A');
+        if (d.desig) meta += ' · ' + d.desig;
+        if (d.dept) meta += ' · ' + d.dept;
         $('#dtl_empmeta').text(meta);
 
-        $('#dtl_remarks').text(btn.data('remarks') || 'None provided');
-        $('#dtl_created').text(btn.data('created') || 'N/A');
+        $('#dtl_prev_holder').text(d.previous_holder || '');
+        $('#dtl_prev_holder_row').toggleClass('d-none', !d.previous_holder);
+
+        $('#dtl_purchase_origin').text(d.purchase_origin || '');
+        $('#dtl_purchase_origin_row').toggleClass('d-none', !d.purchase_origin);
+
+        var procParts = [];
+        if (d.vendor) procParts.push('Vendor: ' + d.vendor);
+        if (d.challan_no) procParts.push('Challan: ' + d.challan_no);
+        if (d.requisition_id) procParts.push('Requisition: ' + d.requisition_id);
+        if (d.warranty_period) procParts.push('Warranty: ' + d.warranty_period);
+        $('#dtl_procurement').text(procParts.join(' · '));
+        $('#dtl_procurement_row').toggleClass('d-none', procParts.length === 0);
+
+        $('#dtl_recorded_by').text(d.recorded_by || '');
+        $('#dtl_recorded_by_row').toggleClass('d-none', !d.recorded_by);
+
+        $('#dtl_remarks').text(d.remarks || 'None provided');
+        $('#dtl_created').text(d.created || 'N/A');
 
         var modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('viewDetailsModal'));
         modal.show();

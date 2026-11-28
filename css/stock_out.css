@@ -1023,3 +1023,99 @@ body.stock-out-page .container-fluid > .row {
     .stock-workspace .so-header-strip { margin-bottom: 7px; }
     .stock-workspace .so-filter-card { max-height: 35dvh; }
 }
+
+
+/* Unified New Stock In + Old Stock In Source Badges & Sub-details */
+.so-metric-sub {
+    font-size: 0.66rem;
+    font-weight: 500;
+    color: var(--slate-500);
+}
+.so-source-tabs {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-wrap: wrap;
+}
+.so-source-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    font-size: 0.69rem;
+    font-weight: 600;
+    border-radius: 999px;
+    border: 1px solid var(--border-color);
+    background: var(--slate-50);
+    color: var(--slate-600);
+    text-decoration: none;
+    transition: all 0.15s ease;
+}
+.so-source-tab:hover {
+    background: var(--slate-100);
+    color: var(--dark-slate);
+}
+.so-source-tab.active {
+    background: var(--dark-slate);
+    border-color: var(--dark-slate);
+    color: #ffffff;
+}
+.so-source-tab span {
+    font-size: 0.64rem;
+    opacity: 0.85;
+}
+.so-source-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    font-size: 0.68rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+.so-source-new {
+    background: #ecfdf5;
+    color: #047857;
+    border: 1px solid #a7f3d0;
+}
+.so-source-old {
+    background: #fef3c7;
+    color: #b45309;
+    border: 1px solid #fde68a;
+}
+.so-product-model {
+    font-weight: 500;
+    color: var(--slate-500);
+    font-size: 0.72rem;
+}
+.so-serial-sub,
+.so-receiver-sub {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 2px;
+    font-size: 0.68rem;
+    color: var(--slate-500);
+}
+.so-serial-chip {
+    display: inline-block;
+    font-family: ui-monospace, Consolas, monospace;
+    font-size: 0.67rem;
+    font-weight: 600;
+    color: #1d4ed8;
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    border-radius: 4px;
+    padding: 0 5px;
+}
+.so-hw-chip {
+    display: inline-block;
+    font-family: ui-monospace, Consolas, monospace;
+    font-size: 0.67rem;
+    color: var(--slate-600);
+    background: var(--slate-100);
+    border: 1px solid var(--slate-200);
+    border-radius: 4px;
+    padding: 0 5px;
+}

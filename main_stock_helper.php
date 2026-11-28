@@ -160,7 +160,16 @@ function ensure_main_stock_schema(PDO $pdo): void {
     static $done = false;
     if ($done) return;
     $done = true;
-    $want = ['stock_in' => ['idx_stock_in_company' => '(`company_code`)'], 'assets' => ['idx_assets_company_stock' => '(`company_code`(100),`delete_flag`,`scrap_flag`)']];
+    $want = [
+        'stock_in' => [
+            'idx_stock_in_company' => '(`company_code`)',
+            'idx_stock_in_prod_company' => '(`product_id`,`company_code`(50))',
+        ],
+        'assets' => [
+            'idx_assets_company_stock' => '(`company_code`(100),`delete_flag`,`scrap_flag`)',
+            'idx_assets_cat_company_stock' => '(`category_id`,`company_code`(50),`delete_flag`,`scrap_flag`)',
+        ],
+    ];
     foreach ($want as $table => $indexes) {
         try {
             $have = array_column($pdo->query("SHOW INDEX FROM `$table`")->fetchAll(PDO::FETCH_ASSOC), 'Key_name');
@@ -194,7 +203,7 @@ function main_stock_scope(?string $requested): array {
 function main_stock_snapshot(PDO $pdo, array $companies): array {
     require_once __DIR__ . '/office_transfer_helper.php';
     ensure_main_stock_schema($pdo);
-    $categories = inventory_stock_categories();
+    $categories = inventory_stock_all_categories($pdo);
     $codes = array_keys($companies);
     $upper = array_map('strtoupper', $codes);
     $devices = [];
@@ -254,6 +263,314 @@ function main_stock_snapshot(PDO $pdo, array $companies): array {
     foreach ($devices as $d) foreach ($totals as $k => $_) $totals[$k] += $d[$k];
     usort($items, fn($a, $b) => strcmp($b['received'], $a['received']) ?: strcmp($a['name'], $b['name']));
     $payload = ['companies' => array_values($companyTotals), 'devices' => array_values($devices), 'totals' => $totals, 'items' => $items];
+    $payload['version'] = substr(hash('sha256', json_encode($payload)), 0, 16);
+    $payload['generated_at'] = date('c');
+    return $payload;
+}
+
+/** Built-in categories plus any active custom categories defined in the `categories` table. */
+function inventory_stock_all_categories(PDO $pdo): array {
+    $categories = inventory_stock_categories();
+    try {
+        $rows = $pdo->query("SELECT id, name, slug, icon_class, short_name FROM categories WHERE status = 'active' OR status IS NULL ORDER BY id ASC")->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($rows as $row) {
+            $slug = trim((string)($row['slug'] ?? ''));
+            $name = trim((string)($row['name'] ?? ''));
+            if ($slug === '' || $name === '') continue;
+            if (inventory_stock_slug_category($slug, $categories) !== null || inventory_stock_slug_category($name, $categories) !== null) {
+                continue;
+            }
+            $key = strtolower(preg_replace('/[^a-z0-9]+/', '-', $slug));
+            $key = trim($key, '-');
+            if ($key === '' || isset($categories[$key])) continue;
+            $icon = trim((string)($row['icon_class'] ?? ''));
+            if (preg_match('/fa-[a-z0-9-]+/i', $icon, $m)) {
+                $icon = $m[0];
+            } else {
+                $icon = 'fa-cube';
+            }
+            $categories[$key] = [
+                'title' => $name,
+                'icon' => $icon,
+                'class' => 'kpi-custom',
+                'slug' => str_replace('-', '_', $slug),
+                'short_name' => strtoupper(trim((string)($row['short_name'] ?? ''))),
+                'aliases' => array_values(array_unique([$slug, str_replace('-', '_', $slug), str_replace('_', '-', $slug), strtolower($name)])),
+            ];
+        }
+    } catch (Throwable $e) {}
+    return $categories;
+}
+
+/** Build a clean human-readable specifications summary from custom_fields or stock_in fields. */
+function main_stock_extract_specs(array $fields, string $rawSpec = ''): string {
+    $parts = [];
+    $rawSpec = trim($rawSpec);
+    if ($rawSpec !== '' && !in_array(strtolower($rawSpec), ['n/a', 'na', 'null', '-'], true)) {
+        $parts[] = $rawSpec;
+    }
+    $specLabels = [
+        'processor' => 'CPU',
+        'motherboard' => 'MB',
+        'ram' => 'RAM',
+        'ssd' => 'SSD',
+        'nv' => 'NVMe',
+        'hdd' => 'HDD',
+        'display_size' => 'Display',
+        'specification' => 'Spec',
+        'type' => 'Type',
+        'color_bw' => 'Color',
+        'mode' => 'Mode',
+        'used_for' => 'Purpose',
+    ];
+    foreach ($specLabels as $k => $label) {
+        $v = trim((string)($fields[$k] ?? ''));
+        if ($v === '' || in_array(strtolower($v), ['n/a', 'na', 'null', '-'], true)) continue;
+        if ($k === 'specification' && $rawSpec !== '' && strcasecmp($v, $rawSpec) === 0) continue;
+        $parts[] = $label . ': ' . $v;
+    }
+    return implode(' · ', array_unique($parts));
+}
+
+/**
+ * Real-time per-product Main Stock In snapshot (New Stock In + Old Stock In with full unit data).
+ */
+function main_stock_product_snapshot(PDO $pdo, string $deviceKey, array $companies): array {
+    require_once __DIR__ . '/office_transfer_helper.php';
+    ensure_main_stock_schema($pdo);
+
+    $categories = inventory_stock_all_categories($pdo);
+    $deviceKey = strtolower(trim($deviceKey));
+    $resolvedKey = null;
+    if ($deviceKey === 'other') {
+        $resolvedKey = 'other';
+    } elseif (isset($categories[$deviceKey])) {
+        $resolvedKey = $deviceKey;
+    } else {
+        $resolvedKey = inventory_stock_slug_category($deviceKey, $categories);
+    }
+    if ($resolvedKey === null) {
+        throw new InvalidArgumentException('Unknown product category.');
+    }
+
+    $deviceMeta = $resolvedKey === 'other'
+        ? ['key' => 'other', 'title' => 'Other devices', 'icon' => 'fa-cube', 'slug' => 'other', 'short_name' => '']
+        : [
+            'key' => $resolvedKey,
+            'title' => $categories[$resolvedKey]['title'],
+            'icon' => $categories[$resolvedKey]['icon'],
+            'slug' => $categories[$resolvedKey]['slug'],
+            'short_name' => $categories[$resolvedKey]['short_name'] ?? '',
+        ];
+
+    $codes = array_keys($companies);
+    $upper = array_map('strtoupper', $codes);
+    $companyTotals = [];
+    foreach ($companies as $code => $name) {
+        $companyTotals[$code] = ['code' => $code, 'name' => $name, 'new' => 0, 'old_available' => 0, 'old_repair' => 0, 'total' => 0];
+    }
+
+    $totals = [
+        'new' => 0,
+        'old_available' => 0,
+        'old_repair' => 0,
+        'total' => 0,
+        'total_value' => 0.0,
+        'active_deployed' => 0,
+    ];
+    $items = [];
+    $oldTags = [];
+
+    // 1. Fetch Old Stock In items for this product (with full asset details)
+    $assetDetailsMap = [];
+    $ph = implode(',', array_fill(0, count($upper), '?'));
+    try {
+        $aq = $pdo->prepare("SELECT a.*, c.name AS cat_name, c.slug AS cat_slug FROM assets a LEFT JOIN categories c ON c.id = a.category_id WHERE UPPER(TRIM(a.company_code)) IN ($ph) AND a.delete_flag = 0 AND a.scrap_flag = 0");
+        $aq->execute($upper);
+        foreach ($aq->fetchAll(PDO::FETCH_ASSOC) as $ar) {
+            $aKey = inventory_stock_slug_category((string)($ar['cat_slug'] ?? $ar['cat_name'] ?? ''), $categories)
+                ?? inventory_stock_slug_category((string)($ar['cat_name'] ?? ''), $categories)
+                ?? 'other';
+            if ($aKey !== $resolvedKey) continue;
+            $assetDetailsMap[(int)$ar['id']] = $ar;
+            $cf = json_decode((string)($ar['custom_fields'] ?? '{}'), true) ?: [];
+            $retState = $cf['return_stock']['state'] ?? '';
+            if (!in_array($retState, ['available', 'repair'], true) && strcasecmp(trim((string)($ar['present_condition'] ?? '')), 'In Stock') !== 0) {
+                $totals['active_deployed']++;
+            }
+        }
+    } catch (Throwable $e) {}
+
+    foreach ($codes as $code) {
+        foreach (old_stock_assets($pdo, $code) as $row) {
+            $state = $row['return']['state'] ?? '';
+            if (!in_array($state, ['available', 'repair'], true)) continue;
+            $key = inventory_stock_slug_category((string)($row['slug'] ?? $row['category']), $categories)
+                ?? inventory_stock_slug_category((string)$row['category'], $categories)
+                ?? 'other';
+            if ($key !== $resolvedKey) continue;
+
+            $bucket = $state === 'repair' ? 'old_repair' : 'old_available';
+            $totals[$bucket]++;
+            $totals['total']++;
+            if (isset($companyTotals[$code])) {
+                $companyTotals[$code][$bucket]++;
+                $companyTotals[$code]['total']++;
+            }
+            foreach ([$row['tag'] ?? '', $row['hardware'] ?? ''] as $idVal) {
+                if (trim((string)$idVal) !== '') {
+                    $oldTags[$code . '|' . strtolower(trim((string)$idVal))] = true;
+                }
+            }
+
+            $assetRow = $assetDetailsMap[(int)$row['id']] ?? [];
+            $cf = json_decode((string)($assetRow['custom_fields'] ?? '{}'), true) ?: [];
+            $ret = $row['return'] ?? [];
+            $prev = $row['previous'] ?? [];
+            $orig = $row['purchase_origin'] ?? [];
+            $unitPrice = (float)($assetRow['unit_price'] ?? 0);
+            if ($unitPrice > 0) $totals['total_value'] += $unitPrice;
+
+            $prevLabel = implode(' · ', array_filter([
+                trim((string)($prev['name'] ?? '')),
+                !empty($prev['emp_id']) ? ('ID: ' . $prev['emp_id']) : '',
+                trim((string)($prev['department'] ?? '')),
+            ]));
+            $origLabel = implode(' · ', array_filter([
+                trim((string)($orig['name'] ?? '')),
+                !empty($orig['emp_id']) ? ('ID: ' . $orig['emp_id']) : '',
+                trim((string)($orig['department'] ?? '')),
+            ]));
+            if (strcasecmp($origLabel, 'Not recorded') === 0) $origLabel = '';
+
+            $items[] = [
+                'record_id' => 'OLD-' . (int)$row['id'],
+                'asset_id' => (int)$row['id'],
+                'source' => 'old',
+                'source_label' => 'Old Stock In',
+                'status' => $state === 'repair' ? 'Under repair' : 'Available',
+                'condition' => (string)($ret['condition'] ?? $row['condition'] ?? 'Working'),
+                'company' => $code,
+                'company_name' => $companies[$code] ?? $code,
+                'name' => (string)($row['item'] ?? ''),
+                'model' => (string)($row['model'] ?? ''),
+                'tag' => (string)($row['tag'] ?? ''),
+                'serial' => (string)($row['hardware'] ?? ''),
+                'qty' => 1,
+                'received' => (string)($row['office']['received_on'] ?? ($ret['returned_on'] ?? '')),
+                'origin' => ($row['office']['source'] ?? '') === 'it_clearance'
+                    ? 'IT clearance'
+                    : (($row['office']['source'] ?? '') === 'internal_return' ? 'Returned' : 'Office transfer'),
+                'location' => (string)($ret['location'] ?? ($assetRow['location'] ?? 'IT Store')),
+                'specification' => main_stock_extract_specs($cf),
+                'vendor' => trim((string)($assetRow['purchase_from'] ?? '')),
+                'purchase_date' => trim((string)($assetRow['purchase_date'] ?? '')),
+                'challan_no' => '',
+                'requisition_id' => '',
+                'warranty' => trim((string)($assetRow['warranty_period'] ?? '')),
+                'unit_price' => $unitPrice,
+                'total_cost' => $unitPrice,
+                'purchased_for' => $origLabel,
+                'previous_holder' => $prevLabel,
+                'cycle' => (int)($ret['cycle'] ?? 1),
+                'comments' => trim((string)($ret['note'] ?? ($assetRow['comments'] ?? ''))),
+            ];
+        }
+    }
+
+    // 2. Fetch New Stock In items for this product (with full stock_in + product details)
+    $q = $pdo->prepare("SELECT s.*, p.category, p.product_name FROM stock_in s LEFT JOIN products p ON s.product_id = p.id
+        WHERE UPPER(TRIM(s.company_code)) IN ($ph) OR ((s.company_code IS NULL OR TRIM(s.company_code) = '') AND UPPER(TRIM(s.consignee_company)) IN ($ph))");
+    $q->execute(array_merge($upper, $upper));
+    $byUpper = array_combine($upper, $codes);
+
+    foreach (stock_rows_with_custody($pdo, $q->fetchAll(PDO::FETCH_ASSOC)) as $entry) {
+        $qty = stock_unit_availability($entry)['available'];
+        if ($qty <= 0) continue;
+        $company = $byUpper[strtoupper(trim((string)($entry['company_code'] ?: $entry['consignee_company'])))] ?? null;
+        if ($company === null) continue;
+        if ($qty === 1) {
+            foreach ([$entry['purbani_serial_number'] ?? '', $entry['prd_serial_number'] ?? ''] as $idVal) {
+                if (trim((string)$idVal) !== '' && isset($oldTags[$company . '|' . strtolower(trim((string)$idVal))])) continue 2;
+            }
+        }
+        $key = inventory_stock_entry_category($entry, $categories) ?? 'other';
+        if ($key !== $resolvedKey) continue;
+
+        $totals['new'] += $qty;
+        $totals['total'] += $qty;
+        if (isset($companyTotals[$company])) {
+            $companyTotals[$company]['new'] += $qty;
+            $companyTotals[$company]['total'] += $qty;
+        }
+
+        $unitPrice = (float)($entry['unit_price'] ?? 0);
+        $totalCost = (float)($entry['total_cost'] ?? 0);
+        if ($unitPrice <= 0 && $totalCost > 0 && $qty > 0) {
+            $unitPrice = $totalCost / $qty;
+        }
+        $lineVal = $unitPrice > 0 ? ($unitPrice * $qty) : $totalCost;
+        if ($lineVal > 0) $totals['total_value'] += $lineVal;
+
+        $specData = json_decode((string)($entry['specification_data'] ?? '{}'), true);
+        if (!is_array($specData)) $specData = [];
+        $wParts = array_filter([
+            trim((string)($entry['replacement_warranty'] ?? '')) !== '' ? ('Repl: ' . trim((string)$entry['replacement_warranty'])) : '',
+            trim((string)($entry['service_warranty'] ?? '')) !== '' ? ('Svc: ' . trim((string)$entry['service_warranty'])) : '',
+        ]);
+        $pfLabel = implode(' · ', array_filter([
+            trim((string)($entry['purchase_for_user'] ?? '')),
+            trim((string)($entry['purchased_for_user_id'] ?? '')) !== '' ? ('ID: ' . trim((string)$entry['purchased_for_user_id'])) : '',
+            trim((string)($entry['purchased_user_dept'] ?? '')),
+        ]));
+        $reqId = trim((string)($entry['requisition_id'] ?? ''));
+
+        $items[] = [
+            'record_id' => 'NEW-' . (int)$entry['id'],
+            'stock_in_id' => (int)$entry['id'],
+            'source' => 'new',
+            'source_label' => 'New Stock In',
+            'status' => 'Available',
+            'condition' => trim((string)($entry['present_status'] ?? 'In Stock')) ?: 'In Stock',
+            'company' => $company,
+            'company_name' => $companies[$company] ?? $company,
+            'name' => (string)($entry['product_name'] ?? ''),
+            'model' => (string)($entry['brand_model'] ?? ''),
+            'tag' => (string)($entry['purbani_serial_number'] ?? ''),
+            'serial' => (string)($entry['prd_serial_number'] ?? ''),
+            'qty' => $qty,
+            'received' => (string)($entry['sr_date'] ?: substr((string)($entry['created_at'] ?? ''), 0, 10)),
+            'origin' => $reqId !== '' ? ('Requisition ' . $reqId) : 'Direct stock in',
+            'location' => 'Main Stock / IT Store',
+            'specification' => main_stock_extract_specs($specData, (string)($entry['specification'] ?? '')),
+            'vendor' => trim((string)($entry['purchase_from'] ?? '')),
+            'purchase_date' => trim((string)($entry['sr_date'] ?? '')),
+            'challan_no' => trim((string)($entry['challan_no'] ?? '')),
+            'requisition_id' => $reqId,
+            'warranty' => implode(' · ', $wParts),
+            'unit_price' => $unitPrice,
+            'total_cost' => $lineVal,
+            'purchased_for' => $pfLabel,
+            'previous_holder' => '',
+            'cycle' => 0,
+            'comments' => trim((string)($entry['comments'] ?? '')),
+        ];
+    }
+
+    usort($items, fn($a, $b) => strcmp($b['received'], $a['received']) ?: strcmp($a['tag'], $b['tag']) ?: strcmp($a['name'], $b['name']));
+
+    $allDeviceLinks = [];
+    foreach ($categories as $k => $c) {
+        $allDeviceLinks[] = ['key' => $k, 'title' => $c['title'], 'icon' => $c['icon']];
+    }
+
+    $payload = [
+        'device' => $deviceMeta,
+        'companies' => array_values($companyTotals),
+        'totals' => $totals,
+        'items' => $items,
+        'all_devices' => $allDeviceLinks,
+    ];
     $payload['version'] = substr(hash('sha256', json_encode($payload)), 0, 16);
     $payload['generated_at'] = date('c');
     return $payload;

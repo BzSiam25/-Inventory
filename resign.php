@@ -1,12 +1,108 @@
 <?php
 require_once __DIR__.'/config.php';
 require_once __DIR__.'/it_clearance_helper.php';
+require_once __DIR__.'/it_clearance_documents_helper.php';
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 if (!isset($_SESSION['emp_id'])) {
+    if (isset($_GET['doc_action']) || isset($_POST['doc_action'])) {
+        header('Content-Type: application/json');
+        http_response_code(401);
+        echo json_encode(['success' => false, 'message' => 'Session expired. Please sign in again.']);
+        exit();
+    }
     header("Location: login.php");
     exit();
+}
+
+ensure_clearance_documents_schema($pdo);
+$_SESSION['it_clearance_csrf']??=bin2hex(random_bytes(32));
+
+// Real-time AJAX endpoints for HR Resignation / IT Clearance Form PDF & Image uploads
+$docAction = (string)($_POST['doc_action'] ?? $_GET['doc_action'] ?? '');
+if ($docAction !== '') {
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store');
+    $serverTime = (new DateTimeImmutable('now', new DateTimeZone('Asia/Dhaka')))->format('h:i:s A');
+    try {
+        if ($docAction === 'emp_lookup') {
+            $emp = clearance_employee($pdo, (string)($_GET['emp_id'] ?? ''));
+            $stats = clearance_documents_stats($pdo, (string)$emp['emp_id']);
+            echo json_encode([
+                'success' => true,
+                'employee' => [
+                    'emp_id' => (string)$emp['emp_id'],
+                    'name' => (string)($emp['name'] ?? ''),
+                    'department' => (string)($emp['department'] ?? ''),
+                    'designation' => (string)($emp['designation'] ?? ''),
+                    'office' => (string)($emp['office'] ?? ''),
+                ],
+                'stats' => $stats,
+                'server_time' => $serverTime,
+            ], JSON_UNESCAPED_UNICODE);
+            exit();
+        }
+        if ($docAction === 'list') {
+            $filterEmp = trim((string)($_GET['emp_id'] ?? ''));
+            $statsEmp = $filterEmp !== '' ? $filterEmp : trim((string)($_GET['stats_emp_id'] ?? ''));
+            $searchQ = trim((string)($_GET['q'] ?? ''));
+            echo json_encode([
+                'success' => true,
+                'documents' => clearance_documents_list($pdo, $filterEmp, $searchQ, 100),
+                'stats' => clearance_documents_stats($pdo, $statsEmp),
+                'server_time' => $serverTime,
+            ], JSON_UNESCAPED_UNICODE);
+            exit();
+        }
+        if ($docAction === 'upload' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+            if (!hash_equals($_SESSION['it_clearance_csrf'], (string)($_POST['csrf'] ?? ''))) {
+                http_response_code(403);
+                throw new RuntimeException('Session expired. Refresh the page and try again.');
+            }
+            $empId = trim((string)($_POST['emp_id'] ?? ''));
+            $title = (string)($_POST['document_title'] ?? '');
+            $remarks = (string)($_POST['remarks'] ?? '');
+            $uploaded = clearance_document_store($pdo, $empId, $_FILES['clearance_files'] ?? [], $title, $remarks);
+            $filterEmp = trim((string)($_POST['filter_emp_id'] ?? ''));
+            $searchQ = trim((string)($_POST['q'] ?? ''));
+            echo json_encode([
+                'success' => true,
+                'message' => count($uploaded) . ' clearance form file(s) uploaded successfully.',
+                'uploaded' => $uploaded,
+                'documents' => clearance_documents_list($pdo, $filterEmp, $searchQ, 100),
+                'stats' => clearance_documents_stats($pdo, $empId),
+                'server_time' => $serverTime,
+            ], JSON_UNESCAPED_UNICODE);
+            exit();
+        }
+        if ($docAction === 'delete' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+            if (!hash_equals($_SESSION['it_clearance_csrf'], (string)($_POST['csrf'] ?? ''))) {
+                http_response_code(403);
+                throw new RuntimeException('Session expired. Refresh the page and try again.');
+            }
+            $deleted = clearance_document_delete($pdo, (int)($_POST['doc_id'] ?? 0));
+            $filterEmp = trim((string)($_POST['filter_emp_id'] ?? ''));
+            $searchQ = trim((string)($_POST['q'] ?? ''));
+            echo json_encode([
+                'success' => true,
+                'message' => 'Removed "' . ($deleted['original_file_name'] ?? 'document') . '".',
+                'documents' => clearance_documents_list($pdo, $filterEmp, $searchQ, 100),
+                'stats' => clearance_documents_stats($pdo, $filterEmp !== '' ? $filterEmp : (string)($deleted['emp_id'] ?? '')),
+                'server_time' => $serverTime,
+            ], JSON_UNESCAPED_UNICODE);
+            exit();
+        }
+        http_response_code(400);
+        echo json_encode(['success' => false, 'message' => 'Unsupported clearance document action.']);
+        exit();
+    } catch (Throwable $e) {
+        if (http_response_code() < 400) {
+            http_response_code(422);
+        }
+        echo json_encode(['success' => false, 'message' => $e->getMessage()], JSON_UNESCAPED_UNICODE);
+        exit();
+    }
 }
 
 $message = "";
@@ -14,8 +110,8 @@ $alert_type = "";
 $assigned_assets = [];
 $searched_emp_id = "";
 $emp_details = null;
+$searched_employee_obj = null;
 
-$_SESSION['it_clearance_csrf']??=bin2hex(random_bytes(32));
 if($_SERVER['REQUEST_METHOD']==='POST'){
     $searched_emp_id=trim($_POST['emp_id']??'');
     try{
@@ -28,12 +124,17 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
             if($result['returned']>0){$clearanceOffice=clearance_employee($pdo,$searched_emp_id)['office'];$message.=' <a href="old_stock_in.php?company='.urlencode($clearanceOffice).'">Open Old Stock In</a>';}
         }
         if(in_array($_POST['action']??'',['search','release'],true)){
-            $employee=clearance_employee($pdo,$searched_emp_id);$emp_details=['name'=>$employee['name'],'dept'=>$employee['department']??'','desig'=>$employee['designation']??''];
+            $employee=clearance_employee($pdo,$searched_emp_id);
+            $emp_details=['name'=>$employee['name'],'dept'=>$employee['department']??'','desig'=>$employee['designation']??'','office'=>$employee['office']??''];
+            $searched_employee_obj=['emp_id'=>(string)$employee['emp_id'],'name'=>(string)($employee['name']??''),'department'=>(string)($employee['department']??''),'designation'=>(string)($employee['designation']??''),'office'=>(string)($employee['office']??'')];
             foreach(clearance_assets_for_employee($pdo,$employee) as $row)$assigned_assets[]=['id'=>(int)$row['id'],'version'=>internal_asset_version($row),'table'=>$row['category_display'],'purbani_serial_number'=>$row['purbani_serial_number'],'item_name'=>$row['item_name'],'brand_model'=>$row['brand_model'],'pending'=>json_decode($row['custom_fields']??'{}',true)['clearance_pending']??[]];
-            if(!$assigned_assets&&$message===''){$message='No active assigned assets found for Employee ID: '.htmlspecialchars($searched_emp_id);$alert_type='warning';}
+            if(!$assigned_assets&&$message===''){$message='No active assigned assets found for Employee ID: '.htmlspecialchars($searched_emp_id).'. You can still upload their signed HR resignation / clearance form below.';$alert_type='warning';}
         }
     }catch(Throwable $e){$message=htmlspecialchars($e->getMessage());$alert_type='danger';}
 }
+$initial_doc_stats = clearance_documents_stats($pdo, $searched_employee_obj['emp_id'] ?? '');
+$initial_docs = clearance_documents_list($pdo, $searched_employee_obj['emp_id'] ?? '', '', 100);
+$initial_server_time = (new DateTimeImmutable('now', new DateTimeZone('Asia/Dhaka')))->format('h:i:s A');
 // Calculate Stats
 $total_processed = 0;
 $pending_return = 0;
@@ -139,12 +240,18 @@ try {
         /* Stats Cards */
         .stats-grid {
             display: grid;
-            grid-template-columns: repeat(4, 1fr);
+            grid-template-columns: repeat(5, 1fr);
             gap: 0.75rem;
             margin-bottom: 1rem;
         }
 
-        @media (max-width: 992px) {
+        @media (max-width: 1100px) {
+            .stats-grid {
+                grid-template-columns: repeat(3, 1fr);
+            }
+        }
+
+        @media (max-width: 768px) {
             .stats-grid {
                 grid-template-columns: repeat(2, 1fr);
             }
@@ -180,6 +287,7 @@ try {
         .stat-icon.orange { background: #FFF7ED; color: #EA580C; }
         .stat-icon.green { background: #F0FDF4; color: #16A34A; }
         .stat-icon.purple { background: #FAF5FF; color: #9333EA; }
+        .stat-icon.teal { background: #ECFEFF; color: #0891B2; }
         .stat-details h4 { margin: 0; font-size: 1.25rem; font-weight: 700; color: #0F172A; line-height: 1.2; }
         .stat-details p { margin: 0; font-size: 0.72rem; color: #64748B; font-weight: 600; text-transform: uppercase; letter-spacing: 0.4px; }
 
@@ -398,6 +506,239 @@ try {
             box-shadow: 0 5px 12px rgba(37, 99, 235, 0.32);
             color: #FFFFFF;
         }
+
+        /* Signed HR Clearance Form Upload Module */
+        .clearance-docs-header {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            margin-bottom: 0.85rem;
+        }
+        .live-sync-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 0.72rem;
+            font-weight: 600;
+            color: #0F766E;
+            background: #F0FDFA;
+            border: 1px solid #CCFBF1;
+            padding: 3px 9px;
+            border-radius: 999px;
+        }
+        .live-sync-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: #10B981;
+            box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.2);
+        }
+        .clearance-drop-zone {
+            border: 2px dashed #CBD5E1;
+            border-radius: 10px;
+            background: #F8FAFC;
+            padding: 1rem 1.25rem;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+        .clearance-drop-zone:hover,
+        .clearance-drop-zone.is-dragover {
+            border-color: #2563EB;
+            background: #EFF6FF;
+        }
+        .clearance-drop-icon {
+            width: 42px;
+            height: 42px;
+            border-radius: 10px;
+            background: #DBEAFE;
+            color: #2563EB;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.15rem;
+            margin-bottom: 6px;
+        }
+        .doc-queue-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+            gap: 8px;
+            margin-top: 10px;
+        }
+        .doc-queue-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 6px 8px;
+            background: #FFFFFF;
+            border: 1px solid #E2E8F0;
+            border-radius: 8px;
+        }
+        .doc-queue-thumb {
+            width: 34px;
+            height: 34px;
+            border-radius: 6px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            flex-shrink: 0;
+        }
+        .doc-thumb-pdf { background: #FEF2F2; color: #DC2626; font-size: 1rem; }
+        .doc-thumb-img { background: #EFF6FF; color: #2563EB; }
+        .doc-queue-thumb img { width: 100%; height: 100%; object-fit: cover; }
+        .doc-queue-meta { min-width: 0; flex: 1; }
+        .doc-queue-name {
+            font-size: 0.78rem;
+            font-weight: 600;
+            color: #0F172A;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .clearance-repo-toolbar {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            margin-bottom: 10px;
+            padding-top: 10px;
+            border-top: 1px solid #E2E8F0;
+        }
+        .clearance-scope-tabs {
+            display: inline-flex;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+        .clearance-scope-btn {
+            border: 1px solid #CBD5E1;
+            background: #F8FAFC;
+            color: #475569;
+            font-size: 0.76rem;
+            font-weight: 600;
+            padding: 4px 10px;
+            border-radius: 6px;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            transition: all 0.15s;
+        }
+        .clearance-scope-btn.active {
+            background: #0F172A;
+            border-color: #0F172A;
+            color: #FFFFFF;
+        }
+        .clearance-docs-list {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            max-height: 400px;
+            overflow-y: auto;
+        }
+        .doc-record-card {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 10px 12px;
+            border: 1px solid #E2E8F0;
+            border-radius: 9px;
+            background: #FFFFFF;
+            transition: border-color 0.15s, box-shadow 0.15s;
+        }
+        .doc-record-card:hover {
+            border-color: #BFDBFE;
+            box-shadow: 0 2px 8px rgba(37, 99, 235, 0.06);
+        }
+        .doc-card-thumb {
+            width: 54px;
+            height: 54px;
+            border-radius: 8px;
+            border: 1px solid #E2E8F0;
+            background: #F8FAFC;
+            padding: 0;
+            overflow: hidden;
+            flex-shrink: 0;
+            display: inline-flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+        }
+        .doc-card-thumb img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+        .doc-card-thumb-pdf {
+            background: #FEF2F2;
+            border-color: #FECACA;
+            color: #DC2626;
+            font-size: 1.15rem;
+            gap: 1px;
+        }
+        .doc-card-thumb-pdf span {
+            font-size: 0.62rem;
+            font-weight: 800;
+            letter-spacing: 0.04em;
+        }
+        .doc-record-info {
+            min-width: 0;
+            flex: 1;
+        }
+        .doc-record-title {
+            font-size: 0.84rem;
+        }
+        .doc-record-emp {
+            font-size: 0.78rem;
+            margin-bottom: 2px;
+        }
+        .doc-record-meta {
+            font-size: 0.73rem;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+        .doc-record-remarks {
+            margin-top: 3px;
+            font-size: 0.74rem;
+            color: #475569;
+            background: #F8FAFC;
+            border-left: 2px solid #CBD5E1;
+            padding: 2px 7px;
+            border-radius: 3px;
+        }
+        .doc-record-actions {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            flex-shrink: 0;
+        }
+        .doc-empty-state {
+            text-align: center;
+            padding: 2rem 1rem;
+            color: #64748B;
+            background: #F8FAFC;
+            border: 1px dashed #CBD5E1;
+            border-radius: 8px;
+        }
+        .doc-empty-state i {
+            font-size: 1.65rem;
+            color: #94A3B8;
+            margin-bottom: 6px;
+            display: block;
+        }
+        @media (max-width: 768px) {
+            .doc-record-card {
+                flex-wrap: wrap;
+            }
+            .doc-record-actions {
+                width: 100%;
+                justify-content: flex-end;
+            }
+        }
     </style>
 </head>
 <body>
@@ -451,6 +792,13 @@ try {
                 <div class="stat-details">
                     <h4><?= $total_processed ?></h4>
                     <p>Total Processed</p>
+                </div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-icon teal"><i class="fa-solid fa-file-signature"></i></div>
+                <div class="stat-details">
+                    <h4 id="statClearanceDocs"><?= (int)$initial_doc_stats['total_docs'] ?></h4>
+                    <p>Signed Forms</p>
                 </div>
             </div>
         </div>
@@ -560,10 +908,141 @@ try {
                 </form>
             </div>
         <?php endif; ?>
+
+        <!-- REAL-TIME HR RESIGNATION / SIGNED CLEARANCE FORM UPLOAD MODULE -->
+        <div class="base-card-compact" id="clearanceDocsModule">
+            <div class="clearance-docs-header">
+                <div class="section-label m-0 flex-grow-1">
+                    <i class="fa-solid fa-file-signature text-primary"></i>
+                    HR RESIGNATION / SIGNED CLEARANCE FORM UPLOAD (PDF &amp; IMAGE)
+                </div>
+                <div class="d-flex align-items-center gap-2">
+                    <span class="live-sync-pill" role="status">
+                        <span class="live-sync-dot"></span>
+                        <span id="clearanceLiveStatus">Live · Synced <?= htmlspecialchars($initial_server_time) ?></span>
+                    </span>
+                    <button type="button" class="btn btn-sm btn-light border" id="clearanceDocRefreshBtn" title="Refresh list">
+                        <i class="fa-solid fa-rotate"></i>
+                    </button>
+                </div>
+            </div>
+
+            <p class="small text-muted mb-3">
+                Upload the HR resignation / clearance form signed by department heads as a <strong>PDF</strong> or <strong>photo (JPG, PNG, WEBP)</strong>. Files are saved immediately to the database with real-time preview and company-scoped access control.
+            </p>
+
+            <div id="clearanceDocFeedback" class="d-none" role="alert"></div>
+
+            <form id="clearanceDocUploadForm" enctype="multipart/form-data" novalidate>
+                <div class="row g-2 mb-2">
+                    <div class="col-md-4">
+                        <label class="form-label" for="clearanceDocEmpId">Employee ID <span class="text-danger">*</span></label>
+                        <div class="input-group input-group-sm">
+                            <input type="text" inputmode="numeric" class="form-control" id="clearanceDocEmpId" name="emp_id" placeholder="e.g., 12000130" value="<?= htmlspecialchars($searched_employee_obj['emp_id'] ?? '') ?>" autocomplete="off" required>
+                            <button type="button" class="btn btn-outline-primary" id="clearanceDocLookupBtn">
+                                <i class="fa-solid fa-user-check"></i> Verify
+                            </button>
+                        </div>
+                        <div id="clearanceDocEmpStatus" class="form-text text-muted">Enter Employee ID to attach signed clearance form(s).</div>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label" for="clearanceDocTitle">Document Title</label>
+                        <input type="text" class="form-control" id="clearanceDocTitle" name="document_title" maxlength="200" value="HR Resignation / Clearance Form" placeholder="e.g., HR Signed Clearance Form">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label" for="clearanceDocRemarks">Signatures / Remarks <span class="text-muted fw-normal">(Optional)</span></label>
+                        <input type="text" class="form-control" id="clearanceDocRemarks" name="remarks" maxlength="1000" placeholder="e.g., Signed by HR, Accounts, Admin &amp; IT">
+                    </div>
+                </div>
+
+                <div id="clearanceDocEmpPreview" class="p-2 px-3 rounded-2 bg-light border mb-2" hidden></div>
+
+                <div id="clearanceDropZone" class="clearance-drop-zone mb-2" role="button" tabindex="0" aria-label="Upload signed clearance form PDF or images">
+                    <input type="file" id="clearanceFileInput" name="clearance_files[]" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp" multiple hidden>
+                    <div class="clearance-drop-icon"><i class="fa-solid fa-cloud-arrow-up"></i></div>
+                    <div class="fw-bold text-dark" style="font-size: 0.85rem;">Drag &amp; drop signed HR form here, or click to browse</div>
+                    <div class="text-muted" style="font-size: 0.74rem;">Supports PDF, JPG, JPEG, PNG, WEBP · Up to 10 files at once · Max 20 MB each</div>
+                </div>
+
+                <div id="clearanceFileQueue" class="doc-queue-grid mb-2" hidden></div>
+
+                <div id="clearanceUploadProgressWrap" class="mb-2" hidden>
+                    <div class="d-flex justify-content-between small text-primary fw-semibold mb-1">
+                        <span id="clearanceUploadProgressLabel">Uploading…</span>
+                    </div>
+                    <div class="progress" style="height: 7px;">
+                        <div id="clearanceUploadProgressBar" class="progress-bar progress-bar-striped progress-bar-animated bg-primary" role="progressbar" style="width: 0%;" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
+                    </div>
+                </div>
+
+                <div class="d-flex justify-content-end mb-2">
+                    <button type="submit" id="clearanceUploadBtn" class="btn-release" disabled>
+                        <i class="fa-solid fa-upload"></i> Upload Signed Form
+                    </button>
+                </div>
+            </form>
+
+            <!-- Live Uploaded Clearance Forms List -->
+            <div class="clearance-repo-toolbar">
+                <div class="clearance-scope-tabs" role="tablist" aria-label="Filter clearance forms">
+                    <button type="button" class="clearance-scope-btn" id="clearanceTabEmployee" hidden aria-pressed="false">
+                        <i class="fa-regular fa-user"></i>
+                        <span class="tab-emp-label">Selected Employee</span>
+                        <span class="badge bg-primary rounded-pill" id="clearanceEmpTabCount"><?= (int)$initial_doc_stats['employee_doc_count'] ?></span>
+                    </button>
+                    <button type="button" class="clearance-scope-btn active" id="clearanceTabAll" aria-pressed="true">
+                        <i class="fa-solid fa-folder-open"></i>
+                        <span>All Signed Forms</span>
+                        <span class="badge bg-secondary rounded-pill" id="clearanceAllTabCount"><?= (int)$initial_doc_stats['total_docs'] ?></span>
+                    </button>
+                </div>
+                <div style="min-width: 220px; flex: 0 1 280px;">
+                    <input type="search" id="clearanceDocSearch" class="form-control" placeholder="Filter by Emp ID, name, file, remarks...">
+                </div>
+            </div>
+
+            <div id="clearanceDocsList" class="clearance-docs-list"></div>
+        </div>
     </div>
 </div>
 </div>
 </div>
+
+<!-- Inline PDF & Image Preview Modal -->
+<div class="modal fade" id="clearancePreviewModal" tabindex="-1" aria-labelledby="clearancePreviewTitle" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content" style="border-radius: 12px; overflow: hidden;">
+            <div class="modal-header py-2 px-3 bg-light">
+                <div>
+                    <h5 class="modal-title fw-bold mb-0" id="clearancePreviewTitle" style="font-size: 0.95rem;">Clearance Form Preview</h5>
+                    <div id="clearancePreviewMeta" class="small text-muted" style="font-size: 0.74rem;"></div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-3" id="clearancePreviewBody"></div>
+            <div class="modal-footer py-2 px-3 bg-light">
+                <a href="#" id="clearancePreviewOpenBtn" target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary">
+                    <i class="fa-solid fa-arrow-up-right-from-square me-1"></i> Open in New Tab
+                </a>
+                <a href="#" id="clearancePreviewDownloadBtn" class="btn btn-sm btn-primary">
+                    <i class="fa-solid fa-download me-1"></i> Download File
+                </a>
+                <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+window.itClearanceDocsConfig = <?= json_encode([
+    'csrf' => $_SESSION['it_clearance_csrf'],
+    'initialEmployee' => $searched_employee_obj,
+    'initialDocs' => $initial_docs,
+    'initialStats' => $initial_doc_stats,
+    'serverTime' => $initial_server_time,
+], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) ?>;
+</script>
+<script src="js/it_clearance_docs.js?v=<?= filemtime(__DIR__ . '/js/it_clearance_docs.js') ?>"></script>
 </body>
 </html>

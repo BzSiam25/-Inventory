@@ -142,6 +142,16 @@ if ($search_filter['sql'] !== '') {
 $where_clauses[]=($show_deleted?'':'NOT ')."EXISTS (SELECT 1 FROM purchase_history_hidden h WHERE h.source_type=u.src_type AND h.source_id=u.raw_id)";
 $where_sql = implode(' AND ', $where_clauses);
 
+// Check optional legacy column on stock_in so fresh schemas without returned_asset_id work cleanly
+$stock_in_has_returned_col = false;
+try {
+    $si_cols = $pdo->query("SHOW COLUMNS FROM stock_in")->fetchAll(PDO::FETCH_COLUMN);
+    $stock_in_has_returned_col = in_array('returned_asset_id', $si_cols, true);
+} catch (Exception $e) {}
+$stock_in_return_cond = $stock_in_has_returned_col
+    ? " AND (COALESCE(s.returned_asset_id,0)=0 OR NOT EXISTS (SELECT 1 FROM assets returned_asset WHERE returned_asset.id=s.returned_asset_id AND returned_asset.delete_flag=0))"
+    : "";
+
 // Unified Raw Query Block
 $base_union_sql = "
     SELECT 
@@ -198,7 +208,7 @@ $base_union_sql = "
         ((SELECT GROUP_CONCAT(CONCAT(d.id,':',COALESCE(NULLIF(d.document_type,''),'Document'),':',COALESCE(NULLIF(d.original_file_name,''),d.stored_file_name,'Attachment')) SEPARATOR '||') FROM stock_in_documents d WHERE d.stock_in_id=s.id AND d.status='active')) COLLATE utf8mb4_unicode_ci AS doc_list,
         CONVERT(NULL USING utf8mb4) COLLATE utf8mb4_unicode_ci AS recovered_documents
     FROM stock_in s LEFT JOIN products p ON p.id=s.product_id
-    WHERE s.quantity>0 AND (COALESCE(s.returned_asset_id,0)=0 OR NOT EXISTS (SELECT 1 FROM assets returned_asset WHERE returned_asset.id=s.returned_asset_id AND returned_asset.delete_flag=0))
+    WHERE s.quantity>0{$stock_in_return_cond}
 ";
 
 // 4. Summary Key Performance Metrics

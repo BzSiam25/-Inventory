@@ -114,8 +114,9 @@ CREATE TABLE `assets` (
   PRIMARY KEY (`id`),
   KEY `fk_assets_category_id` (`category_id`),
   KEY `idx_assets_company_stock` (`company_code`(100),`delete_flag`,`scrap_flag`),
+  KEY `idx_assets_cat_company_stock` (`category_id`,`company_code`(50),`delete_flag`,`scrap_flag`),
   CONSTRAINT `fk_assets_category_id` FOREIGN KEY (`category_id`) REFERENCES `categories` (`id`) ON DELETE CASCADE
-) ENGINE=InnoDB AUTO_INCREMENT=1454 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=1460 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -136,7 +137,7 @@ INSERT INTO `assets` VALUES
 (734,1,'HO','SVR',9,'HO-SVR-9','Service Tag: 7TZP4X3','Server','Dell EMC PowerEdge R350','Global Brand Pvt. Ltd.','2023-08-13','3 Years','Running',NULL,NULL,0,0,0,NULL,'2026-11-28 10:38:34','{\"specification\":\"Processor: Intel Xeon E-2334-3.4 GHZ upto 4.80 Ghz, RAM: 32 GB, Storage:\",\"used_for\":\"Primary Mail Server\",\"installed_location\":\"Server Room\",\"orig_ndex\":\"8\"}','2026-11-28 04:38:34','2026-11-28 04:38:34',0.00),
 (735,1,'HO','SVR',10,'HO-SVR-10','GBS0GX00056E','Server','Asus RS100-E9-P12',NULL,NULL,'Expired','Running',NULL,NULL,0,0,0,NULL,'2026-11-28 10:38:34','{\"specification\":\"Processor: Intel Xeon E3-1220-3.0 GHZ , RAM: 32 GB, Storage: 1 TB x2 , 2 TB x 1\",\"used_for\":\"Attendance Server\",\"installed_location\":\"Server Room\",\"orig_ndex\":\"9\"}','2026-11-28 04:38:34','2026-11-28 04:38:34',0.00),
 (736,2,'HO','LP',1,'HO-LP-1','PF17EWAQL','Laptop','ASUS Notebook X456 U',NULL,'2016-10-20','Expired','Out of Order','Old User: Md. Abu Hena Mostafa Kamal, 12000130, Manager-IT, IT, Head Office',NULL,0,0,0,'HO-1st Floor','2026-11-28 10:38:34','{\"h_w_replace_history\":\"\",\"processor\":\"Intel Core i5-8250U 1.60 GHz\",\"ram\":\"8 GB\",\"nv\":null,\"ssd\":null,\"hdd\":\"HDD 500 GB\",\"display_size\":\"14\",\"existing_user\":null,\"existing_user_id\":null,\"existing_user_designation\":null,\"existing_section\":\"IT\",\"existing_dept\":null,\"existing_company\":\"Head Office\",\"purchased_for_user\":\"Sharif Razi Al Mahmud\",\"purchased_for_user_id\":\"16000120\",\"purchased_for_user_designation\":\"Manager\",\"purchased_for_dept\":\"HR & Administration\",\"purchased_for_user_company\":\"HO\",\"orig_ndex\":null}','2026-11-28 04:38:34','2026-11-28 04:38:34',0.00),
-(737,2,'HO','LP',2,'HO-LP-2','CND1516QKV','Laptop','HP Laptop 15s-du3561TU',NULL,NULL,NULL,'Running',NULL,NULL,0,0,0,'Lake-3rd Floor','2026-11-28 10:38:34','{\"h_w_replace_history\":\"\",\"processor\":\"HP 8th Gen Intel Core i5 8250U (1.60-3.40GHz, 4GB 2400MHz (2 Slot),\\r\\n 1TB 5400rpm HDD, 2GB NVIDIA GeForce 930MX (Laptop)\",\"ram\":\"8 GB\",\"nv\":null,\"ssd\":\"256 GB\",\"hdd\":\"1 TB\",\"display_size\":\"14\",\"existing_user\":\"Md. Shakhawat Hossain\",\"existing_user_id\":\"12000129\",\"existing_user_designation\":\"Sr. Manager\",\"existing_section\":\"IT\",\"existing_dept\":\"HRM & Administration\",\"existing_company\":\"Head Office\",\"purchased_for_user\":\"Md. Shakhawat Hossain\",\"purchased_for_user_id\":\"12000129\",\"purchased_for_user_designation\":\"Sr. Manager\",\"purchased_for_dept\":\"HR & Administration\",\"purchased_for_user_company\":\"HO\",\"orig_ndex\":\"1\"}','2026-11-28 04:38:34','2026-11-28 04:38:34',0.00),
+(737,2,'KSML','LP',2,'KSML-LP-2','CND1516QKV','Laptop','HP Laptop 15s-du3561TU',NULL,NULL,NULL,'Running',NULL,NULL,0,0,0,'KSML','2026-11-28 10:38:34','{\"h_w_replace_history\":\"\",\"processor\":\"HP 8th Gen Intel Core i5 8250U (1.60-3.40GHz, 4GB 2400MHz (2 Slot),\\r\\n 1TB 5400rpm HDD, 2GB NVIDIA GeForce 930MX (Laptop)\",\"ram\":\"8 GB\",\"nv\":null,\"ssd\":\"256 GB\",\"hdd\":\"1 TB\",\"display_size\":\"14\",\"existing_user\":\"Hazrat Ali\",\"existing_user_id\":\"12005808\",\"existing_user_designation\":\"Production Officer\",\"existing_section\":\"Ring\",\"existing_dept\":\"Production\",\"existing_company\":\"KSML\",\"purchased_for_user\":\"Md. Shakhawat Hossain\",\"purchased_for_user_id\":\"12000129\",\"purchased_for_user_designation\":\"Sr. Manager\",\"purchased_for_dept\":\"HR & Administration\",\"purchased_for_user_company\":\"HO\",\"orig_ndex\":\"1\",\"purchased_for_user_section\":\"\",\"existing_user_name\":\"Hazrat Ali\",\"existing_user_email\":\"ksml.production@purbanigroup.com\",\"allocation_scope\":\"employee\",\"old_user\":\"Md. Shakhawat Hossain\",\"assign_date\":\"2026-11-28\",\"office_transfer\":{\"from_company\":\"HO\",\"to_company\":\"KSML\",\"received_on\":\"2026-11-28\",\"previous_holder\":{\"emp_id\":\"12000129\",\"name\":\"Md. Shakhawat Hossain\",\"designation\":\"Sr. Manager\",\"department\":\"HRM & Administration\",\"section\":\"IT\",\"email\":\"\",\"date_of_joining\":null,\"company\":\"HO\"},\"purchase_origin\":{\"name\":\"Md. Shakhawat Hossain\",\"emp_id\":\"12000129\",\"designation\":\"Sr. Manager\",\"department\":\"HR & Administration\",\"section\":\"\",\"company\":\"HO\"},\"original_asset_tag\":\"HO-LP-2\",\"history_id\":100}}','2026-11-28 04:38:34','2026-11-28 07:06:16',0.00),
 (738,2,'HO','LP',3,'HO-LP-3','PF0P5BFU','Laptop','Lenavo Ideapad 310-14IKB','Sys International',NULL,NULL,'Running',NULL,NULL,0,0,0,'HO-6th Floor','2026-11-28 10:38:34','{\"h_w_replace_history\":\"\",\"processor\":\"Intel core i3-7100U CPU 2.40 GHz\",\"ram\":\"4 GB\",\"nv\":null,\"ssd\":null,\"hdd\":\"256 GB\",\"display_size\":null,\"existing_user\":\"Sheikh Md. Istiaque Ahmmed\",\"existing_user_id\":\"14000105\",\"existing_user_designation\":\"Deputy Manager\",\"existing_section\":\"Marketing\",\"existing_dept\":\"Marketing\",\"existing_company\":\"Head Office\",\"purchased_for_user\":\"Aminur Rahman\",\"purchased_for_user_id\":\"10000000\",\"purchased_for_user_designation\":\"Dy. Manager\",\"purchased_for_dept\":\"Marketing\",\"purchased_for_user_company\":\"HO\",\"orig_ndex\":\"2\"}','2026-11-28 04:38:34','2026-11-28 04:38:34',0.00),
 (739,2,'HO','LP',4,'HO-LP-4','5CD836234D','Laptop','HP Probook 440 G5',NULL,'2018-11-28','Expired','Running',NULL,NULL,0,0,0,'HO-1st Floor','2026-11-28 10:38:34','{\"h_w_replace_history\":\"\",\"processor\":\"Core i5 8th Gen 8250U (1.60 GHz GHz up to 3.40 GHz)\",\"ram\":\"4 GB\",\"nv\":null,\"ssd\":null,\"hdd\":\"1TB\",\"display_size\":\"14\",\"existing_user\":\"Md. Shakhawat Hossain\",\"existing_user_id\":\"12000129\",\"existing_user_designation\":\"Sr. Manager\",\"existing_section\":\"IT\",\"existing_dept\":\"HRM & Administration\",\"existing_company\":\"Head Office\",\"purchased_for_user\":\"Md. Shakhawat Hossain\",\"purchased_for_user_id\":\"12000129\",\"purchased_for_user_designation\":\"Sr. Manager\",\"purchased_for_dept\":\"HR & Administration\",\"purchased_for_user_company\":\"HO\",\"orig_ndex\":\"3\"}','2026-11-28 04:38:34','2026-11-28 04:38:34',0.00),
 (740,2,'HO','LP',5,'HO-LP-5','27507680 7000511','Laptop','Sony Vaio Notebook',NULL,NULL,NULL,'Out of Order','Old User: Mr. Shakhawat Hossian-IT- Sr. Manager-12000129',NULL,0,0,0,'HO-1st Floor','2026-11-28 10:38:34','{\"h_w_replace_history\":\"\",\"processor\":\"Intel core 2Duo P9700(2.80GHz)\",\"ram\":\"6GB\",\"nv\":null,\"ssd\":null,\"hdd\":\"320GB\",\"display_size\":\"13\",\"existing_user\":null,\"existing_user_id\":null,\"existing_user_designation\":null,\"existing_section\":\"IT\",\"existing_dept\":null,\"existing_company\":\"Head Office\",\"purchased_for_user\":\"Md. Shakhawat Hossain\",\"purchased_for_user_id\":\"12000129\",\"purchased_for_user_designation\":\"Sr.Manager\",\"purchased_for_dept\":\"HR & Administration\",\"purchased_for_user_company\":\"HO\",\"orig_ndex\":\"4\"}','2026-11-28 04:38:34','2026-11-28 04:38:34',0.00),
@@ -1354,6 +1355,50 @@ INSERT INTO `employee_info` VALUES
 UNLOCK TABLES;
 
 --
+-- Table structure for table `it_clearance_documents`
+--
+
+DROP TABLE IF EXISTS `it_clearance_documents`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `it_clearance_documents` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `emp_id` varchar(50) NOT NULL,
+  `emp_name` varchar(255) NOT NULL DEFAULT '',
+  `company_code` varchar(50) NOT NULL,
+  `department` varchar(255) DEFAULT NULL,
+  `designation` varchar(255) DEFAULT NULL,
+  `document_title` varchar(255) NOT NULL DEFAULT 'HR Resignation / Clearance Form',
+  `remarks` text DEFAULT NULL,
+  `original_file_name` varchar(255) NOT NULL,
+  `stored_file_name` varchar(255) NOT NULL,
+  `file_path` varchar(500) NOT NULL,
+  `file_extension` varchar(20) NOT NULL,
+  `mime_type` varchar(120) NOT NULL,
+  `file_size` bigint(20) NOT NULL DEFAULT 0,
+  `file_hash` varchar(64) DEFAULT NULL,
+  `uploaded_by` varchar(50) NOT NULL,
+  `uploaded_by_name` varchar(255) DEFAULT NULL,
+  `status` enum('active','deleted') NOT NULL DEFAULT 'active',
+  `uploaded_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `idx_clearance_doc_emp` (`emp_id`,`status`),
+  KEY `idx_clearance_doc_company` (`company_code`,`status`),
+  KEY `idx_clearance_doc_uploaded_at` (`uploaded_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Dumping data for table `it_clearance_documents`
+--
+
+LOCK TABLES `it_clearance_documents` WRITE;
+/*!40000 ALTER TABLE `it_clearance_documents` DISABLE KEYS */;
+/*!40000 ALTER TABLE `it_clearance_documents` ENABLE KEYS */;
+UNLOCK TABLES;
+
+--
 -- Table structure for table `notifications`
 --
 
@@ -1378,7 +1423,7 @@ CREATE TABLE `notifications` (
   KEY `idx_type` (`type`),
   KEY `idx_module` (`module`),
   KEY `idx_reference` (`reference_no`)
-) ENGINE=InnoDB AUTO_INCREMENT=162 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=163 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -1390,7 +1435,8 @@ LOCK TABLES `notifications` WRITE;
 INSERT INTO `notifications` VALUES
 (159,'Employee','Bulk Employee Import','Processed and imported 165 employee record(s) via Excel','18003835','Employee',NULL,'Bulk Import','manage_employees.php',0,'2026-11-28 11:02:18'),
 (160,'Employee','Bulk Employee Import','Processed and imported 43 employee record(s) via Excel','12000130','Employee',NULL,'Bulk Import','manage_employees.php',0,'2026-11-28 12:36:33'),
-(161,'Transfer','Asset Transferred','Transferred KSML-DC-22 from HO to KSML with a verified receiving employee.','KSML-DC-22','Transfer',NULL,'12000130','transfer_history.php',0,'2026-11-28 12:37:23');
+(161,'Transfer','Asset Transferred','Transferred KSML-DC-22 from HO to KSML with a verified receiving employee.','KSML-DC-22','Transfer',NULL,'12000130','transfer_history.php',0,'2026-11-28 12:37:23'),
+(162,'Transfer','Asset Transferred','Transferred KSML-LP-2 from HO to KSML with a verified receiving employee.','KSML-LP-2','Transfer',NULL,'12000130','transfer_history.php',0,'2026-11-28 13:06:16');
 /*!40000 ALTER TABLE `notifications` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -1466,7 +1512,7 @@ CREATE TABLE `products` (
   `tracking_type` varchar(50) NOT NULL DEFAULT 'Serialized Asset',
   `unit_price` decimal(12,2) DEFAULT 0.00,
   PRIMARY KEY (`id`)
-) ENGINE=MyISAM AUTO_INCREMENT=64 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=MyISAM AUTO_INCREMENT=65 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -1475,6 +1521,8 @@ CREATE TABLE `products` (
 
 LOCK TABLES `products` WRITE;
 /*!40000 ALTER TABLE `products` DISABLE KEYS */;
+INSERT INTO `products` VALUES
+(64,'Fixture Laptop MS8df8f57e','Laptop',0,'2026-11-28 07:42:37','Serialized Asset',0.00);
 /*!40000 ALTER TABLE `products` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -1969,8 +2017,9 @@ CREATE TABLE `stock_in` (
   KEY `idx_stock_in_details_status` (`details_status`),
   KEY `idx_stock_in_assigned_emp` (`assigned_employee_id`),
   KEY `idx_vendor_receipt` (`vendor_receipt_id`),
-  KEY `idx_stock_in_company` (`company_code`)
-) ENGINE=InnoDB AUTO_INCREMENT=136 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+  KEY `idx_stock_in_company` (`company_code`),
+  KEY `idx_stock_in_prod_company` (`product_id`,`company_code`(50))
+) ENGINE=InnoDB AUTO_INCREMENT=139 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -2156,7 +2205,7 @@ CREATE TABLE `transfer_history` (
   `transfer_datetime` datetime NOT NULL DEFAULT current_timestamp(),
   `internal_transfer_details` longtext DEFAULT NULL,
   PRIMARY KEY (`id`)
-) ENGINE=InnoDB AUTO_INCREMENT=100 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=105 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -2170,7 +2219,8 @@ INSERT INTO `transfer_history` VALUES
 (96,'2026-11-28 06:05:07','HO','HO','accessories_and_others','HO-OTH-49',49,12000130,'2026-11-28 12:05:07','{\"event\":\"it_clearance_return\",\"asset_id\":1240,\"item_name\":\"RAM\",\"brand_model\":\"Avexir\",\"hardware_serial\":\"AVD4UZ124001604G-1COR\",\"from\":{\"emp_id\":\"17011223\",\"name\":\"Md. Al-amin\",\"designation\":\"Asst. Officer\",\"department\":\"HR & Administration\",\"section\":\"IT\",\"email\":\"alamin.it@purbanigroup.com\",\"date_of_joining\":\"2025-04-06\",\"company\":\"HO\"},\"to\":{\"kind\":\"stock\",\"emp_id\":\"\",\"name\":\"Old Stock In — Available\",\"designation\":\"\",\"department\":\"IT Store\",\"section\":\"\"},\"handover_date\":\"2026-11-28\",\"note\":\"Received by IT through IT Clearance. Clearance record #22; condition: Good\",\"condition\":\"Working\",\"location\":\"IT Store\",\"source_module\":\"it_clearance\",\"destination_module\":\"old_stock_in\",\"cycle\":1,\"clearance\":{\"history_id\":22,\"asset_id\":1240,\"employee_id\":\"17011223\",\"employee\":{\"emp_id\":\"17011223\",\"name\":\"Md. Al-amin\",\"designation\":\"Asst. Officer\",\"department\":\"HR & Administration\",\"section\":\"IT\",\"email\":\"alamin.it@purbanigroup.com\",\"date_of_joining\":\"2025-04-06\",\"company\":\"HO\"},\"received_on\":\"2026-11-28\",\"resign_date\":\"2026-11-28\",\"last_working_date\":\"2026-11-28\",\"item_condition\":\"Good\",\"company\":\"HO\",\"recorded_by\":\"12000130\"}}'),
 (97,'2026-11-28 06:15:07','HO','HO','accessories_and_others','HO-OTH-49',49,12000130,'2026-11-28 12:15:07','{\"event\":\"return_stock_reassign\",\"asset_id\":1240,\"item_name\":\"RAM\",\"brand_model\":\"Avexir\",\"hardware_serial\":\"AVD4UZ124001604G-1COR\",\"from\":{\"kind\":\"stock\",\"emp_id\":\"\",\"name\":\"Old Stock In — Available\",\"designation\":\"\",\"department\":\"IT Store\",\"section\":\"\"},\"to\":{\"emp_id\":\"17009464\",\"name\":\"Nusrat Jahan Marjana\",\"designation\":\"Sr. Officer\",\"department\":\"HR & Administration\",\"section\":\"IT\",\"email\":\"nusrar.it@purbanigroup.com\",\"date_of_joining\":\"2023-10-01\"},\"handover_date\":\"2026-11-28\",\"note\":\"\",\"condition\":\"Working\",\"location\":\"IT Store\",\"source_module\":\"old_stock_in\",\"destination_module\":\"employee\",\"cycle\":1}'),
 (98,'2026-11-28 06:16:03','HO','HO','desktop_pc','HO-DC-22',22,12000130,'2026-11-28 12:16:03','{\"event\":\"return_stock_reassign\",\"asset_id\":894,\"item_name\":\"Desktop PC\",\"brand_model\":\"Clone\",\"hardware_serial\":null,\"from\":{\"kind\":\"stock\",\"emp_id\":\"\",\"name\":\"Old Stock In — Available\",\"designation\":\"\",\"department\":\"IT Store\",\"section\":\"\"},\"to\":{\"emp_id\":\"17009464\",\"name\":\"Nusrat Jahan Marjana\",\"designation\":\"Sr. Officer\",\"department\":\"HR & Administration\",\"section\":\"IT\",\"email\":\"nusrar.it@purbanigroup.com\",\"date_of_joining\":\"2023-10-01\"},\"handover_date\":\"2026-11-28\",\"note\":\"\",\"condition\":\"Working\",\"location\":\"IT Store\",\"source_module\":\"old_stock_in\",\"destination_module\":\"employee\",\"cycle\":1}'),
-(99,'2026-11-27 18:00:00','HO','KSML','desktop_pc','HO-DC-22',22,12000130,'2026-11-28 12:37:23','{\"event\":\"office_transfer\",\"asset_id\":894,\"item_name\":\"Desktop PC\",\"brand_model\":\"Clone\",\"hardware_serial\":null,\"old_asset_tag\":\"HO-DC-22\",\"new_asset_tag\":\"KSML-DC-22\",\"from\":{\"emp_id\":\"17009464\",\"name\":\"Nusrat Jahan Marjana\",\"designation\":\"Sr. Officer\",\"department\":\"HR & Administration\",\"section\":\"IT\",\"email\":\"nusrar.it@purbanigroup.com\",\"date_of_joining\":\"2023-10-01\",\"company\":\"HO\"},\"to\":{\"emp_id\":\"12005808\",\"name\":\"Hazrat Ali\",\"designation\":\"Production Officer\",\"department\":\"Production\",\"section\":\"Ring\",\"company\":\"KSML\",\"email\":\"ksml.production@purbanigroup.com\"},\"purchase_origin\":{\"name\":\"Nusrat Jahan Marjana\",\"emp_id\":\"\",\"designation\":\"\",\"department\":\"\",\"section\":\"\",\"company\":\"HO\"},\"handover_date\":\"2026-11-28\",\"note\":\"\"}');
+(99,'2026-11-27 18:00:00','HO','KSML','desktop_pc','HO-DC-22',22,12000130,'2026-11-28 12:37:23','{\"event\":\"office_transfer\",\"asset_id\":894,\"item_name\":\"Desktop PC\",\"brand_model\":\"Clone\",\"hardware_serial\":null,\"old_asset_tag\":\"HO-DC-22\",\"new_asset_tag\":\"KSML-DC-22\",\"from\":{\"emp_id\":\"17009464\",\"name\":\"Nusrat Jahan Marjana\",\"designation\":\"Sr. Officer\",\"department\":\"HR & Administration\",\"section\":\"IT\",\"email\":\"nusrar.it@purbanigroup.com\",\"date_of_joining\":\"2023-10-01\",\"company\":\"HO\"},\"to\":{\"emp_id\":\"12005808\",\"name\":\"Hazrat Ali\",\"designation\":\"Production Officer\",\"department\":\"Production\",\"section\":\"Ring\",\"company\":\"KSML\",\"email\":\"ksml.production@purbanigroup.com\"},\"purchase_origin\":{\"name\":\"Nusrat Jahan Marjana\",\"emp_id\":\"\",\"designation\":\"\",\"department\":\"\",\"section\":\"\",\"company\":\"HO\"},\"handover_date\":\"2026-11-28\",\"note\":\"\"}'),
+(100,'2026-11-27 18:00:00','HO','KSML','laptop','HO-LP-2',2,12000130,'2026-11-28 13:06:16','{\"event\":\"office_transfer\",\"asset_id\":737,\"item_name\":\"Laptop\",\"brand_model\":\"HP Laptop 15s-du3561TU\",\"hardware_serial\":\"CND1516QKV\",\"old_asset_tag\":\"HO-LP-2\",\"new_asset_tag\":\"KSML-LP-2\",\"from\":{\"emp_id\":\"12000129\",\"name\":\"Md. Shakhawat Hossain\",\"designation\":\"Sr. Manager\",\"department\":\"HRM & Administration\",\"section\":\"IT\",\"email\":\"\",\"date_of_joining\":null,\"company\":\"HO\"},\"to\":{\"emp_id\":\"12005808\",\"name\":\"Hazrat Ali\",\"designation\":\"Production Officer\",\"department\":\"Production\",\"section\":\"Ring\",\"company\":\"KSML\",\"email\":\"ksml.production@purbanigroup.com\"},\"purchase_origin\":{\"name\":\"Md. Shakhawat Hossain\",\"emp_id\":\"12000129\",\"designation\":\"Sr. Manager\",\"department\":\"HR & Administration\",\"section\":\"\",\"company\":\"HO\"},\"handover_date\":\"2026-11-28\",\"note\":\"\"}');
 /*!40000 ALTER TABLE `transfer_history` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -2283,7 +2333,7 @@ CREATE TABLE `user_logs` (
   KEY `idx_company` (`company_code`),
   KEY `idx_action` (`action_type`),
   KEY `idx_created` (`created_at`)
-) ENGINE=InnoDB AUTO_INCREMENT=329 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=335 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -2300,7 +2350,13 @@ INSERT INTO `user_logs` VALUES
 (325,'18003835','Super Admin','Super Admin','HO','Login','Super Admin signed in to system','192.168.123.43','Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0','2026-11-28 05:16:21'),
 (326,'12000130','Md. Abu Hena Mostafa Kamal','Super Admin','HO','Login','Super Admin signed in to system','::1','Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0','2026-11-28 05:18:23'),
 (327,'12000130','Md. Abu Hena Mostafa Kamal','Super Admin','HO','Login','Super Admin signed in to system','192.168.123.250','Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36','2026-11-28 05:43:37'),
-(328,'18003835','Super Admin','Super Admin','HO','Login','Super Admin signed in to system','::1','Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/152.0.7977.167 Safari/537.36 Antigravity/2.36.0','2026-11-28 05:50:11');
+(328,'18003835','Super Admin','Super Admin','HO','Login','Super Admin signed in to system','::1','Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/152.0.7977.167 Safari/537.36 Antigravity/2.36.0','2026-11-28 05:50:11'),
+(329,'18003835','Super Admin','super_admin','HO','IT Clearance Doc','Uploaded 2 clearance form(s) for Employee #11000101 (Ram Krishna Banik)','127.0.0.1','','2026-11-28 06:59:01'),
+(330,'18003835','Super Admin','super_admin','HO','IT Clearance Doc Delete','Removed clearance form #1 (HR_Resign_Form.pdf) for Employee #11000101','127.0.0.1','','2026-11-28 06:59:01'),
+(331,'18003835','Super Admin','super_admin','HO','IT Clearance Doc Delete','Removed clearance form #2 (Signed_Scan.png) for Employee #11000101','127.0.0.1','','2026-11-28 06:59:01'),
+(332,'18003835','Super Admin','super_admin','HO','IT Clearance Doc','Uploaded 2 clearance form(s) for Employee #11000101 (Ram Krishna Banik)','::1','Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/152.0.7977.167 Safari/537.36 Antigravity/2.36.0','2026-11-28 07:12:38'),
+(333,'18003835','Super Admin','super_admin','HO','IT Clearance Doc Delete','Removed clearance form #4 (sample_signed_form.png) for Employee #11000101','::1','Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/152.0.7977.167 Safari/537.36 Antigravity/2.36.0','2026-11-28 07:13:22'),
+(334,'18003835','Super Admin','super_admin','HO','IT Clearance Doc Delete','Removed clearance form #3 (sample_hr_clearance.pdf) for Employee #11000101','::1','Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/152.0.7977.167 Safari/537.36 Antigravity/2.36.0','2026-11-28 07:13:22');
 /*!40000 ALTER TABLE `user_logs` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -2353,4 +2409,4 @@ UNLOCK TABLES;
 /*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;
 /*!40111 SET SQL_NOTES=@OLD_SQL_NOTES */;
 
--- Dump completed on 2026-11-28 12:52:54
+-- Dump completed on 2026-11-28 13:44:36

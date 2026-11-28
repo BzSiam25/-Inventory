@@ -54,7 +54,7 @@ final class InventoryCompanyScope {
             'service_requisitions'=>'company_code','requisition_vendor_receipts'=>'company_code',
             'recycle_bin'=>'company_code','scrap'=>'company_code','custom_columns'=>'company_code',
             'edit_history'=>'company_code','user_logs'=>'company_code','email_info'=>'company','system_info'=>'company',
-            'requisition_number_sequences'=>'company_code',
+            'requisition_number_sequences'=>'company_code','it_clearance_documents'=>'company_code',
         ];
         if (isset($direct[$table])) {
             $condition="TRIM({$a}`{$direct[$table]}`) IN ($values)";
@@ -201,7 +201,7 @@ final class InventoryCompanyScope {
             }
         }
         foreach($rows as $row){
-            $companyColumns=['assets'=>'company_code','stock_in'=>'company_code','stock_out'=>'company_code','employee_info'=>'company','users'=>'factory_name','system_users'=>'factory_name','branch_stocks'=>'company_name','product_requisition'=>'company_name','email_requisition'=>'company_name','service_requisitions'=>'company_code','requisition_vendor_receipts'=>'company_code','recycle_bin'=>'company_code','scrap'=>'company_code','custom_columns'=>'company_code','edit_history'=>'company_code','user_logs'=>'company_code','email_info'=>'company','system_info'=>'company','requisition_number_sequences'=>'company_code','transfer_history'=>'from_company_code'];
+            $companyColumns=['assets'=>'company_code','stock_in'=>'company_code','stock_out'=>'company_code','employee_info'=>'company','users'=>'factory_name','system_users'=>'factory_name','branch_stocks'=>'company_name','product_requisition'=>'company_name','email_requisition'=>'company_name','service_requisitions'=>'company_code','requisition_vendor_receipts'=>'company_code','recycle_bin'=>'company_code','scrap'=>'company_code','custom_columns'=>'company_code','edit_history'=>'company_code','user_logs'=>'company_code','email_info'=>'company','system_info'=>'company','requisition_number_sequences'=>'company_code','it_clearance_documents'=>'company_code','transfer_history'=>'from_company_code'];
             $companyColumn=$companyColumns[$table]??null;
             if($companyColumn && ($verb!=='update'||array_key_exists($companyColumn,$row))){
                 $company=(string)($row[$companyColumn]??'');
