@@ -77,7 +77,7 @@ if($category!==''){$conditions[]="REPLACE(c.slug,'-','_')=:category";$bindings['
 if($search_param!==''){$conditions[]="CONCAT_WS(' ',a.purbani_serial_number,a.prd_serial_number,a.brand_model,a.custom_fields) LIKE :search";$bindings[':search']='%'.$search_param.'%';}
 $where_clause=implode(' AND ',$conditions);$table_name=$category;
 $count_stmt=$pdo->prepare("SELECT COUNT(*) FROM assets a JOIN categories c ON c.id=a.category_id WHERE $where_clause");$count_stmt->execute($bindings);$total_records=(int)$count_stmt->fetchColumn();$total_pages=max(1,(int)ceil($total_records/$records_per_page));$page=min($page,$total_pages);$offset=($page-1)*$records_per_page;
-$stmt=$pdo->prepare("SELECT a.*,c.slug category_slug FROM assets a JOIN categories c ON c.id=a.category_id WHERE $where_clause ORDER BY a.purbani_serial_number LIMIT $records_per_page OFFSET $offset");$stmt->execute($bindings);$items=$stmt->fetchAll(PDO::FETCH_ASSOC);
+$stmt=$pdo->prepare("SELECT a.*,c.slug category_slug FROM assets a JOIN categories c ON c.id=a.category_id WHERE $where_clause ORDER BY a.company_code ASC, a.unique_code ASC, COALESCE(NULLIF(a.serial_no, 0), CAST(SUBSTRING_INDEX(a.purbani_serial_number, '-', -1) AS UNSIGNED)) ASC, a.purbani_serial_number ASC, a.id ASC LIMIT $records_per_page OFFSET $offset");$stmt->execute($bindings);$items=$stmt->fetchAll(PDO::FETCH_ASSOC);
 foreach($items as &$item){$fields=json_decode($item['custom_fields']??'{}',true)?:[];$item['existing_user']=internal_asset_holder($fields)['name']??'Not assigned';}unset($item);
 $message = $_SESSION['message'] ?? '';
 $alert_type = $_SESSION['alert_type'] ?? '';
