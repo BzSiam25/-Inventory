@@ -45,3 +45,25 @@ body.product-journey-page .journey-start-intro h2,body.product-journey-page .jou
 @media screen and (prefers-reduced-motion:no-preference){.journey-start,.asset-hero-card,.journey-overview,.journey-recent{animation:journey-enter 240ms ease-out both}.journey-overview,.journey-recent{animation-delay:50ms}.journey-tab-panel:not([hidden]){animation:journey-enter 180ms ease-out}.journey-recent-asset,.journey-workspace .btn,.journey-tabs button{transition:transform 140ms ease,background-color 140ms ease,border-color 140ms ease,box-shadow 140ms ease}}
 @media screen and (hover:hover) and (prefers-reduced-motion:no-preference){.journey-recent-asset:hover{transform:translateY(-2px)}.journey-workspace .btn:hover{transform:translateY(-1px)}.journey-workspace .btn:active{transform:translateY(0)}}
 @media(prefers-reduced-motion:reduce){.journey-workspace *,.journey-workspace *::before,.journey-workspace *::after{animation:none!important;transition:none!important}}
+
+
+/* Procurement Documents tab: auto-linked Same/Different Shop invoices + manual attach */
+.pj-tab-count{margin-left:auto;font-size:9.5px;font-weight:700;padding:1px 6px;border-radius:999px;background:#edf3ff;color:#2457a5;border:1px solid #d7e4fb}
+.pj-attach-form{background:#f8faff;border:1px solid #dbe6f6;border-radius:8px;padding:12px}
+.pj-doc-list{display:flex;flex-direction:column;gap:10px}
+.pj-doc-item{display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px solid #e0e7f2;border-radius:8px;background:#fff;transition:border-color .15s,box-shadow .15s}
+.pj-doc-item:hover{border-color:#98b6ee;box-shadow:0 3px 10px #193b600b}
+.pj-doc-thumb{width:52px;height:52px;border-radius:8px;border:1px solid #dbe4f0;background:#f8fafc;padding:0;overflow:hidden;flex-shrink:0;display:inline-flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer}
+.pj-doc-thumb img{width:100%;height:100%;object-fit:cover}
+.pj-doc-thumb-pdf{background:#fef2f2;border-color:#fecaca;color:#dc2626;font-size:17px;gap:1px}
+.pj-doc-thumb-pdf span{font-size:8.5px;font-weight:800}
+.pj-doc-info{flex:1;min-width:0}
+.pj-doc-name{font-size:12.5px;color:#193b60;overflow-wrap:anywhere}
+.pj-doc-badge{font-size:9.5px;font-weight:700;padding:2px 7px;border-radius:999px;white-space:nowrap}
+.pj-badge-shared{background:#ecfdf5;color:#047857;border:1px solid #a7f3d0}
+.pj-badge-shop{background:#edf3ff;color:#1d4ed8;border:1px solid #bfdbfe}
+.pj-badge-manual{background:#fef3c7;color:#b45309;border:1px solid #fde68a}
+.pj-doc-chips{display:flex;flex-wrap:wrap;gap:6px;margin:3px 0}
+.pj-doc-chip{display:inline-flex;align-items:center;gap:4px;font-size:10.5px;color:#334e6f;background:#f4f7fc;border:1px solid #e1e9f5;padding:1px 7px;border-radius:5px}
+.pj-doc-actions{display:flex;align-items:center;gap:5px;flex-shrink:0}
+@media(max-width:640px){.pj-doc-item{flex-wrap:wrap}.pj-doc-actions{width:100%;justify-content:flex-end}}

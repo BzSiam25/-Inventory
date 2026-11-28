@@ -67,7 +67,7 @@ CREATE TABLE `asset_repairs` (
   PRIMARY KEY (`id`),
   KEY `asset_id` (`asset_id`),
   CONSTRAINT `asset_repairs_ibfk_1` FOREIGN KEY (`asset_id`) REFERENCES `assets` (`id`) ON DELETE CASCADE
-) ENGINE=InnoDB AUTO_INCREMENT=15 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=16 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -116,7 +116,7 @@ CREATE TABLE `assets` (
   KEY `idx_assets_company_stock` (`company_code`(100),`delete_flag`,`scrap_flag`),
   KEY `idx_assets_cat_company_stock` (`category_id`,`company_code`(50),`delete_flag`,`scrap_flag`),
   CONSTRAINT `fk_assets_category_id` FOREIGN KEY (`category_id`) REFERENCES `categories` (`id`) ON DELETE CASCADE
-) ENGINE=InnoDB AUTO_INCREMENT=1460 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=1465 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -155,7 +155,7 @@ INSERT INTO `assets` VALUES
 (752,2,'HO','LP',17,'HO-LP-17','J6N0CX07Y914244','Laptop','Asus VivoBook S15 X510UF','Global Brand','2019-01-08','Expired','Running',NULL,NULL,0,0,0,'HO-5th Floor','2026-11-28 10:38:34','{\"h_w_replace_history\":\"\",\"processor\":\"I5 8250U\",\"ram\":\"8GB\",\"nv\":null,\"ssd\":\"120GB\",\"hdd\":\"1TB\",\"display_size\":\"14\",\"existing_user\":\"Mohammad  Ali\",\"existing_user_id\":\"15000103\",\"existing_user_designation\":\"Sr. AGM\",\"existing_section\":\"Finance\",\"existing_dept\":\"Finance & Account\",\"existing_company\":\"Head Office\",\"purchased_for_user\":\"Mohammad  Ali\",\"purchased_for_user_id\":\"15000103\",\"purchased_for_user_designation\":\"Sr. AGM\",\"purchased_for_dept\":\"Finance & Account\",\"purchased_for_user_company\":\"HO\",\"orig_ndex\":\"16\"}','2026-11-28 04:38:34','2026-11-28 04:38:34',0.00),
 (753,2,'HO','LP',18,'HO-LP-18','5CD8137L0F','Laptop','HP Probook 450G5','Sys International','2020-03-09','Expired','Running',NULL,NULL,0,0,0,'HO-1st Floor','2026-11-28 10:38:34','{\"h_w_replace_history\":\"\",\"processor\":\"Intel core i3-7100U 2.40GHz\",\"ram\":\"4 GB\",\"nv\":null,\"ssd\":\"128GB\",\"hdd\":\"1 TB\",\"display_size\":\"14\",\"existing_user\":\"Mohammad Nazmul Sakit\",\"existing_user_id\":\"18003397\",\"existing_user_designation\":\"Sr. Executive\",\"existing_section\":\"Export\",\"existing_dept\":\"Commercial\",\"existing_company\":\"Head Office\",\"purchased_for_user\":\"Mohammad Nazmul Sakit\",\"purchased_for_user_id\":\"18003397\",\"purchased_for_user_designation\":\"18003397\",\"purchased_for_dept\":\"Commercial\",\"purchased_for_user_company\":\"HO\",\"orig_ndex\":\"17\"}','2026-11-28 04:38:34','2026-11-28 04:38:34',0.00),
 (754,2,'HO','LP',19,'HO-LP-19','K6N0CX031378243','Laptop','Vivobook_ASUSLaptop X509FB',NULL,NULL,NULL,'Running',NULL,NULL,0,0,0,'HO-1st Floor','2026-11-28 10:38:34','{\"h_w_replace_history\":\"\",\"processor\":\"Intel Core i3-8145U 2.10 GHz\",\"ram\":\"4 GB DDR4\",\"nv\":null,\"ssd\":\"240 GB\",\"hdd\":null,\"display_size\":\"15.5\",\"existing_user\":\"Md. Sabbir\",\"existing_user_id\":null,\"existing_user_designation\":\"intern Merchandiser\",\"existing_section\":\"Merchandising\",\"existing_dept\":\"Merchandising\",\"existing_company\":\"Head Office\",\"purchased_for_user\":\"Md. Sabbir\",\"purchased_for_user_id\":null,\"purchased_for_user_designation\":\"Intern Merchandiser\",\"purchased_for_dept\":\"Merchandising\",\"purchased_for_user_company\":\"HO\",\"orig_ndex\":\"18\"}','2026-11-28 04:38:34','2026-11-28 04:38:34',0.00),
-(755,2,'HO','LP',20,'HO-LP-20','5CG6291JKN','Laptop','Hp EliteBook 840 G3',NULL,NULL,NULL,'Running','Old User: Asif islam , Merchandiser',NULL,0,0,0,'Lake-2nd  Floor','2026-11-28 10:38:34','{\"h_w_replace_history\":\"\",\"processor\":\"Intel core i5-6200U CPU 2.30Ghz\",\"ram\":\"8 GB\",\"nv\":null,\"ssd\":\"256 GB\",\"hdd\":null,\"display_size\":\"14\",\"existing_user\":\"Ammani Akter Lili\",\"existing_user_id\":\"18003775\",\"existing_user_designation\":\"Sr. Merchandiser\",\"existing_section\":\"Export\",\"existing_dept\":\"Merchandising\",\"existing_company\":\"Head Office\",\"purchased_for_user\":\"Masud Rana\",\"purchased_for_user_id\":\"17005000\",\"purchased_for_user_designation\":\"Sr. Manager\",\"purchased_for_dept\":\"Commercial\",\"purchased_for_user_company\":\"HO\",\"orig_ndex\":\"19\"}','2026-11-28 04:38:34','2026-11-28 04:38:34',0.00),
+(755,2,'HO','LP',20,'HO-LP-20','5CG6291JKN','Laptop','Hp EliteBook 840 G3',NULL,NULL,NULL,'Running','Old User: Asif islam , Merchandiser',NULL,0,0,0,'Lake-2nd  Floor','2026-11-28 10:38:34','{\"h_w_replace_history\":\"\",\"processor\":\"Intel core i5-6200U CPU 2.30Ghz\",\"ram\":\"8 GB\",\"nv\":null,\"ssd\":\"256 GB\",\"hdd\":null,\"display_size\":\"14\",\"existing_user\":\"Ammani Akter Lili\",\"existing_user_id\":\"18003775\",\"existing_user_designation\":\"Sr. Merchandiser\",\"existing_section\":\"Export\",\"existing_dept\":\"Merchandising\",\"existing_company\":\"Head Office\",\"purchased_for_user\":\"Masud Rana\",\"purchased_for_user_id\":\"17005000\",\"purchased_for_user_designation\":\"Sr. Manager\",\"purchased_for_dept\":\"Commercial\",\"purchased_for_user_company\":\"HO\",\"orig_ndex\":\"19\",\"purchase_documents\":[]}','2026-11-28 04:38:34','2026-11-28 08:03:21',0.00),
 (756,2,'HO','LP',21,'HO-LP-21','C02TVASFHTD5','Laptop','Apple MacBook Pro 15-Inch, 2017, Model: A1707',NULL,NULL,NULL,'Stock in Hand','Old User : Barisha-Comfystyle',NULL,0,0,0,'Lake-3rd Floor','2026-11-28 10:38:34','{\"h_w_replace_history\":\"\",\"processor\":\"2.8 Ghz Quad-core Intel Core i7\",\"ram\":\"16 GB\",\"nv\":null,\"ssd\":\"256 GB\",\"hdd\":null,\"display_size\":\"15 inch\",\"existing_user\":\"Barisha Israt Pramanik\",\"existing_user_id\":\"19000101\",\"existing_user_designation\":\"Asst. Manager\",\"existing_section\":\"Design\",\"existing_dept\":\"Design & product Development\",\"existing_company\":\"Head Office\",\"purchased_for_user\":\"Barisha Israt Pramanik\",\"purchased_for_user_id\":\"19000101\",\"purchased_for_user_designation\":\"Asst. Manager\",\"purchased_for_dept\":\"Design & product Development\",\"purchased_for_user_company\":\"HO\",\"orig_ndex\":\"20\"}','2026-11-28 04:38:34','2026-11-28 04:38:34',0.00),
 (757,2,'HO','LP',22,'HO-LP-22','PC0LJTYF','Laptop','LENEVO T470S',NULL,NULL,NULL,'Running',NULL,NULL,0,0,0,'HO-1st Floor','2026-11-28 10:38:34','{\"h_w_replace_history\":\"\",\"processor\":\"Intel Core i5-6300u CPU 2.40 GHz\",\"ram\":\"8 GB\",\"nv\":null,\"ssd\":\"256 GB\",\"hdd\":null,\"display_size\":\"14\",\"existing_user\":\"Md. Munna\",\"existing_user_id\":\"19000104\",\"existing_user_designation\":\"Store Officer\",\"existing_section\":\"Wearhouse\",\"existing_dept\":\"Wearhouse\",\"existing_company\":\"Head Office\",\"purchased_for_user\":\"Md. Munna\",\"purchased_for_user_id\":\"19000104\",\"purchased_for_user_designation\":\"Store Officer\",\"purchased_for_dept\":\"Wearhouse\",\"purchased_for_user_company\":\"HO\",\"orig_ndex\":\"21\"}','2026-11-28 04:38:34','2026-11-28 04:38:34',0.00),
 (758,2,'HO','LP',23,'HO-LP-23','PC14DV7B','Laptop','Lenovo ThinkPad T470s',NULL,'2023-05-22',NULL,'Running','Old user: Md. Khurshed Alom (Shishir), 17009432, Store Assistant, HR & Administration, Head Office> Md. Shadab Rahman Ridam, 14003323, Executive, Audit',NULL,0,0,0,'HO-6th Floor','2026-11-28 10:38:34','{\"h_w_replace_history\":\"\",\"processor\":\"Intel Core i5-6300u CPU 2.40 GHz\",\"ram\":\"8 GB DDR4\",\"nv\":null,\"ssd\":\"256 GB\",\"hdd\":null,\"display_size\":\"14\",\"existing_user\":\"Abu Nafis Md. Shiam\",\"existing_user_id\":\"18003601\",\"existing_user_designation\":\"Asst Officer\",\"existing_section\":\"Apparel\",\"existing_dept\":\"Procurement\",\"existing_company\":\"Head Office\",\"purchased_for_user\":\"Abu Nafis Md. Shiam\",\"purchased_for_user_id\":\"18003601\",\"purchased_for_user_designation\":\"Asst Officer\",\"purchased_for_dept\":\"Procurement\",\"purchased_for_user_company\":\"HO\",\"orig_ndex\":\"22\"}','2026-11-28 04:38:34','2026-11-28 04:38:34',0.00),
@@ -1484,7 +1484,7 @@ CREATE TABLE `product_requisition` (
   `custodian_designation` varchar(100) DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `idx_req_id` (`requisition_id`)
-) ENGINE=InnoDB AUTO_INCREMENT=64 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=67 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -1512,7 +1512,7 @@ CREATE TABLE `products` (
   `tracking_type` varchar(50) NOT NULL DEFAULT 'Serialized Asset',
   `unit_price` decimal(12,2) DEFAULT 0.00,
   PRIMARY KEY (`id`)
-) ENGINE=MyISAM AUTO_INCREMENT=65 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=MyISAM AUTO_INCREMENT=68 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -1522,7 +1522,10 @@ CREATE TABLE `products` (
 LOCK TABLES `products` WRITE;
 /*!40000 ALTER TABLE `products` DISABLE KEYS */;
 INSERT INTO `products` VALUES
-(64,'Fixture Laptop MS8df8f57e','Laptop',0,'2026-11-28 07:42:37','Serialized Asset',0.00);
+(64,'Fixture Laptop MS8df8f57e','Laptop',0,'2026-11-28 07:42:37','Serialized Asset',0.00),
+(65,'Test Laptop','Laptop',0,'2026-11-28 08:00:59','Serialized Asset',0.00),
+(66,'Test Printer','Printer',0,'2026-11-28 08:00:59','Serialized Asset',0.00),
+(67,'Test Scanner','Scanner',0,'2026-11-28 08:00:59','Serialized Asset',0.00);
 /*!40000 ALTER TABLE `products` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -1707,7 +1710,7 @@ CREATE TABLE `requisition_invoices` (
   `created_at` timestamp NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`id`),
   UNIQUE KEY `invoice_identity` (`requisition_id`,`vendor_name`,`invoice_no`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=4 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -1744,7 +1747,7 @@ CREATE TABLE `requisition_items` (
   `unit` varchar(20) NOT NULL DEFAULT 'P',
   PRIMARY KEY (`id`),
   KEY `idx_req_id` (`requisition_id`)
-) ENGINE=InnoDB AUTO_INCREMENT=121 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=126 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -1830,7 +1833,7 @@ CREATE TABLE `requisition_vendor_receipts` (
   PRIMARY KEY (`id`),
   KEY `idx_vendor_req_item` (`requisition_id`,`requisition_item_id`),
   KEY `receipt_invoice_item` (`invoice_id`,`requisition_item_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=5 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -2019,7 +2022,7 @@ CREATE TABLE `stock_in` (
   KEY `idx_vendor_receipt` (`vendor_receipt_id`),
   KEY `idx_stock_in_company` (`company_code`),
   KEY `idx_stock_in_prod_company` (`product_id`,`company_code`(50))
-) ENGINE=InnoDB AUTO_INCREMENT=139 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=144 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -2205,7 +2208,7 @@ CREATE TABLE `transfer_history` (
   `transfer_datetime` datetime NOT NULL DEFAULT current_timestamp(),
   `internal_transfer_details` longtext DEFAULT NULL,
   PRIMARY KEY (`id`)
-) ENGINE=InnoDB AUTO_INCREMENT=105 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=106 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -2409,4 +2412,4 @@ UNLOCK TABLES;
 /*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;
 /*!40111 SET SQL_NOTES=@OLD_SQL_NOTES */;
 
--- Dump completed on 2026-11-28 13:44:36
+-- Dump completed on 2026-11-28 14:03:56

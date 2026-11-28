@@ -15,9 +15,60 @@ $is_super_admin = is_super_admin();
 $user_company   = get_user_company();
 $is_admin       = is_company_admin() || $is_super_admin;
 $factory_names  = get_factory_names();
+$enforced_company = $is_super_admin ? null : $user_company;
+$_SESSION['product_journey_csrf'] ??= bin2hex(random_bytes(32));
+
+// Real-time AJAX endpoints for attaching/removing asset invoices & challans from Product Journey
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['doc_action'])) {
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store');
+    try {
+        if (!hash_equals($_SESSION['product_journey_csrf'], (string)($_POST['csrf'] ?? ''))) {
+            http_response_code(403);
+            throw new RuntimeException('Session expired. Refresh the page and try again.');
+        }
+        if (!$is_admin && !inventory_can_manage_module($pdo, 'assets') && !inventory_can_manage_module($pdo, 'receiving')) {
+            http_response_code(403);
+            throw new RuntimeException('Administrator permission is required to attach or remove documents.');
+        }
+        $action = (string)$_POST['doc_action'];
+        $assetId = (int)($_POST['asset_id'] ?? 0);
+        if ($action === 'upload') {
+            $res = journey_attach_asset_documents($pdo, $assetId, $_FILES['invoice_files'] ?? [], [
+                'document_type' => $_POST['document_type'] ?? 'Payment Invoice / Challan',
+                'vendor_name' => $_POST['vendor_name'] ?? '',
+                'invoice_no' => $_POST['invoice_no'] ?? '',
+                'invoice_date' => $_POST['invoice_date'] ?? '',
+            ]);
+            $refreshed = get_product_complete_journey($pdo, $res['serial'], $enforced_company);
+            echo json_encode([
+                'success' => true,
+                'message' => $res['added'] . ' invoice / challan file(s) attached.',
+                'documents' => $refreshed['stock_in_documents'] ?? [],
+            ], JSON_UNESCAPED_UNICODE);
+            exit;
+        }
+        if ($action === 'delete') {
+            $docIdx = (int)($_POST['manual_index'] ?? -1);
+            $res = journey_delete_asset_document($pdo, $assetId, $docIdx);
+            $refreshed = get_product_complete_journey($pdo, $res['serial'], $enforced_company);
+            echo json_encode([
+                'success' => true,
+                'message' => 'Removed "' . $res['removed_name'] . '".',
+                'documents' => $refreshed['stock_in_documents'] ?? [],
+            ], JSON_UNESCAPED_UNICODE);
+            exit;
+        }
+        http_response_code(400);
+        echo json_encode(['success' => false, 'message' => 'Unsupported action.']);
+    } catch (Throwable $e) {
+        if (http_response_code() < 400) http_response_code(422);
+        echo json_encode(['success' => false, 'message' => $e->getMessage()], JSON_UNESCAPED_UNICODE);
+    }
+    exit;
+}
 
 $search_term = trim($_GET['search'] ?? ($_GET['serial'] ?? ($_GET['q'] ?? '')));
-$enforced_company = $is_super_admin ? null : $user_company;
 
 $matches = [];
 $journey = null;
@@ -52,7 +103,7 @@ if ($search_term !== '') {
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
     <link rel="stylesheet" href="css/dashboard.css">
-    <link rel="stylesheet" href="css/product_journey.css?v=20261118-3">
+    <link rel="stylesheet" href="css/product_journey.css?v=<?= filemtime(__DIR__ . '/css/product_journey.css') ?>">
 </head>
 <body class="product-journey-page">
 <div class="container-fluid p-0">
@@ -253,31 +304,70 @@ if ($search_term !== '') {
               </div>
             </div>
 
-            <!-- Attached Documents Card -->
-            <?php if (!empty($journey['stock_in_documents'])): ?>
-              <div class="card-custom">
-                <div class="card-custom-header">
-                  <span><i class="fas fa-paperclip text-primary me-2"></i>Procurement Documents</span>
-                  <span class="badge bg-light text-muted border"><?= count($journey['stock_in_documents']) ?></span>
+            <!-- Attached Documents Card (Always rendered so Documents tab shows auto-linked invoices + optional attach) -->
+            <?php
+              $journey_docs = $journey['stock_in_documents'] ?? [];
+              $can_attach_docs = ($is_admin || inventory_can_manage_module($pdo, 'assets') || inventory_can_manage_module($pdo, 'receiving')) && !empty($id['asset_id']);
+            ?>
+            <div class="card-custom journey-documents-card" id="journeyDocumentsCard"
+                 data-asset-id="<?= (int)($id['asset_id'] ?? 0) ?>"
+                 data-csrf="<?= htmlspecialchars($_SESSION['product_journey_csrf']) ?>"
+                 data-doc-count="<?= count($journey_docs) ?>">
+              <div class="card-custom-header">
+                <div class="d-flex align-items-center gap-2">
+                  <span><i class="fas fa-file-invoice text-primary me-2"></i>Payment Invoices &amp; Challans</span>
+                  <span class="badge bg-primary-subtle text-primary border border-primary-subtle" id="journeyDocCountBadge"><?= count($journey_docs) ?></span>
                 </div>
-                <div class="card-custom-body p-2">
-                  <div class="list-group list-group-flush">
-                    <?php foreach ($journey['stock_in_documents'] as $doc): ?>
-                      <a href="<?= htmlspecialchars($doc['file_path']) ?>" target="_blank" class="list-group-item list-group-item-action d-flex align-items-center justify-content-between p-2 rounded mb-1">
-                        <div class="d-flex align-items-center gap-2 overflow-hidden">
-                          <i class="fas fa-file-pdf text-danger fs-5"></i>
-                          <div class="overflow-hidden">
-                            <div class="fw-semibold text-dark text-truncate" style="font-size: 0.8rem;"><?= htmlspecialchars($doc['original_file_name']) ?></div>
-                            <div class="text-muted" style="font-size: 0.7rem;"><?= htmlspecialchars($doc['document_type']) ?> &bull; <?= htmlspecialchars(date('d M Y', strtotime($doc['uploaded_at']))) ?></div>
-                          </div>
-                        </div>
-                        <i class="fas fa-external-link-alt text-muted small"></i>
-                      </a>
-                    <?php endforeach; ?>
-                  </div>
-                </div>
+                <?php if ($can_attach_docs): ?>
+                  <button type="button" class="btn btn-sm btn-primary py-1 px-2 no-print" id="journeyToggleAttachBtn" style="font-size: 11px;">
+                    <i class="fas fa-paperclip me-1"></i> Attach Invoice / Challan
+                  </button>
+                <?php endif; ?>
               </div>
-            <?php endif; ?>
+              <div class="card-custom-body">
+                <div id="journeyDocFeedback" class="d-none" role="alert"></div>
+
+                <?php if ($can_attach_docs): ?>
+                  <form id="journeyDocAttachForm" class="pj-attach-form no-print mb-3" enctype="multipart/form-data" hidden>
+                    <div class="row g-2 mb-2">
+                      <div class="col-sm-4">
+                        <label class="form-label mb-1 small fw-semibold text-muted" for="pjDocVendor">Shop / Vendor Name</label>
+                        <input type="text" class="form-control form-control-sm" id="pjDocVendor" name="vendor_name" value="<?= htmlspecialchars($id['purchase_from'] ?? '') ?>" placeholder="e.g., Star Tech, Ryans">
+                      </div>
+                      <div class="col-sm-3">
+                        <label class="form-label mb-1 small fw-semibold text-muted" for="pjDocInvoiceNo">Invoice / Challan No</label>
+                        <input type="text" class="form-control form-control-sm" id="pjDocInvoiceNo" name="invoice_no" placeholder="e.g., INV-2026-104">
+                      </div>
+                      <div class="col-sm-2">
+                        <label class="form-label mb-1 small fw-semibold text-muted" for="pjDocDate">Invoice Date</label>
+                        <input type="date" class="form-control form-control-sm" id="pjDocDate" name="invoice_date" value="<?= htmlspecialchars(!empty($id['purchase_date']) && $id['purchase_date'] !== '0000-00-00' ? substr((string)$id['purchase_date'], 0, 10) : date('Y-m-d')) ?>">
+                      </div>
+                      <div class="col-sm-3">
+                        <label class="form-label mb-1 small fw-semibold text-muted" for="pjDocType">Document Type</label>
+                        <select class="form-select form-select-sm" id="pjDocType" name="document_type">
+                          <option value="Payment Invoice">Payment Invoice</option>
+                          <option value="Challan Copy">Challan Copy</option>
+                          <option value="Payment Invoice / Challan" selected>Payment Invoice / Challan</option>
+                          <option value="Warranty Card">Warranty Card</option>
+                        </select>
+                      </div>
+                    </div>
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                      <input type="file" class="form-control form-control-sm" id="pjDocFiles" name="invoice_files[]" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp" multiple required style="max-width: 360px;">
+                      <div class="d-flex gap-2">
+                        <button type="button" class="btn btn-sm btn-light border" id="pjDocCancelBtn">Cancel</button>
+                        <button type="submit" class="btn btn-sm btn-primary" id="pjDocUploadBtn">
+                          <i class="fas fa-upload me-1"></i> Upload Document
+                        </button>
+                      </div>
+                    </div>
+                  </form>
+                <?php endif; ?>
+
+                <div id="journeyDocList" class="pj-doc-list"></div>
+                <script id="journeyDocsInitialData" type="application/json"><?= json_encode($journey_docs, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) ?></script>
+              </div>
+            </div>
           </div>
 
           <!-- Right Column: Visual Lifecycle Journey Timeline -->
@@ -339,8 +429,8 @@ if ($search_term !== '') {
                           <div class="d-flex align-items-center gap-2 flex-wrap mt-2">
                             <span class="text-muted small fw-semibold"><i class="fas fa-paperclip me-1"></i>Challan Copy:</span>
                             <?php foreach ($event['documents'] as $edoc): ?>
-                              <a href="<?= htmlspecialchars($edoc['file_path']) ?>" target="_blank" class="badge bg-white text-primary border py-1 px-2 text-decoration-none">
-                                <i class="fas fa-file-pdf text-danger me-1"></i><?= htmlspecialchars($edoc['original_file_name']) ?>
+                              <a href="<?= htmlspecialchars($edoc['view_url'] ?? $edoc['file_path']) ?>" target="_blank" rel="noopener" class="badge bg-white text-primary border py-1 px-2 text-decoration-none">
+                                <i class="fas <?= !empty($edoc['is_image']) ? 'fa-file-image text-primary' : 'fa-file-pdf text-danger' ?> me-1"></i><?= htmlspecialchars($edoc['original_file_name']) ?>
                               </a>
                             <?php endforeach; ?>
                           </div>
@@ -484,8 +574,29 @@ if ($search_term !== '') {
   </div>
 </div>
 
+<!-- Inline Document Preview Modal (PDF / Image) -->
+<div class="modal fade" id="journeyDocPreviewModal" tabindex="-1" aria-labelledby="journeyDocPreviewTitle" aria-hidden="true">
+  <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content" style="border-radius:10px;overflow:hidden;">
+      <div class="modal-header py-2 px-3 bg-light">
+        <div>
+          <h5 class="modal-title fw-bold mb-0" id="journeyDocPreviewTitle" style="font-size:14px;">Document Preview</h5>
+          <div id="journeyDocPreviewMeta" class="small text-muted" style="font-size:11.5px;"></div>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body p-3" id="journeyDocPreviewBody"></div>
+      <div class="modal-footer py-2 px-3 bg-light">
+        <a href="#" id="journeyDocPreviewOpen" target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary"><i class="fas fa-arrow-up-right-from-square me-1"></i>Open in New Tab</a>
+        <a href="#" id="journeyDocPreviewDownload" class="btn btn-sm btn-primary"><i class="fas fa-download me-1"></i>Download</a>
+        <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Close</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/js/bootstrap.bundle.min.js"></script>
-<script src="js/product_journey.js?v=20261117-1"></script>
+<script src="js/product_journey.js?v=<?= filemtime(__DIR__ . '/js/product_journey.js') ?>"></script>
 </body>
 </html>

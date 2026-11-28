@@ -67,7 +67,7 @@ function inventory_route_modules(string $route): array {
         'fetch_model_specs.php'=>['assets','stock_in','receiving'],'fetch_serial_numbers.php'=>['assets','stock_in','service_req'],
         'protected_document.php'=>['assets','stock_in','receiving','purchases','req_history','service_req','repairs','journey','returns','transfers'],
         'download_doc.php'=>['assets','stock_in','receiving','purchases','req_history'],
-        'download.php'=>['assets','stock_in','purchases','email','system'],
+        'download.php'=>['assets','stock_in','purchases','email','system','journey','clearance','returns','transfers'],
         'download_csv.php'=>['assets','all_data','purchases','stock_in','stock_out'],
         'asset_history.php'=>['assets','returns','transfers','journey'],
         'all_activity.php'=>['all_data'], 'new_frontend.php'=>['assets'],

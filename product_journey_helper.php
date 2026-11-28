@@ -136,29 +136,46 @@ if (!function_exists('get_product_complete_journey')) {
             $asset = $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
         } catch (Exception $e) {}
 
-        // Resolve purbani_serial and hardware_serial
+        // Resolve purbani_serial, hardware_serial, and preserved stock_in_id / original_asset_tag
         $purbani_sn = $asset['purbani_serial_number'] ?? '';
         $prd_sn     = $asset['prd_serial_number'] ?? '';
         if (empty($purbani_sn) && empty($prd_sn)) {
             $purbani_sn = $serial;
         }
+        $asset_custom = [];
+        if (!empty($asset['custom_fields'])) {
+            $decoded_cf = json_decode((string)$asset['custom_fields'], true);
+            if (is_array($decoded_cf)) {
+                $asset_custom = $decoded_cf;
+            }
+        }
+        $linked_stock_in_id = (int)($asset_custom['stock_in_id'] ?? ($asset_custom['source_stock_in_id'] ?? 0));
+        $original_asset_tag = trim((string)($asset_custom['office_transfer']['original_asset_tag'] ?? ''));
 
-        // 2. Fetch from `stock_in` table
+        // 2. Fetch from `stock_in` table (prefer exact linked stock_in_id so transfers keep invoice lineage)
         $stock_in = null;
         try {
-            $st_stmt = $pdo->prepare("
-                SELECT s.*, p.product_name, p.category AS prod_category
-                FROM stock_in s
-                LEFT JOIN products p ON s.product_id = p.id
-                WHERE (s.purbani_serial_number = :psn OR s.prd_serial_number = :hsn OR s.product_serial_number = :hsn OR s.purbani_serial_number = :raw OR s.prd_serial_number = :raw)
-                ORDER BY s.id DESC LIMIT 1
-            ");
-            $st_stmt->execute([
-                ':psn' => $purbani_sn ?: $serial,
-                ':hsn' => $prd_sn ?: $serial,
-                ':raw' => $serial
-            ]);
-            $stock_in = $st_stmt->fetch(PDO::FETCH_ASSOC) ?: null;
+            if ($linked_stock_in_id > 0) {
+                $st_by_id = $pdo->prepare("SELECT s.*, p.product_name, p.category AS prod_category FROM stock_in s LEFT JOIN products p ON s.product_id = p.id WHERE s.id = ? LIMIT 1");
+                $st_by_id->execute([$linked_stock_in_id]);
+                $stock_in = $st_by_id->fetch(PDO::FETCH_ASSOC) ?: null;
+            }
+            if (!$stock_in) {
+                $st_stmt = $pdo->prepare("
+                    SELECT s.*, p.product_name, p.category AS prod_category
+                    FROM stock_in s
+                    LEFT JOIN products p ON s.product_id = p.id
+                    WHERE (s.purbani_serial_number = :psn OR s.prd_serial_number = :hsn OR s.product_serial_number = :hsn OR s.purbani_serial_number = :raw OR s.prd_serial_number = :raw OR (:orig_tag <> '' AND s.purbani_serial_number = :orig_tag))
+                    ORDER BY s.id DESC LIMIT 1
+                ");
+                $st_stmt->execute([
+                    ':psn' => $purbani_sn ?: $serial,
+                    ':hsn' => $prd_sn ?: $serial,
+                    ':raw' => $serial,
+                    ':orig_tag' => $original_asset_tag,
+                ]);
+                $stock_in = $st_stmt->fetch(PDO::FETCH_ASSOC) ?: null;
+            }
         } catch (Exception $e) {}
 
         // If neither asset nor stock_in is found, return null
@@ -243,21 +260,8 @@ if (!function_exists('get_product_complete_journey')) {
             } catch (Exception $e) {}
         }
 
-        // 4. Stock-In Documents
-        $stock_in_documents = [];
-        $sid = (int)($stock_in['id'] ?? 0);
-        if ($sid > 0) {
-            try {
-                $doc_stmt = $pdo->prepare("
-                    SELECT id, document_type, original_file_name, stored_file_name, file_path, uploaded_at
-                    FROM stock_in_documents
-                    WHERE stock_in_id = ? AND status = 'active'
-                    ORDER BY id ASC
-                ");
-                $doc_stmt->execute([$sid]);
-                $stock_in_documents = $doc_stmt->fetchAll(PDO::FETCH_ASSOC);
-            } catch (Exception $e) {}
-        }
+        // 4. Unified Procurement Documents (Same-Shop Shared Invoices, Different-Shop Per-Item Invoices, Stock-In Challans & Asset Attachments)
+        $stock_in_documents = resolve_product_procurement_documents($pdo, $asset, $stock_in, $specs, $requisition);
 
         // 5. Custody Stage
         $custody = [
@@ -476,5 +480,396 @@ if (!function_exists('get_product_complete_journey')) {
             'repairs' => $repairs,
             'timeline_events' => $timeline_events
         ];
+    }
+}
+
+if (!function_exists('resolve_product_procurement_documents')) {
+    /**
+     * Resolve all payment invoices / challans linked to THIS specific product across:
+     * 1. stock_in_documents (linked via stock_in.id)
+     * 2. requisition_vendor_receipts -> requisition_invoices (supports BOTH Same-Shop shared invoices
+     *    covering multiple products AND Different-Shop individual product invoices)
+     * 3. requisition_invoice_items -> requisition_invoices (fallback by requisition_item_id)
+     * 4. assets.custom_fields.purchase_documents (recovered or manually attached invoices/challans)
+     * 5. product_requisition.payment_slip_path (legacy single-slip requisitions without split invoices)
+     */
+    function resolve_product_procurement_documents(PDO $pdo, ?array $asset, ?array $stock_in, array $specs, ?array $requisition): array {
+        $docs = [];
+        $seenPaths = [];
+
+        $normalizeDoc = static function (array $raw) use (&$docs, &$seenPaths): void {
+            $path = ltrim(str_replace('\\', '/', trim((string)($raw['file_path'] ?? ''))), '/');
+            if ($path === '') return;
+            $key = strtolower($path);
+            if (isset($seenPaths[$key])) {
+                // Enrich existing entry with vendor/invoice metadata if previously blank
+                $idx = $seenPaths[$key];
+                foreach (['vendor_name', 'invoice_no', 'invoice_date', 'requisition_id', 'source_badge', 'shared_count'] as $metaKey) {
+                    if (empty($docs[$idx][$metaKey]) && !empty($raw[$metaKey])) {
+                        $docs[$idx][$metaKey] = $raw[$metaKey];
+                    }
+                }
+                return;
+            }
+            $ext = strtolower(trim((string)($raw['file_extension'] ?? pathinfo($path, PATHINFO_EXTENSION))));
+            $origName = trim((string)($raw['original_file_name'] ?? ''));
+            if ($origName === '') {
+                $origName = basename($path);
+            }
+            if ($ext !== '' && pathinfo($origName, PATHINFO_EXTENSION) === '') {
+                $origName .= '.' . $ext;
+            }
+            $isPdf = ($ext === 'pdf' || strtolower((string)($raw['mime_type'] ?? '')) === 'application/pdf');
+            $isImage = !$isPdf && in_array($ext, ['jpg', 'jpeg', 'png', 'webp', 'gif'], true);
+            $viewUrl = (string)($raw['view_url'] ?? ('download.php?path=' . rawurlencode($path)));
+            $downloadUrl = $viewUrl . (strpos($viewUrl, '?') !== false ? '&download=1' : '?download=1');
+
+            $seenPaths[$key] = count($docs);
+            $docs[] = [
+                'id' => (int)($raw['id'] ?? 0),
+                'document_type' => trim((string)($raw['document_type'] ?? 'Payment Invoice / Challan')) ?: 'Payment Invoice / Challan',
+                'original_file_name' => $origName,
+                'file_path' => $path,
+                'file_extension' => $ext,
+                'mime_type' => (string)($raw['mime_type'] ?? ''),
+                'is_pdf' => $isPdf,
+                'is_image' => $isImage,
+                'view_url' => $viewUrl,
+                'download_url' => $downloadUrl,
+                'vendor_name' => trim((string)($raw['vendor_name'] ?? '')),
+                'invoice_no' => trim((string)($raw['invoice_no'] ?? '')),
+                'invoice_date' => trim((string)($raw['invoice_date'] ?? '')),
+                'requisition_id' => trim((string)($raw['requisition_id'] ?? '')),
+                'source_badge' => trim((string)($raw['source_badge'] ?? 'Procurement Document')),
+                'shared_count' => (int)($raw['shared_count'] ?? 0),
+                'uploaded_at' => (string)($raw['uploaded_at'] ?? ''),
+                'manual_index' => isset($raw['manual_index']) ? (int)$raw['manual_index'] : null,
+                'deletable' => !empty($raw['deletable']),
+            ];
+        };
+
+        $invoiceCoverageCount = static function (PDO $pdo, int $invoiceId): int {
+            if ($invoiceId <= 0) return 0;
+            try {
+                $q = $pdo->prepare('SELECT COUNT(DISTINCT requisition_item_id) FROM requisition_invoice_items WHERE invoice_id = ?');
+                $q->execute([$invoiceId]);
+                return (int)$q->fetchColumn();
+            } catch (Throwable $e) {
+                return 0;
+            }
+        };
+
+        $sid = (int)($stock_in['id'] ?? 0);
+        $vendorReceiptId = (int)($stock_in['vendor_receipt_id'] ?? ($specs['purchase_receipt_id'] ?? ($specs['vendor_receipt_id'] ?? 0)));
+        $reqItemId = (int)($stock_in['requisition_item_id'] ?? ($specs['requisition_item_id'] ?? 0));
+        $reqId = trim((string)($stock_in['requisition_id'] ?? ($specs['requisition_id'] ?? ($requisition['requisition_id'] ?? ''))));
+
+        // 1. Direct vendor receipt -> shop invoice (most authoritative for Same Shop & Different Shop)
+        $matchedInvoiceIds = [];
+        if ($vendorReceiptId > 0) {
+            try {
+                $vrQ = $pdo->prepare("
+                    SELECT vr.*, ri.id AS ri_id, ri.vendor_name AS ri_vendor, ri.invoice_no AS ri_invoice_no,
+                           ri.invoice_date AS ri_invoice_date, ri.documents AS ri_documents, ri.created_at AS ri_created_at
+                    FROM requisition_vendor_receipts vr
+                    LEFT JOIN requisition_invoices ri ON ri.id = vr.invoice_id
+                    WHERE vr.id = ?
+                    LIMIT 1
+                ");
+                $vrQ->execute([$vendorReceiptId]);
+                if ($vr = $vrQ->fetch(PDO::FETCH_ASSOC)) {
+                    $invId = (int)($vr['ri_id'] ?? ($vr['invoice_id'] ?? 0));
+                    $sharedCount = $invId > 0 ? $invoiceCoverageCount($pdo, $invId) : 0;
+                    $badge = $sharedCount > 1 ? ('Same-Shop Invoice (' . $sharedCount . ' products)') : 'Shop Invoice / Challan';
+                    $vendor = trim((string)($vr['ri_vendor'] ?: ($vr['vendor_name'] ?? '')));
+                    $invNo = trim((string)($vr['ri_invoice_no'] ?: ($vr['invoice_no'] ?? '')));
+                    $invDate = trim((string)($vr['ri_invoice_date'] ?: ($vr['received_date'] ?? '')));
+                    $rId = trim((string)($vr['requisition_id'] ?? $reqId));
+
+                    if ($invId > 0 && !empty($vr['ri_documents'])) {
+                        $matchedInvoiceIds[$invId] = true;
+                        $riDocs = json_decode((string)$vr['ri_documents'], true) ?: [];
+                        foreach ($riDocs as $d) {
+                            if (empty($d['payment_slip_path'])) continue;
+                            $normalizeDoc([
+                                'document_type' => 'Payment Invoice / Challan',
+                                'original_file_name' => $d['payment_slip_original_name'] ?? basename((string)$d['payment_slip_path']),
+                                'file_path' => $d['payment_slip_path'],
+                                'file_extension' => $d['payment_slip_ext'] ?? '',
+                                'mime_type' => $d['payment_slip_mime'] ?? '',
+                                'vendor_name' => $vendor,
+                                'invoice_no' => $invNo,
+                                'invoice_date' => $invDate,
+                                'requisition_id' => $rId,
+                                'source_badge' => $badge,
+                                'shared_count' => $sharedCount,
+                                'uploaded_at' => (string)($vr['ri_created_at'] ?? ($vr['received_date'] ?? '')),
+                            ]);
+                        }
+                    }
+                    if (!empty($vr['document_path'])) {
+                        $normalizeDoc([
+                            'document_type' => 'Vendor Receipt / Challan',
+                            'original_file_name' => basename((string)$vr['document_path']),
+                            'file_path' => $vr['document_path'],
+                            'vendor_name' => $vendor,
+                            'invoice_no' => $invNo,
+                            'invoice_date' => $invDate,
+                            'requisition_id' => $rId,
+                            'source_badge' => $badge,
+                            'shared_count' => $sharedCount,
+                            'uploaded_at' => (string)($vr['received_date'] ?? ''),
+                        ]);
+                    }
+                }
+            } catch (Throwable $e) {}
+        }
+
+        // 2. stock_in_documents linked directly to this unit's stock_in row
+        if ($sid > 0) {
+            try {
+                $doc_stmt = $pdo->prepare("
+                    SELECT d.id, d.document_type, d.original_file_name, d.stored_file_name,
+                           d.file_extension, d.mime_type, d.file_path, d.uploaded_at,
+                           s.purchase_from, s.challan_no, s.sr_date, s.requisition_id,
+                           vr.vendor_name AS vr_vendor, vr.invoice_no AS vr_invoice_no, vr.received_date AS vr_date, vr.invoice_id AS vr_invoice_id
+                    FROM stock_in_documents d
+                    LEFT JOIN stock_in s ON s.id = d.stock_in_id
+                    LEFT JOIN requisition_vendor_receipts vr ON vr.id = s.vendor_receipt_id
+                    WHERE d.stock_in_id = ? AND d.status = 'active'
+                    ORDER BY d.id ASC
+                ");
+                $doc_stmt->execute([$sid]);
+                foreach ($doc_stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+                    $invId = (int)($row['vr_invoice_id'] ?? 0);
+                    $sharedCount = $invId > 0 ? $invoiceCoverageCount($pdo, $invId) : 0;
+                    $normalizeDoc([
+                        'id' => (int)$row['id'],
+                        'document_type' => $row['document_type'] ?: 'Payment Invoice / Challan',
+                        'original_file_name' => $row['original_file_name'] ?: ($row['stored_file_name'] ?? ''),
+                        'file_path' => $row['file_path'],
+                        'file_extension' => $row['file_extension'] ?? '',
+                        'mime_type' => $row['mime_type'] ?? '',
+                        'view_url' => 'download.php?id=' . (int)$row['id'],
+                        'vendor_name' => $row['vr_vendor'] ?: ($row['purchase_from'] ?? ''),
+                        'invoice_no' => $row['vr_invoice_no'] ?: ($row['challan_no'] ?? ''),
+                        'invoice_date' => $row['vr_date'] ?: ($row['sr_date'] ?? ''),
+                        'requisition_id' => $row['requisition_id'] ?: $reqId,
+                        'source_badge' => $sharedCount > 1 ? ('Same-Shop Invoice (' . $sharedCount . ' products)') : 'Stock-In Document',
+                        'shared_count' => $sharedCount,
+                        'uploaded_at' => (string)($row['uploaded_at'] ?? ''),
+                    ]);
+                }
+            } catch (Throwable $e) {}
+        }
+
+        // 3. Fallback by requisition_item_id -> requisition_invoice_items -> requisition_invoices
+        //    (Strictly scoped to THIS product's requisition_item_id; never leaks another product's shop invoice)
+        if ($reqItemId > 0 && empty($matchedInvoiceIds)) {
+            try {
+                $iiQ = $pdo->prepare("
+                    SELECT ri.id, ri.requisition_id, ri.vendor_name, ri.invoice_no, ri.invoice_date, ri.documents, ri.created_at
+                    FROM requisition_invoice_items ii
+                    JOIN requisition_invoices ri ON ri.id = ii.invoice_id
+                    WHERE ii.requisition_item_id = ?
+                    ORDER BY ri.id ASC
+                ");
+                $iiQ->execute([$reqItemId]);
+                foreach ($iiQ->fetchAll(PDO::FETCH_ASSOC) as $ri) {
+                    $invId = (int)$ri['id'];
+                    $sharedCount = $invoiceCoverageCount($pdo, $invId);
+                    $badge = $sharedCount > 1 ? ('Same-Shop Invoice (' . $sharedCount . ' products)') : 'Shop Invoice / Challan';
+                    foreach (json_decode((string)$ri['documents'], true) ?: [] as $d) {
+                        if (empty($d['payment_slip_path'])) continue;
+                        $normalizeDoc([
+                            'document_type' => 'Payment Invoice / Challan',
+                            'original_file_name' => $d['payment_slip_original_name'] ?? basename((string)$d['payment_slip_path']),
+                            'file_path' => $d['payment_slip_path'],
+                            'file_extension' => $d['payment_slip_ext'] ?? '',
+                            'mime_type' => $d['payment_slip_mime'] ?? '',
+                            'vendor_name' => $ri['vendor_name'] ?? '',
+                            'invoice_no' => $ri['invoice_no'] ?? '',
+                            'invoice_date' => $ri['invoice_date'] ?? '',
+                            'requisition_id' => $ri['requisition_id'] ?? $reqId,
+                            'source_badge' => $badge,
+                            'shared_count' => $sharedCount,
+                            'uploaded_at' => (string)($ri['created_at'] ?? ''),
+                        ]);
+                    }
+                }
+            } catch (Throwable $e) {}
+        }
+
+        // 4. Asset custom_fields.purchase_documents (preserved procurement docs + manually attached invoices/challans)
+        $assetId = (int)($asset['id'] ?? 0);
+        if ($assetId > 0 && !empty($specs['purchase_documents']) && is_array($specs['purchase_documents'])) {
+            foreach ($specs['purchase_documents'] as $idx => $pdoc) {
+                if (!is_array($pdoc) || empty($pdoc['payment_slip_path'])) continue;
+                $isManual = !empty($pdoc['attached_manually']);
+                $normalizeDoc([
+                    'document_type' => $pdoc['document_type'] ?? 'Payment Invoice / Challan',
+                    'original_file_name' => $pdoc['payment_slip_original_name'] ?? basename((string)$pdoc['payment_slip_path']),
+                    'file_path' => $pdoc['payment_slip_path'],
+                    'file_extension' => $pdoc['payment_slip_ext'] ?? '',
+                    'mime_type' => $pdoc['payment_slip_mime'] ?? '',
+                    'view_url' => 'download.php?id=asset-' . $assetId . '-' . (int)$idx,
+                    'vendor_name' => $pdoc['vendor_name'] ?? ($asset['purchase_from'] ?? ''),
+                    'invoice_no' => $pdoc['invoice_no'] ?? '',
+                    'invoice_date' => $pdoc['invoice_date'] ?? ($asset['purchase_date'] ?? ''),
+                    'requisition_id' => $pdoc['requisition_id'] ?? $reqId,
+                    'source_badge' => $isManual ? 'Attached Invoice / Challan' : 'Procurement Document',
+                    'uploaded_at' => (string)($pdoc['uploaded_at'] ?? ($asset['purchase_date'] ?? '')),
+                    'manual_index' => $isManual ? (int)$idx : null,
+                    'deletable' => $isManual,
+                ]);
+            }
+        }
+
+        // 5. Legacy fallback: product_requisition.payment_slip_path (only if no document was found yet)
+        if (empty($docs) && !empty($requisition['payment_slip_path'])) {
+            $normalizeDoc([
+                'document_type' => 'Requisition Payment Slip',
+                'original_file_name' => basename((string)$requisition['payment_slip_path']),
+                'file_path' => $requisition['payment_slip_path'],
+                'vendor_name' => $stock_in['purchase_from'] ?? ($asset['purchase_from'] ?? ''),
+                'invoice_no' => $stock_in['challan_no'] ?? '',
+                'invoice_date' => $requisition['req_date'] ?? '',
+                'requisition_id' => $requisition['requisition_id'] ?? $reqId,
+                'source_badge' => 'Requisition Slip',
+                'uploaded_at' => (string)($requisition['req_date'] ?? ($requisition['created_at'] ?? '')),
+            ]);
+        }
+
+        return $docs;
+    }
+}
+
+if (!function_exists('journey_attach_asset_documents')) {
+    /**
+     * Attach Payment Invoice / Challan (PDF/Image) directly to an asset record.
+     * Stored in uploads/requisition_docs/ and indexed in assets.custom_fields.purchase_documents
+     * so both Product Journey and Purchase History display & serve them securely.
+     */
+    function journey_attach_asset_documents(PDO $pdo, int $assetId, array $uploadField, array $meta = []): array {
+        if ($assetId <= 0) {
+            throw new InvalidArgumentException('Invalid asset selected.');
+        }
+        require_once __DIR__ . '/requisition_documents_helper.php';
+        $files = requisition_document_files($uploadField);
+        if (!$files) {
+            throw new InvalidArgumentException('Please select at least one PDF or image file.');
+        }
+        $validated = [];
+        foreach ($files as $f) {
+            $validated[] = requisition_document_validate($f);
+        }
+
+        $ownTx = !$pdo->inTransaction();
+        if ($ownTx) $pdo->beginTransaction();
+        $savedDisk = [];
+        try {
+            $q = $pdo->prepare('SELECT id, company_code, purbani_serial_number, custom_fields FROM assets WHERE id = ? AND delete_flag = 0 FOR UPDATE');
+            $q->execute([$assetId]);
+            $asset = $q->fetch(PDO::FETCH_ASSOC);
+            if (!$asset || !check_company_access((string)$asset['company_code'])) {
+                throw new RuntimeException('Asset not found or company access denied.');
+            }
+            $custom = json_decode((string)($asset['custom_fields'] ?? '{}'), true);
+            if (!is_array($custom)) $custom = [];
+            $existing = is_array($custom['purchase_documents'] ?? null) ? array_values($custom['purchase_documents']) : [];
+
+            $dir = __DIR__ . '/uploads/requisition_docs/';
+            if (!is_dir($dir) && !mkdir($dir, 0755, true)) {
+                throw new RuntimeException('Cannot create uploads/requisition_docs directory.');
+            }
+            if (!file_exists($dir . 'index.html')) @file_put_contents($dir . 'index.html', '');
+            if (!file_exists($dir . '.htaccess')) {
+                @file_put_contents($dir . '.htaccess', "Options -Indexes\n<FilesMatch \"\\.(php|phtml|php3|php4|php5|phps|exe|sh|pl|cgi)$\">\nRequire all denied\n</FilesMatch>\n");
+            }
+
+            $docType = trim((string)($meta['document_type'] ?? 'Payment Invoice / Challan')) ?: 'Payment Invoice / Challan';
+            $vendor = trim((string)($meta['vendor_name'] ?? ''));
+            $invNo = trim((string)($meta['invoice_no'] ?? ''));
+            $invDate = trim((string)($meta['invoice_date'] ?? ''));
+            if ($invDate !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $invDate)) {
+                $invDate = '';
+            }
+            $now = (new DateTimeImmutable('now', new DateTimeZone('Asia/Dhaka')))->format('Y-m-d H:i:s');
+            $addedCount = 0;
+
+            foreach ($validated as $v) {
+                $stored = 'assetdoc_' . $assetId . '_' . bin2hex(random_bytes(12)) . '.' . $v['ext'];
+                $dest = $dir . $stored;
+                $ok = is_uploaded_file($v['tmp_name']) ? move_uploaded_file($v['tmp_name'], $dest) : @copy($v['tmp_name'], $dest);
+                if (!$ok) {
+                    throw new RuntimeException('Failed to save uploaded document.');
+                }
+                $savedDisk[] = $dest;
+                $existing[] = [
+                    'payment_slip_path' => 'uploads/requisition_docs/' . $stored,
+                    'payment_slip_original_name' => $v['original_name'] . '.' . $v['ext'],
+                    'payment_slip_mime' => $v['mime'],
+                    'payment_slip_size' => $v['size'],
+                    'payment_slip_ext' => $v['ext'],
+                    'document_type' => $docType,
+                    'vendor_name' => $vendor,
+                    'invoice_no' => $invNo,
+                    'invoice_date' => $invDate,
+                    'uploaded_at' => $now,
+                    'uploaded_by' => (string)($_SESSION['emp_id'] ?? '0'),
+                    'attached_manually' => true,
+                ];
+                $addedCount++;
+            }
+
+            $custom['purchase_documents'] = $existing;
+            $pdo->prepare('UPDATE assets SET custom_fields = ?, updated_at = NOW() WHERE id = ?')
+                ->execute([json_encode($custom, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), $assetId]);
+            if ($ownTx) $pdo->commit();
+            return ['added' => $addedCount, 'serial' => (string)$asset['purbani_serial_number']];
+        } catch (Throwable $e) {
+            if ($ownTx && $pdo->inTransaction()) $pdo->rollBack();
+            foreach ($savedDisk as $p) @unlink($p);
+            throw $e;
+        }
+    }
+}
+
+if (!function_exists('journey_delete_asset_document')) {
+    /** Delete a manually attached document from an asset's purchase_documents list. */
+    function journey_delete_asset_document(PDO $pdo, int $assetId, int $docIndex): array {
+        if ($assetId <= 0 || $docIndex < 0) {
+            throw new InvalidArgumentException('Invalid document reference.');
+        }
+        $ownTx = !$pdo->inTransaction();
+        if ($ownTx) $pdo->beginTransaction();
+        try {
+            $q = $pdo->prepare('SELECT id, company_code, purbani_serial_number, custom_fields FROM assets WHERE id = ? AND delete_flag = 0 FOR UPDATE');
+            $q->execute([$assetId]);
+            $asset = $q->fetch(PDO::FETCH_ASSOC);
+            if (!$asset || !check_company_access((string)$asset['company_code'])) {
+                throw new RuntimeException('Asset not found or access denied.');
+            }
+            $custom = json_decode((string)($asset['custom_fields'] ?? '{}'), true);
+            $list = is_array($custom['purchase_documents'] ?? null) ? array_values($custom['purchase_documents']) : [];
+            if (!isset($list[$docIndex]) || empty($list[$docIndex]['attached_manually'])) {
+                throw new RuntimeException('Only manually attached invoices can be removed here.');
+            }
+            $removed = $list[$docIndex];
+            array_splice($list, $docIndex, 1);
+            $custom['purchase_documents'] = array_values($list);
+            $pdo->prepare('UPDATE assets SET custom_fields = ?, updated_at = NOW() WHERE id = ?')
+                ->execute([json_encode($custom, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), $assetId]);
+            if ($ownTx) $pdo->commit();
+
+            $rel = ltrim(str_replace('\\', '/', (string)($removed['payment_slip_path'] ?? '')), '/');
+            if (preg_match('~^uploads/requisition_docs/assetdoc_' . $assetId . '_[^/]+$~D', $rel)) {
+                @unlink(__DIR__ . '/' . $rel);
+            }
+            return ['removed_name' => (string)($removed['payment_slip_original_name'] ?? 'Document'), 'serial' => (string)$asset['purbani_serial_number']];
+        } catch (Throwable $e) {
+            if ($ownTx && $pdo->inTransaction()) $pdo->rollBack();
+            throw $e;
+        }
     }
 }
