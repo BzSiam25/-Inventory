@@ -309,8 +309,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     }
 }
 
+// Quick summary metrics (automatically company-scoped via CentralizedPDOWrapper)
+$repair_stats = ['total_repairs' => 0, 'serviced_assets' => 0, 'month_repairs' => 0, 'total_cost' => 0.0];
+try {
+    $rs = $pdo->query("SELECT COUNT(*) AS total_repairs, COUNT(DISTINCT asset_id) AS serviced_assets, COALESCE(SUM(CASE WHEN MONTH(repair_date)=MONTH(CURDATE()) AND YEAR(repair_date)=YEAR(CURDATE()) THEN 1 ELSE 0 END),0) AS month_repairs, COALESCE(SUM(cost),0) AS total_cost FROM asset_repairs")->fetch(PDO::FETCH_ASSOC);
+    if ($rs) {
+        $repair_stats = [
+            'total_repairs' => (int)$rs['total_repairs'],
+            'serviced_assets' => (int)$rs['serviced_assets'],
+            'month_repairs' => (int)$rs['month_repairs'],
+            'total_cost' => (float)$rs['total_cost'],
+        ];
+    }
+} catch (Throwable $e) {}
+
 // Page metadata for header.php
-$page_icon = 'fas fa-wrench';
+$page_icon = 'fas fa-screwdriver-wrench';
 $page_title = 'Asset Repair & Maintenance';
 $page_subtitle = 'Manage repairs, costs, and maintenance history for assets.';
 ?>
@@ -318,8 +332,8 @@ $page_subtitle = 'Manage repairs, costs, and maintenance history for assets.';
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-  <title>Repair & Maintenance - Purbani IT</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Repair &amp; Maintenance — Purbani IT</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/css/bootstrap.min.css" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
   <style>
@@ -328,38 +342,45 @@ $page_subtitle = 'Manage repairs, costs, and maintenance history for assets.';
     html, body {
       height: 100vh;
       overflow: hidden;
-      background: #F8FAFC;
-      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      font-size: 13px;
-      color: #334155;
+      background: #f3f6fa;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-size: 12px;
+      color: #263e5b;
       margin: 0;
       padding: 0;
+      -webkit-font-smoothing: antialiased;
     }
 
     .main-content-repair {
       height: 100vh;
       overflow-y: auto;
-      padding: 1.25rem 1.5rem;
+      padding: 16px 20px;
+      scrollbar-width: thin;
+      scrollbar-color: #b4c3d7 transparent;
     }
 
-    .main-content-repair::-webkit-scrollbar {
-      width: 6px;
+    .main-content-repair::-webkit-scrollbar { width: 6px; }
+    .main-content-repair::-webkit-scrollbar-track { background: transparent; }
+    .main-content-repair::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+
+    .workspace-breadcrumb {
+      font-size: 10px;
+      color: #62758d;
+      margin-bottom: 4px;
+      font-weight: 500;
     }
-    .main-content-repair::-webkit-scrollbar-track {
-      background: #F1F5F9;
-    }
-    .main-content-repair::-webkit-scrollbar-thumb {
-      background: #CBD5E1;
-      border-radius: 4px;
-    }
+    .workspace-breadcrumb a { color: #2459ba; text-decoration: none; }
+    .workspace-breadcrumb a:hover { text-decoration: underline; }
 
     .dashboard-header {
       display: flex;
       justify-content: space-between;
-      align-items: center;
-      margin-bottom: 1rem;
-      padding-bottom: 0.75rem;
-      border-bottom: 1px solid #E2E8F0;
+      align-items: flex-end;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid #dce4ef;
     }
 
     .header-title-group {
@@ -369,56 +390,106 @@ $page_subtitle = 'Manage repairs, costs, and maintenance history for assets.';
     }
 
     .header-icon-badge {
-      width: 36px;
-      height: 36px;
-      border-radius: 9px;
-      background: linear-gradient(135deg, #3B82F6, #2563EB);
-      color: #ffffff;
+      width: 32px;
+      height: 32px;
+      border-radius: 7px;
+      background: #e8f0fb;
+      border: 1px solid #d2e0f3;
+      color: #193454;
       display: flex;
       align-items: center;
       justify-content: center;
-      font-size: 1rem;
-      box-shadow: 0 3px 8px rgba(37,99,235,0.22);
+      font-size: 13px;
+      flex-shrink: 0;
     }
 
     .dashboard-title {
-      font-size: 1.15rem;
+      font-size: 19px;
       font-weight: 700;
-      color: #0F172A;
-      margin: 0;
-      letter-spacing: -0.01em;
+      color: #193454;
+      margin: 0 0 2px;
+      letter-spacing: -0.035em;
+      line-height: 1.3;
     }
 
     .dashboard-subtitle {
-      font-size: 0.78rem;
-      color: #64748B;
+      font-size: 11px;
+      color: #62758d;
       margin: 0;
+      line-height: 1.45;
+    }
+
+    /* Unified Metric Strip */
+    .repair-stats-strip {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      background: #ffffff;
+      border: 1px solid #dce4ef;
+      border-radius: 8px;
+      margin-bottom: 12px;
+      overflow: hidden;
+    }
+    @media (max-width: 900px) {
+      .repair-stats-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    .repair-stat-item {
+      padding: 10px 14px;
+      border-right: 1px solid #e6edf5;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .repair-stat-item:last-child { border-right: 0; }
+    .repair-stat-icon {
+      width: 28px;
+      height: 28px;
+      border-radius: 6px;
+      background: #eef3fa;
+      border: 1px solid #dce6f2;
+      color: #2c4f7c;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      flex-shrink: 0;
+    }
+    .repair-stat-val {
+      font-size: 16px;
+      font-weight: 700;
+      color: #193454;
+      line-height: 1.2;
+      font-variant-numeric: tabular-nums;
+      margin: 0;
+    }
+    .repair-stat-lbl {
+      font-size: 10px;
+      color: #62758d;
+      font-weight: 500;
+      margin: 1px 0 0;
     }
 
     .card-compact {
-      background: #FFFFFF;
-      border: 1px solid #E2E8F0;
-      border-radius: 10px;
-      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.03);
-      margin-bottom: 1rem;
+      background: #ffffff;
+      border: 1px solid #dce4ef;
+      border-radius: 8px;
+      margin-bottom: 12px;
       overflow: hidden;
     }
 
     .card-header-compact {
-      padding: 10px 14px;
-      border-bottom: 1px solid #E2E8F0;
-      background: #FAFBFD;
-      font-weight: 700;
-      font-size: 0.82rem;
+      padding: 9px 14px;
+      border-bottom: 1px solid #e6edf5;
+      background: #f8fafd;
+      font-weight: 600;
+      font-size: 12px;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      color: #0F172A;
+      color: #193454;
     }
+    .card-header-compact i { color: #2459ba; }
 
-    .card-body-compact {
-      padding: 12px 14px;
-    }
+    .card-body-compact { padding: 12px 14px; }
 
     .search-input-group {
       position: relative;
@@ -426,200 +497,190 @@ $page_subtitle = 'Manage repairs, costs, and maintenance history for assets.';
       align-items: center;
     }
     .search-input-group input {
-      padding-left: 36px !important;
-      height: 36px !important;
+      padding-left: 32px !important;
+      height: 32px !important;
       border-radius: 6px !important;
-      border: 1px solid #CBD5E1 !important;
-      font-size: 0.82rem !important;
+      border: 1px solid #cfdbe8 !important;
+      background: #fcfdff !important;
+      font-size: 11.5px !important;
+      color: #193454 !important;
+      box-shadow: none !important;
     }
     .search-input-group input:focus {
-      box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.15) !important;
-      border-color: #3B82F6 !important;
+      background: #ffffff !important;
+      box-shadow: 0 0 0 3px rgba(36, 89, 186, 0.12) !important;
+      border-color: #2459ba !important;
     }
     .search-input-group i {
       position: absolute;
-      left: 12px;
+      left: 11px;
       top: 50%;
       transform: translateY(-50%);
-      color: #94A3B8;
-      font-size: 0.85rem;
+      color: #64748b;
+      font-size: 12px;
       pointer-events: none;
       z-index: 2;
     }
     .autocomplete-results {
       position: absolute;
-      top: 36px;
+      top: 34px;
       left: 0;
       right: 0;
-      background: #fff;
-      border: 1px solid #E2E8F0;
-      border-top: none;
-      border-radius: 0 0 8px 8px;
-      max-height: 300px;
+      background: #ffffff;
+      border: 1px solid #cfdbe8;
+      border-radius: 6px;
+      max-height: 280px;
       overflow-y: auto;
       z-index: 1000;
-      box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
+      box-shadow: 0 10px 24px rgba(25, 52, 84, 0.12);
       display: none;
     }
     .autocomplete-item {
-      padding: 10px 14px;
+      padding: 8px 12px;
       cursor: pointer;
-      border-bottom: 1px solid #F1F5F9;
+      border-bottom: 1px solid #eef2f7;
       display: flex;
       flex-direction: column;
-      transition: background 0.15s ease;
     }
-    .autocomplete-item:hover {
-      background-color: #F8FAFC;
-    }
+    .autocomplete-item:hover { background-color: #f1f6fd; }
     .autocomplete-item .item-main {
-      font-size: 0.82rem;
+      font-size: 11.5px;
       font-weight: 600;
-      color: #0F172A;
+      color: #193454;
       display: flex;
       justify-content: space-between;
       align-items: center;
     }
-    .autocomplete-item .item-sub {
-      font-size: 0.72rem;
-      color: #64748B;
-    }
+    .autocomplete-item .item-sub { font-size: 10.5px; color: #62758d; }
     .autocomplete-item .item-sn {
-      font-size: 0.72rem;
-      font-weight: 700;
-      color: #3B82F6;
-      background: #EFF6FF;
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 10.5px;
+      font-weight: 600;
+      color: #2459ba;
+      background: #edf3ff;
+      border: 1px solid #d6e3fa;
       padding: 1px 6px;
       border-radius: 4px;
       margin-left: 8px;
     }
 
-    .btn-search-repair {
-      height: 36px;
-      padding: 0 16px;
-      background: linear-gradient(135deg, #3B82F6, #2563EB);
-      color: #FFFFFF;
-      border: none;
+    .btn-search-repair, .btn-save-repair {
+      height: 32px;
+      padding: 0 14px;
+      background: #2459ba;
+      color: #ffffff;
+      border: 1px solid #2459ba;
       border-radius: 6px;
       font-weight: 600;
-      font-size: 0.82rem;
+      font-size: 11.5px;
       display: inline-flex;
       align-items: center;
       justify-content: center;
       gap: 6px;
-      transition: all 0.2s;
-      box-shadow: 0 2px 6px rgba(37, 99, 235, 0.2);
+      transition: background 0.15s ease, border-color 0.15s ease;
     }
-    .btn-search-repair:hover {
-      background: linear-gradient(135deg, #2563EB, #1D4ED8);
-      color: #FFFFFF;
-      transform: translateY(-1px);
+    .btn-search-repair:hover, .btn-save-repair:hover {
+      background: #1b4696;
+      border-color: #1b4696;
+      color: #ffffff;
     }
 
     .info-label {
-      font-size: 0.7rem;
-      font-weight: 700;
-      color: #64748B;
-      text-transform: uppercase;
+      font-size: 10px;
+      font-weight: 600;
+      color: #62758d;
       margin-bottom: 2px;
-      letter-spacing: 0.3px;
     }
     .info-value {
-      font-size: 0.84rem;
+      font-size: 12px;
       font-weight: 600;
-      color: #0F172A;
+      color: #193454;
     }
     .info-card {
-      background: #F8FAFC;
-      border: 1px solid #E2E8F0;
+      background: #f8fafd;
+      border: 1px solid #e2eaf4;
       border-radius: 6px;
-      padding: 8px 10px;
+      padding: 7px 10px;
       height: 100%;
     }
     .info-card.highlight {
-      background: #EFF6FF;
-      border-color: #BFDBFE;
+      background: #f1f6fd;
+      border-color: #d4e2f5;
     }
 
     .form-label {
       font-weight: 600 !important;
-      color: #475569 !important;
-      font-size: 0.74rem !important;
-      margin-bottom: 3px !important;
-      text-transform: uppercase !important;
-      letter-spacing: 0.3px !important;
+      color: #4a627d !important;
+      font-size: 10.5px !important;
+      margin-bottom: 4px !important;
     }
 
     .form-control, .form-select {
-      height: 35px !important;
+      height: 32px !important;
       border-radius: 6px !important;
-      padding: 0.35rem 0.65rem !important;
-      border: 1px solid #CBD5E1 !important;
-      background-color: #FFFFFF !important;
-      font-size: 0.82rem !important;
-      color: #0F172A !important;
+      padding: 4px 10px !important;
+      border: 1px solid #cfdbe8 !important;
+      background-color: #fcfdff !important;
+      font-size: 11.5px !important;
+      color: #193454 !important;
+      box-shadow: none !important;
+    }
+    .form-control:focus, .form-select:focus {
+      background-color: #ffffff !important;
+      border-color: #2459ba !important;
+      box-shadow: 0 0 0 3px rgba(36, 89, 186, 0.12) !important;
     }
     textarea.form-control {
       height: auto !important;
+      padding: 6px 10px !important;
     }
 
     .table-responsive {
-      border-radius: 8px;
-      border: 1px solid #E2E8F0;
-      max-height: 300px;
+      border-radius: 7px;
+      border: 1px solid #dce4ef;
+      max-height: 320px;
       overflow-y: auto;
     }
     .table {
       margin-bottom: 0;
-      font-size: 0.82rem;
+      font-size: 11.5px;
+      border-collapse: separate;
+      border-spacing: 0;
     }
     .table thead th {
-      background: #0F172A;
-      color: #FFFFFF;
+      background: #193454;
+      color: #f4f7fc;
       position: sticky;
       top: 0;
       z-index: 10;
       font-weight: 600;
       text-transform: uppercase;
-      font-size: 0.72rem;
-      letter-spacing: 0.5px;
-      padding: 7px 10px;
-      border-bottom: none;
+      font-size: 9.5px;
+      letter-spacing: 0.05em;
+      padding: 9px 12px;
+      border: 0;
+      border-right: 1px solid rgba(255, 255, 255, 0.06);
     }
     .table tbody td {
-      padding: 6px 10px;
+      padding: 8px 12px;
       vertical-align: middle;
-      color: #334155;
-      border-bottom: 1px solid #F1F5F9;
-      font-size: 0.82rem;
+      color: #263e5b;
+      border-bottom: 1px solid #e9eff6;
+      font-size: 11.5px;
+      background: #ffffff;
     }
-    .table tbody tr:hover {
-      background-color: #F8FAFC;
-    }
-
-    .btn-save-repair {
-      background: linear-gradient(135deg, #10B981, #059669);
-      color: #FFFFFF;
-      padding: 7px 18px;
-      border-radius: 6px;
-      font-weight: 600;
-      font-size: 0.84rem;
-      border: none;
-      transition: all 0.2s;
-      box-shadow: 0 3px 8px rgba(16, 185, 129, 0.25);
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-    }
-    .btn-save-repair:hover {
-      background: linear-gradient(135deg, #059669, #047857);
-      transform: translateY(-1px);
-      color: #FFFFFF;
+    .table tbody tr:nth-child(even) > td { background: #f8fafd; }
+    .table tbody tr:hover > td { background-color: #edf3fc; }
+    .table tfoot td {
+      background: #f1f6fc;
+      border-top: 1px solid #d4e2f5;
+      padding: 8px 12px;
+      color: #193454;
     }
 
     /* Print report styling */
     @media print {
-      .sidebar-column, .dashboard-header, .search-card, .repair-form-card, .no-print {
+      .sidebar-column, #mainSidebar, .dashboard-header, .repair-stats-strip, .search-card, .repair-form-card, .no-print {
         display: none !important;
       }
       .col-md-9, .col-lg-10 {
@@ -627,14 +688,8 @@ $page_subtitle = 'Manage repairs, costs, and maintenance history for assets.';
         max-width: 100% !important;
         flex: 0 0 100% !important;
       }
-      body {
-        background-color: #fff !important;
-        color: #000 !important;
-      }
-      .card-compact {
-        border: none !important;
-        box-shadow: none !important;
-      }
+      body { background-color: #fff !important; color: #000 !important; }
+      .card-compact { border: none !important; box-shadow: none !important; }
       .print-header {
         display: block !important;
         text-align: center;
@@ -643,9 +698,7 @@ $page_subtitle = 'Manage repairs, costs, and maintenance history for assets.';
         padding-bottom: 10px;
       }
     }
-    .print-header {
-      display: none;
-    }
+    .print-header { display: none; }
   </style>
 </head>
 <body>
@@ -656,17 +709,53 @@ $page_subtitle = 'Manage repairs, costs, and maintenance history for assets.';
     
     <!-- MAIN CONTENT COLUMN -->
     <div class="col-md-9 col-lg-10 main-content-repair">
-      <div style="max-width: 1050px; margin: 0 auto;">
+      <div>
         
         <!-- Header -->
         <div class="dashboard-header no-print">
           <div class="header-title-group">
             <div class="header-icon-badge">
-              <i class="fas fa-wrench"></i>
+              <i class="fas fa-screwdriver-wrench"></i>
             </div>
             <div>
-              <h1 class="dashboard-title">Asset Repair & Maintenance</h1>
-              <p class="dashboard-subtitle">Search asset by serial number, inspect profile, log repairs and view maintenance audit history</p>
+              <div class="workspace-breadcrumb"><a href="dashboard.php">Dashboard</a> / Repair &amp; Maintenance</div>
+              <h1 class="dashboard-title">Asset Repair &amp; Maintenance</h1>
+              <p class="dashboard-subtitle">Search any device by serial number, review custody details, and record maintenance invoices.</p>
+            </div>
+          </div>
+          <a href="service_requisition.php" class="btn btn-sm btn-light border" style="font-size: 11px; font-weight: 600; color: #263e5b;">
+            <i class="fas fa-file-invoice me-1"></i> Service Requisitions
+          </a>
+        </div>
+
+        <!-- Summary Strip -->
+        <div class="repair-stats-strip no-print">
+          <div class="repair-stat-item">
+            <div class="repair-stat-icon"><i class="fas fa-screwdriver-wrench"></i></div>
+            <div>
+              <p class="repair-stat-val"><?= number_format($repair_stats['total_repairs']) ?></p>
+              <p class="repair-stat-lbl">Logged Repairs</p>
+            </div>
+          </div>
+          <div class="repair-stat-item">
+            <div class="repair-stat-icon"><i class="fas fa-box"></i></div>
+            <div>
+              <p class="repair-stat-val"><?= number_format($repair_stats['serviced_assets']) ?></p>
+              <p class="repair-stat-lbl">Serviced Devices</p>
+            </div>
+          </div>
+          <div class="repair-stat-item">
+            <div class="repair-stat-icon"><i class="far fa-calendar"></i></div>
+            <div>
+              <p class="repair-stat-val"><?= number_format($repair_stats['month_repairs']) ?></p>
+              <p class="repair-stat-lbl">This Month</p>
+            </div>
+          </div>
+          <div class="repair-stat-item">
+            <div class="repair-stat-icon"><i class="fas fa-coins"></i></div>
+            <div>
+              <p class="repair-stat-val">৳ <?= number_format($repair_stats['total_cost'], 2) ?></p>
+              <p class="repair-stat-lbl">Total Maintenance Spend</p>
             </div>
           </div>
         </div>
@@ -721,7 +810,7 @@ $page_subtitle = 'Manage repairs, costs, and maintenance history for assets.';
         <!-- DEVICE DETAILS CARD -->
         <div class="card-compact" id="deviceDetailsCard" style="display: none;">
           <div class="card-header-compact">
-            <span><i class="fas fa-laptop-medical me-1.5 text-primary"></i> Asset Profile</span>
+            <span><i class="fas fa-box me-1.5"></i> Asset Details</span>
           </div>
           <div class="card-body-compact">
             <div class="row g-2">
@@ -791,7 +880,7 @@ $page_subtitle = 'Manage repairs, costs, and maintenance history for assets.';
         <?php if ($is_admin): ?>
         <div class="card-compact repair-form-card no-print" id="repairFormCard" style="display: none;">
           <div class="card-header-compact">
-            <span><i class="fas fa-plus-circle me-1.5 text-primary"></i> Log New Repair & Maintenance</span>
+            <span><i class="fas fa-file-pen me-1.5"></i> Record Repair &amp; Maintenance</span>
           </div>
           <div class="card-body-compact">
             <form action="repair_management.php" method="POST" enctype="multipart/form-data">
@@ -875,10 +964,10 @@ $page_subtitle = 'Manage repairs, costs, and maintenance history for assets.';
         <?php if ($is_admin): ?>
         <div class="modal fade" id="editRepairModal" tabindex="-1" aria-labelledby="editRepairModalLabel" aria-hidden="true">
           <div class="modal-dialog modal-dialog-centered modal-lg">
-            <div class="modal-content border-0 shadow-lg" style="border-radius: 12px; overflow: hidden;">
-              <div class="modal-header bg-dark text-white py-2.5 px-3">
-                <h6 class="modal-title fw-bold" id="editRepairModalLabel" style="font-size: 0.9rem;">
-                  <i class="fas fa-edit me-1.5 text-primary"></i> Edit Maintenance Record
+            <div class="modal-content" style="border-radius: 10px; border: 1px solid #dce4ef; overflow: hidden; box-shadow: 0 20px 60px rgba(25,52,84,0.22);">
+              <div class="modal-header py-2.5 px-3" style="background: #193454; color: #fff; border-bottom: 1px solid #24466e;">
+                <h6 class="modal-title fw-bold mb-0" id="editRepairModalLabel" style="font-size: 13.5px;">
+                  <i class="fas fa-pen-to-square me-1.5"></i> Edit Maintenance Record
                 </h6>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
               </div>

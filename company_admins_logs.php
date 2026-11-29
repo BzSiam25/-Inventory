@@ -853,7 +853,7 @@ $total_companies_count = count($factory_names);
     .badge-create { background: #f0fdf4; color: #15803d; border: 1px solid #bbf7d0; }
   </style>
     <link rel="stylesheet" href="css/admin_workspace_premium.css?v=20261028-3">
-<link rel="stylesheet" href="css/company_access.css?v=20261119-3">
+<link rel="stylesheet" href="css/company_access.css?v=20261129-1">
 <link rel="stylesheet" href="css/password_strength.css?v=20261122-1">
 </head>
 <body class="premium-admin-page">

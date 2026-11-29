@@ -219,42 +219,49 @@ $pending_pct = $stats['total_devices'] > 0 ? round(($stats['pending'] / $stats['
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
-        
+
         html, body {
             height: 100vh;
             overflow: hidden;
-            background: #F8FAFC;
-            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-            font-size: 13px;
-            color: #334155;
+            background: #f3f6fa;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+            font-size: 12px;
+            color: #263e5b;
             margin: 0;
             padding: 0;
+            -webkit-font-smoothing: antialiased;
         }
 
         .main-content-history {
             height: 100vh;
             overflow-y: auto;
-            padding: 1.25rem 1.5rem;
+            padding: 16px 20px;
+            scrollbar-width: thin;
+            scrollbar-color: #b4c3d7 transparent;
         }
 
-        .main-content-history::-webkit-scrollbar {
-            width: 6px;
+        .main-content-history::-webkit-scrollbar { width: 6px; }
+        .main-content-history::-webkit-scrollbar-track { background: transparent; }
+        .main-content-history::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+
+        .workspace-breadcrumb {
+            font-size: 10px;
+            color: #62758d;
+            margin-bottom: 4px;
+            font-weight: 500;
         }
-        .main-content-history::-webkit-scrollbar-track {
-            background: #F1F5F9;
-        }
-        .main-content-history::-webkit-scrollbar-thumb {
-            background: #CBD5E1;
-            border-radius: 4px;
-        }
+        .workspace-breadcrumb a { color: #2459ba; text-decoration: none; }
+        .workspace-breadcrumb a:hover { text-decoration: underline; }
 
         .dashboard-header {
             display: flex;
             justify-content: space-between;
-            align-items: center;
-            margin-bottom: 1rem;
-            padding-bottom: 0.75rem;
-            border-bottom: 1px solid #E2E8F0;
+            align-items: flex-end;
+            gap: 12px;
+            flex-wrap: wrap;
+            margin-bottom: 12px;
+            padding-bottom: 12px;
+            border-bottom: 1px solid #dce4ef;
         }
 
         .header-title-group {
@@ -264,141 +271,161 @@ $pending_pct = $stats['total_devices'] > 0 ? round(($stats['pending'] / $stats['
         }
 
         .header-icon-badge {
-            width: 36px;
-            height: 36px;
-            border-radius: 9px;
-            background: linear-gradient(135deg, #3B82F6, #2563EB);
-            color: #ffffff;
+            width: 32px;
+            height: 32px;
+            border-radius: 7px;
+            background: #e8f0fb;
+            border: 1px solid #d2e0f3;
+            color: #193454;
             display: flex;
             align-items: center;
             justify-content: center;
-            font-size: 1rem;
-            box-shadow: 0 3px 8px rgba(37,99,235,0.22);
+            font-size: 13px;
+            flex-shrink: 0;
         }
 
         .dashboard-title {
-            font-size: 1.15rem;
+            font-size: 19px;
             font-weight: 700;
-            color: #0F172A;
-            margin: 0;
-            letter-spacing: -0.01em;
+            color: #193454;
+            margin: 0 0 2px;
+            letter-spacing: -0.035em;
+            line-height: 1.3;
         }
 
         .dashboard-subtitle {
-            font-size: 0.78rem;
-            color: #64748B;
+            font-size: 11px;
+            color: #62758d;
             margin: 0;
+            line-height: 1.45;
         }
 
-        .btn-header-action {
-            font-weight: 600;
-            font-size: 0.8rem;
-            padding: 6px 14px;
+        .header-actions {
+            display: flex;
+            align-items: center;
+            gap: 7px;
+            flex-wrap: wrap;
+        }
+
+        .btn-workspace-secondary {
+            background: #ffffff;
+            color: #263e5b !important;
+            border: 1px solid #cfdbe9;
             border-radius: 6px;
+            font-weight: 600;
+            font-size: 11px;
+            padding: 5px 11px;
+            min-height: 30px;
             display: inline-flex;
             align-items: center;
             gap: 6px;
-            transition: all 0.2s;
             text-decoration: none;
+            transition: background 0.15s ease, border-color 0.15s ease;
         }
-        .btn-export-csv {
-            background: #FFFFFF;
-            color: #16A34A !important;
-            border: 1px solid #BBF7D0;
-        }
-        .btn-export-csv:hover {
-            background: #F0FDF4;
-            border-color: #86EFAC;
-            transform: translateY(-1px);
+        .btn-workspace-secondary:hover {
+            background: #f4f7fb;
+            border-color: #aebfd4;
         }
 
-        /* Stats Cards */
+        /* Unified Metric Strip */
         .stats-grid {
             display: grid;
-            grid-template-columns: repeat(4, 1fr);
-            gap: 0.75rem;
-            margin-bottom: 1rem;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            background: #ffffff;
+            border: 1px solid #dce4ef;
+            border-radius: 8px;
+            margin-bottom: 12px;
+            overflow: hidden;
         }
 
         @media (max-width: 992px) {
-            .stats-grid {
-                grid-template-columns: repeat(2, 1fr);
-            }
+            .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
         }
 
         .stat-card {
-            background: #FFFFFF;
-            border-radius: 10px;
-            padding: 0.75rem 1rem;
-            border: 1px solid #E2E8F0;
-            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+            padding: 10px 14px;
+            border-right: 1px solid #e6edf5;
             display: flex;
             align-items: center;
-            gap: 12px;
-            transition: all 0.2s ease;
+            gap: 10px;
+            background: #ffffff;
         }
-        .stat-card:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.05);
-            border-color: #CBD5E1;
-        }
+        .stat-card:last-child { border-right: 0; }
+
         .stat-icon {
-            width: 36px;
-            height: 36px;
-            border-radius: 8px;
+            width: 28px;
+            height: 28px;
+            border-radius: 6px;
+            background: #eef3fa;
+            border: 1px solid #dce6f2;
+            color: #2c4f7c;
             display: flex;
             align-items: center;
             justify-content: center;
-            font-size: 0.95rem;
+            font-size: 12px;
             flex-shrink: 0;
         }
-        .icon-users { background: #FAF5FF; color: #9333EA; }
-        .icon-devices { background: #EFF6FF; color: #2563EB; }
-        .icon-returned { background: #F0FDF4; color: #16A34A; }
-        .icon-pending { background: #FFF7ED; color: #EA580C; }
-        .stat-info h5 { margin: 0; font-size: 0.72rem; color: #64748B; font-weight: 600; text-transform: uppercase; letter-spacing: 0.4px; }
-        .stat-info .value { font-size: 1.25rem; font-weight: 700; color: #0F172A; margin: 0; line-height: 1.2; }
-        .stat-badge { font-size: 0.72rem; font-weight: 600; margin-left: 4px; }
+
+        .stat-info h5 {
+            margin: 0 0 2px;
+            font-size: 10px;
+            color: #62758d;
+            font-weight: 500;
+        }
+        .stat-info .value {
+            font-size: 16px;
+            font-weight: 700;
+            color: #193454;
+            margin: 0;
+            line-height: 1.2;
+            font-variant-numeric: tabular-nums;
+        }
+        .stat-badge {
+            font-size: 10px;
+            font-weight: 600;
+            margin-left: 4px;
+            color: #4a627d;
+        }
 
         /* Filter Section */
         .filter-card {
-            background: #FFFFFF;
-            border-radius: 10px;
-            padding: 0.75rem 1rem;
-            border: 1px solid #E2E8F0;
-            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
-            margin-bottom: 1rem;
+            background: #ffffff;
+            border-radius: 8px;
+            padding: 10px 12px;
+            border: 1px solid #dce4ef;
+            margin-bottom: 12px;
         }
         .form-label {
-            font-size: 0.70rem;
+            font-size: 10px;
             font-weight: 600;
-            text-transform: uppercase;
-            letter-spacing: 0.4px;
-            color: #475569;
-            margin-bottom: 4px;
+            color: #4a627d;
+            margin-bottom: 3px;
         }
         .filter-input {
-            height: 34px !important;
-            font-size: 0.82rem !important;
+            height: 31px !important;
+            font-size: 11.5px !important;
             border-radius: 6px !important;
-            border: 1px solid #CBD5E1 !important;
+            border: 1px solid #cfdbe8 !important;
+            background: #fcfdff !important;
+            color: #193454 !important;
+            box-shadow: none !important;
         }
         .filter-input:focus {
-            border-color: #3B82F6 !important;
-            box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.15) !important;
+            background: #ffffff !important;
+            border-color: #2459ba !important;
+            box-shadow: 0 0 0 3px rgba(36, 89, 186, 0.12) !important;
         }
 
         /* Table */
         .table-container {
-            background: #FFFFFF;
-            border-radius: 10px;
-            border: 1px solid #E2E8F0;
-            box-shadow: 0 1px 4px rgba(0, 0, 0, 0.03);
+            background: #ffffff;
+            border-radius: 8px;
+            border: 1px solid #dce4ef;
             overflow: hidden;
-            margin-bottom: 1rem;
+            margin-bottom: 12px;
         }
         .table-responsive {
-            max-height: 60vh;
+            max-height: 62vh;
             overflow-y: auto;
         }
         .table {
@@ -406,175 +433,194 @@ $pending_pct = $stats['total_devices'] > 0 ? round(($stats['pending'] / $stats['
             width: 100%;
             border-collapse: separate;
             border-spacing: 0;
-            font-size: 0.82rem;
+            font-size: 11.5px;
         }
         .table thead th {
             position: sticky;
             top: 0;
-            background: #0F172A;
-            color: #FFFFFF;
+            background: #193454;
+            color: #f4f7fc;
             font-weight: 600;
-            font-size: 0.72rem;
+            font-size: 9.5px;
             text-transform: uppercase;
-            letter-spacing: 0.5px;
-            padding: 7px 10px;
-            border-bottom: none;
+            letter-spacing: 0.05em;
+            padding: 9px 12px;
+            border: 0;
+            border-right: 1px solid rgba(255, 255, 255, 0.06);
             white-space: nowrap;
             z-index: 10;
         }
         .table tbody td {
-            padding: 6px 10px;
+            padding: 8px 12px;
             vertical-align: middle;
-            border-bottom: 1px solid #F1F5F9;
-            color: #334155;
+            border-bottom: 1px solid #e9eff6;
+            color: #263e5b;
             white-space: nowrap;
+            background: #ffffff;
         }
-        .table tbody tr:hover {
-            background-color: #F8FAFC !important;
-        }
-        
-        .date-muted { color: #64748B; font-size: 0.76rem; }
-        .date-danger { color: #DC2626; font-size: 0.76rem; font-weight: 500; }
-        
+        .table tbody tr:nth-child(even) > td { background: #f8fafd; }
+        .table tbody tr:hover > td { background-color: #edf3fc !important; }
+
+        .date-muted { color: #5c718a; font-size: 11px; }
+        .date-danger { color: #991b1b; font-size: 11px; font-weight: 500; }
+
         .sn-chip {
-            font-family: 'Consolas', monospace;
-            font-size: 0.76rem;
+            font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+            font-size: 10.5px;
             font-weight: 600;
-            color: #2563EB;
-            background: #EFF6FF;
-            border: 1px solid #DBEAFE;
-            padding: 1px 5px;
+            color: #2459ba;
+            background: #edf3ff;
+            border: 1px solid #d6e3fa;
+            padding: 2px 6px;
             border-radius: 4px;
             display: inline-block;
         }
 
         .badge-device {
-            background: #F1F5F9;
-            color: #475569;
-            border: 1px solid #E2E8F0;
-            padding: 2px 6px;
+            background: #f1f5f9;
+            color: #334e68;
+            border: 1px solid #dce4ef;
+            padding: 2px 7px;
             border-radius: 4px;
             font-weight: 600;
-            font-size: 0.70rem;
+            font-size: 10px;
         }
-        
+
         .badge-status {
-            padding: 2px 6px;
+            padding: 2px 7px;
             border-radius: 4px;
             font-weight: 600;
-            font-size: 0.72rem;
+            font-size: 10px;
             display: inline-flex;
             align-items: center;
             gap: 4px;
         }
-        .status-returned { background: #F0FDF4; color: #16A34A; border: 1px solid #DCFCE7; }
-        .status-pending { background: #FFFBEB; color: #D97706; border: 1px solid #FEF3C7; }
-        .status-missing { background: #FEF2F2; color: #DC2626; border: 1px solid #FEE2E2; }
+        .status-returned { background: #f0fdf4; color: #166534; border: 1px solid #bbf7d0; }
+        .status-pending { background: #fffbeb; color: #92400e; border: 1px solid #fde68a; }
+        .status-missing { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
 
         .btn-action-sm {
-            width: 28px;
-            height: 28px;
+            width: 26px;
+            height: 26px;
             border-radius: 5px;
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            font-size: 0.76rem;
-            transition: all 0.2s;
-            border: 1px solid #CBD5E1;
-            background: #FFFFFF;
-            color: #475569;
+            font-size: 11px;
+            border: 1px solid #cfdbe8;
+            background: #ffffff;
+            color: #334e68;
         }
         .btn-action-sm:hover {
-            background: #EFF6FF;
-            color: #2563EB;
-            border-color: #BFDBFE;
+            background: #edf3ff;
+            color: #2459ba;
+            border-color: #9ec0f0;
         }
 
         /* Pagination */
         .pagination-container {
-            padding: 0.5rem 1rem;
-            border-top: 1px solid #E2E8F0;
+            padding: 8px 12px;
+            border-top: 1px solid #e6edf5;
             display: flex;
             justify-content: space-between;
             align-items: center;
-            background: #FFFFFF;
+            background: #f8fafd;
         }
-        .pagination-info {
-            color: #64748B;
-            font-size: 0.76rem;
-        }
-        .pagination {
-            margin: 0;
-            gap: 2px;
-        }
+        .pagination-info { color: #62758d; font-size: 11px; }
+        .pagination { margin: 0; gap: 2px; }
         .page-item .page-link {
-            border: 1px solid #CBD5E1;
-            color: #475569;
+            border: 1px solid #cfdbe8;
+            color: #334e68;
             border-radius: 5px;
             padding: 3px 8px;
-            font-size: 0.76rem;
+            font-size: 11px;
             font-weight: 500;
         }
         .page-item.active .page-link {
-            background: #2563EB;
-            border-color: #2563EB;
-            color: #FFFFFF;
+            background: #193454;
+            border-color: #193454;
+            color: #ffffff;
+        }
+
+        .detail-field-box {
+            padding: 8px 10px;
+            background: #f8fafd;
+            border: 1px solid #e2eaf4;
+            border-radius: 6px;
+            height: 100%;
+        }
+        .detail-field-label {
+            display: block;
+            font-size: 10px;
+            font-weight: 600;
+            color: #62758d;
+            margin-bottom: 2px;
+        }
+        .detail-field-val {
+            font-size: 12px;
+            font-weight: 600;
+            color: #193454;
         }
     </style>
-    <link rel="stylesheet" href="css/admin_workspace_premium.css?v=20261028-3">
 </head>
-<body class="premium-admin-page">
+<body>
 <div class="container-fluid p-0">
 <div class="row g-0">
 <?php include 'sidebar.php'; ?>
 
 <div class="col-md-9 col-lg-10 main-content-history">
-    <div style="max-width: 1250px; margin: 0 auto;">
+    <div>
         
         <!-- HEADER -->
         <div class="dashboard-header">
             <div class="header-title-group">
                 <div class="header-icon-badge">
-                    <i class="fa-solid fa-clock-rotate-left"></i>
+                    <i class="fa-solid fa-user-clock"></i>
                 </div>
                 <div>
-                    <h1 class="dashboard-title">Resigned User & Clearance Directory</h1>
-                    <p class="dashboard-subtitle">Track devices assigned to resigned users, return statuses, and IT clearance handover logs</p>
+                    <div class="workspace-breadcrumb"><a href="dashboard.php">Dashboard</a> / <a href="resign.php">IT Clearance</a> / Resigned User History</div>
+                    <h1 class="dashboard-title">Resigned User &amp; Clearance History</h1>
+                    <p class="dashboard-subtitle">Audit cleared employees, device return statuses, and IT handover records.</p>
                 </div>
             </div>
-            <a class="btn-header-action btn-export-csv" href="?export=csv&search=<?= urlencode($search_query) ?>&from_date=<?= urlencode($from_date) ?>&to_date=<?= urlencode($to_date) ?>&department=<?= urlencode($department_filter) ?>">
-                <i class="fa-solid fa-file-csv"></i> Export CSV
-            </a>
+            <div class="header-actions">
+                <a class="btn-workspace-secondary" href="resign.php">
+                    <i class="fa-solid fa-user-check"></i> IT Clearance
+                </a>
+                <a class="btn-workspace-secondary" href="?export=csv&search=<?= urlencode($search_query) ?>&from_date=<?= urlencode($from_date) ?>&to_date=<?= urlencode($to_date) ?>&department=<?= urlencode($department_filter) ?>">
+                    <i class="fa-solid fa-file-excel" style="color: #00875a;"></i> Export CSV
+                </a>
+            </div>
         </div>
 
         <!-- STATS CARDS -->
         <div class="stats-grid">
             <div class="stat-card">
-                <div class="stat-icon icon-users"><i class="fa-solid fa-user-xmark"></i></div>
+                <div class="stat-icon"><i class="fa-regular fa-user"></i></div>
                 <div class="stat-info">
-                    <h5>Resigned (This Month)</h5>
+                    <h5>Cleared Users (This Month)</h5>
                     <p class="value"><?= number_format($stats['users_this_month']) ?></p>
                 </div>
             </div>
             <div class="stat-card">
-                <div class="stat-icon icon-devices"><i class="fa-solid fa-laptop"></i></div>
+                <div class="stat-icon"><i class="fa-solid fa-laptop"></i></div>
                 <div class="stat-info">
-                    <h5>Assigned Devices</h5>
+                    <h5>Devices Cleared (This Month)</h5>
                     <p class="value"><?= number_format($stats['devices_this_month']) ?></p>
                 </div>
             </div>
             <div class="stat-card">
-                <div class="stat-icon icon-returned"><i class="fa-solid fa-circle-check"></i></div>
+                <div class="stat-icon"><i class="fa-solid fa-check"></i></div>
                 <div class="stat-info">
                     <h5>Devices Returned</h5>
-                    <p class="value"><?= number_format($stats['returned']) ?> <span class="stat-badge text-success">(<?= $returned_pct ?>%)</span></p>
+                    <p class="value"><?= number_format($stats['returned']) ?> <span class="stat-badge">(<?= $returned_pct ?>%)</span></p>
                 </div>
             </div>
             <div class="stat-card">
-                <div class="stat-icon icon-pending"><i class="fa-solid fa-hourglass-half"></i></div>
+                <div class="stat-icon"><i class="fa-regular fa-clock"></i></div>
                 <div class="stat-info">
                     <h5>Pending Returns</h5>
-                    <p class="value"><?= number_format($stats['pending']) ?> <span class="stat-badge text-warning">(<?= $pending_pct ?>%)</span></p>
+                    <p class="value"><?= number_format($stats['pending']) ?> <span class="stat-badge">(<?= $pending_pct ?>%)</span></p>
                 </div>
             </div>
         </div>
@@ -583,10 +629,10 @@ $pending_pct = $stats['total_devices'] > 0 ? round(($stats['pending'] / $stats['
         <div class="filter-card">
             <form action="user_history.php" method="GET" class="row g-2 align-items-end">
                 <div class="col-12 col-md-4">
-                    <label class="form-label">Search Resigned User / S/N</label>
+                    <label class="form-label">Search Employee or Serial</label>
                     <div class="input-group">
-                        <span class="input-group-text py-0" style="font-size: 0.8rem; background: #FFFFFF;"><i class="fa-solid fa-magnifying-glass text-muted"></i></span>
-                        <input type="text" name="search" class="form-control filter-input" placeholder="Search by Employee ID, Name, Serial..." value="<?= htmlspecialchars($search_query) ?>">
+                        <span class="input-group-text py-0" style="font-size: 11px; background: #fcfdff; border-color: #cfdbe8; color: #64748b;"><i class="fa-solid fa-magnifying-glass"></i></span>
+                        <input type="text" name="search" class="form-control filter-input" placeholder="Employee ID, name, or serial number..." value="<?= htmlspecialchars($search_query) ?>">
                     </div>
                 </div>
                 <div class="col-6 col-md-2">
@@ -606,11 +652,11 @@ $pending_pct = $stats['total_devices'] > 0 ? round(($stats['pending'] / $stats['
                         <?php endforeach; ?>
                     </select>
                 </div>
-                <div class="col-6 col-md-2 d-flex gap-1.5">
-                    <button type="submit" class="btn btn-primary btn-sm flex-fill" style="height: 34px; font-weight: 600; font-size: 0.78rem;">
-                        <i class="fa-solid fa-filter me-1"></i> Filter
+                <div class="col-6 col-md-2 d-flex gap-1">
+                    <button type="submit" class="btn btn-sm flex-fill" style="height: 31px; background: #2459ba; border-color: #2459ba; color: #fff; font-weight: 600; font-size: 11px;">
+                        <i class="fa-solid fa-magnifying-glass me-1"></i> Filter
                     </button>
-                    <a href="user_history.php" class="btn btn-outline-secondary btn-sm d-flex align-items-center justify-content-center" style="height: 34px; width: 34px;" title="Reset Filters">
+                    <a href="user_history.php" class="btn btn-light border btn-sm d-flex align-items-center justify-content-center" style="height: 31px; width: 31px; color: #475569;" title="Reset Filters">
                         <i class="fa-solid fa-rotate-left"></i>
                     </a>
                 </div>
@@ -757,65 +803,65 @@ $pending_pct = $stats['total_devices'] > 0 ? round(($stats['pending'] / $stats['
 <!-- COMPACT DETAILS MODAL -->
 <div class="modal fade" id="clearanceDetailsModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content" style="border-radius: 12px; border: 1px solid #E2E8F0; box-shadow: 0 10px 25px rgba(0,0,0,0.1);">
-            <div class="modal-header py-2.5 px-3 bg-light border-bottom">
-                <h6 class="modal-title fw-bold text-dark mb-0" style="font-size: 0.9rem;"><i class="fa-solid fa-clipboard-check text-primary me-1.5"></i> Resigned Clearance Details</h6>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        <div class="modal-content" style="border-radius: 10px; border: 1px solid #dce4ef; overflow: hidden; box-shadow: 0 20px 60px rgba(25,52,84,0.22);">
+            <div class="modal-header py-2.5 px-3" style="background: #193454; color: #fff; border-bottom: 1px solid #24466e;">
+                <h6 class="modal-title fw-bold mb-0" style="font-size: 13.5px;"><i class="fa-solid fa-clipboard-check me-1.5"></i> Clearance Record Details</h6>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <div class="modal-body p-3" style="font-size: 0.82rem;">
+            <div class="modal-body p-3">
                 <div class="row g-2">
                     <div class="col-6">
-                        <div class="p-2 bg-light rounded border">
-                            <span class="text-muted d-block text-uppercase" style="font-size: 0.68rem; font-weight: 600;">Employee ID</span>
-                            <span class="fw-bold text-dark" id="modalEmpId">—</span>
+                        <div class="detail-field-box">
+                            <span class="detail-field-label">Employee ID</span>
+                            <span class="detail-field-val" id="modalEmpId">—</span>
                         </div>
                     </div>
                     <div class="col-6">
-                        <div class="p-2 bg-light rounded border">
-                            <span class="text-muted d-block text-uppercase" style="font-size: 0.68rem; font-weight: 600;">Employee Name</span>
-                            <span class="fw-bold text-dark" id="modalEmpName">—</span>
+                        <div class="detail-field-box">
+                            <span class="detail-field-label">Employee Name</span>
+                            <span class="detail-field-val" id="modalEmpName">—</span>
                         </div>
                     </div>
                     <div class="col-6">
-                        <div class="p-2 bg-light rounded border">
-                            <span class="text-muted d-block text-uppercase" style="font-size: 0.68rem; font-weight: 600;">Designation</span>
-                            <span class="fw-semibold text-dark" id="modalDesignation">—</span>
+                        <div class="detail-field-box">
+                            <span class="detail-field-label">Designation</span>
+                            <span class="detail-field-val" id="modalDesignation">—</span>
                         </div>
                     </div>
                     <div class="col-6">
-                        <div class="p-2 bg-light rounded border">
-                            <span class="text-muted d-block text-uppercase" style="font-size: 0.68rem; font-weight: 600;">Department</span>
-                            <span class="fw-semibold text-dark" id="modalDepartment">—</span>
+                        <div class="detail-field-box">
+                            <span class="detail-field-label">Department</span>
+                            <span class="detail-field-val" id="modalDepartment">—</span>
                         </div>
                     </div>
                     <div class="col-6">
-                        <div class="p-2 bg-light rounded border">
-                            <span class="text-muted d-block text-uppercase" style="font-size: 0.68rem; font-weight: 600;">Resign Date</span>
-                            <span class="fw-semibold text-danger" id="modalResignDate">—</span>
+                        <div class="detail-field-box">
+                            <span class="detail-field-label">Resign Date</span>
+                            <span class="detail-field-val" style="color: #991b1b;" id="modalResignDate">—</span>
                         </div>
                     </div>
                     <div class="col-6">
-                        <div class="p-2 bg-light rounded border">
-                            <span class="text-muted d-block text-uppercase" style="font-size: 0.68rem; font-weight: 600;">Last Working Day</span>
-                            <span class="fw-semibold text-danger" id="modalLastDay">—</span>
+                        <div class="detail-field-box">
+                            <span class="detail-field-label">Last Working Day</span>
+                            <span class="detail-field-val" style="color: #991b1b;" id="modalLastDay">—</span>
                         </div>
                     </div>
                     <div class="col-6">
-                        <div class="p-2 bg-light rounded border">
-                            <span class="text-muted d-block text-uppercase" style="font-size: 0.68rem; font-weight: 600;">Device / Serial</span>
-                            <span class="fw-bold text-primary" id="modalSerial">—</span>
+                        <div class="detail-field-box">
+                            <span class="detail-field-label">Device &amp; Tag</span>
+                            <span class="detail-field-val" style="color: #2459ba;" id="modalSerial">—</span>
                         </div>
                     </div>
                     <div class="col-6">
-                        <div class="p-2 bg-light rounded border">
-                            <span class="text-muted d-block text-uppercase" style="font-size: 0.68rem; font-weight: 600;">Return Status</span>
-                            <span class="fw-bold text-success" id="modalStatus">—</span>
+                        <div class="detail-field-box">
+                            <span class="detail-field-label">Return Status</span>
+                            <span class="detail-field-val" style="color: #166534;" id="modalStatus">—</span>
                         </div>
                     </div>
                 </div>
             </div>
             <div class="modal-footer py-2 px-3 bg-light border-top">
-                <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Close</button>
+                <button type="button" class="btn btn-sm btn-secondary" style="font-size: 11px;" data-bs-dismiss="modal">Close</button>
             </div>
         </div>
     </div>

@@ -167,41 +167,48 @@ try {
         html, body {
             height: 100vh;
             overflow: hidden;
-            background: #F8FAFC;
-            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-            font-size: 13px;
-            color: #334155;
+            background: #f3f6fa;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+            font-size: 12px;
+            color: #263e5b;
             margin: 0;
             padding: 0;
+            -webkit-font-smoothing: antialiased;
         }
 
         .main-content-resign {
             height: 100vh;
             overflow-y: auto;
-            padding: 1.25rem 1.5rem;
+            padding: 16px 20px;
+            scrollbar-width: thin;
+            scrollbar-color: #b4c3d7 transparent;
         }
 
-        .main-content-resign::-webkit-scrollbar {
-            width: 6px;
+        .main-content-resign::-webkit-scrollbar { width: 6px; }
+        .main-content-resign::-webkit-scrollbar-track { background: transparent; }
+        .main-content-resign::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+
+        .workspace-breadcrumb {
+            font-size: 10px;
+            color: #62758d;
+            margin-bottom: 4px;
+            font-weight: 500;
         }
-        .main-content-resign::-webkit-scrollbar-track {
-            background: #F1F5F9;
+        .workspace-breadcrumb a {
+            color: #2459ba;
+            text-decoration: none;
         }
-        .main-content-resign::-webkit-scrollbar-thumb {
-            background: #CBD5E1;
-            border-radius: 4px;
-        }
-        .main-content-resign::-webkit-scrollbar-thumb:hover {
-            background: #94A3B8;
-        }
+        .workspace-breadcrumb a:hover { text-decoration: underline; }
 
         .dashboard-header {
             display: flex;
             justify-content: space-between;
-            align-items: center;
-            margin-bottom: 1rem;
-            padding-bottom: 0.75rem;
-            border-bottom: 1px solid #E2E8F0;
+            align-items: flex-end;
+            gap: 12px;
+            flex-wrap: wrap;
+            margin-bottom: 12px;
+            padding-bottom: 12px;
+            border-bottom: 1px solid #dce4ef;
         }
 
         .header-title-group {
@@ -211,131 +218,139 @@ try {
         }
 
         .header-icon-badge {
-            width: 36px;
-            height: 36px;
-            border-radius: 9px;
-            background: linear-gradient(135deg, #3B82F6, #2563EB);
-            color: #ffffff;
+            width: 32px;
+            height: 32px;
+            border-radius: 7px;
+            background: #e8f0fb;
+            border: 1px solid #d2e0f3;
+            color: #193454;
             display: flex;
             align-items: center;
             justify-content: center;
-            font-size: 1rem;
-            box-shadow: 0 3px 8px rgba(37,99,235,0.22);
+            font-size: 13px;
+            flex-shrink: 0;
         }
 
         .dashboard-title {
-            font-size: 1.15rem;
+            font-size: 19px;
             font-weight: 700;
-            color: #0F172A;
-            margin: 0;
-            letter-spacing: -0.01em;
+            color: #193454;
+            margin: 0 0 2px;
+            letter-spacing: -0.035em;
+            line-height: 1.3;
         }
 
         .dashboard-subtitle {
-            font-size: 0.78rem;
-            color: #64748B;
+            font-size: 11px;
+            color: #62758d;
             margin: 0;
+            line-height: 1.45;
         }
 
-        /* Stats Cards */
+        /* Unified Metric Strip */
         .stats-grid {
             display: grid;
-            grid-template-columns: repeat(5, 1fr);
-            gap: 0.75rem;
-            margin-bottom: 1rem;
+            grid-template-columns: repeat(5, minmax(0, 1fr));
+            background: #ffffff;
+            border: 1px solid #dce4ef;
+            border-radius: 8px;
+            margin-bottom: 12px;
+            overflow: hidden;
         }
 
         @media (max-width: 1100px) {
-            .stats-grid {
-                grid-template-columns: repeat(3, 1fr);
-            }
+            .stats-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
         }
-
-        @media (max-width: 768px) {
-            .stats-grid {
-                grid-template-columns: repeat(2, 1fr);
-            }
+        @media (max-width: 640px) {
+            .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
         }
 
         .stat-card {
-            background: #FFFFFF;
-            border-radius: 10px;
-            padding: 0.75rem 1rem;
-            border: 1px solid #E2E8F0;
-            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+            padding: 10px 14px;
+            border-right: 1px solid #e6edf5;
             display: flex;
             align-items: center;
-            gap: 12px;
-            transition: all 0.2s ease;
+            gap: 10px;
+            background: #ffffff;
         }
-        .stat-card:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.05);
-            border-color: #CBD5E1;
-        }
+        .stat-card:last-child { border-right: 0; }
+
         .stat-icon {
-            width: 36px;
-            height: 36px;
-            border-radius: 8px;
+            width: 28px;
+            height: 28px;
+            border-radius: 6px;
+            background: #eef3fa;
+            border: 1px solid #dce6f2;
+            color: #2c4f7c;
             display: flex;
             align-items: center;
             justify-content: center;
-            font-size: 0.95rem;
+            font-size: 12px;
             flex-shrink: 0;
         }
-        .stat-icon.blue { background: #EFF6FF; color: #2563EB; }
-        .stat-icon.orange { background: #FFF7ED; color: #EA580C; }
-        .stat-icon.green { background: #F0FDF4; color: #16A34A; }
-        .stat-icon.purple { background: #FAF5FF; color: #9333EA; }
-        .stat-icon.teal { background: #ECFEFF; color: #0891B2; }
-        .stat-details h4 { margin: 0; font-size: 1.25rem; font-weight: 700; color: #0F172A; line-height: 1.2; }
-        .stat-details p { margin: 0; font-size: 0.72rem; color: #64748B; font-weight: 600; text-transform: uppercase; letter-spacing: 0.4px; }
+
+        .stat-details h4 {
+            margin: 0;
+            font-size: 16px;
+            font-weight: 700;
+            color: #193454;
+            line-height: 1.2;
+            font-variant-numeric: tabular-nums;
+        }
+        .stat-details p {
+            margin: 1px 0 0;
+            font-size: 10px;
+            color: #62758d;
+            font-weight: 500;
+        }
 
         /* Card Base */
         .base-card-compact {
-            background: #FFFFFF;
-            border-radius: 10px;
-            padding: 1rem 1.25rem;
-            border: 1px solid #E2E8F0;
-            box-shadow: 0 1px 4px rgba(0, 0, 0, 0.03);
-            margin-bottom: 1rem;
+            background: #ffffff;
+            border-radius: 8px;
+            padding: 12px 14px;
+            border: 1px solid #dce4ef;
+            margin-bottom: 12px;
         }
 
         .section-label {
-            background: #F8FAFC;
-            padding: 5px 10px;
-            border-left: 3px solid #3B82F6;
-            font-weight: 700;
+            padding: 0 0 8px;
             margin-bottom: 10px;
-            font-size: 0.78rem;
-            color: #0F172A;
-            border-radius: 4px;
+            border-bottom: 1px solid #e8eef5;
+            font-weight: 600;
+            font-size: 12px;
+            color: #193454;
             display: flex;
             align-items: center;
-            gap: 6px;
+            gap: 7px;
+        }
+        .section-label i {
+            color: #2459ba;
+            font-size: 12px;
         }
 
         .form-label {
             font-weight: 600 !important;
-            color: #475569 !important;
-            font-size: 0.74rem !important;
-            margin-bottom: 3px !important;
-            text-transform: uppercase !important;
-            letter-spacing: 0.3px !important;
+            color: #4a627d !important;
+            font-size: 10.5px !important;
+            margin-bottom: 4px !important;
+            letter-spacing: 0.01em !important;
         }
 
         .form-control, .form-select {
-            height: 35px !important;
+            height: 32px !important;
             border-radius: 6px !important;
-            padding: 0.35rem 0.65rem !important;
-            border: 1px solid #CBD5E1 !important;
-            background-color: #FFFFFF !important;
-            font-size: 0.82rem !important;
-            color: #0F172A !important;
+            padding: 4px 10px !important;
+            border: 1px solid #cfdbe8 !important;
+            background-color: #fcfdff !important;
+            font-size: 11.5px !important;
+            color: #193454 !important;
+            box-shadow: none !important;
         }
         .form-control:focus, .form-select:focus {
-            border-color: #3B82F6 !important;
-            box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.15) !important;
+            border-color: #2459ba !important;
+            background-color: #ffffff !important;
+            box-shadow: 0 0 0 3px rgba(36, 89, 186, 0.12) !important;
         }
 
         /* Search Section */
@@ -346,165 +361,149 @@ try {
         }
         .search-input {
             flex: 1;
-            height: 36px !important;
-            border: 1px solid #CBD5E1 !important;
-            border-radius: 6px !important;
-            font-size: 0.82rem !important;
-            padding: 0.35rem 0.75rem !important;
+            height: 32px !important;
         }
-        .btn-search {
-            height: 36px;
-            padding: 0 16px;
-            background: linear-gradient(135deg, #3B82F6, #2563EB);
-            color: #FFFFFF;
-            border: none;
+        .btn-search, .btn-release {
+            height: 32px;
+            padding: 0 14px;
+            background: #2459ba;
+            color: #ffffff;
+            border: 1px solid #2459ba;
             border-radius: 6px;
             font-weight: 600;
-            font-size: 0.82rem;
+            font-size: 11.5px;
             display: inline-flex;
             align-items: center;
             gap: 6px;
-            transition: all 0.2s;
-            box-shadow: 0 2px 6px rgba(37, 99, 235, 0.2);
+            transition: background 0.15s ease, border-color 0.15s ease;
+            white-space: nowrap;
         }
-        .btn-search:hover {
-            background: linear-gradient(135deg, #2563EB, #1D4ED8);
-            color: #FFFFFF;
-            transform: translateY(-1px);
-            box-shadow: 0 4px 10px rgba(37, 99, 235, 0.3);
+        .btn-search:hover, .btn-release:hover {
+            background: #1b4696;
+            border-color: #1b4696;
+            color: #ffffff;
+        }
+        .btn-release:disabled {
+            background: #94a3b8;
+            border-color: #94a3b8;
+            cursor: not-allowed;
         }
 
         /* Profile Section */
         .profile-header {
             display: flex;
             align-items: center;
-            gap: 14px;
-            padding-bottom: 0.75rem;
-            margin-bottom: 0.75rem;
-            border-bottom: 1px solid #F1F5F9;
+            gap: 12px;
+            padding: 8px 10px;
+            margin-bottom: 10px;
+            background: #f8fafd;
+            border: 1px solid #e2eaf4;
+            border-radius: 7px;
         }
         .profile-avatar {
-            width: 38px;
-            height: 38px;
-            background: #EEF2FF;
-            color: #4F46E5;
-            border-radius: 9px;
+            width: 34px;
+            height: 34px;
+            background: #193454;
+            color: #ffffff;
+            border-radius: 7px;
             display: flex;
             align-items: center;
             justify-content: center;
-            font-size: 1rem;
-            font-weight: 700;
+            font-size: 13px;
+            font-weight: 600;
             flex-shrink: 0;
         }
         .profile-info h3 {
-            margin: 0 0 2px;
-            font-size: 0.95rem;
+            margin: 0 0 3px;
+            font-size: 13px;
             font-weight: 700;
-            color: #0F172A;
+            color: #193454;
         }
         .profile-info .profile-meta {
             display: flex;
             flex-wrap: wrap;
-            gap: 8px;
-            font-size: 0.78rem;
-            color: #64748B;
+            gap: 6px;
+            font-size: 11px;
+            color: #5c718a;
         }
         .profile-chip {
-            background: #F1F5F9;
+            background: #ffffff;
             padding: 2px 8px;
             border-radius: 4px;
-            border: 1px solid #E2E8F0;
-            font-size: 0.74rem;
+            border: 1px solid #d8e2ee;
+            font-size: 10.5px;
             font-weight: 500;
-            color: #334155;
+            color: #263e5b;
             display: inline-flex;
             align-items: center;
             gap: 4px;
         }
-        
+
         /* Table Styles */
         .table-responsive {
-            border-radius: 8px;
-            border: 1px solid #E2E8F0;
-            max-height: 280px;
+            border-radius: 7px;
+            border: 1px solid #dce4ef;
+            max-height: 290px;
             overflow-y: auto;
         }
         .table {
             margin-bottom: 0;
-            font-size: 0.82rem;
+            font-size: 11.5px;
+            border-collapse: separate;
+            border-spacing: 0;
         }
         .table thead th {
-            background: #0F172A;
-            color: #FFFFFF;
+            background: #193454;
+            color: #f4f7fc;
             position: sticky;
             top: 0;
             z-index: 10;
             font-weight: 600;
             text-transform: uppercase;
-            font-size: 0.72rem;
-            letter-spacing: 0.5px;
-            padding: 7px 10px;
-            border-bottom: none;
+            font-size: 9.5px;
+            letter-spacing: 0.05em;
+            padding: 9px 12px;
+            border: 0;
+            border-right: 1px solid rgba(255, 255, 255, 0.06);
         }
         .table tbody td {
-            padding: 6px 10px;
+            padding: 8px 12px;
             vertical-align: middle;
-            color: #334155;
-            border-bottom: 1px solid #F1F5F9;
-            font-size: 0.82rem;
+            color: #263e5b;
+            border-bottom: 1px solid #e9eff6;
+            font-size: 11.5px;
+            background: #ffffff;
         }
-        .table tbody tr:hover {
-            background-color: #F8FAFC;
-        }
-        
+        .table tbody tr:nth-child(even) > td { background: #f8fafd; }
+        .table tbody tr:hover > td { background-color: #edf3fc; }
+
         .badge-cat {
-            background: #F1F5F9;
-            color: #475569;
-            padding: 2px 6px;
+            background: #f1f5f9;
+            color: #334e68;
+            padding: 2px 7px;
             border-radius: 4px;
             font-weight: 600;
-            font-size: 0.72rem;
-            border: 1px solid #E2E8F0;
+            font-size: 10px;
+            border: 1px solid #dce4ef;
         }
 
         .sn-chip {
-            font-family: 'Consolas', monospace;
-            font-size: 0.78rem;
+            font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+            font-size: 10.5px;
             font-weight: 600;
-            color: #2563EB;
-            background: #EFF6FF;
-            border: 1px solid #DBEAFE;
-            padding: 2px 6px;
+            color: #2459ba;
+            background: #edf3ff;
+            border: 1px solid #d6e3fa;
+            padding: 2px 7px;
             border-radius: 4px;
             display: inline-block;
         }
-        
-        .form-select-sm-compact {
-            height: 30px !important;
-            padding: 0.15rem 0.5rem !important;
-            font-size: 0.78rem !important;
-            border-radius: 5px !important;
-        }
 
-        .btn-release {
-            background: linear-gradient(135deg, #3B82F6, #1D4ED8);
-            color: #FFFFFF;
-            padding: 7px 18px;
-            border-radius: 6px;
-            font-weight: 600;
-            font-size: 0.84rem;
-            border: none;
-            transition: all 0.2s;
-            box-shadow: 0 3px 8px rgba(37, 99, 235, 0.22);
-            display: inline-flex;
-            align-items: center;
-            gap: 6px;
-        }
-        .btn-release:hover {
-            background: linear-gradient(135deg, #2563EB, #1E40AF);
-            transform: translateY(-1px);
-            box-shadow: 0 5px 12px rgba(37, 99, 235, 0.32);
-            color: #FFFFFF;
+        .form-select-sm-compact {
+            height: 29px !important;
+            padding: 2px 8px !important;
+            font-size: 11px !important;
+            border-radius: 5px !important;
         }
 
         /* Signed HR Clearance Form Upload Module */
@@ -514,86 +513,93 @@ try {
             align-items: center;
             justify-content: space-between;
             gap: 8px;
-            margin-bottom: 0.85rem;
+            margin-bottom: 8px;
+            padding-bottom: 8px;
+            border-bottom: 1px solid #e8eef5;
+        }
+        .clearance-docs-header .section-label {
+            border-bottom: 0;
+            padding-bottom: 0;
+            margin-bottom: 0;
         }
         .live-sync-pill {
             display: inline-flex;
             align-items: center;
             gap: 6px;
-            font-size: 0.72rem;
-            font-weight: 600;
-            color: #0F766E;
-            background: #F0FDFA;
-            border: 1px solid #CCFBF1;
+            font-size: 10.5px;
+            font-weight: 500;
+            color: #335c8d;
+            background: #f1f6fc;
+            border: 1px solid #d7e3f2;
             padding: 3px 9px;
-            border-radius: 999px;
+            border-radius: 5px;
         }
         .live-sync-dot {
-            width: 7px;
-            height: 7px;
+            width: 6px;
+            height: 6px;
             border-radius: 50%;
-            background: #10B981;
-            box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.2);
+            background: #16a34a;
         }
         .clearance-drop-zone {
-            border: 2px dashed #CBD5E1;
-            border-radius: 10px;
-            background: #F8FAFC;
-            padding: 1rem 1.25rem;
+            border: 1px dashed #9fb3c8;
+            border-radius: 7px;
+            background: #f8fafd;
+            padding: 14px 16px;
             text-align: center;
             cursor: pointer;
-            transition: all 0.2s ease;
+            transition: background 0.15s ease, border-color 0.15s ease;
         }
         .clearance-drop-zone:hover,
         .clearance-drop-zone.is-dragover {
-            border-color: #2563EB;
-            background: #EFF6FF;
+            border-color: #2459ba;
+            background: #f0f6ff;
         }
         .clearance-drop-icon {
-            width: 42px;
-            height: 42px;
-            border-radius: 10px;
-            background: #DBEAFE;
-            color: #2563EB;
+            width: 32px;
+            height: 32px;
+            border-radius: 6px;
+            background: #e8f0fb;
+            border: 1px solid #d2e0f3;
+            color: #193454;
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            font-size: 1.15rem;
-            margin-bottom: 6px;
+            font-size: 13px;
+            margin-bottom: 5px;
         }
         .doc-queue-grid {
             display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+            grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
             gap: 8px;
-            margin-top: 10px;
+            margin-top: 8px;
         }
         .doc-queue-item {
             display: flex;
             align-items: center;
             gap: 8px;
             padding: 6px 8px;
-            background: #FFFFFF;
-            border: 1px solid #E2E8F0;
-            border-radius: 8px;
+            background: #ffffff;
+            border: 1px solid #dce4ef;
+            border-radius: 6px;
         }
         .doc-queue-thumb {
-            width: 34px;
-            height: 34px;
-            border-radius: 6px;
+            width: 32px;
+            height: 32px;
+            border-radius: 5px;
             display: inline-flex;
             align-items: center;
             justify-content: center;
             overflow: hidden;
             flex-shrink: 0;
         }
-        .doc-thumb-pdf { background: #FEF2F2; color: #DC2626; font-size: 1rem; }
-        .doc-thumb-img { background: #EFF6FF; color: #2563EB; }
+        .doc-thumb-pdf { background: #fef2f2; color: #b91c1c; font-size: 13px; }
+        .doc-thumb-img { background: #edf3ff; color: #2459ba; }
         .doc-queue-thumb img { width: 100%; height: 100%; object-fit: cover; }
         .doc-queue-meta { min-width: 0; flex: 1; }
         .doc-queue-name {
-            font-size: 0.78rem;
+            font-size: 11px;
             font-weight: 600;
-            color: #0F172A;
+            color: #193454;
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
@@ -606,58 +612,56 @@ try {
             gap: 8px;
             margin-bottom: 10px;
             padding-top: 10px;
-            border-top: 1px solid #E2E8F0;
+            border-top: 1px solid #e8eef5;
         }
         .clearance-scope-tabs {
             display: inline-flex;
-            gap: 6px;
+            gap: 5px;
             flex-wrap: wrap;
         }
         .clearance-scope-btn {
-            border: 1px solid #CBD5E1;
-            background: #F8FAFC;
-            color: #475569;
-            font-size: 0.76rem;
+            border: 1px solid #cfdbe8;
+            background: #ffffff;
+            color: #4a627d;
+            font-size: 11px;
             font-weight: 600;
             padding: 4px 10px;
             border-radius: 6px;
             display: inline-flex;
             align-items: center;
             gap: 6px;
-            transition: all 0.15s;
         }
         .clearance-scope-btn.active {
-            background: #0F172A;
-            border-color: #0F172A;
-            color: #FFFFFF;
+            background: #193454;
+            border-color: #193454;
+            color: #ffffff;
         }
         .clearance-docs-list {
             display: flex;
             flex-direction: column;
-            gap: 8px;
-            max-height: 400px;
+            gap: 7px;
+            max-height: 380px;
             overflow-y: auto;
         }
         .doc-record-card {
             display: flex;
             align-items: center;
-            gap: 12px;
-            padding: 10px 12px;
-            border: 1px solid #E2E8F0;
-            border-radius: 9px;
-            background: #FFFFFF;
-            transition: border-color 0.15s, box-shadow 0.15s;
+            gap: 10px;
+            padding: 8px 10px;
+            border: 1px solid #dce4ef;
+            border-radius: 7px;
+            background: #ffffff;
         }
         .doc-record-card:hover {
-            border-color: #BFDBFE;
-            box-shadow: 0 2px 8px rgba(37, 99, 235, 0.06);
+            border-color: #b7cde8;
+            background: #fafcff;
         }
         .doc-card-thumb {
-            width: 54px;
-            height: 54px;
-            border-radius: 8px;
-            border: 1px solid #E2E8F0;
-            background: #F8FAFC;
+            width: 46px;
+            height: 46px;
+            border-radius: 6px;
+            border: 1px solid #dce4ef;
+            background: #f8fafd;
             padding: 0;
             overflow: hidden;
             flex-shrink: 0;
@@ -667,48 +671,29 @@ try {
             justify-content: center;
             cursor: pointer;
         }
-        .doc-card-thumb img {
-            width: 100%;
-            height: 100%;
-            object-fit: cover;
-        }
+        .doc-card-thumb img { width: 100%; height: 100%; object-fit: cover; }
         .doc-card-thumb-pdf {
-            background: #FEF2F2;
-            border-color: #FECACA;
-            color: #DC2626;
-            font-size: 1.15rem;
+            background: #fef2f2;
+            border-color: #fecaca;
+            color: #b91c1c;
+            font-size: 14px;
             gap: 1px;
         }
         .doc-card-thumb-pdf span {
-            font-size: 0.62rem;
-            font-weight: 800;
-            letter-spacing: 0.04em;
+            font-size: 9px;
+            font-weight: 700;
         }
-        .doc-record-info {
-            min-width: 0;
-            flex: 1;
-        }
-        .doc-record-title {
-            font-size: 0.84rem;
-        }
-        .doc-record-emp {
-            font-size: 0.78rem;
-            margin-bottom: 2px;
-        }
-        .doc-record-meta {
-            font-size: 0.73rem;
-            display: flex;
-            flex-wrap: wrap;
-            gap: 6px;
-        }
+        .doc-record-info { min-width: 0; flex: 1; }
+        .doc-record-title { font-size: 12px; color: #193454; }
+        .doc-record-emp { font-size: 11px; margin-bottom: 2px; }
+        .doc-record-meta { font-size: 10.5px; display: flex; flex-wrap: wrap; gap: 6px; }
         .doc-record-remarks {
             margin-top: 3px;
-            font-size: 0.74rem;
-            color: #475569;
-            background: #F8FAFC;
-            border-left: 2px solid #CBD5E1;
+            font-size: 10.5px;
+            color: #4a627d;
+            background: #f8fafd;
+            border-left: 2px solid #cbd5e1;
             padding: 2px 7px;
-            border-radius: 3px;
         }
         .doc-record-actions {
             display: flex;
@@ -718,26 +703,22 @@ try {
         }
         .doc-empty-state {
             text-align: center;
-            padding: 2rem 1rem;
-            color: #64748B;
-            background: #F8FAFC;
-            border: 1px dashed #CBD5E1;
-            border-radius: 8px;
+            padding: 24px 14px;
+            color: #62758d;
+            background: #f8fafd;
+            border: 1px dashed #cbd5e1;
+            border-radius: 7px;
+            font-size: 11.5px;
         }
         .doc-empty-state i {
-            font-size: 1.65rem;
-            color: #94A3B8;
-            margin-bottom: 6px;
+            font-size: 20px;
+            color: #94a3b8;
+            margin-bottom: 5px;
             display: block;
         }
         @media (max-width: 768px) {
-            .doc-record-card {
-                flex-wrap: wrap;
-            }
-            .doc-record-actions {
-                width: 100%;
-                justify-content: flex-end;
-            }
+            .doc-record-card { flex-wrap: wrap; }
+            .doc-record-actions { width: 100%; justify-content: flex-end; }
         }
     </style>
 </head>
@@ -749,53 +730,57 @@ try {
 
 <!-- MAIN CONTENT -->
 <div class="col-md-9 col-lg-10 main-content-resign">
-    <div style="max-width: 1050px; margin: 0 auto;">
+    <div>
         
         <!-- Header -->
         <div class="dashboard-header">
             <div class="header-title-group">
                 <div class="header-icon-badge">
-                    <i class="fa-solid fa-clipboard-user"></i>
+                    <i class="fa-solid fa-user-check"></i>
                 </div>
                 <div>
-                    <h1 class="dashboard-title">IT Asset Clearance & Release</h1>
-                    <p class="dashboard-subtitle">Receive cleared devices into Old Stock In while preserving their original purchaser and user history.</p>
+                    <div class="workspace-breadcrumb"><a href="dashboard.php">Dashboard</a> / IT Clearance</div>
+                    <h1 class="dashboard-title">IT Asset Clearance</h1>
+                    <p class="dashboard-subtitle">Receive cleared devices into Old Stock In while preserving original purchase details and user history.</p>
                 </div>
             </div>
+            <a href="user_history.php" class="btn btn-sm btn-light border" style="font-size: 11px; font-weight: 600; color: #263e5b;">
+                <i class="fa-solid fa-list me-1"></i> Clearance Directory
+            </a>
         </div>
 
         <!-- STATS CARDS -->
         <div class="stats-grid">
             <div class="stat-card">
-                <div class="stat-icon blue"><i class="fa-solid fa-spinner"></i></div>
+                <div class="stat-icon"><i class="fa-solid fa-user-clock"></i></div>
                 <div class="stat-details">
                     <h4><?= $active_clearance ?></h4>
-                    <p>Active Clearance</p>
+                    <p>Loaded Devices</p>
                 </div>
             </div>
             <div class="stat-card">
-                <div class="stat-icon orange"><i class="fa-solid fa-boxes-packing"></i></div>
+                <div class="stat-icon"><i class="fa-solid fa-clock"></i></div>
                 <div class="stat-details">
                     <h4><?= $pending_return ?></h4>
                     <p>Pending Return</p>
                 </div>
             </div>
             <div class="stat-card">
-                <div class="stat-icon green"><i class="fa-solid fa-check-double"></i></div>
+                <div class="stat-icon"><i class="fa-solid fa-check"></i></div>
                 <div class="stat-details">
                     <h4><?= $completed ?></h4>
-                    <p>Completed</p>
+                    <p>Returned to IT</p>
                 </div>
             </div>
             <div class="stat-card">
-                <div class="stat-icon purple"><i class="fa-solid fa-chart-line"></i></div>
+                <div class="stat-icon"><i class="fa-solid fa-clipboard-list"></i></div>
                 <div class="stat-details">
                     <h4><?= $total_processed ?></h4>
                     <p>Total Processed</p>
                 </div>
             </div>
             <div class="stat-card">
-                <div class="stat-icon teal"><i class="fa-solid fa-file-signature"></i></div>
+                <div class="stat-icon"><i class="fa-regular fa-file-lines"></i></div>
                 <div class="stat-details">
                     <h4 id="statClearanceDocs"><?= (int)$initial_doc_stats['total_docs'] ?></h4>
                     <p>Signed Forms</p>
@@ -804,19 +789,19 @@ try {
         </div>
 
         <?php if ($message): ?>
-            <div class="alert alert-<?= $alert_type ?> mb-3 py-2 px-3 shadow-xs rounded-2" style="font-size: 0.82rem;">
-                <i class="fa-solid fa-circle-info me-1.5"></i> <?= $message ?>
+            <div class="alert alert-<?= $alert_type ?> mb-3 py-2 px-3 rounded-2" style="font-size: 11.5px;">
+                <i class="fa-solid fa-circle-info me-1"></i> <?= $message ?>
             </div>
         <?php endif; ?>
 
         <!-- SEARCH SECTION -->
         <div class="base-card-compact">
-            <div class="section-label mb-2"><i class="fa-solid fa-magnifying-glass text-primary"></i> SEARCH RESIGNING EMPLOYEE</div>
+            <div class="section-label"><i class="fa-solid fa-magnifying-glass"></i> Employee Lookup</div>
             <form action="resign.php" method="POST">
                 <input type="hidden" name="action" value="search">
                 <div class="search-container">
-                    <input type="text" class="form-control search-input" name="emp_id" placeholder="Enter Employee ID (e.g., 18003835 or 2026)" required value="<?= htmlspecialchars($searched_emp_id) ?>">
-                    <button type="submit" class="btn-search"><i class="fa-solid fa-magnifying-glass"></i> Find Assets</button>
+                    <input type="text" class="form-control search-input" name="emp_id" placeholder="Enter Employee ID (e.g., 18003835)" required value="<?= htmlspecialchars($searched_emp_id) ?>">
+                    <button type="submit" class="btn-search"><i class="fa-solid fa-magnifying-glass"></i> Find Assigned Assets</button>
                 </div>
             </form>
         </div>
@@ -913,22 +898,22 @@ try {
         <div class="base-card-compact" id="clearanceDocsModule">
             <div class="clearance-docs-header">
                 <div class="section-label m-0 flex-grow-1">
-                    <i class="fa-solid fa-file-signature text-primary"></i>
-                    HR RESIGNATION / SIGNED CLEARANCE FORM UPLOAD (PDF &amp; IMAGE)
+                    <i class="fa-regular fa-file-pdf"></i>
+                    Signed HR Resignation &amp; Clearance Forms
                 </div>
                 <div class="d-flex align-items-center gap-2">
                     <span class="live-sync-pill" role="status">
                         <span class="live-sync-dot"></span>
-                        <span id="clearanceLiveStatus">Live · Synced <?= htmlspecialchars($initial_server_time) ?></span>
+                        <span id="clearanceLiveStatus">Synced <?= htmlspecialchars($initial_server_time) ?></span>
                     </span>
-                    <button type="button" class="btn btn-sm btn-light border" id="clearanceDocRefreshBtn" title="Refresh list">
+                    <button type="button" class="btn btn-sm btn-light border" id="clearanceDocRefreshBtn" title="Refresh list" style="height:28px;padding:0 8px;font-size:11px;">
                         <i class="fa-solid fa-rotate"></i>
                     </button>
                 </div>
             </div>
 
-            <p class="small text-muted mb-3">
-                Upload the HR resignation / clearance form signed by department heads as a <strong>PDF</strong> or <strong>photo (JPG, PNG, WEBP)</strong>. Files are saved immediately to the database with real-time preview and company-scoped access control.
+            <p class="text-muted mb-2" style="font-size: 11px;">
+                Attach the signed HR resignation or clearance sheet (PDF, JPG, PNG, WEBP) against the employee ID for permanent audit storage.
             </p>
 
             <div id="clearanceDocFeedback" class="d-none" role="alert"></div>
@@ -959,9 +944,9 @@ try {
 
                 <div id="clearanceDropZone" class="clearance-drop-zone mb-2" role="button" tabindex="0" aria-label="Upload signed clearance form PDF or images">
                     <input type="file" id="clearanceFileInput" name="clearance_files[]" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp" multiple hidden>
-                    <div class="clearance-drop-icon"><i class="fa-solid fa-cloud-arrow-up"></i></div>
-                    <div class="fw-bold text-dark" style="font-size: 0.85rem;">Drag &amp; drop signed HR form here, or click to browse</div>
-                    <div class="text-muted" style="font-size: 0.74rem;">Supports PDF, JPG, JPEG, PNG, WEBP · Up to 10 files at once · Max 20 MB each</div>
+                    <div class="clearance-drop-icon"><i class="fa-solid fa-upload"></i></div>
+                    <div class="fw-semibold" style="font-size: 12px; color: #193454;">Drop signed clearance file(s) here or click to select</div>
+                    <div class="text-muted" style="font-size: 10.5px;">PDF, JPG, PNG, WEBP · Up to 10 files · Max 20 MB per file</div>
                 </div>
 
                 <div id="clearanceFileQueue" class="doc-queue-grid mb-2" hidden></div>

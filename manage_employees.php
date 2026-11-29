@@ -2,9 +2,97 @@
 if(session_status()===PHP_SESSION_NONE)session_start();
 require_once 'config.php';
 require_once __DIR__.'/employee_lookup_helper.php';
-require 'vendor/autoload.php'; // Required for PhpSpreadsheet
+if (is_file(__DIR__ . '/vendor/autoload.php')) {
+    require_once __DIR__ . '/vendor/autoload.php'; // Optional: used for PhpSpreadsheet when installed
+}
 
 use PhpOffice\PhpSpreadsheet\IOFactory;
+
+/**
+ * Fallback lightweight .xlsx / .csv row reader when vendor/autoload.php (PhpSpreadsheet) is not installed.
+ */
+function read_employee_spreadsheet_rows_fallback(string $filePath, string $originalName = ''): array {
+    $ext = strtolower(pathinfo($originalName !== '' ? $originalName : $filePath, PATHINFO_EXTENSION));
+    if ($ext === 'csv') {
+        $rows = [];
+        if (($fh = fopen($filePath, 'r')) !== false) {
+            while (($data = fgetcsv($fh)) !== false) {
+                $rows[] = array_map(fn($v) => trim((string)$v), $data);
+            }
+            fclose($fh);
+        }
+        return $rows;
+    }
+    if (!class_exists('ZipArchive')) {
+        throw new RuntimeException('PhpSpreadsheet (vendor/) or PHP ZipArchive extension is required to read .xlsx files.');
+    }
+    $zip = new ZipArchive();
+    if ($zip->open($filePath) !== true) {
+        throw new RuntimeException('Unable to open the uploaded .xlsx archive.');
+    }
+    $sharedStrings = [];
+    if (($ssXml = $zip->getFromName('xl/sharedStrings.xml')) !== false) {
+        $ss = @simplexml_load_string($ssXml);
+        if ($ss && isset($ss->si)) {
+            foreach ($ss->si as $si) {
+                if (isset($si->t)) {
+                    $sharedStrings[] = (string)$si->t;
+                } else {
+                    $parts = [];
+                    foreach ($si->r as $r) {
+                        $parts[] = (string)$r->t;
+                    }
+                    $sharedStrings[] = implode('', $parts);
+                }
+            }
+        }
+    }
+    $sheetXml = $zip->getFromName('xl/worksheets/sheet1.xml');
+    $zip->close();
+    if ($sheetXml === false) {
+        throw new RuntimeException('Worksheet not found inside .xlsx file.');
+    }
+    $sheet = @simplexml_load_string($sheetXml);
+    if (!$sheet || !isset($sheet->sheetData->row)) {
+        return [];
+    }
+    $colIndex = function (string $ref): int {
+        $letters = preg_replace('/[^A-Z]/', '', strtoupper($ref));
+        $idx = 0;
+        for ($i = 0, $len = strlen($letters); $i < $len; $i++) {
+            $idx = $idx * 26 + (ord($letters[$i]) - 64);
+        }
+        return max(0, $idx - 1);
+    };
+    $rows = [];
+    foreach ($sheet->sheetData->row as $r) {
+        $rowArr = [];
+        $maxCol = -1;
+        foreach ($r->c as $c) {
+            $ci = $colIndex((string)$c['r']);
+            $type = (string)$c['t'];
+            $val = '';
+            if ($type === 's') {
+                $siIdx = (int)$c->v;
+                $val = $sharedStrings[$siIdx] ?? '';
+            } elseif ($type === 'inlineStr') {
+                $val = (string)($c->is->t ?? '');
+            } else {
+                $val = (string)($c->v ?? '');
+            }
+            $rowArr[$ci] = trim($val);
+            if ($ci > $maxCol) $maxCol = $ci;
+        }
+        if ($maxCol >= 0) {
+            $dense = [];
+            for ($k = 0; $k <= $maxCol; $k++) {
+                $dense[$k] = $rowArr[$k] ?? '';
+            }
+            $rows[] = $dense;
+        }
+    }
+    return $rows;
+}
 
 // Check if user is logged in
 if (!isset($_SESSION['emp_id'])) {
@@ -17,7 +105,7 @@ $emp_id_logged_in = $_SESSION['emp_id'];
 // Check user roles
 $is_super_admin = is_super_admin();
 $is_admin = is_company_admin() || $is_super_admin;
-$factory_name_user = employee_company_code(get_user_company());
+$factory_name_user = employee_company_code((string)(get_user_company() ?? ''));
 try{$employee_company_scope=employee_company_aliases($factory_name_user);}catch(InvalidArgumentException $e){$employee_company_scope=[$factory_name_user];}
 $employee_company_placeholders=implode(',',array_fill(0,count($employee_company_scope),'?'));
 
@@ -145,8 +233,50 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         $file = $_FILES['xlsx_file']['tmp_name'];
 
         try {
-            $spreadsheet = IOFactory::load($file);
-            $worksheet = $spreadsheet->getActiveSheet();
+            $extracted_rows = [];
+            if (class_exists(IOFactory::class)) {
+                $spreadsheet = IOFactory::load($file);
+                $worksheet = $spreadsheet->getActiveSheet();
+                foreach ($worksheet->getRowIterator() as $row) {
+                    $cellIterator = $row->getCellIterator();
+                    $cellIterator->setIterateOnlyExistingCells(false);
+                    $cells = [];
+                    foreach ($cellIterator as $cell) {
+                        $val = '';
+                        if (\PhpOffice\PhpSpreadsheet\Shared\Date::isDateTime($cell)) {
+                            try {
+                                $raw = $cell->isFormula() ? $cell->getCalculatedValue() : $cell->getValue();
+                                if (!empty($raw) && is_numeric($raw)) {
+                                    $val = \PhpOffice\PhpSpreadsheet\Shared\Date::excelToDateTimeObject((float)$raw)->format('Y-m-d');
+                                } else {
+                                    $val = (string) $raw;
+                                }
+                            } catch (\Exception $e) {
+                                $val = (string) ($cell->isFormula() ? $cell->getOldCalculatedValue() : $cell->getValue());
+                            }
+                        } elseif ($cell->isFormula()) {
+                            try {
+                                $calc = $cell->getCalculatedValue();
+                                if ($calc !== null && !str_starts_with((string)$calc, '#') && !str_starts_with((string)$calc, '=')) {
+                                    $val = (string)$calc;
+                                } else {
+                                    $old = $cell->getOldCalculatedValue();
+                                    $val = ($old !== null && !str_starts_with((string)$old, '#')) ? (string)$old : '';
+                                }
+                            } catch (\Exception $e) {
+                                $old = $cell->getOldCalculatedValue();
+                                $val = ($old !== null && !str_starts_with((string)$old, '#')) ? (string)$old : '';
+                            }
+                        } else {
+                            $val = (string) $cell->getValue();
+                        }
+                        $cells[] = trim($val);
+                    }
+                    $extracted_rows[] = $cells;
+                }
+            } else {
+                $extracted_rows = read_employee_spreadsheet_rows_fallback($file, $_FILES['xlsx_file']['name'] ?? '');
+            }
 
             $insert_stmt = $pdo->prepare("
                 INSERT INTO employee_info (emp_id, name, email, designation, department, company, date_of_joining, section)
@@ -164,42 +294,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
             $inserted = 0;
             $header_map = [];
             $rowIndex = 1;
-            foreach ($worksheet->getRowIterator() as $row) {
-                $cellIterator = $row->getCellIterator();
-                $cellIterator->setIterateOnlyExistingCells(false);
-
-                $cells = [];
-                foreach ($cellIterator as $cell) {
-                    $val = '';
-                    if (\PhpOffice\PhpSpreadsheet\Shared\Date::isDateTime($cell)) {
-                        try {
-                            $raw = $cell->isFormula() ? $cell->getCalculatedValue() : $cell->getValue();
-                            if (!empty($raw) && is_numeric($raw)) {
-                                $val = \PhpOffice\PhpSpreadsheet\Shared\Date::excelToDateTimeObject((float)$raw)->format('Y-m-d');
-                            } else {
-                                $val = (string) $raw;
-                            }
-                        } catch (\Exception $e) {
-                            $val = (string) ($cell->isFormula() ? $cell->getOldCalculatedValue() : $cell->getValue());
-                        }
-                    } elseif ($cell->isFormula()) {
-                        try {
-                            $calc = $cell->getCalculatedValue();
-                            if ($calc !== null && !str_starts_with((string)$calc, '#') && !str_starts_with((string)$calc, '=')) {
-                                $val = (string)$calc;
-                            } else {
-                                $old = $cell->getOldCalculatedValue();
-                                $val = ($old !== null && !str_starts_with((string)$old, '#')) ? (string)$old : '';
-                            }
-                        } catch (\Exception $e) {
-                            $old = $cell->getOldCalculatedValue();
-                            $val = ($old !== null && !str_starts_with((string)$old, '#')) ? (string)$old : '';
-                        }
-                    } else {
-                        $val = (string) $cell->getValue();
-                    }
-                    $cells[] = trim($val);
-                }
+            foreach ($extracted_rows as $cells) {
 
                 // Read header row dynamically to build column map
                 if ($rowIndex === 1) {
@@ -256,7 +351,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                 if (!empty($doj_raw)) {
                     if (is_numeric($doj_raw)) {
                         try {
-                            $doj_val = \PhpOffice\PhpSpreadsheet\Shared\Date::excelToDateTimeObject((float)$doj_raw)->format('Y-m-d');
+                            if (class_exists(\PhpOffice\PhpSpreadsheet\Shared\Date::class)) {
+                                $doj_val = \PhpOffice\PhpSpreadsheet\Shared\Date::excelToDateTimeObject((float)$doj_raw)->format('Y-m-d');
+                            } else {
+                                $unix_ts = (int)round(((float)$doj_raw - 25569) * 86400);
+                                $doj_val = $unix_ts > 0 ? gmdate('Y-m-d', $unix_ts) : null;
+                            }
                         } catch (\Exception $e) {
                             $doj_val = null;
                         }
@@ -452,7 +552,7 @@ sort($distinct_sections);
 $distinct_departments = array_values(array_filter(array_unique(array_column($employees, 'department'))));
 sort($distinct_departments);
 
-$distinct_companies = array_values(array_filter(array_unique(array_map('employee_company_code',array_column($employees, 'company')))));
+$distinct_companies = array_values(array_filter(array_unique(array_map(fn($c) => employee_company_code((string)($c ?? '')), array_column($employees, 'company')))));
 sort($distinct_companies);
 
 // Ensure all distinct companies from database are available in $all_companies
@@ -1075,6 +1175,8 @@ document.addEventListener('DOMContentLoaded', function () {
         document.getElementById('edit_email').value = btn.dataset.email || '';
         document.getElementById('edit_designation').value = btn.dataset.designation || '';
         document.getElementById('edit_section').value = btn.dataset.section || '';
+        const editDeptEl = document.getElementById('edit_department');
+        if (editDeptEl) editDeptEl.value = btn.dataset.department || '';
         const compVal = btn.dataset.company || 'HO';
         const compSelect = document.getElementById('edit_company');
         if (compSelect) {

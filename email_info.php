@@ -2,7 +2,9 @@
 session_start();
 header('Cache-Control: no-store, private');
 require 'config.php';
-require 'vendor/autoload.php'; // Adjust path if your vendor folder is elsewhere
+if (is_file(__DIR__ . '/vendor/autoload.php')) {
+    require_once __DIR__ . '/vendor/autoload.php';
+}
 
 use PhpOffice\PhpSpreadsheet\IOFactory;
 

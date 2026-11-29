@@ -54,7 +54,7 @@ function pr_h($v) { return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8'); }
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
 <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" rel="stylesheet">
 <link href="css/password_strength.css?v=20261122-1" rel="stylesheet">
-<link href="css/password_reset.css?v=20261122-1" rel="stylesheet">
+<link href="css/password_reset.css?v=20261129-1" rel="stylesheet">
 </head>
 <body>
 <div class="container-fluid p-0"><div class="row g-0">
