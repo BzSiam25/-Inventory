@@ -359,7 +359,7 @@ try {
               <!-- Key Display & Action Controls -->
               <div class="d-flex align-items-center gap-2 bg-white bg-opacity-10 p-1 px-2 rounded-3 border border-white border-opacity-25" style="backdrop-filter: blur(10px); flex-shrink: 0;">
                 <span class="text-white-50 small ps-1" style="font-size: 0.74rem;"><i class="fas fa-key me-1"></i>Key:</span>
-                <input type="password" id="adminSecretKeyVal" readonly value="<?= htmlspecialchars(defined('ADMIN_SECRET_KEY') ? ADMIN_SECRET_KEY : '') ?>" style="background: transparent; border: none; color: #fff; font-family: monospace; font-size: 0.88rem; width: 135px; outline: none; font-weight: 700;">
+                <input type="password" id="adminSecretKeyVal" readonly value="<?= htmlspecialchars(defined('ADMIN_SECRET_KEY') ? ADMIN_SECRET_KEY : '') ?>" style="background: transparent; border: none; color: #fff; font-family: monospace; font-size: 0.88rem; width: 175px; outline: none; font-weight: 700;">
                 
                 <button type="button" class="btn btn-sm btn-link text-white p-1 text-decoration-none" onclick="toggleSecretVisibility()" title="Show/Hide Secret Key" id="toggleSecretBtn" style="font-size: 0.85rem;">
                   <i class="far fa-eye" id="secretEyeIcon"></i>
@@ -392,23 +392,47 @@ try {
           var input = document.getElementById('adminSecretKeyVal');
           var copyBtnText = document.getElementById('copyBtnText');
           if(!input) return;
-          
-          navigator.clipboard.writeText(input.value).then(function(){
+          var text = input.value || '';
+          if(!text) return;
+
+          function showCopied(){
             if(copyBtnText) copyBtnText.textContent = 'Copied!';
             setTimeout(function(){
               if(copyBtnText) copyBtnText.textContent = 'Copy';
             }, 2000);
-          }).catch(function(){
-            var prevType = input.type;
-            input.type = 'text';
-            input.select();
-            document.execCommand('copy');
-            if(copyBtnText) copyBtnText.textContent = 'Copied!';
-            setTimeout(function(){
-              input.type = prevType;
-              if(copyBtnText) copyBtnText.textContent = 'Copy';
-            }, 2000);
-          });
+          }
+
+          function fallbackCopy(val){
+            var ta = document.createElement('textarea');
+            ta.value = val;
+            ta.setAttribute('readonly', '');
+            ta.style.position = 'fixed';
+            ta.style.top = '-9999px';
+            ta.style.left = '-9999px';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.focus();
+            ta.select();
+            ta.setSelectionRange(0, val.length);
+            var ok = false;
+            try {
+              ok = document.execCommand('copy');
+            } catch (e) {
+              ok = false;
+            }
+            document.body.removeChild(ta);
+            return ok;
+          }
+
+          if(navigator.clipboard && window.isSecureContext){
+            navigator.clipboard.writeText(text).then(function(){
+              showCopied();
+            }).catch(function(){
+              if(fallbackCopy(text)) showCopied();
+            });
+          } else {
+            if(fallbackCopy(text)) showCopied();
+          }
         }
         </script>
         <?php endif; ?>

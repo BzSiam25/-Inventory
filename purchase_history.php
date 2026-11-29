@@ -1216,13 +1216,18 @@ if ($search_query !== '') $active_filters_count++;
                 <button type="button" onclick="window.print()" class="btn-stripe-secondary" title="Print Sheet">
                     <i class="fas fa-print"></i> Print
                 </button>
+                <?php if ($is_admin): ?>
+                <a class="btn-stripe-secondary" href="purchase_history.php?<?= htmlspecialchars(http_build_query(array_merge($_GET, ['history_view' => $show_deleted ? 'active' : 'deleted', 'page' => 1]))) ?>" title="<?= $show_deleted ? 'Active History' : 'Deleted History' ?>">
+                    <i class="fas <?= $show_deleted ? 'fa-undo' : 'fa-trash-alt' ?>"></i> <?= $show_deleted ? 'Active History' : 'Deleted History' ?>
+                </a>
+                <?php endif; ?>
             </div>
         </div>
 
         <?php foreach(['purchase_history_message'=>'success','purchase_history_error'=>'danger'] as $flash=>$level):if(!empty($_SESSION[$flash])):?>
         <div class="alert alert-<?=$level?> py-2 small" role="status"><?=htmlspecialchars($_SESSION[$flash])?></div>
         <?php unset($_SESSION[$flash]);endif;endforeach;?>
-        <?php if($is_admin):?><div class="d-flex align-items-center justify-content-between mb-2 no-print"><span class="small text-muted"><?=$show_deleted?'Deleted purchase history — restore any record below.':'Delete removes history only. Stock and devices stay unchanged.'?></span><a class="btn-stripe-secondary" href="purchase_history.php?<?=htmlspecialchars(http_build_query(array_merge($_GET,['history_view'=>$show_deleted?'active':'deleted','page'=>1])))?>"><?=$show_deleted?'Active History':'Deleted History'?></a></div><?php endif;?>
+        <?php if ($show_deleted): ?><div class="mb-2 no-print"><span class="small text-muted">Deleted purchase history — restore any record below.</span></div><?php endif; ?>
         <!-- 3. Stripe Pill-Shaped Filter Control Panel -->
         <div class="stripe-filter-card no-print">
             <div class="stripe-filter-header">
