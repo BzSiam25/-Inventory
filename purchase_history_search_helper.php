@@ -1,7 +1,7 @@
 <?php
 /** All words must match; each word can occur in any displayed purchase field. */
 function purchase_history_search_filter(string $search): array {
-    $columns=['product_name','brand_model','category_name','company_code','asset_tag','serial_no','purchase_from','challan_no','custom_data','search_metadata','comments','raw_id','purchase_date','warranty_period','present_condition','quantity','unit_price','total_cost'];
+    $columns=['product_name','brand_model','category_name','company_code','asset_tag','serial_no','requisition_id','purchase_from','challan_no','custom_data','search_metadata','comments','raw_id','purchase_date','warranty_period','present_condition','quantity','unit_price','total_cost'];
     $terms=preg_split('/\s+/u',trim($search),-1,PREG_SPLIT_NO_EMPTY)?:[];
     $clauses=[];$params=[];
     foreach($terms as $index=>$term){

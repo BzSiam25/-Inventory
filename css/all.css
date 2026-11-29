@@ -448,10 +448,15 @@ body {
     font-size: 14px;
   }
 }
-/* Animation for table rows */
+/* Table rows — always visible even with prefers-reduced-motion or animation overrides */
 .table tbody tr {
-  animation: fadeInUp 0.5s ease-out forwards;
-  opacity: 0;
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .table tbody tr {
+    animation: fadeInUp 0.25s ease-out backwards;
+  }
 }
 
 @keyframes fadeInUp {
@@ -812,10 +817,15 @@ body {
   }
 }
 
-/* Animation for table rows */
+/* Edit table rows — always visible even with prefers-reduced-motion or animation overrides */
 .edit-table tbody tr {
-  animation: fadeInUp 0.5s ease-out forwards;
-  opacity: 0;
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .edit-table tbody tr {
+    animation: fadeInUp 0.25s ease-out backwards;
+  }
 }
 
 @keyframes fadeInUp {

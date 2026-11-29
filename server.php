@@ -15,37 +15,43 @@ if (!isset($_SESSION['emp_id'])) {
 }
 $emp_id = $_SESSION['emp_id'];
 
-// Ensure the logged-in user exists in the employee_info table to satisfy foreign key constraints
-$check_emp = $pdo->prepare("SELECT COUNT(*) FROM employee_info WHERE emp_id = ?");
-$check_emp->execute([$emp_id]);
-if ($check_emp->fetchColumn() == 0) {
-    $name = 'System User';
-    $designation = 'Staff';
-    $department = 'General';
-    $company = 'HO';
+// Ensure the logged-in user exists in the employee_info table on write actions without breaking company-scoped views
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    try {
+        $check_emp = $pdo->prepare("SELECT COUNT(*) FROM employee_info WHERE emp_id = ?");
+        $check_emp->execute([$emp_id]);
+        if ($check_emp->fetchColumn() == 0) {
+            $name = 'System User';
+            $designation = 'Staff';
+            $department = 'General';
+            $company = get_user_company() ?: 'HO';
 
-    // Try to get info from admin table
-    $get_admin = $pdo->prepare("SELECT name FROM admin WHERE emp_id = ?");
-    $get_admin->execute([$emp_id]);
-    $admin_row = $get_admin->fetch(PDO::FETCH_ASSOC);
-    if ($admin_row) {
-        $name = $admin_row['name'];
-        $designation = 'Admin';
-        $department = 'IT';
-    } else {
-        // Try to get info from users table
-        $get_user = $pdo->prepare("SELECT name, department, factory_name FROM users WHERE emp_id = ?");
-        $get_user->execute([$emp_id]);
-        $user_row = $get_user->fetch(PDO::FETCH_ASSOC);
-        if ($user_row) {
-            $name = $user_row['name'];
-            $department = $user_row['department'] ?: 'General';
-            $company = $user_row['factory_name'] ?: 'HO';
+            // Try to get info from admin table
+            $get_admin = $pdo->prepare("SELECT name FROM admin WHERE emp_id = ?");
+            $get_admin->execute([$emp_id]);
+            $admin_row = $get_admin->fetch(PDO::FETCH_ASSOC);
+            if ($admin_row) {
+                $name = $admin_row['name'];
+                $designation = 'Admin';
+                $department = 'IT';
+            } else {
+                // Try to get info from users table
+                $get_user = $pdo->prepare("SELECT name, department, factory_name FROM users WHERE emp_id = ?");
+                $get_user->execute([$emp_id]);
+                $user_row = $get_user->fetch(PDO::FETCH_ASSOC);
+                if ($user_row) {
+                    $name = $user_row['name'];
+                    $department = $user_row['department'] ?: 'General';
+                    $company = (function_exists('employee_company_code') ? employee_company_code($user_row['factory_name'] ?? '') : ($user_row['factory_name'] ?? '')) ?: $company;
+                }
+            }
+
+            $insert_emp = $pdo->prepare("INSERT INTO employee_info (emp_id, name, designation, department, company) VALUES (?, ?, ?, ?, ?)");
+            $insert_emp->execute([$emp_id, $name, $designation, $department, $company]);
         }
+    } catch (\Throwable $e) {
+        // Ignore cross-company or duplicate employee_info sync exceptions
     }
-
-    $insert_emp = $pdo->prepare("INSERT INTO employee_info (emp_id, name, designation, department, company) VALUES (?, ?, ?, ?, ?)");
-    $insert_emp->execute([$emp_id, $name, $designation, $department, $company]);
 }
 
 $factory_names = get_factory_names();
@@ -502,7 +508,7 @@ if ($action == 'entry') {
   <title>Item Entry Form</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/css/bootstrap.min.css" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" integrity="sha512-Evv84Mr4kqVGRNSgIGL/F/aIDqQb7xQ2vcrdIwxfjThSH8CSR7PBEakCr51Ck+w+/U6swU2Im1vVX0SVk9ABhg==" crossorigin="anonymous" referrerpolicy="no-referrer" />
-  <link rel="stylesheet" href="css/all.css">
+  <link rel="stylesheet" href="css/all.css?v=20261129-2">
   <style>
     body {
         overflow-x: hidden !important;

@@ -173,6 +173,7 @@ $base_union_sql = "
         a.comments COLLATE utf8mb4_unicode_ci AS comments,
         (a.custom_fields) COLLATE utf8mb4_unicode_ci AS custom_data,
         (CONCAT_WS(' | ',a.unique_code,a.serial_no,a.emp_id,a.location,ps.requisition_id,vr.requisition_id)) COLLATE utf8mb4_unicode_ci AS search_metadata,
+        COALESCE(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(IF(JSON_VALID(a.custom_fields),a.custom_fields,'{}'),'$.requisition_id')),''),NULLIF(ps.requisition_id,''),NULLIF(vr.requisition_id,''),'') COLLATE utf8mb4_unicode_ci AS requisition_id,
         (SELECT COUNT(*) FROM stock_in_documents d WHERE d.stock_in_id=ps.id AND d.status='active') AS doc_count,
         ((SELECT GROUP_CONCAT(CONCAT(d.id,':',COALESCE(NULLIF(d.document_type,''),'Document'),':',COALESCE(NULLIF(d.original_file_name,''),d.stored_file_name,'Attachment')) SEPARATOR '||') FROM stock_in_documents d WHERE d.stock_in_id=ps.id AND d.status='active')) COLLATE utf8mb4_unicode_ci AS doc_list,
         CONVERT(JSON_EXTRACT(IF(JSON_VALID(a.custom_fields),a.custom_fields,'{}'),'$.purchase_documents') USING utf8mb4) COLLATE utf8mb4_unicode_ci AS recovered_documents
@@ -204,6 +205,7 @@ $base_union_sql = "
         s.comments COLLATE utf8mb4_unicode_ci AS comments,
         (CONCAT_WS(' | ',s.specification,s.purchase_for_user,s.purchased_for_user_id,s.purchased_user_dept,s.purchased_user_designation,s.requisition_id,s.sl_no,s.unique_id)) COLLATE utf8mb4_unicode_ci AS custom_data,
         (CONCAT_WS(' | ',s.product_prd_serial_number,s.purbani_serial_number,s.prd_serial_number)) COLLATE utf8mb4_unicode_ci AS search_metadata,
+        (COALESCE(NULLIF(s.requisition_id,''),'')) COLLATE utf8mb4_unicode_ci AS requisition_id,
         (SELECT COUNT(*) FROM stock_in_documents d WHERE d.stock_in_id=s.id AND d.status='active') AS doc_count,
         ((SELECT GROUP_CONCAT(CONCAT(d.id,':',COALESCE(NULLIF(d.document_type,''),'Document'),':',COALESCE(NULLIF(d.original_file_name,''),d.stored_file_name,'Attachment')) SEPARATOR '||') FROM stock_in_documents d WHERE d.stock_in_id=s.id AND d.status='active')) COLLATE utf8mb4_unicode_ci AS doc_list,
         CONVERT(NULL USING utf8mb4) COLLATE utf8mb4_unicode_ci AS recovered_documents
@@ -281,7 +283,7 @@ if (isset($_GET['export']) && $_GET['export'] === 'csv') {
     
     fputcsv($out, [
         'ID', 'Source', 'Purchase Date', 'Product Name', 'Brand / Model', 'Category', 
-        'Company / Branch', 'Asset Tag', 'Serial (S/N)', 'Challan No.', 'Supplier / Vendor', 
+        'Company / Branch', 'Asset Tag', 'Requisition No.', 'Serial (S/N)', 'Challan No.', 'Supplier / Vendor', 
         'Quantity', 'Unit Price (BDT)', 'Total Cost (BDT)', 'Warranty Period', 'Condition / Status'
     ]);
     
@@ -300,6 +302,7 @@ if (isset($_GET['export']) && $_GET['export'] === 'csv') {
             $row['category_name'] ?? 'General',
             $row['company_code'] ?? '',
             $row['asset_tag'] ?? '',
+            $row['requisition_id'] ?? '',
             $row['serial_no'] ?? '',
             $row['challan_no'] ?? '',
             $row['purchase_from'] ?? 'Unspecified',
@@ -1441,16 +1444,17 @@ if ($search_query !== '') $active_filters_count++;
                     <thead>
                         <tr>
                             <th width="3%">#</th>
-                            <th width="10%">Purchase Date</th>
-                            <th width="20%">Product & Model</th>
-                            <th width="12%">Category</th>
-                            <th width="7%">Branch</th>
-                            <th width="13%">Asset Tag</th>
-                            <th width="13%">Supplier / Vendor</th>
-                            <th width="5%" class="text-center">Qty</th>
-                            <th width="9%" class="text-end">Unit Price</th>
-                            <th width="11%" class="text-end">Total Amount</th>
-                            <th width="8%" class="text-center no-print">Actions</th>
+                            <th width="9%">Purchase Date</th>
+                            <th width="17%">Product & Model</th>
+                            <th width="11%">Category</th>
+                            <th width="6%">Branch</th>
+                            <th width="11%">Asset Tag</th>
+                            <th width="11%">Requisition No.</th>
+                            <th width="12%">Supplier / Vendor</th>
+                            <th width="4%" class="text-center">Qty</th>
+                            <th width="8%" class="text-end">Unit Price</th>
+                            <th width="9%" class="text-end">Total Amount</th>
+                            <th width="5%" class="text-center no-print">Actions</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -1551,9 +1555,23 @@ if ($search_query !== '') $active_filters_count++;
                                     <?php endif; ?>
                                 </td>
                                 <td>
+                                    <?php if (!empty($p['requisition_id'])): ?>
+                                        <div class="d-inline-flex align-items-center gap-1">
+                                            <span class="badge bg-light text-primary border font-mono" style="font-size: 11px; padding: 3px 6px; font-weight: 600;" title="Requisition Number">
+                                                <i class="fas fa-file-invoice text-primary me-1" style="font-size: 10px;"></i><?= htmlspecialchars($p['requisition_id']) ?>
+                                            </span>
+                                            <a href="print_product_req.php?req_id=<?= urlencode($p['requisition_id']) ?>" target="_blank" class="btn btn-sm btn-outline-primary py-0 px-1 border-0" title="View Requisition Document" style="font-size: 11px;">
+                                                <i class="fas fa-arrow-up-right-from-square"></i>
+                                            </a>
+                                        </div>
+                                    <?php else: ?>
+                                        <span class="text-muted">—</span>
+                                    <?php endif; ?>
+                                </td>
+                                <td>
                                     <?php if (!empty($p['purchase_from'])): ?>
                                         <span class="stripe-vendor-badge" title="<?= htmlspecialchars($p['purchase_from']) ?>">
-                                            <?= htmlspecialchars($p['purchase_from']) ?>
+                                             <?= htmlspecialchars($p['purchase_from']) ?>
                                         </span>
                                     <?php else: ?>
                                         <span class="text-muted fst-italic" style="font-size: 12px;">Unspecified</span>
@@ -1596,6 +1614,7 @@ if ($search_query !== '') $active_filters_count++;
                                             data-user="<?= htmlspecialchars($parsed_user) ?>"
                                             data-spec="<?= htmlspecialchars($parsed_spec) ?>"
                                             data-psn="<?= htmlspecialchars($p['asset_tag'] ?? '') ?>"
+                                            data-req="<?= htmlspecialchars($p['requisition_id'] ?? '') ?>"
                                             data-mfg="<?= htmlspecialchars($p['serial_no'] ?? '') ?>"
                                             data-comments="<?= htmlspecialchars($p['comments'] ?? '') ?>"
                                             data-docs="<?= htmlspecialchars($p['doc_list'] ?? '') ?>"
@@ -1615,7 +1634,7 @@ if ($search_query !== '') $active_filters_count++;
                             <?php endforeach; ?>
                         <?php else: ?>
                             <tr>
-                                <td colspan="11" class="text-center py-5">
+                                <td colspan="12" class="text-center py-5">
                                     <div class="text-muted mb-2" style="font-size: 2.2rem; opacity: 0.5;">
                                         <i class="fas fa-inbox"></i>
                                     </div>
@@ -1628,7 +1647,7 @@ if ($search_query !== '') $active_filters_count++;
                     <?php if (!empty($purchases)): ?>
                     <tfoot>
                         <tr>
-                            <td colspan="7" class="text-end text-uppercase" style="font-size: 11px; letter-spacing: 0.05em; color: var(--stripe-text-muted);">Total Filtered Procurement:</td>
+                            <td colspan="8" class="text-end text-uppercase" style="font-size: 11px; letter-spacing: 0.05em; color: var(--stripe-text-muted);">Total Filtered Procurement:</td>
                             <td class="text-center font-mono"><span class="stripe-qty-badge"><?= number_format($total_quantity) ?></span></td>
                             <td class="text-end text-muted font-mono" style="font-size: 12px;">
                                 <?= $avg_unit_price > 0 ? 'Avg: ৳' . number_format($avg_unit_price, 2) : '—' ?>
@@ -1772,6 +1791,10 @@ if ($search_query !== '') $active_filters_count++;
                                 <span class="stripe-detail-value font-mono" id="modal-mfg"></span>
                             </div>
                             <div class="stripe-detail-row">
+                                <span class="stripe-detail-label">Requisition No.</span>
+                                <span class="stripe-detail-value font-mono" id="modal-req"></span>
+                            </div>
+                            <div class="stripe-detail-row">
                                 <span class="stripe-detail-label">Specs</span>
                                 <span class="stripe-detail-value" id="modal-spec" style="max-width: 60%; font-size: 11.5px;"></span>
                             </div>
@@ -1900,6 +1923,12 @@ $(document).ready(function() {
         $('#modal-brand').text(btn.data('brand') || '—');
         $('#modal-psn').text(btn.data('psn') || '—');
         $('#modal-mfg').text(btn.data('mfg') || '—');
+        var reqId = String(btn.data('req') || '').trim();
+        if (reqId) {
+            $('#modal-req').html('<a href="print_product_req.php?req_id=' + encodeURIComponent(reqId) + '" target="_blank" class="badge bg-light text-primary border text-decoration-none py-1 px-2" style="font-size: 11.5px;"><i class="fas fa-file-invoice text-primary me-1"></i> ' + $('<div>').text(reqId).html() + ' <i class="fas fa-arrow-up-right-from-square ms-1" style="font-size: 10px;"></i></a>');
+        } else {
+            $('#modal-req').html('<span class="text-muted">—</span>');
+        }
         $('#modal-spec').text(btn.data('spec') || '—');
 
         $('#modal-date').text(btn.data('date') || '—');
