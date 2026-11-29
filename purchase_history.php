@@ -144,17 +144,44 @@ $where_sql = implode(' AND ', $where_clauses);
 
 // Check optional legacy column on stock_in so fresh schemas without returned_asset_id work cleanly
 $stock_in_has_returned_col = false;
+$stock_in_has_req_item_col = false;
+$stock_in_has_receipt_col = false;
 try {
     $si_cols = $pdo->query("SHOW COLUMNS FROM stock_in")->fetchAll(PDO::FETCH_COLUMN);
     $stock_in_has_returned_col = in_array('returned_asset_id', $si_cols, true);
+    $stock_in_has_req_item_col = in_array('requisition_item_id', $si_cols, true);
+    $stock_in_has_receipt_col = in_array('vendor_receipt_id', $si_cols, true);
 } catch (Exception $e) {}
 $stock_in_return_cond = $stock_in_has_returned_col
     ? " AND (COALESCE(s.returned_asset_id,0)=0 OR NOT EXISTS (SELECT 1 FROM assets returned_asset WHERE returned_asset.id=s.returned_asset_id AND returned_asset.delete_flag=0))"
     : "";
 
+// Live requisition resolution: follow the current requisition item / vendor receipt links first,
+// then the stock-in record, then the snapshot saved on the asset. Aliases map renumbered requisitions.
+ensure_requisition_number_schema($pdo);
+$req_item_sql = fn(string $id) => "(SELECT NULLIF(ri.requisition_id,'') COLLATE utf8mb4_unicode_ci FROM requisition_items ri WHERE ri.id=$id LIMIT 1)";
+$req_receipt_sql = fn(string $id) => "(SELECT NULLIF(rr.requisition_id,'') COLLATE utf8mb4_unicode_ci FROM requisition_vendor_receipts rr WHERE rr.id=$id LIMIT 1)";
+$asset_json_id = fn(string $key) => "CAST(JSON_UNQUOTE(JSON_EXTRACT(IF(JSON_VALID(a.custom_fields),a.custom_fields,'{}'),'$.$key')) AS UNSIGNED)";
+$asset_req_sql = 'COALESCE('.implode(',', array_filter([
+    $req_item_sql($asset_json_id('requisition_item_id')),
+    $stock_in_has_req_item_col ? $req_item_sql('ps.requisition_item_id') : null,
+    $req_receipt_sql($asset_json_id('purchase_receipt_id')),
+    $stock_in_has_receipt_col ? $req_receipt_sql('ps.vendor_receipt_id') : null,
+    "NULLIF(ps.requisition_id,'')",
+    "NULLIF(JSON_UNQUOTE(JSON_EXTRACT(IF(JSON_VALID(a.custom_fields),a.custom_fields,'{}'),'$.requisition_id')),'')",
+    "''",
+])).')';
+$stock_req_sql = 'COALESCE('.implode(',', array_filter([
+    $stock_in_has_req_item_col ? $req_item_sql('s.requisition_item_id') : null,
+    $stock_in_has_receipt_col ? $req_receipt_sql('s.vendor_receipt_id') : null,
+    "NULLIF(s.requisition_id,'')",
+    "''",
+])).')';
+
 // Unified Raw Query Block
 $base_union_sql = "
-    SELECT 
+  SELECT ru.*, COALESCE(NULLIF(ral.new_id,''), ru.requisition_ref) COLLATE utf8mb4_unicode_ci AS requisition_id FROM (
+    SELECT
         ('asset') COLLATE utf8mb4_unicode_ci AS src_type,a.id AS raw_id,
         COALESCE(NULLIF(a.purchase_date,'0000-00-00'),ps.sr_date,vr.received_date) AS purchase_date,
         (a.item_name) COLLATE utf8mb4_unicode_ci AS product_name,
@@ -173,7 +200,7 @@ $base_union_sql = "
         a.comments COLLATE utf8mb4_unicode_ci AS comments,
         (a.custom_fields) COLLATE utf8mb4_unicode_ci AS custom_data,
         (CONCAT_WS(' | ',a.unique_code,a.serial_no,a.emp_id,a.location,ps.requisition_id,vr.requisition_id)) COLLATE utf8mb4_unicode_ci AS search_metadata,
-        COALESCE(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(IF(JSON_VALID(a.custom_fields),a.custom_fields,'{}'),'$.requisition_id')),''),NULLIF(ps.requisition_id,''),NULLIF(vr.requisition_id,''),'') COLLATE utf8mb4_unicode_ci AS requisition_id,
+        ($asset_req_sql) COLLATE utf8mb4_unicode_ci AS requisition_ref,
         (SELECT COUNT(*) FROM stock_in_documents d WHERE d.stock_in_id=ps.id AND d.status='active') AS doc_count,
         ((SELECT GROUP_CONCAT(CONCAT(d.id,':',COALESCE(NULLIF(d.document_type,''),'Document'),':',COALESCE(NULLIF(d.original_file_name,''),d.stored_file_name,'Attachment')) SEPARATOR '||') FROM stock_in_documents d WHERE d.stock_in_id=ps.id AND d.status='active')) COLLATE utf8mb4_unicode_ci AS doc_list,
         CONVERT(JSON_EXTRACT(IF(JSON_VALID(a.custom_fields),a.custom_fields,'{}'),'$.purchase_documents') USING utf8mb4) COLLATE utf8mb4_unicode_ci AS recovered_documents
@@ -205,12 +232,14 @@ $base_union_sql = "
         s.comments COLLATE utf8mb4_unicode_ci AS comments,
         (CONCAT_WS(' | ',s.specification,s.purchase_for_user,s.purchased_for_user_id,s.purchased_user_dept,s.purchased_user_designation,s.requisition_id,s.sl_no,s.unique_id)) COLLATE utf8mb4_unicode_ci AS custom_data,
         (CONCAT_WS(' | ',s.product_prd_serial_number,s.purbani_serial_number,s.prd_serial_number)) COLLATE utf8mb4_unicode_ci AS search_metadata,
-        (COALESCE(NULLIF(s.requisition_id,''),'')) COLLATE utf8mb4_unicode_ci AS requisition_id,
+        ($stock_req_sql) COLLATE utf8mb4_unicode_ci AS requisition_ref,
         (SELECT COUNT(*) FROM stock_in_documents d WHERE d.stock_in_id=s.id AND d.status='active') AS doc_count,
         ((SELECT GROUP_CONCAT(CONCAT(d.id,':',COALESCE(NULLIF(d.document_type,''),'Document'),':',COALESCE(NULLIF(d.original_file_name,''),d.stored_file_name,'Attachment')) SEPARATOR '||') FROM stock_in_documents d WHERE d.stock_in_id=s.id AND d.status='active')) COLLATE utf8mb4_unicode_ci AS doc_list,
         CONVERT(NULL USING utf8mb4) COLLATE utf8mb4_unicode_ci AS recovered_documents
     FROM stock_in s LEFT JOIN products p ON p.id=s.product_id
     WHERE s.quantity>0{$stock_in_return_cond}
+  ) ru LEFT JOIN requisition_number_aliases ral ON ral.old_id COLLATE utf8mb4_unicode_ci=ru.requisition_ref AND ru.requisition_ref<>''
+    AND NOT EXISTS (SELECT 1 FROM product_requisition live_pr WHERE live_pr.requisition_id COLLATE utf8mb4_unicode_ci=ru.requisition_ref)
 ";
 
 // 4. Summary Key Performance Metrics
