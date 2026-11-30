@@ -104,7 +104,7 @@ $category_icon_fallback = [
     <li class="mobile-action-item" style="display:none;"><a href="profile.php" style="color:var(--p);font-weight:700;"><i class="fas fa-user-circle me-1"></i> My Profile</a></li>
     <?php else: ?>
     <li class="mobile-action-item" style="display:none;"><a href="login.php" style="color:var(--p);font-weight:700;"><i class="fas fa-sign-in-alt me-1"></i> Sign In</a></li>
-    <li class="mobile-action-item" style="display:none;"><a href="register.php" style="color:var(--p);font-weight:700;"><i class="fas fa-user-plus me-1"></i> Get Access</a></li>
+    <li class="mobile-action-item" style="display:none;"><a href="register.php" style="color:var(--p);font-weight:700;"><i class="fas fa-user-plus me-1"></i> Sign Up</a></li>
     <?php endif; ?>
   </ul>
   <div class="nav-actions">
@@ -113,7 +113,7 @@ $category_icon_fallback = [
     <a href="dashboard.php" class="btn-primary-nav"><i class="fas fa-th-large me-1"></i> Dashboard</a>
     <?php else: ?>
     <a href="login.php" class="btn-ghost">Sign In</a>
-    <a href="register.php" class="btn-primary-nav">Get Access</a>
+    <a href="register.php" class="btn-primary-nav">Sign Up</a>
     <?php endif; ?>
     <button class="nav-toggle" id="navToggle" aria-controls="navLinks" aria-expanded="false" aria-label="Open menu"><i class="fas fa-bars"></i></button>
   </div>
@@ -303,7 +303,7 @@ $category_icon_fallback = [
       <div class="footer-links-group">
         <h4>Platform</h4>
         <a href="login.php">Sign In</a>
-        <a href="register.php">Create Account</a>
+        <a href="register.php">Sign Up</a>
         <a href="contact.php">Contact IT</a>
       </div>
       <div class="footer-links-group">

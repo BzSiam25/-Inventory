@@ -332,7 +332,7 @@ $user_display_name = $_SESSION['name'] ?? ($_SESSION['user_name'] ?? 'User');
                 </a>
             <?php else: ?>
                 <a href="login.php" class="btn-nav-ghost">Sign In</a>
-                <a href="register.php" class="btn-nav-primary">Get Access</a>
+                <a href="register.php" class="btn-nav-primary">Sign Up</a>
             <?php endif; ?>
             <button class="nav-mobile-toggle" onclick="document.getElementById('contactNavMenu').classList.toggle('show')" aria-label="Toggle Navigation">
                 <i class="fas fa-bars"></i>
