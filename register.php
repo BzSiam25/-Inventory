@@ -200,6 +200,125 @@ body{font-family:Inter,system-ui,sans-serif;background:var(--bg);-webkit-font-sm
 <link rel="stylesheet" href="css/login_premium.css?v=20261028-4">
 <link rel="stylesheet" href="css/register_premium.css?v=20261028-1">
 <link rel="stylesheet" href="css/password_strength.css?v=20261122-1">
+<style>
+/* ── Only the right sign-up section scrolls; left photo stays fixed ── */
+html, body {
+  height: 100vh !important;
+  max-height: 100vh !important;
+  overflow: hidden !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+.split {
+  display: flex !important;
+  width: 100% !important;
+  height: 100vh !important;
+  max-height: 100vh !important;
+  overflow: hidden !important;
+  border-radius: 0 !important;
+  margin: 0 !important;
+}
+
+/* Left Photo stays stationary */
+.login-photo-panel {
+  flex: 0 0 50% !important;
+  width: 50% !important;
+  height: 100vh !important;
+  max-height: 100vh !important;
+  min-height: 100vh !important;
+  position: relative !important;
+  overflow: hidden !important;
+}
+
+.login-photo-panel img {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover !important;
+  object-position: center !important;
+}
+
+/* Right Section: ONLY THIS SECTION SCROLLS */
+.right {
+  flex: 1 1 auto !important;
+  width: 50% !important;
+  height: 100vh !important;
+  max-height: 100vh !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  -webkit-overflow-scrolling: touch;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  padding: 36px 28px !important;
+  margin: 0 !important;
+  background: #ffffff !important;
+  position: relative !important;
+}
+
+/* Custom Sleek Scrollbar */
+.right::-webkit-scrollbar {
+  width: 8px;
+}
+.right::-webkit-scrollbar-track {
+  background: #f8fafc;
+}
+.right::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 6px;
+  border: 2px solid #f8fafc;
+}
+.right::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+.right {
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 #f8fafc;
+}
+
+.card-wrapper {
+  width: 100% !important;
+  max-width: 420px !important;
+  margin: auto 0 !important;
+  padding-top: 16px !important;
+  padding-bottom: 36px !important;
+}
+
+@media (max-width: 768px) {
+  html, body {
+    height: auto !important;
+    max-height: none !important;
+    overflow-y: auto !important;
+  }
+  .split {
+    flex-direction: column !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
+  .login-photo-panel {
+    width: 100% !important;
+    flex: none !important;
+    height: 180px !important;
+    max-height: 180px !important;
+    min-height: 180px !important;
+  }
+  .right {
+    width: 100% !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow-y: visible !important;
+    padding: 24px 16px 40px !important;
+  }
+  .card-wrapper {
+    margin: 0 !important;
+    padding-top: 0 !important;
+  }
+}
+</style>
 </head>
 <body class="register-premium-page">
 <div class="split">
