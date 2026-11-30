@@ -16,7 +16,7 @@ $factory_names  = get_factory_names();
 try {
     if(!$pdo->query("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='email_requisition'")->fetchColumn()) $pdo->exec("CREATE TABLE IF NOT EXISTS email_requisition (
         id INT AUTO_INCREMENT PRIMARY KEY,
-        requisition_id VARCHAR(50) NOT NULL,
+        requisition_id VARCHAR(100) NOT NULL,
         company_name VARCHAR(100) NULL,
         req_date DATE NULL,
         emp_join_date DATE NULL,
@@ -35,7 +35,7 @@ try {
         group_access TEXT NULL,
         justification TEXT NULL,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-    )");
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
     ensure_email_requisition_storage($pdo);
 } catch (PDOException $e) {}

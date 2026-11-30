@@ -64,3 +64,4 @@ desktop.ini
 /database/backups/requisition-numbering-*.json
 /database/backups/receiving-transactions-*.json
 /database/backups/invoice-coverage-*.json
+/database/backups/requisition-integrity-*.json

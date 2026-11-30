@@ -59,7 +59,7 @@ function ensure_requisition_vendor_schema($pdo): void {
         created_by VARCHAR(100) NULL,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         INDEX idx_vendor_req_item (requisition_id, requisition_item_id)
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
     $columns = $pdo->query('SHOW COLUMNS FROM stock_in')->fetchAll(PDO::FETCH_COLUMN);
     if (!in_array('vendor_receipt_id', $columns, true)) {
         $pdo->exec('ALTER TABLE stock_in ADD COLUMN vendor_receipt_id BIGINT UNSIGNED NULL DEFAULT NULL, ADD INDEX idx_vendor_receipt (vendor_receipt_id)');

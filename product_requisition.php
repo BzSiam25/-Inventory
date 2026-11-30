@@ -52,7 +52,7 @@ try {
     // Dynamically create tables if they don't exist
     $pdo->exec("CREATE TABLE IF NOT EXISTS product_requisition (
         id INT AUTO_INCREMENT PRIMARY KEY,
-        requisition_id VARCHAR(50) NOT NULL,
+        requisition_id VARCHAR(100) NOT NULL,
         company_name VARCHAR(100) NULL,
         req_date DATE NULL,
         emp_join_date DATE NULL,
@@ -71,8 +71,9 @@ try {
         others_type VARCHAR(150) NULL,
         requisition_mode VARCHAR(50) DEFAULT 'individual',
         location_room VARCHAR(150) NULL,
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-    )");
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE KEY uq_yearly_requisition_id (requisition_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
     // Safely verify & add requisition_mode and location_room columns if missing
     try {
@@ -101,7 +102,7 @@ try {
     
     $pdo->exec("CREATE TABLE IF NOT EXISTS requisition_items (
         id INT AUTO_INCREMENT PRIMARY KEY,
-        requisition_id VARCHAR(50) NOT NULL,
+        requisition_id VARCHAR(100) NOT NULL,
         item_name VARCHAR(150) NULL,
         specification TEXT NULL,
         quantity INT DEFAULT 1,
@@ -109,8 +110,11 @@ try {
         company_name VARCHAR(150) NULL,
         required_for VARCHAR(150) NULL,
         purpose_reason TEXT NULL,
-        product_status VARCHAR(50) NULL
-    )");
+        product_status VARCHAR(50) NULL,
+        INDEX idx_req_id (requisition_id),
+        CONSTRAINT fk_req_items_requisition FOREIGN KEY (requisition_id)
+            REFERENCES product_requisition (requisition_id) ON DELETE CASCADE ON UPDATE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
     try {
         $check_unit = $pdo->query("SHOW COLUMNS FROM requisition_items LIKE 'unit'");
@@ -121,7 +125,7 @@ try {
 
     $pdo->exec("CREATE TABLE IF NOT EXISTS requisition_beneficiaries (
         id INT AUTO_INCREMENT PRIMARY KEY,
-        requisition_id VARCHAR(50) NOT NULL,
+        requisition_id VARCHAR(100) NOT NULL,
         employee_status VARCHAR(50) DEFAULT 'New',
         employee_join_date DATE NULL,
         beneficiary_emp_id VARCHAR(50) NOT NULL,
@@ -132,8 +136,10 @@ try {
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         INDEX idx_req_id (requisition_id),
         INDEX idx_beneficiary_emp_id (beneficiary_emp_id),
-        UNIQUE KEY uk_req_emp (requisition_id, beneficiary_emp_id)
-    )");
+        UNIQUE KEY uk_req_emp (requisition_id, beneficiary_emp_id),
+        CONSTRAINT fk_req_beneficiaries_requisition FOREIGN KEY (requisition_id)
+            REFERENCES product_requisition (requisition_id) ON DELETE CASCADE ON UPDATE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 } catch (PDOException $e) {}
 
 $message = '';

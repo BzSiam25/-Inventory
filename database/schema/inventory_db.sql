@@ -141,7 +141,7 @@ CREATE TABLE `branch_stocks` (
   `created_at` timestamp NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`id`),
   UNIQUE KEY `unique_branch_stock` (`product_id`,`company_name`)
-) ENGINE=MyISAM AUTO_INCREMENT=44 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=44 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -324,7 +324,7 @@ DROP TABLE IF EXISTS `email_requisition`;
 /*!40101 SET character_set_client = utf8 */;
 CREATE TABLE `email_requisition` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
-  `requisition_id` varchar(50) NOT NULL,
+  `requisition_id` varchar(100) NOT NULL,
   `req_date` date DEFAULT NULL,
   `emp_join_date` date DEFAULT NULL,
   `emp_status` varchar(50) DEFAULT NULL,
@@ -440,7 +440,7 @@ DROP TABLE IF EXISTS `product_requisition`;
 /*!40101 SET character_set_client = utf8 */;
 CREATE TABLE `product_requisition` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
-  `requisition_id` varchar(50) NOT NULL,
+  `requisition_id` varchar(100) NOT NULL,
   `req_date` date DEFAULT NULL,
   `emp_join_date` date DEFAULT NULL,
   `emp_status` varchar(50) DEFAULT NULL,
@@ -468,6 +468,7 @@ CREATE TABLE `product_requisition` (
   `receiving_status` varchar(50) NOT NULL DEFAULT 'Pending',
   `payment_slip_path` varchar(255) DEFAULT NULL,
   PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_yearly_requisition_id` (`requisition_id`),
   KEY `idx_req_id` (`requisition_id`)
 ) ENGINE=InnoDB AUTO_INCREMENT=64 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
@@ -499,7 +500,7 @@ CREATE TABLE `products` (
   `tracking_type` varchar(50) NOT NULL DEFAULT 'Serialized Asset',
   `unit_price` decimal(12,2) DEFAULT 0.00,
   PRIMARY KEY (`id`)
-) ENGINE=MyISAM AUTO_INCREMENT=64 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=64 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -603,7 +604,7 @@ DROP TABLE IF EXISTS `requisition_beneficiaries`;
 /*!40101 SET character_set_client = utf8 */;
 CREATE TABLE `requisition_beneficiaries` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
-  `requisition_id` varchar(50) NOT NULL,
+  `requisition_id` varchar(100) NOT NULL,
   `employee_status` varchar(50) DEFAULT 'New',
   `employee_join_date` date DEFAULT NULL,
   `beneficiary_emp_id` varchar(50) NOT NULL,
@@ -615,7 +616,8 @@ CREATE TABLE `requisition_beneficiaries` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_req_emp` (`requisition_id`,`beneficiary_emp_id`),
   KEY `idx_req_id` (`requisition_id`),
-  KEY `idx_beneficiary_emp_id` (`beneficiary_emp_id`)
+  KEY `idx_beneficiary_emp_id` (`beneficiary_emp_id`),
+  CONSTRAINT `fk_req_beneficiaries_requisition` FOREIGN KEY (`requisition_id`) REFERENCES `product_requisition` (`requisition_id`) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB AUTO_INCREMENT=109 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -639,7 +641,7 @@ DROP TABLE IF EXISTS `requisition_items`;
 /*!40101 SET character_set_client = utf8 */;
 CREATE TABLE `requisition_items` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
-  `requisition_id` varchar(150) NOT NULL,
+  `requisition_id` varchar(100) NOT NULL,
   `item_name` varchar(255) DEFAULT NULL,
   `specification` text DEFAULT NULL,
   `quantity` varchar(50) DEFAULT NULL,
@@ -653,7 +655,8 @@ CREATE TABLE `requisition_items` (
   `due_qty` int(11) NOT NULL DEFAULT 0,
   `receiving_status` varchar(50) NOT NULL DEFAULT 'Pending',
   PRIMARY KEY (`id`),
-  KEY `idx_req_id` (`requisition_id`)
+  KEY `idx_req_id` (`requisition_id`),
+  CONSTRAINT `fk_req_items_requisition` FOREIGN KEY (`requisition_id`) REFERENCES `product_requisition` (`requisition_id`) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB AUTO_INCREMENT=121 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -864,7 +867,7 @@ CREATE TABLE `stock_out` (
   `created_at` timestamp NULL DEFAULT current_timestamp(),
   `company_code` varchar(100) DEFAULT NULL,
   PRIMARY KEY (`id`)
-) ENGINE=MyISAM AUTO_INCREMENT=47 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=47 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --

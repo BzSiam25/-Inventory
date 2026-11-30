@@ -1,5 +1,20 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+
+- **Requisition integrity, Phase 1** (`tools/maintenance/requisition_integrity_phase1.php`, see `database/migrations/README_requisition_integrity_phase1.md`):
+  - Foreign keys between `product_requisition`, `requisition_items`, `requisition_beneficiaries`, `requisition_invoices`, `requisition_invoice_items` and `requisition_vendor_receipts`.
+  - One `requisition_id` type everywhere (`VARCHAR(100) utf8mb4_unicode_ci`), plus a UNIQUE key on `product_requisition.requisition_id`.
+  - Invoice and receipt tables moved from `utf8mb4_general_ci` to `utf8mb4_unicode_ci`. Runtime `CREATE TABLE` statements now set engine and collation explicitly.
+  - `products`, `branch_stocks` and `stock_out` moved to InnoDB, so receiving rolls back stock counts on failure.
+  - Orphan rows are archived to JSON before removal. The tool defaults to a dry run.
+
+### Fixed
+
+- Deleting a product requisition no longer leaves its invoices and vendor receipts orphaned. A requisition with receiving data now cannot be deleted.
+
 ## [2.8.0] — 2026-11-18
 
 ### Added
