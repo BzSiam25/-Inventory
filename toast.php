@@ -25,11 +25,12 @@ if (isset($_SESSION['error']) && !empty($_SESSION['error'])) {
 // 2. Collect local $message variable if defined in template
 if (isset($message) && !empty($message) && is_string($message)) {
     $type = 'info';
-    if (strpos($message, 'alert-success') !== false || strpos($message, 'success') !== false || strpos($message, 'recorded successfully') !== false || strpos($message, 'issued successfully') !== false) {
+    $low_msg = strtolower($message);
+    if (strpos($low_msg, 'alert-success') !== false || strpos($low_msg, 'success') !== false || strpos($low_msg, 'saved') !== false || strpos($low_msg, 'updated') !== false || strpos($low_msg, 'created') !== false || strpos($low_msg, 'added') !== false || strpos($low_msg, 'recorded') !== false || strpos($low_msg, 'issued') !== false) {
         $type = 'success';
-    } elseif (strpos($message, 'alert-danger') !== false || strpos($message, 'Error') !== false || strpos($message, 'failed') !== false) {
+    } elseif (strpos($low_msg, 'alert-danger') !== false || strpos($low_msg, 'error') !== false || strpos($low_msg, 'failed') !== false || strpos($low_msg, 'denied') !== false || strpos($low_msg, 'must match') !== false || strpos($low_msg, 'invalid') !== false) {
         $type = 'danger';
-    } elseif (strpos($message, 'alert-warning') !== false || strpos($message, 'Insufficient') !== false) {
+    } elseif (strpos($low_msg, 'alert-warning') !== false || strpos($low_msg, 'warning') !== false || strpos($low_msg, 'insufficient') !== false) {
         $type = 'warning';
     }
     
@@ -46,6 +47,22 @@ if (isset($message) && !empty($message) && is_string($message)) {
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
 
 <!-- REAL BOOTSTRAP 5 TOAST CONTAINER (TOP-RIGHT FIXED, NO OVERLAY) -->
+<style>
+  .toast.toast-success-green {
+      background: linear-gradient(135deg, #059669, #10b981) !important;
+      background-color: #10b981 !important;
+      color: #ffffff !important;
+      border: none !important;
+      box-shadow: 0 10px 25px rgba(16, 185, 129, 0.35) !important;
+  }
+  .toast.toast-danger-red {
+      background: linear-gradient(135deg, #dc2626, #ef4444) !important;
+      background-color: #ef4444 !important;
+      color: #ffffff !important;
+      border: none !important;
+      box-shadow: 0 10px 25px rgba(239, 68, 68, 0.35) !important;
+  }
+</style>
 <div class="toast-container position-fixed top-0 end-0 p-3" style="z-index: 1090; margin-top: 20px; margin-right: 20px; pointer-events: none;">
   <?php foreach ($toast_notifications as $idx => $t): 
       $raw_type = strtolower($t['type']);
@@ -54,17 +71,17 @@ if (isset($message) && !empty($message) && is_string($message)) {
       $delay_ms = 4000;
 
       if ($raw_type === 'success') {
-          $bg_class = 'bg-success text-white';
+          $bg_class = 'toast-success-green text-white';
           $icon_html = '<i class="bi bi-check-circle-fill me-2 fs-5"></i>'; // ✓ success
-          $delay_ms = 3000; // 3 seconds
+          $delay_ms = 3500;
       } elseif ($raw_type === 'danger' || $raw_type === 'error') {
-          $bg_class = 'bg-danger text-white';
+          $bg_class = 'toast-danger-red text-white';
           $icon_html = '<i class="bi bi-x-circle-fill me-2 fs-5"></i>'; // ✖ error
-          $delay_ms = 5000; // 5 seconds
+          $delay_ms = 5000;
       } elseif ($raw_type === 'warning') {
           $bg_class = 'bg-warning text-dark';
           $icon_html = '<i class="bi bi-exclamation-triangle-fill me-2 fs-5"></i>'; // ⚠ warning
-          $delay_ms = 4000; // 4 seconds
+          $delay_ms = 4000;
       } else {
           $bg_class = 'bg-info text-white';
           $icon_html = '<i class="bi bi-info-circle-fill me-2 fs-5"></i>';
