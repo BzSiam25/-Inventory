@@ -12,14 +12,14 @@ function ensure_requisition_invoice_schema(PDO $pdo): void {
         created_by VARCHAR(100) NULL,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         UNIQUE KEY invoice_identity(requisition_id,vendor_name,invoice_no)
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
     $pdo->exec("CREATE TABLE IF NOT EXISTS requisition_invoice_items (
         invoice_id BIGINT UNSIGNED NOT NULL,
         requisition_item_id INT NOT NULL,
         quantity INT UNSIGNED NOT NULL,
         PRIMARY KEY(invoice_id,requisition_item_id),
         INDEX invoice_item_lookup(requisition_item_id)
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
     $columns=$pdo->query('SHOW COLUMNS FROM requisition_vendor_receipts')->fetchAll(PDO::FETCH_COLUMN);
     if(!in_array('invoice_id',$columns,true))$pdo->exec('ALTER TABLE requisition_vendor_receipts ADD COLUMN invoice_id BIGINT UNSIGNED NULL, ADD INDEX receipt_invoice_item(invoice_id,requisition_item_id)');
     $ready[$key]=true;

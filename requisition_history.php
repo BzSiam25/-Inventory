@@ -112,6 +112,13 @@ if (isset($_GET['delete_all']) && $_GET['delete_all'] === '1') {
     try {
         $pdo->beginTransaction();
 
+        // Invoices and vendor receipts are purchase history linked to stock rows;
+        // the foreign keys keep them, so refuse instead of leaving them orphaned.
+        $receiving_rows = (int)$pdo->query("SELECT (SELECT COUNT(*) FROM requisition_invoices) + (SELECT COUNT(*) FROM requisition_vendor_receipts)")->fetchColumn();
+        if ($receiving_rows > 0) {
+            throw new RuntimeException("Product requisitions with invoices or received products cannot be bulk deleted. Their purchase history must be kept.");
+        }
+
         // 1. Delete child items
         $pdo->exec("DELETE FROM requisition_items");
 
@@ -190,6 +197,12 @@ if (isset($_GET['delete_req_id'])) {
                 // 3. Delete parent email requisition
                 $pdo->prepare("DELETE FROM email_requisition WHERE requisition_id = ?")->execute([$del_id]);
             } else {
+                // Invoices and vendor receipts are purchase history linked to stock rows.
+                $receiving_check = $pdo->prepare("SELECT (SELECT COUNT(*) FROM requisition_invoices WHERE requisition_id = ?) + (SELECT COUNT(*) FROM requisition_vendor_receipts WHERE requisition_id = ?)");
+                $receiving_check->execute([$del_id, $del_id]);
+                if ((int)$receiving_check->fetchColumn() > 0) {
+                    throw new RuntimeException("This requisition has invoices or received products, so it cannot be deleted. Its purchase history must be kept.");
+                }
                 // 1. Delete child items
                 $pdo->prepare("DELETE FROM requisition_items WHERE requisition_id = ?")->execute([$del_id]);
                 // 2. Delete child beneficiaries
