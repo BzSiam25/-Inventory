@@ -670,9 +670,9 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
     .app-alert { border-radius: 6px; padding: 8px 12px; margin-bottom: 12px; font-size: 0.8rem; display: flex; align-items: center; gap: 8px; font-weight: 500; }
     .app-alert-info { background-color: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; }
 
-    .bulk-checkbox { width: 15px; height: 15px; cursor: pointer; }
   </style>
   <link rel="stylesheet" href="css/info_directory_pages.css?v=20261027">
+  <link rel="stylesheet" href="css/email_info.css?v=<?= filemtime(__DIR__ . '/css/email_info.css') ?>">
 </head>
 <body class="info-directory-page email-directory-page">
 <div class="container-fluid p-0">
@@ -683,25 +683,25 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
 <div class="col-md-9 col-lg-10 main-wrapper">
 
     <!-- Top Page Header -->
-    <div class="page-header">
+    <header class="page-header email-header">
         <div>
-            <h1 class="page-title"><i class="fas fa-envelope text-primary"></i> Email Directory</h1>
-            <p class="page-subtitle">Centralized corporate email accounts & access management across all companies.</p>
+            <h1 class="page-title"><i class="fas fa-envelope" aria-hidden="true"></i> Email Directory</h1>
+            <p class="page-subtitle">Find and manage corporate email accounts.</p>
         </div>
-        <div class="d-flex gap-2 flex-wrap align-items-center">
-            <a href="?relock=1" class="btn-custom btn-custom-secondary" title="Lock Page">
-                <i class="fas fa-lock text-danger"></i> Lock Page
-            </a>
-            <a href="?export=csv" class="btn-custom btn-custom-success">
-                <i class="fas fa-file-csv"></i> Export CSV
+        <div class="email-header-actions">
+            <a href="?export=csv" class="btn-custom btn-custom-secondary">
+                <i class="fas fa-file-csv" aria-hidden="true"></i> Export CSV
             </a>
             <?php if ($is_admin): ?>
             <button type="button" class="btn-custom btn-custom-primary" data-bs-toggle="modal" data-bs-target="#uploadXlsxModal">
                 <i class="fas fa-file-excel"></i> Import XLSX
             </button>
             <?php endif; ?>
+            <a href="?relock=1" class="btn-custom email-lock">
+                <i class="fas fa-lock" aria-hidden="true"></i> Lock Page
+            </a>
         </div>
-    </div>
+    </header>
 
     <!-- Alert Notification -->
     <?php if (!empty($message)): ?>
@@ -712,10 +712,10 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
     <?php endif; ?>
 
     <!-- Compact KPI Summary Bar -->
-    <div class="row g-2 mb-3">
+    <div class="row g-2 mb-3 email-kpis">
         <div class="col-6 col-md-3">
             <div class="kpi-card">
-                <div class="kpi-icon" style="background-color: #eff6ff; color: #2563eb;">
+                <div class="kpi-icon">
                     <i class="fas fa-envelope"></i>
                 </div>
                 <div>
@@ -726,7 +726,7 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
         </div>
         <div class="col-6 col-md-3">
             <div class="kpi-card">
-                <div class="kpi-icon" style="background-color: #ecfdf5; color: #059669;">
+                <div class="kpi-icon">
                     <i class="fas fa-building"></i>
                 </div>
                 <div>
@@ -737,7 +737,7 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
         </div>
         <div class="col-6 col-md-3">
             <div class="kpi-card">
-                <div class="kpi-icon" style="background-color: #fef2f2; color: #dc2626;">
+                <div class="kpi-icon">
                     <i class="fas fa-sitemap"></i>
                 </div>
                 <div>
@@ -748,7 +748,7 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
         </div>
         <div class="col-6 col-md-3">
             <div class="kpi-card">
-                <div class="kpi-icon" style="background-color: #fff7ed; color: #d97706;">
+                <div class="kpi-icon">
                     <i class="fas fa-chart-line"></i>
                 </div>
                 <div>
@@ -762,7 +762,7 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
     <div class="app-card" id="pendingEmailRequests">
         <div class="app-card-header"><h2 class="app-card-title"><i class="fas fa-envelope-open-text text-primary"></i> Pending Email Requests <span class="badge bg-primary"><?= count($pendingEmailRequests) ?></span></h2></div>
         <p class="px-3 pt-2 mb-2 small text-muted">Select a request to fill the email form. Save the email record to mark that request Created.</p>
-        <div style="max-height:260px;overflow:auto"><table class="table table-sm mb-0" style="font-size:12px"><thead style="position:sticky;top:0;background:#19395e;color:white"><tr><th>Requisition</th><th>Company</th><th>Requested Email</th><th>Beneficiary</th><th>Action</th></tr></thead><tbody>
+        <div class="email-pending-scroll" role="region" aria-label="Pending email requests" tabindex="0"><table class="table table-sm mb-0"><thead><tr><th>Requisition</th><th>Company</th><th>Requested Email</th><th>Beneficiary</th><th>Action</th></tr></thead><tbody>
         <?php foreach ($pendingEmailRequests as $requestIndex=>$request): ?>
         <tr><td><?= htmlspecialchars($request['req_id']) ?></td><td><?= htmlspecialchars($request['company']) ?></td><td><?= htmlspecialchars($request['email']) ?></td><td><?= htmlspecialchars($request['name']) ?><br><small><?= htmlspecialchars($request['emp_id']) ?> · <?= htmlspecialchars($request['department']) ?></small></td><td><?php if (!empty($request['duplicate_of'])): ?><span class="badge bg-warning text-dark">Already created in <?= htmlspecialchars($request['duplicate_of']) ?></span><br><a class="small" href="email_requisition_progress.php?req_id=<?= urlencode($request['req_id']) ?>">Cancel this duplicate</a><?php else: ?><button type="button" class="btn-custom btn-custom-primary" onclick="addRequestedEmail(<?= (int)$requestIndex ?>)">Add Email Info</button><?php endif; ?></td></tr>
         <?php endforeach; ?>
@@ -772,11 +772,12 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
 
     <!-- Collapsible Add / Edit Form -->
     <div class="app-card">
-        <div class="app-card-header" style="cursor: pointer;" onclick="toggleEmailForm()">
+        <div class="app-card-header">
             <h2 class="app-card-title">
                 <i class="fas fa-user-edit text-primary"></i> Add / Edit Email Record
             </h2>
-            <button class="btn btn-sm btn-outline-primary rounded-pill py-0.5 px-3" style="font-size: 0.75rem;" id="toggleFormBtn">
+            <button type="button" class="btn-custom btn-custom-secondary" id="toggleFormBtn"
+                    aria-controls="emailFormContainer" aria-expanded="false" onclick="toggleEmailForm()">
                 <i class="fas fa-chevron-down me-1"></i> Show Form
             </button>
         </div>
@@ -886,86 +887,68 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
         </div>
     </div>
 
-    <!-- Main Directory Table & Filter Toolbar -->
-    <div class="app-card overflow-hidden">
-        <div class="filter-toolbar">
-            <div class="row g-2 align-items-center">
-                <!-- Search Box -->
-                <div class="col-12 col-md-5 col-lg-4">
-                    <div class="input-icon-group">
-                        <i class="fas fa-search"></i>
-                        <input type="text" class="form-control-sm-custom w-100" id="searchInput" placeholder="Search name, email, or employee ID..." />
-                    </div>
-                </div>
-
-                <!-- Dropdown Filters & Actions -->
-                <div class="col-12 col-md-7 col-lg-8">
-                    <div class="d-flex gap-2 justify-content-md-end flex-wrap align-items-center">
-                        <select class="form-select-sm-custom" id="companyFilter" style="max-width: 170px;">
-                            <?php if ($is_ho_user): ?>
-                            <option value="">All Companies</option>
-                            <?php foreach ($master_companies as $code => $name): ?>
-                            <option value="<?= htmlspecialchars($code) ?>"><?= htmlspecialchars($code) ?> - <?= htmlspecialchars($name) ?></option>
-                            <?php endforeach; ?>
-                            <?php else: ?>
-                            <option value="<?= htmlspecialchars($factory_name) ?>"><?= htmlspecialchars($factory_name) ?></option>
-                            <?php endif; ?>
-                        </select>
-
-                        <select class="form-select-sm-custom" id="departmentFilter" style="max-width: 160px;">
-                            <option value="">All Departments</option>
-                            <?php
-                            $deps_list = array_unique(array_filter(array_column($records, 'department')));
-                            sort($deps_list);
-                            foreach($deps_list as $d): ?>
-                            <option value="<?= htmlspecialchars($d) ?>"><?= htmlspecialchars($d) ?></option>
-                            <?php endforeach; ?>
-                        </select>
-
-                        <?php if (!$is_admin): ?>
-                        <?php elseif ($passwords_unlocked): ?>
-                            <button type="button" class="btn-custom btn-custom-danger" onclick="togglePasswordLock(false)" title="Lock Passwords">
-                                <i class="fas fa-lock"></i> Lock Passwords
-                            </button>
-                        <?php else: ?>
-                            <button type="button" class="btn-custom btn-custom-primary" data-bs-toggle="modal" data-bs-target="#unlockPasswordModal" title="Reveal Passwords">
-                                <i class="fas fa-key"></i> Reveal Passwords
-                            </button>
-                        <?php endif; ?>
-
-                        <button class="btn-custom btn-custom-secondary px-2" title="Reset Filters" onclick="document.getElementById('searchInput').value=''; document.getElementById('companyFilter').value=''; document.getElementById('departmentFilter').value=''; filterTable();">
-                            <i class="fas fa-undo text-muted"></i>
-                        </button>
-                        <button class="btn-custom btn-custom-secondary px-2" title="Refresh Page" onclick="window.location.reload();">
-                            <i class="fas fa-sync-alt text-muted"></i>
-                        </button>
-                    </div>
-                </div>
+    <section class="app-card overflow-hidden email-directory-card" aria-labelledby="email-records-title">
+        <div class="app-card-header email-records-header">
+            <div class="email-records-title">
+                <h2 class="app-card-title" id="email-records-title">Email Accounts</h2>
+                <span id="emailVisibleCount" class="email-count" aria-live="polite"><?= count($page_records) ?> shown</span>
             </div>
-
             <?php if ($is_admin): ?>
-            <div class="d-flex align-items-center justify-content-between mt-2 pt-2 border-top" style="border-color: #f1f5f9 !important;">
-                <div class="form-check mb-0 ms-1">
-                    <input class="form-check-input bulk-checkbox" type="checkbox" id="selectAll">
-                    <label class="form-check-label ms-1 fw-semibold text-secondary" for="selectAll" style="font-size: 0.76rem;">Select All Visible Rows</label>
-                </div>
-                <div class="d-flex gap-2">
-                    <form method="POST" onsubmit="return confirm('Are you sure you want to delete ALL records?');" class="m-0">
-                        <input type="hidden" name="delete_all" value="1" />
-                        <button type="submit" class="btn btn-sm btn-outline-danger py-0.5 px-2" style="font-size: 0.74rem;"><i class="fas fa-trash-alt me-1"></i> Delete Selected</button>
-                    </form>
+                <?php if ($passwords_unlocked): ?>
+                    <button type="button" class="btn-custom btn-custom-secondary" onclick="togglePasswordLock(false)">
+                        <i class="fas fa-lock" aria-hidden="true"></i> Lock Passwords
+                    </button>
+                <?php else: ?>
+                    <button type="button" class="btn-custom btn-custom-primary" data-bs-toggle="modal" data-bs-target="#unlockPasswordModal">
+                        <i class="fas fa-key" aria-hidden="true"></i> Reveal Passwords
+                    </button>
+                <?php endif; ?>
+            <?php endif; ?>
+        </div>
+        <div class="filter-toolbar email-filter-bar" role="search" aria-label="Filter email accounts">
+            <div class="email-search-field">
+                <label class="form-label-sm" for="searchInput">Search accounts</label>
+                <div class="input-icon-group">
+                    <i class="fas fa-search" aria-hidden="true"></i>
+                    <input type="search" class="form-control-sm-custom w-100" id="searchInput" placeholder="Name, email, or employee ID" />
                 </div>
             </div>
-            <?php endif; ?>
+            <div>
+                <label class="form-label-sm" for="companyFilter">Company</label>
+                <select class="form-select-sm-custom w-100" id="companyFilter">
+                    <?php if ($is_ho_user): ?>
+                        <option value="">All Companies</option>
+                        <?php foreach ($master_companies as $code => $name): ?>
+                            <option value="<?= htmlspecialchars($code) ?>"><?= htmlspecialchars($code) ?> - <?= htmlspecialchars($name) ?></option>
+                        <?php endforeach; ?>
+                    <?php else: ?>
+                        <option value="<?= htmlspecialchars($factory_name) ?>"><?= htmlspecialchars($factory_name) ?></option>
+                    <?php endif; ?>
+                </select>
+            </div>
+            <div>
+                <label class="form-label-sm" for="departmentFilter">Department</label>
+                <select class="form-select-sm-custom w-100" id="departmentFilter">
+                    <option value="">All Departments</option>
+                    <?php $deps_list = array_unique(array_filter(array_column($records, 'department'))); sort($deps_list); ?>
+                    <?php foreach ($deps_list as $departmentOption): ?>
+                        <option value="<?= htmlspecialchars($departmentOption) ?>"><?= htmlspecialchars($departmentOption) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+            <div class="email-filter-actions">
+                <button type="button" class="btn-custom btn-custom-secondary" id="emailResetFilters">Reset</button>
+                <button type="button" class="btn-custom btn-custom-secondary" aria-label="Refresh Email Directory" title="Refresh Page" onclick="window.location.reload();">
+                    <i class="fas fa-sync-alt" aria-hidden="true"></i>
+                </button>
+            </div>
         </div>
 
         <?php if (count($page_records) > 0): ?>
-        <div class="table-scroll-container">
+        <div class="table-scroll-container" role="region" aria-label="Email accounts table" tabindex="0">
             <table class="enterprise-table" id="dataTable">
                 <thead>
-                    <tr>
-                        <?php if ($is_admin): ?><th style="width: 30px; text-align: center;">#</th><?php endif; ?>
-                        <th style="width: 45px;">SL</th>
+                    <tr>                        <th style="width: 45px;">SL</th>
                         <th>Company</th>
                         <th>Employee Name</th>
                         <th>Corporate Email</th>
@@ -986,9 +969,6 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
                     <?php foreach ($page_records as $row): ?>
                     <?php $handover = $emailHandoverLinks[(int)$row['id']] ?? null; ?>
                     <tr class="table-row" data-company="<?= htmlspecialchars($row['company'] ?? '') ?>" data-department="<?= htmlspecialchars($row['department'] ?? '') ?>">
-                        <?php if ($is_admin): ?>
-                        <td class="text-center"><input class="form-check-input bulk-checkbox row-checkbox" type="checkbox"></td>
-                        <?php endif; ?>
                         <td class="fw-medium text-muted"><?= $sl++ ?></td>
                         <td><span class="fw-semibold text-dark"><?= htmlspecialchars($row['company'] ?? '-') ?></span></td>
                         <td>
@@ -1046,6 +1026,7 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
                         </td>
                     </tr>
                     <?php endforeach; ?>
+                    <tr id="emailFilterEmpty" hidden><td colspan="14" class="email-no-match">No accounts on this page match these filters.</td></tr>
                 </tbody>
             </table>
         </div>
@@ -1056,7 +1037,7 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
             <h3>No records found</h3>
             <p>Get started by adding a new email record or importing a batch of records via XLSX.</p>
             <?php if ($is_admin): ?>
-            <button class="btn-primary-modern mt-3" onclick="document.getElementById('emailForm').scrollIntoView({behavior: 'smooth'})">
+            <button type="button" class="btn-custom btn-custom-primary mt-2" onclick="toggleEmailForm(true); document.getElementById('toggleFormBtn').scrollIntoView({behavior: 'smooth'})">
                 <i class="fas fa-plus"></i> Add First Record
             </button>
             <?php endif; ?>
@@ -1087,7 +1068,15 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
             </ul>
         </nav>
         <?php endif; ?>
-    </div>
+        <?php if ($is_admin && count($records) > 0): ?>
+        <div class="email-directory-admin">
+            <form method="POST" class="m-0" onsubmit="return confirm('Are you sure you want to delete ALL records in your scope?');">
+                <input type="hidden" name="delete_all" value="1" />
+                <button type="submit" class="btn-custom btn-custom-danger"><i class="fas fa-trash-alt" aria-hidden="true"></i> Delete All Records</button>
+            </form>
+        </div>
+        <?php endif; ?>
+    </section>
 
 </div>
 </div>
@@ -1519,6 +1508,7 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
 
         const isShown = container.classList.contains('show');
         const shouldOpen = (forceOpen !== null) ? forceOpen : !isShown;
+        btn.setAttribute('aria-expanded', String(shouldOpen));
 
         if (shouldOpen) {
             const bsCollapse = new bootstrap.Collapse(container, { toggle: false });
@@ -1537,6 +1527,7 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
         const companyFilter = document.getElementById('companyFilter').value.toLowerCase();
         const deptFilter = document.getElementById('departmentFilter').value.toLowerCase();
         const rows = document.querySelectorAll('.table-row');
+        let visible = 0;
 
         rows.forEach(row => {
             const text = row.innerText.toLowerCase();
@@ -1549,10 +1540,14 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
 
             if (matchesSearch && matchesCompany && matchesDept) {
                 row.style.display = '';
+                visible++;
             } else {
                 row.style.display = 'none';
             }
         });
+        document.getElementById('emailVisibleCount').textContent = visible + ' shown';
+        const emptyRow = document.getElementById('emailFilterEmpty');
+        if (emptyRow) emptyRow.hidden = visible > 0;
     }
 
     const searchInput = document.getElementById('searchInput');
@@ -1564,19 +1559,12 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
     const deptFilter = document.getElementById('departmentFilter');
     if (deptFilter) deptFilter.addEventListener('change', filterTable);
 
-    // Select All
-    const selectAll = document.getElementById('selectAll');
-    if (selectAll) {
-        selectAll.addEventListener('change', function() {
-            const checkboxes = document.querySelectorAll('.row-checkbox');
-            checkboxes.forEach(cb => {
-                // only check if row is visible
-                if (cb.closest('tr').style.display !== 'none') {
-                    cb.checked = this.checked;
-                }
-            });
-        });
-    }
+    document.getElementById('emailResetFilters').addEventListener('click', () => {
+        searchInput.value = '';
+        compFilter.selectedIndex = 0;
+        deptFilter.selectedIndex = 0;
+        filterTable();
+    });
 </script>
 <script>
     // Auto-fill employee details (Section, Designation, Department, Name) from Employee Info

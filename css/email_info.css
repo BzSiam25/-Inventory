@@ -1,0 +1,197 @@
+.email-directory-page .email-header {
+    flex-direction: row;
+    padding: 17px 20px;
+    margin-bottom: 14px;
+    border: 1px solid #203e62;
+    border-radius: 12px;
+    background: #163253;
+    color: #fff;
+}
+
+.email-directory-page .email-header .page-title {
+    color: #fff;
+    font-weight: 700;
+}
+
+.email-directory-page .email-header .page-subtitle {
+    margin-top: 4px;
+    color: #d8e6f8;
+    font-size: 13px;
+}
+
+.email-header-actions,
+.email-records-title,
+.email-filter-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.email-directory-page .btn-custom {
+    min-height: 34px;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.email-directory-page .email-lock {
+    border: 1px solid #7790ad;
+    color: #fff;
+}
+
+.email-directory-page .email-lock:hover {
+    background: #27486d;
+    color: #fff;
+}
+
+.email-kpis .kpi-icon {
+    background: #eaf2ff;
+    color: #2459ba;
+}
+
+.email-directory-page .kpi-label {
+    font-size: 12px;
+    color: #526985;
+}
+
+.email-directory-page .app-card-title {
+    font-size: 14px;
+    font-weight: 700;
+}
+
+.email-directory-page .email-records-header {
+    flex-wrap: wrap;
+    background: #fff;
+}
+
+.email-count {
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #eaf2ff;
+    color: #1d4ed8;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.email-directory-page .email-filter-bar {
+    display: grid;
+    grid-template-columns: minmax(210px, 1.5fr) repeat(2, minmax(130px, 1fr)) auto;
+    align-items: end;
+    gap: 12px;
+    border-radius: 0;
+    background: #f7faff;
+}
+
+.email-filter-bar > div {
+    min-width: 0;
+}
+
+.email-directory-page .form-label-sm {
+    display: block;
+    color: #334c6b;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.email-directory-page .form-control-sm-custom,
+.email-directory-page .form-select-sm-custom {
+    height: 38px;
+    font-size: 13px;
+}
+
+.email-directory-page .form-control-sm-custom::placeholder {
+    font-size: 12px;
+}
+
+.email-filter-actions .btn-custom {
+    min-height: 38px;
+}
+
+.email-directory-page #toggleFormBtn,
+.email-directory-page .pagination .page-link {
+    font-size: 12px !important;
+}
+
+.email-pending-scroll {
+    max-height: 260px;
+    overflow: auto;
+}
+
+.email-pending-scroll table {
+    min-width: 640px;
+    font-size: 12px;
+}
+
+.email-pending-scroll th {
+    position: sticky;
+    top: 0;
+    background: #163253;
+    color: #fff;
+    white-space: nowrap;
+}
+
+.email-pending-scroll th,
+.email-pending-scroll td {
+    padding: 9px 14px;
+    vertical-align: middle;
+}
+
+.email-directory-page .enterprise-table th,
+.email-directory-page .enterprise-table td,
+.email-directory-page .enterprise-table td > a[href^="mailto:"] {
+    font-size: 12px;
+}
+
+.email-directory-page .enterprise-table .email-no-match {
+    padding: 22px 16px;
+    color: #526985;
+}
+
+.email-directory-page .status-active {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 7px;
+    border: 1px solid #cee6d8;
+    border-radius: 999px;
+    background: #edf8f2;
+    color: #26724e;
+    white-space: nowrap;
+}
+
+.email-directory-admin {
+    display: flex;
+    justify-content: flex-end;
+    padding: 12px 16px;
+    border-top: 1px solid var(--stripe-border);
+}
+
+.email-directory-page .modal-content {
+    border: 1px solid var(--stripe-border);
+    border-radius: 12px;
+}
+
+.email-directory-page .modal-header,
+.email-directory-page .modal-footer {
+    background: #edf4ff !important;
+}
+
+@media (max-width: 1050px) {
+    .email-directory-page .email-filter-bar {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 520px) {
+    .email-directory-page .email-header {
+        padding: 14px;
+    }
+
+    .email-search-field {
+        grid-column: 1 / -1;
+    }
+
+    .email-filter-actions {
+        grid-column: 1 / -1;
+    }
+}
