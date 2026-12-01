@@ -11,7 +11,10 @@ if (!inventory_can_module($pdo, 'system')) {
     exit('You do not have access to System Info.');
 }
 header('Cache-Control: no-store, private');
-check_sensitive_page_auth($pdo, 'system_info', 'System Information');
+header('Vary: X-Inventory-Fragment');
+$tableRequest = ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET'
+    && ($_SERVER['HTTP_X_INVENTORY_FRAGMENT'] ?? '') === 'system-info-table';
+check_sensitive_page_auth($pdo, 'system_info', 'System Information', $tableRequest);
 
 if (!in_array($_SERVER['REQUEST_METHOD'] ?? 'GET', ['GET', 'HEAD'], true)) {
     header('Allow: GET, HEAD');
@@ -39,18 +42,9 @@ if ($export !== '' && !in_array($export, ['pdf', 'xlsx'], true)) {
     exit('Choose PDF or Excel.');
 }
 
-$categoryOptions = array_unique(array_merge(
-    $pdo->query("SELECT DISTINCT name FROM categories WHERE NULLIF(TRIM(name), '') IS NOT NULL")->fetchAll(PDO::FETCH_COLUMN),
-    $pdo->query("SELECT DISTINCT device_type FROM system_info WHERE NULLIF(TRIM(device_type), '') IS NOT NULL")->fetchAll(PDO::FETCH_COLUMN)
-));
-if ($category !== '' && !in_array($category, $categoryOptions, true)) {
-    $categoryOptions[] = $category;
+if ($tableRequest) {
+    session_write_close();
 }
-if ($pdo->query("SELECT 1 FROM assets WHERE unique_code = 'RFLP' AND delete_flag = 0 LIMIT 1")->fetchColumn()
-    && !in_array('RF Laptop', $categoryOptions, true)) {
-    $categoryOptions[] = 'RF Laptop';
-}
-natcasesort($categoryOptions);
 $companies = $company === '' ? [] : (isset($factoryNames[$company]) ? employee_company_aliases($company) : [$company]);
 $filters = [
     'companies' => $companies,
@@ -98,6 +92,24 @@ $activeFilters = array_filter([
 ], static fn($value): bool => $value !== '');
 $pageLink = static fn(int $page): string => '?' . http_build_query($activeFilters + ['page' => $page]);
 $exportLink = static fn(string $format): string => '?' . http_build_query($activeFilters + ['export' => $format]);
+if ($tableRequest) {
+    header('Content-Type: text/html; charset=UTF-8');
+    require __DIR__ . '/partials/system_info_results.php';
+    exit;
+}
+
+$categoryOptions = array_unique(array_merge(
+    $pdo->query("SELECT DISTINCT name FROM categories WHERE NULLIF(TRIM(name), '') IS NOT NULL")->fetchAll(PDO::FETCH_COLUMN),
+    $pdo->query("SELECT DISTINCT device_type FROM system_info WHERE NULLIF(TRIM(device_type), '') IS NOT NULL")->fetchAll(PDO::FETCH_COLUMN)
+));
+if ($category !== '' && !in_array($category, $categoryOptions, true)) {
+    $categoryOptions[] = $category;
+}
+if ($pdo->query("SELECT 1 FROM assets WHERE unique_code = 'RFLP' AND delete_flag = 0 LIMIT 1")->fetchColumn()
+    && !in_array('RF Laptop', $categoryOptions, true)) {
+    $categoryOptions[] = 'RF Laptop';
+}
+natcasesort($categoryOptions);
 ?>
 <!doctype html>
 <html lang="en">
@@ -124,8 +136,8 @@ $exportLink = static fn(string $format): string => '?' . http_build_query($activ
                     </div>
                 </div>
                 <div class="directory-actions" aria-label="Page actions">
-                    <a href="<?= $h($exportLink('pdf')) ?>" class="btn directory-export"><i class="fas fa-file-pdf" aria-hidden="true"></i> PDF</a>
-                    <a href="<?= $h($exportLink('xlsx')) ?>" class="btn directory-export"><i class="fas fa-file-excel" aria-hidden="true"></i> Excel</a>
+                    <a href="<?= $h($exportLink('pdf')) ?>" id="directory-pdf" class="btn directory-export"><i class="fas fa-file-pdf" aria-hidden="true"></i> PDF</a>
+                    <a href="<?= $h($exportLink('xlsx')) ?>" id="directory-excel" class="btn directory-export"><i class="fas fa-file-excel" aria-hidden="true"></i> Excel</a>
                     <a href="?relock=1" class="btn directory-lock"><i class="fas fa-lock" aria-hidden="true"></i> Lock</a>
                 </div>
             </header>
@@ -168,79 +180,12 @@ $exportLink = static fn(string $format): string => '?' . http_build_query($activ
                 </div>
             </form>
 
-            <section class="stripe-table-container directory-card" aria-label="System Info directory">
-                <div class="directory-table-toolbar">
-                    <div class="directory-table-title">
-                        <h2>Assets</h2>
-                        <span class="directory-count"><?= number_format($directory['total']) ?></span>
-                    </div>
-                </div>
-                <div class="table-responsive directory-scroll" id="directory-scroll" role="region" aria-label="Asset table. Scroll horizontally for more columns." tabindex="0">
-                    <table class="table stripe-table directory-table align-middle">
-                        <colgroup span="<?= $assetColumnCount ?>"></colgroup>
-                        <?php if ($systemColumnCount): ?><colgroup span="<?= $systemColumnCount ?>"></colgroup><?php endif; ?>
-                        <thead>
-                            <tr class="directory-groups">
-                                <th scope="colgroup" colspan="<?= $assetColumnCount ?>">Asset Information</th>
-                                <?php if ($systemColumnCount): ?>
-                                    <th scope="colgroup" colspan="<?= $systemColumnCount ?>">System Info</th>
-                                <?php endif; ?>
-                            </tr>
-                            <tr>
-                                <?php foreach ($columns as $label): ?><th scope="col"><?= $h($label) ?></th><?php endforeach; ?>
-                            </tr>
-                        </thead>
-                        <tbody>
-                        <?php if (!$directory['rows']): ?>
-                            <tr><td colspan="<?= count($columns) ?>" class="text-center py-4">No assets match these filters.</td></tr>
-                        <?php endif; ?>
-                        <?php foreach ($directory['rows'] as $row):
-                            $values = asset_system_info_row_values($row, $directory, $columns, $legacyLabels);
-                            ?>
-                            <tr>
-                                <?php foreach ($columns as $key => $label): ?>
-                                    <?php $value = $values[$key] ?? ''; ?>
-                                    <td class="<?= $key === 'asset_tag' ? 'directory-tag' : '' ?>">
-                                        <?php if ($key === 'additional_info' && $value): ?>
-                                            <details class="directory-detail">
-                                                <summary>View <?= count($value) ?> fields</summary>
-                                                <dl class="mt-1 mb-0">
-                                                    <?php foreach ($value as $field): ?><dt><?= $h($field['label']) ?></dt><dd><?= $h($field['value']) ?></dd><?php endforeach; ?>
-                                                </dl>
-                                            </details>
-                                        <?php elseif ($value === '' || $key === 'additional_info'): ?>—
-                                        <?php elseif (asset_system_info_cell_is_secret($key, $label)): ?>
-                                            <details class="directory-detail"><summary aria-label="<?= $h('Show ' . $label) ?>">Show</summary><div class="directory-value"><?= $h($value) ?></div></details>
-                                        <?php else: ?><div class="directory-value"><?= $h($value) ?></div><?php endif; ?>
-                                        <?php if ($key === 'asset_tag' && $row['asset_id'] === null): ?>
-                                            <span class="d-block text-secondary fw-normal">Legacy record</span>
-                                        <?php endif; ?>
-                                    </td>
-                                <?php endforeach; ?>
-                            </tr>
-                        <?php endforeach; ?>
-                        </tbody>
-                    </table>
-                </div>
-                <footer class="directory-footer">
-                    <span><?= number_format($firstRecord) ?>–<?= number_format($lastRecord) ?> of <?= number_format($directory['total']) ?> records</span>
-                    <?php if ($directory['pages'] > 1): ?>
-                        <nav aria-label="System Info pages" class="d-flex align-items-center gap-2">
-                            <?php if ($directory['page'] > 1): ?><a class="btn btn-sm btn-outline-primary" href="<?= $h($pageLink($directory['page'] - 1)) ?>">Previous</a><?php endif; ?>
-                            <span>Page <?= $directory['page'] ?> of <?= $directory['pages'] ?></span>
-                            <?php if ($directory['page'] < $directory['pages']): ?><a class="btn btn-sm btn-outline-primary" href="<?= $h($pageLink($directory['page'] + 1)) ?>">Next</a><?php endif; ?>
-                        </nav>
-                    <?php endif; ?>
-                </footer>
-            </section>
+            <p id="directory-update-status" class="directory-update-status" role="status" hidden></p>
+            <?php require __DIR__ . '/partials/system_info_results.php'; ?>
         </main>
     </div>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/js/bootstrap.bundle.min.js"></script>
-<script>
-document.querySelectorAll('#directory-filters [data-auto-filter]').forEach(filter => {
-    filter.addEventListener('change', () => filter.form.requestSubmit());
-});
-</script>
+<script src="js/system_info.js?v=<?= filemtime(__DIR__ . '/js/system_info.js') ?>"></script>
 </body>
 </html>

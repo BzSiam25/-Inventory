@@ -143,6 +143,12 @@
     overflow: hidden;
 }
 
+.directory-update-status {
+    margin: 0 0 10px;
+    color: #526985;
+    font-size: 13px;
+}
+
 .directory-table-toolbar,
 .directory-footer {
     justify-content: space-between;

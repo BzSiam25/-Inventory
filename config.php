@@ -1330,9 +1330,10 @@ if (!empty($current_emp_id_sess)) {
         unset($_SESSION['auth_unlocked_email_info_' . $current_emp_id_sess]);
         unset($_SESSION['auth_unlocked_time_email_info_' . $current_emp_id_sess]);
     }
-    if ($current_executing_script !== 'system_info.php') {
-        unset($_SESSION['auth_unlocked_system_info_' . $current_emp_id_sess]);
-        unset($_SESSION['auth_unlocked_time_system_info_' . $current_emp_id_sess]);
+    if ($current_executing_script !== 'system_info.php'
+        && in_array($_SERVER['HTTP_SEC_FETCH_DEST'] ?? 'document', ['document', 'iframe'], true)) {
+        $system_key = 'auth_unlocked_system_info_' . $current_emp_id_sess;
+        unset($_SESSION[$system_key], $_SESSION[$system_key . '_entry'], $_SESSION['auth_unlocked_time_system_info_' . $current_emp_id_sess]);
     }
 }
 
@@ -1341,7 +1342,7 @@ if (!empty($current_emp_id_sess)) {
  * Requires the currently logged-in account's password to access confidential data.
  */
 if (!function_exists('check_sensitive_page_auth')) {
-    function check_sensitive_page_auth($pdo, $page_key, $page_title) {
+    function check_sensitive_page_auth($pdo, $page_key, $page_title, bool $table_request = false) {
         if (session_status() === PHP_SESSION_NONE) {
             session_start();
         }
@@ -1356,11 +1357,15 @@ if (!function_exists('check_sensitive_page_auth')) {
         $is_admin = !empty($_SESSION['is_admin']) || (isset($_SESSION['role']) && $_SESSION['role'] === 'admin');
         $session_key = 'auth_unlocked_' . $page_key . '_' . $emp_id;
         $session_time_key = 'auth_unlocked_time_' . $page_key . '_' . $emp_id;
+        $entry_key = $session_key . '_entry';
+        $system_info_lock = $page_key === 'system_info';
+        $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 
         // Handle re-lock request
         if (isset($_GET['relock']) && $_GET['relock'] == '1') {
             unset($_SESSION[$session_key]);
             unset($_SESSION[$session_time_key]);
+            if ($system_info_lock) unset($_SESSION[$entry_key]);
             $redirect_url = strtok($_SERVER["REQUEST_URI"], '?');
             header("Location: " . $redirect_url);
             exit;
@@ -1368,8 +1373,9 @@ if (!function_exists('check_sensitive_page_auth')) {
 
         // Email Info uses a fixed ten-minute unlock and one document load per verification.
         $email_info_lock = $page_key === 'email_info';
-        $entry_key = $session_key . '_entry';
-        if ($email_info_lock && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET' && !isset($_GET['export'])) {
+        $system_export = $system_info_lock && in_array($_GET['export'] ?? '', ['pdf', 'xlsx'], true);
+        $new_document = !$table_request && in_array($method, ['GET', 'HEAD'], true) && !$system_export;
+        if (($email_info_lock && $method === 'GET' && !isset($_GET['export'])) || ($system_info_lock && $new_document)) {
             if (!empty($_SESSION[$entry_key])) unset($_SESSION[$entry_key]);
             else unset($_SESSION[$session_key], $_SESSION[$session_time_key]);
         }
@@ -1378,12 +1384,17 @@ if (!function_exists('check_sensitive_page_auth')) {
         if (!empty($_SESSION[$session_key]) && (time() - $unlock_time >= ($email_info_lock ? 600 : 900))) {
             unset($_SESSION[$session_key]);
             unset($_SESSION[$session_time_key]);
+            if ($system_info_lock) unset($_SESSION[$entry_key]);
         }
 
         // If already unlocked for this user in current visit
         if (!empty($_SESSION[$session_key])) {
             if (!$email_info_lock) $_SESSION[$session_time_key] = time(); // Email Info expiry is fixed
             return true;
+        }
+        if ($table_request) {
+            http_response_code(401);
+            exit;
         }
 
         $auth_error = '';
@@ -1408,8 +1419,12 @@ if (!function_exists('check_sensitive_page_auth')) {
             if ($authenticated) {
                 $_SESSION[$session_key] = true;
                 $_SESSION[$session_time_key] = time();
-                if ($email_info_lock) $_SESSION[$entry_key] = true;
+                if ($email_info_lock || $system_info_lock) $_SESSION[$entry_key] = true;
                 $redirect_url = strtok($_SERVER["REQUEST_URI"], '?');
+                if ($system_info_lock) {
+                    $system_filters = array_intersect_key($_GET, array_flip(['status', 'company_filter', 'cat', 'type_filter', 'q', 'page']));
+                    if ($system_filters) $redirect_url .= '?' . http_build_query($system_filters);
+                }
                 header("Location: " . $redirect_url);
                 exit;
             } else {
