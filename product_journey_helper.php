@@ -297,15 +297,15 @@ if (!function_exists('get_product_complete_journey')) {
         $transfers = [];
         try {
             $stmt_trans = $pdo->prepare("
-                SELECT th.*, COALESCE(e.name, '') AS transferred_emp_name
+                SELECT th.*
                 FROM transfer_history th
-                LEFT JOIN employee_info e ON th.emp_id = e.emp_id
-                WHERE JSON_UNQUOTE(JSON_EXTRACT(IF(JSON_VALID(th.internal_transfer_details),th.internal_transfer_details,'{}'),'$.asset_id'))=:transfer_asset_id OR (th.internal_transfer_details IS NULL AND th.purbani_serial_number=:psn)
-                ORDER BY th.transfer_date ASC, th.id ASC
+                WHERE (:has_asset > 0 AND JSON_UNQUOTE(JSON_EXTRACT(IF(JSON_VALID(th.internal_transfer_details),th.internal_transfer_details,'{}'),'$.asset_id')) = :transfer_asset_id)
+                   OR (th.internal_transfer_details IS NULL AND th.purbani_serial_number IN (:psn, :original_tag))
             ");
-            $sno = preg_replace('/[^0-9]/', '', (string)$purbani_serial);
             $stmt_trans->execute([
                 ':psn' => $purbani_serial,
+                ':original_tag' => $original_asset_tag ?: $purbani_serial,
+                ':has_asset' => (int)($asset['id'] ?? 0),
                 ':transfer_asset_id' => (string)($asset['id']??0)
             ]);
             $transfers = $stmt_trans->fetchAll(PDO::FETCH_ASSOC);
@@ -407,25 +407,11 @@ if (!function_exists('get_product_complete_journey')) {
         ];
 
         // Event(s): Transfers
-        foreach ($transfers as $t) {
-            $t_date = $t['transfer_date'] ?: ($t['transfer_datetime'] ?? '');
-            $timeline_events[] = [
-                'type' => 'transfer',
-                'title' => 'Location / Office Transfer',
-                'date' => $t_date,
-                'timestamp' => strtotime((string)$t_date) ?: 0,
-                'icon' => 'fas fa-exchange-alt',
-                'badge' => 'Transferred',
-                'badge_class' => 'bg-warning-subtle text-warning border border-warning-subtle',
-                'summary' => "Transferred from {$t['from_company_code']} ➔ {$t['to_location']}",
-                'details' => [
-                    'From Company' => $t['from_company_code'] ?: 'N/A',
-                    'To Location / Company' => $t['to_location'] ?: 'N/A',
-                    'Category' => $t['category'] ?: $category_name,
-                    'User / Custodian' => $t['transferred_emp_name'] ?: (!empty($t['emp_id']) ? "EMP ID: {$t['emp_id']}" : 'N/A')
-                ]
-            ];
-        }
+        $timeline_events = array_merge($timeline_events, journey_transfer_events(
+            $transfers,
+            (int)($asset['id'] ?? 0),
+            array_keys(get_factory_names())
+        ));
 
         // Event(s): Repairs & Maintenance
         foreach ($repairs as $r) {
@@ -452,7 +438,8 @@ if (!function_exists('get_product_complete_journey')) {
 
         // Sort timeline chronologically (earliest to latest)
         usort($timeline_events, static function($a, $b) {
-            return ($a['timestamp'] <=> $b['timestamp']);
+            return strcmp(substr((string)$a['date'], 0, 10), substr((string)$b['date'], 0, 10))
+                ?: (($a['recorded_timestamp'] ?? $a['timestamp']) <=> ($b['recorded_timestamp'] ?? $b['timestamp']));
         });
 
         return [
@@ -473,6 +460,7 @@ if (!function_exists('get_product_complete_journey')) {
                 'unit_price' => $asset['unit_price'] ?? ($stock_in['unit_price'] ?? 0.00),
                 'purchase_from' => $asset['purchase_from'] ?? ($stock_in['purchase_from'] ?? '')
             ],
+            'asset_comments' => (string)($asset['comments'] ?? ''),
             'specs' => $specs,
             'custody' => $custody,
             'requisition' => $requisition,
@@ -483,6 +471,104 @@ if (!function_exists('get_product_complete_journey')) {
             'timeline_events' => $timeline_events
         ];
     }
+}
+
+function journey_transfer_events(array $transfers, int $assetId, array $officeCodes): array {
+    $knownOffices = array_map('strtoupper', $officeCodes);
+    $movements = [];
+    $ledgerDate = static function ($value): string {
+        $day = substr((string)$value, 0, 10);
+        $parsed = DateTimeImmutable::createFromFormat('!Y-m-d', $day);
+        return $parsed && $parsed->format('Y-m-d') === $day && $day !== '0000-00-00' ? $day : '';
+    };
+
+    foreach ($transfers as $row) {
+        $details = json_decode($row['internal_transfer_details'] ?? '', true) ?: [];
+        $shared = json_decode($row['shared_transfer_details'] ?? '', true) ?: [];
+        if ($shared && (int)($shared['asset_id'] ?? 0) !== $assetId) {
+            continue;
+        }
+        $details = $details ?: $shared;
+        $recorded = $ledgerDate($row['transfer_datetime'] ?? '') !== '' ? $row['transfer_datetime'] : '';
+        $date = $ledgerDate($details['handover_date'] ?? '')
+            ?: $ledgerDate($row['transfer_date'] ?? '')
+            ?: $ledgerDate($recorded);
+        $movements[] = [
+            'id' => (int)$row['id'],
+            'from_office' => trim((string)$row['from_company_code']),
+            'destination' => trim((string)$row['to_location']),
+            'from' => is_array($details['from'] ?? null) ? $details['from'] : [],
+            'to' => is_array($details['to'] ?? null) ? $details['to'] : [],
+            'event' => $details['event'] ?? '',
+            'date' => $date,
+            'recorded' => $recorded,
+            'recorded_timestamp' => strtotime($recorded ?: (string)($row['transfer_date'] ?? '')) ?: 0,
+        ];
+    }
+    usort($movements, static fn(array $a, array $b): int => [$a['date'], $a['recorded_timestamp'], $a['id']] <=> [$b['date'], $b['recorded_timestamp'], $b['id']]);
+
+    $previous = null;
+    $events = [];
+    foreach ($movements as $movement) {
+        $fromOffice = $movement['from_office'];
+        $destination = $movement['destination'];
+        $from = $movement['from'];
+        $to = $movement['to'];
+        $date = $movement['date'];
+        $fromId = trim((string)($from['emp_id'] ?? ''));
+        $start = '';
+        if ($previous && $date !== '' && $previous['date'] !== ''
+            && $fromOffice !== '' && strcasecmp($previous['destination'], $fromOffice) === 0
+            && strcasecmp($from['company'] ?? $fromOffice, $fromOffice) === 0
+            && strcasecmp($previous['to']['company'] ?? $fromOffice, $fromOffice) === 0
+            && $fromId !== '' && !in_array(strtoupper($fromId), ['0', 'DEPT', 'N/A'], true)
+            && $fromId === trim((string)($previous['to']['emp_id'] ?? ''))) {
+            $start = $previous['date'];
+        }
+
+        $isInternal = $fromOffice !== '' && strcasecmp($fromOffice, $destination) === 0;
+        $isOffice = $fromOffice !== '' && $destination !== '' && in_array(strtoupper($destination), $knownOffices, true);
+        $title = match ($movement['event']) {
+            'office_transfer' => 'Office Transfer',
+            'it_clearance_return' => 'IT Clearance Return',
+            'return_stock_return' => 'Return to Stock',
+            'return_stock_release' => 'Stock Released from Repair',
+            'return_stock_reassign' => 'Stock Reassignment',
+            default => $isInternal
+                ? 'Internal Transfer'
+                : ($isOffice || !empty($to['company']) ? 'Office Transfer' : 'Location Transfer'),
+        };
+        $previousName = $from['name'] ?? '';
+        $receivingName = $to['name'] ?? '';
+        $details = [
+            'From Office' => $fromOffice ?: 'Not recorded',
+            'To Office / Location' => $destination ?: 'Not recorded',
+            'Previous User / Holder' => $previousName ?: 'Not recorded',
+            'Previous Employee ID' => $fromId ?: 'Not recorded',
+            'Previous Designation' => ($from['designation'] ?? '') ?: 'Not recorded',
+            'Previous Section' => ($from['section'] ?? '') ?: 'Not recorded',
+            'Previous Department' => ($from['department'] ?? '') ?: 'Not recorded',
+            'Held From' => $start !== '' ? date('d M Y', strtotime($start)) : 'Not recorded',
+            'Held Until' => $date !== '' && ($previousName !== '' || $fromId !== '') ? date('d M Y', strtotime($date)) : 'Not recorded',
+            'Received By' => $receivingName ?: 'Not recorded',
+            'Receiving Employee ID' => ($to['emp_id'] ?? '') ?: 'Not recorded',
+            'Recorded At' => $movement['recorded'] !== '' ? date('d M Y, H:i:s', strtotime($movement['recorded'])) : '',
+        ];
+        $events[] = [
+            'type' => 'transfer',
+            'title' => $title,
+            'date' => $date,
+            'timestamp' => strtotime($date) ?: 0,
+            'recorded_timestamp' => $movement['recorded_timestamp'],
+            'icon' => 'fas fa-exchange-alt',
+            'badge' => 'Transferred',
+            'badge_class' => 'bg-warning-subtle text-warning border border-warning-subtle',
+            'summary' => $fromOffice !== '' && $destination !== '' ? "$fromOffice → $destination" : 'Transfer recorded',
+            'details' => $details,
+        ];
+        $previous = $movement;
+    }
+    return $events;
 }
 
 if (!function_exists('resolve_product_procurement_documents')) {

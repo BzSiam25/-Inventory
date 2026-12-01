@@ -67,3 +67,25 @@ body.product-journey-page .journey-start-intro h2,body.product-journey-page .jou
 .pj-doc-chip{display:inline-flex;align-items:center;gap:4px;font-size:10.5px;color:#334e6f;background:#f4f7fc;border:1px solid #e1e9f5;padding:1px 7px;border-radius:5px}
 .pj-doc-actions{display:flex;align-items:center;gap:5px;flex-shrink:0}
 @media(max-width:640px){.pj-doc-item{flex-wrap:wrap}.pj-doc-actions{width:100%;justify-content:flex-end}}
+.journey-history > .journey-usage-card {
+    margin-bottom: 14px;
+}
+
+.journey-usage-notes {
+    margin: 0;
+    padding-inline-start: 1.5rem;
+    color: #28496c;
+    font-size: 13px;
+    line-height: 1.55;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.journey-usage-notes li + li {
+    margin-top: 0.55rem;
+}
+
+.journey-usage-notes li::marker {
+    color: #245ec9;
+    font-weight: 700;
+}

@@ -196,6 +196,10 @@ if ($search_term !== '') {
           $id = $journey['identity'];
           $custody = $journey['custody'];
           $specs = $journey['specs'];
+          $usageNotes = array_values(array_filter(
+              array_map('trim', preg_split('/\r\n|\r|\n/', $journey['asset_comments'])),
+              static fn(string $line): bool => $line !== ''
+          ));
       ?>
         <!-- Asset Identity Hero Card -->
         <div class="asset-hero-card">
@@ -372,6 +376,20 @@ if ($search_term !== '') {
 
           <!-- Right Column: Visual Lifecycle Journey Timeline -->
           <div class="col-lg-8 journey-history">
+            <?php if ($usageNotes): ?>
+              <section class="card-custom journey-usage-card" aria-labelledby="journeyUsageNotesTitle">
+                <div class="card-custom-header">
+                  <span id="journeyUsageNotesTitle"><i class="fas fa-comment-dots text-primary me-2" aria-hidden="true"></i>Usage Notes</span>
+                </div>
+                <div class="card-custom-body">
+                  <ol class="journey-usage-notes">
+                    <?php foreach ($usageNotes as $note): ?>
+                      <li><?= htmlspecialchars($note, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></li>
+                    <?php endforeach; ?>
+                  </ol>
+                </div>
+              </section>
+            <?php endif; ?>
             <div class="card-custom">
               <div class="card-custom-header">
                 <div>
