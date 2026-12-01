@@ -3,13 +3,83 @@
     color: #18365e;
 }
 
-.system-directory-page .directory-subtitle {
-    margin-top: 6px;
-    font-size: 13px;
-    color: #526985;
+.directory-header,
+.directory-heading,
+.directory-actions {
+    display: flex;
+    align-items: center;
+    gap: 12px;
 }
 
-.directory-toolbar,
+.directory-header {
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 16px;
+    margin-bottom: 14px;
+    padding: 17px 20px;
+    border: 1px solid #203e62;
+    border-radius: 12px;
+    background: #163253;
+    color: #fff;
+}
+
+.directory-heading {
+    min-width: 0;
+}
+
+.directory-icon {
+    display: grid;
+    place-items: center;
+    flex: 0 0 42px;
+    height: 42px;
+    border-radius: 10px;
+    background: #eaf2ff;
+    color: #2459ba;
+}
+
+.directory-heading h1 {
+    margin: 0;
+    font-size: 21px;
+    font-weight: 700;
+    line-height: 1.2;
+}
+
+.directory-heading p {
+    margin: 4px 0 0;
+    color: #d8e6f8;
+    font-size: 13px;
+}
+
+.directory-actions {
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.directory-actions .btn {
+    padding: 7px 12px;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.directory-actions .directory-export {
+    border-color: #e0e9f5;
+    background: #fff;
+    color: #18365e;
+}
+
+.directory-actions .directory-export:hover {
+    background: #eaf2ff;
+}
+
+.directory-actions .directory-lock {
+    border-color: #7790ad;
+    color: #fff;
+}
+
+.directory-actions .directory-lock:hover {
+    background: #27486d;
+}
+
 .directory-table-toolbar,
 .directory-footer {
     display: flex;
@@ -20,8 +90,19 @@
 }
 
 .directory-toolbar {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
     align-items: end;
-    border-bottom: 1px solid var(--stripe-border);
+    gap: 12px;
+    margin-bottom: 14px;
+    padding: 14px 16px;
+    border: 1px solid var(--stripe-border);
+    border-radius: 10px;
+    background: #fff;
+}
+
+.directory-toolbar > div {
+    min-width: 0;
 }
 
 .directory-toolbar label {
@@ -35,23 +116,31 @@
 .directory-toolbar .form-control,
 .directory-toolbar .form-select,
 .directory-toolbar .btn {
-    min-height: 36px;
+    min-height: 38px;
     font-size: 13px;
 }
 
 .directory-toolbar .form-control,
 .directory-toolbar .form-select {
-    min-width: 138px;
     border-color: #cbd9ec;
 }
 
-.directory-search {
-    flex: 1 1 170px;
-    max-width: 300px;
+.directory-search .form-control {
+    min-width: 0;
 }
 
-.directory-downloads {
-    margin-inline-start: auto;
+.directory-search .btn {
+    background: var(--stripe-primary);
+    border-color: var(--stripe-primary);
+}
+
+.directory-search .btn:hover {
+    background: var(--stripe-primary-hover);
+    border-color: var(--stripe-primary-hover);
+}
+
+.system-directory-page .directory-card {
+    overflow: hidden;
 }
 
 .directory-table-toolbar,
@@ -78,26 +167,6 @@
     color: #1d4ed8;
     font-size: 12px;
     font-weight: 700;
-}
-
-.directory-jump {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-}
-
-.directory-jump button {
-    padding: 5px 10px;
-    border: 1px solid #d2deef;
-    border-radius: 6px;
-    background: #fff;
-    color: #1d4ed8;
-    font-size: 12px;
-    font-weight: 600;
-}
-
-.directory-jump button:hover {
-    background: #edf4ff;
 }
 
 .directory-scroll:focus-visible {
@@ -180,12 +249,16 @@
 }
 
 @media (max-width: 768px) {
-    .directory-toolbar > div:not(.directory-downloads) {
-        flex: 1 1 140px;
-        max-width: none;
+    .directory-header {
+        padding: 14px;
     }
 
-    .directory-downloads {
-        margin-inline-start: 0;
+    .directory-toolbar {
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
+        padding: 12px;
+    }
+
+    .directory-search {
+        grid-column: 1 / -1;
     }
 }

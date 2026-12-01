@@ -127,6 +127,9 @@ body {
     color: rgba(255, 255, 255, 0.5) !important; 
 }
 .sidebar-column .nav-item .collapse .nav-link.active { color: #60A5FA !important; background: rgba(37, 99, 235, 0.1); }
+.sidebar-column #stockInSubMenu > .nav > .nav-item > .nav-link {
+    padding-inline-start: 52px !important;
+}
 .sidebar-column .nav-link[aria-expanded="true"] .fa-chevron-down { transform: rotate(180deg); transition: transform 0.3s ease; }
 .sidebar-column .nav-link .fa-chevron-down { transition: transform 0.3s ease; }
 .sidebar-column .btn-danger { 
@@ -314,7 +317,7 @@ $canAnyStockIn = inventory_can_module($pdo, 'main_stock') || inventory_can_modul
 </a>
 <div class="collapse <?= $isTrackingActive ? 'show' : '' ?>" id="trackingMenu">
 <ul class="nav flex-column">
-<li class="nav-item"><a href="product_journey.php" class="nav-link <?= $currentPage == 'product_journey.php' ? 'active' : '' ?>" style="padding-left: 35px !important; font-size: 13.5px !important;"><i class="fas fa-route text-info"></i> <span>Product History</span></a></li>
+<li class="nav-item"><a href="product_journey.php" class="nav-link <?= $currentPage == 'product_journey.php' ? 'active' : '' ?>"><i class="fas fa-route text-info"></i> <span>Product History</span></a></li>
 <?php if ($canAnyStockIn): ?>
 <li class="nav-item">
 <a class="nav-link sidebar-collapse-toggle <?= $isStockInSubActive ? 'active' : '' ?>" href="#stockInSubMenu" role="button" aria-controls="stockInSubMenu" aria-expanded="<?= $isStockInSubActive ? 'true' : 'false' ?>">
@@ -330,8 +333,8 @@ $canAnyStockIn = inventory_can_module($pdo, 'main_stock') || inventory_can_modul
 </div>
 </li>
 <?php endif; ?>
-<li class="nav-item"><a href="stock_out.php" class="nav-link <?= $currentPage == 'stock_out.php' ? 'active' : '' ?>" style="padding-left: 35px !important; font-size: 13.5px !important;"><i class="fas fa-box"></i> <span>Stock Out</span></a></li>
-<li class="nav-item"><a href="purchase_history.php" class="nav-link <?= $currentPage == 'purchase_history.php' ? 'active' : '' ?>" style="padding-left: 35px !important; font-size: 13.5px !important;"><i class="fas fa-chart-pie"></i> <span>Purchase History</span></a></li>
+<li class="nav-item"><a href="stock_out.php" class="nav-link <?= $currentPage == 'stock_out.php' ? 'active' : '' ?>"><i class="fas fa-box"></i> <span>Stock Out</span></a></li>
+<li class="nav-item"><a href="purchase_history.php" class="nav-link <?= $currentPage == 'purchase_history.php' ? 'active' : '' ?>"><i class="fas fa-chart-pie"></i> <span>Purchase History</span></a></li>
 </ul>
 </div>
 </li>

@@ -90,13 +90,14 @@ $assetColumnCount = count($columns) - $systemColumnCount;
 $firstRecord = $directory['total'] ? (($directory['page'] - 1) * 50 + 1) : 0;
 $lastRecord = $firstRecord ? $firstRecord + count($directory['rows']) - 1 : 0;
 
-$href = static fn(int $page): string => '?' . http_build_query(array_filter([
+$activeFilters = array_filter([
     'status' => $status,
     'company_filter' => $superAdmin ? $company : '',
     'cat' => $category,
     'q' => $search,
-    'page' => $page,
-], static fn($value): bool => $value !== ''));
+], static fn($value): bool => $value !== '');
+$pageLink = static fn(int $page): string => '?' . http_build_query($activeFilters + ['page' => $page]);
+$exportLink = static fn(string $format): string => '?' . http_build_query($activeFilters + ['export' => $format]);
 ?>
 <!doctype html>
 <html lang="en">
@@ -114,69 +115,65 @@ $href = static fn(int $page): string => '?' . http_build_query(array_filter([
     <div class="row g-0">
         <?php include __DIR__ . '/sidebar.php'; ?>
         <main class="col-md-9 col-lg-10 main-wrapper">
-            <header class="top-action-bar d-flex justify-content-between flex-wrap">
-                <div class="page-heading">
-                    <h1 class="d-flex align-items-center"><i class="fas fa-desktop" aria-hidden="true"></i> System Info</h1>
-                    <p class="directory-subtitle">Browse asset records and their system information.</p>
+            <header class="directory-header">
+                <div class="directory-heading">
+                    <span class="directory-icon"><i class="fas fa-desktop" aria-hidden="true"></i></span>
+                    <div>
+                        <h1>System Info</h1>
+                        <p>Browse asset records and export the current view.</p>
+                    </div>
                 </div>
-                <a href="?relock=1" class="btn btn-outline-secondary btn-sm"><i class="fas fa-lock" aria-hidden="true"></i> Lock</a>
+                <div class="directory-actions" aria-label="Page actions">
+                    <a href="<?= $h($exportLink('pdf')) ?>" class="btn directory-export"><i class="fas fa-file-pdf" aria-hidden="true"></i> PDF</a>
+                    <a href="<?= $h($exportLink('xlsx')) ?>" class="btn directory-export"><i class="fas fa-file-excel" aria-hidden="true"></i> Excel</a>
+                    <a href="?relock=1" class="btn directory-lock"><i class="fas fa-lock" aria-hidden="true"></i> Lock</a>
+                </div>
             </header>
 
-            <section class="stripe-table-container" aria-label="System Info directory">
-                <form method="get" class="directory-toolbar">
+            <form method="get" class="directory-toolbar" id="directory-filters" aria-label="Filter inventory assets">
+                <div>
+                    <label for="status-filter">Column View</label>
+                    <select id="status-filter" name="status" class="form-select" data-auto-filter>
+                        <?php foreach ($statusOptions as $value => $label): ?>
+                            <option value="<?= $h($value) ?>" <?= $status === $value ? 'selected' : '' ?>><?= $h($label) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <?php if ($superAdmin): ?>
                     <div>
-                        <label for="status-filter">Column View</label>
-                        <select id="status-filter" name="status" class="form-select form-select-sm">
-                            <?php foreach ($statusOptions as $value => $label): ?>
-                                <option value="<?= $h($value) ?>" <?= $status === $value ? 'selected' : '' ?>><?= $h($label) ?></option>
+                        <label for="company-filter">Company</label>
+                        <select id="company-filter" name="company_filter" class="form-select" data-auto-filter>
+                            <option value="">All Companies</option>
+                            <?php foreach ($factoryNames + ($company ? [$company => $company] : []) as $code => $name): ?>
+                                <option value="<?= $h($code) ?>" <?= $company === $code ? 'selected' : '' ?>><?= $h($name) ?></option>
                             <?php endforeach; ?>
                         </select>
                     </div>
-                    <?php if ($superAdmin): ?>
-                        <div>
-                            <label for="company-filter">Company</label>
-                            <select id="company-filter" name="company_filter" class="form-select form-select-sm">
-                                <option value="">All Companies</option>
-                                <?php foreach ($factoryNames + ($company ? [$company => $company] : []) as $code => $name): ?>
-                                    <option value="<?= $h($code) ?>" <?= $company === $code ? 'selected' : '' ?>><?= $h($name) ?></option>
-                                <?php endforeach; ?>
-                            </select>
-                        </div>
-                    <?php endif; ?>
-                    <div>
-                        <label for="category-filter">Category</label>
-                        <select id="category-filter" name="cat" class="form-select form-select-sm">
-                            <option value="">All Categories</option>
-                            <?php foreach ($categoryOptions as $name): ?>
-                                <option value="<?= $h($name) ?>" <?= $category === $name ? 'selected' : '' ?>><?= $h($name) ?></option>
-                            <?php endforeach; ?>
-                        </select>
+                <?php endif; ?>
+                <div>
+                    <label for="category-filter">Category</label>
+                    <select id="category-filter" name="cat" class="form-select" data-auto-filter>
+                        <option value="">All Categories</option>
+                        <?php foreach ($categoryOptions as $name): ?>
+                            <option value="<?= $h($name) ?>" <?= $category === $name ? 'selected' : '' ?>><?= $h($name) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="directory-search">
+                    <label for="system-search">Asset tag or model</label>
+                    <div class="input-group">
+                        <input type="search" id="system-search" name="q" class="form-control" value="<?= $h($search) ?>">
+                        <button type="submit" class="btn btn-primary">Search</button>
                     </div>
-                    <div class="directory-search">
-                        <label for="system-search">Asset tag or model</label>
-                        <input type="search" id="system-search" name="q" class="form-control form-control-sm" value="<?= $h($search) ?>">
-                    </div>
-                    <button type="submit" class="btn btn-primary btn-sm">Apply</button>
-                    <div class="directory-downloads d-flex flex-wrap gap-2">
-                        <button type="submit" name="export" value="pdf" class="btn btn-outline-primary btn-sm">
-                            <i class="fas fa-file-pdf" aria-hidden="true"></i> Download PDF
-                        </button>
-                        <button type="submit" name="export" value="xlsx" class="btn btn-outline-primary btn-sm">
-                            <i class="fas fa-file-excel" aria-hidden="true"></i> Download Excel
-                        </button>
-                    </div>
-                </form>
+                </div>
+            </form>
+
+            <section class="stripe-table-container directory-card" aria-label="System Info directory">
                 <div class="directory-table-toolbar">
                     <div class="directory-table-title">
                         <h2>Assets</h2>
                         <span class="directory-count"><?= number_format($directory['total']) ?></span>
                     </div>
-                    <?php if ($systemColumnCount): ?>
-                        <nav class="directory-jump" aria-label="Jump to columns">
-                            <button type="button" data-column-target="asset-columns">Asset fields</button>
-                            <button type="button" data-column-target="system-columns">System Info <i class="fas fa-arrow-right" aria-hidden="true"></i></button>
-                        </nav>
-                    <?php endif; ?>
                 </div>
                 <div class="table-responsive directory-scroll" id="directory-scroll" role="region" aria-label="Asset table. Scroll horizontally for more columns." tabindex="0">
                     <table class="table stripe-table directory-table align-middle">
@@ -184,9 +181,9 @@ $href = static fn(int $page): string => '?' . http_build_query(array_filter([
                         <?php if ($systemColumnCount): ?><colgroup span="<?= $systemColumnCount ?>"></colgroup><?php endif; ?>
                         <thead>
                             <tr class="directory-groups">
-                                <th scope="colgroup" id="asset-columns" colspan="<?= $assetColumnCount ?>">Asset Information</th>
+                                <th scope="colgroup" colspan="<?= $assetColumnCount ?>">Asset Information</th>
                                 <?php if ($systemColumnCount): ?>
-                                    <th scope="colgroup" id="system-columns" colspan="<?= $systemColumnCount ?>">System Info</th>
+                                    <th scope="colgroup" colspan="<?= $systemColumnCount ?>">System Info</th>
                                 <?php endif; ?>
                             </tr>
                             <tr>
@@ -229,9 +226,9 @@ $href = static fn(int $page): string => '?' . http_build_query(array_filter([
                     <span><?= number_format($firstRecord) ?>–<?= number_format($lastRecord) ?> of <?= number_format($directory['total']) ?> records</span>
                     <?php if ($directory['pages'] > 1): ?>
                         <nav aria-label="System Info pages" class="d-flex align-items-center gap-2">
-                            <?php if ($directory['page'] > 1): ?><a class="btn btn-sm btn-outline-primary" href="<?= $h($href($directory['page'] - 1)) ?>">Previous</a><?php endif; ?>
+                            <?php if ($directory['page'] > 1): ?><a class="btn btn-sm btn-outline-primary" href="<?= $h($pageLink($directory['page'] - 1)) ?>">Previous</a><?php endif; ?>
                             <span>Page <?= $directory['page'] ?> of <?= $directory['pages'] ?></span>
-                            <?php if ($directory['page'] < $directory['pages']): ?><a class="btn btn-sm btn-outline-primary" href="<?= $h($href($directory['page'] + 1)) ?>">Next</a><?php endif; ?>
+                            <?php if ($directory['page'] < $directory['pages']): ?><a class="btn btn-sm btn-outline-primary" href="<?= $h($pageLink($directory['page'] + 1)) ?>">Next</a><?php endif; ?>
                         </nav>
                     <?php endif; ?>
                 </footer>
@@ -241,14 +238,9 @@ $href = static fn(int $page): string => '?' . http_build_query(array_filter([
 </div>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/js/bootstrap.bundle.min.js"></script>
 <script>
-document.getElementById('status-filter').addEventListener('change', event => event.target.form.requestSubmit());
-const directoryScroll = document.getElementById('directory-scroll');
-document.querySelectorAll('[data-column-target]').forEach(button => button.addEventListener('click', () => {
-    const heading = document.getElementById(button.dataset.columnTarget);
-    const anchor = directoryScroll.querySelector('thead tr:last-child th');
-    const offset = heading.getBoundingClientRect().left - directoryScroll.getBoundingClientRect().left;
-    directoryScroll.scrollLeft += offset - (button.dataset.columnTarget === 'system-columns' ? anchor.offsetWidth : 0);
-}));
+document.querySelectorAll('#directory-filters [data-auto-filter]').forEach(filter => {
+    filter.addEventListener('change', () => filter.form.requestSubmit());
+});
 </script>
 </body>
 </html>
