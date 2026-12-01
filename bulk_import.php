@@ -57,7 +57,10 @@ if (substr(strtolower($plural_category), -1) !== 's') {
 }
 
 require_once __DIR__ . '/custom_columns_helper.php';
-$entry_custom_columns = get_custom_columns($pdo, $js_category, $js_company_code, true);
+$entry_category_page = file_exists(__DIR__ . '/' . $js_category . '.php')
+    ? $js_category . '.php'
+    : basename($_SERVER['PHP_SELF']);
+$entry_url = $entry_category_page . '?action=entry&company=' . urlencode($js_company_code) . '&category=' . urlencode($js_category);
 ?>
 
 <!-- Load SheetJS for Excel Reading and Writing -->
@@ -702,15 +705,58 @@ body > div {
     color: #047857;
     border-color: #6ee7b7;
 }
-.entry-topbar-actions .btn-column-delete {
-    background: #fef2f2;
-    color: #dc2626;
-    border-color: #fecaca;
+.entry-topbar-actions .btn-entry-fields {
+    background: #edf4ff;
+    color: #2459ba;
+    border-color: #c6d9f4;
 }
-.entry-topbar-actions .btn-column-delete:hover {
-    background: #fee2e2;
-    color: #b91c1c;
-    border-color: #fca5a5;
+.entry-topbar-actions .btn-entry-fields:hover {
+    background: #dceaff;
+}
+.entry-topbar-actions {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+}
+.entry-column-dialog {
+    width: min(420px, calc(100% - 32px));
+    max-height: calc(100dvh - 32px);
+    padding: 20px;
+    border: 1px solid #d5e0ef;
+    border-radius: 10px;
+    background: #fff;
+    color: #193454;
+    box-shadow: 0 16px 42px #19345433;
+}
+.entry-column-dialog::backdrop {
+    background: #0f172a88;
+}
+.entry-column-dialog h2 {
+    margin: 0 0 8px;
+    font-size: 18px;
+}
+.entry-column-dialog p {
+    color: #526985;
+    font-size: 13px;
+}
+.entry-field-options {
+    max-height: min(48dvh, 360px);
+    overflow-y: auto;
+    margin-bottom: 16px;
+    border-block: 1px solid #d5e0ef;
+}
+.entry-field-option {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 4px;
+    font-size: 13px;
+}
+.entry-field-option + .entry-field-option {
+    border-top: 1px solid #eef2f8;
+}
+.erp-main-content .erp-field-group[hidden],
+.erp-main-content .erp-form-section[hidden] {
+    display: none !important;
 }
 .entry-topbar-actions .btn-download {
     background: #f1f5f9;
@@ -799,29 +845,26 @@ body > div {
     <div class="erp-header-row d-flex justify-content-end align-items-center mb-2">
         <div class="entry-topbar-actions d-flex gap-2">
             <button type="button" class="btn btn-column" onclick="const m = document.getElementById('ccAddModal'); if(m) m.style.display='flex';"><i class="fas fa-columns"></i> Add Column</button>
-            <?php if (!empty($entry_custom_columns)): ?>
-            <form method="POST" action="<?= htmlspecialchars(file_exists(__DIR__ . '/' . $js_category . '.php') ? $js_category . '.php' : basename($_SERVER['PHP_SELF'])) ?>?action=entry&company=<?= urlencode($js_company_code) ?>&category=<?= urlencode($js_category) ?>" class="d-inline-flex align-items-center gap-1 m-0 p-0" onsubmit="return confirm('Are you sure you want to permanently delete this column and its associated data?');">
-                <input type="hidden" name="cc_action" value="drop_column">
-                <input type="hidden" name="company" value="<?= htmlspecialchars($js_company_code) ?>">
-                <input type="hidden" name="category" value="<?= htmlspecialchars($js_category) ?>">
-                <input type="hidden" name="return_action" value="entry">
-                <select name="cc_column" class="form-select form-select-sm" style="font-size:0.78rem; font-weight:600; padding:4px 8px; border-radius:6px; border:1px solid #fecaca; background:#fff; color:#991b1b; max-width:180px; height:31px;" required>
-                    <option value="" disabled selected>Delete Column...</option>
-                    <?php foreach ($entry_custom_columns as $cce): ?>
-                        <option value="<?= htmlspecialchars($cce['column_name']) ?>">
-                            <?= htmlspecialchars($cce['label']) ?>
-                        </option>
-                    <?php endforeach; ?>
-                </select>
-                <button type="submit" class="btn btn-column-delete" title="Delete selected column" style="height:31px; padding:4px 10px; font-size:0.78rem;">
-                    <i class="fas fa-trash-alt"></i> Delete
-                </button>
-            </form>
-            <?php endif; ?>
+            <button type="button" class="btn btn-entry-fields" aria-haspopup="dialog" aria-controls="entryFieldsDialog" id="manageEntryFields">
+                <i class="fas fa-list-check" aria-hidden="true"></i> Manage Fields
+            </button>
             <a href="download_csv.php?category=<?= urlencode($js_category) ?>&short_code=<?= urlencode($js_company_code) ?>" class="btn btn-download" target="_blank"><i class="fa fa-download"></i> Download Template</a>
-            <a href="<?= htmlspecialchars(file_exists(__DIR__ . '/' . $js_category . '.php') ? $js_category . '.php' : basename($_SERVER['PHP_SELF'])) ?>?action=entry&company=<?= urlencode($js_company_code) ?>&category=<?= urlencode($js_category) ?>" class="btn btn-add"><i class="fa fa-plus"></i> Add New Asset</a>
+            <a href="<?= htmlspecialchars($entry_url) ?>" class="btn btn-add"><i class="fa fa-plus"></i> Add New Asset</a>
         </div>
     </div>
+
+    <dialog id="entryFieldsDialog" class="entry-column-dialog" aria-labelledby="entryFieldsTitle" aria-describedby="entryFieldsHelp"
+            data-company="<?= htmlspecialchars($js_company_code) ?>" data-category="<?= htmlspecialchars($js_category) ?>">
+        <h2 id="entryFieldsTitle">Manage Add Asset fields</h2>
+        <p id="entryFieldsHelp">Uncheck optional fields to hide them from this form. Saved asset data stays available.</p>
+        <form method="dialog">
+            <div class="entry-field-options" id="entryFieldOptions"></div>
+            <div class="d-flex justify-content-end gap-2">
+                <button type="button" class="btn btn-outline-secondary btn-sm" onclick="this.closest('dialog').close()">Cancel</button>
+                <button type="submit" class="btn btn-primary btn-sm">Apply</button>
+            </div>
+        </form>
+    </dialog>
 
     <!-- 3. Dynamic Info Cards -->
     <div class="entry-info-cards mb-2">
@@ -998,6 +1041,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const inferredSection = Object.keys(grouping).find(section => grouping[section].includes(name));
         formControls.push({
             name,
+            label: label.textContent.replace(/\*|\(Optional\)/gi, '').trim(),
             positionKey: explicitSection === 'system_info' ? input.id : name,
             section: explicitSection || inferredSection || 'custom',
             explicitSection,
@@ -1208,9 +1252,59 @@ document.addEventListener("DOMContentLoaded", () => {
         });
     }
 
+    const fieldsDialog = document.getElementById('entryFieldsDialog');
+    const fieldOptions = document.getElementById('entryFieldOptions');
+    const fieldPreferenceKey = 'inventory.addAsset.hiddenFields.' + JSON.stringify([
+        fieldsDialog.dataset.company.toUpperCase(),
+        fieldsDialog.dataset.category.toLowerCase().replace(/-/g, '_')
+    ]);
+    const fieldKey = field => field.section + ':' + field.positionKey;
+    const isRequired = field => Boolean(field.element.querySelector(':required'));
+    let hiddenFields = new Set();
+    try {
+        const saved = JSON.parse(localStorage.getItem(fieldPreferenceKey));
+        if (Array.isArray(saved)) hiddenFields = new Set(saved);
+    } catch {
+        // The form still supports visibility changes when browser storage is unavailable.
+    }
+
+    function saveFieldPreferences() {
+        try {
+            localStorage.setItem(fieldPreferenceKey, JSON.stringify([...hiddenFields]));
+        } catch {
+            // Keep the preferences for the current form.
+        }
+    }
+
+    document.getElementById('manageEntryFields').addEventListener('click', () => {
+        fieldOptions.replaceChildren();
+        formControls.forEach(field => {
+            const label = document.createElement('label');
+            label.className = 'entry-field-option';
+            const checkbox = document.createElement('input');
+            checkbox.type = 'checkbox';
+            checkbox.value = fieldKey(field);
+            checkbox.disabled = isRequired(field);
+            checkbox.checked = checkbox.disabled || !hiddenFields.has(checkbox.value);
+            label.append(checkbox, field.label + (checkbox.disabled ? ' (Required)' : ''));
+            fieldOptions.append(label);
+        });
+        fieldsDialog.showModal();
+    });
+
+    fieldsDialog.querySelector('form').addEventListener('submit', () => {
+        hiddenFields = new Set(Array.from(fieldOptions.querySelectorAll('input:not(:checked):not(:disabled)'), input => input.value));
+        saveFieldPreferences();
+        refreshFillStatus();
+    });
+
     let lastSignature = '';
     function refreshFillStatus() {
+        formControls.forEach(field => {
+            field.element.hidden = hiddenFields.has(fieldKey(field)) && !isRequired(field);
+        });
         const states = statusGroups.map(group => {
+            if (group.hidden) return null;
             const controls = getStatusControls(group);
             const required = controls.filter(control => control.required);
             return {
@@ -1222,9 +1316,11 @@ document.addEventListener("DOMContentLoaded", () => {
         if (signature === lastSignature) return;
         lastSignature = signature;
 
-        let filled = 0, required = 0, requiredFilled = 0;
+        let visible = 0, filled = 0, required = 0, requiredFilled = 0;
         statusGroups.forEach((g, i) => {
             const state = states[i];
+            if (!state) return;
+            visible++;
             g.classList.toggle('is-filled', state.filled);
             g.classList.toggle('is-empty', !state.filled);
             g.classList.toggle('is-required', state.required);
@@ -1236,7 +1332,8 @@ document.addEventListener("DOMContentLoaded", () => {
         });
 
         sectionCounters.forEach(({ section, badge }) => {
-            const groups = statusGroups.filter(g => section.contains(g));
+            const groups = statusGroups.filter(g => !g.hidden && section.contains(g));
+            section.hidden = groups.length === 0;
             const done = groups.filter(g => g.classList.contains('is-filled')).length;
             const missingReq = groups.some(g => g.classList.contains('is-required') && g.classList.contains('is-empty'));
             badge.textContent = done + '/' + groups.length + ' filled';
@@ -1246,9 +1343,9 @@ document.addEventListener("DOMContentLoaded", () => {
 
         const missing = required - requiredFilled;
         progress.querySelector('.erp-progress-text').textContent =
-            filled + ' of ' + statusGroups.length + ' fields filled · Required ' + requiredFilled + '/' + required;
+            filled + ' of ' + visible + ' fields filled · Required ' + requiredFilled + '/' + required;
         progress.querySelector('.erp-progress-bar > span').style.width =
-            (statusGroups.length ? Math.round(filled * 100 / statusGroups.length) : 0) + '%';
+            (visible ? Math.round(filled * 100 / visible) : 0) + '%';
         footerStatus.className = 'erp-footer-status ' + (missing ? 'missing' : 'ok');
         footerStatus.innerHTML = missing
             ? '<i class="fas fa-exclamation-triangle"></i> ' + missing + ' required field' + (missing > 1 ? 's' : '') + ' missing'
@@ -1263,7 +1360,12 @@ document.addEventListener("DOMContentLoaded", () => {
         setTimeout(() => { lastSignature = ''; refreshFillStatus(); }, 0);
     });
     // On a failed Save, mark missing required fields red
-    formElement.addEventListener('invalid', () => {
+    formElement.addEventListener('invalid', event => {
+        const field = formControls.find(control => control.element.hidden && control.element.contains(event.target));
+        if (field) {
+            hiddenFields.delete(fieldKey(field));
+            saveFieldPreferences();
+        }
         formGridWrapper.classList.add('erp-show-errors');
         refreshFillStatus();
     }, true);
