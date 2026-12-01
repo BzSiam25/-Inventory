@@ -65,35 +65,16 @@ try {
         required_type VARCHAR(50) NULL,
         others_type VARCHAR(150) NULL,
         requisition_mode VARCHAR(50) DEFAULT 'individual',
-        location_room VARCHAR(150) NULL,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         UNIQUE KEY uq_yearly_requisition_id (requisition_id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
-    // Safely verify & add requisition_mode and location_room columns if missing
+    // requisition_mode; shared-asset targets live in requisition_allocations
     try {
         $check_mode = $pdo->query("SHOW COLUMNS FROM product_requisition LIKE 'requisition_mode'");
         if ($check_mode->rowCount() == 0) {
             $pdo->exec("ALTER TABLE product_requisition ADD COLUMN requisition_mode VARCHAR(50) DEFAULT 'individual'");
         }
-        $check_loc = $pdo->query("SHOW COLUMNS FROM product_requisition LIKE 'location_room'");
-        if ($check_loc->rowCount() == 0) {
-            $pdo->exec("ALTER TABLE product_requisition ADD COLUMN location_room VARCHAR(150) NULL");
-        }
-        // Shared allocation scope: 'department' (one department) or 'office' (whole office / company)
-        $check_scope = $pdo->query("SHOW COLUMNS FROM product_requisition LIKE 'allocation_scope'");
-        if ($check_scope->rowCount() == 0) {
-            $pdo->exec("ALTER TABLE product_requisition ADD COLUMN allocation_scope VARCHAR(20) NULL DEFAULT NULL AFTER location_room");
-        }
-        // Shared-asset custodian kept apart from beneficiary columns (hybrid requisitions fill those with employees)
-        $check_cust = $pdo->query("SHOW COLUMNS FROM product_requisition LIKE 'custodian_emp_id'");
-        if ($check_cust->rowCount() == 0) {
-            $pdo->exec("ALTER TABLE product_requisition
-                ADD COLUMN custodian_emp_id VARCHAR(50) NULL DEFAULT NULL AFTER allocation_scope,
-                ADD COLUMN custodian_name VARCHAR(150) NULL DEFAULT NULL AFTER custodian_emp_id,
-                ADD COLUMN custodian_designation VARCHAR(100) NULL DEFAULT NULL AFTER custodian_name");
-        }
-        ensure_requisition_allocation_columns($pdo);
     } catch (Exception $ex) {}
     
     $pdo->exec("CREATE TABLE IF NOT EXISTS requisition_items (
@@ -250,6 +231,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     }
 
     $extra_shared_targets = [];
+    $extra_allocations = [];
     if ($enable_dept) {
         foreach (($_POST['extra_scope'] ?? []) as $extra_index => $extra_scope) {
             $extra_company = trim($_POST['extra_company'][$extra_index] ?? '');
@@ -263,6 +245,13 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                 break;
             }
             $extra_shared_targets[] = $extra_scope === 'office' ? ($extra_company === 'HO' ? 'Head Office All' : 'Whole Office (' . $extra_company . ')') : $extra_department . ' [' . $extra_company . ']';
+            $extra_allocations[] = [
+                'scope' => $extra_scope === 'office' ? 'office' : 'department',
+                'company_code' => $extra_company,
+                'department' => $extra_scope === 'office' ? null : $extra_department,
+                'section' => $extra_scope === 'office' ? null : trim($_POST['extra_section'][$extra_index] ?? ''),
+                'location_room' => trim($_POST['extra_location'][$extra_index] ?? ''),
+            ];
         }
     }
 
@@ -314,9 +303,21 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                 $header_status = $beneficiaries_data[0]['status'] ?? 'Existing';
                 $header_join   = $beneficiaries_data[0]['join_date'] ?? null;
             }
-            $allocation_department = $has_dept ? $dept_name : null;
-            $allocation_section    = ($has_dept && $dept_section !== '') ? $dept_section : null;
-            $allocation_extra      = $extra_shared_targets ? implode(', ', array_unique($extra_shared_targets)) : null;
+            // Shared-asset targets: the main department / office card, then any extra targets
+            $allocations = [];
+            if ($has_dept) {
+                $allocations[] = [
+                    'scope' => $dept_scope,
+                    'company_code' => $dept_company !== '' ? $dept_company : $target_company,
+                    'department' => $dept_scope === 'office' ? null : $dept_name,
+                    'section' => $dept_scope === 'office' ? null : $dept_section,
+                    'location_room' => $dept_location,
+                    'custodian_emp_id' => $custodian_emp_id,
+                    'custodian_name' => $custodian_name,
+                    'custodian_designation' => $custodian_designation,
+                ];
+                foreach ($extra_allocations as $extra_allocation) $allocations[] = $extra_allocation;
+            }
             $item_req_fors_raw = $_POST['required_for'] ?? $_POST['item_user'] ?? [];
 
             // 1. Insert parent requisition header
@@ -324,21 +325,16 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                 requisition_id, company_name, req_date, emp_join_date, emp_status, requested_by, 
                 designation, dept, section, emp_id,
                 required_type, others_type, receiving_status,
-                requisition_mode, location_room, allocation_scope,
-                allocation_department, allocation_section, allocation_extra_targets,
-                custodian_emp_id, custodian_name, custodian_designation
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Pending', ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+                requisition_mode
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Pending', ?)");
 
             $stmt->execute([
                 $requisition_id, $target_company, $req_date, $header_join, $header_status, $requested_by, 
                 $designation, $dept, $section, $emp_id,
                 $required_type, $others_type,
-                $requisition_mode, $location_room, $has_dept ? $dept_scope : null,
-                $allocation_department, $allocation_section, $allocation_extra,
-                ($has_dept && $custodian_emp_id !== '') ? $custodian_emp_id : null,
-                ($has_dept && $custodian_name !== '') ? $custodian_name : null,
-                ($has_dept && $custodian_designation !== '') ? $custodian_designation : null
+                $requisition_mode
             ]);
+            save_requisition_allocations($pdo, $requisition_id, $allocations);
 
             // 2. Insert into requisition_beneficiaries
             $stmt_b = $pdo->prepare("INSERT INTO requisition_beneficiaries (
@@ -408,6 +404,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                 }
             }
 
+            link_requisition_employees($pdo, $requisition_id);
             $pdo->commit();
 
             require_once 'notification_helper.php';

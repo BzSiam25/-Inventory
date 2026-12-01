@@ -14,7 +14,8 @@
  *   2. Copies legacy single-item / single-beneficiary requisitions (data only on the header)
  *      into requisition_items / requisition_beneficiaries
  *   3. Fills requested_qty from the old quantity column where it was never set
- *   4. Fills allocation_department / allocation_section for department and hybrid requisitions
+ *   4. Copies the department / office allocation of department and hybrid requisitions into
+ *      requisition_allocations, while the header text it is recovered from still exists
  *   5. requisition_items.quantity -> generated from requested_qty (VIRTUAL)
  *      requisition_items.due_qty  -> generated GREATEST(0, requested_qty - received_qty) (STORED)
  *   6. With --drop-header-columns: drops the duplicated summary columns from product_requisition
@@ -70,7 +71,8 @@ $header = columns($pdo, 'product_requisition');
 $items = columns($pdo, 'requisition_items');
 $presentSummary = array_values(array_filter(HEADER_SUMMARY_COLUMNS, fn($c) => isset($header[$c])));
 $hasLegacyHeader = isset($header['item_name']);
-$hasAllocation = isset($header['allocation_department']);
+require_once $root . '/requisition_allocations_helper.php';
+$hasAllocationTable = (bool) $pdo->query("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='requisition_allocations'")->fetchColumn();
 
 $legacyItems = $hasLegacyHeader ? $pdo->query("SELECT pr.* FROM product_requisition pr
     WHERE pr.item_name IS NOT NULL AND TRIM(pr.item_name) <> ''
@@ -81,8 +83,8 @@ $legacyBeneficiaries = isset($header['beneficiary_emp_id']) ? $pdo->query("SELEC
 $zeroRequested = isset($items['quantity']) && !is_generated($items, 'quantity')
     ? $pdo->query("SELECT id, requisition_id, quantity, requested_qty FROM requisition_items
         WHERE (requested_qty IS NULL OR requested_qty <= 0) AND CAST(quantity AS SIGNED) > 0")->fetchAll() : [];
-$allocationRows = $pdo->query("SELECT * FROM product_requisition WHERE requisition_mode IN ('department','hybrid')"
-    . ($hasAllocation ? " AND (allocation_department IS NULL OR allocation_department = '')" : ''))->fetchAll();
+$allocationRows = $pdo->query("SELECT pr.requisition_id FROM product_requisition pr WHERE pr.requisition_mode IN ('department','hybrid')"
+    . ($hasAllocationTable ? ' AND NOT EXISTS (SELECT 1 FROM requisition_allocations ra WHERE ra.requisition_id = pr.requisition_id)' : ''))->fetchAll();
 
 out('Data to move:');
 out(sprintf('  %-55s %d', 'legacy requisitions with items only on the header', count($legacyItems)));
@@ -92,7 +94,7 @@ out(sprintf('  %-55s %d', 'department / hybrid requisitions without allocation',
 out();
 out('Schema changes:');
 $planned = 0;
-if (!$hasAllocation) { out('  product_requisition: add allocation_department, allocation_section, allocation_extra_targets'); $planned++; }
+if (!$hasAllocationTable) { out('  create requisition_allocations'); $planned++; }
 if (!is_generated($items, 'quantity')) { out('  requisition_items.quantity -> generated from requested_qty'); $planned++; }
 if (!is_generated($items, 'due_qty')) { out('  requisition_items.due_qty -> generated from requested_qty - received_qty'); $planned++; }
 if ($presentSummary) {
@@ -132,17 +134,21 @@ $step = function (string $label, string $sql) use ($pdo) {
     catch (Throwable $e) { fwrite(STDERR, "  FAIL $label: " . $e->getMessage() . PHP_EOL . 'Fix the cause and run the tool again; finished steps are skipped.' . PHP_EOL); exit(1); }
 };
 
-if (!$hasAllocation) {
-    $step('add allocation columns', 'ALTER TABLE product_requisition
-        ADD COLUMN allocation_department VARCHAR(255) NULL DEFAULT NULL,
-        ADD COLUMN allocation_section VARCHAR(150) NULL DEFAULT NULL,
-        ADD COLUMN allocation_extra_targets TEXT NULL DEFAULT NULL');
+// Creates requisition_allocations (and the employee link column) and copies header allocations.
+// Runs before the transaction because CREATE TABLE commits.
+try {
+    ensure_requisition_allocations_schema($pdo);
+    requisition_allocations_backfill_from_header($pdo);
+    $unresolvedAllocation = requisition_allocations_unresolved($pdo);
+    out('  OK   requisition_allocations ready');
+} catch (Throwable $e) {
+    fwrite(STDERR, '  FAIL requisition_allocations: ' . $e->getMessage() . PHP_EOL);
+    exit(1);
 }
 
 // --------------------------------------------------------------------------
 // 2. Data backfill (one transaction)
 // --------------------------------------------------------------------------
-$unresolvedAllocation = [];
 $pdo->beginTransaction();
 try {
     $insItem = $pdo->prepare('INSERT INTO requisition_items (requisition_id, item_name, specification, required_for, purpose_reason,
@@ -175,27 +181,9 @@ try {
         foreach ($zeroRequested as $r) $up->execute([(int) $r['quantity'], $r['id']]);
     }
 
-    $upAlloc = $pdo->prepare('UPDATE product_requisition SET allocation_department = ?, allocation_section = ? WHERE id = ?');
-    $deptRow = $pdo->prepare("SELECT beneficiary_dept, beneficiary_section FROM requisition_beneficiaries
-        WHERE requisition_id = ? AND UPPER(beneficiary_emp_id) IN ('DEPT','SHARED') ORDER BY id LIMIT 1");
-    foreach ($allocationRows as $r) {
-        $department = null; $section = null;
-        $deptRow->execute([$r['requisition_id']]);
-        if ($d = $deptRow->fetch()) { $department = $d['beneficiary_dept']; $section = $d['beneficiary_section']; }
-        if (!$department && $r['requisition_mode'] === 'department' && !empty($r['beneficiary_dept'])) {
-            $department = trim(explode(',', $r['beneficiary_dept'])[0]);
-            $section = $r['beneficiary_section'] ?? null;
-        }
-        // Hybrid headers were saved as "Alice, Bob & <Department> (Shared)" until an edit overwrote them.
-        if (!$department && !empty($r['beneficiary_name']) && preg_match('/&\s*(.+?)\s*\(Shared\)\s*$/', $r['beneficiary_name'], $m)) {
-            $department = trim($m[1]);
-        }
-        if ($department) $upAlloc->execute([$department, $section ?: null, $r['id']]);
-        else $unresolvedAllocation[] = $r['requisition_id'];
-    }
     $pdo->commit();
-    out(sprintf('  OK   moved %d legacy item row(s), %d legacy beneficiary row(s), fixed %d requested_qty, set %d allocation(s)',
-        count($legacyItems), count($legacyBeneficiaries), count($zeroRequested), count($allocationRows) - count($unresolvedAllocation)));
+    out(sprintf('  OK   moved %d legacy item row(s), %d legacy beneficiary row(s), fixed %d requested_qty',
+        count($legacyItems), count($legacyBeneficiaries), count($zeroRequested)));
 } catch (Throwable $e) {
     if ($pdo->inTransaction()) $pdo->rollBack();
     fwrite(STDERR, 'Backfill failed and was rolled back: ' . $e->getMessage() . PHP_EOL);
@@ -226,7 +214,7 @@ out();
 if ($unresolvedAllocation) {
     out('Department name could not be recovered for ' . count($unresolvedAllocation) . ' hybrid requisition(s) (an earlier edit had overwritten it):');
     out('  ' . implode(', ', $unresolvedAllocation));
-    out('  Their prints fall back to the beneficiaries\' department. Set allocation_department by hand if needed.');
+    out('  Their prints fall back to the beneficiaries\' department. Set requisition_allocations.department by hand if needed.');
     out();
 }
 out('Phase 2 complete.' . ($presentSummary && !$dropHeader ? ' Check the requisition pages, then run again with --apply --drop-header-columns.' : ''));
