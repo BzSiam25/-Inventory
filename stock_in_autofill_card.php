@@ -12,20 +12,18 @@ if (empty($card_category) || $card_category === 'category_template') {
 $card_company = $company_code ?? ($short_code ?? ($_GET['company'] ?? ''));
 ?>
 <!-- Stock In Available Items Dynamic Selector Card -->
-<div class="col-12 mb-2 stock-in-autofill-container">
-  <div class="card border-primary shadow-sm" style="background: linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%); border-radius: 6px; border: 1px solid #0284c7 !important;">
-    <div class="card-body py-1 px-2.5 d-flex align-items-center justify-content-between flex-wrap gap-2">
-      <div class="d-flex align-items-center gap-2 flex-grow-1">
-        <span class="fw-bold text-primary" style="font-size: 0.78rem; white-space: nowrap;">
-          <i class="fas fa-boxes me-1"></i> Stock In Available Items:
-        </span>
-        <select id="stock_in_item_selector" class="form-select form-select-sm border-primary fw-bold" style="max-width: 500px; height: 31px; font-size: 0.80rem; padding: 3px 8px; background-color: #ffffff;">
-          <option value="">-- Choose Stocked-In Item (Auto-fill Specs & Purchase Info) --</option>
+<div class="col-12 mb-3 stock-in-autofill-container">
+  <div class="card">
+    <div class="card-body p-2 p-sm-3">
+      <label for="stock_in_item_selector" class="form-label mb-1">
+        <i class="fas fa-boxes me-1 text-primary" aria-hidden="true"></i> Available Stock
+      </label>
+      <div class="d-flex align-items-center flex-wrap gap-2">
+        <select id="stock_in_item_selector" class="form-select" aria-describedby="stock_in_count_badge" style="max-width: 500px;">
+          <option value=""></option>
         </select>
-      </div>
-      <div class="d-flex align-items-center gap-2">
-        <span id="stock_in_count_badge" class="badge bg-secondary px-2 py-0.5" style="font-size: 0.72rem;">0 Available</span>
-        <button type="button" id="btn_clear_stock_autofill" class="btn btn-sm btn-outline-secondary py-0" style="font-size: 0.72rem; height: 26px; display: none;">
+        <span id="stock_in_count_badge" class="small text-secondary">Loading stock…</span>
+        <button type="button" id="btn_clear_stock_autofill" class="btn btn-sm btn-outline-secondary" style="display: none;">
           <i class="fas fa-undo me-1"></i> Reset
         </button>
       </div>
@@ -65,10 +63,7 @@ $card_company = $company_code ?? ($short_code ?? ($_GET['company'] ?? ''));
             brandSelect.name = 'brand_model';
             brandSelect.className = brandInput.className === 'form-select' ? 'form-select' : 'form-control form-select';
             
-            var ph = document.createElement('option');
-            ph.value = '';
-            ph.textContent = '-- Select Brand/Model from Stock In --';
-            brandSelect.appendChild(ph);
+            brandSelect.appendChild(new Option('', ''));
 
             brandParent.replaceChild(brandSelect, brandInput);
         } else if (brandInput && brandInput.tagName === 'SELECT') {
@@ -429,16 +424,16 @@ $card_company = $company_code ?? ($short_code ?? ($_GET['company'] ?? ''));
                 currentStockInItems = stockData.items;
 
                 if (selector) {
-                    selector.innerHTML = '<option value="">-- Choose Stocked-In Item (Auto-fill Specs & Purchase Info) --</option>';
+                    selector.replaceChildren(new Option('', ''));
                 }
                 if (brandSelect && brandSelect.tagName === 'SELECT') {
-                    brandSelect.innerHTML = '<option value="">-- Select Model Name --</option>';
+                    brandSelect.replaceChildren(new Option('', ''));
                 }
 
                 if (currentStockInItems.length > 0) {
                     if (badge) {
                         badge.textContent = currentStockInItems.length + ' Available in Stock';
-                        badge.className = 'badge bg-success px-2 py-1';
+                        badge.className = 'small text-secondary';
                     }
 
                     if (brandSelect && brandSelect.tagName === 'SELECT') {
@@ -467,7 +462,7 @@ $card_company = $company_code ?? ($short_code ?? ($_GET['company'] ?? ''));
                 } else {
                     if (badge) {
                         badge.textContent = '0 Available in Stock';
-                        badge.className = 'badge bg-secondary px-2 py-1';
+                        badge.className = 'small text-secondary';
                     }
                 }
 
@@ -485,9 +480,12 @@ $card_company = $company_code ?? ($short_code ?? ($_GET['company'] ?? ''));
                 if (requestId !== loadRequest) return;
                 currentStockInItems = [];
                 clearStockSelection();
-                if (brandSelect) brandSelect.replaceChildren(new Option('Could not load stock — focus here to retry', ''));
-                if (selector) selector.replaceChildren(new Option('Could not load available stock', ''));
-                if (badge) { badge.textContent = 'Stock update failed'; badge.className = 'badge bg-warning text-dark'; }
+                if (brandSelect) brandSelect.replaceChildren(new Option('', ''));
+                if (selector) selector.replaceChildren(new Option('', ''));
+                if (badge) {
+                    badge.textContent = 'Could not load available stock';
+                    badge.className = 'small text-danger';
+                }
             });
         }
 

@@ -88,7 +88,7 @@ body > div {
 
 /* Redesigned Container */
 .erp-main-content {
-    padding: 24px;
+    padding: clamp(8px, 2vw, 20px);
     background-color: #f8fafc;
     font-family: 'Inter', system-ui, -apple-system, sans-serif;
     color: #0f172a;
@@ -194,8 +194,8 @@ body > div {
     margin-bottom: 16px;
 }
 .erp-form-header {
-    padding: 12px 18px 8px;
-    border-bottom: 1px solid #f1f5f9;
+    padding: 10px clamp(12px, 2vw, 20px);
+    border-bottom: 1px solid #e2e8f0;
     background-color: #ffffff;
 }
 .erp-form-header h3 {
@@ -204,32 +204,25 @@ body > div {
     color: #0f172a;
     margin: 0;
 }
-.erp-form-header p {
-    font-size: 0.76rem;
-    color: #64748b;
-    margin: 2px 0 0 0;
-}
 .erp-form-body {
-    padding: 14px 18px;
+    padding: 12px clamp(12px, 2vw, 20px);
 }
 
 /* Redesigned Form Sections Layout & Spacing */
 .erp-form-section {
-    margin-bottom: 12px;
+    margin-bottom: 14px;
 }
 .erp-form-section:last-child {
     margin-bottom: 0;
 }
 .erp-section-title {
-    font-size: 0.78rem;
+    font-size: 0.875rem;
     font-weight: 700;
     color: #1e293b;
-    margin: 0 0 5px 0;
+    margin: 0 0 6px;
     display: flex;
     align-items: center;
     gap: 6px;
-    text-transform: uppercase;
-    letter-spacing: 0.3px;
 }
 .erp-section-title i {
     color: #2563eb;
@@ -237,21 +230,21 @@ body > div {
 }
 .erp-section-divider {
     height: 1px;
-    background-color: #f1f5f9;
+    background-color: #e2e8f0;
     margin-bottom: 8px;
 }
 
 /* 3-Column Responsive Grid */
 .erp-input-grid {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 8px 12px;
 }
 @media (max-width: 992px) {
-    .erp-input-grid { grid-template-columns: repeat(2, 1fr); }
+    .erp-input-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 576px) {
-    .erp-input-grid { grid-template-columns: 1fr; }
+    .erp-input-grid { grid-template-columns: minmax(0, 1fr); }
 }
 
 .erp-field-group {
@@ -263,36 +256,70 @@ body > div {
     grid-column: 1 / -1;
 }
 .erp-field-group label {
-    font-size: 0.72rem;
+    font-size: 0.8125rem;
     font-weight: 600;
-    color: #475569;
+    color: #334155;
     margin: 0;
-    display: flex;
-    align-items: center;
-    gap: 4px;
+    overflow-wrap: anywhere;
 }
-.erp-input, .erp-select, .erp-textarea {
-    height: 35px;
+.erp-required-label:has(+ :required:not(.d-none))::after {
+    content: " *";
+    color: #b91c1c;
+}
+.erp-field-group:has(> #unique_code.d-none) > label[for="unique_code"],
+.erp-field-group:has(> #unique_code_input.d-none) > label[for="unique_code_input"] {
+    display: none;
+}
+.erp-input, .erp-select, .erp-textarea,
+.erp-main-content #stock_in_item_selector {
+    min-height: 34px;
     border-radius: 6px;
     border: 1px solid #cbd5e1;
     background-color: #ffffff;
     color: #0f172a;
-    font-size: 0.82rem;
-    padding: 5px 9px;
-    outline: none;
+    font-size: 0.875rem;
+    padding: 5px 10px;
     transition: border-color 0.15s ease, box-shadow 0.15s ease;
     width: 100%;
     line-height: 1.35;
 }
 .erp-textarea {
-    height: 46px;
-    min-height: 46px;
+    height: 66px;
+    min-height: 60px;
     resize: vertical;
 }
-.erp-input:focus, .erp-select:focus, .erp-textarea:focus {
+@media (pointer: coarse) {
+    .erp-input, .erp-select, .erp-main-content #stock_in_item_selector {
+        min-height: 40px;
+    }
+}
+.erp-input:focus, .erp-select:focus, .erp-textarea:focus,
+.erp-main-content #stock_in_item_selector:focus {
     border-color: #3b82f6;
     box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.12);
-    background-color: #ffffff;
+    outline: none;
+}
+.erp-input[readonly], .erp-textarea[readonly],
+.erp-input:disabled, .erp-select:disabled, .erp-textarea:disabled {
+    background-color: #f8fafc;
+}
+.erp-field-group > :user-invalid {
+    border-color: #dc2626;
+}
+
+.erp-main-content .stock-in-autofill-container .card {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+}
+.erp-main-content .stock-in-autofill-container label {
+    color: #334155;
+    font-size: 0.8125rem;
+    font-weight: 600;
+}
+.erp-main-content #stock_in_item_selector {
+    padding-right: 32px;
+    background-position: right 10px center;
 }
 
 /* ── Field fill status: empty vs filled vs required-missing ── */
@@ -300,7 +327,7 @@ body > div {
 .erp-field-group.is-empty .erp-select,
 .erp-field-group.is-empty .erp-textarea {
     background-color: #f8fafc;
-    border-style: dashed;
+    border-style: solid;
     border-color: #cbd5e1;
 }
 .erp-field-group.is-filled .erp-input,
@@ -333,7 +360,8 @@ body > div {
     border-style: solid;
 }
 .erp-field-status {
-    margin-left: auto;
+    float: inline-end;
+    margin-inline-start: 6px;
     font-size: 0.66rem;
     font-weight: 700;
     display: none;
@@ -409,14 +437,15 @@ body > div {
     border-top: 1px solid #e2e8f0;
     padding: 8px 18px;
     display: flex;
-    justify-content: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
     gap: 10px;
     z-index: 90;
     box-shadow: 0 -2px 6px rgba(0, 0, 0, 0.03);
     margin-top: 12px;
 }
 .erp-btn {
-    height: 33px;
+    min-height: 38px;
     padding: 0 18px;
     font-size: 12.5px;
     font-weight: 600;
@@ -843,13 +872,8 @@ body > div {
 
     <!-- 5. Manual Entry Form Card -->
     <div class="erp-form-card" id="erpManualEntryPanel">
-        <div class="erp-form-header" style="padding: 10px 18px 6px; border-bottom: none; background: transparent;">
-            <h3 style="color: #0f172a; font-size: 13px; font-weight: 800; text-transform: uppercase; display: flex; align-items: center; gap: 6px;">
-                ASSET INFORMATION
-            </h3>
-            <p style="color: #2563eb; font-size: 11.5px; font-weight: 500; display: flex; align-items: center; gap: 5px; margin: 2px 0 0 0;">
-                <i class="fas fa-info-circle"></i> Please fill all required fields carefully
-            </p>
+        <div class="erp-form-header">
+            <h3>Asset Information</h3>
         </div>
         <div class="erp-form-body" id="erpFormBodyContainer">
             <!-- The native `<form>` will be moved here dynamically -->
@@ -952,6 +976,7 @@ document.addEventListener("DOMContentLoaded", () => {
     inputsToReorganize.forEach(input => {
         if (input.type === 'hidden' || input.type === 'submit') return;
         if (!input.name) return; // skip label-only inputs (e.g. disabled custom field labels)
+        input.removeAttribute('placeholder');
         
         const name = input.name;
         let parentDiv = input.closest('.mb-3') || input.parentNode;
@@ -962,17 +987,20 @@ document.addEventListener("DOMContentLoaded", () => {
             if (uniqueCodeCtrl) {
                 const hasDNone = input.classList.contains('d-none');
                 input.className = 'erp-input' + (hasDNone ? ' d-none' : '');
-                uniqueCodeCtrl.element.appendChild(input);
+                const customCodeLabel = document.createElement('label');
+                customCodeLabel.htmlFor = input.id;
+                customCodeLabel.className = 'erp-required-label';
+                customCodeLabel.textContent = 'Custom Unique Code';
+                uniqueCodeCtrl.element.append(customCodeLabel, input);
                 parentDiv.style.display = 'none';
                 return;
             }
         }
 
-        let label = parentDiv.querySelector('label');
-        let labelText = label ? label.innerHTML : name.replace(/_/g, ' ');
-        if (!label) {
+        const label = parentDiv.querySelector('label') || document.createElement('label');
+        if (!label.textContent.trim()) {
             const labelBox = parentDiv.querySelector('input[disabled]');
-            if (labelBox && labelBox.value) labelText = labelBox.value;
+            label.textContent = labelBox?.value || name.replace(/_/g, ' ');
         }
 
         const fieldGroup = document.createElement('div');
@@ -981,9 +1009,9 @@ document.addEventListener("DOMContentLoaded", () => {
             fieldGroup.classList.add('erp-field-full');
         }
         
-        const newLabel = document.createElement('label');
-        newLabel.innerHTML = labelText;
-        fieldGroup.appendChild(newLabel);
+        label.htmlFor = input.id;
+        if (!label.textContent.includes('*')) label.classList.add('erp-required-label');
+        fieldGroup.appendChild(label);
 
         const hasDNone = input.classList.contains('d-none');
         const inputClass = input.tagName === 'SELECT' ? 'erp-select' : (input.tagName === 'TEXTAREA' ? 'erp-textarea' : 'erp-input');
@@ -1100,6 +1128,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
     // "Add Column" modal: let the user choose where the new column is placed
     const ccAddForm = document.querySelector('#ccAddModal form');
+    ccAddForm?.querySelector('[name="cc_label"]')?.removeAttribute('placeholder');
     if (ccAddForm && !ccAddForm.querySelector('[name="cc_after"]')) {
         const posWrap = document.createElement('div');
         posWrap.className = 'mb-3';
@@ -1167,7 +1196,7 @@ document.addEventListener("DOMContentLoaded", () => {
         '<div class="erp-progress-bar"><span></span></div>' +
         '<div class="erp-progress-legend">' +
             '<span><i class="dot" style="background:#dcfce7;border:1px solid #4ade80"></i>Filled</span>' +
-            '<span><i class="dot" style="background:#f8fafc;border:1px dashed #94a3b8"></i>Empty</span>' +
+            '<span><i class="dot" style="background:#f8fafc;border:1px solid #94a3b8"></i>Empty</span>' +
             '<span><i class="dot" style="background:#fffbeb;border:1px solid #f59e0b"></i>Required</span>' +
         '</div>';
     const firstSection = formGridWrapper.querySelector('.erp-form-section');
@@ -1175,14 +1204,11 @@ document.addEventListener("DOMContentLoaded", () => {
 
     const statusGroups = Array.from(formGridWrapper.querySelectorAll('.erp-field-group'));
     statusGroups.forEach(group => {
-        const label = group.querySelector('label');
-        if (label && !label.querySelector('.erp-field-status')) {
+        group.querySelectorAll('label').forEach(label => {
             label.insertAdjacentHTML('beforeend',
                 '<span class="erp-field-status ok"><i class="fas fa-check-circle"></i></span>' +
                 '<span class="erp-field-status req">Required</span>');
-        }
-        const controls = group.querySelectorAll('input, select, textarea');
-        if (Array.from(controls).some(c => c.required)) group.classList.add('is-required');
+        });
     });
 
     const sectionCounters = Array.from(formGridWrapper.querySelectorAll('.erp-form-section')).map(section => {
@@ -1193,30 +1219,43 @@ document.addEventListener("DOMContentLoaded", () => {
         return { section, badge };
     });
 
-    function groupIsFilled(group) {
-        return Array.from(group.querySelectorAll('input, select, textarea')).some(el => {
-            if (el.type === 'hidden' || el.disabled || el.classList.contains('d-none')) return false;
+    function getStatusControls(group) {
+        return Array.from(group.querySelectorAll('input:not([type="hidden"]), select, textarea'))
+            .filter(control => !control.disabled && !control.classList.contains('d-none'));
+    }
+
+    function groupIsFilled(controls) {
+        return controls.some(el => {
             if (el.type === 'checkbox' || el.type === 'radio') return el.checked;
             const v = (el.value || '').trim();
-            return v !== '' && v !== 'Other';
+            return v !== '' && !(el.id === 'unique_code' && v === 'Other');
         });
     }
 
     let lastSignature = '';
     function refreshFillStatus() {
-        const states = statusGroups.map(g => groupIsFilled(g));
-        const signature = states.join('');
+        const states = statusGroups.map(group => {
+            const controls = getStatusControls(group);
+            const required = controls.filter(control => control.required);
+            return {
+                filled: groupIsFilled(required.length ? required : controls),
+                required: required.length > 0
+            };
+        });
+        const signature = JSON.stringify(states);
         if (signature === lastSignature) return;
         lastSignature = signature;
 
         let filled = 0, required = 0, requiredFilled = 0;
         statusGroups.forEach((g, i) => {
-            g.classList.toggle('is-filled', states[i]);
-            g.classList.toggle('is-empty', !states[i]);
-            if (states[i]) filled++;
-            if (g.classList.contains('is-required')) {
+            const state = states[i];
+            g.classList.toggle('is-filled', state.filled);
+            g.classList.toggle('is-empty', !state.filled);
+            g.classList.toggle('is-required', state.required);
+            if (state.filled) filled++;
+            if (state.required) {
                 required++;
-                if (states[i]) requiredFilled++;
+                if (state.filled) requiredFilled++;
             }
         });
 
