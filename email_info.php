@@ -1084,26 +1084,52 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
 
 <!-- Upload XLSX Modal -->
 <?php if ($is_admin): ?>
-<div class="modal fade" id="uploadXlsxModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
+<div class="modal fade email-import-modal" id="uploadXlsxModal" tabindex="-1" aria-labelledby="emailImportTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
         <form method="POST" enctype="multipart/form-data" class="modal-content">
-            <div class="modal-header bg-light">
-                <h5 class="modal-title fw-bold text-dark"><i class="fas fa-file-excel text-success me-2"></i>Import Records</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-            </div>
-            <div class="modal-body text-center p-5">
-                <div class="mb-4">
-                    <i class="fas fa-cloud-upload-alt text-primary" style="font-size: 3.5rem;"></i>
+            <input type="hidden" name="upload_xlsx" value="1">
+            <div class="modal-header">
+                <div class="email-import-heading">
+                    <span class="email-import-icon"><i class="fas fa-file-excel" aria-hidden="true"></i></span>
+                    <div>
+                        <h2 class="modal-title" id="emailImportTitle">Import Email Accounts</h2>
+                    </div>
                 </div>
-                <h6 class="fw-semibold mb-3">Select your XLSX file to upload</h6>
-                <input type="file" name="xlsx_file" class="form-control mb-3" accept=".xlsx" required />
-                <p class="text-muted small mb-0 bg-light p-3 rounded-3 text-start border">
-                    <i class="fas fa-info-circle me-1"></i> Ensure your file contains the required headers: <strong>company, email, name, designation, department</strong> in the first row.
-                </p>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <div class="modal-footer bg-light">
-                <button type="button" class="btn-secondary-modern" data-bs-dismiss="modal">Cancel</button>
-                <button type="submit" name="upload_xlsx" class="btn-primary-modern"><i class="fas fa-upload"></i> Upload Data</button>
+            <div class="modal-body">
+                <div class="email-import-dropzone" id="emailImportDropzone">
+                    <input type="file" name="xlsx_file" id="emailImportFile" class="visually-hidden"
+                           accept=".xlsx" aria-describedby="emailImportFileStatus" required>
+                    <label for="emailImportFile">
+                        <span class="email-import-upload-icon"><i class="fas fa-arrow-up-from-bracket" aria-hidden="true"></i></span>
+                        <span class="email-import-drop-title">Drop an Excel workbook here</span>
+                        <span class="email-import-browse">Browse files</span>
+                        <small>One .xlsx file</small>
+                    </label>
+                </div>
+                <div class="email-import-selection" id="emailImportSelection" hidden>
+                    <span class="email-import-upload-icon"><i class="fas fa-file-excel" aria-hidden="true"></i></span>
+                    <div>
+                        <strong id="emailImportFileName"></strong>
+                        <small>Ready to import</small>
+                    </div>
+                    <button type="button" class="btn-custom btn-custom-secondary" id="emailImportRemove">Remove</button>
+                </div>
+                <p id="emailImportFileStatus" class="email-import-file-status text-danger" role="status" hidden></p>
+                <details class="email-import-instructions">
+                    <summary>Workbook format</summary>
+                    <p>Put the column names in the first row.</p>
+                    <ul aria-label="Suggested column headers">
+                        <li>company</li><li>email</li><li>name</li><li>designation</li><li>department</li>
+                    </ul>
+                </details>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn-custom btn-custom-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn-custom btn-custom-primary" id="emailImportSubmit">
+                    <span>Import Workbook</span>
+                </button>
             </div>
         </form>
     </div>
@@ -1215,6 +1241,9 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
 </dialog><style>#emailViewDialog::backdrop{background:#112b4866;backdrop-filter:blur(4px)}#emailViewBody dt{color:#64748b;font-weight:600}#emailViewBody dd{margin:0;overflow-wrap:anywhere}</style>
 <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+<?php if ($is_admin): ?>
+<script src="js/email_import_dialog.js?v=<?= filemtime(__DIR__ . '/js/email_import_dialog.js') ?>"></script>
+<?php endif; ?>
 <script>
     // Toggle between Unlock view and Change Master Password view
     function toggleMasterPasswordView(mode) {

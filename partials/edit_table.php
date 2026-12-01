@@ -7,6 +7,7 @@
  *   $EDIT_COLUMNS : ordered list: ['label'=>'...', 'key'=>'...', 'type'=>'ro'|'text'|'number'|'date'|'textarea']
  *                   'ro'  -> read-only (shown in table, posted as hidden input unchanged)
  *   $EDIT_HW      : bool  -> include H/W replacement history editor fields
+ *   $EDIT_COMPACT_ACTIONS : bool -> show three labeled actions without a repeated asset tag
  *   $items, $company_code, $category, $table_name, $total_items, $search,
  *   $page, $total_pages   : provided by surrounding edit block
  */
@@ -15,6 +16,7 @@ if (empty($EDIT_COLUMNS)) {
 }
 $EDIT_ACTIONS_FIRST = $EDIT_ACTIONS_FIRST ?? true;
 $EDIT_PREMIUM = $EDIT_PREMIUM ?? true;
+$compactActions = !empty($EDIT_COMPACT_ACTIONS);
 $edit_page = basename($_SERVER['PHP_SELF'] ?? '');
 $edit_cc   = get_custom_columns($pdo, $table_name, $company_code);
 $edit_ro_keys = [];
@@ -28,7 +30,7 @@ foreach ($EDIT_COLUMNS as $_ec) {
 <div class="search-container search-container-modern">
   <form class="search-form d-flex align-items-center" action="<?= htmlspecialchars($edit_page) ?>" method="GET" style="margin-bottom: 0;">
     <i class="fa fa-search search-prefix" aria-hidden="true"></i>
-    <input type="text" class="form-control form-control-sm me-2" placeholder="Search by Purbani / PRD Serial / Used for..." name="search" value="<?= htmlspecialchars($search ?? '') ?>" required>
+    <input type="search" class="form-control form-control-sm" aria-label="Search asset records" placeholder="Search by asset tag, serial or usage" name="search" value="<?= htmlspecialchars($search ?? '') ?>" required>
     <input type="hidden" name="action" value="edit">
     <input type="hidden" name="company" value="<?= htmlspecialchars($company_code) ?>">
     <input type="hidden" name="category" value="<?= htmlspecialchars($category) ?>">
@@ -39,7 +41,7 @@ foreach ($EDIT_COLUMNS as $_ec) {
       <i class="fa fa-times"></i> Clear
     </a>
   <?php endif; ?>
-  <span class="total-pill"><?= htmlspecialchars($category) ?>: <?= $total_items ?></span>
+  <span class="total-pill"><?= number_format((int)$total_items) ?> records</span>
   <?php if ($total_items > 0): ?>
     <button type="button" class="btn btn-sm btn-danger" onclick="confirmDeleteAll()"><i class="fa fa-trash-alt"></i> Delete All</button>
   <?php endif; ?>
@@ -77,26 +79,38 @@ foreach ($EDIT_COLUMNS as $_ec) {
 <?php endif; ?>
 
 <!-- Table Card Section -->
-<div class="edit-table-container view-table-container">
-  <table class="edit-table table table-hover" id="categoryEditTable">
+<div class="edit-table-container view-table-container" role="region" aria-label="<?= htmlspecialchars($category) ?> records. Scroll horizontally to view more columns." tabindex="0">
+  <table class="edit-table table table-hover<?= $compactActions ? ' edit-actions-inline' : '' ?>" id="categoryEditTable">
     <thead>
       <tr>
-        <?php if(!empty($EDIT_ACTIONS_FIRST)):?><th class="actions-column">Action</th><?php endif;?>
+        <?php if(!empty($EDIT_ACTIONS_FIRST)):?><th class="actions-column" scope="col">Action</th><?php endif;?>
         <?php foreach ($EDIT_COLUMNS as $ed): ?>
-          <th><?= htmlspecialchars($ed['label']) ?></th>
+          <th scope="col"><?= htmlspecialchars($ed['label']) ?></th>
         <?php endforeach; ?>
         <?= render_custom_view_th($pdo, $table_name, $company_code) ?>
         <?php if(empty($EDIT_ACTIONS_FIRST)):?><th class="actions-column">Actions</th><?php endif;?>
       </tr>
     </thead>
     <tbody>
-      <?php foreach ($items as $item): ob_start(); ?>
+      <?php foreach ($items as $item):
+        $actionTag = htmlspecialchars(json_encode((string)($item['purbani_serial_number'] ?? ''), JSON_INVALID_UTF8_SUBSTITUTE), ENT_QUOTES, 'UTF-8');
+        ob_start();
+      ?>
           <td class="actions-column">
             <div class="button-group">
-              <button type="button" class="btn btn-outline-primary btn-sm pill-btn" title="Edit" onclick='openEditModal(<?= json_encode($item, JSON_HEX_APOS | JSON_HEX_QUOT) ?>)'><i class="fa fa-edit"></i> <span>Edit</span></button>
-              <button type="button" class="btn btn-outline-danger btn-sm icon-btn" title="Delete" onclick="confirmDelete('<?= $item['purbani_serial_number'] ?>')"><i class="fa fa-trash-alt"></i></button>
-              <button type="button" class="btn btn-outline-warning btn-sm icon-btn" title="Scrap" onclick="confirmScrap('<?= $item['purbani_serial_number'] ?>')"><i class="fa fa-ban"></i></button>
+              <button type="button" class="btn btn-outline-primary btn-sm <?= $compactActions ? 'asset-action-button' : 'pill-btn' ?>" title="Edit" onclick='openEditModal(<?= json_encode($item, JSON_HEX_APOS | JSON_HEX_QUOT) ?>)'>
+                <i class="fa fa-edit" aria-hidden="true"></i> <span>Edit</span>
+              </button>
+              <button type="button" class="btn btn-outline-danger btn-sm <?= $compactActions ? 'asset-action-button' : 'icon-btn' ?>" title="Delete" aria-label="Delete asset" onclick="confirmDelete(<?= $actionTag ?>)">
+                <i class="fa fa-trash-alt" aria-hidden="true"></i><?php if ($compactActions): ?> <span>Delete</span><?php endif; ?>
+              </button>
+              <button type="button" class="btn btn-outline-warning btn-sm <?= $compactActions ? 'asset-action-button' : 'icon-btn' ?>" title="Scrap" aria-label="Scrap asset" onclick="confirmScrap(<?= $actionTag ?>)">
+                <i class="fa fa-ban" aria-hidden="true"></i><?php if ($compactActions): ?> <span>Scrap</span><?php endif; ?>
+              </button>
             </div>
+            <?php if (!$compactActions && !empty($EDIT_PREMIUM) && !empty($EDIT_ACTIONS_FIRST) && !empty($item['purbani_serial_number'])): ?>
+              <span class="edit-action-tag"><?= htmlspecialchars($item['purbani_serial_number']) ?></span>
+            <?php endif; ?>
           </td>
       <?php $edit_actions_html=ob_get_clean(); ?>
         <tr>
@@ -132,7 +146,7 @@ foreach ($EDIT_COLUMNS as $_ec) {
             <?php elseif ($key === 'present_condition'): ?>
               <td><span class="condition-badge"><?= htmlspecialchars($val) ?></span></td>
             <?php elseif ($key === 'comments'): ?>
-              <td class="comments-cell"><?= htmlspecialchars($val) ?></td>
+              <td class="comments-cell"><?= trim((string)$val) !== '' ? htmlspecialchars($val) : '—' ?></td>
             <?php elseif ($key === 'h_w_replace_history'): ?>
               <td><button class="btn btn-link btn-sm edit-hist-link" type="button" data-bs-toggle="modal" data-bs-target="#editHistModal" data-history="<?= htmlspecialchars(str_replace("\n", '<br>', $val)) ?>"><i class="fa-regular fa-clock me-1"></i>View</button></td>
             <?php else: ?>
@@ -171,12 +185,12 @@ foreach ($EDIT_COLUMNS as $_ec) {
               $typ = $ec['type'];
               $fid = 'edit_' . $key;
             ?>
-              <div class="col-md-4">
-                <label class="form-label"><?= htmlspecialchars($ec['label']) ?></label>
+              <div class="<?= $key === 'comments' ? 'col-12' : 'col-md-4' ?>">
+                <label class="form-label" for="<?= htmlspecialchars($fid) ?>"><?= htmlspecialchars($ec['label']) ?></label>
                 <?php if ($typ === 'date'): ?>
                   <input type="date" class="form-control" name="<?= htmlspecialchars($key) ?>" id="<?= htmlspecialchars($fid) ?>">
                 <?php elseif ($typ === 'textarea'): ?>
-                  <textarea class="form-control" name="<?= htmlspecialchars($key) ?>" id="<?= htmlspecialchars($fid) ?>" rows="2"></textarea>
+                  <textarea class="form-control" name="<?= htmlspecialchars($key) ?>" id="<?= htmlspecialchars($fid) ?>" rows="<?= $key === 'comments' ? 4 : 2 ?>"></textarea>
                 <?php elseif ($typ === 'select'): ?>
                   <select class="form-select" name="<?= htmlspecialchars($key) ?>" id="<?= htmlspecialchars($fid) ?>">
                     <?php foreach (($ec['options'] ?? []) as $opt): ?>

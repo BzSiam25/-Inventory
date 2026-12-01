@@ -22,3 +22,172 @@ body.asset-edit-workspace>.container,body.asset-edit-workspace>.container-fluid{
 .asset-edit-workspace :is(#categoryEditTable,#serverEditTable) th{padding:9px 12px}
 .asset-edit-workspace .pagination{margin:10px 0 4px!important}
 @media(max-width:600px){.asset-edit-workspace .asset-edit-heading>div{display:block}.asset-edit-workspace .asset-edit-heading p{display:none}.asset-edit-workspace .asset-edit-heading h1{font-size:18px}.asset-edit-workspace .search-container-modern{flex-wrap:wrap!important}}
+
+/* The edit workspace takes precedence over legacy category table styles. */
+.asset-edit-workspace .edit-table-container:has(#categoryEditTable) {
+    max-height: max(190px, calc(100dvh - 150px)) !important;
+    margin-bottom: 0 !important;
+    border-color: #d1deef !important;
+}
+
+.asset-edit-workspace .search-container-modern {
+    flex-wrap: wrap !important;
+    gap: 10px !important;
+    padding: 9px 12px !important;
+}
+
+.asset-edit-workspace .search-form > .btn-primary {
+    flex: 0 0 auto;
+    background: #2459ba !important;
+    border-color: #2459ba !important;
+}
+
+.asset-edit-workspace .search-form > .btn-primary i {
+    font-size: 12px;
+}
+
+.asset-edit-workspace .search-container-modern > .btn-danger {
+    background: #fff1f2 !important;
+    border-color: #f1cbd1 !important;
+    color: #ab2638 !important;
+}
+
+.asset-edit-workspace #categoryEditTable {
+    border-collapse: separate !important;
+}
+
+.asset-edit-workspace #categoryEditTable thead th {
+    z-index: 3 !important;
+    font-size: 11px !important;
+    text-transform: none !important;
+    letter-spacing: 0 !important;
+}
+
+.asset-edit-workspace #categoryEditTable thead th.actions-column {
+    z-index: 4 !important;
+    text-align: center !important;
+}
+
+.asset-edit-workspace #categoryEditTable tbody td.actions-column {
+    z-index: 2;
+    padding: 7px 9px !important;
+    background: #fff;
+}
+
+.asset-edit-workspace #categoryEditTable tbody tr:nth-child(even) > .actions-column {
+    background: #f6f9fd;
+}
+
+.asset-edit-workspace #categoryEditTable tbody tr:hover > .actions-column {
+    background: #edf4ff;
+}
+
+.asset-edit-workspace #categoryEditTable .actions-column .button-group {
+    justify-content: center;
+    flex-wrap: nowrap !important;
+    gap: 5px !important;
+}
+
+.asset-edit-workspace #categoryEditTable .actions-column .btn {
+    flex: 0 0 auto;
+    width: auto !important;
+    min-width: 0 !important;
+    min-height: 28px;
+    margin: 0 !important;
+    font-size: 11px !important;
+    text-transform: none;
+    letter-spacing: 0;
+}
+
+.asset-edit-workspace #categoryEditTable .actions-column .pill-btn {
+    padding: 4px 8px !important;
+}
+
+.asset-edit-workspace #categoryEditTable .actions-column .icon-btn {
+    width: 28px !important;
+    height: 28px !important;
+}
+
+.edit-action-tag {
+    display: block;
+    margin-top: 3px;
+    color: #526985;
+    font-size: 10px;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.asset-edit-workspace #categoryEditTable td.comments-cell {
+    min-width: 240px;
+    max-width: 340px !important;
+    text-align: start;
+    font-style: normal !important;
+    white-space: pre-wrap !important;
+    overflow-wrap: anywhere;
+    text-overflow: clip !important;
+}
+
+.asset-edit-workspace #categoryEditTable.edit-actions-inline .actions-column {
+    width: 208px;
+    min-width: 208px;
+}
+
+.asset-edit-workspace #categoryEditTable.edit-actions-inline .actions-column .asset-action-button {
+    --action-color: #fff;
+    --action-background: #2459ba;
+    --action-border: #2459ba;
+    --action-hover: #1b4798;
+    --action-focus: #2459ba;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    min-width: 48px !important;
+    min-height: 32px;
+    padding: 4px 8px !important;
+    border: 1px solid var(--action-border);
+    border-radius: 6px;
+    background: var(--action-background);
+    color: var(--action-color);
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+}
+
+.asset-edit-workspace #categoryEditTable.edit-actions-inline .asset-action-button i {
+    font-size: 11px;
+}
+
+.asset-edit-workspace #categoryEditTable.edit-actions-inline .asset-action-button.btn-outline-danger {
+    --action-color: #a42838;
+    --action-background: #fff;
+    --action-border: #d5dfed;
+    --action-hover: #fff0f2;
+    --action-focus: #a42838;
+}
+
+.asset-edit-workspace #categoryEditTable.edit-actions-inline .asset-action-button.btn-outline-warning {
+    --action-color: #80520e;
+    --action-background: #fff;
+    --action-border: #d5dfed;
+    --action-hover: #fff6e7;
+    --action-focus: #80520e;
+}
+
+.asset-edit-workspace #categoryEditTable.edit-actions-inline .asset-action-button:hover,
+.asset-edit-workspace #categoryEditTable.edit-actions-inline .asset-action-button:focus-visible {
+    border-color: var(--action-focus);
+    background: var(--action-hover);
+    color: var(--action-color);
+}
+
+.asset-edit-workspace #categoryEditTable.edit-actions-inline .asset-action-button:focus-visible {
+    outline: 2px solid var(--action-focus);
+    outline-offset: 1px;
+}
+
+@media (max-width: 600px) {
+    .asset-edit-workspace .edit-table-container:has(#categoryEditTable) {
+        max-height: max(180px, calc(100dvh - 195px)) !important;
+    }
+}

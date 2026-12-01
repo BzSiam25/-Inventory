@@ -1573,6 +1573,7 @@ body, .main-content, .container-fluid {
         // ============ Modern edit block (shared partial) ============
         $EDIT_COLUMNS = include __DIR__ . '/partials/cfg_laptop.php';
         $EDIT_HW = true;
+        $EDIT_COMPACT_ACTIONS = true;
         include __DIR__ . '/partials/edit_table.php';
         ?>
 
