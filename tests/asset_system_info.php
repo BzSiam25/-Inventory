@@ -1,0 +1,117 @@
+<?php
+if (PHP_SAPI !== 'cli') exit;
+session_set_save_handler(fn() => true, fn() => true, fn() => '', fn() => true, fn() => true, fn() => 0);
+session_start();
+require __DIR__ . '/../config.php';
+require_once __DIR__ . '/../custom_columns_helper.php';
+
+function system_info_check(bool $condition, string $message): void {
+    if (!$condition) throw new RuntimeException($message);
+}
+
+ensure_custom_columns_table($pdo);
+ensure_asset_system_info_schema($pdo);
+$token = 'SYSIT-' . bin2hex(random_bytes(5));
+$category = 'printer';
+$categoryId = (int)$pdo->query("SELECT id FROM categories WHERE slug = 'printer'")->fetchColumn();
+system_info_check($categoryId > 0, 'Printer fixture category missing.');
+$save = function (string $company, string $tag, array $details, string $stockTag = '') use ($pdo, $category): int {
+    $_POST = ['system_info' => $details, 'stock_in_ref_serial' => $stockTag];
+    $statement = $pdo->prepare("INSERT INTO printer (company_code, purbani_serial_number, item_name, brand_model, present_condition)
+        VALUES (?, ?, ?, ?, ?)");
+    system_info_check(save_asset_entry($pdo, $statement, $category, $company, [$company, $tag, 'Printer', 'Fixture Model', 'Running']),
+        'The shared Add Asset save failed.');
+    return $statement->savedAssetId();
+};
+$filters = ['search' => $token];
+$list = fn(bool $includeSystemInfo) => asset_system_info_directory($pdo, $filters, 1, 50, $includeSystemInfo);
+
+$pdo->beginTransaction();
+try {
+    $label = 'Fixture Rack ' . $token;
+    $customKey = custom_column_key($label);
+    [$ok, $message] = add_custom_column($pdo, $category, $label, 'number', 'HO', 'system_info_pc_name', 'system_info');
+    system_info_check($ok, $message);
+    $columns = array_column(asset_system_info_custom_columns($pdo, $category, 'HO'), null, 'column_name');
+    system_info_check($columns[$customKey]['position_after'] === 'system_info_pc_name', 'System Info column lost its position.');
+    system_info_check(!in_array($customKey, array_column(get_custom_columns($pdo, $category, 'HO'), 'column_name'), true),
+        'System Info leaked into ordinary asset fields.');
+    system_info_check(!in_array($customKey, array_column(asset_system_info_custom_columns($pdo, $category, 'KTL'), 'column_name'), true),
+        'System Info column definition crossed company boundaries.');
+
+    ob_start();
+    render_asset_system_info_fields($pdo, $category, 'HO');
+    $fields = ob_get_clean();
+    system_info_check(substr_count($fields, 'name="system_info[') >= 7 && str_contains($fields, 'data-cc-after="system_info_pc_name"'),
+        'System Info inputs or custom positioning metadata were missing.');
+
+    $ho = $save('HO', 'HO-' . $token . '-A', ['ip_address' => '192.0.2.10', 'login_credentials' => 'fixture/fixture', 'vnc_password' => 'fixture', $customKey => '0']);
+    $customOnly = $save('HO', 'HO-' . $token . '-B', [$customKey => '0']);
+    $blank = $save('HO', 'HO-' . $token . '-C', ['pc_name' => ' ', 'forged_field' => 'ignore']);
+    $secondCompany = $save('KTL', 'KTL-' . $token . '-D', ['os_version' => 'Fixture OS']);
+
+    $stockTag = 'HO-' . $token . '-E';
+    $stock = $save('HO', $stockTag, ['pc_name' => 'Fixture PC']);
+    InventoryCompanyScope::$active = true;
+    InventoryCompanyScope::$aliases = ['HO', 'Head Office'];
+    $updated = $save('HO', 'HO-' . $token . '-F', ['mac_address' => '00:00:5E:00:53:01'], $stockTag);
+    InventoryCompanyScope::$active = false;
+    system_info_check($stock === $updated, 'Stock assignment created a duplicate or attached System Info to the wrong asset.');
+
+    $legacyTag = 'HO-' . $token . '-G';
+    $legacyAsset = $save('HO', $legacyTag, []);
+    $insert = $pdo->prepare("INSERT INTO system_info (company, device_type, purbani_serial_number, Host_name) VALUES (?, 'Printer', ?, ?)");
+    $insert->execute(['HO', $legacyTag, 'Legacy fixture PC']);
+    $insert->execute(['HO', 'HO-' . $token . '-Unlinked', 'Unlinked fixture PC']);
+
+    $with = $list(true);
+    $without = $list(false);
+    $withIds = array_column($with['rows'], 'asset_id');
+    foreach ([$ho, $customOnly, $stock, $legacyAsset, $secondCompany, $blank] as $id) {
+        system_info_check(in_array($id, $withIds), 'An asset was missing from the With view.');
+    }
+    system_info_check($withIds === array_column($without['rows'], 'asset_id') && $with['total'] === 7
+        && $without['total'] === $with['total'] && $without['details'] === [] && $without['legacyDetails'] === [],
+        'With and Without must show the same records, and Without must skip System Info data.');
+    $columns = asset_system_info_columns($pdo, $filters, true);
+    $summaryColumns = asset_system_info_columns($pdo, $filters, false);
+    system_info_check(isset($columns['ip_address'], $columns['custom:' . $customKey]) && count($summaryColumns) === 4,
+        'The display columns do not match the selected mode.');
+    $hoPrinterColumns = asset_system_info_columns($pdo, ['companies' => ['HO'], 'category' => 'Printer'], true);
+    $ktlPrinterColumns = asset_system_info_columns($pdo, ['companies' => ['KTL'], 'category' => 'Printer'], true);
+    system_info_check(isset($hoPrinterColumns['custom:' . $customKey]) && !isset($ktlPrinterColumns['custom:' . $customKey]),
+        'Custom columns did not follow the company and category filters.');
+    $singlePage = asset_system_info_directory($pdo, $filters, 2, 2, true);
+    $allPages = asset_system_info_directory($pdo, $filters, 2, null, true);
+    system_info_check(count($singlePage['rows']) === 2 && count($allPages['rows']) === 7, 'An export only included the current page.');
+    $cells = asset_system_info_export_rows($allPages, $columns, []);
+    $summary = asset_system_info_export_rows($without, $summaryColumns, []);
+    $tagPosition = array_search('asset_tag', array_keys($columns), true);
+    $byTag = array_column($cells, null, $tagPosition);
+    $tag = 'HO-' . $token . '-A';
+    $loginPosition = array_search('login_credentials', array_keys($columns), true);
+    $customPosition = array_search('custom:' . $customKey, array_keys($columns), true);
+    system_info_check($byTag[$tag][$loginPosition] === 'Masked' && $byTag[$tag][$customPosition] === '0'
+        && !str_contains(json_encode($cells), 'fixture/fixture') && count($summary[0]) === 4,
+        'Export values, masking or mode-specific columns were incorrect.');
+    system_info_check($with['details'][$customOnly]['custom'][$customKey]['value'] === '0', 'Custom-only zero value was lost.');
+    system_info_check($with['details'][$stock]['pc_name'] === 'Fixture PC' && isset($with['details'][$stock]['mac_address']),
+        'Updating one field erased existing details.');
+    $query = $pdo->prepare('SELECT custom_fields FROM assets WHERE id = ?');
+    $query->execute([$ho]);
+    $json = (string)$query->fetchColumn();
+    system_info_check(!str_contains($json, 'fixture/fixture') && !str_contains($json, $customKey), 'System Info was saved into public asset JSON.');
+
+    InventoryCompanyScope::$active = true;
+    InventoryCompanyScope::$aliases = ['HO', 'Head Office'];
+    $scoped = $list(true);
+    system_info_check($scoped['total'] === 6 && !isset($scoped['details'][$secondCompany]), 'Another company was visible in the directory.');
+    $scopedCompany = asset_system_info_directory($pdo, $filters + ['companies' => ['KTL']], 1, null, true);
+    system_info_check($scopedCompany['total'] === 0, 'An export could select another company.');
+    InventoryCompanyScope::$active = false;
+    $pdo->rollBack();
+    echo "PASS: Add Asset system fields, column modes, all-page exports, credential masking, legacy records and company scope. Fixtures rolled back.\n";
+} finally {
+    InventoryCompanyScope::$active = false;
+    if ($pdo->inTransaction()) $pdo->rollBack();
+}

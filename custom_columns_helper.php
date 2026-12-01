@@ -4,6 +4,24 @@
 // - system_info table: uses physical ALTER TABLE columns exclusively (isolated from assets).
 // - All other categories: uses assets.custom_fields JSON for dynamic field discovery.
 
+require_once __DIR__ . '/asset_system_info_helper.php';
+
+if (!function_exists('asset_entry_sections')) {
+function asset_entry_sections(): array {
+    return [
+        'general' => 'General Information',
+        'specification' => 'Asset Specification',
+        'assignment' => 'Assignment Information',
+        'employee' => 'Employee Information',
+        'purchase' => 'Purchase Information',
+        'warranty' => 'Warranty Information',
+        'system_info' => 'System Info',
+        'additional' => 'Additional Information',
+        'custom' => 'Custom Fields',
+    ];
+}
+}
+
 if (!function_exists('get_category_built_in_fields')) {
     /**
      * Predefined standard & category fields that have fixed HTML inputs
@@ -126,6 +144,10 @@ if (!function_exists('ensure_custom_columns_table')) {
             if ($pos_check && !$pos_check->fetch()) {
                 $pdo->exec("ALTER TABLE custom_columns ADD COLUMN position_after VARCHAR(100) NULL DEFAULT NULL AFTER data_type");
             }
+            $section_check = $pdo->query("SHOW COLUMNS FROM custom_columns LIKE 'entry_section'");
+            if ($section_check && !$section_check->fetch()) {
+                $pdo->exec("ALTER TABLE custom_columns ADD COLUMN entry_section VARCHAR(32) NULL DEFAULT NULL AFTER position_after");
+            }
             $ensured = true;
         } catch (Exception $e) {}
     }
@@ -143,7 +165,7 @@ if (!function_exists('get_custom_columns')) {
      *
      * @return array list of ['id','table_name','column_name','label','data_type','company_code']
      */
-    function get_custom_columns($pdo, $table_name, $company_code = null) {
+    function get_custom_columns($pdo, $table_name, $company_code = null, bool $includeSystemInfo = false) {
         if (empty($table_name)) return [];
 
         $table    = strtolower(trim(str_replace(['-', ' '], '_', $table_name)));
@@ -202,15 +224,16 @@ if (!function_exists('get_custom_columns')) {
             // Do NOT scan or guess from assets.custom_fields JSON
             ensure_custom_columns_table($pdo);
             $params = [$table, $slug];
+            $section_clause = $includeSystemInfo ? '' : " AND (entry_section IS NULL OR entry_section <> 'system_info')";
             $comp_clause = "";
             if (!empty($company_code)) {
                 $comp_clause = " AND (company_code = ? OR company_code IS NULL OR company_code = '')";
                 $params[] = trim($company_code);
             }
             $stmt = $pdo->prepare("
-                SELECT id, category_slug, company_code, column_name, label, data_type, position_after
+                SELECT id, category_slug, company_code, column_name, label, data_type, position_after, entry_section
                 FROM custom_columns
-                WHERE (category_slug = ? OR category_slug = ?) $comp_clause
+                WHERE (category_slug = ? OR category_slug = ?) $comp_clause $section_clause
                 ORDER BY id ASC
             ");
             $stmt->execute($params);
@@ -228,7 +251,8 @@ if (!function_exists('get_custom_columns')) {
                     'label'       => $r['label'] ?: ucwords(str_replace(['_', '-'], ' ', $col)),
                     'data_type'   => $r['data_type'] ?: 'text',
                     'company_code'=> $r['company_code'] ?? null,
-                    'position_after' => $r['position_after'] ?? ''
+                    'position_after' => $r['position_after'] ?? '',
+                    'entry_section' => $r['entry_section'] ?? '',
                 ];
             }
         } catch (Exception $e) {
@@ -246,7 +270,7 @@ if (!function_exists('get_custom_columns')) {
      *
      * @return array [success(bool), message(string)]
      */
-    function add_custom_column($pdo, $table_name, $label, $data_type = 'text', $company_code = null, $position_after = '') {
+    function add_custom_column($pdo, $table_name, $label, $data_type = 'text', $company_code = null, $position_after = '', $entrySection = '') {
         $label = trim($label);
         $position_after = strtolower(trim((string)$position_after));
         if ($position_after !== '__first__') {
@@ -266,10 +290,15 @@ if (!function_exists('get_custom_columns')) {
         $slug  = strtolower(trim(str_replace('_', '-', $table_name)));
         $company_code = !empty($company_code) ? trim($company_code) : 'HO';
         if (!preg_match('/^[a-z][a-z0-9_]*$/D',$table)) return [false,'Select a valid category before adding a field.'];
+        if (!is_string($entrySection) || ($entrySection !== '' && !isset(asset_entry_sections()[$entrySection]))) {
+            return [false, 'Select a valid section.'];
+        }
 
         // Guard against adding built-in core columns
         $built_in = get_category_built_in_fields($table);
-        if (isset($built_in[$base])) {
+        $systemLabels = array_map('custom_column_key', asset_system_info_fields());
+        if (isset($built_in[$base]) || ($entrySection === 'system_info'
+                && (isset($systemLabels[$base]) || in_array($base, $systemLabels, true)))) {
             return [false, "Field '{$label}' is a standard system field and cannot be added as a custom column."];
         }
 
@@ -304,12 +333,22 @@ if (!function_exists('get_custom_columns')) {
 
             // ── OTHER CATEGORIES: explicit registry in custom_columns table ────────
             ensure_custom_columns_table($pdo);
+            $isSystemInfo = $entrySection === 'system_info';
+            foreach (get_custom_columns($pdo, $table, $company_code, true) as $column) {
+                if ($column['column_name'] === $base && ($column['entry_section'] === 'system_info') !== $isSystemInfo) {
+                    return [false, "A field named '{$label}' already exists in a different section."];
+                }
+            }
             $stmt_ins = $pdo->prepare("
-                INSERT INTO custom_columns (category_slug, company_code, column_name, label, data_type, position_after)
-                VALUES (?, ?, ?, ?, ?, ?)
-                ON DUPLICATE KEY UPDATE label = VALUES(label), data_type = VALUES(data_type), position_after = VALUES(position_after)
+                INSERT INTO custom_columns (category_slug, company_code, column_name, label, data_type, position_after, entry_section)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON DUPLICATE KEY UPDATE label = VALUES(label), data_type = VALUES(data_type),
+                    position_after = VALUES(position_after), entry_section = VALUES(entry_section)
             ");
-            $stmt_ins->execute([$table, $company_code, $base, $label, $data_type, $position_after !== '' ? $position_after : null]);
+            $stmt_ins->execute([$table, $company_code, $base, $label, $data_type, $position_after ?: null, $entrySection ?: null]);
+            if ($isSystemInfo) {
+                return [true, "Custom field '{$label}' added to System Info."];
+            }
 
             // Also ensure category assets have this JSON key initialized for this company
             $stmt_cat = $pdo->prepare("SELECT id FROM categories WHERE slug = ? OR slug = ? LIMIT 1");
@@ -381,6 +420,7 @@ if (!function_exists('get_custom_columns')) {
 
             // ── OTHER CATEGORIES: explicit registry removal ────────────────────
             ensure_custom_columns_table($pdo);
+            $registered = array_column(get_custom_columns($pdo, $table, $company_code, true), null, 'column_name');
             if (!empty($company_code)) {
                 $stmt_del = $pdo->prepare("
                     DELETE FROM custom_columns 
@@ -398,7 +438,7 @@ if (!function_exists('get_custom_columns')) {
 
             // Removing a displayed standard business field must retain historical values.
             // Its registry entry controls visibility, while provenance remains with the asset.
-            if (isset(get_category_built_in_fields()[$col])) {
+            if (($registered[$col]['entry_section'] ?? '') === 'system_info' || isset(get_category_built_in_fields()[$col])) {
                 return [true, "Custom field '{$column_name}' removed from this category's form."];
             }
             // Also remove from assets custom_fields
@@ -453,6 +493,7 @@ if (!function_exists('get_custom_columns')) {
             $label = htmlspecialchars($cc['label']);
             $type  = $cc['data_type'];
             $after = ' data-cc-after="' . htmlspecialchars($cc['position_after'] ?? '') . '"';
+            $after .= ' data-entry-section="' . htmlspecialchars($cc['entry_section'] ?? '') . '"';
             if ($type === 'date') {
                 $input = '<input type="date" class="form-control" id="' . $col . '" name="' . $col . '" placeholder="' . $label . '"' . $after . '>';
             } elseif ($type === 'number') {
@@ -588,7 +629,7 @@ if (!function_exists('handle_custom_column_post_action')) {
             $redirect_page = basename($_SERVER['PHP_SELF']);
 
             if ($_POST['cc_action'] === 'add_column') {
-                $res = add_custom_column($pdo, $target_table, $_POST['cc_label'] ?? '', $_POST['cc_type'] ?? 'text', $target_comp, $_POST['cc_after'] ?? '');
+                $res = add_custom_column($pdo, $target_table, $_POST['cc_label'] ?? '', $_POST['cc_type'] ?? 'text', $target_comp, $_POST['cc_after'] ?? '', $_POST['cc_section'] ?? '');
                 $_SESSION['message'] = $res[1];
                 $_SESSION['alert_type'] = $res[0] ? 'success' : 'danger';
                 header("Location: {$redirect_page}?company=" . urlencode($target_comp) . "&action=entry&category=" . urlencode($target_cat));

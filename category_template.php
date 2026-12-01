@@ -69,7 +69,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['cc_action'])) {
     $target_cat = !empty($_POST['category']) ? trim($_POST['category']) : $category;
     $target_table = get_table_for_category($pdo, $target_cat);
     if ($_POST['cc_action'] === 'add_column') {
-        $res = add_custom_column($pdo, $target_table, $_POST['cc_label'] ?? '', $_POST['cc_type'] ?? 'text', $target_comp, $_POST['cc_after'] ?? '');
+        $res = add_custom_column($pdo, $target_table, $_POST['cc_label'] ?? '', $_POST['cc_type'] ?? 'text', $target_comp, $_POST['cc_after'] ?? '', $_POST['cc_section'] ?? '');
         $_SESSION['message'] = $res[1];
         $_SESSION['alert_type'] = $res[0] ? 'success' : 'danger';
         header("Location: category_template.php?company=" . urlencode($target_comp) . "&action=entry&category=" . urlencode($target_cat));
@@ -165,7 +165,7 @@ if (empty($item_name)) {
         $stmt->bindValue($ph, $bv);
     }
 
-    if ($stmt->execute()) {
+    if (save_asset_entry($pdo, $stmt, $category, $company_code)) {
       $_SESSION['message'] = "New Record created successfully!";
       $_SESSION['alert_type'] = "success";
 

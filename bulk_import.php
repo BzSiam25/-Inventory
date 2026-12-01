@@ -6,12 +6,9 @@ if (!isset($action) || $action !== 'entry') {
 }
 
 // Pass PHP variables to JS
-$js_factory_names = isset($factory_names) ? $factory_names : [];
-$js_short_names = isset($short_names) ? $short_names : [];
 $js_category = isset($category) ? $category : '';
 $js_company_code = isset($company_code) ? $company_code : '';
 $js_company_name = isset($company_name) ? $company_name : '';
-$js_action = isset($action) ? $action : '';
 
 // Fetch dynamic counts for dashboard metrics
 $total_assets = 0;
@@ -60,7 +57,7 @@ if (substr(strtolower($plural_category), -1) !== 's') {
 }
 
 require_once __DIR__ . '/custom_columns_helper.php';
-$entry_custom_columns = get_custom_columns($pdo, $js_category, $js_company_code);
+$entry_custom_columns = get_custom_columns($pdo, $js_category, $js_company_code, true);
 ?>
 
 <!-- Load SheetJS for Excel Reading and Writing -->
@@ -878,6 +875,9 @@ body > div {
         <div class="erp-form-body" id="erpFormBodyContainer">
             <!-- The native `<form>` will be moved here dynamically -->
         </div>
+        <template id="erpSystemInfoFields">
+            <?php render_asset_system_info_fields($pdo, $js_category, $js_company_code); ?>
+        </template>
     </div>
     </div>
 </div>
@@ -885,16 +885,7 @@ body > div {
 <!-- JavaScript Integration: BOTH ERP REDESIGN & BULK UPLOAD -->
 <script>
 document.addEventListener("DOMContentLoaded", () => {
-    const validCompanies = <?php echo json_encode(array_keys($js_factory_names)); ?>;
-    const validUniqueCodes = <?php echo json_encode($js_short_names); ?>;
-    const category = "<?php echo $js_category; ?>";
-    const company = "<?php echo $js_company_code; ?>";
-    const action = "<?php echo $js_action; ?>";
-    
-    // ----------------------------------------------------
-    // 1. Gather original fields and inputs
-    // ----------------------------------------------------
-    const formFields = [];
+    const sectionLabels = <?= json_encode(asset_entry_sections(), JSON_HEX_TAG) ?>;
     const originalForm = document.querySelector('.item-entry-form-container form');
     const originalContainer = document.querySelector('.item-entry-form-container');
     const erpMainContent = document.getElementById('erpMainContent');
@@ -903,31 +894,6 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!originalForm || !originalContainer) {
         return;
     }
-
-    const nativeInputs = originalForm.querySelectorAll('input, select, textarea');
-    nativeInputs.forEach(input => {
-        if (input.type === 'hidden' || input.type === 'submit' || input.tagName === 'BUTTON') return;
-        if (input.id === 'unique_code_input') return; // custom logic input
-        
-        let labelText = '';
-        if (input.id) {
-            const label = originalForm.querySelector(`label[for="${input.id}"]`);
-            if (label) {
-                labelText = label.textContent.replace('*', '').trim();
-            }
-        }
-        if (!labelText) {
-            labelText = input.name.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
-        }
-        
-        formFields.push({
-            name: input.name,
-            label: labelText,
-            required: input.required || input.hasAttribute('required'),
-            type: input.tagName === 'SELECT' ? 'select' : input.type,
-            options: input.tagName === 'SELECT' ? Array.from(input.options).map(o => o.value).filter(v => v !== '') : []
-        });
-    });
 
     // ----------------------------------------------------
     // 3. Move original Form into Redesigned Panel
@@ -946,30 +912,33 @@ document.addEventListener("DOMContentLoaded", () => {
     // 4. Redesign Input Fields Layout (Grouped sections)
     // ----------------------------------------------------
     const grouping = {
-        'General Information': [
+        general: [
             'company_code', 'unique_code', 'unique_code_input', 'prd_serial_number', 'item_name', 'motherboard'
         ],
-        'Asset Specification': [
+        specification: [
             'brand_model', 'specification', 'used_for', 'processor', 'ram', 'nv', 'ssd', 'hdd', 'display_size', 'type', 'color_bw', 'toner_cartiage', 'mode', 'quantity'
         ],
-        'Assignment Information': [
+        assignment: [
             'assignment_type', 'assigned_department'
         ],
-        'Employee Information': [
+        employee: [
             'existing_user', 'existing_user_id', 'existing_user_designation', 'existing_section', 'existing_dept', 'existing_company', 'user_designation', 'user_dept', 'user_id', 'existing_user_name'
         ],
-        'Purchase Information': [
+        purchase: [
             'purchased_for_user', 'purchased_for_user_id', 'purchased_for_user_designation', 'purchased_for_user_section', 'purchased_for_dept', 'purchased_for_user_company', 'purchase_date', 'purchase_from_vendor', 'purchase_from', 'purchase_for', 'assign_date'
         ],
-        'Warranty Information': [
+        warranty: [
             'replacement_warranty', 'service_warranty', 'warranty_period'
         ],
-        'Additional Information': [
+        system_info: [],
+        custom: [],
+        additional: [
             'present_condition', 'installed_location', 'servicing_date', 'comments'
         ]
     };
 
     const formElement = erpFormBodyContainer.querySelector('form');
+    formElement.appendChild(document.getElementById('erpSystemInfoFields').content.cloneNode(true));
     const formControls = [];
     const inputsToReorganize = formElement.querySelectorAll('input, select, textarea');
     
@@ -1025,7 +994,16 @@ document.addEventListener("DOMContentLoaded", () => {
         }
 
         fieldGroup.appendChild(input);
-        formControls.push({ name, element: fieldGroup, after: input.dataset.ccAfter || '' });
+        const explicitSection = input.dataset.entrySection || '';
+        const inferredSection = Object.keys(grouping).find(section => grouping[section].includes(name));
+        formControls.push({
+            name,
+            positionKey: explicitSection === 'system_info' ? input.id : name,
+            section: explicitSection || inferredSection || 'custom',
+            explicitSection,
+            element: fieldGroup,
+            after: input.dataset.ccAfter || ''
+        });
         parentDiv.style.display = 'none';
     });
 
@@ -1040,25 +1018,30 @@ document.addEventListener("DOMContentLoaded", () => {
         formGridWrapper.appendChild(stockInCard);
     }
 
-    Object.entries(grouping).forEach(([sectionTitle, fields]) => {
-        const matchingControls = formControls.filter(ctrl => fields.includes(ctrl.name));
+    const sectionIcons = {
+        general: 'fa-sliders-h',
+        specification: 'fa-laptop',
+        assignment: 'fa-tasks',
+        employee: 'fa-user-tie',
+        purchase: 'fa-shopping-cart',
+        warranty: 'fa-shield-alt',
+        system_info: 'fa-desktop',
+        custom: 'fa-list-alt',
+        additional: 'fa-info-circle'
+    };
+    const sectionGrids = new Map();
+    Object.keys(grouping).forEach(sectionKey => {
+        const matchingControls = formControls.filter(ctrl => ctrl.section === sectionKey);
         if (matchingControls.length === 0) return;
 
         const section = document.createElement('div');
         section.className = 'erp-form-section';
+        section.dataset.section = sectionKey;
         
         const title = document.createElement('h4');
         title.className = 'erp-section-title';
         
-        let icon = 'fa-info-circle';
-        if (sectionTitle.includes('General')) icon = 'fa-sliders-h';
-        if (sectionTitle.includes('Specification')) icon = 'fa-laptop';
-        if (sectionTitle.includes('Assignment')) icon = 'fa-tasks';
-        if (sectionTitle.includes('Employee')) icon = 'fa-user-tie';
-        if (sectionTitle.includes('Purchase')) icon = 'fa-shopping-cart';
-        if (sectionTitle.includes('Warranty')) icon = 'fa-shield-alt';
-        
-        title.innerHTML = `<i class="fas ${icon}"></i> ${sectionTitle}`;
+        title.innerHTML = `<i class="fas ${sectionIcons[sectionKey]}" aria-hidden="true"></i> ${sectionLabels[sectionKey]}`;
         section.appendChild(title);
 
         const divider = document.createElement('div');
@@ -1069,60 +1052,29 @@ document.addEventListener("DOMContentLoaded", () => {
         grid.className = 'erp-input-grid';
         
         matchingControls.forEach(ctrl => grid.appendChild(ctrl.element));
+        sectionGrids.set(sectionKey, grid);
         section.appendChild(grid);
         formGridWrapper.appendChild(section);
     });
 
-    // Append any controls not listed in grouping (e.g. dynamic custom columns)
-    const groupedNames = new Set();
-    Object.values(grouping).forEach(fields => fields.forEach(f => groupedNames.add(f)));
-    const leftoverControls = formControls.filter(ctrl => !groupedNames.has(ctrl.name));
-    if (leftoverControls.length > 0) {
-        const section = document.createElement('div');
-        section.className = 'erp-form-section';
-
-        const title = document.createElement('h4');
-        title.className = 'erp-section-title';
-        title.innerHTML = '<i class="fas fa-list-alt"></i> Custom Fields';
-        section.appendChild(title);
-
-        const divider = document.createElement('div');
-        divider.className = 'erp-section-divider';
-        section.appendChild(divider);
-
-        const grid = document.createElement('div');
-        grid.className = 'erp-input-grid';
-
-        leftoverControls.forEach(ctrl => grid.appendChild(ctrl.element));
-        section.appendChild(grid);
-
-        // Place custom fields BEFORE the "Additional Information" section (i.e. before Comments)
-        const extraSection = Array.from(formGridWrapper.children).find(
-            el => el.querySelector('.erp-section-title') && el.querySelector('.erp-section-title').textContent.includes('Additional')
-        );
-        if (extraSection) {
-            formGridWrapper.insertBefore(section, extraSection);
-        } else {
-            formGridWrapper.appendChild(section);
+    formControls.forEach(ctrl => {
+        if (!ctrl.after) return;
+        if (ctrl.after === '__first__') {
+            const grid = ctrl.explicitSection
+                ? sectionGrids.get(ctrl.explicitSection)
+                : sectionGrids.values().next().value;
+            grid?.prepend(ctrl.element);
+            return;
         }
-
-        // Move custom fields to the position chosen in "Add Column" (after a given field / at the beginning)
-        leftoverControls.forEach(ctrl => {
-            if (!ctrl.after) return;
-            if (ctrl.after === '__first__') {
-                const firstGrid = formGridWrapper.querySelector('.erp-form-section .erp-input-grid');
-                if (firstGrid) firstGrid.insertBefore(ctrl.element, firstGrid.firstChild);
-                return;
-            }
-            const target = formControls.find(c => c.name === ctrl.after && c !== ctrl);
-            if (target && target.element.parentNode) {
-                target.element.after(ctrl.element);
-            }
-        });
-        if (!grid.children.length) {
-            section.remove();
+        const target = formControls.find(candidate => candidate.positionKey === ctrl.after && candidate !== ctrl);
+        const targetSection = target?.element.closest('.erp-form-section')?.dataset.section;
+        if (targetSection && (ctrl.explicitSection ? targetSection === ctrl.explicitSection : targetSection !== 'system_info')) {
+            target.element.after(ctrl.element);
         }
-    }
+    });
+    sectionGrids.forEach(grid => {
+        if (!grid.children.length) grid.parentElement.remove();
+    });
 
     formElement.insertBefore(formGridWrapper, formElement.firstChild);
 
@@ -1130,6 +1082,20 @@ document.addEventListener("DOMContentLoaded", () => {
     const ccAddForm = document.querySelector('#ccAddModal form');
     ccAddForm?.querySelector('[name="cc_label"]')?.removeAttribute('placeholder');
     if (ccAddForm && !ccAddForm.querySelector('[name="cc_after"]')) {
+        const sectionWrap = document.createElement('div');
+        sectionWrap.className = 'mb-3';
+        const sectionLabel = document.createElement('label');
+        sectionLabel.className = 'form-label';
+        sectionLabel.htmlFor = 'customColumnSection';
+        sectionLabel.textContent = 'Section';
+        const sectionSelect = document.createElement('select');
+        sectionSelect.id = 'customColumnSection';
+        sectionSelect.name = 'cc_section';
+        sectionSelect.className = 'form-select';
+        sectionSelect.add(new Option('Automatic (use position)', ''));
+        Object.keys(grouping).forEach(key => sectionSelect.add(new Option(sectionLabels[key], key)));
+        sectionWrap.append(sectionLabel, sectionSelect);
+
         const posWrap = document.createElement('div');
         posWrap.className = 'mb-3';
         const posLabel = document.createElement('label');
@@ -1138,18 +1104,28 @@ document.addEventListener("DOMContentLoaded", () => {
         const posSelect = document.createElement('select');
         posSelect.name = 'cc_after';
         posSelect.className = 'form-select';
-        posSelect.add(new Option('At the end (default)', ''));
-        posSelect.add(new Option('At the beginning', '__first__'));
-        formGridWrapper.querySelectorAll('.erp-field-group').forEach(group => {
-            const ctrl = formControls.find(c => c.element === group);
-            if (!ctrl) return;
-            const lbl = group.querySelector('label');
-            const text = (lbl ? lbl.textContent : ctrl.name).replace('*', '').trim();
-            posSelect.add(new Option('After: ' + text, ctrl.name));
+        const positionFields = Array.from(formGridWrapper.querySelectorAll('.erp-field-group')).map(group => {
+            const ctrl = formControls.find(candidate => candidate.element === group);
+            return {
+                key: ctrl.positionKey,
+                label: group.querySelector('label').textContent.replace('*', '').trim(),
+                section: group.closest('.erp-form-section').dataset.section
+            };
         });
+        function updatePositions() {
+            posSelect.replaceChildren(new Option('At the end (default)', ''), new Option('At the beginning', '__first__'));
+            positionFields.forEach(field => {
+                if (sectionSelect.value ? field.section === sectionSelect.value : field.section !== 'system_info') {
+                    posSelect.add(new Option('After: ' + field.label, field.key));
+                }
+            });
+        }
+        sectionSelect.addEventListener('change', updatePositions);
+        updatePositions();
         posWrap.appendChild(posLabel);
         posWrap.appendChild(posSelect);
         const btnRow = ccAddForm.querySelector('.d-flex.justify-content-end');
+        ccAddForm.insertBefore(sectionWrap, btnRow || null);
         ccAddForm.insertBefore(posWrap, btnRow || null);
     }
 
@@ -1299,4 +1275,4 @@ document.addEventListener("DOMContentLoaded", () => {
 </script>
 
 <link rel="stylesheet" href="css/custom_column_modal.css?v=20261123-1">
-<script src="js/custom_column_modal.js?v=20261123-1"></script>
+<script src="js/custom_column_modal.js?v=<?= filemtime(__DIR__ . '/js/custom_column_modal.js') ?>"></script>

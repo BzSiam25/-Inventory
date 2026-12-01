@@ -243,7 +243,7 @@ class CentralizedPDOWrapper extends PDO {
                     $tables[] = $d;
                 }
             }
-            $tables = array_values(array_unique(array_filter($tables)));
+            $tables = array_values(array_diff(array_unique(array_filter($tables)), ['asset_system_info', 'system_info']));
             // Sort by length descending so longer composite names match first
             usort($tables, function($a, $b) {
                 return strlen($b) - strlen($a);
@@ -324,6 +324,15 @@ class CentralizedPDOStatementWrapper {
     private $bound_params = [];
     private $last_row_count = null;
     private $last_error_info = null;
+    private ?int $savedAssetId = null;
+
+    public function savedAssetId(): ?int {
+        return $this->savedAssetId;
+    }
+
+    public function setAssetEntryError(string $message): void {
+        $this->last_error_info = [null, null, $message];
+    }
 
     public function __construct($stmt, $mapping, $pdo = null) {
         $this->stmt = $stmt;
@@ -342,6 +351,7 @@ class CentralizedPDOStatementWrapper {
     }
 
     public function execute($params = null) {
+        $this->savedAssetId = null;
         if ($this->mapping['type'] === 'INSERT' || $this->mapping['type'] === 'UPDATE') {
             $original_params = $params !== null ? $params : $this->bound_params;
             
@@ -561,11 +571,17 @@ class CentralizedPDOStatementWrapper {
                         } catch (Exception $e) {}
                     }
 
+                    if ($success) {
+                        $this->savedAssetId = (int)$existing_asset['id'];
+                    }
                     return $success;
                 }
             }
 
             $exec_res = $this->stmt->execute($assets_params);
+            if ($exec_res && $this->mapping['type'] === 'INSERT') {
+                $this->savedAssetId = (int)$this->pdo->lastInsertId();
+            }
             $this->last_row_count = $this->stmt->rowCount();
             $this->last_error_info = $this->stmt->errorInfo();
             return $exec_res;
@@ -811,8 +827,15 @@ class SQLRewriter {
                 // Check custom_columns table for registered custom fields for this category
                 try {
                     $slug_dash = str_replace('_', '-', $table);
-                    $stmt_cc = $this->pdo->prepare("SELECT DISTINCT column_name FROM custom_columns WHERE category_slug = ? OR category_slug = ?");
-                    $stmt_cc->execute([$table, $slug_dash]);
+                    $registrySql = "SELECT DISTINCT column_name FROM custom_columns WHERE (category_slug = ? OR category_slug = ?)";
+                    try {
+                        $stmt_cc = $this->pdo->prepare($registrySql . " AND (entry_section IS NULL OR entry_section <> 'system_info')");
+                        $stmt_cc->execute([$table, $slug_dash]);
+                    } catch (PDOException $error) {
+                        if (($error->errorInfo[1] ?? 0) !== 1054) throw $error;
+                        $stmt_cc = $this->pdo->prepare($registrySql);
+                        $stmt_cc->execute([$table, $slug_dash]);
+                    }
                     $reg_cols = $stmt_cc->fetchAll(PDO::FETCH_COLUMN);
                     if (!empty($reg_cols)) {
                         $cols = array_values(array_unique(array_merge($cols, $reg_cols)));

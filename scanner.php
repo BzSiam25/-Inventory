@@ -63,7 +63,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['cc_action'])) {
     $target_cat = !empty($_POST['category']) ? trim($_POST['category']) : $category;
     $target_table = strtolower($target_cat);
     if ($_POST['cc_action'] === 'add_column') {
-        $res = add_custom_column($pdo, $target_table, $_POST['cc_label'] ?? '', $_POST['cc_type'] ?? 'text', $target_comp, $_POST['cc_after'] ?? '');
+        $res = add_custom_column($pdo, $target_table, $_POST['cc_label'] ?? '', $_POST['cc_type'] ?? 'text', $target_comp, $_POST['cc_after'] ?? '', $_POST['cc_section'] ?? '');
         $_SESSION['message'] = $res[1];
         $_SESSION['alert_type'] = $res[0] ? 'success' : 'danger';
         header("Location: scanner.php?company=" . urlencode($target_comp) . "&action=entry&category=" . urlencode($target_cat));
@@ -133,7 +133,7 @@ if ($action == 'entry') {
     foreach ($extra_binds as $ph => $bv) {
         $stmt->bindValue($ph, $bv);
     }
-    $stmt->execute([
+    if (!save_asset_entry($pdo, $stmt, $category, $company_code, [
         ':company_code' => $company_code,
         ':unique_code' => $unique_code,
         ':purbani_serial_number' => $purbani_serial_number,
@@ -152,7 +152,12 @@ if ($action == 'entry') {
         ':comments' => $comments,
         ':serial_no' => $serialNo,
         ':emp_id' => $emp_id
-    ]);
+    ] + $extra_binds)) {
+      $_SESSION['message'] = 'Error: ' . $stmt->errorInfo()[2];
+      $_SESSION['alert_type'] = 'danger';
+      header("Location: scanner.php?action=entry&company=" . urlencode($company_code) . "&category=" . urlencode($category));
+      exit;
+    }
 
     $_SESSION['message'] = "New Record created successfully!";
     $_SESSION['alert_type'] = "success";

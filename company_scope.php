@@ -74,7 +74,7 @@ final class InventoryCompanyScope {
             'requisition_invoice_items' => "{$a}invoice_id IN (SELECT __invoice.id FROM requisition_invoices __invoice WHERE CONVERT(__invoice.requisition_id USING utf8mb4) COLLATE utf8mb4_unicode_ci IN ($reqIds)) AND {$a}requisition_item_id IN (SELECT __item.id FROM requisition_items __item WHERE CONVERT(__item.requisition_id USING utf8mb4) COLLATE utf8mb4_unicode_ci IN ($reqIds))",
             'requisition_number_aliases' => "CONVERT({$a}new_id USING utf8mb4) COLLATE utf8mb4_unicode_ci IN ($allReqIds)",
             'stock_in_documents' => "{$a}stock_in_id IN (SELECT __stock.id FROM stock_in __stock WHERE TRIM(__stock.company_code) IN ($values))",
-            'asset_repairs' => "{$a}asset_id IN ($assetIds)",
+            'asset_repairs', 'asset_system_info' => "{$a}asset_id IN ($assetIds)",
             'transfer_history' => "(TRIM({$a}from_company_code) IN ($values) OR TRIM({$a}to_location) IN ($values) OR (JSON_VALID({$a}internal_transfer_details) AND JSON_UNQUOTE(JSON_EXTRACT({$a}internal_transfer_details,'$.asset_id')) IN ($assetIds)))",
             'user_history','resigned_employee_history' => "({$a}emp_id IN (SELECT __emp.emp_id FROM employee_info __emp WHERE TRIM(__emp.company) IN ($values)) OR CONVERT({$a}original_prd_serial_number USING utf8mb4) COLLATE utf8mb4_unicode_ci IN (SELECT __asset.prd_serial_number FROM assets __asset WHERE TRIM(__asset.company_code) IN ($values) AND __asset.prd_serial_number<>''))",
             'upload_history' => "{$a}uploaded_by=".$pdo->quote(self::$employee),
