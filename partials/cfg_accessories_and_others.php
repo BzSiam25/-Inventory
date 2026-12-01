@@ -19,5 +19,6 @@ return [
   ['label' => 'User Designation', 'key' => 'user_designation', 'type' => 'text'],
   ['label' => 'User Dept.', 'key' => 'user_dept', 'type' => 'text'],
   ['label' => 'Present Condition', 'key' => 'present_condition', 'type' => 'text'],
+  ['label' => 'Installed Location', 'key' => 'installed_location', 'type' => 'text'],
   ['label' => 'Comments', 'key' => 'comments', 'type' => 'textarea'],
 ];

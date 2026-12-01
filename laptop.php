@@ -119,6 +119,7 @@ if ($action == 'entry') {
     $service_warranty = $_POST['service_warranty'];
     $purchase_from_vendor = $_POST['purchase_from_vendor'];
     $present_condition = $_POST['present_condition'];
+    $installed_location = trim($_POST['installed_location'] ?? '');
 
     $raw_pc = trim($_POST['purchase_condition'] ?? '');
     if (stripos($raw_pc, 'rf') !== false) {
@@ -163,12 +164,12 @@ if ($action == 'entry') {
                                      brand_model, processor, ram, nv, ssd, hdd, display_size, existing_user, existing_user_id, 
                                      existing_user_designation, existing_section, existing_dept, existing_company, purchased_for_user, 
                                      purchased_for_user_id, purchased_for_user_designation, purchased_for_user_section, purchased_for_user_company, purchased_for_dept, purchase_date, replacement_warranty, service_warranty, 
-                                  purchase_from_vendor, present_condition, purchase_condition, servicing_date, comments, serial_no, emp_id, date_and_time$extra_cols) 
+                                  purchase_from_vendor, present_condition, installed_location, purchase_condition, servicing_date, comments, serial_no, emp_id, date_and_time$extra_cols) 
               VALUES (:company_code, :unique_code, :purbani_serial_number, :item_name, :prd_serial_number, 
                       :brand_model, :processor, :ram, :nv, :ssd, :hdd, :display_size, :existing_user, :existing_user_id, 
                       :existing_user_designation, :existing_section, :existing_dept, :existing_company, :purchased_for_user, 
                       :purchased_for_user_id, :purchased_for_user_designation, :purchased_for_user_section, :purchased_for_user_company, :purchased_for_dept, :purchase_date, :replacement_warranty, :service_warranty, 
-                      :purchase_from_vendor, :present_condition, :purchase_condition,
+                      :purchase_from_vendor, :present_condition, :installed_location, :purchase_condition,
                       :servicing_date, :comments, :serial_no, :emp_id, NOW()$extra_placeholders)";
 
     $stmt = $pdo->prepare($sql);
@@ -201,6 +202,7 @@ if ($action == 'entry') {
     $stmt->bindParam(':service_warranty', $service_warranty);
     $stmt->bindParam(':purchase_from_vendor', $purchase_from_vendor);
     $stmt->bindParam(':present_condition', $present_condition);
+    $stmt->bindParam(':installed_location', $installed_location);
     $stmt->bindParam(':purchase_condition', $purchase_condition);
     $stmt->bindParam(':servicing_date', $servicing_date);
     $stmt->bindParam(':comments', $comments);
@@ -455,7 +457,8 @@ if ($action == 'entry') {
       existing_section = :existing_section,existing_dept = :existing_dept,existing_company = :existing_company,purchased_for_user = :purchased_for_user,
       purchased_for_user_id = :purchased_for_user_id,purchased_for_user_designation = :purchased_for_user_designation,purchased_for_user_section = :purchased_for_user_section,purchased_for_user_company = :purchased_for_user_company,purchased_for_dept = :purchased_for_dept, purchase_date = :purchase_date,replacement_warranty = :replacement_warranty,
       service_warranty = :service_warranty,purchase_from_vendor = :purchase_from_vendor,
-      present_condition = :present_condition,purchase_condition = :purchase_condition,servicing_date = :servicing_date,comments = :comments,
+      present_condition = :present_condition,
+      installed_location = :installed_location,purchase_condition = :purchase_condition,servicing_date = :servicing_date,comments = :comments,
       h_w_replace_history = :final_hw_history$extra_set
 
         WHERE purbani_serial_number = :purbani_serial_number";
@@ -492,6 +495,7 @@ if ($action == 'entry') {
       $stmt->bindParam(':service_warranty', $_POST['service_warranty']);
       $stmt->bindParam(':purchase_from_vendor', $_POST['purchase_from_vendor']);
       $stmt->bindParam(':present_condition', $_POST['present_condition']);
+      $stmt->bindValue(':installed_location', trim($_POST['installed_location'] ?? ''));
       $stmt->bindParam(':purchase_condition', $purchase_condition);
       $stmt->bindParam(':servicing_date', $servicing_date);
       $stmt->bindParam(':comments', $_POST['comments']);
@@ -1131,6 +1135,13 @@ body, .main-content, .container-fluid {
                   <label for="present_condition">Present Condition</label>
                 </div>
               </div>
+
+              <div class="col-md-4">
+                <div class="form-floating">
+                  <input type="text" class="form-control" id="installed_location" name="installed_location" placeholder="Installed Location">
+                  <label for="installed_location">Installed Location</label>
+                </div>
+              </div>
               <div class="col-md-4">
                 <div class="form-floating">
                   <?php $is_rf_entry = (stripos($category, 'rf') !== false || ($short_names === ['RFLP'])); ?>
@@ -1318,6 +1329,7 @@ body, .main-content, .container-fluid {
               <th>Service Warranty</th>
               <th>Purchased From Vendor</th>
               <th>Present Condition</th>
+              <th>Installed Location</th>
               <th>Purchase Condition</th>
               <th>Servicing Date</th>
               <th>H/W Replace History</th>
@@ -1363,6 +1375,7 @@ body, .main-content, .container-fluid {
                 <td><?= isset($item['service_warranty']) ? htmlspecialchars($item['service_warranty']) : '' ?></td>
                 <td><?= isset($item['purchase_from_vendor']) ? htmlspecialchars($item['purchase_from_vendor']) : '' ?></td>
                 <td><?= isset($item['present_condition']) ? htmlspecialchars($item['present_condition']) : '' ?></td>
+                <td><?= isset($item['installed_location']) ? htmlspecialchars($item['installed_location']) : '' ?></td>
                 <?php
                   $disp_pc = !empty($item['purchase_condition']) ? trim($item['purchase_condition']) : '';
                   $u_code = strtoupper(trim($item['unique_code'] ?? ''));

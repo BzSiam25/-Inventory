@@ -94,6 +94,7 @@ if ($action == 'entry') {
     $warranty_period = $_POST['warranty_period'];
     $purchase_for = $_POST['purchase_for'];
     $present_condition = $_POST['present_condition'];
+    $installed_location = trim($_POST['installed_location'] ?? '');
     $comments = $_POST['comments'];
     $emp_id = $_SESSION['emp_id'];
 
@@ -118,11 +119,11 @@ if ($action == 'entry') {
 
     $sql = "INSERT INTO `$table_name` (company_code, unique_code, purbani_serial_number, item_name, 
                                      brand_model, specification, prd_serial_number, purchase_from, 
-                                     purchase_date, warranty_period, purchase_for, present_condition, 
+                                     purchase_date, warranty_period, purchase_for, present_condition, installed_location, 
                                      comments, serial_no, emp_id, date_and_time$extra_cols) 
             VALUES (:company_code, :unique_code, :purbani_serial_number, :item_name, 
                     :brand_model, :specification, :prd_serial_number, :purchase_from, 
-                    :purchase_date, :warranty_period, :purchase_for, :present_condition, 
+                    :purchase_date, :warranty_period, :purchase_for, :present_condition, :installed_location, 
                     :comments, :serial_no, :emp_id, NOW()$extra_placeholders)";
 
     $stmt = $pdo->prepare($sql);
@@ -138,6 +139,7 @@ if ($action == 'entry') {
     $stmt->bindParam(':warranty_period', $warranty_period);
     $stmt->bindParam(':purchase_for', $purchase_for);
     $stmt->bindParam(':present_condition', $present_condition);
+    $stmt->bindParam(':installed_location', $installed_location);
     $stmt->bindParam(':comments', $comments);
     $stmt->bindParam(':serial_no', $serialNo);
     $stmt->bindParam(':emp_id', $emp_id);
@@ -379,6 +381,7 @@ if ($action == 'entry') {
     warranty_period = :warranty_period,
     purchase_for = :purchase_for,
     present_condition = :present_condition,
+    installed_location = :installed_location,
     comments = :comments$extra_set
 WHERE purbani_serial_number = :purbani_serial_number";
 
@@ -397,6 +400,7 @@ WHERE purbani_serial_number = :purbani_serial_number";
       $stmt->bindParam(':warranty_period', $_POST['warranty_period']);
       $stmt->bindParam(':purchase_for', $_POST['purchase_for']);
       $stmt->bindParam(':present_condition', $_POST['present_condition']);
+      $stmt->bindValue(':installed_location', trim($_POST['installed_location'] ?? ''));
       $stmt->bindParam(':comments', $_POST['comments']);
       $stmt->bindParam(':serial_no', $_POST['serial_no']);
       $stmt->bindParam(':purbani_serial_number', $purbani_serial_number);
@@ -1003,6 +1007,7 @@ OR (location = :company_code AND delete_flag = 0 AND scrap_flag = 0))";
               <th>Warranty Period</th>
               <th>Purchase For</th>
               <th>Present Condition</th>
+              <th>Installed Location</th>
               <th>Comments</th>
               <?= render_custom_view_th($pdo, 'dvr_nvr', $company_code) ?>
             </tr>
@@ -1023,6 +1028,7 @@ OR (location = :company_code AND delete_flag = 0 AND scrap_flag = 0))";
                 <td><?= isset($item['warranty_period']) ? htmlspecialchars($item['warranty_period']) : '' ?></td>
                 <td><?= isset($item['purchase_for']) ? htmlspecialchars($item['purchase_for']) : '' ?></td>
                 <td><?= isset($item['present_condition']) ? htmlspecialchars($item['present_condition']) : '' ?></td>
+                <td><?= isset($item['installed_location']) ? htmlspecialchars($item['installed_location']) : '' ?></td>
                 <td><?= isset($item['comments']) ? htmlspecialchars($item['comments']) : '' ?></td>
                 <?= render_custom_view_td($pdo, 'dvr_nvr', $item, $company_code) ?>
               </tr>

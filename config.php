@@ -665,7 +665,7 @@ class SQLRewriter {
                 'existing_user', 'existing_user_id', 'existing_user_designation', 'existing_dept',
                 'existing_company', 'purchased_for_user', 'purchased_for_user_id', 'purchased_for_user_designation', 'purchased_for_dept',
                 'purchase_date', 'replacement_warranty', 'service_warranty', 'purchase_from_vendor',
-                'present_condition', 'servicing_date', 'comments', 'emp_id', 'h_w_replace_history',
+                'present_condition', 'installed_location', 'servicing_date', 'comments', 'emp_id', 'h_w_replace_history',
                 'purchase_condition',
                 'delete_flag', 'transfer_flag', 'scrap_flag', 'location', 'date_and_time',
                 'existing_section', 'purchased_for_user_section', 'purchased_for_user_company',
@@ -677,7 +677,7 @@ class SQLRewriter {
                 'existing_user', 'existing_user_id', 'existing_user_designation', 'existing_dept',
                 'existing_company', 'purchased_for_user', 'purchased_for_user_id', 'purchased_for_user_designation', 'purchased_for_dept',
                 'purchase_date', 'replacement_warranty', 'service_warranty', 'purchase_from_vendor',
-                'present_condition', 'servicing_date', 'comments', 'emp_id', 'h_w_replace_history',
+                'present_condition', 'installed_location', 'servicing_date', 'comments', 'emp_id', 'h_w_replace_history',
                 'purchase_condition',
                 'delete_flag', 'transfer_flag', 'scrap_flag', 'location', 'date_and_time',
                 'existing_section', 'purchased_for_user_section', 'purchased_for_user_company',
@@ -689,7 +689,7 @@ class SQLRewriter {
                 'existing_user', 'existing_user_id', 'existing_user_designation', 'existing_dept',
                 'existing_company', 'purchased_for_user', 'purchased_for_user_id', 'purchased_for_user_designation', 'purchased_for_dept',
                 'purchase_date', 'replacement_warranty', 'service_warranty', 'purchase_from_vendor',
-                'present_condition', 'servicing_date', 'comments', 'emp_id', 'h_w_replace_history',
+                'present_condition', 'installed_location', 'servicing_date', 'comments', 'emp_id', 'h_w_replace_history',
                 'purchase_condition',
                 'delete_flag', 'transfer_flag', 'scrap_flag', 'location', 'date_and_time',
                 'existing_section', 'purchased_for_user_section', 'purchased_for_user_company',
@@ -724,14 +724,14 @@ class SQLRewriter {
             'router_and_ap' => [
                 'company_code', 'unique_code', 'serial_no', 'purbani_serial_number', 'item_name', 'mode',
                 'brand_model', 'specification', 'prd_serial_number', 'purchase_from', 'purchase_date',
-                'warranty_period', 'purchase_for', 'present_condition', 'comments', 'created_at',
+                'warranty_period', 'purchase_for', 'present_condition', 'installed_location', 'comments', 'created_at',
                 'updated_at', 'emp_id', 'delete_flag', 'transfer_flag', 'scrap_flag', 'location',
                 'date_and_time'
             ],
             'switch' => [
                 'company_code', 'unique_code', 'serial_no', 'purbani_serial_number', 'item_name',
                 'brand_model', 'specification', 'prd_serial_number', 'purchase_from', 'purchase_date',
-                'warranty_period', 'purchase_for', 'present_condition', 'comments', 'created_at',
+                'warranty_period', 'purchase_for', 'present_condition', 'installed_location', 'comments', 'created_at',
                 'updated_at', 'emp_id', 'delete_flag', 'transfer_flag', 'scrap_flag', 'location',
                 'date_and_time'
             ],
@@ -745,14 +745,14 @@ class SQLRewriter {
             'dvr_nvr' => [
                 'company_code', 'unique_code', 'serial_no', 'purbani_serial_number', 'item_name',
                 'brand_model', 'specification', 'prd_serial_number', 'purchase_from', 'purchase_date',
-                'warranty_period', 'purchase_for', 'present_condition', 'comments', 'created_at',
+                'warranty_period', 'purchase_for', 'present_condition', 'installed_location', 'comments', 'created_at',
                 'updated_at', 'emp_id', 'delete_flag', 'transfer_flag', 'scrap_flag', 'location',
                 'date_and_time'
             ],
             'cctv' => [
                 'company_code', 'unique_code', 'serial_no', 'purbani_serial_number', 'item_name',
                 'brand_model', 'specification', 'prd_serial_number', 'purchase_from', 'purchase_date',
-                'warranty_period', 'purchase_for', 'present_condition', 'comments', 'created_at',
+                'warranty_period', 'purchase_for', 'present_condition', 'installed_location', 'comments', 'created_at',
                 'updated_at', 'emp_id', 'delete_flag', 'transfer_flag', 'scrap_flag', 'location',
                 'date_and_time'
             ],
@@ -773,7 +773,7 @@ class SQLRewriter {
             'attendance_device' => [
                 'company_code', 'unique_code', 'serial_no', 'purbani_serial_number', 'item_name',
                 'brand_model', 'specification', 'prd_serial_number', 'purchase_from', 'purchase_date',
-                'warranty_period', 'purchase_for', 'present_condition', 'comments', 'created_at',
+                'warranty_period', 'purchase_for', 'present_condition', 'installed_location', 'comments', 'created_at',
                 'updated_at', 'emp_id', 'delete_flag', 'transfer_flag', 'scrap_flag', 'location',
                 'date_and_time'
             ],
@@ -781,7 +781,7 @@ class SQLRewriter {
                 'company_code', 'unique_code', 'serial_no', 'purbani_serial_number', 'item_name',
                 'brand_model', 'specification', 'prd_serial_number', 'quantity', 'purchase_from',
                 'purchase_date', 'warranty_period', 'assign_date', 'purchased_for_user', 'user_id',
-                'user_designation', 'user_dept', 'present_condition', 'comments', 'created_at',
+                'user_designation', 'user_dept', 'present_condition', 'installed_location', 'comments', 'created_at',
                 'updated_at', 'emp_id', 'delete_flag', 'transfer_flag', 'scrap_flag', 'location',
                 'date_and_time'
             ]

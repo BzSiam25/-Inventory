@@ -99,6 +99,7 @@ if ($action == 'entry') {
     $user_designation = $_POST['user_designation'];
     $user_dept = $_POST['user_dept'];
     $present_condition = $_POST['present_condition'];
+    $installed_location = trim($_POST['installed_location'] ?? '');
     $comments = $_POST['comments'];
     $emp_id = $_SESSION['emp_id'];
 
@@ -124,11 +125,11 @@ if ($action == 'entry') {
     $sql = "INSERT INTO `$table_name` (company_code, unique_code, purbani_serial_number, item_name, 
                                          brand_model, specification, prd_serial_number, quantity, purchase_from, 
                                          purchase_date, warranty_period, assign_date, purchased_for_user, user_id, user_designation, user_dept, 
-                                         present_condition, comments, serial_no, emp_id, date_and_time$extra_cols) 
+                                         present_condition, installed_location, comments, serial_no, emp_id, date_and_time$extra_cols) 
             VALUES (:company_code, :unique_code, :purbani_serial_number, :item_name, 
                     :brand_model, :specification, :prd_serial_number, :quantity, :purchase_from, 
                     :purchase_date, :warranty_period, :assign_date, :purchased_for_user, :user_id, :user_designation, :user_dept, 
-                    :present_condition, :comments, :serial_no, :emp_id, NOW()$extra_placeholders)";
+                    :present_condition, :installed_location, :comments, :serial_no, :emp_id, NOW()$extra_placeholders)";
 
     $stmt = $pdo->prepare($sql);
     $stmt->bindParam(':company_code', $company_code);
@@ -148,6 +149,7 @@ if ($action == 'entry') {
     $stmt->bindParam(':user_designation', $user_designation);
     $stmt->bindParam(':user_dept', $user_dept);
     $stmt->bindParam(':present_condition', $present_condition);
+    $stmt->bindParam(':installed_location', $installed_location);
     $stmt->bindParam(':comments', $comments);
     $stmt->bindParam(':serial_no', $serialNo);
     $stmt->bindParam(':emp_id', $emp_id);
@@ -395,6 +397,7 @@ purchased_for_user = :purchased_for_user,
 user_id = :user_id,
 user_designation = :user_designation,
 present_condition = :present_condition,
+installed_location = :installed_location,
 comments = :comments,
 user_dept = :user_dept$extra_set
 WHERE purbani_serial_number = :purbani_serial_number";
@@ -418,6 +421,7 @@ WHERE purbani_serial_number = :purbani_serial_number";
       $stmt->bindParam(':user_id', $_POST['user_id']);
       $stmt->bindParam(':user_designation', $_POST['user_designation']);
       $stmt->bindParam(':present_condition', $_POST['present_condition']);
+      $stmt->bindValue(':installed_location', trim($_POST['installed_location'] ?? ''));
       $stmt->bindParam(':comments', $_POST['comments']);
       $stmt->bindParam(':user_dept', $_POST['user_dept']);
       $stmt->bindParam(':purbani_serial_number', $purbani_serial_number);
@@ -942,6 +946,13 @@ body, .main-content, .container-fluid {
                 </div>
               </div>
 
+              <div class="col-md-4">
+                <div class="form-floating">
+                  <input type="text" class="form-control" id="installed_location" name="installed_location" placeholder="Installed Location">
+                  <label for="installed_location">Installed Location</label>
+                </div>
+              </div>
+
               <?php
               // Custom dynamic columns (entry form) — rendered BEFORE Comments
               $cc_entry_fields = render_custom_entry_fields($pdo, $table_name, $company_code);
@@ -1068,6 +1079,7 @@ OR (location = :company_code AND delete_flag = 0 AND scrap_flag = 0))";
               <th>User Designation</th>
               <th>User Dept</th>
               <th>Present Condition</th>
+              <th>Installed Location</th>
               <th>Comments</th>
               <?= render_custom_view_th($pdo, 'accessories_and_others', $company_code) ?>
             </tr>
@@ -1093,6 +1105,7 @@ OR (location = :company_code AND delete_flag = 0 AND scrap_flag = 0))";
                 <td><?= isset($item['user_designation']) ? htmlspecialchars($item['user_designation']) : '' ?></td>
                 <td><?= isset($item['user_dept']) ? htmlspecialchars($item['user_dept']) : '' ?></td>
                 <td><?= isset($item['present_condition']) ? htmlspecialchars($item['present_condition']) : '' ?></td>
+                <td><?= isset($item['installed_location']) ? htmlspecialchars($item['installed_location']) : '' ?></td>
                 <td><?= isset($item['comments']) ? htmlspecialchars($item['comments']) : '' ?></td>
                 <?= render_custom_view_td($pdo, 'accessories_and_others', $item, $company_code) ?>
               </tr>

@@ -15,5 +15,6 @@ return [
   ['label' => 'Warranty Period', 'key' => 'warranty_period', 'type' => 'text'],
   ['label' => 'Purchase For', 'key' => 'purchase_for', 'type' => 'text'],
   ['label' => 'Present Condition', 'key' => 'present_condition', 'type' => 'text'],
+  ['label' => 'Installed Location', 'key' => 'installed_location', 'type' => 'text'],
   ['label' => 'Comments', 'key' => 'comments', 'type' => 'textarea'],
 ];
