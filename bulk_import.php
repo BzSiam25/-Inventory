@@ -926,7 +926,7 @@ document.addEventListener("DOMContentLoaded", () => {
             'company_code', 'unique_code', 'unique_code_input', 'prd_serial_number', 'item_name', 'motherboard'
         ],
         'Asset Specification': [
-            'brand_model', 'specification', 'used_for', 'installed_location', 'processor', 'ram', 'nv', 'ssd', 'hdd', 'display_size', 'type', 'color_bw', 'toner_cartiage', 'mode', 'quantity'
+            'brand_model', 'specification', 'used_for', 'processor', 'ram', 'nv', 'ssd', 'hdd', 'display_size', 'type', 'color_bw', 'toner_cartiage', 'mode', 'quantity'
         ],
         'Assignment Information': [
             'assignment_type', 'assigned_department'
@@ -941,7 +941,7 @@ document.addEventListener("DOMContentLoaded", () => {
             'replacement_warranty', 'service_warranty', 'warranty_period'
         ],
         'Additional Information': [
-            'present_condition', 'servicing_date', 'comments'
+            'present_condition', 'installed_location', 'servicing_date', 'comments'
         ]
     };
 
