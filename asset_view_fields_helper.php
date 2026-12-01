@@ -2,7 +2,16 @@
 // Expose only fields offered by this category's form, never internal asset metadata.
 function asset_view_form_fields(string $source, array $records): array {
     if (!is_file($source) || dirname(realpath($source)) !== __DIR__) return [];
-    $html=file_get_contents($source);
+    $fields=[];
+    foreach (asset_form_field_labels(file_get_contents($source)) as $name => $label) {
+        $values=[];$exists=false;
+        foreach($records as $row){$value=$row[$name]??null;if(is_scalar($value)&&trim((string)$value)!=='')$exists=true;$values[]=is_scalar($value)?(string)$value:'';}
+        if($exists)$fields[]=['name'=>$name,'label'=>$label,'values'=>$values];
+    }
+    return $fields;
+}
+
+function asset_form_field_labels(string $html): array {
     preg_match_all('/<(?:input|select|textarea)\b[^>]*\bname="([a-zA-Z][a-zA-Z0-9_]*)"[^>]*>/i',$html,$matches,PREG_SET_ORDER);
     $fields=[];
     foreach($matches as $match){
@@ -14,9 +23,25 @@ function asset_view_form_fields(string $source, array $records): array {
             $label=trim(preg_replace('/\s+/',' ',html_entity_decode(strip_tags($labelMatch[1]),ENT_QUOTES,'UTF-8')));
             $label=trim(str_replace(['*','(Optional)'],'',$label));
         }
-        $values=[];$exists=false;
-        foreach($records as $row){$value=$row[$name]??null;if(is_scalar($value)&&trim((string)$value)!=='')$exists=true;$values[]=is_scalar($value)?(string)$value:'';}
-        if($exists)$fields[$name]=['name'=>$name,'label'=>$label,'values'=>$values];
+        $fields[$name] = $label;
     }
-    return array_values($fields);
+    return $fields;
+}
+
+function asset_entry_field_labels(string $slug): array {
+    static $forms = [];
+    $route = strtolower(trim($slug));
+    if ($route === 'rf_laptop' || $route === 'rf-laptop') {
+        $route = 'laptop';
+    }
+    if (!preg_match('/^[a-z0-9_-]+$/D', $route) || !is_file(__DIR__ . '/' . $route . '.php')) {
+        $route = 'category_template';
+    }
+    if (!isset($forms[$route])) {
+        $source = file_get_contents(__DIR__ . '/' . $route . '.php');
+        $form = explode('<div class="item-entry-form-container">', $source, 2)[1] ?? '';
+        $forms[$route] = $form !== '' ? asset_form_field_labels(explode('</form>', $form, 2)[0])
+            : ($route === 'category_template' ? [] : asset_entry_field_labels('category_template'));
+    }
+    return $forms[$route];
 }

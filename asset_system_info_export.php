@@ -13,7 +13,7 @@ function write_asset_system_info_excel(array $columns, array $rows, string $targ
     $headers = array_values($columns);
     $lastColumn = Coordinate::stringFromColumnIndex(count($headers));
     $lastRow = count($rows) + 1;
-    $sheet->freezePane('A2');
+    $sheet->freezePane('B2');
     $sheet->setAutoFilter('A1:' . $lastColumn . $lastRow);
     $sheet->getStyle('A1:' . $lastColumn . '1')->applyFromArray([
         'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF']],
@@ -41,11 +41,11 @@ function build_asset_system_info_pdf(array $columns, array $rows, string $mode):
     $h = static fn(string $value): string => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     $labels = array_values($columns);
     $baseColumns = array_keys(array_slice($labels, 0, 4, true));
-    $systemColumns = array_keys(array_slice($labels, 4, null, true));
+    $detailColumns = array_keys(array_slice($labels, 4, null, true));
     // Repeat the asset identifiers when many custom columns require more than one table.
-    $groups = array_chunk($systemColumns, 8) ?: [[]];
+    $groups = array_chunk($detailColumns, 8) ?: [[]];
 
-    $pdf = new TCPDF('L', 'mm', $systemColumns ? 'A3' : 'A4', true, 'UTF-8');
+    $pdf = new TCPDF('L', 'mm', $detailColumns ? 'A3' : 'A4', true, 'UTF-8');
     $pdf->SetTitle('System Info - ' . $mode);
     $pdf->setPrintHeader(false);
     $pdf->setPrintFooter(false);

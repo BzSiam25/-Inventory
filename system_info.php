@@ -46,6 +46,10 @@ $categoryOptions = array_unique(array_merge(
 if ($category !== '' && !in_array($category, $categoryOptions, true)) {
     $categoryOptions[] = $category;
 }
+if ($pdo->query("SELECT 1 FROM assets WHERE unique_code = 'RFLP' AND delete_flag = 0 LIMIT 1")->fetchColumn()
+    && !in_array('RF Laptop', $categoryOptions, true)) {
+    $categoryOptions[] = 'RF Laptop';
+}
 natcasesort($categoryOptions);
 $companies = $company === '' ? [] : (isset($factoryNames[$company]) ? employee_company_aliases($company) : [$company]);
 $filters = [
@@ -81,6 +85,10 @@ if ($export !== '') {
     }
     exit();
 }
+$systemColumnCount = count(array_filter(array_keys($columns), 'asset_system_info_is_system_column'));
+$assetColumnCount = count($columns) - $systemColumnCount;
+$firstRecord = $directory['total'] ? (($directory['page'] - 1) * 50 + 1) : 0;
+$lastRecord = $firstRecord ? $firstRecord + count($directory['rows']) - 1 : 0;
 
 $href = static fn(int $page): string => '?' . http_build_query(array_filter([
     'status' => $status,
@@ -99,23 +107,7 @@ $href = static fn(int $page): string => '?' . http_build_query(array_filter([
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" rel="stylesheet">
     <link href="css/info_directory_pages.css?v=20261027" rel="stylesheet">
-    <style>
-        .system-directory-page .main-wrapper { min-height: 100vh; color: #18365e; }
-        .system-directory-page .directory-toolbar { display: flex; flex-wrap: wrap; align-items: end; padding: 12px 14px; gap: 10px; }
-        .directory-toolbar label { display: block; margin-bottom: 3px; font-size: 12px; font-weight: 600; }
-        .directory-toolbar .form-control, .directory-toolbar .form-select { min-height: 34px; font-size: 13px; }
-        .system-directory-page .stripe-table { width: 100%; margin: 0; }
-        .system-directory-page .stripe-table.directory-summary { min-width: 520px; }
-        .system-directory-page .stripe-table th, .system-directory-page .stripe-table td { font-size: 12px; }
-        .directory-tag { white-space: nowrap; font-weight: 600; }
-        .directory-detail { min-width: 100px; }
-        .directory-detail summary { color: #1d4ed8; cursor: pointer; white-space: nowrap; }
-        .directory-detail dd { margin: 0 0 6px; overflow-wrap: anywhere; white-space: pre-wrap; max-width: 30ch; }
-        .directory-value { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 36ch; }
-        .directory-footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding: 12px 14px; font-size: 13px; }
-        .directory-downloads { margin-inline-start: auto; }
-        @media (max-width: 768px) { .directory-downloads { margin-inline-start: 0; } }
-    </style>
+    <link href="css/system_info.css?v=<?= filemtime(__DIR__ . '/css/system_info.css') ?>" rel="stylesheet">
 </head>
 <body class="info-directory-page system-directory-page">
 <div class="container-fluid p-0">
@@ -125,12 +117,13 @@ $href = static fn(int $page): string => '?' . http_build_query(array_filter([
             <header class="top-action-bar d-flex justify-content-between flex-wrap">
                 <div class="page-heading">
                     <h1 class="d-flex align-items-center"><i class="fas fa-desktop" aria-hidden="true"></i> System Info</h1>
+                    <p class="directory-subtitle">Browse asset records and their system information.</p>
                 </div>
                 <a href="?relock=1" class="btn btn-outline-secondary btn-sm"><i class="fas fa-lock" aria-hidden="true"></i> Lock</a>
             </header>
 
             <section class="stripe-table-container" aria-label="System Info directory">
-                <form method="get" class="directory-toolbar border-bottom">
+                <form method="get" class="directory-toolbar">
                     <div>
                         <label for="status-filter">Column View</label>
                         <select id="status-filter" name="status" class="form-select form-select-sm">
@@ -159,7 +152,7 @@ $href = static fn(int $page): string => '?' . http_build_query(array_filter([
                             <?php endforeach; ?>
                         </select>
                     </div>
-                    <div>
+                    <div class="directory-search">
                         <label for="system-search">Asset tag or model</label>
                         <input type="search" id="system-search" name="q" class="form-control form-control-sm" value="<?= $h($search) ?>">
                     </div>
@@ -173,9 +166,29 @@ $href = static fn(int $page): string => '?' . http_build_query(array_filter([
                         </button>
                     </div>
                 </form>
-                <div class="table-responsive">
-                    <table class="table stripe-table align-middle <?= $includeSystemInfo ? '' : 'directory-summary' ?>">
+                <div class="directory-table-toolbar">
+                    <div class="directory-table-title">
+                        <h2>Assets</h2>
+                        <span class="directory-count"><?= number_format($directory['total']) ?></span>
+                    </div>
+                    <?php if ($systemColumnCount): ?>
+                        <nav class="directory-jump" aria-label="Jump to columns">
+                            <button type="button" data-column-target="asset-columns">Asset fields</button>
+                            <button type="button" data-column-target="system-columns">System Info <i class="fas fa-arrow-right" aria-hidden="true"></i></button>
+                        </nav>
+                    <?php endif; ?>
+                </div>
+                <div class="table-responsive directory-scroll" id="directory-scroll" role="region" aria-label="Asset table. Scroll horizontally for more columns." tabindex="0">
+                    <table class="table stripe-table directory-table align-middle">
+                        <colgroup span="<?= $assetColumnCount ?>"></colgroup>
+                        <?php if ($systemColumnCount): ?><colgroup span="<?= $systemColumnCount ?>"></colgroup><?php endif; ?>
                         <thead>
+                            <tr class="directory-groups">
+                                <th scope="colgroup" id="asset-columns" colspan="<?= $assetColumnCount ?>">Asset Information</th>
+                                <?php if ($systemColumnCount): ?>
+                                    <th scope="colgroup" id="system-columns" colspan="<?= $systemColumnCount ?>">System Info</th>
+                                <?php endif; ?>
+                            </tr>
                             <tr>
                                 <?php foreach ($columns as $label): ?><th scope="col"><?= $h($label) ?></th><?php endforeach; ?>
                             </tr>
@@ -213,7 +226,7 @@ $href = static fn(int $page): string => '?' . http_build_query(array_filter([
                     </table>
                 </div>
                 <footer class="directory-footer">
-                    <span><?= number_format($directory['total']) ?> records</span>
+                    <span><?= number_format($firstRecord) ?>–<?= number_format($lastRecord) ?> of <?= number_format($directory['total']) ?> records</span>
                     <?php if ($directory['pages'] > 1): ?>
                         <nav aria-label="System Info pages" class="d-flex align-items-center gap-2">
                             <?php if ($directory['page'] > 1): ?><a class="btn btn-sm btn-outline-primary" href="<?= $h($href($directory['page'] - 1)) ?>">Previous</a><?php endif; ?>
@@ -229,6 +242,13 @@ $href = static fn(int $page): string => '?' . http_build_query(array_filter([
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/js/bootstrap.bundle.min.js"></script>
 <script>
 document.getElementById('status-filter').addEventListener('change', event => event.target.form.requestSubmit());
+const directoryScroll = document.getElementById('directory-scroll');
+document.querySelectorAll('[data-column-target]').forEach(button => button.addEventListener('click', () => {
+    const heading = document.getElementById(button.dataset.columnTarget);
+    const anchor = directoryScroll.querySelector('thead tr:last-child th');
+    const offset = heading.getBoundingClientRect().left - directoryScroll.getBoundingClientRect().left;
+    directoryScroll.scrollLeft += offset - (button.dataset.columnTarget === 'system-columns' ? anchor.offsetWidth : 0);
+}));
 </script>
 </body>
 </html>

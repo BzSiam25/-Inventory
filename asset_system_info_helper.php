@@ -1,6 +1,7 @@
 <?php
 
 require_once __DIR__ . '/employee_lookup_helper.php';
+require_once __DIR__ . '/asset_view_fields_helper.php';
 
 function asset_system_info_fields(): array {
     return [
@@ -221,13 +222,23 @@ function asset_system_info_directory(PDO $pdo, array $filters, int $page, ?int $
 
     $details = [];
     $legacyDetails = [];
-    $assetIds = $includeSystemInfo ? array_filter(array_column($rows, 'asset_id')) : [];
+    $assetFields = [];
+    $assetIds = array_filter(array_column($rows, 'asset_id'));
     foreach (array_chunk($assetIds, 500) as $assetIds) {
         $marks = implode(',', array_fill(0, count($assetIds), '?'));
-        $lookup = $pdo->prepare("SELECT asset_id, details FROM asset_system_info WHERE asset_id IN ($marks)");
-        $lookup->execute($assetIds);
-        foreach ($lookup->fetchAll(PDO::FETCH_ASSOC) as $row) {
-            $details[$row['asset_id']] = json_decode($row['details'], true) ?: [];
+        $assets = $pdo->prepare("SELECT a.id, a.unique_code, a.item_name, a.prd_serial_number,
+            a.purchase_from, a.purchase_date, a.warranty_period, a.present_condition, a.comments,
+            a.custom_fields, CASE WHEN a.unique_code = 'RFLP' THEN 'rf_laptop' ELSE c.slug END AS entry_slug
+            FROM assets a LEFT JOIN categories c ON c.id = a.category_id
+            WHERE a.id IN ($marks) AND COALESCE(a.delete_flag, 0) = 0 AND COALESCE(a.scrap_flag, 0) = 0");
+        $assets->execute($assetIds);
+        $assetFields += array_column($assets->fetchAll(PDO::FETCH_ASSOC), null, 'id');
+        if ($includeSystemInfo) {
+            $lookup = $pdo->prepare("SELECT asset_id, details FROM asset_system_info WHERE asset_id IN ($marks)");
+            $lookup->execute($assetIds);
+            foreach ($lookup->fetchAll(PDO::FETCH_ASSOC) as $row) {
+                $details[$row['asset_id']] = json_decode($row['details'], true) ?: [];
+            }
         }
     }
     $legacyIds = $includeSystemInfo ? array_unique(array_filter(array_column($rows, 'legacy_id'))) : [];
@@ -238,7 +249,7 @@ function asset_system_info_directory(PDO $pdo, array $filters, int $page, ?int $
         $legacyDetails += array_column($lookup->fetchAll(PDO::FETCH_ASSOC), null, 'id');
     }
     $legacyColumns = $includeSystemInfo ? asset_system_info_legacy_columns($pdo) : [];
-    return compact('rows', 'details', 'legacyDetails', 'legacyColumns', 'total', 'page', 'pages');
+    return compact('rows', 'assetFields', 'details', 'legacyDetails', 'legacyColumns', 'total', 'page', 'pages');
 }
 
 function asset_system_info_legacy_values(array $legacy): array {
@@ -261,37 +272,113 @@ function asset_system_info_display_values(array $stored, array $legacy): array {
     return array_replace($old, $stored);
 }
 
+function asset_system_info_entry_columns(string $slug): array {
+    $category = str_replace('-', '_', strtolower($slug));
+    $aliases = [
+        'existing_user_name' => 'existing_user',
+        'purchase_from_vendor' => 'purchase_from',
+    ];
+    if ($category === 'printer' || $category === 'scanner') {
+        $aliases['user_designation'] = 'existing_user_designation';
+    }
+    $columns = [];
+    foreach (asset_entry_field_labels($slug) as $key => $label) {
+        if (in_array($key, ['company_code', 'brand_model', 'unique_code_input'], true)) {
+            continue;
+        }
+        $columns[$aliases[$key] ?? $key] = $label;
+    }
+    return $columns;
+}
+
 function asset_system_info_columns(PDO $pdo, array $filters, bool $includeSystemInfo): array {
     $columns = [
+        'asset_tag' => 'Asset Tag',
         'company' => 'Company',
         'category' => 'Category',
-        'asset_tag' => 'Asset Tag',
         'model' => 'Brand / Model',
     ];
-    if (!$includeSystemInfo) {
-        return $columns;
+    $category = $filters['category'] ?? '';
+    $slugs = $pdo->prepare('SELECT slug FROM categories' . ($category !== '' ? ' WHERE name = ?' : '') . ' ORDER BY id');
+    $slugs->execute($category !== '' ? [$category] : []);
+    $formSlugs = $slugs->fetchAll(PDO::FETCH_COLUMN);
+    if ($category === 'RF Laptop') {
+        $formSlugs[] = 'rf_laptop';
     }
-    $columns += asset_system_info_fields();
+    foreach ($formSlugs ?: ['category_template'] as $slug) {
+        $columns += asset_system_info_entry_columns((string)$slug);
+    }
+
     ensure_custom_columns_table($pdo);
-    $where = ["cc.entry_section = 'system_info'"];
+    $where = ["cc.category_slug NOT IN ('system_info', 'system-info')"];
+    if (!$includeSystemInfo) {
+        $where[] = "(cc.entry_section IS NULL OR cc.entry_section <> 'system_info')";
+    }
     $params = [];
     if (!empty($filters['companies'])) {
         $where[] = 'cc.company_code IN (' . implode(',', array_fill(0, count($filters['companies']), '?')) . ')';
         array_push($params, ...$filters['companies']);
     }
     if (!empty($filters['category'])) {
-        $where[] = "EXISTS (SELECT 1 FROM categories c WHERE c.name = ?
+        $categoryMatch = "EXISTS (SELECT 1 FROM categories c WHERE c.name = ?
             AND LOWER(REPLACE(c.slug, '-', '_')) COLLATE utf8mb4_unicode_ci =
                 LOWER(REPLACE(cc.category_slug, '-', '_')) COLLATE utf8mb4_unicode_ci)";
+        $where[] = $category === 'RF Laptop'
+            ? "($categoryMatch OR LOWER(REPLACE(cc.category_slug, '-', '_')) = 'rf_laptop')"
+            : $categoryMatch;
         $params[] = $filters['category'];
     }
-    $query = $pdo->prepare('SELECT cc.column_name, cc.label FROM custom_columns cc WHERE ' . implode(' AND ', $where) . ' ORDER BY cc.id');
+    $query = $pdo->prepare('SELECT cc.column_name, cc.label, cc.entry_section FROM custom_columns cc WHERE '
+        . implode(' AND ', $where) . ' ORDER BY cc.id');
     $query->execute($params);
+    $systemColumns = [];
     foreach ($query->fetchAll(PDO::FETCH_ASSOC) as $field) {
-        $columns['custom:' . $field['column_name']] ??= $field['label'];
+        if ($field['entry_section'] === 'system_info') {
+            $systemColumns['custom:' . $field['column_name']] ??= $field['label'];
+        } else {
+            $columns['asset_custom:' . $field['column_name']] ??= $field['label'];
+        }
     }
-    $columns['additional_info'] = 'Additional Info';
+    if ($includeSystemInfo) {
+        $columns += asset_system_info_fields() + $systemColumns + ['additional_info' => 'Additional Info'];
+    }
     return $columns;
+}
+
+function asset_system_info_is_system_column(string $key): bool {
+    return isset(asset_system_info_fields()[$key]) || str_starts_with($key, 'custom:') || $key === 'additional_info';
+}
+
+function asset_system_info_entry_values(array $asset, array $columns): array {
+    $formFields = asset_system_info_entry_columns((string)($asset['entry_slug'] ?? ''));
+    $custom = json_decode($asset['custom_fields'] ?? '{}', true);
+    $custom = is_array($custom) ? $custom : [];
+    $aliases = [
+        'existing_user' => ['existing_user_name'],
+        'existing_user_designation' => ['user_designation'],
+        'purchase_from' => ['purchase_from_vendor'],
+        'replacement_warranty' => ['warranty_period'],
+    ];
+    $values = [];
+    foreach ($columns as $key => $label) {
+        if (str_starts_with($key, 'asset_custom:')) {
+            $value = $custom[substr($key, strlen('asset_custom:'))] ?? null;
+            if (is_scalar($value)) $values[$key] = (string)$value;
+            continue;
+        }
+        if (!isset($formFields[$key])) {
+            continue;
+        }
+        foreach ([$key, ...($aliases[$key] ?? [])] as $source) {
+            foreach ([$asset[$source] ?? null, $custom[$source] ?? null] as $value) {
+                if (is_scalar($value) && trim((string)$value) !== '' && $value !== '0000-00-00') {
+                    $values[$key] = (string)$value;
+                    break 2;
+                }
+            }
+        }
+    }
+    return $values;
 }
 
 function asset_system_info_cell_is_secret(string $key, string $label): bool {
@@ -300,6 +387,10 @@ function asset_system_info_cell_is_secret(string $key, string $label): bool {
 
 function asset_system_info_row_values(array $row, array $directory, array $columns, array $legacyLabels): array {
     $values = array_intersect_key($row, $columns);
+    $asset = $directory['assetFields'][$row['asset_id']] ?? null;
+    if ($asset !== null) {
+        $values += asset_system_info_entry_values($asset, $columns);
+    }
     if (!isset($columns['additional_info'])) {
         return $values;
     }

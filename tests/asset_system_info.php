@@ -32,6 +32,13 @@ try {
     $customKey = custom_column_key($label);
     [$ok, $message] = add_custom_column($pdo, $category, $label, 'number', 'HO', 'system_info_pc_name', 'system_info');
     system_info_check($ok, $message);
+    $ordinaryLabel = 'Fixture Asset Note ' . $token;
+    $ordinaryKey = custom_column_key($ordinaryLabel);
+    [$ok, $message] = add_custom_column($pdo, $category, $ordinaryLabel, 'text', 'HO', '', 'additional');
+    system_info_check($ok, $message);
+    $legacyRegistryKey = custom_column_key('Legacy Only ' . $token);
+    $pdo->prepare("INSERT INTO custom_columns (category_slug, company_code, column_name, label) VALUES ('system_info', 'HO', ?, 'Legacy Only')")
+        ->execute([$legacyRegistryKey]);
     $columns = array_column(asset_system_info_custom_columns($pdo, $category, 'HO'), null, 'column_name');
     system_info_check($columns[$customKey]['position_after'] === 'system_info_pc_name', 'System Info column lost its position.');
     system_info_check(!in_array($customKey, array_column(get_custom_columns($pdo, $category, 'HO'), 'column_name'), true),
@@ -46,6 +53,13 @@ try {
         'System Info inputs or custom positioning metadata were missing.');
 
     $ho = $save('HO', 'HO-' . $token . '-A', ['ip_address' => '192.0.2.10', 'login_credentials' => 'fixture/fixture', 'vnc_password' => 'fixture', $customKey => '0']);
+    $pdo->prepare('UPDATE assets SET prd_serial_number = ?, purchase_date = ?, custom_fields = ? WHERE id = ?')
+        ->execute(['FIXTURE-SERIAL-01', '2026-01-15', json_encode([
+            'type' => 'Laser',
+            'specification' => 'Fixture printer specification',
+            'user_designation' => 'Fixture Buyer',
+            $ordinaryKey => 'Ordinary custom value',
+        ]), $ho]);
     $customOnly = $save('HO', 'HO-' . $token . '-B', [$customKey => '0']);
     $blank = $save('HO', 'HO-' . $token . '-C', ['pc_name' => ' ', 'forged_field' => 'ignore']);
     $secondCompany = $save('KTL', 'KTL-' . $token . '-D', ['os_version' => 'Fixture OS']);
@@ -75,12 +89,19 @@ try {
         'With and Without must show the same records, and Without must skip System Info data.');
     $columns = asset_system_info_columns($pdo, $filters, true);
     $summaryColumns = asset_system_info_columns($pdo, $filters, false);
-    system_info_check(isset($columns['ip_address'], $columns['custom:' . $customKey]) && count($summaryColumns) === 4,
+    $expectedOrdinaryColumns = array_filter($columns, fn($key) => !asset_system_info_is_system_column($key), ARRAY_FILTER_USE_KEY);
+    system_info_check(isset($columns['ip_address'], $columns['custom:' . $customKey])
+        && $summaryColumns === $expectedOrdinaryColumns
+        && !isset($summaryColumns['asset_custom:' . $legacyRegistryKey])
+        && isset($summaryColumns['specification'], $summaryColumns['purchase_date'], $summaryColumns['processor'], $summaryColumns['asset_custom:' . $ordinaryKey]),
         'The display columns do not match the selected mode.');
     $hoPrinterColumns = asset_system_info_columns($pdo, ['companies' => ['HO'], 'category' => 'Printer'], true);
     $ktlPrinterColumns = asset_system_info_columns($pdo, ['companies' => ['KTL'], 'category' => 'Printer'], true);
     system_info_check(isset($hoPrinterColumns['custom:' . $customKey]) && !isset($ktlPrinterColumns['custom:' . $customKey]),
         'Custom columns did not follow the company and category filters.');
+    system_info_check(isset($hoPrinterColumns['type']) && !isset($hoPrinterColumns['processor'])
+        && isset(asset_system_info_columns($pdo, ['category' => 'RF Laptop'], false)['processor']),
+        'The category views did not follow their Add Asset forms.');
     $singlePage = asset_system_info_directory($pdo, $filters, 2, 2, true);
     $allPages = asset_system_info_directory($pdo, $filters, 2, null, true);
     system_info_check(count($singlePage['rows']) === 2 && count($allPages['rows']) === 7, 'An export only included the current page.');
@@ -91,8 +112,14 @@ try {
     $tag = 'HO-' . $token . '-A';
     $loginPosition = array_search('login_credentials', array_keys($columns), true);
     $customPosition = array_search('custom:' . $customKey, array_keys($columns), true);
+    $ordinaryValues = array_combine(array_keys($summaryColumns), array_column($summary, null, $tagPosition)[$tag]);
     system_info_check($byTag[$tag][$loginPosition] === 'Masked' && $byTag[$tag][$customPosition] === '0'
-        && !str_contains(json_encode($cells), 'fixture/fixture') && count($summary[0]) === 4,
+        && !str_contains(json_encode($cells), 'fixture/fixture') && count($summary[0]) === count($summaryColumns)
+        && $ordinaryValues['type'] === 'Laser'
+        && $ordinaryValues['purchase_date'] === '2026-01-15'
+        && $ordinaryValues['prd_serial_number'] === 'FIXTURE-SERIAL-01'
+        && $ordinaryValues['existing_user_designation'] === 'Fixture Buyer'
+        && $ordinaryValues['asset_custom:' . $ordinaryKey] === 'Ordinary custom value',
         'Export values, masking or mode-specific columns were incorrect.');
     system_info_check($with['details'][$customOnly]['custom'][$customKey]['value'] === '0', 'Custom-only zero value was lost.');
     system_info_check($with['details'][$stock]['pc_name'] === 'Fixture PC' && isset($with['details'][$stock]['mac_address']),

@@ -88,7 +88,7 @@ if ($action == 'entry') {
     $item_name = ucfirst(strtolower($category));
     $brand_model = $_POST['brand_model'];
     $specification = $_POST['specification'];
-    $purchase_for = $_POST['purchase_for'];
+    $purchase_for = $_POST['purchase_for'] ?? '';
     $existing_dept = $_POST['existing_dept'];
     $user_designation = $_POST['user_designation'];
     $installed_location = $_POST['installed_location'];
@@ -110,6 +110,13 @@ if ($action == 'entry') {
 
     // Step 3: Insert data
     $custom_data = collect_custom_post($pdo, 'scanner', $company_code);
+    foreach (['existing_user', 'existing_user_id', 'existing_section', 'existing_company', 'purchased_for_user',
+        'purchased_for_user_id', 'purchased_for_user_designation', 'purchased_for_user_section',
+        'purchased_for_dept', 'purchased_for_user_company'] as $field) {
+        if (isset($_POST[$field]) && is_string($_POST[$field])) {
+            $custom_data[$field] = trim($_POST[$field]);
+        }
+    }
     $extra_cols = '';
     $extra_placeholders = '';
     $extra_binds = [];
