@@ -7,7 +7,7 @@ ensure_requisition_receiving_schema($pdo);ensure_requisition_invoice_schema($pdo
 $pdo->beginTransaction();
 try{
  $req='SPLIT-'.bin2hex(random_bytes(5));$pdo->prepare("INSERT INTO product_requisition(requisition_id,company_name) VALUES (?,'HO')")->execute([$req]);
- $pdo->prepare("INSERT INTO requisition_items(requisition_id,item_name,quantity,requested_qty,received_qty,due_qty,company_name) VALUES (?,'Laptop',2,2,1,1,'HO')")->execute([$req]);$item=(int)$pdo->lastInsertId();
+ $pdo->prepare("INSERT INTO requisition_items(requisition_id,item_name,requested_qty,received_qty,company_name) VALUES (?,'Laptop',2,1,'HO')")->execute([$req]);$item=(int)$pdo->lastInsertId();
  $docs=[['payment_slip_path'=>'test-results/fixture.pdf']];$old=create_requisition_invoice($pdo,$req,'Old shop','OLD',date('Y-m-d'),[$item=>2],$docs);
  $pdo->prepare("INSERT INTO requisition_vendor_receipts(requisition_id,requisition_item_id,invoice_id,vendor_name,invoice_no,quantity,unit_price,received_date,company_code,document_path,created_by) VALUES (?,?,?,'Old shop','OLD',1,100,CURDATE(),'HO','test-results/fixture.pdf','test')")->execute([$req,$item,$old]);
  $blocked=false;try{create_requisition_invoice($pdo,$req,'New shop','NEW',date('Y-m-d'),[$item=>1],$docs);}catch(InvalidArgumentException $e){$blocked=true;}if(!$blocked)throw new Exception('Missing explicit confirmation');

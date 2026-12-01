@@ -14,7 +14,7 @@ try{
     $token='INVTEST-'.bin2hex(random_bytes(5));$req=$token.'-REQ';
     $pdo->prepare("INSERT INTO product_requisition(requisition_id,company_name,req_date,requested_by) VALUES (?,'HO',?,'Invoice test')")->execute([$req,date('Y-m-d')]);
     $items=[];
-    foreach([5,2,1] as $index=>$qty){$pdo->prepare("INSERT INTO requisition_items(requisition_id,item_name,quantity,requested_qty,received_qty,due_qty,company_name) VALUES (?,?,?,?,0,?,'HO')")->execute([$req,$token.' Product '.$index,$qty,$qty,$qty]);$items[]=(int)$pdo->lastInsertId();}
+    foreach([5,2,1] as $index=>$qty){$pdo->prepare("INSERT INTO requisition_items(requisition_id,item_name,requested_qty,received_qty,company_name) VALUES (?,?,?,0,'HO')")->execute([$req,$token.' Product '.$index,$qty]);$items[]=(int)$pdo->lastInsertId();}
     $doc=['payment_slip_path'=>'uploads/requisition_docs/'.$token.'.pdf','payment_slip_original_name'=>'Invoice test','payment_slip_ext'=>'pdf','payment_slip_mime'=>'application/pdf','payment_slip_size'=>100];
     $disposable=create_requisition_invoice($pdo,$req,'Delete Shop',$token.'-DELETE',date('Y-m-d'),[$items[0]=>5],[$doc]);
     invoice_reject(fn()=>delete_requisition_invoice($pdo,$req.'-OTHER',$disposable),'Wrong requisition deleted invoice');
@@ -35,11 +35,11 @@ try{
     $list=get_requisition_invoices($pdo,$req);invoice_check($list[0]['items'][$items[0]]['received']===5&&$list[0]['items'][$items[0]]['remaining']===0,'Second delivery not tracked');
     $q=$pdo->prepare('SELECT COUNT(*),COUNT(DISTINCT file_path) FROM stock_in_documents WHERE stock_in_id IN (SELECT id FROM stock_in WHERE requisition_id=?)');$q->execute([$req]);$counts=$q->fetch(PDO::FETCH_NUM);invoice_check((int)$counts[0]===8&&(int)$counts[1]===1,'Document references missing or file paths duplicated');
     $q=$pdo->prepare('SELECT COUNT(*) FROM requisition_vendor_receipts WHERE requisition_id=? AND invoice_id IS NOT NULL');$q->execute([$req]);invoice_check((int)$q->fetchColumn()===5,'Vendor receipt invoice links missing');
-    $pdo->prepare("INSERT INTO requisition_items(requisition_id,item_name,quantity,requested_qty,received_qty,due_qty,company_name) VALUES (?,?,5,5,4,1,'HO')")->execute([$req,$token.' Legacy']);$legacyItem=(int)$pdo->lastInsertId();
+    $pdo->prepare("INSERT INTO requisition_items(requisition_id,item_name,requested_qty,received_qty,company_name) VALUES (?,?,5,4,'HO')")->execute([$req,$token.' Legacy']);$legacyItem=(int)$pdo->lastInsertId();
     $pdo->prepare("INSERT INTO requisition_vendor_receipts(requisition_id,requisition_item_id,vendor_name,invoice_no,quantity,unit_price,received_date,company_code,document_path) VALUES (?,?,'Old Shop','OLD-1',4,10,?,'HO',?)")->execute([$req,$legacyItem,date('Y-m-d'),$doc['payment_slip_path']]);
     $legacy=create_requisition_invoice($pdo,$req,'Old Shop','OLD-1',date('Y-m-d'),[$legacyItem=>5],[$doc]);
     $list=get_requisition_invoices($pdo,$req);$old=array_values(array_filter($list,fn($i)=>(int)$i['id']===$legacy))[0];invoice_check($old['items'][$legacyItem]['remaining']===1,'Old slip did not retain its four received units');
-    $pdo->prepare("INSERT INTO requisition_items(requisition_id,item_name,quantity,requested_qty,received_qty,due_qty,company_name) VALUES (?,?,5,5,0,5,'HO')")->execute([$req,$token.' Remaining']);$remainingItem=(int)$pdo->lastInsertId();
+    $pdo->prepare("INSERT INTO requisition_items(requisition_id,item_name,requested_qty,received_qty,company_name) VALUES (?,?,5,0,'HO')")->execute([$req,$token.' Remaining']);$remainingItem=(int)$pdo->lastInsertId();
     $short=create_requisition_invoice($pdo,$req,'Same Shop','SHORT-4',date('Y-m-d'),[$remainingItem=>4],[$doc]);
     process_requisition_partial_receiving($pdo,$req,[$remainingItem=>4],array_merge($base,['invoice_ids'=>[$remainingItem=>$short],'unit_price'=>[$remainingItem=>15]]));
     extend_requisition_invoice_coverage($pdo,$req,$short,$remainingItem,1,4);
@@ -47,7 +47,7 @@ try{
     invoice_reject(fn()=>extend_requisition_invoice_coverage($pdo,$req,$short,$remainingItem,1,5),'Coverage exceeded requested quantity');
     process_requisition_partial_receiving($pdo,$req,[$remainingItem=>1],array_merge($base,['invoice_ids'=>[$remainingItem=>$short],'unit_price'=>[$remainingItem=>15]]));
     $list=get_requisition_invoices($pdo,$req);$fixed=array_values(array_filter($list,fn($i)=>(int)$i['id']===$short))[0];invoice_check($fixed['items'][$remainingItem]['received']===5&&$fixed['items'][$remainingItem]['last_receipt']['unit_price']==15&&$fixed['documents'][0]['payment_slip_path']===$doc['payment_slip_path'],'Exhausted invoice reuse lost previous details or document');
-    $pdo->prepare("INSERT INTO requisition_items(requisition_id,item_name,quantity,requested_qty,received_qty,due_qty,company_name) VALUES (?,?,5,5,0,5,'HO')")->execute([$req,$token.' Due']);$dueItem=(int)$pdo->lastInsertId();
+    $pdo->prepare("INSERT INTO requisition_items(requisition_id,item_name,requested_qty,received_qty,company_name) VALUES (?,?,5,0,'HO')")->execute([$req,$token.' Due']);$dueItem=(int)$pdo->lastInsertId();
     $dueEntry=['date'=>date('Y-m-d'),'vendor'=>'Due Shop','invoice'=>'DUE-1','company'=>'HO','quantity'=>4,'invoice_coverage'=>5,'serial'=>$token.'-D1,'.$token.'-D2,'.$token.'-D3,'.$token.'-D4','unit_price'=>45];
     $upload=['name'=>[0=>['test.pdf']],'tmp_name'=>[0=>['fixture']],'error'=>[0=>[0]],'size'=>[0=>[100]]];
     $built=build_due_receipt_entries([0=>$dueEntry],$dueItem,5,$upload,['HO'=>'Head Office'],fn($c)=>true);$metadata=$built['metadata'];$metadata['payment_documents']=[array_merge($doc,['vendor_key'=>$dueItem.':0'])];
@@ -56,7 +56,7 @@ try{
     $saved=get_requisition_invoices($pdo,$req);$next=['date'=>date('Y-m-d'),'invoice_id'=>$dueInvoice,'company'=>'HO','quantity'=>1,'serial'=>$token.'-D5','unit_price'=>''];
     $built=build_due_receipt_entries([0=>$next],$dueItem,1,[],['HO'=>'Head Office'],fn($c)=>true,$saved);$metadata=$built['metadata'];prepare_due_requisition_invoices($pdo,$req,$dueItem,$metadata);process_requisition_partial_receiving($pdo,$req,$built['receiving_now'],$metadata);
     $saved=get_requisition_invoices($pdo,$req);$last=array_values(array_filter($saved,fn($i)=>(int)$i['id']===$dueInvoice))[0];invoice_check($last['items'][$dueItem]['received']===5&&$last['items'][$dueItem]['remaining']===0,'Due Items invoice was not reused for the last delivery');
-    $pdo->prepare("INSERT INTO requisition_items(requisition_id,item_name,quantity,requested_qty,received_qty,due_qty,company_name) VALUES (?,?,2,2,0,2,'HO')")->execute([$req,$token.' Different product']);$differentItem=(int)$pdo->lastInsertId();
+    $pdo->prepare("INSERT INTO requisition_items(requisition_id,item_name,requested_qty,received_qty,company_name) VALUES (?,?,2,0,'HO')")->execute([$req,$token.' Different product']);$differentItem=(int)$pdo->lastInsertId();
     $metadata=['vendor_lines'=>[$differentItem=>[['vendor'=>'Due Shop','invoice'=>'DUE-1','quantity'=>2,'invoice_coverage'=>2,'receiving_date'=>date('Y-m-d')]]],'payment_documents'=>[array_merge($doc,['vendor_key'=>$differentItem.':0'])]];
     prepare_due_requisition_invoices($pdo,$req,$differentItem,$metadata);
     $q=$pdo->prepare('SELECT quantity FROM requisition_invoice_items WHERE invoice_id=? AND requisition_item_id=?');$q->execute([$dueInvoice,$differentItem]);invoice_check((int)$q->fetchColumn()===2,'Explicit shared invoice product coverage missing');
@@ -64,7 +64,7 @@ try{
     // One saved shop invoice can acquire other categories without uploading again.
     $sharedItems=[];
     foreach(['Laptop','Printer','Scanner','Mouse','Switch'] as $category){
-        $pdo->prepare("INSERT INTO requisition_items(requisition_id,item_name,quantity,requested_qty,received_qty,due_qty,company_name) VALUES (?,?,2,2,0,2,'HO')")->execute([$req,$token.' Shared '.$category]);$sharedItems[]=(int)$pdo->lastInsertId();
+        $pdo->prepare("INSERT INTO requisition_items(requisition_id,item_name,requested_qty,received_qty,company_name) VALUES (?,?,2,0,'HO')")->execute([$req,$token.' Shared '.$category]);$sharedItems[]=(int)$pdo->lastInsertId();
     }
     $sharedDoc=array_merge($doc,['payment_slip_path'=>'uploads/requisition_docs/shared-five-categories.pdf']);
     $shared=create_requisition_invoice($pdo,$req,'Five Category Shop','ONE-SHOP-ALL',date('Y-m-d'),[$sharedItems[0]=>2],[$sharedDoc]);
@@ -84,7 +84,7 @@ try{
     $q=$pdo->prepare('SELECT documents FROM requisition_invoices WHERE id=?');$q->execute([$shared]);invoice_check(count(json_decode($q->fetchColumn(),true))===1,'Invoice document was duplicated on repeat deliveries');
     $separatePaths=[];
     foreach(['Laptop','Printer','Scanner','Mouse','Switch'] as $index=>$category){
-        $pdo->prepare("INSERT INTO requisition_items(requisition_id,item_name,quantity,requested_qty,received_qty,due_qty,company_name) VALUES (?,?,1,1,0,1,'HO')")->execute([$req,$token.' Separate '.$category]);$shopItem=(int)$pdo->lastInsertId();
+        $pdo->prepare("INSERT INTO requisition_items(requisition_id,item_name,requested_qty,received_qty,company_name) VALUES (?,?,1,0,'HO')")->execute([$req,$token.' Separate '.$category]);$shopItem=(int)$pdo->lastInsertId();
         $shopDocument=array_merge($doc,['payment_slip_path'=>'uploads/requisition_docs/separate-shop-'.$index.'.pdf']);$separatePaths[]=$shopDocument['payment_slip_path'];
         $shopInvoice=create_requisition_invoice($pdo,$req,'Separate Shop '.$index,'SEPARATE-'.$index,date('Y-m-d'),[$shopItem=>1],[$shopDocument]);
         $built=build_due_receipt_entries([['date'=>date('Y-m-d'),'invoice_id'=>$shopInvoice,'company'=>'HO','quantity'=>1,'serial'=>$token.'-SEPARATE-'.$index,'unit_price'=>60]],$shopItem,1,[],['HO'=>'Head Office'],fn($company)=>true,get_requisition_invoices($pdo,$req));
@@ -92,7 +92,7 @@ try{
         $q=$pdo->prepare('SELECT d.file_path FROM stock_in_documents d JOIN stock_in s ON s.id=d.stock_in_id WHERE s.requisition_id=? AND s.requisition_item_id=?');$q->execute([$req,$shopItem]);invoice_check($q->fetchAll(PDO::FETCH_COLUMN)===[$shopDocument['payment_slip_path']],'A shop document was assigned to another product');
     }
     $batchItems=[];
-    foreach(['Laptop'=>2,'Printer'=>3] as $name=>$count){$pdo->prepare("INSERT INTO requisition_items(requisition_id,item_name,quantity,requested_qty,received_qty,due_qty,company_name) VALUES (?,?,?,?,0,?,'HO')")->execute([$req,$token.' Batch '.$name,$count,$count,$count]);$batchItems[]=(int)$pdo->lastInsertId();}
+    foreach(['Laptop'=>2,'Printer'=>3] as $name=>$count){$pdo->prepare("INSERT INTO requisition_items(requisition_id,item_name,requested_qty,received_qty,company_name) VALUES (?,?,?,0,'HO')")->execute([$req,$token.' Batch '.$name,$count]);$batchItems[]=(int)$pdo->lastInsertId();}
     $protectedPath='test-results/shared-invoice-keep-'.$token.'.pdf';file_put_contents(__DIR__.'/../'.$protectedPath,'%PDF-1.4 fixture');$protectedDoc=array_merge($doc,['payment_slip_path'=>$protectedPath]);
     $batchInvoice=create_requisition_invoice($pdo,$req,'Batch Shop','BATCH-ONE',date('Y-m-d'),[$batchItems[0]=>2,$batchItems[1]=>3],[$protectedDoc]);
 
@@ -109,7 +109,7 @@ try{
     $metadata=$built['metadata'];foreach(array_keys($built['receiving_now']) as $receivingItem)prepare_due_requisition_invoices($pdo,$req,$receivingItem,$metadata);process_requisition_partial_receiving($pdo,$req,$built['receiving_now'],$metadata);
     foreach([$batchItems[0]=>[$token.'-LAP-A',$token.'-LAP-B'],$batchItems[1]=>[$token.'-PRINT-A']] as $id=>$expectedSerials){$q=$pdo->prepare('SELECT product_prd_serial_number FROM stock_in WHERE requisition_id=? AND requisition_item_id=? ORDER BY id');$q->execute([$req,$id]);invoice_check($q->fetchAll(PDO::FETCH_COLUMN)===$expectedSerials,'Serial numbers were attached to the wrong product');}
     foreach($batchItems as $bi){$q=$pdo->prepare('SELECT brand_model,specification,replacement_warranty,service_warranty FROM stock_in WHERE requisition_id=? AND requisition_item_id=? ORDER BY id');$q->execute([$req,$bi]);foreach($q->fetchAll(PDO::FETCH_ASSOC) as $stock){$expectedSpec=$bi===$batchItems[0]?$batchEntries[0]['specification']:$batchEntries[1]['specification'];if($bi===$batchItems[0])invoice_check($stock['replacement_warranty']==='1 Year Replacement'&&$stock['service_warranty']==='3 Years Service','Both warranties must survive receiving');invoice_check($stock['brand_model']==='Brand Model '.$bi,'Brand/model lost during receiving');invoice_check($stock['specification']===$expectedSpec,'Delivery specification lost or mixed with another product');}}
-    $pdo->prepare("INSERT INTO requisition_items(requisition_id,item_name,quantity,requested_qty,received_qty,due_qty,company_name) VALUES (?, ?,2,2,0,2,'HO')")->execute([$req,$token.' Structured Laptop']);
+    $pdo->prepare("INSERT INTO requisition_items(requisition_id,item_name,requested_qty,received_qty,company_name) VALUES (?, ?,2,0,'HO')")->execute([$req,$token.' Structured Laptop']);
     $specItem=(int)$pdo->lastInsertId();$specInvoice=create_requisition_invoice($pdo,$req,'Spec Shop','SPEC-ONE',date('Y-m-d'),[$specItem=>2],[$doc]);
     $unitValues=[['brand_model'=>'Dell','processor'=>'Core i5','ram'=>'8','ssd'=>'256 GB'],['brand_model'=>'HP','processor'=>'Core i7','ram'=>'16','ssd'=>'512 GB']];
     $specEntry=['item_id'=>$specItem,'date'=>date('Y-m-d'),'invoice_id'=>$specInvoice,'company'=>'HO','quantity'=>2,'unit_serials'=>[$token.'-SPEC-A',$token.'-SPEC-B'],'unit_price'=>100,'unit_specs'=>$unitValues];

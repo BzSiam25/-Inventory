@@ -15,6 +15,7 @@ require_once __DIR__ . '/requisition_receiving_helper.php';
 require_once __DIR__ . '/requisition_documents_helper.php';
 ensure_requisition_receiving_schema($pdo);
 require_once __DIR__.'/requisition_invoice_helper.php';
+require_once __DIR__.'/requisition_summary_helper.php';
 ensure_requisition_invoice_schema($pdo);
 $_SESSION['requisition_invoice_csrf']??=bin2hex(random_bytes(32));
 require_once __DIR__.'/service_requisition_helper.php';
@@ -490,8 +491,8 @@ try {
     }
 
     if ($is_search_mode) {
-        $sql_p = "SELECT pr.*, 
-                  (SELECT GROUP_CONCAT(CONCAT(ri.item_name, ' (Qty: ', ri.quantity, ' ', COALESCE(NULLIF(ri.unit, ''), 'P'), IF(ri.specification != '' AND ri.specification IS NOT NULL, CONCAT(', ', ri.specification), ''), ')') SEPARATOR '\n') 
+        $sql_p = "SELECT pr.*" . product_requisition_summary_sql('pr') . ", 
+                  (SELECT GROUP_CONCAT(CONCAT(ri.item_name, ' (Qty: ', ri.requested_qty, ' ', COALESCE(NULLIF(ri.unit, ''), 'P'), IF(ri.specification != '' AND ri.specification IS NOT NULL, CONCAT(', ', ri.specification), ''), ')') SEPARATOR '\n') 
                    FROM requisition_items ri WHERE ri.requisition_id = pr.requisition_id) as items_summary
                   FROM product_requisition pr 
                   WHERE (
@@ -499,8 +500,7 @@ try {
                         SELECT 1 FROM requisition_beneficiaries rb 
                         WHERE rb.requisition_id = pr.requisition_id AND rb.beneficiary_emp_id = :id
                      ) 
-                     OR pr.beneficiary_emp_id = :id 
-                     OR (COALESCE(pr.beneficiary_emp_id, '') = '' AND pr.emp_id = :id)
+                     OR (NOT EXISTS (SELECT 1 FROM requisition_beneficiaries rb0 WHERE rb0.requisition_id = pr.requisition_id) AND pr.emp_id = :id)
                   )
                   {$comp_sql_filter}
                   ORDER BY pr.id DESC";
@@ -509,8 +509,8 @@ try {
         $stmt_p->execute($exec_params);
         $product_raw_records = $stmt_p->fetchAll(PDO::FETCH_ASSOC);
     } else {
-        $sql_p = "SELECT pr.*, 
-                  (SELECT GROUP_CONCAT(CONCAT(ri.item_name, ' (Qty: ', ri.quantity, ' ', COALESCE(NULLIF(ri.unit, ''), 'P'), IF(ri.specification != '' AND ri.specification IS NOT NULL, CONCAT(', ', ri.specification), ''), ')') SEPARATOR '\n') 
+        $sql_p = "SELECT pr.*" . product_requisition_summary_sql('pr') . ", 
+                  (SELECT GROUP_CONCAT(CONCAT(ri.item_name, ' (Qty: ', ri.requested_qty, ' ', COALESCE(NULLIF(ri.unit, ''), 'P'), IF(ri.specification != '' AND ri.specification IS NOT NULL, CONCAT(', ', ri.specification), ''), ')') SEPARATOR '\n') 
                    FROM requisition_items ri WHERE ri.requisition_id = pr.requisition_id) as items_summary
                   FROM product_requisition pr 
                   WHERE 1=1 {$comp_sql_filter}

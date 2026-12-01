@@ -22,7 +22,8 @@ try {
     $product=(int)$pdo->lastInsertId();
     $pdo->prepare('INSERT INTO branch_stocks (product_id,company_name,current_stock) VALUES (?,\'HO\',2)')->execute([$product]);
     $ids=[];
-    $pdo->prepare("INSERT INTO requisition_items (requisition_id,item_name,quantity,requested_qty,received_qty,due_qty,required_for,company_name) VALUES (?,?,2,2,2,0,'Head Office All','HO')")->execute([$token,$token]);
+    $pdo->prepare("INSERT INTO product_requisition (requisition_id,company_name) VALUES (?,'HO')")->execute([$token]);
+    $pdo->prepare("INSERT INTO requisition_items (requisition_id,item_name,requested_qty,received_qty,required_for,company_name) VALUES (?,?,2,2,'Head Office All','HO')")->execute([$token,$token]);
     $req_item=(int)$pdo->lastInsertId();
     foreach([1,2] as $number){
         $pdo->prepare("INSERT INTO stock_in (product_id,quantity,company_code,brand_model,purbani_serial_number,prd_serial_number,details_status,present_status,unit_price,total_cost,sr_date) VALUES (?,1,'HO',?,?,?,'completed','In Stock',10,10,CURDATE())")->execute([$product,$token,$token.'-TAG-'.$number,$token.'-HW-'.$number]);

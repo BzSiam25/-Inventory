@@ -62,11 +62,6 @@ try {
         dept VARCHAR(100) NULL,
         section VARCHAR(100) NULL,
         emp_id VARCHAR(50) NULL,
-        beneficiary_name VARCHAR(150) NULL,
-        beneficiary_emp_id VARCHAR(50) NULL,
-        beneficiary_designation VARCHAR(100) NULL,
-        beneficiary_dept VARCHAR(100) NULL,
-        beneficiary_section VARCHAR(100) NULL,
         required_type VARCHAR(50) NULL,
         others_type VARCHAR(150) NULL,
         requisition_mode VARCHAR(50) DEFAULT 'individual',
@@ -98,6 +93,7 @@ try {
                 ADD COLUMN custodian_name VARCHAR(150) NULL DEFAULT NULL AFTER custodian_emp_id,
                 ADD COLUMN custodian_designation VARCHAR(100) NULL DEFAULT NULL AFTER custodian_name");
         }
+        ensure_requisition_allocation_columns($pdo);
     } catch (Exception $ex) {}
     
     $pdo->exec("CREATE TABLE IF NOT EXISTS requisition_items (
@@ -105,12 +101,17 @@ try {
         requisition_id VARCHAR(100) NOT NULL,
         item_name VARCHAR(150) NULL,
         specification TEXT NULL,
-        quantity INT DEFAULT 1,
         unit VARCHAR(20) NOT NULL DEFAULT 'P',
         company_name VARCHAR(150) NULL,
         required_for VARCHAR(150) NULL,
         purpose_reason TEXT NULL,
         product_status VARCHAR(50) NULL,
+        serial_no VARCHAR(150) NULL,
+        requested_qty INT NOT NULL DEFAULT 0,
+        received_qty INT NOT NULL DEFAULT 0,
+        quantity INT AS (requested_qty) VIRTUAL,
+        due_qty INT AS (GREATEST(0, requested_qty - received_qty)) STORED,
+        receiving_status VARCHAR(50) NOT NULL DEFAULT 'Pending',
         INDEX idx_req_id (requisition_id),
         CONSTRAINT fk_req_items_requisition FOREIGN KEY (requisition_id)
             REFERENCES product_requisition (requisition_id) ON DELETE CASCADE ON UPDATE CASCADE
@@ -304,67 +305,36 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
             $pdo->beginTransaction();
             $requisition_id=next_requisition_number($pdo,$target_company,'Requisition',$req_date);
 
-            // Prepare summary fields for parent product_requisition record
+            // Header keeps only what is not stored elsewhere. Item and beneficiary
+            // summaries are derived from requisition_items / requisition_beneficiaries.
             if ($requisition_mode === 'department') {
-                $agg_b_names   = $dept_name . (!empty($custodian_name) ? " (Shared / Custodian: {$custodian_name})" : " (Shared Asset)");
-                $agg_b_emp_ids = !empty($custodian_emp_id) ? $custodian_emp_id : 'DEPT';
-                $agg_b_desigs  = !empty($custodian_designation) ? $custodian_designation : "{$shared_kind} Shared";
-                $agg_b_depts   = $dept_name;
-                $agg_b_secs    = $dept_section;
                 $header_status = 'Existing';
                 $header_join   = null;
-            } elseif ($requisition_mode === 'hybrid') {
-                $emp_names     = array_unique(array_filter(array_column($beneficiaries_data, 'name')));
-                $agg_b_names   = implode(', ', $emp_names) . " & {$dept_name} (Shared)";
-                $agg_b_emp_ids = implode(', ', array_unique(array_filter(array_column($beneficiaries_data, 'emp_id'))));
-                $agg_b_desigs  = implode(', ', array_unique(array_filter(array_column($beneficiaries_data, 'designation'))));
-                $agg_b_depts   = implode(', ', array_unique(array_filter(array_merge(array_column($beneficiaries_data, 'dept'), [$dept_name]))));
-                $agg_b_secs    = implode(', ', array_unique(array_filter(array_merge(array_column($beneficiaries_data, 'section'), array_filter([$dept_section])))));
-                $header_status = $beneficiaries_data[0]['status'] ?? 'Existing';
-                $header_join   = $beneficiaries_data[0]['join_date'] ?? null;
             } else {
-                $agg_b_names   = implode(', ', array_unique(array_filter(array_column($beneficiaries_data, 'name'))));
-                $agg_b_emp_ids = implode(', ', array_unique(array_filter(array_column($beneficiaries_data, 'emp_id'))));
-                $agg_b_desigs  = implode(', ', array_unique(array_filter(array_column($beneficiaries_data, 'designation'))));
-                $agg_b_depts   = implode(', ', array_unique(array_filter(array_column($beneficiaries_data, 'dept'))));
-                $agg_b_secs    = implode(', ', array_unique(array_filter(array_column($beneficiaries_data, 'section'))));
                 $header_status = $beneficiaries_data[0]['status'] ?? 'Existing';
                 $header_join   = $beneficiaries_data[0]['join_date'] ?? null;
             }
-
-            if ($extra_shared_targets) {
-                $agg_b_depts = implode(', ', array_unique(array_merge([$agg_b_depts], $extra_shared_targets)));
-            }
-
-            // Aggregate items
+            $allocation_department = $has_dept ? $dept_name : null;
+            $allocation_section    = ($has_dept && $dept_section !== '') ? $dept_section : null;
+            $allocation_extra      = $extra_shared_targets ? implode(', ', array_unique($extra_shared_targets)) : null;
             $item_req_fors_raw = $_POST['required_for'] ?? $_POST['item_user'] ?? [];
-            $agg_item_names = implode(', ', array_unique(array_filter(array_map('trim', $_POST['item_name'] ?? []))));
-            $agg_specs      = implode('; ', array_filter(array_map('trim', $_POST['specification'] ?? [])));
-            $agg_req_fors   = implode(', ', array_filter(array_map('trim', $item_req_fors_raw)));
-            $agg_purposes   = implode('; ', array_filter(array_map('trim', $_POST['purpose_reason'] ?? [])));
-            $agg_prod_stats = implode(', ', array_unique(array_filter(array_map('trim', $_POST['product_status'] ?? []))));
-            $agg_serials    = implode(', ', array_filter(array_map('trim', $_POST['serial_no'] ?? [])));
-            $total_qty      = array_sum(array_map('intval', $_POST['quantity'] ?? []));
-            if ($total_qty <= 0) $total_qty = 1;
 
             // 1. Insert parent requisition header
             $stmt = $pdo->prepare("INSERT INTO product_requisition (
                 requisition_id, company_name, req_date, emp_join_date, emp_status, requested_by, 
-                designation, dept, section, emp_id, beneficiary_name, 
-                beneficiary_emp_id, beneficiary_designation, beneficiary_dept, beneficiary_section, 
+                designation, dept, section, emp_id,
                 required_type, others_type, receiving_status,
-                item_name, specification, quantity, required_for, purpose_reason, product_status, serial_no,
                 requisition_mode, location_room, allocation_scope,
+                allocation_department, allocation_section, allocation_extra_targets,
                 custodian_emp_id, custodian_name, custodian_designation
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Pending', ?, ?, ?, ?, ?, ?, ?, ?, ?)");
 
             $stmt->execute([
                 $requisition_id, $target_company, $req_date, $header_join, $header_status, $requested_by, 
-                $designation, $dept, $section, $emp_id, $agg_b_names, 
-                $agg_b_emp_ids, $agg_b_desigs, $agg_b_depts, $agg_b_secs, 
+                $designation, $dept, $section, $emp_id,
                 $required_type, $others_type,
-                $agg_item_names, $agg_specs, $total_qty, $agg_req_fors, $agg_purposes, $agg_prod_stats, $agg_serials,
                 $requisition_mode, $location_room, $has_dept ? $dept_scope : null,
+                $allocation_department, $allocation_section, $allocation_extra,
                 ($has_dept && $custodian_emp_id !== '') ? $custodian_emp_id : null,
                 ($has_dept && $custodian_name !== '') ? $custodian_name : null,
                 ($has_dept && $custodian_designation !== '') ? $custodian_designation : null
@@ -406,10 +376,10 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
             // 3. Array-based insert logic for dynamic items with quantity & serial number tracking
             if (!empty($_POST['item_name']) && is_array($_POST['item_name'])) {
                 $stmt_item = $pdo->prepare("INSERT INTO requisition_items (
-                    requisition_id, item_name, specification, quantity, unit,
+                    requisition_id, item_name, specification, unit,
                     company_name, required_for, purpose_reason, product_status, serial_no,
-                    requested_qty, received_qty, due_qty, receiving_status
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 'Pending')");
+                    requested_qty, received_qty, receiving_status
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'Pending')");
 
                 for ($i = 0; $i < count($_POST['item_name']); $i++) {
                     if (!empty($_POST['item_name'][$i])) {
@@ -426,15 +396,13 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                             $requisition_id,
                             $_POST['item_name'][$i],
                             $_POST['specification'][$i] ?? '',
-                            $item_qty,
                             $item_unit,
                             $row_company,
                             $item_req_for,
                             $_POST['purpose_reason'][$i] ?? '',
                             $_POST['product_status'][$i] ?? 'New',
                             $item_sn,
-                            $item_qty, // requested_qty
-                            $item_qty  // due_qty (initially = requested_qty)
+                            $item_qty // requested_qty; quantity and due_qty are derived from it
                         ]);
                     }
                 }

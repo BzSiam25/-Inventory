@@ -65,3 +65,4 @@ desktop.ini
 /database/backups/receiving-transactions-*.json
 /database/backups/invoice-coverage-*.json
 /database/backups/requisition-integrity-*.json
+/database/backups/requisition-phase2-*.json

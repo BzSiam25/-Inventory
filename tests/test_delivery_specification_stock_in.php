@@ -19,10 +19,10 @@ try {
     $st1 = $pdo->prepare("
         INSERT INTO product_requisition (
             requisition_id, req_date, company_name, emp_id, requested_by, designation, dept,
-            required_type, receiving_status, item_name, specification, quantity, serial_no
+            required_type, receiving_status
         ) VALUES (
             ?, CURDATE(), 'HO', 'E123', 'Test Requester', 'Officer', 'IT',
-            'General Hardware', 'Pending', 'Laptop', 'Dell Latitude 3420', 1, 'TEST-REQ-SN'
+            'General Hardware', 'Pending'
         )
     ");
     $st1->execute([$test_req_id]);
@@ -30,13 +30,13 @@ try {
     // 2. Insert test requisition item
     $st2 = $pdo->prepare("
         INSERT INTO requisition_items (
-            requisition_id, item_name, specification, quantity, unit,
+            requisition_id, item_name, specification, unit,
             company_name, required_for, purpose_reason, product_status,
-            requested_qty, received_qty, due_qty, receiving_status
+            requested_qty, received_qty, receiving_status
         ) VALUES (
-            ?, 'Laptop', 'Dell Latitude 3420', '2', 'P',
+            ?, 'Laptop', 'Dell Latitude 3420', 'P',
             'HO', 'Test Beneficiary (E123)', 'Development', 'New',
-            2, 0, 2, 'Pending'
+            2, 0, 'Pending'
         )
     ");
     $st2->execute([$test_req_id]);

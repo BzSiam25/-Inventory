@@ -11,8 +11,14 @@
   - `products`, `branch_stocks` and `stock_out` moved to InnoDB, so receiving rolls back stock counts on failure.
   - Orphan rows are archived to JSON before removal. The tool defaults to a dry run.
 
+- **Requisition integrity, Phase 2** (`tools/maintenance/requisition_integrity_phase2.php`, see `database/migrations/README_requisition_integrity_phase2.md`):
+  - `product_requisition` no longer keeps copies of its items and beneficiaries. Pages derive them from the child tables (`requisition_summary_helper.php`), and `--drop-header-columns` removes the old columns after legacy rows are copied over.
+  - `requisition_items.quantity` and `due_qty` are generated from `requested_qty` / `received_qty`.
+  - Department / office allocation moved into `allocation_department`, `allocation_section` and `allocation_extra_targets`.
+
 ### Fixed
 
+- Editing a requisition and opening receiving pages no longer overwrites the department allocation of hybrid requisitions, and their prints show the right department.
 - Deleting a product requisition no longer leaves its invoices and vendor receipts orphaned. A requisition with receiving data now cannot be deleted.
 
 ## [2.8.0] — 2026-11-18

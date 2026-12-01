@@ -1,6 +1,7 @@
 <?php
 // product_journey_helper.php
 // Centralized helper to retrieve and aggregate the end-to-end lifecycle / journey of an asset
+require_once __DIR__ . '/requisition_summary_helper.php';
 
 if (!function_exists('find_matching_assets')) {
     /**
@@ -247,7 +248,7 @@ if (!function_exists('get_product_complete_journey')) {
         if (!empty($req_id)) {
             try {
                 $stmt_req = $pdo->prepare("
-                    SELECT pr.*, ri.item_name AS ri_item_name, ri.specification AS ri_spec,
+                    SELECT pr.*" . product_requisition_summary_sql('pr') . ", ri.item_name AS ri_item_name, ri.specification AS ri_spec,
                            ri.quantity AS ri_quantity, ri.unit AS ri_unit, ri.purpose_reason AS ri_purpose,
                            ri.product_status AS ri_status, ri.receiving_status AS ri_rec_status
                     FROM product_requisition pr
