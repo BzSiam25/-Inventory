@@ -969,6 +969,7 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
                         <th>Company</th>
                         <th>Employee Name</th>
                         <th>Corporate Email</th>
+                        <th>Requisition</th>
                         <th>Password</th>
                         <th>Department</th>
                         <th>Section</th>
@@ -983,6 +984,7 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
                 <tbody>
                     <?php $sl = ($page - 1) * $records_per_page + 1; ?>
                     <?php foreach ($page_records as $row): ?>
+                    <?php $handover = $emailHandoverLinks[(int)$row['id']] ?? null; ?>
                     <tr class="table-row" data-company="<?= htmlspecialchars($row['company'] ?? '') ?>" data-department="<?= htmlspecialchars($row['department'] ?? '') ?>">
                         <?php if ($is_admin): ?>
                         <td class="text-center"><input class="form-check-input bulk-checkbox row-checkbox" type="checkbox"></td>
@@ -998,6 +1000,7 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
                             </div>
                         </td>
                         <td><a href="mailto:<?= htmlspecialchars($row['email'] ?? '') ?>" class="text-decoration-none text-primary"><?= htmlspecialchars($row['email'] ?? '-') ?></a></td>
+                        <td class="text-nowrap"><?php if ($handover): ?><a href="email_requisition_progress.php?req_id=<?= urlencode($handover['req_id']) ?>" class="text-decoration-none fw-semibold" title="Open requisition progress"><?= htmlspecialchars($handover['req_id']) ?></a><?php else: ?><span class="text-muted small" title="Not created from a requisition">—</span><?php endif; ?></td>
                         <td>
                             <?php if ($passwords_unlocked): ?>
                                 <?php if (!empty($row['password'])): ?>
@@ -1024,18 +1027,18 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
                         <td><span class="text-muted small text-nowrap"><?= !empty($row['created_at']) ? date('M d, Y h:i A', strtotime($row['created_at'])) : '-' ?></span></td>
                         <td><span class="status-badge status-active"><i class="fas fa-circle" style="font-size: 6px;"></i> Active</span></td>
                         <td class="text-end text-nowrap">
-                            <?php $handover = $emailHandoverLinks[(int)$row['id']] ?? null; ?>
                             <?php if ($handover && $handover['status'] === 'created'): ?>
                             <button type="button" class="btn-custom btn-custom-primary" onclick='event.preventDefault();event.stopPropagation();openEmailHandover(<?= json_encode(['account_id'=>(int)$row['id'],'item_id'=>$handover['item_id'],'email'=>$row['email'],'req_id'=>$handover['req_id']],JSON_HEX_TAG|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_HEX_AMP) ?>,this)'>Mark as Handed Over</button>
                             <?php elseif ($handover): ?><span class="badge bg-success">Handed Over <?= htmlspecialchars($handover['date']) ?></span><?php endif; ?>
 
-                            <button class="action-btn" title="View"><i class="fas fa-eye"></i></button>
                             <?php
                             $row_data = $row;
                             if (!$passwords_unlocked) {
                                 unset($row_data['password']);
                             }
+                            $view_data = $row_data + ['requisition' => $handover['req_id'] ?? '', 'requisition_status' => $handover ? ($handover['status'] === 'handed_over' ? 'Handed Over ' . $handover['date'] : 'Created, awaiting handover') : ''];
                             ?>
+                            <button type="button" class="action-btn" title="View" onclick='event.preventDefault();event.stopPropagation();viewEmailRecord(<?= json_encode($view_data, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'><i class="fas fa-eye"></i></button>
                             <button class="action-btn edit" title="Edit" onclick='editRow(<?= json_encode($row_data, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'><i class="fas fa-edit"></i></button>
                             <?php if ($is_ho_user || !empty($factory_name)): ?>
                             <a href="email_info.php?delete_id=<?= $row['id'] ?>" class="action-btn delete" title="Delete" onclick="return confirm('Are you sure you want to delete this record?');"><i class="fas fa-trash-alt"></i></a>
@@ -1216,6 +1219,11 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
 <label class="small">Note (optional)<textarea class="form-control" name="handover_note" maxlength="1000" rows="3" placeholder="Handover details"></textarea></label>
 </div><div style="padding:12px 20px;background:#f7faff;display:flex;justify-content:flex-end;gap:8px"><button type="button" class="btn-custom btn-custom-secondary" onclick="document.getElementById('emailHandoverDialog').close()">Cancel</button><button type="button" data-confirm-handover class="btn-custom btn-custom-primary" onclick="confirmEmailHandover(event)">Confirm Handover</button></div>
 </form></dialog><style>#emailHandoverDialog::backdrop{background:#112b4866;backdrop-filter:blur(4px)}</style>
+<dialog id="emailViewDialog" style="border:1px solid #cad9eb;border-radius:12px;padding:0;width:min(460px,94vw);color:#193b66">
+<div style="padding:16px 20px;background:#edf3fc;border-bottom:1px solid #d4e0f1"><h2 style="font-size:17px;margin:0">Email Record</h2><p id="emailViewTitle" style="font-size:12px;margin:6px 0 0;overflow-wrap:anywhere"></p></div>
+<dl id="emailViewBody" style="padding:16px 20px;margin:0;display:grid;grid-template-columns:130px 1fr;gap:8px 12px;font-size:13px"></dl>
+<div style="padding:12px 20px;background:#f7faff;display:flex;justify-content:flex-end;gap:8px"><button type="button" class="btn-custom btn-custom-secondary" onclick="document.getElementById('emailViewDialog').close()">Close</button></div>
+</dialog><style>#emailViewDialog::backdrop{background:#112b4866;backdrop-filter:blur(4px)}#emailViewBody dt{color:#64748b;font-weight:600}#emailViewBody dd{margin:0;overflow-wrap:anywhere}</style>
 <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
 <script>
@@ -1411,6 +1419,27 @@ $page_records = ($total_emails > 0) ? array_slice($records, ($page - 1) * $recor
     document.addEventListener('visibilitychange', lockExpiredEmailInfo);
 
     let handoverActionButton = null;
+    // Read-only details of one email record, including the requisition it was created for
+    function viewEmailRecord(row) {
+        const body = document.getElementById('emailViewBody');
+        body.replaceChildren();
+        document.getElementById('emailViewTitle').textContent = row.email || '';
+        const fields = [['Company','company'],['Employee','name'],['Employee ID','emp_id'],['Corporate Email','email'],['Department','department'],['Section','section'],['Designation','designation'],['Requisition','requisition'],['Request Status','requisition_status'],['Created By','created_by'],['Created Date','created_at']];
+        if (Object.prototype.hasOwnProperty.call(row, 'password')) fields.splice(4, 0, ['Password','password']);
+        for (const [label, key] of fields) {
+            const dt = document.createElement('dt'); dt.textContent = label;
+            const dd = document.createElement('dd');
+            const value = (row[key] ?? '').toString().trim();
+            if (key === 'requisition' && value) {
+                const a = document.createElement('a'); a.href = 'email_requisition_progress.php?req_id=' + encodeURIComponent(value); a.textContent = value; dd.append(a);
+            } else {
+                dd.textContent = value || (key === 'requisition' ? 'Not created from a requisition' : '—');
+            }
+            body.append(dt, dd);
+        }
+        document.getElementById('emailViewDialog').showModal();
+    }
+
     function openEmailHandover(row, button) {
         const dialog=document.getElementById('emailHandoverDialog');
         dialog.querySelector('form').reset();
