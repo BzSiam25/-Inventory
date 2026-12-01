@@ -12,9 +12,10 @@ $test_req_id = 'REQ-JRN-' . time();
 $pdo->beginTransaction();
 
 // 1a. Requisition
-$pdo->prepare("INSERT INTO product_requisition (requisition_id, company_name, req_date, requested_by, designation, dept, beneficiary_name, beneficiary_emp_id, required_type, receiving_status) VALUES (?, 'HO', '2026-01-10', 'Requester Bob', 'Manager', 'IT', 'Target Alice', '99901', 'IT Product', 'Completed')")->execute([$test_req_id]);
+$pdo->prepare("INSERT INTO product_requisition (requisition_id, company_name, req_date, requested_by, designation, dept, required_type, receiving_status) VALUES (?, 'HO', '2026-01-10', 'Requester Bob', 'Manager', 'IT', 'IT Product', 'Completed')")->execute([$test_req_id]);
+$pdo->prepare("INSERT INTO requisition_beneficiaries (requisition_id, beneficiary_emp_id, beneficiary_name) VALUES (?, '99901', 'Target Alice')")->execute([$test_req_id]);
 
-$pdo->prepare("INSERT INTO requisition_items (requisition_id, item_name, specification, quantity, unit, company_name, required_for, purpose_reason, requested_qty, received_qty, due_qty, receiving_status) VALUES (?, 'Laptop', 'Core i7, 16GB RAM', 1, 'P', 'HO', 'Target Alice', 'Development Work', 1, 1, 0, 'Completed')")->execute([$test_req_id]);
+$pdo->prepare("INSERT INTO requisition_items (requisition_id, item_name, specification, unit, company_name, required_for, purpose_reason, requested_qty, received_qty, receiving_status) VALUES (?, 'Laptop', 'Core i7, 16GB RAM', 'P', 'HO', 'Target Alice', 'Development Work', 1, 1, 'Completed')")->execute([$test_req_id]);
 
 // 1b. Stock In
 $pdo->prepare("INSERT INTO stock_in (

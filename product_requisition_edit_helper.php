@@ -38,7 +38,8 @@ function update_product_requisition_items(PDO $pdo, string $req, array $post, bo
         if(!check_company_access($row['company_name']))throw new InvalidArgumentException('Company access denied.');
         if($id && $protected[$id]){
             foreach(['item_name','specification','quantity','unit','company_name','required_for','product_status'] as $key){
-                if((string)$row[$key] !== (string)$old[$id][$key])throw new InvalidArgumentException('Purchased product details must stay unchanged. Add a new item for the new requirement.');
+                $before=$key==='quantity'?$old[$id]['requested_qty']:$old[$id][$key];
+                if((string)$row[$key] !== (string)$before)throw new InvalidArgumentException('Purchased product details must stay unchanged. Add a new item for the new requirement.');
             }
         }
         if($id && $protected[$id] && stripos($row['required_for'],'All Beneficiaries')!==false && !empty($originalTargets))$row['required_for']=implode(', ',$originalTargets);
@@ -50,12 +51,13 @@ function update_product_requisition_items(PDO $pdo, string $req, array $post, bo
     foreach($old as $id=>$row)if(!isset($seen[$id]) && $protected[$id])throw new InvalidArgumentException('A purchased or invoiced product cannot be removed. Add a new product instead.');
     $receivedTotal=0;$dueTotal=0;
     foreach($rows as [$id,$row,$received,$due,$status]){
-        $values=array_values($row);array_push($values,$row['quantity'],$received,$due,$status);
+        // quantity and due_qty are generated from requested_qty / received_qty
+        $values=[$row['item_name'],$row['specification'],$row['unit'],$row['company_name'],$row['required_for'],$row['purpose_reason'],$row['product_status'],$row['quantity'],$received,$status];
         if($id){
-            $sql='UPDATE requisition_items SET item_name=?,specification=?,quantity=?,unit=?,company_name=?,required_for=?,purpose_reason=?,product_status=?,requested_qty=?,received_qty=?,due_qty=?,receiving_status=? WHERE id=? AND requisition_id=?';
+            $sql='UPDATE requisition_items SET item_name=?,specification=?,unit=?,company_name=?,required_for=?,purpose_reason=?,product_status=?,requested_qty=?,received_qty=?,receiving_status=? WHERE id=? AND requisition_id=?';
             array_push($values,$id,$req);
         }else{
-            $sql='INSERT INTO requisition_items(item_name,specification,quantity,unit,company_name,required_for,purpose_reason,product_status,requested_qty,received_qty,due_qty,receiving_status,requisition_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)';$values[]=$req;
+            $sql='INSERT INTO requisition_items(item_name,specification,unit,company_name,required_for,purpose_reason,product_status,requested_qty,received_qty,receiving_status,requisition_id) VALUES (?,?,?,?,?,?,?,?,?,?,?)';$values[]=$req;
         }
         $pdo->prepare($sql)->execute($values);$receivedTotal+=$received;$dueTotal+=$due;
     }

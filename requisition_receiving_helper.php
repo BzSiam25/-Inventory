@@ -7,6 +7,7 @@ require_once __DIR__ . '/notification_helper.php';
 require_once __DIR__ . '/asset_spec_schema.php';
 require_once __DIR__ . '/requisition_vendor_helper.php';
 require_once __DIR__ . '/requisition_allocation_helper.php';
+require_once __DIR__ . '/requisition_summary_helper.php';
 require_once __DIR__ . '/service_receiving_helper.php';
 
 if (!function_exists('ensure_requisition_receiving_schema')) {
@@ -99,18 +100,32 @@ if (!function_exists('ensure_requisition_receiving_schema')) {
                 }
             } catch (Exception $e) {}
 
-            // 3. Safe Backfill for items (only uninitialized rows)
+            // 3. Safe backfill for items (only uninitialized rows). quantity and due_qty are
+            //    generated from requested_qty / received_qty once the Phase 2 migration has run.
             $pdo->exec("
                 UPDATE requisition_items 
-                SET requested_qty = CASE WHEN (requested_qty = 0 OR requested_qty IS NULL) AND quantity > 0 THEN quantity ELSE requested_qty END,
-                    due_qty = GREATEST(0, (CASE WHEN (requested_qty > 0) THEN requested_qty ELSE (CASE WHEN quantity > 0 THEN quantity ELSE 0 END) END) - COALESCE(received_qty, 0)),
+                SET requested_qty = CASE WHEN quantity > 0 THEN quantity ELSE requested_qty END,
                     receiving_status = CASE 
-                        WHEN GREATEST(0, (CASE WHEN (requested_qty > 0) THEN requested_qty ELSE (CASE WHEN quantity > 0 THEN quantity ELSE 0 END) END) - COALESCE(received_qty, 0)) <= 0 AND (CASE WHEN requested_qty > 0 THEN requested_qty ELSE quantity END) > 0 THEN 'Completed' 
+                        WHEN COALESCE(received_qty, 0) >= (CASE WHEN quantity > 0 THEN quantity ELSE 0 END) AND quantity > 0 THEN 'Completed'
                         WHEN COALESCE(received_qty, 0) > 0 THEN 'Partial' 
                         ELSE 'Pending' 
                     END
-                WHERE requested_qty = 0 OR requested_qty IS NULL OR due_qty IS NULL
+                WHERE requested_qty = 0 OR requested_qty IS NULL
             ");
+
+            // 3B. Until tools/maintenance/requisition_integrity_phase2.php has run, quantity and
+            //     due_qty are plain columns that the app no longer writes; keep them in step.
+            $generated = $pdo->query("SELECT column_name FROM information_schema.columns
+                WHERE table_schema = DATABASE() AND table_name = 'requisition_items'
+                  AND column_name IN ('quantity','due_qty') AND extra LIKE '%GENERATED%'")->fetchAll(PDO::FETCH_COLUMN);
+            if (!in_array('due_qty', $generated, true)) {
+                $pdo->exec("UPDATE requisition_items SET due_qty = GREATEST(0, requested_qty - received_qty)
+                    WHERE requested_qty > 0 AND due_qty <> GREATEST(0, requested_qty - received_qty)");
+            }
+            if (!in_array('quantity', $generated, true)) {
+                $pdo->exec("UPDATE requisition_items SET quantity = requested_qty
+                    WHERE requested_qty > 0 AND (quantity IS NULL OR quantity <> requested_qty)");
+            }
 
             // 4. Safe Sync for parent product_requisition status
             $pdo->exec("
@@ -132,67 +147,25 @@ if (!function_exists('ensure_requisition_receiving_schema')) {
                 WHERE p.receiving_status IS NULL OR p.receiving_status = ''
             ");
 
-            // 5. Safe migration for legacy single-item product_requisition rows not yet in requisition_items
+            // 5. Legacy single-item requisitions kept their item only on the header. The Phase 2
+            //    migration copies them into requisition_items; this covers databases not migrated yet.
             try {
-                $pdo->exec("
-                    INSERT INTO requisition_items (requisition_id, item_name, specification, quantity, requested_qty, received_qty, due_qty, receiving_status, company_name)
-                    SELECT pr.requisition_id, pr.item_name, pr.specification, pr.quantity, 
-                           COALESCE(NULLIF(pr.quantity, 0), 1), 0, COALESCE(NULLIF(pr.quantity, 0), 1), 'Pending', pr.company_name
-                    FROM product_requisition pr
-                    WHERE (pr.item_name IS NOT NULL AND TRIM(pr.item_name) != '')
-                      AND NOT EXISTS (SELECT 1 FROM requisition_items ri WHERE ri.requisition_id = pr.requisition_id)
-                ");
+                $legacy_cols = $pdo->query("SHOW COLUMNS FROM product_requisition LIKE 'item_name'")->fetchAll();
+                if ($legacy_cols) {
+                    $pdo->exec("
+                        INSERT INTO requisition_items (requisition_id, item_name, specification, requested_qty, received_qty, receiving_status, company_name)
+                        SELECT pr.requisition_id, pr.item_name, pr.specification,
+                               COALESCE(NULLIF(pr.quantity, 0), 1), 0, 'Pending', pr.company_name
+                        FROM product_requisition pr
+                        WHERE (pr.item_name IS NOT NULL AND TRIM(pr.item_name) != '')
+                          AND NOT EXISTS (SELECT 1 FROM requisition_items ri WHERE ri.requisition_id = pr.requisition_id)
+                    ");
+                }
             } catch (Exception $e) {}
 
-            // 6. Safe backfill/sync for product_requisition summary columns from requisition_items
-            try {
-                $pdo->exec("
-                    UPDATE product_requisition p
-                    JOIN (
-                        SELECT 
-                            requisition_id,
-                            GROUP_CONCAT(DISTINCT NULLIF(item_name, '') SEPARATOR ', ') AS agg_item_name,
-                            GROUP_CONCAT(DISTINCT NULLIF(specification, '') SEPARATOR '; ') AS agg_spec,
-                            SUM(COALESCE(NULLIF(requested_qty, 0), quantity, 1)) AS agg_qty,
-                            GROUP_CONCAT(DISTINCT NULLIF(required_for, '') SEPARATOR ', ') AS agg_req_for,
-                            GROUP_CONCAT(DISTINCT NULLIF(purpose_reason, '') SEPARATOR '; ') AS agg_purpose,
-                            MIN(NULLIF(product_status, '')) AS agg_status,
-                            GROUP_CONCAT(DISTINCT NULLIF(serial_no, '') SEPARATOR ', ') AS agg_serial
-                        FROM requisition_items
-                        GROUP BY requisition_id
-                    ) ri ON p.requisition_id = ri.requisition_id
-                    SET p.item_name = COALESCE(ri.agg_item_name, p.item_name),
-                        p.specification = COALESCE(ri.agg_spec, p.specification),
-                        p.quantity = CASE WHEN ri.agg_qty > 0 THEN ri.agg_qty ELSE p.quantity END,
-                        p.required_for = COALESCE(ri.agg_req_for, p.required_for),
-                        p.purpose_reason = COALESCE(ri.agg_purpose, p.purpose_reason),
-                        p.product_status = COALESCE(ri.agg_status, p.product_status),
-                        p.serial_no = COALESCE(ri.agg_serial, p.serial_no)
-                ");
-            } catch (Exception $e) {}
-
-            // 7. Safe backfill/sync for multi-beneficiary details into product_requisition summary fields
-            try {
-                $pdo->exec("
-                    UPDATE product_requisition p
-                    JOIN (
-                        SELECT 
-                            requisition_id,
-                            GROUP_CONCAT(DISTINCT NULLIF(beneficiary_name, '') SEPARATOR ', ') AS agg_b_name,
-                            GROUP_CONCAT(DISTINCT NULLIF(beneficiary_emp_id, '') SEPARATOR ', ') AS agg_b_emp_id,
-                            GROUP_CONCAT(DISTINCT NULLIF(beneficiary_designation, '') SEPARATOR ', ') AS agg_b_desig,
-                            GROUP_CONCAT(DISTINCT NULLIF(beneficiary_dept, '') SEPARATOR ', ') AS agg_b_dept,
-                            GROUP_CONCAT(DISTINCT NULLIF(beneficiary_section, '') SEPARATOR ', ') AS agg_b_sec
-                        FROM requisition_beneficiaries
-                        GROUP BY requisition_id
-                    ) rb ON p.requisition_id = rb.requisition_id
-                    SET p.beneficiary_name = COALESCE(rb.agg_b_name, p.beneficiary_name),
-                        p.beneficiary_emp_id = COALESCE(rb.agg_b_emp_id, p.beneficiary_emp_id),
-                        p.beneficiary_designation = COALESCE(rb.agg_b_desig, p.beneficiary_designation),
-                        p.beneficiary_dept = COALESCE(rb.agg_b_dept, p.beneficiary_dept),
-                        p.beneficiary_section = COALESCE(rb.agg_b_sec, p.beneficiary_section)
-                ");
-            } catch (Exception $e) {}
+            // Steps 6 and 7 used to copy item / beneficiary summaries back onto product_requisition
+            // on every page load, overwriting department allocation details. Summaries are now
+            // derived when read (requisition_summary_helper.php).
 
             $migrated = true;
         } catch (Exception $e) {
@@ -210,9 +183,7 @@ if (!function_exists('get_product_requisition_receiving_data')) {
         if (!$pdo || empty($requisition_id)) return null;
 
         // Fetch parent
-        $stmt = $pdo->prepare("SELECT * FROM product_requisition WHERE requisition_id = ? LIMIT 1");
-        $stmt->execute([$requisition_id]);
-        $parent = $stmt->fetch(PDO::FETCH_ASSOC);
+        $parent = fetch_product_requisition($pdo, (string)$requisition_id);
         if (!$parent) return null;
 
         // Fetch beneficiaries
@@ -669,7 +640,7 @@ if (!function_exists('process_requisition_partial_receiving')) {
             $link_vendor_receipt = $pdo->prepare('UPDATE stock_in SET vendor_receipt_id = ? WHERE id = ?');
             $stmt_update_item = $pdo->prepare("
                 UPDATE requisition_items 
-                SET requested_qty = ?, received_qty = ?, due_qty = ?, receiving_status = ? 
+                SET requested_qty = ?, received_qty = ?, receiving_status = ? 
                 WHERE id = ?
             ");
 
@@ -717,7 +688,7 @@ if (!function_exists('process_requisition_partial_receiving')) {
                 $item_status = ($new_due == 0) ? 'Completed' : 'Partial';
 
                 // 1. Update requisition item
-                $stmt_update_item->execute([$req_qty, $new_received, $new_due, $item_status, $item['id']]);
+                $stmt_update_item->execute([$req_qty, $new_received, $item_status, $item['id']]);
 
                 // 1B. Extract & Sync Serial Number (if provided in metadata or item record)
                 $input_serial = $vendor_line['serial'];
@@ -725,11 +696,6 @@ if (!function_exists('process_requisition_partial_receiving')) {
                     try {
                         $st_sn_up = $pdo->prepare("UPDATE requisition_items SET serial_no = ? WHERE id = ?");
                         $st_sn_up->execute([$input_serial, $item['id']]);
-                    } catch (Exception $e) {}
-
-                    try {
-                        $st_parent_sn = $pdo->prepare("UPDATE product_requisition SET serial_no = ? WHERE requisition_id = ? AND (serial_no IS NULL OR serial_no = '')");
-                        $st_parent_sn->execute([$input_serial, $requisition_id]);
                     } catch (Exception $e) {}
                 }
                 $serial_parts = requisition_unit_serials($input_serial, (int)$recv_qty);
@@ -1231,11 +1197,11 @@ if (!function_exists('get_all_due_requisition_items')) {
                     pr.dept AS req_dept,
                     pr.section AS req_section,
                     pr.emp_id AS req_emp_id,
-                    pr.beneficiary_name AS pr_beneficiary_name,
-                    pr.beneficiary_emp_id AS pr_beneficiary_emp_id,
-                    pr.beneficiary_designation AS pr_beneficiary_designation,
-                    pr.beneficiary_dept AS pr_beneficiary_dept,
-                    pr.beneficiary_section AS pr_beneficiary_section,
+                    " . product_requisition_first_beneficiary_sql('beneficiary_name') . " AS pr_beneficiary_name,
+                    " . product_requisition_first_beneficiary_sql('beneficiary_emp_id') . " AS pr_beneficiary_emp_id,
+                    " . product_requisition_first_beneficiary_sql('beneficiary_designation') . " AS pr_beneficiary_designation,
+                    " . product_requisition_first_beneficiary_sql('beneficiary_dept') . " AS pr_beneficiary_dept,
+                    " . product_requisition_first_beneficiary_sql('beneficiary_section') . " AS pr_beneficiary_section,
                     pr.company_name AS pr_company_name,
                     pr.required_type,
                     pr.created_at AS req_created_at

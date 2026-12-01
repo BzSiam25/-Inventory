@@ -112,13 +112,8 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
         $others_type = $_POST['others_type'] ?? '';
         $required_type = trim($_POST['required_type'] ?? '');
 
-        // Legacy first beneficiary fallback & multi-beneficiary summary aggregation
+        // First beneficiary's status / join date stay on the header; the rest lives in requisition_beneficiaries
         $first_b = $beneficiaries_data[0];
-        $agg_b_names   = implode(', ', array_unique(array_filter(array_column($beneficiaries_data, 'name'))));
-        $agg_b_emp_ids = implode(', ', array_unique(array_filter(array_column($beneficiaries_data, 'emp_id'))));
-        $agg_b_desigs  = implode(', ', array_unique(array_filter(array_column($beneficiaries_data, 'designation'))));
-        $agg_b_depts   = implode(', ', array_unique(array_filter(array_column($beneficiaries_data, 'dept'))));
-        $agg_b_secs    = implode(', ', array_unique(array_filter(array_column($beneficiaries_data, 'section'))));
 
         try {
             $pdo->beginTransaction();
@@ -127,16 +122,12 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
             // 1. Update parent requisition record
             $stmt = $pdo->prepare("UPDATE product_requisition SET 
                 req_date=?, emp_join_date=?, emp_status=?, requested_by=?, designation=?, 
-                dept=?, section=?, emp_id=?, beneficiary_name=?, beneficiary_emp_id=?, 
-                beneficiary_designation=?, beneficiary_dept=?, beneficiary_section=?, 
-                required_type=?, others_type=? 
+                dept=?, section=?, emp_id=?, required_type=?, others_type=? 
                 WHERE requisition_id=?");
                 
             $stmt->execute([
                 $req_date, $first_b['join_date'], $first_b['status'], $requested_by, $designation, 
-                $dept, $section, $emp_id, $agg_b_names, $agg_b_emp_ids, 
-                $agg_b_desigs, $agg_b_depts, $agg_b_secs, 
-                $required_type, $others_type, $req_id
+                $dept, $section, $emp_id, $required_type, $others_type, $req_id
             ]);
 
             // 2. Replace beneficiary records in child table
@@ -171,29 +162,13 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
             {
                 $total_new_due = $editTotals['due'];
                 $total_new_recv = $editTotals['received'];
-                // Aggregate item summary fields for parent product_requisition record
-                $agg_item_names = implode(', ', array_unique(array_filter(array_map('trim', $_POST['item_name'] ?? []))));
-                $agg_specs      = implode('; ', array_filter(array_map('trim', $_POST['specification'] ?? [])));
-                $agg_req_fors   = implode(', ', array_filter(array_map('trim', $_POST['required_for'] ?? [])));
-                $agg_purposes   = implode('; ', array_filter(array_map('trim', $_POST['purpose_reason'] ?? [])));
-                $agg_prod_stats = implode(', ', array_unique(array_filter(array_map('trim', $_POST['product_status'] ?? []))));
-                $agg_serials    = implode(', ', array_filter(array_map('trim', $_POST['serial_no'] ?? [])));
-                $total_qty      = array_sum(array_map('intval', $_POST['quantity'] ?? []));
-                if ($total_qty <= 0) $total_qty = 1;
 
-                // Update parent receiving_status, company_name, and aggregated item summary fields
+                // Update parent receiving_status and company_name
                 $parent_status = ($total_new_due == 0 && ($total_new_due + $total_new_recv) > 0) ? 'Completed' : (($total_new_recv > 0) ? 'Partial' : 'Pending');
                 $pdo->prepare("UPDATE product_requisition SET 
-                    company_name = ?, receiving_status = ?,
-                    item_name = ?, specification = ?, quantity = ?, required_for = ?, 
-                    purpose_reason = ?, product_status = ?, serial_no = ?
+                    company_name = ?, receiving_status = ?
                     WHERE requisition_id = ?"
-                )->execute([
-                    $req_company, $parent_status,
-                    $agg_item_names, $agg_specs, $total_qty, $agg_req_fors,
-                    $agg_purposes, $agg_prod_stats, $agg_serials,
-                    $req_id
-                ]);
+                )->execute([$req_company, $parent_status, $req_id]);
             }
 
             $pdo->commit();
@@ -205,10 +180,8 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     }
 }
 
-// Fetch current header data
-$stmt = $pdo->prepare("SELECT * FROM product_requisition WHERE requisition_id = ?");
-$stmt->execute([$req_id]);
-$req = $stmt->fetch(PDO::FETCH_ASSOC);
+// Fetch current header data (item / beneficiary summary fields come from the child tables)
+$req = fetch_product_requisition($pdo, (string)$req_id);
 
 if (!$req) {
     die("Requisition not found!");

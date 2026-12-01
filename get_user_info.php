@@ -94,7 +94,7 @@ if ($emp_id !== '') {
                     UNION SELECT section FROM email_requisition WHERE emp_id = :emp_id AND section IS NOT NULL AND section != ''
                     UNION SELECT beneficiary_section as section FROM email_requisition WHERE beneficiary_emp_id = :emp_id AND beneficiary_section IS NOT NULL AND beneficiary_section != ''
                     UNION SELECT section FROM product_requisition WHERE emp_id = :emp_id AND section IS NOT NULL AND section != ''
-                    UNION SELECT beneficiary_section as section FROM product_requisition WHERE beneficiary_emp_id = :emp_id AND beneficiary_section IS NOT NULL AND beneficiary_section != ''
+                    UNION SELECT beneficiary_section as section FROM requisition_beneficiaries WHERE beneficiary_emp_id = :emp_id AND beneficiary_section IS NOT NULL AND beneficiary_section != ''
                     UNION SELECT section FROM email_info WHERE emp_id = :emp_id AND section IS NOT NULL AND section != ''
                     LIMIT 1
                 ");

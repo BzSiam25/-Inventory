@@ -449,28 +449,25 @@ CREATE TABLE `product_requisition` (
   `dept` varchar(100) DEFAULT NULL,
   `section` varchar(100) DEFAULT NULL,
   `emp_id` varchar(50) DEFAULT NULL,
-  `beneficiary_name` varchar(150) DEFAULT NULL,
-  `beneficiary_emp_id` varchar(50) DEFAULT NULL,
-  `beneficiary_designation` varchar(100) DEFAULT NULL,
-  `beneficiary_dept` varchar(100) DEFAULT NULL,
-  `beneficiary_section` varchar(100) DEFAULT NULL,
   `required_type` varchar(50) DEFAULT 'IT Product',
   `others_type` varchar(150) DEFAULT NULL,
-  `serial_no` varchar(50) DEFAULT NULL,
-  `item_name` varchar(150) DEFAULT NULL,
-  `specification` text DEFAULT NULL,
-  `quantity` int(11) DEFAULT 1,
-  `required_for` varchar(150) DEFAULT NULL,
-  `purpose_reason` text DEFAULT NULL,
-  `product_status` varchar(50) DEFAULT NULL,
   `company_name` varchar(100) DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   `receiving_status` varchar(50) NOT NULL DEFAULT 'Pending',
   `payment_slip_path` varchar(255) DEFAULT NULL,
+  `requisition_mode` varchar(50) DEFAULT 'individual',
+  `location_room` varchar(150) DEFAULT NULL,
+  `allocation_scope` varchar(20) DEFAULT NULL,
+  `custodian_emp_id` varchar(50) DEFAULT NULL,
+  `custodian_name` varchar(150) DEFAULT NULL,
+  `custodian_designation` varchar(100) DEFAULT NULL,
+  `allocation_department` varchar(255) DEFAULT NULL,
+  `allocation_section` varchar(150) DEFAULT NULL,
+  `allocation_extra_targets` text DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_yearly_requisition_id` (`requisition_id`),
   KEY `idx_req_id` (`requisition_id`)
-) ENGINE=InnoDB AUTO_INCREMENT=64 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -644,7 +641,7 @@ CREATE TABLE `requisition_items` (
   `requisition_id` varchar(100) NOT NULL,
   `item_name` varchar(255) DEFAULT NULL,
   `specification` text DEFAULT NULL,
-  `quantity` varchar(50) DEFAULT NULL,
+  `quantity` int(11) GENERATED ALWAYS AS (`requested_qty`) VIRTUAL,
   `required_for` varchar(255) DEFAULT NULL,
   `purpose_reason` text DEFAULT NULL,
   `product_status` varchar(100) DEFAULT NULL,
@@ -652,12 +649,13 @@ CREATE TABLE `requisition_items` (
   `serial_no` varchar(150) DEFAULT NULL,
   `requested_qty` int(11) NOT NULL DEFAULT 0,
   `received_qty` int(11) NOT NULL DEFAULT 0,
-  `due_qty` int(11) NOT NULL DEFAULT 0,
+  `due_qty` int(11) GENERATED ALWAYS AS (greatest(0,`requested_qty` - `received_qty`)) STORED,
   `receiving_status` varchar(50) NOT NULL DEFAULT 'Pending',
+  `unit` varchar(20) NOT NULL DEFAULT 'P',
   PRIMARY KEY (`id`),
   KEY `idx_req_id` (`requisition_id`),
   CONSTRAINT `fk_req_items_requisition` FOREIGN KEY (`requisition_id`) REFERENCES `product_requisition` (`requisition_id`) ON DELETE CASCADE ON UPDATE CASCADE
-) ENGINE=InnoDB AUTO_INCREMENT=121 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --

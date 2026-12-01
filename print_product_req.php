@@ -10,10 +10,9 @@ if (!isset($_GET['req_id'])) { die("Requisition ID missing!"); }
 $req_id = $_GET['req_id'];
 
 // Fetch Requisition Data
-$sql = "SELECT * FROM product_requisition WHERE requisition_id = " . $pdo->quote($req_id);
-$result = $pdo->query($sql);
-if ($result->rowCount() == 0) { die("Requisition not found!"); }
-$row = $result->fetch(PDO::FETCH_ASSOC);
+require_once __DIR__ . '/requisition_summary_helper.php';
+$row = fetch_product_requisition($pdo, (string)$req_id);
+if (!$row) { die("Requisition not found!"); }
 
 // Check Company Authorization
 $req_company = !empty($row['company_name']) ? $row['company_name'] : 'HO';
@@ -85,9 +84,12 @@ foreach ($beneficiaries as $b_check) {
 $has_real_employees = count($real_employee_beneficiaries) > 0;
 
 $req_mode = strtolower(trim($row['requisition_mode'] ?? ''));
-$dept_target_name = !empty($row['beneficiary_dept'])
-    ? $row['beneficiary_dept']
-    : (!empty($row['dept']) ? $row['dept'] : 'Department');
+$dept_target_name = !empty($row['allocation_department'])
+    ? $row['allocation_department']
+    : (!empty($row['beneficiary_dept']) ? $row['beneficiary_dept'] : (!empty($row['dept']) ? $row['dept'] : 'Department'));
+if (!empty($row['allocation_extra_targets'])) {
+    $dept_target_name .= ', ' . $row['allocation_extra_targets'];
+}
 
 $has_dept_allocation = (!empty($row['location_room'])
     || stripos($row['beneficiary_name'] ?? '', '(Shared') !== false

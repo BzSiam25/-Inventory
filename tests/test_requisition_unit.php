@@ -24,15 +24,15 @@ $pdo->beginTransaction();
 $pdo->prepare("INSERT INTO product_requisition (requisition_id, company_name, req_date, requested_by, required_type, receiving_status) VALUES (?, 'HO', CURDATE(), 'Tester', 'IT Product', 'Pending')")->execute([$test_req_id]);
 
 $stmt_item = $pdo->prepare("INSERT INTO requisition_items (
-    requisition_id, item_name, specification, quantity, unit,
-    company_name, required_for, product_status, requested_qty, received_qty, due_qty, receiving_status
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 'Pending')");
+    requisition_id, item_name, specification, unit,
+    company_name, required_for, product_status, requested_qty, received_qty, receiving_status
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 'Pending')");
 
 // Item 1: 5 Boxes (B)
-$stmt_item->execute([$test_req_id, 'Paper Box', 'A4 80gsm', 5, 'B', 'HO', 'Tester', 'New', 5, 5]);
+$stmt_item->execute([$test_req_id, 'Paper Box', 'A4 80gsm', 'B', 'HO', 'Tester', 'New', 5]);
 
 // Item 2: 2 Pieces (P)
-$stmt_item->execute([$test_req_id, 'Wireless Mouse', 'Logitech', 2, 'P', 'HO', 'Tester', 'New', 2, 2]);
+$stmt_item->execute([$test_req_id, 'Wireless Mouse', 'Logitech', 'P', 'HO', 'Tester', 'New', 2]);
 
 $pdo->commit();
 
