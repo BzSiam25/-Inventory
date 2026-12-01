@@ -21,9 +21,23 @@ function next_requisition_number(PDO $pdo,string $company,string $type,string $d
     $tables=['Requisition'=>'product_requisition','Email'=>'email_requisition','Service'=>'service_requisitions'];
     $table=$tables[$type];$prefix=$company.'-'.$type.'-'.$year.'-';
     $q=$pdo->prepare("SELECT requisition_id FROM $table WHERE requisition_id LIKE ?");$q->execute([$prefix.'%']);foreach($q->fetchAll(PDO::FETCH_COLUMN) as $id)if(preg_match('/^'.preg_quote($prefix,'/').'([0-9]+)$/D',$id,$match))$last=max($last,(int)$match[1]);
-    $next=$last+1;$pdo->prepare('UPDATE requisition_number_sequences SET last_number=? WHERE company_code=? AND request_type=? AND request_year=?')->execute([$next,$company,$type,$year]);return format_requisition_number($company,$type,$year,$next);
+    $next=$last+1;$pdo->prepare('UPDATE requisition_number_sequences SET last_number=? WHERE company_code=? AND request_type=? AND request_year=?')->execute([$next,$company,$type,$year]);
+    $number=format_requisition_number($company,$type,$year,$next);
+    // The number now belongs to a new requisition; an old redirect for it is stale.
+    try{$pdo->prepare('DELETE FROM requisition_number_aliases WHERE old_id=?')->execute([$number]);}catch(Throwable $e){error_log('Stale requisition alias not removed: '.$e->getMessage());}
+    return $number;
+}
+// An alias only redirects a number that no longer exists. Numbers can be issued again
+// (for example after old requisitions were removed), and a live requisition always wins.
+function requisition_number_exists(PDO $pdo,string $id):bool {
+    foreach(['product_requisition','email_requisition','service_requisitions'] as $table){
+        try{$q=$pdo->prepare("SELECT 1 FROM $table WHERE requisition_id=? LIMIT 1");$q->execute([$id]);if($q->fetchColumn())return true;}
+        catch(PDOException $e){if(($e->errorInfo[1]??0)!==1146)throw $e;}
+    }
+    return false;
 }
 function resolve_requisition_number(PDO $pdo,string $id):string {
+    if($id===''||requisition_number_exists($pdo,$id))return $id;
     try{$q=$pdo->prepare('SELECT new_id FROM requisition_number_aliases WHERE old_id=?');$q->execute([$id]);return $q->fetchColumn()?:$id;}catch(PDOException $e){if(($e->errorInfo[1]??0)!==1146)throw $e;return $id;}
 }
 function plan_requisition_numbers(array $rows,string $type):array {

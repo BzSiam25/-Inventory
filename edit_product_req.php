@@ -16,6 +16,16 @@ if (!isset($_GET['req_id'])) {
 }
 $req_id = trim($_GET['req_id']);
 
+// Once every product has been received the requisition is closed and can no longer be edited.
+$fully_received = $pdo->prepare("SELECT SUM(requested_qty) AS requested, SUM(received_qty) AS received FROM requisition_items WHERE requisition_id = ?");
+$fully_received->execute([$req_id]);
+$fully_received = $fully_received->fetch(PDO::FETCH_ASSOC) ?: [];
+if ((int)($fully_received['requested'] ?? 0) > 0 && (int)($fully_received['received'] ?? 0) >= (int)$fully_received['requested']) {
+    $_SESSION['flash_error'] = "Requisition {$req_id} is fully received and can no longer be edited.";
+    header('Location: requisition_history.php');
+    exit;
+}
+
 $is_super_admin = is_super_admin();
 $is_admin       = is_company_admin() || $is_super_admin;
 $user_company   = get_user_company();
