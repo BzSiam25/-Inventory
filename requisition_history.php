@@ -2066,9 +2066,12 @@ function build_req_url($new_params = []) {
                         <i class="fas fa-file-invoice"></i> Slip
                       </a>
                     <?php endif; ?>
+                    <?php $req_fully_received = !$req['is_email'] && empty($req['is_service']) && ($req['sum_requested'] ?? 0) > 0 && ($req['sum_due'] ?? 0) <= 0; ?>
+                    <?php if (!$req_fully_received): // fully received product requisitions are closed for editing ?>
                     <a href="<?= $req['edit_url'] ?>" class="btn-act btn-act-edit" title="Edit Requisition">
                       <i class="fas fa-edit"></i> Edit
                     </a>
+                    <?php endif; ?>
                     <?php if (!empty($req['is_service'])): ?>
                     <form method="post" action="service_requisition.php" onsubmit="return confirm('Delete this service requisition?');">
                       <input type="hidden" name="csrf" value="<?=htmlspecialchars($_SESSION['service_requisition_csrf'])?>"><input type="hidden" name="action" value="delete"><input type="hidden" name="requisition_id" value="<?=htmlspecialchars($req['requisition_id'])?>"><button type="submit" class="btn-act btn-act-delete"><i class="fas fa-trash-alt"></i> Delete</button>
