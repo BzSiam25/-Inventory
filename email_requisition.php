@@ -137,6 +137,23 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
         $validation_error = "At least one suggested email address is required.";
     }
 
+    // Same address for the same person in the same company while an earlier request is
+    // still open or already fulfilled: usually a double submit.
+    if (empty($validation_error)) {
+        require_once __DIR__ . '/email_directory_sync.php';
+        $company_names = get_factory_names();
+        $company_variants = array_values(array_unique([$target_company, $company_names[$target_company] ?? $target_company]));
+        $people_ids = array_column($beneficiaries_data, 'emp_id');
+        foreach ($email_items as $email_item) {
+            $duplicates = email_directory_open_duplicates($pdo, $email_item['suggested_email'], $company_variants, $people_ids);
+            if ($duplicates) {
+                $validation_error = email_directory_address($email_item['suggested_email']) . ' is already requested for this employee in '
+                    . implode(', ', array_keys($duplicates)) . '. Use that request, or cancel it first.';
+                break;
+            }
+        }
+    }
+
     if (!empty($validation_error)) {
         $message = "<div class='alert alert-danger'><i class='fas fa-exclamation-triangle me-2'></i>" . htmlspecialchars($validation_error) . "</div>";
     } else {

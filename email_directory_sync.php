@@ -6,6 +6,40 @@ function email_directory_address(string $value): string {
     return $value !== '' && strpos($value, '@') === false ? $value.'@purbanigroup.com' : $value;
 }
 
+/** Request item already linked to an email record, or null. Returns requisition_id, item_id, status. */
+function email_directory_account_owner($pdo, int $accountId): ?array {
+    foreach (email_storage_all_items($pdo) as $item) {
+        $d = json_decode($item['fulfillment_details'] ?? '{}', true) ?: [];
+        if ((int)($d['email_info_id'] ?? 0) === $accountId) {
+            return ['requisition_id' => $item['requisition_id'], 'item_id' => (int)$item['id'], 'status' => $d['status'] ?? 'pending'];
+        }
+    }
+    return null;
+}
+
+/**
+ * Other non-cancelled requests in the same company asking for the same address for the same employee.
+ * $people: list of employee IDs. Returns [requisition_id => status].
+ */
+function email_directory_open_duplicates($pdo, string $address, array $companies, array $people, ?string $excludeReq = null): array {
+    $address = email_directory_address($address);
+    $people = array_filter(array_map('strval', $people), fn($p) => $p !== '');
+    $found = [];
+    if ($address === '' || !$people) return $found;
+    foreach ($pdo->query('SELECT * FROM email_requisition ORDER BY id')->fetchAll(PDO::FETCH_ASSOC) as $parent) {
+        if ($parent['requisition_id'] === $excludeReq || !in_array($parent['company_name'], $companies, true)) continue;
+        $holders = array_map(fn($b) => (string)($b['emp_id'] ?? ''), email_progress_beneficiaries($pdo, $parent));
+        foreach (email_storage_items($pdo, $parent['requisition_id']) as $item) {
+            $d = json_decode($item['fulfillment_details'] ?? '{}', true) ?: [];
+            $status = $d['status'] ?? 'pending';
+            if ($status === 'cancelled' || email_directory_address($item['suggested_email'] ?? '') !== $address) continue;
+            $who = !empty($d['beneficiary']['emp_id']) ? [(string)$d['beneficiary']['emp_id']] : $holders;
+            if (array_intersect($who, $people)) $found[$parent['requisition_id']] = $status;
+        }
+    }
+    return $found;
+}
+
 function email_directory_handover_links($pdo): array {
     $result=[];
     foreach (email_storage_all_items($pdo) as $item) {
@@ -53,7 +87,13 @@ function pending_email_directory_requests($pdo): array {
             $d=json_decode($item['fulfillment_details']??'{}',true)?:[];
             if (!in_array($d['status']??'pending',['pending','in_progress'],true)||!empty($d['email_info_id'])) continue;
             $targets=!empty($d['beneficiary']['emp_id'])?[$d['beneficiary']]:email_progress_request_people($item,$people,$index,count($items));
-            foreach ($targets as $person) $rows[]=['item_id'=>(int)$item['id'],'req_id'=>$parent['requisition_id'],'company'=>$company,'email'=>email_directory_address($item['suggested_email']),'emp_id'=>(string)$person['emp_id'],'name'=>$person['name']??'','department'=>$person['department']??'','section'=>$person['section']??'','designation'=>$person['designation']??'','status'=>$d['status']??'pending'];
+            foreach ($targets as $person) {
+                $duplicateOf = '';
+                foreach (email_directory_open_duplicates($pdo, $item['suggested_email'], [$parent['company_name']], [(string)$person['emp_id']], $parent['requisition_id']) as $otherReq => $otherStatus) {
+                    if (in_array($otherStatus, ['created', 'handed_over'], true)) { $duplicateOf = $otherReq; break; }
+                }
+                $rows[]=['item_id'=>(int)$item['id'],'req_id'=>$parent['requisition_id'],'company'=>$company,'email'=>email_directory_address($item['suggested_email']),'emp_id'=>(string)$person['emp_id'],'name'=>$person['name']??'','department'=>$person['department']??'','section'=>$person['section']??'','designation'=>$person['designation']??'','status'=>$d['status']??'pending','duplicate_of'=>$duplicateOf];
+            }
         }
     }
     return $rows;
@@ -69,7 +109,7 @@ function link_email_directory_request($pdo,int $itemId,int $accountId,string $em
     if (!$target) throw new RuntimeException('Email request changed or is no longer pending. Refresh and try again.');
     $q=$pdo->prepare('SELECT id,email,emp_id,company FROM email_info WHERE id=? FOR UPDATE');$q->execute([$accountId]);$account=$q->fetch(PDO::FETCH_ASSOC);$names=get_factory_names();
     if (!$account||email_directory_address($account['email'])!==$target['email']||(string)$account['emp_id']!==$employeeId||!in_array($account['company'],[$target['company'],$names[$target['company']]??$target['company']],true)) throw new RuntimeException('Company, email and employee must match the selected request.');
-    if(email_storage_linked_account($pdo,$accountId)) throw new RuntimeException('This email record is already linked to a request.');
+    if($owner=email_directory_account_owner($pdo,$accountId)) throw new RuntimeException($account['email'].' is already linked to request '.$owner['requisition_id'].'. If '.$target['req_id'].' asks for the same account, cancel it as a duplicate from Email Request Progress.');
     $item=email_storage_find_item($pdo,$itemId,null,true);$before=json_decode($item['fulfillment_details']??'{}',true)?:['status'=>'pending'];
     if (!in_array($before['status']??'pending',['pending','in_progress'],true)||!empty($before['email_info_id'])||email_directory_address($item['suggested_email'])!==$target['email']) throw new RuntimeException('This request was already updated. Refresh and try again.');
     $person=array_intersect_key($target,array_flip(['emp_id','name','designation','department','section']));
