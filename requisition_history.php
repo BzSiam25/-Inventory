@@ -2029,6 +2029,23 @@ function build_req_url($new_params = []) {
                         <span class="text-danger fw-bold ms-1" title="Remaining Due Balance">(Due: <?= $req['sum_due'] ?>)</span>
                       <?php endif; ?>
                     </div>
+                  <?php elseif (isset($email_progress_summaries[$req['requisition_id']])):
+                      // Email requests: account creation / handover progress from Email Request Progress
+                      $eps = $email_progress_summaries[$req['requisition_id']];
+                      $ep_label = $eps['status'];
+                      $ep_class = $ep_label === 'Completed' ? 'badge-status-completed' : (in_array($ep_label, ['Partially Completed', 'In Progress'], true) ? 'badge-status-partial' : 'badge-status-pending');
+                      $ep_icon = $ep_label === 'Completed' ? 'fas fa-check-circle' : ($ep_label === 'Cancelled' ? 'fas fa-ban' : (in_array($ep_label, ['Partially Completed', 'In Progress'], true) ? 'fas fa-spinner' : 'fas fa-clock'));
+                      $ep_dates = [];
+                      foreach ($ep_groups[$req['requisition_id']] ?? [] as $ep_item) {
+                          $ep_d = json_decode($ep_item['fulfillment_details'] ?? '{}', true) ?: [];
+                          if (($ep_d['status'] ?? '') === 'handed_over' && !empty($ep_d['handed_over_on'])) $ep_dates[] = $ep_d['handed_over_on'];
+                      }
+                  ?>
+                    <div><span class="<?= $ep_class ?>"><i class="<?= $ep_icon ?>"></i> <?= htmlspecialchars($ep_label) ?></span></div>
+                    <div class="mt-1" style="font-size: 0.71rem; color: #475569; font-weight: 500;">
+                      Handed over: <strong><?= (int)$eps['completed'] ?></strong> / <?= (int)$eps['active'] ?>
+                      <?php if ($ep_dates): ?><br><span class="text-muted">on <?= htmlspecialchars(implode(', ', array_unique($ep_dates))) ?></span><?php endif; ?>
+                    </div>
                   <?php else: ?>
                     <span class="text-muted" style="font-size: 0.75rem;">—</span>
                   <?php endif; ?>
