@@ -19,6 +19,9 @@ if (!function_exists('ensure_requisition_receiving_schema')) {
         if ($migrated || !$pdo) return;
         if (defined('INVENTORY_DUE_LIVE_READ') && INVENTORY_DUE_LIVE_READ) { $migrated = true; return; }
 
+        try { ensure_requisition_allocations_schema($pdo); }
+        catch (Exception $e) { error_log('Requisition allocation schema failed: ' . $e->getMessage()); }
+
         try {
             // 1. Columns for requisition_items
             $item_cols = [

@@ -39,14 +39,14 @@ Existing code that reads `$row['item_name']` keeps working.
 
 Before dropping, the tool copies legacy requisitions whose item or beneficiary existed only on the header into `requisition_items` and `requisition_beneficiaries`.
 
-### Department / office allocation has its own columns
+### Department / office allocation is copied out before the drop
 
-`allocation_department`, `allocation_section` and `allocation_extra_targets` hold the shared-asset target of department and hybrid requisitions. This used to be stored only inside the beneficiary summary text. Two places overwrote it:
+The department of hybrid and department requisitions used to live only in the beneficiary summary text. Two places overwrote it:
 
 - the receiving helper copied child data back onto the header on every page load
 - the edit page rewrote the header with employee names only
 
-As a result, prints of hybrid requisitions showed the wrong department. The tool recovers the department where the original text survived, and lists the requisitions where it could not.
+As a result, prints of hybrid requisitions showed the wrong department. Before dropping the header columns, the tool copies each allocation into `requisition_allocations` (see Phase 3), recovering the department where the original text survived. It lists the requisitions where it could not.
 
 ### `requisition_items.quantity` and `due_qty` are generated
 

@@ -14,7 +14,12 @@
 - **Requisition integrity, Phase 2** (`tools/maintenance/requisition_integrity_phase2.php`, see `database/migrations/README_requisition_integrity_phase2.md`):
   - `product_requisition` no longer keeps copies of its items and beneficiaries. Pages derive them from the child tables (`requisition_summary_helper.php`), and `--drop-header-columns` removes the old columns after legacy rows are copied over.
   - `requisition_items.quantity` and `due_qty` are generated from `requested_qty` / `received_qty`.
-  - Department / office allocation moved into `allocation_department`, `allocation_section` and `allocation_extra_targets`.
+  - Department / office allocation is copied into `requisition_allocations` before the header text is dropped.
+
+- **Requisition integrity, Phase 3** (`tools/maintenance/requisition_integrity_phase3.php`, see `database/migrations/README_requisition_integrity_phase3.md`):
+  - New `requisition_allocations` table: one row per shared-asset target (scope, company, department, section, location, custodian). The 8 allocation / custodian columns leave `product_requisition` with `--drop-header-columns`.
+  - Extra shared targets now save their section and location, which the form collected but never stored.
+  - `requisition_beneficiaries.employee_ref` and `requisition_allocations.custodian_ref` link to `employee_info` (ON DELETE SET NULL). The name / designation snapshot is kept.
 
 ### Fixed
 

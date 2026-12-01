@@ -456,14 +456,6 @@ CREATE TABLE `product_requisition` (
   `receiving_status` varchar(50) NOT NULL DEFAULT 'Pending',
   `payment_slip_path` varchar(255) DEFAULT NULL,
   `requisition_mode` varchar(50) DEFAULT 'individual',
-  `location_room` varchar(150) DEFAULT NULL,
-  `allocation_scope` varchar(20) DEFAULT NULL,
-  `custodian_emp_id` varchar(50) DEFAULT NULL,
-  `custodian_name` varchar(150) DEFAULT NULL,
-  `custodian_designation` varchar(100) DEFAULT NULL,
-  `allocation_department` varchar(255) DEFAULT NULL,
-  `allocation_section` varchar(150) DEFAULT NULL,
-  `allocation_extra_targets` text DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_yearly_requisition_id` (`requisition_id`),
   KEY `idx_req_id` (`requisition_id`)
@@ -605,6 +597,7 @@ CREATE TABLE `requisition_beneficiaries` (
   `employee_status` varchar(50) DEFAULT 'New',
   `employee_join_date` date DEFAULT NULL,
   `beneficiary_emp_id` varchar(50) NOT NULL,
+  `employee_ref` int(11) DEFAULT NULL,
   `beneficiary_name` varchar(150) NOT NULL,
   `beneficiary_designation` varchar(100) DEFAULT NULL,
   `beneficiary_dept` varchar(100) DEFAULT NULL,
@@ -614,8 +607,36 @@ CREATE TABLE `requisition_beneficiaries` (
   UNIQUE KEY `uk_req_emp` (`requisition_id`,`beneficiary_emp_id`),
   KEY `idx_req_id` (`requisition_id`),
   KEY `idx_beneficiary_emp_id` (`beneficiary_emp_id`),
+  KEY `idx_req_beneficiary_employee` (`employee_ref`),
+  CONSTRAINT `fk_req_beneficiaries_employee` FOREIGN KEY (`employee_ref`) REFERENCES `employee_info` (`emp_id`) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT `fk_req_beneficiaries_requisition` FOREIGN KEY (`requisition_id`) REFERENCES `product_requisition` (`requisition_id`) ON DELETE CASCADE ON UPDATE CASCADE
-) ENGINE=InnoDB AUTO_INCREMENT=109 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+--
+-- Table structure for table `requisition_allocations`
+--
+
+DROP TABLE IF EXISTS `requisition_allocations`;
+CREATE TABLE `requisition_allocations` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `requisition_id` varchar(100) NOT NULL,
+  `position` smallint(6) NOT NULL DEFAULT 0,
+  `scope` varchar(20) NOT NULL DEFAULT 'department',
+  `company_code` varchar(50) DEFAULT NULL,
+  `department` varchar(255) DEFAULT NULL,
+  `section` varchar(150) DEFAULT NULL,
+  `location_room` varchar(150) DEFAULT NULL,
+  `custodian_emp_id` varchar(50) DEFAULT NULL,
+  `custodian_name` varchar(150) DEFAULT NULL,
+  `custodian_designation` varchar(100) DEFAULT NULL,
+  `custodian_ref` int(11) DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_requisition_allocation_position` (`requisition_id`,`position`),
+  KEY `idx_requisition_allocation_custodian` (`custodian_ref`),
+  CONSTRAINT `fk_req_allocations_custodian` FOREIGN KEY (`custodian_ref`) REFERENCES `employee_info` (`emp_id`) ON DELETE SET NULL ON UPDATE CASCADE,
+  CONSTRAINT `fk_req_allocations_requisition` FOREIGN KEY (`requisition_id`) REFERENCES `product_requisition` (`requisition_id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
