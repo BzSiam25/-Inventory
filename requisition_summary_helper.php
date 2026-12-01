@@ -11,6 +11,8 @@
  *     SELECT pr.* {product_requisition_summary_sql('pr')} FROM product_requisition pr
  */
 
+require_once __DIR__ . '/requisition_allocations_helper.php';
+
 if (!function_exists('product_requisition_summary_sql')) {
     function product_requisition_summary_sql(string $alias = 'pr'): string
     {
@@ -36,7 +38,7 @@ if (!function_exists('product_requisition_summary_sql')) {
             $beneficiaries('beneficiary_designation') . ' AS beneficiary_designation',
             $beneficiaries('beneficiary_dept') . ' AS beneficiary_dept',
             $beneficiaries('beneficiary_section') . ' AS beneficiary_section',
-        ]);
+        ]) . requisition_allocation_summary_sql($alias);
     }
 }
 
@@ -52,30 +54,11 @@ if (!function_exists('fetch_product_requisition')) {
     /** Header row plus derived summary fields, or null. */
     function fetch_product_requisition(PDO $pdo, string $requisitionId, bool $forUpdate = false): ?array
     {
+        ensure_requisition_allocations_schema($pdo);
         $stmt = $pdo->prepare('SELECT pr.*' . product_requisition_summary_sql('pr')
             . ' FROM product_requisition pr WHERE pr.requisition_id = ? LIMIT 1' . ($forUpdate ? ' FOR UPDATE' : ''));
         $stmt->execute([$requisitionId]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
         return $row ?: null;
-    }
-}
-
-if (!function_exists('ensure_requisition_allocation_columns')) {
-    /**
-     * Department / office allocation target of a shared-asset requisition.
-     * Earlier this lived only inside the beneficiary summary text and was overwritten on edit.
-     */
-    function ensure_requisition_allocation_columns(PDO $pdo): void
-    {
-        static $ready = [];
-        $key = spl_object_id($pdo);
-        if (isset($ready[$key])) return;
-        $columns = $pdo->query('SHOW COLUMNS FROM product_requisition')->fetchAll(PDO::FETCH_COLUMN);
-        $add = [];
-        if (!in_array('allocation_department', $columns, true)) $add[] = 'ADD COLUMN allocation_department VARCHAR(255) NULL DEFAULT NULL';
-        if (!in_array('allocation_section', $columns, true)) $add[] = 'ADD COLUMN allocation_section VARCHAR(150) NULL DEFAULT NULL';
-        if (!in_array('allocation_extra_targets', $columns, true)) $add[] = 'ADD COLUMN allocation_extra_targets TEXT NULL DEFAULT NULL';
-        if ($add) $pdo->exec('ALTER TABLE product_requisition ' . implode(', ', $add));
-        $ready[$key] = true;
     }
 }

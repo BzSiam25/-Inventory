@@ -247,6 +247,7 @@ if (!function_exists('get_product_complete_journey')) {
 
         if (!empty($req_id)) {
             try {
+                ensure_requisition_allocations_schema($pdo);
                 $stmt_req = $pdo->prepare("
                     SELECT pr.*" . product_requisition_summary_sql('pr') . ", ri.item_name AS ri_item_name, ri.specification AS ri_spec,
                            ri.quantity AS ri_quantity, ri.unit AS ri_unit, ri.purpose_reason AS ri_purpose,

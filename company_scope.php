@@ -70,7 +70,7 @@ final class InventoryCompanyScope {
         $allReqIds=$reqIds." UNION SELECT __email.requisition_id COLLATE utf8mb4_unicode_ci FROM email_requisition __email WHERE TRIM(__email.company_name) IN ($values) UNION SELECT __service.requisition_id COLLATE utf8mb4_unicode_ci FROM service_requisitions __service WHERE TRIM(__service.company_code) IN ($values)";
         return match ($table) {
             'admin' => '0=1',
-            'requisition_items','requisition_invoices','requisition_beneficiaries' => "CONVERT({$a}requisition_id USING utf8mb4) COLLATE utf8mb4_unicode_ci IN ($reqIds)",
+            'requisition_items','requisition_invoices','requisition_beneficiaries','requisition_allocations' => "CONVERT({$a}requisition_id USING utf8mb4) COLLATE utf8mb4_unicode_ci IN ($reqIds)",
             'requisition_invoice_items' => "{$a}invoice_id IN (SELECT __invoice.id FROM requisition_invoices __invoice WHERE CONVERT(__invoice.requisition_id USING utf8mb4) COLLATE utf8mb4_unicode_ci IN ($reqIds)) AND {$a}requisition_item_id IN (SELECT __item.id FROM requisition_items __item WHERE CONVERT(__item.requisition_id USING utf8mb4) COLLATE utf8mb4_unicode_ci IN ($reqIds))",
             'requisition_number_aliases' => "CONVERT({$a}new_id USING utf8mb4) COLLATE utf8mb4_unicode_ci IN ($allReqIds)",
             'stock_in_documents' => "{$a}stock_in_id IN (SELECT __stock.id FROM stock_in __stock WHERE TRIM(__stock.company_code) IN ($values))",

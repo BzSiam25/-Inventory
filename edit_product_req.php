@@ -171,6 +171,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                 )->execute([$req_company, $parent_status, $req_id]);
             }
 
+            link_requisition_employees($pdo, $req_id);
             $pdo->commit();
             $message = "<div class='alert alert-success'><i class='fas fa-check-circle me-2'></i> Requisition Updated successfully!</div>";
         } catch (Exception $e) {
