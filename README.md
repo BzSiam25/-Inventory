@@ -106,6 +106,8 @@ Database and browser checks have additional prerequisites. See [testing](docs/TE
 
 CI validates Composer metadata, lints PHP, runs database-free checks and verifies the Docker build. It does **not** prove that production database migrations or browser workflows passed.
 
+The CI rerun for the Old Stock Assignment test fix (`f3685de`) finished with **3 passed, 0 failed**. PHP 8.1 checks, PHP 8.2 checks and Docker build all passed. [GitHub Actions attempt 2](https://github.com/BzSiam25/-Inventory/actions/runs/46841011888/attempts/2)
+
 The latest XAMPP run against `inventory_qa` finished with **109 passed, 0 failed on the first run**, including the Stock Records modal test. That test now checks the underlying `Asset Tag` and `Hardware S/N` label text independently of CSS capitalization. See the [QA run details](docs/TESTING.md#recorded-qa-run).
 
 ## Project layout

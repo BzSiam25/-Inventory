@@ -107,6 +107,16 @@ For a manual regression pass, follow one synthetic asset from requisition throug
 
 CI uses PHP 8.1/8.2 for Composer metadata, syntax and database-free tests, then checks the Docker build. Integration and browser tests are separate checks with the prerequisites above; they are not reported as covered by that CI workflow.
 
+### Old Stock Assignment CI rerun
+
+The first CI attempt for commit `f3685de` ended with the Docker build cancelled. The second attempt completed successfully with **3 passed, 0 failed**. [GitHub Actions attempt 2](https://github.com/BzSiam25/-Inventory/actions/runs/46841011888/attempts/2)
+
+| CI check | Result |
+| --- | --- |
+| PHP 8.1 checks | Passed |
+| PHP 8.2 checks | Passed |
+| Docker build | Passed |
+
 ## Recorded QA run
 
 The latest full run included the Stock Records modal test fix in `7c68545`. All 109 checks passed on the first run without retries. The suite ran in an isolated project copy using a database account limited to the local XAMPP `inventory_qa` schema.
