@@ -5,11 +5,11 @@ console.log('Testing Journey Integration across pages...');
 
 // 1. Check sidebar.php
 const sidebar = fs.readFileSync(path.join(__dirname, '../sidebar.php'), 'utf8');
-if (!sidebar.includes('product_journey.php') || !sidebar.includes('Product Journey Hub')) {
-    console.error('FAIL: sidebar.php missing Product Journey Hub link');
+if (!/<a href="product_journey\.php"(?:(?!<\/a>)[\s\S])*?<span>Product History<\/span>/.test(sidebar)) {
+    console.error('FAIL: sidebar.php missing the Product History link to Product Journey');
     process.exit(1);
 }
-console.log('PASS: sidebar.php contains Product Journey Hub link');
+console.log('PASS: sidebar.php links Product History to Product Journey');
 
 // 2. Check stock_in_details.php
 const stockIn = fs.readFileSync(path.join(__dirname, '../stock_in_details.php'), 'utf8');

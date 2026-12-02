@@ -4,6 +4,9 @@ require_once __DIR__ . '/../requisition_receiving_helper.php';
 require_once __DIR__ . '/../due_receipt_entries_helper.php';
 require_once __DIR__ . '/../requisition_invoice_helper.php';
 
+ensure_requisition_receiving_schema($pdo);
+ensure_requisition_invoice_schema($pdo);
+
 $_SESSION['role'] = 'super_admin';
 $_SESSION['company'] = 'HO';
 $_SESSION['logged_in'] = true;
@@ -11,7 +14,7 @@ $_SESSION['emp_id'] = 'TEST_ADMIN';
 
 echo "Testing Task 3: Backend Delivery Specification & Brand/Model Persistence...\n";
 
-$test_req_id = 'REQ-TEST-SPEC-' . time();
+$test_req_id = 'REQ-TEST-SPEC-' . bin2hex(random_bytes(6));
 $pdo->beginTransaction();
 
 try {
@@ -130,8 +133,6 @@ try {
         'unit_serials' => ['SN-HW-FALLBACK-' . time()]
     ];
 
-    $pdo->beginTransaction();
-
     $built2 = build_due_receipt_entries([0 => $entry2], $test_item_id, 1, [], $companies, $allowed, $saved_invoices);
     $recv_qtys2 = $built2['receiving_now'];
     $metadata2 = $built2['metadata'];
@@ -169,9 +170,8 @@ try {
     if ($pdo->inTransaction()) {
         $pdo->rollBack();
     }
-    $pdo->prepare("DELETE FROM stock_in WHERE requisition_id = ?")->execute([$test_req_id]);
-    $pdo->prepare("DELETE FROM requisition_items WHERE requisition_id = ?")->execute([$test_req_id]);
-    $pdo->prepare("DELETE FROM product_requisition WHERE requisition_id = ?")->execute([$test_req_id]);
-    $pdo->prepare("DELETE FROM requisition_invoices WHERE requisition_id = ?")->execute([$test_req_id]);
-    echo "Cleaned up test data.\n";
 }
+$check = $pdo->prepare('SELECT COUNT(*) FROM product_requisition WHERE requisition_id=?');
+$check->execute([$test_req_id]);
+if ((int)$check->fetchColumn() !== 0) throw new RuntimeException('Delivery fixture did not roll back.');
+echo "PASS: Delivery fixtures rolled back.\n";

@@ -904,6 +904,11 @@ if (!function_exists('process_requisition_partial_receiving')) {
 
                     $unit_serial = $serial_parts[$u];
                     $unitSpec = $vendor_line['unit_specs'][$u] ?? null;
+                    $requisitionDescriptor = trim((string)($item['specification'] ?? ''));
+                    $deliverySpecification = trim((string)($vendor_line['specification'] ?? ''));
+                    $stockSpecification = $unitSpec !== null
+                        ? asset_spec_summary($unitSpec, asset_spec_fields($category_name))
+                        : ($deliverySpecification !== '' ? $deliverySpecification : $requisitionDescriptor);
 
                     $stock_in_stmt->execute([
                         $product_id,
@@ -911,8 +916,8 @@ if (!function_exists('process_requisition_partial_receiving')) {
                         null, // Purbani sequence is generated when pending details are completed.
                         '', // Hardware serials must not become company asset tags.
                         $unit_serial,
-                        $unitSpec !== null ? ($unitSpec['brand_model'] ?? '') : (!empty($item['specification']) ? trim($item['specification']) : $item_name_clean),
-                        $unitSpec !== null ? asset_spec_summary($unitSpec,asset_spec_fields($category_name)) : (!empty($metadata['entry_fields_validated']) ? trim((string)($vendor_line['specification'] ?? '')) : (!empty($vendor_line['specification']) ? trim($vendor_line['specification']) : (!empty($item['specification']) ? trim($item['specification']) : ''))),
+                        $unitSpec !== null ? ($unitSpec['brand_model'] ?? '') : (!empty($item['specification']) ? $requisitionDescriptor : $item_name_clean),
+                        $stockSpecification,
                         $unit_serial,
                         $sr_date,
                         $row_company,
