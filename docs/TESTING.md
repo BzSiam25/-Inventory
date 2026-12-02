@@ -81,6 +81,8 @@ The Product Journey browser test renders the actual PHP page with temporary asse
 
 The Product Journey test checks the initial **Received On** date, simulates a new handover response, and advances the browser clock by 10 seconds to verify the custody card and overview update.
 
+The [Old Stock Assignment test](../tests/old_stock_assignment_ui.cjs) checks the assignment POST and its redirect, then waits for the updated count on the destination page. It verifies that the assigned device leaves the Old Stock list and the device under repair stays visible.
+
 Some page-layout scripts need a local rendered HTML fixture first. For example, in PowerShell:
 
 ```powershell
@@ -101,3 +103,16 @@ For a manual regression pass, follow one synthetic asset from requisition throug
 ## Current CI scope
 
 CI uses PHP 8.1/8.2 for Composer metadata, syntax and database-free tests, then checks the Docker build. Integration and browser tests are separate checks with the prerequisites above; they are not reported as covered by that CI workflow.
+
+## Recorded QA run
+
+The Old Stock Assignment test fix, later committed as `f3685de`, passed three targeted runs and the full suite. The suite ran in an isolated project copy using a database account limited to the local XAMPP `inventory_qa` schema. The totals count each test once.
+
+| Suite | Passed | Failed |
+| --- | ---: | ---: |
+| PHP and database | 58 | 0 |
+| Repository JavaScript, browser and HTTP | 46 | 0 |
+| Additional workflows, stock consistency and live custody | 5 | 0 |
+| **Total** | **109** | **0** |
+
+The live custody check used a synthetic handover and observed the **Received On** date update after 10.59 seconds without a reload. Temporary handover records and the column used by the legacy compatibility checks were removed after testing. The run covered the repository QA tests and additional workflows listed above.

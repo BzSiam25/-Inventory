@@ -31,6 +31,7 @@
 
 - Unstructured delivery receipts use the requisition descriptor when the delivery specification is blank. Provided delivery specifications and structured unit details retain precedence.
 - QA checks cover the current Purchase History query, return-stock schema, Product Journey UI, role-module registry and internal transfer dialog.
+- The Old Stock Assignment browser test now waits for the save redirect before checking the updated device count. The isolated QA rerun finished with 109 passes and zero failures.
 
 - Editing a requisition and opening receiving pages no longer overwrites the department allocation of hybrid requisitions, and their prints show the right department.
 - Deleting a product requisition no longer leaves its invoices and vendor receipts orphaned. A requisition with receiving data now cannot be deleted.
