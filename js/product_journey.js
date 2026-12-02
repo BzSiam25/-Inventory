@@ -105,6 +105,45 @@
   else if (urlTab === 'details') activate(1);
   else activate(0);
 
+  const custodyAssetId = Number(custody.dataset.assetId);
+  const custodyOverview = document.getElementById('journeyCustodyOverview');
+  if (custodyAssetId > 0 && custodyOverview) {
+    const url = new URL(location.pathname, location.origin);
+    url.searchParams.set('live_custody', String(custodyAssetId));
+    let pending = false;
+    let cardHtml = custody.innerHTML;
+
+    async function refreshCustody() {
+      if (document.hidden || pending) return;
+      pending = true;
+      try {
+        const response = await fetch(url, { cache: 'no-store', credentials: 'same-origin', signal: AbortSignal.timeout(8000) });
+        if (response.redirected || [401, 403, 404].includes(response.status)) {
+          cardHtml = '';
+          custody.textContent = 'Current custody is no longer available.';
+          custodyOverview.textContent = 'Unavailable';
+          return;
+        }
+        if (!response.ok) return;
+        const data = await response.json();
+        if (typeof data.html !== 'string' || typeof data.holder !== 'string') return;
+        if (data.html !== cardHtml) {
+          custody.innerHTML = data.html;
+          cardHtml = data.html;
+        }
+        if (custodyOverview.textContent !== data.holder) custodyOverview.textContent = data.holder;
+      } catch {
+        // Keep the last successful view during a transient network failure.
+      } finally {
+        pending = false;
+      }
+    }
+
+    setInterval(refreshCustody, 10000);
+    document.addEventListener('visibilitychange', refreshCustody);
+    buttons[1].addEventListener('click', refreshCustody);
+  }
+
   // Documents Rendering, Inline Preview, and Real-Time Manual Attach
   if (!documents) return;
   const listEl = document.getElementById('journeyDocList');

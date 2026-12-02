@@ -114,15 +114,18 @@ if (!function_exists('get_product_complete_journey')) {
     /**
      * Retrieve the complete end-to-end lifecycle and chronological event timeline for a product
      */
-    function get_product_complete_journey(PDO $pdo, string $serial, ?string $enforced_company = null): ?array {
+    function get_product_complete_journey(PDO $pdo, string $serial, ?string $enforced_company = null, ?int $custodyAssetId = null): ?array {
         $serial = trim($serial);
-        if ($serial === '') {
+        if ($serial === '' && $custodyAssetId === null) {
             return null;
         }
 
         // 1. Fetch from `assets` table
         $asset = null;
         try {
+            $assetFilter = $custodyAssetId === null
+                ? '(a.purbani_serial_number = :s OR a.prd_serial_number = :s OR a.unique_code = :s)'
+                : 'a.id = :id AND a.delete_flag = 0 AND a.scrap_flag = 0';
             $stmt = $pdo->prepare("
                 SELECT a.*, c.name AS category_name, c.slug AS category_slug, c.icon_class AS category_icon,
                        e.name AS emp_name, e.designation AS emp_designation, e.department AS emp_department,
@@ -130,16 +133,24 @@ if (!function_exists('get_product_complete_journey')) {
                 FROM assets a
                 LEFT JOIN categories c ON a.category_id = c.id
                 LEFT JOIN employee_info e ON a.emp_id = e.emp_id
-                WHERE (a.purbani_serial_number = :s OR a.prd_serial_number = :s OR a.unique_code = :s)
+                WHERE $assetFilter
                 ORDER BY a.id DESC LIMIT 1
             ");
-            $stmt->execute([':s' => $serial]);
+            $stmt->execute($custodyAssetId === null ? [':s' => $serial] : [':id' => $custodyAssetId]);
             $asset = $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
         } catch (Exception $e) {}
+
+        if ($custodyAssetId !== null && (!$asset || ($enforced_company !== null
+            && strcasecmp((string)$asset['company_code'], $enforced_company) !== 0))) {
+            return null;
+        }
 
         // Resolve purbani_serial, hardware_serial, and preserved stock_in_id / original_asset_tag
         $purbani_sn = $asset['purbani_serial_number'] ?? '';
         $prd_sn     = $asset['prd_serial_number'] ?? '';
+        if ($custodyAssetId !== null) {
+            $serial = $purbani_sn ?: $prd_sn;
+        }
         if (empty($purbani_sn) && empty($prd_sn)) {
             $purbani_sn = $serial;
         }
@@ -161,7 +172,7 @@ if (!function_exists('get_product_complete_journey')) {
                 $st_by_id->execute([$linked_stock_in_id]);
                 $stock_in = $st_by_id->fetch(PDO::FETCH_ASSOC) ?: null;
             }
-            if (!$stock_in) {
+            if (!$stock_in && $serial !== '') {
                 $st_stmt = $pdo->prepare("
                     SELECT s.*, p.product_name, p.category AS prod_category
                     FROM stock_in s
@@ -202,6 +213,60 @@ if (!function_exists('get_product_complete_journey')) {
         $status         = $asset['present_condition'] ?? ($stock_in['present_status'] ?? 'In Stock');
         $category_name  = $asset['category_name'] ?? ($stock_in['prod_category'] ?? 'General Asset');
         $category_icon  = $asset['category_icon'] ?? 'fas fa-laptop';
+
+        // 5. Custody Stage
+        $custody = [
+            'type' => 'in_stock',
+            'status' => $status,
+            'company_code' => $company_code,
+            'location' => $location,
+            'emp_name' => $asset['emp_name'] ?? ($stock_in['purchase_for_user'] ?? ''),
+            'emp_id' => $asset['emp_id'] ?? ($stock_in['purchased_for_user_id'] ?? ''),
+            'emp_designation' => $asset['emp_designation'] ?? ($stock_in['purchased_user_designation'] ?? ''),
+            'emp_dept' => $asset['emp_department'] ?? ($stock_in['purchased_user_dept'] ?? ''),
+            'emp_section' => $asset['emp_section'] ?? ($stock_in['purchased_user_section'] ?? ''),
+            'emp_email' => $asset['emp_email'] ?? '',
+            'emp_company' => $asset['emp_company'] ?? $company_code
+        ];
+
+        // Current custody is the saved Existing User, not the original entry/purchase employee.
+        if(!empty($asset_custom['existing_user_id'])||!empty($asset_custom['existing_user'])||!empty($asset_custom['existing_user_name'])){
+            $custody['emp_name']=$asset_custom['existing_user']??$asset_custom['existing_user_name']??'';
+            $custody['emp_id']=$asset_custom['existing_user_id']??'';
+            $custody['emp_designation']=$asset_custom['existing_user_designation']??'';
+            $custody['emp_dept']=$asset_custom['existing_dept']??'';
+            $custody['emp_section']=$asset_custom['existing_section']??'';
+            $custody['emp_email']=$asset_custom['existing_user_email']??'';
+            $custody['emp_company']=($asset_custom['existing_company'] ?? '') ?: $company_code;
+        }
+        if (($asset_custom['allocation_scope'] ?? '') === 'stock') {
+            $custody['emp_name'] = $custody['emp_id'] = '';
+        } elseif (!empty($custody['emp_name']) || !empty($custody['emp_id'])) {
+            $custody['type'] = 'assigned';
+        }
+
+        // 6. Transfer History
+        $transfers = [];
+        try {
+            $stmt_trans = $pdo->prepare("
+                SELECT th.*
+                FROM transfer_history th
+                WHERE (:has_asset > 0 AND JSON_UNQUOTE(JSON_EXTRACT(IF(JSON_VALID(th.internal_transfer_details),th.internal_transfer_details,'{}'),'$.asset_id')) = :transfer_asset_id)
+                   OR (th.internal_transfer_details IS NULL AND th.purbani_serial_number IN (:psn, :original_tag))
+            ");
+            $stmt_trans->execute([
+                ':psn' => $purbani_serial,
+                ':original_tag' => $original_asset_tag ?: $purbani_serial,
+                ':has_asset' => (int)($asset['id'] ?? 0),
+                ':transfer_asset_id' => (string)($asset['id']??0)
+            ]);
+            $transfers = $stmt_trans->fetchAll(PDO::FETCH_ASSOC);
+        } catch (Exception $e) {}
+
+        $custody['received_on'] = journey_custody_received_on($custody, $transfers, (int)($asset['id'] ?? 0));
+        if ($custodyAssetId !== null) {
+            return ['custody' => $custody];
+        }
 
         // Parse custom specs
         $specs = [];
@@ -264,52 +329,6 @@ if (!function_exists('get_product_complete_journey')) {
 
         // 4. Unified Procurement Documents (Same-Shop Shared Invoices, Different-Shop Per-Item Invoices, Stock-In Challans & Asset Attachments)
         $stock_in_documents = resolve_product_procurement_documents($pdo, $asset, $stock_in, $specs, $requisition);
-
-        // 5. Custody Stage
-        $custody = [
-            'type' => 'in_stock',
-            'status' => $status,
-            'company_code' => $company_code,
-            'location' => $location,
-            'emp_name' => $asset['emp_name'] ?? ($stock_in['purchase_for_user'] ?? ''),
-            'emp_id' => $asset['emp_id'] ?? ($stock_in['purchased_for_user_id'] ?? ''),
-            'emp_designation' => $asset['emp_designation'] ?? ($stock_in['purchased_user_designation'] ?? ''),
-            'emp_dept' => $asset['emp_department'] ?? ($stock_in['purchased_user_dept'] ?? ''),
-            'emp_section' => $asset['emp_section'] ?? ($stock_in['purchased_user_section'] ?? ''),
-            'emp_email' => $asset['emp_email'] ?? '',
-            'emp_company' => $asset['emp_company'] ?? $company_code
-        ];
-
-        // Current custody is the saved Existing User, not the original entry/purchase employee.
-        if(!empty($specs['existing_user_id'])||!empty($specs['existing_user'])||!empty($specs['existing_user_name'])){
-            $custody['emp_name']=$specs['existing_user']??$specs['existing_user_name']??'';
-            $custody['emp_id']=$specs['existing_user_id']??'';
-            $custody['emp_designation']=$specs['existing_user_designation']??'';
-            $custody['emp_dept']=$specs['existing_dept']??'';
-            $custody['emp_section']=$specs['existing_section']??'';
-            $custody['emp_email']=$specs['existing_user_email']??'';
-        }
-        if (!empty($custody['emp_name']) || !empty($custody['emp_id'])) {
-            $custody['type'] = 'assigned';
-        }
-
-        // 6. Transfer History
-        $transfers = [];
-        try {
-            $stmt_trans = $pdo->prepare("
-                SELECT th.*
-                FROM transfer_history th
-                WHERE (:has_asset > 0 AND JSON_UNQUOTE(JSON_EXTRACT(IF(JSON_VALID(th.internal_transfer_details),th.internal_transfer_details,'{}'),'$.asset_id')) = :transfer_asset_id)
-                   OR (th.internal_transfer_details IS NULL AND th.purbani_serial_number IN (:psn, :original_tag))
-            ");
-            $stmt_trans->execute([
-                ':psn' => $purbani_serial,
-                ':original_tag' => $original_asset_tag ?: $purbani_serial,
-                ':has_asset' => (int)($asset['id'] ?? 0),
-                ':transfer_asset_id' => (string)($asset['id']??0)
-            ]);
-            $transfers = $stmt_trans->fetchAll(PDO::FETCH_ASSOC);
-        } catch (Exception $e) {}
 
         // 7. Repair & Maintenance History
         $repairs = [];
@@ -471,6 +490,39 @@ if (!function_exists('get_product_complete_journey')) {
             'timeline_events' => $timeline_events
         ];
     }
+}
+
+function journey_custody_received_on(array $custody, array $transfers, int $assetId): ?string {
+    $holderId = trim((string)($custody['emp_id'] ?? ''));
+    if ($assetId <= 0 || $custody['type'] !== 'assigned' || $holderId === '' || $holderId === '0') {
+        return null;
+    }
+    $latest = null;
+    $order = [];
+    foreach ($transfers as $row) {
+        $snapshot = json_decode($row['internal_transfer_details'] ?? '', true);
+        if (!is_array($snapshot) || (int)($snapshot['asset_id'] ?? 0) !== $assetId) {
+            continue;
+        }
+        $recorded = (string)($row['transfer_datetime'] ?: $row['transfer_date']);
+        $key = [$snapshot['handover_date'] ?? substr($recorded, 0, 10), $recorded, (int)$row['id']];
+        if ($latest === null || $key > $order) {
+            $latest = [$snapshot, $row['to_location']];
+            $order = $key;
+        }
+    }
+    if ($latest === null) return null;
+    [$snapshot, $office] = $latest;
+    $destination = $snapshot['to'] ?? [];
+    if ($holderId !== trim((string)($destination['emp_id'] ?? ''))
+        || strcasecmp((string)$office, $custody['company_code']) !== 0
+        || strcasecmp((string)($destination['company'] ?? $office), $custody['company_code']) !== 0) {
+        return null;
+    }
+    $day = (string)($snapshot['handover_date'] ?? '');
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/D', $day)) return null;
+    $date = DateTimeImmutable::createFromFormat('!Y-m-d', $day);
+    return $date && $date->format('Y-m-d') === $day ? $day : null;
 }
 
 function journey_transfer_events(array $transfers, int $assetId, array $officeCodes): array {

@@ -16,6 +16,36 @@ $user_company   = get_user_company();
 $is_admin       = is_company_admin() || $is_super_admin;
 $factory_names  = get_factory_names();
 $enforced_company = $is_super_admin ? null : $user_company;
+
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET' && isset($_GET['live_custody'])) {
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store, private');
+    if (!inventory_can_module($pdo, 'journey') || (!$is_super_admin && $user_company === '')) {
+        http_response_code(403);
+        exit('{}');
+    }
+    $assetId = filter_var($_GET['live_custody'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    if (!$assetId) {
+        http_response_code(400);
+        exit('{}');
+    }
+    session_write_close();
+    $live = get_product_complete_journey($pdo, '', $enforced_company, $assetId);
+    if (!$live) {
+        http_response_code(404);
+        exit('{}');
+    }
+    $custody = $live['custody'];
+    ob_start();
+    require __DIR__ . '/partials/product_journey_custody.php';
+    $card = ob_get_clean();
+    echo json_encode([
+        'html' => $card,
+        'holder' => $custody['emp_name'] ?: ($custody['type'] === 'assigned' ? 'Assigned' : 'In stock'),
+    ], JSON_INVALID_UTF8_SUBSTITUTE);
+    exit;
+}
+
 $_SESSION['product_journey_csrf'] ??= bin2hex(random_bytes(32));
 
 // Real-time AJAX endpoints for attaching/removing asset invoices & challans from Product Journey
@@ -251,61 +281,13 @@ if ($search_term !== '') {
         <div class="journey-overview" aria-label="Journey overview">
           <div><span class="journey-overview-icon"><i class="fas fa-route" aria-hidden="true"></i></span><div><small>Recorded events</small><strong><?= count($journey['timeline_events']) ?> <?= count($journey['timeline_events']) === 1 ? 'milestone' : 'milestones' ?></strong></div></div>
           <div><span class="journey-overview-icon"><i class="fas fa-building" aria-hidden="true"></i></span><div><small>Current branch</small><strong><?= htmlspecialchars($id['company_code']) ?></strong></div></div>
-          <div><span class="journey-overview-icon"><i class="fas fa-user-shield" aria-hidden="true"></i></span><div><small>Current custody</small><strong><?= htmlspecialchars($custody['emp_name'] ?: ($custody['type'] === 'assigned' ? 'Assigned' : 'In stock')) ?></strong></div></div>
+          <div><span class="journey-overview-icon"><i class="fas fa-user-shield" aria-hidden="true"></i></span><div><small>Current custody</small><strong id="journeyCustodyOverview"><?= htmlspecialchars($custody['emp_name'] ?: ($custody['type'] === 'assigned' ? 'Assigned' : 'In stock')) ?></strong></div></div>
         </div>
         <div class="row g-3 journey-detail-layout">
           <!-- Left Column: Custody & Hardware Specs -->
           <div class="col-lg-4 journey-sidebar">
-            <!-- Active Custody Card -->
-            <div class="card-custom">
-              <div class="card-custom-header">
-                <span><i class="fas fa-user-shield text-primary me-2"></i>Current custody</span>
-                <span class="badge bg-light text-muted border"><?= htmlspecialchars($custody['type'] === 'assigned' ? 'Assigned' : 'In Stock') ?></span>
-              </div>
-              <div class="card-custom-body">
-                <?php if ($custody['type'] === 'assigned' && !empty($custody['emp_name'])): ?>
-                  <div class="employee-badge-box mb-3">
-                    <div class="emp-avatar">
-                      <?= strtoupper(substr($custody['emp_name'], 0, 1)) ?>
-                    </div>
-                    <div class="overflow-hidden">
-                      <div class="fw-bold text-dark text-truncate"><?= htmlspecialchars($custody['emp_name']) ?></div>
-                      <div class="text-muted small text-truncate"><?= htmlspecialchars($custody['emp_designation'] ?: 'Employee') ?></div>
-                      <div class="text-primary fw-semibold" style="font-size: 0.76rem;">ID: <?= htmlspecialchars($custody['emp_id'] ?: 'N/A') ?></div>
-                    </div>
-                  </div>
-                  <table class="table spec-table table-sm mb-0">
-                    <tbody>
-                      <tr>
-                        <th>Department</th>
-                        <td><?= htmlspecialchars($custody['emp_dept'] ?: 'N/A') ?></td>
-                      </tr>
-                      <?php if (!empty($custody['emp_section'])): ?>
-                        <tr>
-                          <th>Section</th>
-                          <td><?= htmlspecialchars($custody['emp_section']) ?></td>
-                        </tr>
-                      <?php endif; ?>
-                      <tr>
-                        <th>Company</th>
-                        <td><?= htmlspecialchars($custody['emp_company'] ?: $custody['company_code']) ?></td>
-                      </tr>
-                      <?php if (!empty($custody['emp_email'])): ?>
-                        <tr>
-                          <th>Email</th>
-                          <td class="journey-email"><?= htmlspecialchars($custody['emp_email']) ?></td>
-                        </tr>
-                      <?php endif; ?>
-                    </tbody>
-                  </table>
-                <?php else: ?>
-                  <div class="p-3 text-center bg-light rounded-3 border">
-                    <i class="fas fa-boxes-stacked text-success fs-2 mb-2"></i>
-                    <h6 class="fw-bold text-dark mb-1">In Stock (Warehouse)</h6>
-                    <p class="text-muted small mb-0">This device is currently unassigned and ready in inventory storage at <strong><?= htmlspecialchars($custody['company_code']) ?></strong>.</p>
-                  </div>
-                <?php endif; ?>
-              </div>
+            <div class="card-custom" id="journeyCustodyCard" data-asset-id="<?= (int)$id['asset_id'] ?>">
+              <?php require __DIR__ . '/partials/product_journey_custody.php'; ?>
             </div>
 
             <!-- Attached Documents Card (Always rendered so Documents tab shows auto-linked invoices + optional attach) -->
