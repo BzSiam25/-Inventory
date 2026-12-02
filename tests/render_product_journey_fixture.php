@@ -1,0 +1,70 @@
+<?php
+if (PHP_SAPI !== 'cli') exit;
+
+$settings = require __DIR__ . '/../config/database.php';
+$expectedDatabase = getenv('INVENTORY_JOURNEY_TEST_DB') ?: 'inventory_qa';
+if (getenv('DB_DATABASE') !== $expectedDatabase || $settings['database'] !== $expectedDatabase) {
+    throw new RuntimeException('Set DB_DATABASE to the disposable Journey test database before rendering.');
+}
+
+$_SERVER['PHP_SELF'] = $_SERVER['SCRIPT_NAME'] = '/product_journey.php';
+$_SERVER['REQUEST_METHOD'] = 'GET';
+session_set_save_handler(fn() => true, fn() => true, fn() => '', fn() => true, fn() => true, fn() => 0);
+session_start();
+$_SESSION = ['logged_in' => true, 'is_super_admin' => true, 'role' => 'super_admin', 'factory_name' => 'HO', 'emp_id' => '0'];
+
+define('INVENTORY_DUE_LIVE_READ', true);
+require __DIR__ . '/../config.php';
+if ($pdo->query('SELECT DATABASE()')->fetchColumn() !== $expectedDatabase) {
+    throw new RuntimeException('Journey fixture opened an unexpected database.');
+}
+$engine = $pdo->prepare('SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=?');
+foreach (['assets', 'transfer_history'] as $table) {
+    $engine->execute([$table]);
+    if ($engine->fetchColumn() !== 'InnoDB') throw new RuntimeException('Rollback requires InnoDB: ' . $table);
+}
+$categoryId = (int)$pdo->query("SELECT id FROM categories WHERE slug='laptop'")->fetchColumn();
+if (!$categoryId) throw new RuntimeException('Laptop category is missing.');
+
+$tag = 'JOURNEY-UI-' . bin2hex(random_bytes(6));
+$recipient = ['emp_id' => '99000003', 'name' => 'QA Office Recipient', 'company' => 'KTL'];
+$prior = [
+    'emp_id' => '99000002', 'name' => 'QA Internal Recipient', 'company' => 'HO',
+    'designation' => 'QA Officer', 'section' => 'QA Section', 'department' => 'QA Department',
+];
+
+$pdo->beginTransaction();
+try {
+    $sql = "INSERT INTO assets (category_id, company_code, location, purbani_serial_number, prd_serial_number, item_name, brand_model,
+                                comments, purchase_date, present_condition, custom_fields)
+            VALUES (?, 'KTL', 'KTL', ?, ?, 'Laptop', 'QA Journey Laptop', ?, '2026-10-01', 'Running', ?)";
+    $fields = ['existing_user_id' => $recipient['emp_id'], 'existing_user' => $recipient['name'], 'processor' => 'QA CPU'];
+    $pdo->prepare($sql)->execute([$categoryId, $tag, $tag . '-HW', "QA first usage note\nQA second usage note", json_encode($fields)]);
+    $assetId = (int)$pdo->lastInsertId();
+    $insert = $pdo->prepare("INSERT INTO transfer_history (transfer_date, transfer_datetime, from_company_code, to_location, category, purbani_serial_number, emp_id, internal_transfer_details)
+                             VALUES (?, ?, 'HO', ?, 'laptop', ?, 0, ?)");
+    $office = ['event' => 'office_transfer', 'asset_id' => $assetId, 'handover_date' => '2026-10-05', 'from' => $prior, 'to' => $recipient];
+    $internal = ['asset_id' => $assetId, 'handover_date' => '2026-10-02', 'from' => ['emp_id' => '99000001', 'name' => 'QA Original Holder'], 'to' => $prior];
+    $insert->execute(['2026-10-05 00:00:00', '2026-10-05 11:00:00', 'KTL', $tag, json_encode($office)]);
+    $insert->execute(['2026-10-02 09:00:00', '2026-10-02 09:00:00', 'HO', $tag, json_encode($internal)]);
+
+    $_GET = ['search' => $tag];
+    ob_start();
+    try {
+        require __DIR__ . '/../product_journey.php';
+        $html = ob_get_contents();
+    } finally {
+        ob_end_clean();
+    }
+    if (!$pdo->inTransaction()) throw new RuntimeException('Rendering unexpectedly closed the fixture transaction.');
+} finally {
+    if ($pdo->inTransaction()) $pdo->rollBack();
+}
+
+$check = $pdo->prepare('SELECT COUNT(*) FROM assets WHERE purbani_serial_number=?');
+$check->execute([$tag]);
+if ((int)$check->fetchColumn() !== 0) throw new RuntimeException('Journey fixture did not roll back.');
+$check = $pdo->prepare('SELECT COUNT(*) FROM transfer_history WHERE purbani_serial_number=?');
+$check->execute([$tag]);
+if ((int)$check->fetchColumn() !== 0) throw new RuntimeException('Journey transfer fixtures did not roll back.');
+echo json_encode(['html' => $html, 'tag' => $tag], JSON_THROW_ON_ERROR);

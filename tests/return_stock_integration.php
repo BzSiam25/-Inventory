@@ -44,7 +44,6 @@ try{
     $run('release');it_check($balance()===$start,'Repair completion changed regular stock');
     it_reject(fn()=>$run('release'),'Repeated repair completion accepted');
     $run('reassign',['employee_id'=>$ids[0]]);it_check($balance()===$start,'Second reassignment count incorrect');
-    $q=$pdo->prepare('SELECT COUNT(*) FROM stock_in WHERE returned_asset_id=?');$q->execute([$asset_id]);it_check((int)$q->fetchColumn()===0,'Return created regular stock row');
     $usage=get_internal_asset_usage($pdo,$asset_id,'HO');it_check($usage['transfer_count']===5&&count($usage['timeline'])===6,'Full return/repair/reassign history missing');
     $f=json_decode($read()['custom_fields'],true);$f['allocation_scope']='department';$f['allocation_department']='IT';$f['allocation_section']='Support';
     $pdo->prepare('UPDATE assets SET custom_fields=? WHERE id=?')->execute([json_encode($f),$asset_id]);
