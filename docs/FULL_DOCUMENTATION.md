@@ -28,7 +28,7 @@ The platform operates as a multi-unit management environment supporting 10 disti
 
 ### 1.2 Core Capabilities
 * **Centralized Physical Asset Registry:** Unified management of all enterprise hardware with corporate asset tags (e.g. `HO-LP-141`) mapped to original manufacturer serial numbers (S/N).
-* **Master Infrastructure Asset Management & Ledger (`system_info.php`):** High-density physical IT infrastructure management across 11 Excel-aligned device categories featuring an Atlassian-style two-pane modal, moveable/resizable window, real-time field-fill tracking, live sidebar counters, dynamic custom column additions, and credential masking.
+* **System Info:** Protected, read-only asset directory with live table filters and PDF or Excel export. Add Asset collects system fields and section-specific custom fields.
 * **Product Lifecycle & Journey Hub (`product_journey.php`):** End-to-end visual traceability of assets from initial procurement, stock-in receiving, employee custody handovers, servicing and component repairs, office transfers, return-stock pools, to retirement/scrapping.
 * **Multi-Stage Procurement & Stock Ledger:** Granular Stock-In receiving, invoice document attachments, multi-vendor deliveries, partial fulfillments, and stock deduction (Stock-Out).
 * **Multi-Tier Requisition Engine:**
@@ -80,7 +80,7 @@ flowchart TD
 ```
 
 ### 2.1 The Centralized Virtualization Layer (`CentralizedPDOWrapper`)
-Historically, the system maintained individual, disjointed database tables for each equipment category (`laptop`, `desktop_pc`, `printer`, `cctv`, etc.). To achieve enterprise centralization while maintaining complete backward compatibility with existing category-specific scripts, a database abstraction virtualization layer was engineered in [`config.php`](file:///C:/Users/User/asset/inventory/config.php).
+Historically, the system maintained individual, disjointed database tables for each equipment category (`laptop`, `desktop_pc`, `printer`, `cctv`, etc.). To achieve enterprise centralization while maintaining complete backward compatibility with existing category-specific scripts, a database abstraction virtualization layer was engineered in [`config.php`](../config.php).
 
 #### How the Layer Functions:
 1. **Inheritance & Interception:** `CentralizedPDOWrapper` extends native PHP `PDO`. It intercepts every SQL call passed to `prepare()`, `query()`, and `exec()`.
@@ -122,8 +122,8 @@ Historically, the system maintained individual, disjointed database tables for e
 | `email_requisition.php` | IT Services Requisition | Requests for corporate email accounts with multi-beneficiary support. |
 | `email_info.php` | IT Services Directory | Central registry of all active corporate email addresses and assigned users. |
 | `asset_profiles_view.php` | Asset Management | Dynamic management of asset attribute fields and category column visibility. |
-| `system_info.php` | Infrastructure Management | Master physical IT infrastructure registry across 11 Excel-aligned device categories, Atlassian-style two-pane navigation modal, live field-fill tracking, moveable/resizable window, and dynamic custom column manager. |
-| `product_journey.php` | Lifecycle & Audit Hub | Complete visual and compact lifecycle timeline tracing assets from procurement to decommissioning, repair history, and warranty tracking. |
+| `system_info.php` | Asset reporting | Read-only system and asset records with company and category filters, password verification, PDF and Excel export. |
+| `product_journey.php` | Asset history | Journey, Asset Details and Documents tabs for procurement, custody, transfers, repairs and saved Usage Notes. |
 | `fetch_employee.php` | API / Directory Helper | JSON endpoint providing real-time employee lookup by Employee ID for automated form autofill. |
 | `manage_employees.php` | Directory | Manages employee records (`employee_info`) used as asset custody recipients. |
 | `manage_companies.php` | Administration | Configures corporate operating companies and factory branches. |
@@ -515,7 +515,7 @@ stateDiagram-v2
    - Asset is assigned to an active employee record in `employee_info`.
    - `assets.emp_id` is updated, and `present_condition` is set to `'Running'` or `'Assigned'`.
 3. **Internal Person-to-Person Handover:**
-   - When handed over between employees within the branch, [`internal_transfers.php`](file:///C:/Users/User/asset/inventory/internal_transfers.php) verifies optimistic concurrency versioning.
+   - When handed over between employees within the branch, [`internal_transfers.php`](../internal_transfers.php) verifies optimistic concurrency versioning.
    - Updates `assets.emp_id` and writes an audit event into `transfer_history` with complete before-and-after holder snapshots.
 4. **Return to Isolated Pool:**
    - If an employee leaves or a machine faults, it is moved to **Return Transfer Stock In**.
@@ -523,7 +523,7 @@ stateDiagram-v2
    - **Crucial Isolation Logic:** Query filters explicitly exclude return stock devices from regular `branch_stocks` or `products` inventory counts.
 5. **Redeployment or Scrapping:**
    - If repaired, it moves to `'available'` state and can be reassigned to a new user without changing its asset tag.
-   - If unserviceable, it is decommissioned via [`scrap.php`](file:///C:/Users/User/asset/inventory/scrap.php).
+   - If unserviceable, it is decommissioned via [`scrap.php`](../scrap.php).
 
 ---
 
@@ -571,7 +571,7 @@ stateDiagram-v2
     ActiveDirectory --> [*]
 ```
 
-* **Progress Machine:** Governed by [`email_progress_helper.php`](file:///C:/Users/User/asset/inventory/email_progress_helper.php).
+* **Progress Machine:** Governed by [`email_progress_helper.php`](../email_progress_helper.php).
 * **Multi-Beneficiary Management:** A single email requisition stores its ordered recipients in `email_requisition.beneficiaries_json`.
 * **Directory Synchronization:** Matching an existing Email Info record by company, requested address and beneficiary marks the requisition account Created. Handover is recorded separately from Email Info; the progress page is read-only. Credentials are never copied into requisition progress.
 
@@ -579,8 +579,9 @@ stateDiagram-v2
 
 ### 5.4 Purchase History Search & Document Streaming
 
-The procurement ledger accessible at [`purchase_history.php`](file:///C:/Users/User/asset/inventory/purchase_history.php) utilizes an optimized query architecture:
-1. **Union Representation:** Combines active serialized hardware (`assets`) with bulk un-serialized items (`stock_in`) into a single, cohesive timeline.
+The procurement ledger at [`purchase_history.php`](../purchase_history.php) combines asset purchases with remaining Stock In quantities. Requisition numbers come from the available item, receipt, stock or asset links. Renumbered requisitions can resolve through the alias table.
+
+1. **Ledger query** combines asset and stock rows through [the shared query builder](../purchase_history_ledger_helper.php).
 2. **Multi-Term Intelligent Tokenizer:**
    - Splits incoming search input on whitespace (e.g. `"HP 450 G9 HO"`).
    - Dynamically constructs parameterized `AND` conditions across:
@@ -590,7 +591,7 @@ The procurement ledger accessible at [`purchase_history.php`](file:///C:/Users/U
      - `a.purchase_from`, `s.challan_no`
      - Dynamic custom fields, requisition codes, and assigned employee data stored in `custom_fields` JSON.
 3. **Document Streaming Security:**
-   - Uploaded documents are accessed via [`download.php?id=...`](file:///C:/Users/User/asset/inventory/download.php).
+   - Uploaded documents are accessed via [`download.php?id=...`](../download.php).
    - Validates user session and company permissions.
    - Enforces directory boundary validation using PHP `realpath()` to prevent path traversal attacks (`../` or absolute file probes).
    - Streams proper HTTP headers (`Content-Type: application/pdf`, `Content-Disposition: inline` for browser viewing or `attachment` for downloading).
@@ -661,7 +662,7 @@ mysql -u root -p inventory_db < database/schema/inventory_db.sql
 ```
 
 #### 4. Environment & Database Configuration
-Create or configure [`config/database.local.php`](file:///C:/Users/User/asset/inventory/config/database.local.php):
+Create or configure `config/database.local.php`:
 ```php
 <?php
 // Local deployment database configuration
@@ -713,7 +714,7 @@ In `C:\xampp\apache\conf\extra\httpd-vhosts.conf` or `httpd-ssl.conf`:
 * **Symptom:** Clicking document icons in Purchase History modal triggers 404 error.
 * **Root Cause:** Legacy links targeted non-existent `download_doc.php?id=...`, and asset records had null document references.
 * **Resolution:**
-  1. Implemented [`download_doc.php`](file:///C:/Users/User/asset/inventory/download_doc.php) forwarding shim to [`download.php`](file:///C:/Users/User/asset/inventory/download.php).
+  1. Implemented [`download_doc.php`](../download_doc.php) forwarding shim to [`download.php`](../download.php).
   2. Linked serialized asset rows to `stock_in_documents` via matching `purbani_serial_number` and `prd_serial_number`.
 
 #### Issue 3: Search Section Returns 0 Results for Multi-Word Queries
@@ -803,117 +804,31 @@ The **Asset Profiles View Engine** (`asset_profiles_view.php` / `asset_view_fiel
 
 ---
 
-## 12. Master Infrastructure Asset Management & Ledger (`system_info.php`)
+## 12. Asset forms, System Info and reporting
 
-The **Master Infrastructure Management Module** (`system_info.php`) serves as the comprehensive hardware and networking infrastructure ledger across all 10 corporate entities of Purbani Group. It supports 11 distinct, Excel-aligned device categories:
-1. **Server** (`01 Server.xlsx`)
-2. **Router & AP** (`05 Router-AP-WiFi.xlsx`)
-3. **Switch** (`07 Switch.xlsx`)
-4. **Desktop-PC** (`02.Desktop.xlsx`)
-5. **Laptop** (`01.Laptop.xlsx`)
-6. **Printer** (`03.Printer.xlsx`)
-7. **Photocopier** (`04.Photocopier.xlsx`)
-8. **CCTV / NVR** (`06 CCTV-DVR-NVR.xlsx`)
-9. **Attendance Terminal** (`11 Attendance-Terminal.xlsx`)
-10. **IP Phone** (`09 IP Phone.xlsx`)
-11. **UPS & Power** (`10 Online-Offline-UPS.xlsx`)
+- **Add Asset** displays the fields for the selected company and category. **Add Column** registers a custom field with a section and position. **Manage Fields** stores optional field visibility in the current browser per company and category. Required fields stay visible. Edit and View continue to display saved data.
+- **System Info** is a read-only directory. Its built-in asset fields are IP Address, MAC Address (LAN & Wi-Fi), PC Name, Login User/Pass, VNC Pass and OS Version. These fields and the section's custom fields are entered from Add Asset. The directory also reads older System Info records where applicable.
+- **Column View** includes or omits system columns while keeping the matching asset records. The filters cover company, category and Asset Tag or model. Super admins can select from all companies, while other users are scoped to their company.
+- Filter changes fetch only the table while the page is unlocked. A full reload or the **Lock** action requires verification again. PDF and Excel exports use the selected columns and filters, with credential values masked.
+- **All Table Data** opens one category at a time and offers recent category links, row search and column visibility. The Excel and CSV exporter can include selected rows, matching rows or all rows from the open table.
 
-### 12.1 Atlassian / Jira Service Management Style Two-Pane Modal Architecture
-The Asset Creation & Modification modal utilizes a high-productivity two-pane layout:
-- **Left Navigation Rail (`#modalNavSidebar`):**
-  - Displays 11 categorized sections with semantic icons:
-    1. `identity`: Asset Identification
-    2. `hardware`: Hardware Specifications
-    3. `user_alloc`: User Allocation & Custody
-    4. `network`: Network Configuration
-    5. `auth`: Credentials & Passwords
-    6. `wireless`: Wireless Network Settings
-    7. `imaging`: Imaging & Software
-    8. `environment`: Environmental Specs
-    9. `maintenance`: Maintenance & Repair History
-    10. `database`: Database Engine Specs
-    11. `additional`: Comments & Dynamic Custom Attributes
-  - Each rail item displays a live status badge (`#navBadge_<sec>`). Sections with filled inputs show a green checkmark and count badge (`[✓ 2]`), while empty sections display an unobtrusive gray indicator.
-- **Right Content Pane (`#modalContentPane`):**
-  - Houses the form inputs corresponding to the currently active section pane (`.section-pane.active-section-pane`).
-  - Company and Product Category dropdowns remain fixed at the top of the form for quick contextual access.
-- **Bottom Linear Navigation Bar (`#modalSectionNavButtons`):**
-  - Features `Previous Section`, `Next Section`, and an active progress indicator (`Section X of Y: Section Title`).
-  - Automatically disables `Previous Section` on the first active section and converts `Next Section` to `Review & Save` on the final section.
+## 13. Product Journey and asset custody
 
-### 12.2 Moveable & Resizable Window Controller
-- **Draggable Header:** Users can click and hold the modal header (`#editModalHeader`) to drag and position the popup anywhere within the browser viewport. Viewport collision logic prevents the modal from being dragged outside visible boundaries.
-- **Corner Drag Resizing:** A custom diagonal grip handle (`#editModalResizeHandle`) at the bottom-right corner provides bidirectional width and height resizing via smooth mouse-tracking event listeners (`mousedown`, `mousemove`, `mouseup`).
-- **Maximize & Restore Toggle:** Clicking the maximize icon (`#maximizeIcon`) toggles the modal between full-viewport overlay and user-defined custom dimensions, preserving previous bounds upon restoration.
+Open **Product Tracking → Product History** and search using an Asset Tag or hardware serial. The overview identifies the asset's current company, condition and custodian. The **Journey**, **Asset Details** and **Documents** tabs organize the timeline, saved hardware fields and procurement documents.
 
-### 12.3 Real-Time Field Fill Tracking State Machine
-- **Input Fill Highlighting:** Active inputs, selects, and textareas receive the `.is-filled` class dynamically upon user input or value change.
-- **Parent Container Highlighting:** Form field column containers receive `.has-filled-field`, activating subtle green accent borders and an animated `[✓ FILLED]` badge.
-- **Live Section Header Badges:** Section card titles update dynamically to display `.sec-filled-badge` (`[✓ N filled]`).
-- **Live Sidebar Counters:** Sidebar items reflect real-time fill counts via `#navBadge_<sec>`.
-- **Global Filled Counter:** The modal header badge (`#modalFilledCount`) displays the total number of filled fields across all active sections.
+### 13.1 Usage Notes
 
-### 12.4 In-Modal Dynamic Custom Column Manager
-Administrators can define and attach new custom attributes to any section without leaving the modal:
-1. **Target Section Selection:** The user specifies the column label, data type (`text`, `number`, `date`), and target section (`identity`, `network`, `additional`, etc.).
-2. **Atomic Schema Expansion:** The server handles the AJAX request (`cc_action=add_column`):
-   - Generates a sanitized SQL column name: `col_<slug>_<timestamp>`.
-   - Inserts attribute metadata into the `custom_columns` table (`label`, `column_name`, `data_type`, `section`).
-   - Executes `ALTER TABLE system_info ADD COLUMN <col_name> <SQL_TYPE> NULL`.
-3. **Dynamic Form Injection:** The frontend receives the response, dynamically constructs the HTML input container with a `custom` badge, appends it to the target section card's row, switches the two-pane view to that section, and focuses the new input.
+The Journey tab shows saved asset comments as numbered Usage Notes in entry order. Assets with existing comments display them immediately. Empty comments leave the section hidden. Comments can be added or updated through the asset form.
 
-### 12.5 Dynamic Schema Adaptation per Category
-- The system resolves category schemas via `resolveCategorySchema(catName)`.
-- For categories where certain sections are irrelevant (e.g. `hardware: false` for Servers, `wireless: false` for Switches), the sidebar navigation rail dynamically hides those items (`display: none`).
-- If an administrator changes the category dropdown while currently on a hidden section, the modal automatically transitions to the first visible section in that category's schema.
+### 13.2 Transfers and dates
 
-### 12.6 Security & Usability Hardening
-- **Credential Masking:** High-security fields (`login_password`, `vnc_password`, `ssid_password`, `db_password`) are masked with dots (`••••••••`) and equipped with an eye toggle button for authorized on-demand inspection.
-- **Employee ID Auto-Lookup:** Entering an Employee ID triggers asynchronous querying of `fetch_employee.php`, autofilling employee name, designation, department, section, and corporate company.
-- **Accidental Submit Prevention:** Document-wide Enter key interceptors ensure that pressing Enter advances focus to the next field or triggers employee lookup rather than submitting the form prematurely.
-- **Screen Unlock PIN:** Sensitive infrastructure ledger operations are gated behind an administrative screen unlock PIN.
+- **Internal Transfer** marks a handover within the same office. **Office Transfer** marks a movement between offices. The history follows the asset ID across supported office transfers even when its tag changes.
+- The timeline orders handovers by effective date, then by recorded timestamp and ledger order. The transfer card draws previous and receiving holder information from the transfer snapshot. The previous holder fields include Employee ID, designation, section and department when recorded.
+- **Held From** uses the preceding handover date when its recipient and destination office match the current transfer's previous holder and source office. **Held Until** uses the outgoing handover date when a previous holder is recorded. Unconfirmed values display **Not recorded**.
 
----
+## 14. Automated verification and QA
 
-## 13. Product Journey & Complete Asset Lifecycle Engine (`product_journey.php`)
-
-The **Product Journey Hub** (`product_journey.php`) provides end-to-end lifecycle traceability for every asset recorded in the enterprise inventory.
-
-```mermaid
-flowchart LR
-    P[Procurement & Stock-In] --> A[User Allocation / Handover]
-    A --> T[Internal Office Transfers]
-    T --> S[Service Requisition & Repair]
-    S --> R[Return Stock Holding Pool]
-    R --> D[Decommissioning / Scrap]
-```
-
-### 13.1 Lifecycle Stages Traced
-1. **Procurement & Stock-In:** Records initial supplier, purchase date, unit price, PO/invoice number, and receiving batch.
-2. **Initial Allocation & Custody:** Identifies employee recipient, department, designation, and assignment date.
-3. **Internal Transfers & Handovers:** Traces person-to-person custody transfers within an office with complete audit logs and timestamps.
-4. **Maintenance & Servicing:** Logs diagnostic reports, component replacements (RAM, SSD, Motherboard, Toner), repair costs, and vendor service invoices.
-5. **Office Transfers:** Documents physical relocation between factory units and branch offices.
-6. **Return Stock Pool:** Tracks retention in the isolated return storage pool during employee exits or equipment repairs.
-7. **Decommissioning & Scrap:** Preserves final disposition records in `scrap` upon retirement.
-
-### 13.2 Dual View Modes
-- **Compact View:** High-density asset overview cards highlighting asset code, device type, current user, branch, condition, and total maintenance expenditure.
-- **Detailed Lifecycle Timeline:** Visual step-by-step chronological roadmap illustrating every transition, date, actor, and associated document.
-
----
-
-## 14. Automated Verification & Quality Assurance Architecture
-
-The codebase maintains rigorous quality assurance protocols:
-- **Playwright E2E Browser Testing:** Automated browser test suites (e.g. `verify_twopane_modal_ui.js`) simulate user interactions:
-  - Validates authentication and PIN unlock guards.
-  - Verifies two-pane modal layout, sidebar switching, and bottom linear navigation.
-  - Asserts real-time field-fill class mutations and counter increments.
-  - Tests dynamic category schema toggles (e.g. Server vs Laptop).
-  - Confirms draggable header positioning and corner resize bounds.
-  - Tests maximize/restore state persistence.
-- **PHP Syntax & Linter Validation:** Continuous integration runs `php -l` and static analysis checks before any release.
+GitHub CI covers Composer metadata, first-party PHP syntax, database-free regression checks and the Docker build. For database and browser validation, use a disposable database such as `inventory_qa` and synthetic records. Browser tests cover asset lookup, Usage Notes and chronological transfers, along with inventory forms, permissions and workflow behavior. See the [testing guide](TESTING.md) for commands and fixture prerequisites.
 
 ---
 

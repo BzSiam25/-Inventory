@@ -4,6 +4,11 @@
 
 ### Changed
 
+- **Product Journey** shows numbered Usage Notes from saved asset comments and separates Internal Transfer from Office Transfer. Transfer cards show recorded custody details and dates when confirmed.
+- **Add Asset** lets users hide and restore optional fields per company and category in their browser. **System Info** is a read-only directory with in-page filters and PDF or Excel export.
+- **Purchase History** displays linked requisition numbers and includes them in search. **All Table Data** presents recent categories as responsive cards.
+- **Laptop Edit** shows Edit, Delete and Scrap actions together. **Email Info** has a redesigned XLSX import dialog with file selection and drag-and-drop.
+
 - **Requisition integrity, Phase 1** (`tools/maintenance/requisition_integrity_phase1.php`, see `database/migrations/README_requisition_integrity_phase1.md`):
   - Foreign keys between `product_requisition`, `requisition_items`, `requisition_beneficiaries`, `requisition_invoices`, `requisition_invoice_items` and `requisition_vendor_receipts`.
   - One `requisition_id` type everywhere (`VARCHAR(100) utf8mb4_unicode_ci`), plus a UNIQUE key on `product_requisition.requisition_id`.
@@ -22,6 +27,9 @@
   - `requisition_beneficiaries.employee_ref` and `requisition_allocations.custodian_ref` link to `employee_info` (ON DELETE SET NULL). The name / designation snapshot is kept.
 
 ### Fixed
+
+- Unstructured delivery receipts use the requisition descriptor when the delivery specification is blank. Provided delivery specifications and structured unit details retain precedence.
+- QA checks cover the current Purchase History query, return-stock schema, Product Journey UI, role-module registry and internal transfer dialog.
 
 - Editing a requisition and opening receiving pages no longer overwrites the department allocation of hybrid requisitions, and their prints show the right department.
 - Deleting a product requisition no longer leaves its invoices and vendor receipts orphaned. A requisition with receiving data now cannot be deleted.

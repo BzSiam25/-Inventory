@@ -13,12 +13,14 @@ The parser check excludes dependencies, uploads and bundled third-party tools. C
 
 ## Database integration checks
 
-Configure a disposable database with the current schema and all required setup steps. Use synthetic data. Tests that create fixtures roll back those fixture transactions, but setup helpers can add missing schema before a transaction begins.
+Create a disposable database such as `inventory_qa` from the baseline schema and apply the relevant [database setup steps](DATABASE_UPDATES.md). Configure a database account with access only to that schema. Set `DB_DATABASE`, `DB_USERNAME` and the other [connection settings](SETUP.md) for the test process. Verify the active schema with `SELECT DATABASE()` and use an isolated project copy and upload directory for tests that write files.
+
+Use synthetic data for the offices, employees, devices and procurement documents needed by a test. Fixture transactions usually roll back. Some setup helpers run schema changes, and a rollback cannot undo the implicit commit caused by MySQL or MariaDB DDL.
 
 ```sh
 php tests/internal_transfer_integration.php
+php tests/office_transfer_integration.php
 php tests/return_stock_integration.php
-php tests/return_stock_detachment.php
 php tests/recycle_asset_safety.php
 php tests/email_request_items_integration.php
 php tests/email_progress_integration.php
@@ -26,6 +28,9 @@ php tests/email_directory_sync_integration.php
 php tests/service_requisitions_integration.php
 php tests/service_receiving_integration.php
 php tests/requisition_invoices_integration.php
+php tests/test_delivery_specification_stock_in.php
+php tests/purchase_history_search.php
+php tests/purchase_provenance_integration.php
 php tests/requisition_numbers_integration.php
 php tests/due_metrics_integration.php
 php tests/invoice_shop_split_integration.php
@@ -33,7 +38,7 @@ php tests/asset_view_fields.php
 php tests/shared_asset_assignment_integration.php
 ```
 
-The last test covers retained legacy helpers; its standalone UI has been retired. The detachment test exercises the migration in a rollback transaction; the maintenance command with a similar name applies real changes and is not a test.
+The shared-assignment test covers retained legacy helpers. Its standalone UI has been retired. The legacy `return_stock_detachment.php` and `stock_model_options.php` tests exercise compatibility with older databases that still have `stock_in.returned_asset_id`. Run those cases against a disposable copy of the legacy schema. Run `stock_model_options.php` both with its default arguments and with `stock` to cover both endpoints.
 
 Read-only checks:
 
@@ -55,6 +60,8 @@ npm install --no-save --package-lock=false playwright
 node tests/email_progress_ui.cjs
 node tests/internal_transfer_ui.cjs
 node tests/internal_office_assets_ui.cjs
+node tests/test_journey_integration.cjs
+node tests/test_product_journey_ui.cjs
 node tests/dashboard_office_live_ui.cjs
 node tests/stock_overview_live_ui.cjs
 node tests/vendor_receiving_ui.cjs
@@ -68,13 +75,15 @@ node tests/service_receiving_ui.cjs
 node tests/asset_view_fields_ui.cjs
 ```
 
-Scripts use `BROWSER_EXECUTABLE` when set. On Windows, their default is the installed Microsoft Edge binary; adjust that path for another platform. Browser fixtures mock requests and should not submit changes to a live application.
+Many scripts use `BROWSER_EXECUTABLE` when set. On Windows, they commonly default to the installed Microsoft Edge binary. Browser fixtures mock requests and should use synthetic data.
+
+The Product Journey browser test renders the actual PHP page with temporary asset and transfer rows. Set `DB_DATABASE=inventory_qa` in the test process. If your disposable database has another name, set both `DB_DATABASE` and `INVENTORY_JOURNEY_TEST_DB` to that name. Set `PHP_BINARY` if the test cannot find PHP. The test verifies the fixture rows were rolled back before it checks the rendered page.
 
 Some page-layout scripts need a local rendered HTML fixture first. For example, in PowerShell:
 
 ```powershell
 $env:INVENTORY_RENDER_OUTPUT = Join-Path $env:TEMP 'inventory-return-render.html'
-php tests/render_product_view.php return_stock_in.php HO
+php tests/render_product_view.php employee_returns.php HO
 node tests/return_stock_ui.cjs
 
 $env:INVENTORY_RENDER_OUTPUT = Join-Path $env:TEMP 'inventory-sidebar-check.html'
@@ -84,6 +93,8 @@ Remove-Item Env:INVENTORY_RENDER_OUTPUT
 ```
 
 Rendered fixtures can contain application data. Keep them in ignored temporary storage and never attach production fixture HTML to an issue or commit.
+
+For a manual regression pass, follow one synthetic asset from requisition through partial and final receipt, Stock Out, internal handover and office transfer. Check the requisition link in Purchase History, the previous holder and custody dates in Product Journey, and the selected rows and columns in All Table Data exports. In Add Asset, hide an optional field, reload, restore it and confirm its saved value remains visible in Edit and View. Record Pass, Fail and any missing prerequisites separately.
 
 ## Current CI scope
 

@@ -7,16 +7,11 @@ A PHP application for tracking IT devices, procurement and employee custody acro
 
 ## What the application does
 
-- **System Information & Master Asset Ledger (`system_info.php`):** Centralized physical IT infrastructure management across 11 Excel-aligned device categories (Servers, Routers & APs, Switches, Desktops, Laptops, Printers, Photocopiers, CCTV/NVR, Attendance Terminals, IP Phones, UPS).
-  - Modern Atlassian-style two-pane modal with left navigation sidebar and 11 distinct sections.
-  - Moveable (draggable header) & Resizable (custom corner drag handle + maximize toggle) popup.
-  - Real-time field fill tracking with green input styling, container highlight, section header badges, and sidebar live counters.
-  - In-modal dynamic custom column manager with target section placement and automatic database schema migration (`custom_columns` + `ALTER TABLE system_info ADD COLUMN`).
-  - Masked credential visibility toggle (passwords, VNC, Wi-Fi, database credentials) and employee ID autofill via `fetch_employee.php`.
-- **Product Lifecycle & Journey Hub (`product_journey.php`):** Visual end-to-end timeline tracing an asset through all lifecycle stages: Procurement -> Stock-In -> User Allocation -> Internal Transfers -> Servicing/Repairs -> Office Transfers -> Return Stock -> Scrap/Retirement.
-  - Dual view modes: High-density compact overview cards vs expanded visual lifecycle timeline.
-  - Financial repair aggregation, service history, and live warranty monitoring.
-- Company inventories with configurable categories, product fields and spreadsheet imports.
+- **Asset management** supports company inventories, category-specific Add, Edit and View forms, custom fields and spreadsheet imports.
+- **System Info** is a password-protected directory of saved asset and system information, with company and category filters and PDF or Excel export.
+- **Product Journey** traces a single device across purchases, assignments, transfers and repairs. It shows saved comments as **Usage Notes** and displays custody dates confirmed by handover records.
+- **All Table Data** provides per-category records, recently opened categories, table search, column visibility and Excel or CSV export.
+- **Purchase History** shows available stock and assigned asset purchases, with linked requisition numbers and documents when recorded.
 - Product and email requisitions, multiple beneficiaries and department/office purchase targets.
 - Per-email fulfillment progress, actual Email Info account links and recorded creation/handover history.
 - Shipment receiving with multiple vendors, invoices, quantities and pending device details.
@@ -32,8 +27,10 @@ A PHP application for tracking IT devices, procurement and employee custody acro
 
 | Module | Purpose | Changes regular stock? |
 | --- | --- | --- |
-| System Information Ledger (`system_info.php`) | Master physical IT infrastructure registry, IP/network config, credentials, and dynamic custom columns | No (physical infrastructure registry) |
-| Product Journey Hub (`product_journey.php`) | Complete lifecycle audit trail (procurement → allocation → transfers → repairs → retirement) | No (lifecycle & audit analytics) |
+| System Info | Browse and export saved asset and system information | No |
+| Product Journey | Follow one asset's purchase, custody, transfers and service history | No |
+| All Table Data | Browse and export company and category records | No for browsing and export |
+| Purchase History | Find purchases, requisitions and documents | No for browsing and export |
 | Stock In | Receive newly purchased devices and shipments | Yes |
 | Stock Out | Issue regular stock | Yes |
 | Requisition Due Items | Track partial arrivals, split shop invoices, and record per-unit serials | Yes (creates stock on receiving) |
@@ -44,25 +41,20 @@ A PHP application for tracking IT devices, procurement and employee custody acro
 
 Returned devices retain their original asset ID, serials and recorded user history. Regular stock cards and their detail popups exclude returned devices, assigned units and incomplete pending details. Shared department/office assignment screens have been retired; existing assignment records remain stored.
 
-## Modern Infrastructure Management & Asset Lifecycle Hub
+## Common workflows
 
-### 1. System Information & Master Asset Ledger (`system_info.php`)
-- **Atlassian / Jira Service Management Style Two-Pane Modal:** Form fields are organized across 11 logical sections in a left-side navigation rail (`Asset Identification`, `Hardware Specs`, `User Allocation`, `Network Configuration`, `Credentials`, `Wireless`, `Imaging & Software`, `Environmental Specs`, `Maintenance & Repair`, `Database Engine`, `Comments & Custom Attributes`).
-- **Draggable & Resizable Window:** Modal can be dragged via its header across the viewport, resized smoothly via the custom bottom-right corner grip handle, or maximized to full-screen.
-- **Real-Time Field Fill Tracking:** 
-  - Inputs turn distinctly green (`.is-filled`) upon value entry.
-  - Column containers highlight with `.has-filled-field`.
-  - Section headers display `[✓ N filled]` counters.
-  - Left navigation sidebar displays live green checkmark counters (`#navBadge_<sec>`).
-  - Modal header displays a real-time global filled count badge.
-- **In-Modal Dynamic Custom Column Manager:** Directly create new custom attributes from inside the modal. The system automatically executes `ALTER TABLE system_info ADD COLUMN` and inserts metadata into `custom_columns`, instantly injecting the input field into the chosen section.
-- **Category Schema Reflection:** Section visibility and labels dynamically adjust based on 11 official Excel master workbook layouts (e.g., hiding hardware specs for Servers, showing wireless options for Routers & APs).
-- **Security & Efficiency:** One-click secret masking/revealing for passwords (`login_password`, `vnc_password`, `ssid_password`, `db_password`), instant employee ID autofill via `fetch_employee.php`, and a screen unlock PIN security guard.
+### Add and view assets
 
-### 2. Product Lifecycle & Journey Hub (`product_journey.php`)
-- **End-to-End Asset Traceability:** Aggregates and traces the complete history of an asset from procurement, Stock-In batch, employee allocation, intra-office handovers, external servicing, office transfers, return stock holding, to retirement.
-- **Dual Presentation Modes:** High-density compact overview cards for rapid inventory checks and visual step-by-step chronological timeline view.
-- **Financial & Maintenance Metrics:** Aggregates servicing counts, parts replaced, total repair costs, replacement values, and active warranty statuses.
+- Use **Add Column** to put a custom field in an appropriate section, including **System Info**. Use **Manage Fields** to hide or restore optional fields on the Add form. Required fields stay visible. The preference is stored in the browser per company and category, and already saved data remains available in Edit and View.
+- Enter network and system information in **Add Asset → System Info**. Open **System Info** to browse the saved records. **With System Info** includes system columns alongside the asset columns. **Without System Info** shows asset columns only. Both views use the same record filters.
+- Changing a System Info filter refreshes the table within the unlocked page. A full page refresh asks for the account password again. PDF and Excel exports use the active filters and column view. Credential values are masked in the exports.
+
+### Follow a purchase or device
+
+- **Purchase History** resolves the requisition number from available procurement links and supports searching by that number. When delivery specifications are supplied, receiving stores them with the stock record. If the delivery specification is blank and no structured unit details were supplied, receiving uses the requisition descriptor.
+- Open **Product Tracking → Product History** and search by Asset Tag or hardware serial. The **Journey** tab displays numbered Usage Notes from saved comments. It distinguishes **Internal Transfer** within an office from **Office Transfer** across offices. The previous holder's details come from the handover record. **Held From** appears when the preceding handover confirms the same holder and office. Missing dates display **Not recorded**.
+- Use **All Table Data** to reopen recent categories or search the current table. Export selected, filtered or all rows from the open table and choose the columns to include.
+- **Email Info** provides the searchable account directory, CSV export and XLSX import with file selection and drag-and-drop.
 
 ## Requirements
 
