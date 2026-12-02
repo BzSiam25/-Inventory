@@ -106,7 +106,7 @@ Database and browser checks have additional prerequisites. See [testing](docs/TE
 
 CI validates Composer metadata, lints PHP, runs database-free checks and verifies the Docker build. It does **not** prove that production database migrations or browser workflows passed.
 
-The recorded XAMPP run against `inventory_qa` finished with **109 passed, 0 failed** after the Old Stock Assignment browser test was updated to wait for the save redirect and refreshed inventory count. See the [QA run details](docs/TESTING.md#recorded-qa-run).
+The latest XAMPP run against `inventory_qa` finished with **109 passed, 0 failed on the first run**, including the Stock Records modal test. That test now checks the underlying `Asset Tag` and `Hardware S/N` label text independently of CSS capitalization. See the [QA run details](docs/TESTING.md#recorded-qa-run).
 
 ## Project layout
 

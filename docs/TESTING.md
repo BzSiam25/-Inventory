@@ -64,6 +64,7 @@ node tests/test_journey_integration.cjs
 node tests/test_product_journey_ui.cjs
 node tests/dashboard_office_live_ui.cjs
 node tests/stock_overview_live_ui.cjs
+node tests/stock_records_modal_ui.cjs
 node tests/vendor_receiving_ui.cjs
 node tests/due_invoices_ui.cjs
 node tests/due_live_ui.cjs
@@ -82,6 +83,8 @@ The Product Journey browser test renders the actual PHP page with temporary asse
 The Product Journey test checks the initial **Received On** date, simulates a new handover response, and advances the browser clock by 10 seconds to verify the custody card and overview update.
 
 The [Old Stock Assignment test](../tests/old_stock_assignment_ui.cjs) checks the assignment POST and its redirect, then waits for the updated count on the destination page. It verifies that the assigned device leaves the Old Stock list and the device under repair stays visible.
+
+The [Stock Records modal test](../tests/stock_records_modal_ui.cjs) checks `Asset Tag` and `Hardware S/N` through the label elements' text content. The previous `innerText()` assertion sometimes read `HARDWARE S/N` because the modal stylesheet renders labels in uppercase. Reading the label text directly keeps the assertion stable while the modal opens.
 
 Some page-layout scripts need a local rendered HTML fixture first. For example, in PowerShell:
 
@@ -106,7 +109,7 @@ CI uses PHP 8.1/8.2 for Composer metadata, syntax and database-free tests, then 
 
 ## Recorded QA run
 
-The Old Stock Assignment test fix, later committed as `f3685de`, passed three targeted runs and the full suite. The suite ran in an isolated project copy using a database account limited to the local XAMPP `inventory_qa` schema. The totals count each test once.
+The latest full run included the Stock Records modal test fix in `7c68545`. All 109 checks passed on the first run without retries. The suite ran in an isolated project copy using a database account limited to the local XAMPP `inventory_qa` schema.
 
 | Suite | Passed | Failed |
 | --- | ---: | ---: |
@@ -115,4 +118,4 @@ The Old Stock Assignment test fix, later committed as `f3685de`, passed three ta
 | Additional workflows, stock consistency and live custody | 5 | 0 |
 | **Total** | **109** | **0** |
 
-The live custody check used a synthetic handover and observed the **Received On** date update after 10.59 seconds without a reload. Temporary handover records and the column used by the legacy compatibility checks were removed after testing. The run covered the repository QA tests and additional workflows listed above.
+The live custody check used a synthetic handover and observed **Received On** update after 10.29 seconds without a page reload. A separate Dashboard smoke check signed in with a temporary QA account, verified the live office metrics and opened 20 authenticated pages. The QA account, login audit entry, synthetic handover records and temporary legacy compatibility column were removed after testing. Live data was untouched.
