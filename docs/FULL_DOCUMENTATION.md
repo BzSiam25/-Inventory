@@ -826,6 +826,16 @@ The Journey tab shows saved asset comments as numbered Usage Notes in entry orde
 - The timeline orders handovers by effective date, then by recorded timestamp and ledger order. The transfer card draws previous and receiving holder information from the transfer snapshot. The previous holder fields include Employee ID, designation, section and department when recorded.
 - **Held From** uses the preceding handover date when its recipient and destination office match the current transfer's previous holder and source office. **Held Until** uses the outgoing handover date when a previous holder is recorded. Unconfirmed values display **Not recorded**.
 
+### 13.3 Live current custody
+
+Open **Asset Details → Current custody** to see **Received On**. The page uses the latest recorded handover for that asset when the recipient's Employee ID and destination office match the current custody record. An unconfirmed date appears as **Not recorded**. An unassigned asset displays its stock state.
+
+For registered assets, the browser requests a fresh custody card every 10 seconds while the page is visible. Opening **Asset Details** or returning to the browser tab also triggers a check. The server looks up the same asset by its ID and verifies company access. The current-custody card and holder name in the overview update in place.
+
+### 13.4 Page colors
+
+The page follows the inventory palette with a navy header, blue primary actions and a light background. The selected tab and Usage Notes use pale blue, while distinct status colors mark transfers, repairs and the asset's current condition.
+
 ## 14. Automated verification and QA
 
 GitHub CI covers Composer metadata, first-party PHP syntax, database-free regression checks and the Docker build. For database and browser validation, use a disposable database such as `inventory_qa` and synthetic records. Browser tests cover asset lookup, Usage Notes and chronological transfers, along with inventory forms, permissions and workflow behavior. See the [testing guide](TESTING.md) for commands and fixture prerequisites.

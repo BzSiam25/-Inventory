@@ -5,6 +5,7 @@
 ### Changed
 
 - **Product Journey** shows numbered Usage Notes from saved asset comments and separates Internal Transfer from Office Transfer. Transfer cards show recorded custody details and dates when confirmed.
+- **Product Journey** uses the shared navy and blue palette. The current-custody card shows **Received On** from the confirmed handover record and refreshes every 10 seconds while the page is visible.
 - **Add Asset** lets users hide and restore optional fields per company and category in their browser. **System Info** is a read-only directory with in-page filters and PDF or Excel export.
 - **Purchase History** displays linked requisition numbers and includes them in search. **All Table Data** presents recent categories as responsive cards.
 - **Laptop Edit** shows Edit, Delete and Scrap actions together. **Email Info** has a redesigned XLSX import dialog with file selection and drag-and-drop.

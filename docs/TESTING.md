@@ -79,6 +79,8 @@ Many scripts use `BROWSER_EXECUTABLE` when set. On Windows, they commonly defaul
 
 The Product Journey browser test renders the actual PHP page with temporary asset and transfer rows. Set `DB_DATABASE=inventory_qa` in the test process. If your disposable database has another name, set both `DB_DATABASE` and `INVENTORY_JOURNEY_TEST_DB` to that name. Set `PHP_BINARY` if the test cannot find PHP. The test verifies the fixture rows were rolled back before it checks the rendered page.
 
+The Product Journey test checks the initial **Received On** date, simulates a new handover response, and advances the browser clock by 10 seconds to verify the custody card and overview update.
+
 Some page-layout scripts need a local rendered HTML fixture first. For example, in PowerShell:
 
 ```powershell

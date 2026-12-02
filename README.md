@@ -53,6 +53,8 @@ Returned devices retain their original asset ID, serials and recorded user histo
 
 - **Purchase History** resolves the requisition number from available procurement links and supports searching by that number. When delivery specifications are supplied, receiving stores them with the stock record. If the delivery specification is blank and no structured unit details were supplied, receiving uses the requisition descriptor.
 - Open **Product Tracking → Product History** and search by Asset Tag or hardware serial. The **Journey** tab displays numbered Usage Notes from saved comments. It distinguishes **Internal Transfer** within an office from **Office Transfer** across offices. The previous holder's details come from the handover record. **Held From** appears when the preceding handover confirms the same holder and office. Missing dates display **Not recorded**.
+- Under **Asset Details → Current custody**, **Received On** shows the handover date confirmed for the current employee and office. The custody card and overview refresh every 10 seconds while the page is visible. Unconfirmed receipt dates display **Not recorded**.
+- Product Journey uses the inventory site's navy header and blue actions, with a light-blue Usage Notes card and a highlighted active tab.
 - Use **All Table Data** to reopen recent categories or search the current table. Export selected, filtered or all rows from the open table and choose the columns to include.
 - **Email Info** provides the searchable account directory, CSV export and XLSX import with file selection and drag-and-drop.
 
