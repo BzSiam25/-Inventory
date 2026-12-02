@@ -72,6 +72,7 @@ try {
 }
 // Recently accessed categories helper
 $recent_categories = isset($_SESSION['recent_categories']) ? $_SESSION['recent_categories'] : [];
+$recent_category_names = array_column($categories_list, 'name', 'slug');
 function timeAgo($timestamp) {
     $diff = time() - $timestamp;
     if ($diff < 60) return "Just now";
@@ -107,7 +108,7 @@ $icon_map = [
   <!-- DataTables CSS -->
   <link rel="stylesheet" href="https://cdn.datatables.net/1.13.6/css/dataTables.bootstrap5.min.css">
   <link rel="stylesheet" href="https://cdn.datatables.net/buttons/2.4.2/css/buttons.bootstrap5.min.css">
-  <link rel="stylesheet" href="css/all_table_workspace.css?v=20261119-3">
+  <link rel="stylesheet" href="css/all_table_workspace.css?v=<?= filemtime(__DIR__ . '/css/all_table_workspace.css') ?>">
 </head>
 <body class="all-table-page">
 <div class="container-fluid p-0">
@@ -201,19 +202,29 @@ $icon_map = [
           </div>
       </div>
 
-      <!-- Compact Recently Accessed Strip -->
       <?php if (!empty($recent_categories)): ?>
-      <div class="recent-strip">
-          <div class="recent-strip-label"><i class="fas fa-history text-muted"></i> Recent:</div>
+      <nav class="recent-strip" aria-labelledby="recentCategoryLabel">
+          <span class="recent-strip-label" id="recentCategoryLabel"><i class="fas fa-history" aria-hidden="true"></i> Recent categories</span>
+          <ul class="recent-category-list">
           <?php foreach ($recent_categories as $rc_item => $rc_time): ?>
-              <?php $icon = isset($icon_map[$rc_item]) ? $icon_map[$rc_item] : 'fa-folder'; ?>
-              <a href="all_data.php?item=<?= htmlspecialchars($rc_item) ?>" class="recent-chip recent-card">
-                  <i class="fas <?= $icon ?>"></i>
-                  <span><?= ucwords(str_replace('_', ' ', $rc_item)) ?></span>
-                  <span class="chip-time"><?= timeAgo($rc_time) ?></span>
-              </a>
+              <?php
+                $icon = $icon_map[$rc_item] ?? 'fa-folder';
+                $name = $recent_category_names[$rc_item] ?? ucwords(str_replace(['_', '-'], ' ', $rc_item));
+                $recent_url = 'all_data.php?' . http_build_query(array_filter(['item' => $rc_item, 'company' => $selected_company]));
+              ?>
+              <li>
+                  <a href="<?= htmlspecialchars($recent_url) ?>" class="recent-chip recent-card">
+                      <span class="recent-chip-icon" aria-hidden="true"><i class="fas <?= $icon ?>"></i></span>
+                      <span class="recent-chip-copy">
+                          <span class="recent-chip-name"><?= htmlspecialchars($name) ?></span>
+                          <time class="chip-time" datetime="<?= date(DATE_ATOM, $rc_time) ?>"><?= timeAgo($rc_time) ?></time>
+                      </span>
+                      <i class="fas fa-angle-right recent-chip-arrow" aria-hidden="true"></i>
+                  </a>
+              </li>
           <?php endforeach; ?>
-      </div>
+          </ul>
+      </nav>
       <?php endif; ?>
 
       <!-- Main Two-Column Layout -->
