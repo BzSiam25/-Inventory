@@ -14,6 +14,11 @@ const fs=require('fs'),assert=require('node:assert/strict'),{chromium}=require('
  before=after;await page.locator('.receive-maximize').click();after=await rect();assert.ok(after.width>=1340&&after.height>=740);await page.locator('.receive-maximize').click();after=await rect();assert.ok(Math.abs(after.width-before.width)<2);
  // Shrinking the window must switch the form to its single-column container layout.
  await dragEdge('e',-400,0);assert.equal(await page.locator('.due-dialog-body').evaluate(e=>getComputedStyle(e).gridTemplateColumns.split(' ').length),1);
- await page.setViewportSize({width:390,height:844});after=await rect();assert.ok(after.x>=0&&after.x+after.width<=391);assert.ok(after.y>=0&&after.y+after.height<=845);assert.ok(await page.locator('.due-dialog-footer').isVisible());
+ await page.setViewportSize({width:390,height:844});
+ await page.waitForFunction(() => {
+  const {left, top, right, bottom} = document.getElementById('receiveDialog').getBoundingClientRect();
+  return left >= 0 && top >= 0 && right <= innerWidth + 1 && bottom <= innerHeight + 1;
+ });
+ assert.ok(await page.locator('.due-dialog-footer').isVisible());
  console.log('PASS: eight resize handles, all four edges, corner growth, header dragging, maximize/restore, responsive container layout and viewport clamping.');
 }finally{await browser.close();}})().catch(e=>{console.error(e);process.exit(1)});

@@ -2,6 +2,11 @@
 if(PHP_SAPI!=='cli')exit;
 session_set_save_handler(fn()=>true,fn()=>true,fn()=>'',fn()=>true,fn()=>true,fn()=>0);session_start();
 require __DIR__.'/../config.php';require __DIR__.'/../account_access_helper.php';require __DIR__.'/../office_transfer_helper.php';require __DIR__.'/../company_document_access.php';
+require_once __DIR__.'/../requisition_vendor_helper.php';
+require_once __DIR__.'/../requisition_invoice_helper.php';
+require_once __DIR__.'/../service_requisition_helper.php';
+ensure_requisition_invoice_schema($pdo);
+ensure_service_requisition_schema($pdo);
 function tenant_check($ok,$message){if(!$ok)throw new RuntimeException($message);}
 function tenant_reject($run,$message){try{$run();}catch(RuntimeException|InvalidArgumentException $e){return;}throw new RuntimeException($message);}
 $pdo->beginTransaction();
