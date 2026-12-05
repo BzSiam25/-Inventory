@@ -105,6 +105,23 @@ try {
     $singlePage = asset_system_info_directory($pdo, $filters, 2, 2, true);
     $allPages = asset_system_info_directory($pdo, $filters, 2, null, true);
     system_info_check(count($singlePage['rows']) === 2 && count($allPages['rows']) === 7, 'An export only included the current page.');
+    $renderDirectory = static function (array $directory, array $columns): string {
+        $h = static fn($value): string => htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8');
+        $exportLink = static fn(string $format): string => '?' . http_build_query(['export' => $format]);
+        $firstRecord = 1;
+        $lastRecord = count($directory['rows']);
+        $legacyLabels = [];
+        ob_start();
+        require __DIR__ . '/../partials/system_info_results.php';
+        return ob_get_clean();
+    };
+    $withHtml = $renderDirectory($with, $columns);
+    $withoutHtml = $renderDirectory($without, $summaryColumns);
+    $systemCount = count($columns) - count($summaryColumns);
+    system_info_check(substr_count($withHtml, 'class="directory-system-cell') === $systemCount * (count($with['rows']) + 1)
+        && str_contains($withHtml, 'class="directory-system-cell">' . htmlspecialchars($label, ENT_QUOTES, 'UTF-8'))
+        && !str_contains($withoutHtml, 'directory-system-cell'),
+        'System Info highlighting must cover only System Info headers and cells, including custom columns.');
     $cells = asset_system_info_export_rows($allPages, $columns, []);
     $summary = asset_system_info_export_rows($without, $summaryColumns, []);
     $tagPosition = array_search('asset_tag', array_keys($columns), true);

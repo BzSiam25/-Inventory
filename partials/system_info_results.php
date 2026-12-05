@@ -1,4 +1,16 @@
 <?php if (!isset($directory)) return; ?>
+<?php
+$systemColumnKeys = array_fill_keys(array_filter(array_keys($columns), 'asset_system_info_is_system_column'), true);
+$systemColumnCount = count($systemColumnKeys);
+$assetColumnCount = count($columns) - $systemColumnCount;
+$firstSystemKey = array_key_first($systemColumnKeys);
+$systemCellClass = static function (string $key) use ($systemColumnKeys, $firstSystemKey): string {
+    if (!isset($systemColumnKeys[$key])) {
+        return '';
+    }
+    return $key === $firstSystemKey ? 'directory-system-cell directory-system-start' : 'directory-system-cell';
+};
+?>
 <section id="directory-results" class="stripe-table-container directory-card"
     data-pdf-url="<?= $h($exportLink('pdf')) ?>" data-excel-url="<?= $h($exportLink('xlsx')) ?>" aria-label="System Info directory">
     <div class="directory-table-toolbar">
@@ -15,11 +27,13 @@
                 <tr class="directory-groups">
                     <th scope="colgroup" colspan="<?= $assetColumnCount ?>">Asset Information</th>
                     <?php if ($systemColumnCount): ?>
-                        <th scope="colgroup" colspan="<?= $systemColumnCount ?>">System Info</th>
+                        <th scope="colgroup" colspan="<?= $systemColumnCount ?>" class="directory-system-group directory-system-start">System Info</th>
                     <?php endif; ?>
                 </tr>
                 <tr>
-                    <?php foreach ($columns as $label): ?><th scope="col"><?= $h($label) ?></th><?php endforeach; ?>
+                    <?php foreach ($columns as $key => $label): ?>
+                        <th scope="col" class="<?= $systemCellClass($key) ?>"><?= $h($label) ?></th>
+                    <?php endforeach; ?>
                 </tr>
             </thead>
             <tbody>
@@ -32,7 +46,7 @@
                 <tr>
                     <?php foreach ($columns as $key => $label): ?>
                         <?php $value = $values[$key] ?? ''; ?>
-                        <td class="<?= $key === 'asset_tag' ? 'directory-tag' : '' ?>">
+                        <td class="<?= $key === 'asset_tag' ? 'directory-tag' : $systemCellClass($key) ?>">
                             <?php if ($key === 'additional_info' && $value): ?>
                                 <details class="directory-detail">
                                     <summary>View <?= count($value) ?> fields</summary>

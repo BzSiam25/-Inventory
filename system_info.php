@@ -79,8 +79,6 @@ if ($export !== '') {
     }
     exit();
 }
-$systemColumnCount = count(array_filter(array_keys($columns), 'asset_system_info_is_system_column'));
-$assetColumnCount = count($columns) - $systemColumnCount;
 $firstRecord = $directory['total'] ? (($directory['page'] - 1) * 50 + 1) : 0;
 $lastRecord = $firstRecord ? $firstRecord + count($directory['rows']) - 1 : 0;
 

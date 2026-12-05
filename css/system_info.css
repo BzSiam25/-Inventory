@@ -209,6 +209,33 @@
     font-weight: 600;
 }
 
+.system-directory-page .directory-table thead .directory-groups .directory-system-group {
+    background: #d6e6fc;
+    color: #153e70;
+}
+
+.system-directory-page .directory-table thead .directory-system-cell {
+    background: #254f83;
+    color: #fff;
+}
+
+.system-directory-page .directory-table .directory-system-start {
+    border-inline-start: 2px solid #779ed1;
+}
+
+.system-directory-page .directory-table tbody td.directory-system-cell {
+    background: #eef5ff;
+    color: #1c3d67;
+}
+
+.system-directory-page .directory-table tbody tr:nth-child(even) > td.directory-system-cell {
+    background: #e4efff;
+}
+
+.system-directory-page .directory-table tbody tr:is(:hover, :focus-within) > td.directory-system-cell {
+    background: #d7e8ff;
+}
+
 .system-directory-page .directory-table thead tr:last-child th:first-child,
 .system-directory-page .directory-table .directory-tag {
     position: sticky;
