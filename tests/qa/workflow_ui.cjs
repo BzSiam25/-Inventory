@@ -5,7 +5,7 @@ const root = process.cwd(), qaDir = path.join(root, 'test-results');
 const mode = process.argv[2];
 const journey = JSON.parse(fs.readFileSync(path.join(qaDir, 'journey-qa.json'), 'utf8'));
 const tableTag = 'KTL-LP-QA';
-const files = {'/server.php':'server-add', '/all_table_data.php':'all-table-page', '/all_data.php':'all-table-laptop'};
+const files = {'/server.php':'server-add', '/printer.php':'printer-add', '/all_table_data.php':'all-table-page', '/all_data.php':'all-table-laptop'};
 const content=(file,type)=>({body:fs.readFileSync(file),contentType:type});
 let specificationHidden = false;
 const columnRequests = [];
@@ -58,6 +58,7 @@ async function main(){
    await page.goto('http://inventory-qa.test/server.php');
    const control=page.locator('#erpFormBodyContainer [name="specification"]'), required=page.locator('#erpFormBodyContainer [name="prd_serial_number"]');
    await control.waitFor({state:'visible',timeout:8000});
+   assert.equal(await control.getAttribute('aria-required'),'true');
    await page.locator('#deleteEntryColumn').click();
    await page.locator('#deleteColumnProduct').selectOption('*');
    await page.locator('#deleteColumnOffice').selectOption('*');
@@ -65,6 +66,7 @@ async function main(){
    await Promise.all([page.waitForNavigation(),page.locator('#deleteColumnDialog button[type="submit"]').click()]);
    await page.goto('http://inventory-qa.test/server.php');
    assert.equal(await control.isVisible(),false);
+   assert.equal(await control.getAttribute('required'),null);
    assert.equal(await required.isVisible(),true);
    await page.locator('#deleteEntryColumn').click();
    await page.locator('#deleteColumnAction').selectOption('restore_column');
@@ -75,6 +77,34 @@ async function main(){
    assert.deepEqual(columnRequests.filter(([action])=>action!=='column_options'),[
     ['drop_column','*','*'],['restore_column','server','HO']
    ]);
+  });
+  if (mode === 'manage-fields') await check('Printer Add requires every applicable field and switches assignment requirements',async page=>{
+   await page.goto('http://inventory-qa.test/printer.php');
+   const form=page.locator('#erpFormBodyContainer form');
+   const assignment=form.locator('#assignment_type');
+   const section=form.locator('#existing_section');
+   const department=form.locator('#assigned_department');
+   const ipAddress=form.locator('#system_info_ip_address');
+   const inspect=()=>form.locator('.erp-field-group:not([hidden]) input:not(.d-none),.erp-field-group:not([hidden]) select,.erp-field-group:not([hidden]) textarea').evaluateAll(nodes=>
+    nodes.filter(control=>control.name&&!control.disabled).map(control=>({
+     name:control.name,required:control.required,
+     star:getComputedStyle(control.labels[0],'::after').content.includes('*')
+    }))
+   );
+   await assignment.waitFor({state:'visible'});
+   let active=await inspect();
+   assert.ok(active.length > 10);
+   assert.ok(active.every(control=>control.required&&control.star),JSON.stringify(active.filter(control=>!control.required||!control.star)));
+   assert.equal(await section.getAttribute('required'),'');
+   assert.equal(await ipAddress.getAttribute('required'),'');
+   assert.equal(await department.isVisible(),false);
+   await assignment.selectOption('department');
+   assert.equal(await section.isVisible(),false);
+   assert.equal(await section.getAttribute('required'),null);
+   assert.equal(await department.isVisible(),true);
+   active=await inspect();
+   assert.ok(active.every(control=>control.required&&control.star));
+   assert.equal(await form.evaluate(element=>element.checkValidity()),false);
   });
   if (mode === 'journey') await check('Product Journey: two numbered Usage Notes and both transfer cards in order',async page=>{
    await page.goto('http://inventory-qa.test/product_journey.php?search='+encodeURIComponent(journey.tag));

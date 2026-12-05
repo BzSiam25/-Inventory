@@ -73,6 +73,90 @@ function asset_entry_optional_columns($pdo, string $table, string $slug, string 
     return $fields;
 }
 
+function asset_entry_assignment_fields(string $table): array
+{
+    if ($table !== 'printer') {
+        return [];
+    }
+    return [
+        'assigned_department' => 'department',
+        'existing_user' => 'employee',
+        'existing_user_id' => 'employee',
+        'user_designation' => 'employee',
+        'existing_section' => 'employee',
+        'existing_dept' => 'employee',
+        'existing_company' => 'employee',
+    ];
+}
+
+function asset_entry_missing_fields($pdo, string $table, string $slug, string $office, array $input): array
+{
+    $hidden = asset_entry_hidden_columns($pdo, $table, $office);
+    $fields = array_diff_key(asset_entry_field_labels($slug), $hidden);
+    // The custom-code input submits under the same name as the normal selector.
+    unset($fields['unique_code_input']);
+    if (($input['unique_code'] ?? '') === 'Other') {
+        $input['unique_code'] = '';
+    }
+    $assignmentFields = asset_entry_assignment_fields($table);
+    if ($assignmentFields) {
+        $assignmentType = $input['assignment_type'] ?? 'employee';
+        if (!in_array($assignmentType, ['employee', 'department'], true)) {
+            $input['assignment_type'] = '';
+            $assignmentType = 'employee';
+        }
+        foreach ($assignmentFields as $key => $type) {
+            if ($type !== $assignmentType) {
+                unset($fields[$key]);
+            }
+        }
+    }
+
+    $systemInfo = [];
+    foreach (asset_system_info_fields() as $key => $label) {
+        $systemInfo['system_info_' . $key] = ['key' => $key, 'label' => $label];
+    }
+    foreach (get_custom_columns($pdo, $table, $office, true) as $column) {
+        $key = $column['column_name'];
+        if ($column['entry_section'] === 'system_info') {
+            $systemInfo['system_info_' . $key] = ['key' => $key, 'label' => $column['label']];
+        } elseif (!isset($hidden[$key])) {
+            $fields[$key] = $column['label'];
+        }
+    }
+    $hasValue = static fn($value): bool => is_scalar($value) && trim((string) $value) !== '';
+    $missing = [];
+    foreach ($fields as $key => $label) {
+        if (!$hasValue($input[$key] ?? null)) {
+            $missing[$key] = $label;
+        }
+    }
+    $postedSystemInfo = is_array($input['system_info'] ?? null) ? $input['system_info'] : [];
+    foreach (array_diff_key($systemInfo, $hidden) as $key => $field) {
+        if (!$hasValue($postedSystemInfo[$field['key']] ?? null)) {
+            $missing[$key] = $field['label'];
+        }
+    }
+    return $missing;
+}
+
+function validate_asset_entry_post($pdo, string $table, string $category, string $company): void
+{
+    $route = basename($_SERVER['SCRIPT_FILENAME']);
+    $slug = pathinfo($route, PATHINFO_FILENAME);
+    $actualTable = $slug === 'category_template' || ($slug === 'laptop' && $table === 'rf_laptop') ? $table : $slug;
+    $office = is_super_admin() && is_string($_POST['company_code'] ?? null) ? trim($_POST['company_code']) : $company;
+    $missing = asset_entry_missing_fields($pdo, $actualTable, $slug, $office, $_POST);
+    if (!$missing) {
+        return;
+    }
+    $_SESSION['alert_type'] = 'warning';
+    $_SESSION['message'] = htmlspecialchars('Complete the required fields before saving: ' . implode(', ', $missing), ENT_QUOTES, 'UTF-8');
+    $query = http_build_query(['action' => 'entry', 'company' => $company, 'category' => $category]);
+    header("Location: $route?$query", true, 303);
+    exit;
+}
+
 function asset_entry_scope_fields($pdo, array $categories, array $offices, bool $restoring): array
 {
     $fields = [];

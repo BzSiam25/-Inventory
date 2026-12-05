@@ -104,6 +104,7 @@ handle_custom_column_post_action($pdo, $category, $company_code, $action);
 
 if ($action == 'entry') {
   if ($_SERVER["REQUEST_METHOD"] == "POST") {
+    validate_asset_entry_post($pdo, $table_name, $category, $company_code);
     // Get form data and process it
     $company_code = $_POST['company_code'];
     $unique_code = $_POST['unique_code'];

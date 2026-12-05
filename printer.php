@@ -72,6 +72,7 @@ handle_custom_column_post_action($pdo, $category, $company_code, $action);
 
 if ($action == 'entry') {
   if ($_SERVER["REQUEST_METHOD"] == "POST") {
+    validate_asset_entry_post($pdo, $table_name, $category, $company_code);
     // Get form data and process it
     $company_code = $_POST['company_code'];
     $unique_code = $_POST['unique_code'];
@@ -726,64 +727,6 @@ body, .main-content, .container-fluid {
   <link rel="stylesheet" href="css/view_modern.css">
   <script>
     document.addEventListener("DOMContentLoaded", function() {
-        const assignmentType = document.getElementById("assignment_type");
-        if (!assignmentType) return;
-
-        function toggleAssignmentFields() {
-            const type = assignmentType.value;
-            const empIdInput = document.getElementById("existing_user_id");
-            const empNameInput = document.getElementById("existing_user");
-            const desigInput = document.getElementById("user_designation");
-            const sectionInput = document.getElementById("existing_section");
-            const deptInput = document.getElementById("existing_dept");
-            const companyInput = document.getElementById("existing_company");
-            const assignedDeptInput = document.getElementById("assigned_department");
-
-            // Locate wrapper divs / field groups
-            const empIdGroup = empIdInput ? empIdInput.closest('.col-md-4') : null;
-            const empNameGroup = empNameInput ? empNameInput.closest('.col-md-4') : null;
-            const desigGroup = desigInput ? desigInput.closest('.col-md-4') : null;
-            const sectionGroup = sectionInput ? sectionInput.closest('.col-md-4') : null;
-            const deptGroup = deptInput ? deptInput.closest('.col-md-4') : null;
-            const companyGroup = companyInput ? companyInput.closest('.col-md-4') : null;
-            const assignedDeptGroup = assignedDeptInput ? assignedDeptInput.closest('.col-md-4') : null;
-
-            if (type === 'employee') {
-                if (empIdGroup) empIdGroup.style.display = '';
-                if (empNameGroup) empNameGroup.style.display = '';
-                if (desigGroup) desigGroup.style.display = '';
-                if (sectionGroup) sectionGroup.style.display = '';
-                if (deptGroup) deptGroup.style.display = '';
-                if (companyGroup) companyGroup.style.display = '';
-                if (assignedDeptGroup) assignedDeptGroup.style.display = 'none';
-
-                if (empNameInput) empNameInput.required = false;
-                if (assignedDeptInput) assignedDeptInput.required = false;
-            } else {
-                if (empIdGroup) empIdGroup.style.display = 'none';
-                if (empNameGroup) empNameGroup.style.display = 'none';
-                if (desigGroup) desigGroup.style.display = 'none';
-                if (sectionGroup) sectionGroup.style.display = 'none';
-                if (deptGroup) deptGroup.style.display = 'none';
-                if (companyGroup) companyGroup.style.display = 'none';
-                if (assignedDeptGroup) assignedDeptGroup.style.display = '';
-
-                if (empIdInput) {
-                    empIdInput.required = false;
-                    empIdInput.value = '';
-                }
-                if (empNameInput) empNameInput.value = '';
-                if (desigInput) desigInput.value = '';
-                if (deptInput) deptInput.value = '';
-                
-                if (assignedDeptInput) assignedDeptInput.required = false;
-            }
-        }
-
-        assignmentType.addEventListener("change", toggleAssignmentFields);
-        toggleAssignmentFields();
-        setTimeout(toggleAssignmentFields, 100);
-
         // Edit row field toggling
         function setupRowToggling(row) {
             const typeSelect = row.querySelector('.edit-assignment-type');

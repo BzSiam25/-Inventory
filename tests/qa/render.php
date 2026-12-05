@@ -20,6 +20,7 @@ $fixtures = [
     'all-table' => ['all_table_data.php', ['company' => 'KTL']],
     'all-table-laptop' => ['all_data.php', ['company' => 'KTL', 'item' => 'laptop', 'ajax' => '1']],
     'server-add' => ['server.php', ['company' => 'HO', 'category' => 'server', 'action' => 'entry']],
+    'printer-add' => ['printer.php', ['company' => 'HO', 'category' => 'printer', 'action' => 'entry']],
     'service-form' => ['service_requisition.php', []],
     'returns' => ['employee_returns.php', ['company' => 'HO']],
     'scrap-super' => ['all_data.php', ['item' => 'scrap', 'company' => 'HO', 'ajax' => '1']],

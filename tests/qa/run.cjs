@@ -72,6 +72,7 @@ function prepareBrowserFixtures() {
         'all-table-page.html': 'all-table',
         'all-table-laptop.html': 'all-table-laptop',
         'server-add.html': 'server-add',
+        'printer-add.html': 'printer-add',
     };
     for (const [file, page] of Object.entries(pages)) {
         setup(php, ['tests/qa/render.php', page], path.join(output, file));

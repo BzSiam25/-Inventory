@@ -262,7 +262,7 @@ body > div {
     margin: 0;
     overflow-wrap: anywhere;
 }
-.erp-required-label:has(+ :required:not(.d-none))::after {
+.erp-required-label:has(+ [aria-required="true"])::after {
     content: " *";
     color: #b91c1c;
 }
@@ -978,7 +978,8 @@ document.addEventListener("DOMContentLoaded", () => {
         }
         
         label.htmlFor = input.id;
-        if (!label.textContent.includes('*')) label.classList.add('erp-required-label');
+        label.textContent = label.textContent.replace(/\*|\(Optional\)/gi, '').trim();
+        label.classList.add('erp-required-label');
         fieldGroup.appendChild(label);
 
         const hasDNone = input.classList.contains('d-none');
@@ -1197,13 +1198,8 @@ document.addEventListener("DOMContentLoaded", () => {
         return { section, badge };
     });
 
-    function getStatusControls(group) {
-        return Array.from(group.querySelectorAll('input:not([type="hidden"]), select, textarea'))
-            .filter(control => !control.disabled && !control.classList.contains('d-none'));
-    }
-
     function groupIsFilled(controls) {
-        return controls.some(el => {
+        return controls.every(el => {
             if (el.type === 'checkbox' || el.type === 'radio') return el.checked;
             const v = (el.value || '').trim();
             return v !== '' && !(el.id === 'unique_code' && v === 'Other');
@@ -1211,7 +1207,35 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     const hiddenFields = new Set(<?= json_encode(array_keys(asset_entry_hidden_columns($pdo, $table_name, $js_company_code)), JSON_HEX_TAG) ?>);
-    const isRequired = field => Boolean(field.element.querySelector(':required'));
+    const assignmentFields = new Map(Object.entries(<?= json_encode(asset_entry_assignment_fields($table_name), JSON_HEX_TAG) ?>));
+    const assignmentType = formElement.elements.namedItem('assignment_type');
+    const requiredControls = new Set();
+
+    function updateRequiredFields() {
+        requiredControls.clear();
+        formControls.forEach(field => {
+            const hiddenByOffice = hiddenFields.has(field.positionKey);
+            const controls = Array.from(field.element.querySelectorAll('input, select, textarea'));
+            let active = false;
+            controls.forEach(control => {
+                const assignment = assignmentFields.get(control.name);
+                if (assignment) {
+                    control.disabled = assignmentType?.value !== assignment;
+                }
+                const required = !hiddenByOffice && Boolean(control.name)
+                    && !control.disabled && !control.classList.contains('d-none');
+                control.required = required;
+                if (required) {
+                    control.setAttribute('aria-required', 'true');
+                    requiredControls.add(control);
+                    active = true;
+                } else {
+                    control.removeAttribute('aria-required');
+                }
+            });
+            field.element.hidden = !active;
+        });
+    }
     const deleteDialog = document.getElementById('deleteColumnDialog');
     if (deleteDialog) {
         const deleteForm = deleteDialog.querySelector('form');
@@ -1259,15 +1283,12 @@ document.addEventListener("DOMContentLoaded", () => {
 
     let lastSignature = '';
     function refreshFillStatus() {
-        formControls.forEach(field => {
-            field.element.hidden = hiddenFields.has(field.positionKey) && !isRequired(field);
-        });
+        updateRequiredFields();
         const states = statusGroups.map(group => {
             if (group.hidden) return null;
-            const controls = getStatusControls(group);
-            const required = controls.filter(control => control.required);
+            const required = Array.from(group.querySelectorAll(':required'));
             return {
-                filled: groupIsFilled(required.length ? required : controls),
+                filled: groupIsFilled(required),
                 required: required.length > 0
             };
         });
@@ -1314,6 +1335,16 @@ document.addEventListener("DOMContentLoaded", () => {
 
     formElement.addEventListener('input', refreshFillStatus);
     formElement.addEventListener('change', refreshFillStatus);
+    formElement.addEventListener('submit', event => {
+        refreshFillStatus();
+        const missing = [...requiredControls].find(control => !groupIsFilled([control]));
+        if (!missing) return;
+        event.preventDefault();
+        formGridWrapper.classList.add('erp-show-errors');
+        const label = missing.labels?.[0]?.firstChild?.textContent.trim();
+        footerStatus.textContent = label ? 'Complete ' + label + ' before saving.' : 'Complete all required fields before saving.';
+        missing.focus();
+    });
     formElement.addEventListener('reset', () => {
         formGridWrapper.classList.remove('erp-show-errors');
         setTimeout(() => { lastSignature = ''; refreshFillStatus(); }, 0);

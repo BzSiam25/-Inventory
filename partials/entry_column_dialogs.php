@@ -14,7 +14,7 @@ foreach (['add' => 'Add Column', 'delete' => 'Delete Column'] as $mode => $title
 <?php else: ?>
 <dialog id="deleteColumnDialog" class="entry-column-dialog" aria-labelledby="deleteColumnTitle">
     <h2 id="deleteColumnTitle">Delete Column</h2>
-    <p>Remove optional fields from Add Asset. Saved data stays available.</p>
+    <p>Hide eligible fields from Add Asset. Saved data stays available.</p>
 <?php endif; ?>
     <form method="post" action="<?= htmlspecialchars($entry_url) ?>">
       <input type="hidden" name="cc_csrf" value="<?= htmlspecialchars($_SESSION['asset_entry_columns_csrf']) ?>">
