@@ -3,4 +3,12 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=r
 const serialLabels = await page.locator('#drillTableBody .stock-serial-label').allTextContents();
 assert.deepEqual(serialLabels, ['Asset Tag', 'Hardware S/N']);
 await page.locator('#drillSearchInput').fill('no-match');await page.waitForFunction(()=>!document.getElementById('drillEmpty').classList.contains('d-none'));await page.locator('#drillSearchInput').fill('HW-001');await page.waitForFunction(()=>document.querySelectorAll('#drillTableBody tr').length===1&&!document.getElementById('drillTableContainer').classList.contains('d-none'));await page.waitForFunction(()=>document.getElementById('stockInDrillDownModal').dataset.ready==='yes');const initial=await page.locator('#stockInDrillDownModal .modal-content').boundingBox();const corner=await page.locator('.stock-window-se').boundingBox();await page.mouse.move(corner.x+6,corner.y+6);await page.mouse.down();await page.mouse.move(corner.x-150,corner.y-45,{steps:5});await page.mouse.up();const resized=await page.locator('#stockInDrillDownModal .modal-content').boundingBox();assert.ok(resized.width<initial.width-100,'Popup shrinks');const head=await page.locator('#stockInDrillDownModal .modal-header').boundingBox();await page.mouse.move(head.x+200,head.y+25);await page.mouse.down();await page.mouse.move(head.x+230,head.y-5,{steps:5});await page.mouse.up();const moved=await page.locator('#stockInDrillDownModal .modal-content').boundingBox();assert.ok(moved.y<resized.y-10,'Popup moves upward');assert.equal(await page.locator('.stock-window-handle').count(),8);
-await page.screenshot({path:path.join(os.tmpdir(),'inventory-stock-records-popup.png')});await page.setViewportSize({width:390,height:844});const bounds=await page.locator('#stockInDrillDownModal .modal-content').boundingBox();assert.ok(bounds.width<=390);console.log('PASS: redesigned modal opens, renders available stock, shows serial labels, filters records and fits mobile viewport.');}finally{await browser.close();}})().catch(e=>{console.error(e);process.exit(1)});
+await page.screenshot({path:path.join(os.tmpdir(),'inventory-stock-records-popup.png')});
+await page.setViewportSize({width:390,height:844});
+await page.waitForFunction(() => {
+    const modal = document.querySelector('#stockInDrillDownModal .modal-content');
+    const { left, top, right, bottom } = modal.getBoundingClientRect();
+    return left >= 0 && top >= 0 && right <= innerWidth && bottom <= innerHeight;
+});
+console.log('PASS: redesigned modal opens, renders available stock, shows serial labels, filters records and fits mobile viewport.');
+}finally{await browser.close();}})().catch(e=>{console.error(e);process.exit(1)});
