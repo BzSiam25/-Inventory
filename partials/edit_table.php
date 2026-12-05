@@ -54,38 +54,7 @@ foreach ($EDIT_COLUMNS as $_ec) {
     include __DIR__ . '/rename_asset_column.php';
     ?>
   <?php endif; ?>
-  <?php if (!empty($edit_cc)): ?>
-    <button type="button" class="btn btn-sm btn-outline-warning" onclick="document.getElementById('ccDropModal').style.display='flex';">
-      <i class="fa fa-minus"></i> Delete Column
-    </button>
-  <?php endif; ?>
 </div>
-
-<?php if (!empty($edit_cc)): ?>
-<div id="ccDropModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,.5); z-index:9999; align-items:center; justify-content:center;">
-  <div style="background:#fff; border-radius:10px; padding:24px; width:min(420px, 92vw); box-shadow:0 10px 30px rgba(0,0,0,.2);">
-    <h5 style="margin-bottom:16px; color:#b45309;">Delete Custom Column</h5>
-    <p style="color:#6b7280; font-size:0.9rem;">Select a column to permanently remove it (data will be lost).</p>
-    <form method="POST" action="<?= htmlspecialchars($edit_page) ?>?action=edit&company=<?= urlencode($company_code) ?>&category=<?= urlencode($category) ?>" onsubmit="return confirm('Are you sure you want to delete this column permanently?');">
-      <input type="hidden" name="cc_action" value="drop_column">
-      <input type="hidden" name="company" value="<?= htmlspecialchars($company_code) ?>">
-      <input type="hidden" name="category" value="<?= htmlspecialchars($category) ?>">
-      <div class="mb-3">
-        <label class="form-label">Column</label>
-        <select name="cc_column" class="form-select" required>
-          <?php foreach ($edit_cc as $cce): ?>
-            <option value="<?= htmlspecialchars($cce['column_name']) ?>"><?= htmlspecialchars($cce['label']) ?> (<?= htmlspecialchars($cce['column_name']) ?>)</option>
-          <?php endforeach; ?>
-        </select>
-      </div>
-      <div class="d-flex justify-content-end gap-2">
-        <button type="button" class="btn btn-secondary" onclick="document.getElementById('ccDropModal').style.display='none';">Cancel</button>
-        <button type="submit" class="btn btn-warning">Delete Column</button>
-      </div>
-    </form>
-  </div>
-</div>
-<?php endif; ?>
 
 <!-- Table Card Section -->
 <div class="edit-table-container view-table-container" role="region" aria-label="<?= htmlspecialchars($category) ?> records. Scroll horizontally to view more columns." tabindex="0">

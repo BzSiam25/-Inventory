@@ -28,7 +28,7 @@ function asset_form_field_labels(string $html): array {
     return $fields;
 }
 
-function asset_entry_field_labels(string $slug): array {
+function asset_entry_form_source(string $slug): string {
     static $forms = [];
     $route = strtolower(trim($slug));
     if ($route === 'rf_laptop' || $route === 'rf-laptop') {
@@ -40,8 +40,12 @@ function asset_entry_field_labels(string $slug): array {
     if (!isset($forms[$route])) {
         $source = file_get_contents(__DIR__ . '/' . $route . '.php');
         $form = explode('<div class="item-entry-form-container">', $source, 2)[1] ?? '';
-        $forms[$route] = $form !== '' ? asset_form_field_labels(explode('</form>', $form, 2)[0])
-            : ($route === 'category_template' ? [] : asset_entry_field_labels('category_template'));
+        $forms[$route] = $form !== '' ? explode('</form>', $form, 2)[0]
+            : ($route === 'category_template' ? '' : asset_entry_form_source('category_template'));
     }
     return $forms[$route];
+}
+
+function asset_entry_field_labels(string $slug): array {
+    return asset_form_field_labels(asset_entry_form_source($slug));
 }

@@ -7,6 +7,8 @@ const journey = JSON.parse(fs.readFileSync(path.join(qaDir, 'journey-qa.json'), 
 const tableTag = 'KTL-LP-QA';
 const files = {'/server.php':'server-add', '/all_table_data.php':'all-table-page', '/all_data.php':'all-table-laptop'};
 const content=(file,type)=>({body:fs.readFileSync(file),contentType:type});
+let specificationHidden = false;
+const columnRequests = [];
 async function main(){
  const browser=await chromium.launch({headless:true,executablePath:browserExecutable});
  let failed=0;
@@ -20,6 +22,21 @@ async function main(){
    if(url.pathname.endsWith('bootstrap.bundle.min.js'))return route.fulfill(content(path.join(qaDir,'bootstrap-access.js'),'application/javascript'));
    if(url.pathname.endsWith('/1.13.6/js/jquery.dataTables.min.js'))return route.fulfill(content(path.join(qaDir,'all-table-datatables.js'),'application/javascript'));
    if(url.hostname!=='inventory-qa.test')return route.fulfill({body:''});
+   if (mode === 'manage-fields' && url.pathname === '/server.php') {
+    if (route.request().method() === 'POST') {
+     const form = await new Response(route.request().postDataBuffer(), {headers:{'Content-Type':route.request().headers()['content-type']}}).formData();
+     const action = form.get('cc_action');
+     columnRequests.push([action, form.get('cc_category_scope'), form.get('cc_office_scope')]);
+     if (action === 'column_options') {
+      const restore = form.get('cc_mode') === 'restore_column';
+      return route.fulfill({json: restore === specificationHidden ? {specification:'Specification'} : {}});
+     }
+     specificationHidden = action === 'drop_column';
+    }
+    const html = fs.readFileSync(path.join(qaDir,'server-add.html'),'utf8')
+     .replace('const hiddenFields = new Set([]);', 'const hiddenFields = new Set(' + JSON.stringify(specificationHidden ? ['specification'] : []) + ');');
+    return route.fulfill({contentType:'text/html; charset=utf-8',body:html});
+   }
    if(url.pathname==='/all_data.php')assert.equal(url.searchParams.get('company'),'KTL');
    if(url.pathname === '/product_journey.php') return route.fulfill({contentType:'text/html; charset=utf-8',body:journey.html});
    if(files[url.pathname])return route.fulfill(content(path.join(qaDir,files[url.pathname]+'.html'),'text/html; charset=utf-8'));
@@ -40,19 +57,24 @@ async function main(){
   if (mode === 'manage-fields') await check('Server Add: hide Specification, reload, restore, reload',async page=>{
    await page.goto('http://inventory-qa.test/server.php');
    const control=page.locator('#erpFormBodyContainer [name="specification"]'), required=page.locator('#erpFormBodyContainer [name="prd_serial_number"]');
-   const option=page.locator('#entryFieldsDialog input[value="specification:specification"]');
    await control.waitFor({state:'visible',timeout:8000});
-   await page.locator('#manageEntryFields').click();
-   await option.uncheck();
-   await page.locator('#entryFieldsDialog button[type="submit"]').click();
-   await page.reload();
+   await page.locator('#deleteEntryColumn').click();
+   await page.locator('#deleteColumnProduct').selectOption('*');
+   await page.locator('#deleteColumnOffice').selectOption('*');
+   await page.locator('#deleteColumnField').selectOption('specification');
+   await Promise.all([page.waitForNavigation(),page.locator('#deleteColumnDialog button[type="submit"]').click()]);
+   await page.goto('http://inventory-qa.test/server.php');
    assert.equal(await control.isVisible(),false);
    assert.equal(await required.isVisible(),true);
-   await page.locator('#manageEntryFields').click();
-   await option.check();
-   await page.locator('#entryFieldsDialog button[type="submit"]').click();
-   await page.reload();
+   await page.locator('#deleteEntryColumn').click();
+   await page.locator('#deleteColumnAction').selectOption('restore_column');
+   await page.locator('#deleteColumnField').selectOption('specification');
+   await Promise.all([page.waitForNavigation(),page.locator('#deleteColumnDialog button[type="submit"]').click()]);
+   await page.goto('http://inventory-qa.test/server.php');
    await control.waitFor({state:'visible',timeout:5000});
+   assert.deepEqual(columnRequests.filter(([action])=>action!=='column_options'),[
+    ['drop_column','*','*'],['restore_column','server','HO']
+   ]);
   });
   if (mode === 'journey') await check('Product Journey: two numbered Usage Notes and both transfer cards in order',async page=>{
    await page.goto('http://inventory-qa.test/product_journey.php?search='+encodeURIComponent(journey.tag));

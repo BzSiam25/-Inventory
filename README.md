@@ -45,7 +45,7 @@ Returned devices retain their original asset ID, serials and recorded user histo
 
 ### Add and view assets
 
-- Use **Add Column** to put a custom field in an appropriate section, including **System Info**. Use **Manage Fields** to hide or restore optional fields on the Add form. Required fields stay visible. The preference is stored in the browser per company and category, and already saved data remains available in Edit and View.
+- Super Admins can use **Add Column** to put a custom field in a section, including **System Info**. **Delete Column** removes or restores optional fields on the Add Asset form. Both tools can target all or one configured product category and all or one office. Required fields stay visible, and saved data remains in Edit and View.
 - Enter network and system information in **Add Asset → System Info**. Open **System Info** to browse the saved records. **With System Info** includes system columns alongside the asset columns. **Without System Info** shows asset columns only. Both views use the same record filters.
 - Changing a System Info filter refreshes the table within the unlocked page. A full page refresh asks for the account password again. PDF and Excel exports use the active filters and column view. Credential values are masked in the exports.
 

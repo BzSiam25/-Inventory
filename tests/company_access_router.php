@@ -30,7 +30,7 @@ foreach($fixtures as $company=>$id){
 $pdo->prepare("INSERT INTO employee_info(emp_id,name,company) VALUES (89998003,'Access fixture New','HO')")->execute();
 $role=$_GET['_role']??'admin';$office=$_GET['_office']??'HO';
 if($role==='moderator')$pdo->prepare("UPDATE users SET role='moderator',module_permissions='[\"assets\"]' WHERE emp_id=?")->execute([$fixtures[$office]]);
-$_SESSION=['logged_in'=>true,'emp_id'=>(string)$fixtures[$office],'role'=>'super_admin','is_super_admin'=>1,'is_admin'=>1,'factory_name'=>'STML','auth_source'=>'users','admin_access_csrf'=>'fixture-csrf'];
+$_SESSION=['logged_in'=>true,'emp_id'=>(string)$fixtures[$office],'role'=>'super_admin','is_super_admin'=>1,'is_admin'=>1,'factory_name'=>'STML','auth_source'=>'users','admin_access_csrf'=>'fixture-csrf','asset_entry_columns_csrf'=>'fixture-column-csrf'];
 $_SERVER['SCRIPT_FILENAME']=dirname(__DIR__).parse_url($_SERVER['REQUEST_URI'],PHP_URL_PATH);
 if($role==='anonymous')$_SESSION=[];
 InventoryCompanyScope::bootstrap($pdo);

@@ -17,6 +17,15 @@ const {spawn}=require('child_process'),assert=require('node:assert/strict'),fs=r
   for(const route of ['stock_in.php','purchase_history.php','all_table_data.php?company=KTL','old_stock_in.php?company=HO']){
    const response=await fetch(base+'/'+route);const html=await response.text();assert.equal(response.status,200,route);assert.ok(!/Fatal error|<b>Warning<\/b>|Parse error/.test(html),route+' '+html.match(/.{0,100}(?:Fatal error|Warning:).{0,300}/s)?.[0]);
   }
+  for(const [route,category] of [['server','server'],['category_template','bar-code-scanner']]){
+   const url=base+'/'+route+'.php?'+new URLSearchParams({action:'entry',company:'HO',category});
+   const response=await fetch(url);const html=await response.text();assert.equal(response.status,200,url);
+   assert.ok(!html.includes('id="ccAddModal"')&&!html.includes('id="deleteEntryColumn"'),'Column controls appeared for a Company Admin');
+   for(const cc_action of ['add_column','drop_column','restore_column','column_options']){
+    const body=new URLSearchParams({cc_action,cc_csrf:'fixture-column-csrf',cc_category_scope:category.replaceAll('-','_'),cc_office_scope:'HO',cc_column:'specification',cc_label:'QA restricted label',cc_type:'text'});
+    const denied=await fetch(url,{method:'POST',body});assert.equal(denied.status,403,cc_action+' was accepted for a Company Admin');
+   }
+  }
   const anonymous=await fetch(base+'/stock_in.php?_role=anonymous');assert.equal(anonymous.status,401);
   const reset=await fetch(base+'/forget_password.php?_role=anonymous',{method:'POST',body:new URLSearchParams({emp_id:'89998001',new_password:'not-applied'})});assert.equal(reset.status,403,'Anonymous password reset bypass');
   const post=async(overrides)=>{

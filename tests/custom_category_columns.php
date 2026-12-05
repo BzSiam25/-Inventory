@@ -25,7 +25,6 @@ $pdo->beginTransaction();try{
     foreach(['Brand Model','Company Code','Old Stock Assignment','Stock In ID'] as $label){[$ok]=add_custom_column($pdo,$table,$label,'text','HO');column_check(!$ok,'Protected/rendered field accepted: '.$label);}
     [$ok]=add_custom_column($pdo,'laptop','Purchase for User ID','text','HO');column_check(!$ok,'Existing Laptop standard field duplicated.');
     [$ok,$message]=add_custom_column($pdo,$table,'Processor','text','HO');column_check($ok,$message);column_check(str_contains(render_custom_entry_fields($pdo,$table,'HO'),'name="processor"'),'Missing generic specification field cannot be added.');
-    [$ok,$message]=drop_custom_column($pdo,$table,'purchased_for_user_id','HO');column_check($ok,$message);column_check($read($ids['HO'])['purchased_for_user_id']==='000123','Removing field erased historical purchase identity.');
     InventoryCompanyScope::$active=false;column_check($read($ids['KTL'])['purchased_for_user_id']==='000123'&&$read($ids['KTL'])['laser_type']==='Saved laser value','Another company changed.');
     $pdo->rollBack();echo "PASS: missing generic fields added/rendered/collected, ID alias deduplicated, existing values retained, standard/provenance keys protected, Laptop unchanged and company isolation. Fixtures rolled back.\n";
 }catch(Throwable $e){InventoryCompanyScope::$active=false;if($pdo->inTransaction())$pdo->rollBack();throw $e;}

@@ -72,16 +72,17 @@ function ensure_asset_system_info_schema(PDO $pdo): void {
 
 function collect_asset_system_info(PDO $pdo, string $category, string $company, array $posted): array {
     $details = [];
+    $hidden = asset_entry_hidden_columns($pdo, $category, $company);
     foreach (asset_system_info_fields() as $key => $label) {
         $value = $posted[$key] ?? '';
-        if (is_string($value) && trim($value) !== '') {
+        if (!isset($hidden['system_info_' . $key]) && is_string($value) && trim($value) !== '') {
             $details[$key] = in_array($key, ['login_credentials', 'vnc_password'], true) ? $value : trim($value);
         }
     }
     foreach (asset_system_info_custom_columns($pdo, $category, $company) as $column) {
         $key = $column['column_name'];
         $value = $posted[$key] ?? '';
-        if (is_string($value) && trim($value) !== '') {
+        if (!isset($hidden['system_info_' . $key]) && is_string($value) && trim($value) !== '') {
             $details['custom'][$key] = ['label' => $column['label'], 'value' => trim($value)];
         }
     }

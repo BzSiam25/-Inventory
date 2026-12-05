@@ -16,7 +16,7 @@ if (!isset($_SESSION['emp_id'])) {
 $emp_id = $_SESSION['emp_id'];
 
 // Ensure the logged-in user exists in the employee_info table on write actions without breaking company-scoped views
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['rename_asset_column'] ?? '') !== '1') {
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && !isset($_POST['cc_action']) && ($_POST['rename_asset_column'] ?? '') !== '1') {
     try {
         $check_emp = $pdo->prepare("SELECT COUNT(*) FROM employee_info WHERE emp_id = ?");
         $check_emp->execute([$emp_id]);
@@ -100,27 +100,7 @@ if ($category) {
 
 asset_handle_column_label_post($pdo, $table_name, $company_code, $category, $action);
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['cc_action'])) {
-    $target_comp = !empty($_POST['company']) ? trim($_POST['company']) : $company_code;
-    $target_cat = !empty($_POST['category']) ? trim($_POST['category']) : $category;
-    $target_table = strtolower($target_cat);
-    if ($_POST['cc_action'] === 'add_column') {
-        $res = add_custom_column($pdo, $target_table, $_POST['cc_label'] ?? '', $_POST['cc_type'] ?? 'text', $target_comp, $_POST['cc_after'] ?? '', $_POST['cc_section'] ?? '');
-        $_SESSION['message'] = $res[1];
-        $_SESSION['alert_type'] = $res[0] ? 'success' : 'danger';
-        header("Location: server.php?company=" . urlencode($target_comp) . "&action=entry&category=" . urlencode($target_cat));
-        exit();
-    }
-    if ($_POST['cc_action'] === 'drop_column') {
-        $res = drop_custom_column($pdo, $target_table, $_POST['cc_column'] ?? '', $target_comp);
-        $_SESSION['message'] = $res[1];
-        $_SESSION['alert_type'] = $res[0] ? 'success' : 'danger';
-        $ret_action = (!empty($_POST['return_action']) && $_POST['return_action'] === 'entry') ? 'entry' : 'edit';
-        $redirect_page = basename($_SERVER['PHP_SELF']);
-        header("Location: {$redirect_page}?company=" . urlencode($target_comp) . "&action=" . urlencode($ret_action) . "&category=" . urlencode($target_cat));
-        exit();
-    }
-}
+handle_custom_column_post_action($pdo, $category, $company_code, $action);
 
 if ($action == 'entry') {
   if ($_SERVER["REQUEST_METHOD"] == "POST") {
@@ -798,34 +778,6 @@ if ($action == 'entry') {
 
     <?php if ($action == 'entry'): ?>
 
-      <!-- Add Custom Column Modal -->
-      <div id="ccAddModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,.5); z-index:9999; align-items:center; justify-content:center;">
-        <div style="background:#fff; border-radius:10px; padding:24px; width:min(420px, 92vw); box-shadow:0 10px 30px rgba(0,0,0,.2);">
-          <h5 style="margin-bottom:16px;">Add New Column</h5>
-          <form method="POST" action="server.php?company=<?= urlencode($company_code) ?>&category=<?= urlencode($category) ?>&action=entry">
-            <input type="hidden" name="cc_action" value="add_column">
-            <input type="hidden" name="company" value="<?= htmlspecialchars($company_code) ?>">
-            <input type="hidden" name="category" value="<?= htmlspecialchars($category) ?>">
-            <div class="mb-3">
-              <label class="form-label">Column Label</label>
-              <input type="text" name="cc_label" class="form-control" placeholder="e.g. Warranty Expiry" required>
-            </div>
-            <div class="mb-3">
-              <label class="form-label">Data Type</label>
-              <select name="cc_type" class="form-select">
-                <option value="text">Text</option>
-                <option value="number">Number</option>
-                <option value="date">Date</option>
-              </select>
-            </div>
-            <div class="d-flex justify-content-end gap-2">
-              <button type="button" class="btn btn-secondary" onclick="document.getElementById('ccAddModal').style.display='none';">Cancel</button>
-              <button type="submit" class="btn btn-success">Add Column</button>
-            </div>
-          </form>
-        </div>
-      </div>
-
       <div class="item-entry-form-container">
         <form action="server.php?action=entry&company=<?= urlencode($company_code) ?>&category=<?= urlencode($category) ?>" method="POST">
             <div class="entry-form-grid">
@@ -1146,40 +1098,8 @@ if ($action == 'entry') {
             $renameCustomColumns = $cc_for_edit;
             include __DIR__ . '/partials/rename_asset_column.php';
         }
-        if (!empty($cc_for_edit)):
         ?>
-          <button type="button" class="btn btn-sm btn-outline-warning" onclick="document.getElementById('ccDropModal').style.display='flex';">
-            <i class="fa fa-minus"></i> Delete Column
-          </button>
-        <?php endif; ?>
       </div>
-
-      <!-- Delete Custom Column Modal -->
-      <?php if (!empty($cc_for_edit)): ?>
-      <div id="ccDropModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,.5); z-index:9999; align-items:center; justify-content:center;">
-        <div style="background:#fff; border-radius:10px; padding:24px; width:min(420px, 92vw); box-shadow:0 10px 30px rgba(0,0,0,.2);">
-          <h5 style="margin-bottom:16px; color:#b45309;">Delete Custom Column</h5>
-          <p style="color:#6b7280; font-size:0.9rem;">Select a column to permanently remove it (data will be lost).</p>
-          <form method="POST" action="server.php?action=edit&company=<?= urlencode($company_code) ?>&category=<?= urlencode($category) ?>" onsubmit="return confirm('Are you sure you want to delete this column permanently?');">
-            <input type="hidden" name="cc_action" value="drop_column">
-            <input type="hidden" name="company" value="<?= htmlspecialchars($company_code) ?>">
-            <input type="hidden" name="category" value="<?= htmlspecialchars($category) ?>">
-            <div class="mb-3">
-              <label class="form-label">Column</label>
-              <select name="cc_column" class="form-select" required>
-                <?php foreach ($cc_for_edit as $cce): ?>
-                  <option value="<?= htmlspecialchars($cce['column_name']) ?>"><?= htmlspecialchars($cce['label']) ?> (<?= htmlspecialchars($cce['column_name']) ?>)</option>
-                <?php endforeach; ?>
-              </select>
-            </div>
-            <div class="d-flex justify-content-end gap-2">
-              <button type="button" class="btn btn-secondary" onclick="document.getElementById('ccDropModal').style.display='none';">Cancel</button>
-              <button type="submit" class="btn btn-warning">Delete Column</button>
-            </div>
-          </form>
-        </div>
-      </div>
-      <?php endif; ?>
 
       <!-- Table Card Section -->
       <div class="edit-table-container view-table-container">

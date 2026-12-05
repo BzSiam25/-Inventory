@@ -718,6 +718,7 @@ body > div {
     justify-content: flex-end;
 }
 .entry-column-dialog {
+    overflow: auto;
     width: min(420px, calc(100% - 32px));
     max-height: calc(100dvh - 32px);
     padding: 20px;
@@ -737,42 +738,6 @@ body > div {
 .entry-column-dialog p {
     color: #526985;
     font-size: 13px;
-}
-.entry-field-options {
-    max-height: min(48dvh, 360px);
-    overflow-y: auto;
-    margin-bottom: 16px;
-    border-block: 1px solid #d5e0ef;
-}
-.entry-field-option {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 8px 4px;
-    font-size: 13px;
-}
-.entry-field-option + .entry-field-option {
-    border-top: 1px solid #eef2f8;
-}
-.erp-main-content .erp-field-group[hidden],
-.erp-main-content .erp-form-section[hidden] {
-    display: none !important;
-}
-.entry-topbar-actions .btn-download {
-    background: #f1f5f9;
-    color: #475569;
-    border-color: #e2e8f0;
-}
-.entry-topbar-actions .btn-download:hover {
-    background: #e2e8f0;
-    color: #334155;
-}
-.entry-topbar-actions .btn-add {
-    background: #2563eb;
-    color: #fff;
-}
-.entry-topbar-actions .btn-add:hover {
-    background: #1d4ed8;
 }
 
 /* Compact Info Cards */
@@ -844,27 +809,18 @@ body > div {
     <!-- Actions Bar -->
     <div class="erp-header-row d-flex justify-content-end align-items-center mb-2">
         <div class="entry-topbar-actions d-flex gap-2">
-            <button type="button" class="btn btn-column" onclick="const m = document.getElementById('ccAddModal'); if(m) m.style.display='flex';"><i class="fas fa-columns"></i> Add Column</button>
-            <button type="button" class="btn btn-entry-fields" aria-haspopup="dialog" aria-controls="entryFieldsDialog" id="manageEntryFields">
-                <i class="fas fa-list-check" aria-hidden="true"></i> Manage Fields
-            </button>
+            <?php if (is_super_admin()): ?>
+                <button type="button" class="btn btn-column" onclick="document.getElementById('ccAddModal').style.display='flex'" aria-haspopup="dialog" aria-controls="ccAddModal"><i class="fas fa-columns" aria-hidden="true"></i> Add Column</button>
+                <button type="button" class="btn btn-entry-fields" aria-haspopup="dialog" aria-controls="deleteColumnDialog" id="deleteEntryColumn">
+                    <i class="fas fa-trash-alt" aria-hidden="true"></i> Delete Column
+                </button>
+            <?php endif; ?>
             <a href="download_csv.php?category=<?= urlencode($js_category) ?>&short_code=<?= urlencode($js_company_code) ?>" class="btn btn-download" target="_blank"><i class="fa fa-download"></i> Download Template</a>
             <a href="<?= htmlspecialchars($entry_url) ?>" class="btn btn-add"><i class="fa fa-plus"></i> Add New Asset</a>
         </div>
     </div>
 
-    <dialog id="entryFieldsDialog" class="entry-column-dialog" aria-labelledby="entryFieldsTitle" aria-describedby="entryFieldsHelp"
-            data-company="<?= htmlspecialchars($js_company_code) ?>" data-category="<?= htmlspecialchars($js_category) ?>">
-        <h2 id="entryFieldsTitle">Manage Add Asset fields</h2>
-        <p id="entryFieldsHelp">Uncheck optional fields to hide them from this form. Saved asset data stays available.</p>
-        <form method="dialog">
-            <div class="entry-field-options" id="entryFieldOptions"></div>
-            <div class="d-flex justify-content-end gap-2">
-                <button type="button" class="btn btn-outline-secondary btn-sm" onclick="this.closest('dialog').close()">Cancel</button>
-                <button type="submit" class="btn btn-primary btn-sm">Apply</button>
-            </div>
-        </form>
-    </dialog>
+    <?php if (is_super_admin()) { include __DIR__ . '/partials/entry_column_dialogs.php'; } ?>
 
     <!-- 3. Dynamic Info Cards -->
     <div class="entry-info-cards mb-2">
@@ -1158,6 +1114,7 @@ document.addEventListener("DOMContentLoaded", () => {
         });
         function updatePositions() {
             posSelect.replaceChildren(new Option('At the end (default)', ''), new Option('At the beginning', '__first__'));
+            if (ccAddForm.elements.cc_category_scope.value !== <?= json_encode(get_table_for_category($pdo, $js_category), JSON_HEX_TAG) ?>) return;
             positionFields.forEach(field => {
                 if (sectionSelect.value ? field.section === sectionSelect.value : field.section !== 'system_info') {
                     posSelect.add(new Option('After: ' + field.label, field.key));
@@ -1165,6 +1122,7 @@ document.addEventListener("DOMContentLoaded", () => {
             });
         }
         sectionSelect.addEventListener('change', updatePositions);
+        ccAddForm.elements.cc_category_scope.addEventListener('change', updatePositions);
         updatePositions();
         posWrap.appendChild(posLabel);
         posWrap.appendChild(posSelect);
@@ -1252,56 +1210,57 @@ document.addEventListener("DOMContentLoaded", () => {
         });
     }
 
-    const fieldsDialog = document.getElementById('entryFieldsDialog');
-    const fieldOptions = document.getElementById('entryFieldOptions');
-    const fieldPreferenceKey = 'inventory.addAsset.hiddenFields.' + JSON.stringify([
-        fieldsDialog.dataset.company.toUpperCase(),
-        fieldsDialog.dataset.category.toLowerCase().replace(/-/g, '_')
-    ]);
-    const fieldKey = field => field.section + ':' + field.positionKey;
+    const hiddenFields = new Set(<?= json_encode(array_keys(asset_entry_hidden_columns($pdo, $table_name, $js_company_code)), JSON_HEX_TAG) ?>);
     const isRequired = field => Boolean(field.element.querySelector(':required'));
-    let hiddenFields = new Set();
-    try {
-        const saved = JSON.parse(localStorage.getItem(fieldPreferenceKey));
-        if (Array.isArray(saved)) hiddenFields = new Set(saved);
-    } catch {
-        // The form still supports visibility changes when browser storage is unavailable.
-    }
-
-    function saveFieldPreferences() {
-        try {
-            localStorage.setItem(fieldPreferenceKey, JSON.stringify([...hiddenFields]));
-        } catch {
-            // Keep the preferences for the current form.
+    const deleteDialog = document.getElementById('deleteColumnDialog');
+    if (deleteDialog) {
+        const deleteForm = deleteDialog.querySelector('form');
+        const fieldSelect = deleteForm.elements.cc_column;
+        const actionSelect = deleteForm.elements.cc_action;
+        const submit = deleteForm.querySelector('button[type="submit"]');
+        const status = document.getElementById('deleteColumnStatus');
+        let request;
+        async function loadColumns() {
+            request?.abort();
+            const pending = new AbortController();
+            request = pending;
+            const restoring = actionSelect.value === 'restore_column';
+            submit.textContent = restoring ? 'Restore Column' : 'Delete Column';
+            submit.classList.toggle('btn-primary', restoring);
+            submit.classList.toggle('btn-danger', !restoring);
+            fieldSelect.replaceChildren(new Option('Select a column', ''));
+            fieldSelect.disabled = submit.disabled = true;
+            status.textContent = 'Loading columns…';
+            const body = new FormData(deleteForm);
+            body.set('cc_mode', actionSelect.value);
+            body.set('cc_action', 'column_options');
+            try {
+                const response = await fetch(deleteForm.action, { method: 'POST', body, signal: pending.signal });
+                if (!response.ok) throw new Error('Column list unavailable');
+                const columns = Object.entries(await response.json());
+                if (pending.signal.aborted) return;
+                columns.forEach(([key, label]) => fieldSelect.add(new Option(label, key)));
+                fieldSelect.disabled = columns.length === 0;
+                status.textContent = columns.length ? '' : 'No matching columns in the selected scope.';
+            } catch (error) {
+                if (!pending.signal.aborted) status.textContent = 'Could not load columns. Reopen the dialog to retry.';
+            }
         }
-    }
-
-    document.getElementById('manageEntryFields').addEventListener('click', () => {
-        fieldOptions.replaceChildren();
-        formControls.forEach(field => {
-            const label = document.createElement('label');
-            label.className = 'entry-field-option';
-            const checkbox = document.createElement('input');
-            checkbox.type = 'checkbox';
-            checkbox.value = fieldKey(field);
-            checkbox.disabled = isRequired(field);
-            checkbox.checked = checkbox.disabled || !hiddenFields.has(checkbox.value);
-            label.append(checkbox, field.label + (checkbox.disabled ? ' (Required)' : ''));
-            fieldOptions.append(label);
+        [deleteForm.elements.cc_category_scope, deleteForm.elements.cc_office_scope, actionSelect].forEach(select =>
+            select.addEventListener('change', loadColumns)
+        );
+        fieldSelect.addEventListener('change', () => { submit.disabled = !fieldSelect.value; });
+        document.getElementById('deleteEntryColumn').addEventListener('click', () => {
+            deleteDialog.showModal();
+            loadColumns();
         });
-        fieldsDialog.showModal();
-    });
-
-    fieldsDialog.querySelector('form').addEventListener('submit', () => {
-        hiddenFields = new Set(Array.from(fieldOptions.querySelectorAll('input:not(:checked):not(:disabled)'), input => input.value));
-        saveFieldPreferences();
-        refreshFillStatus();
-    });
+        deleteDialog.addEventListener('close', () => request?.abort());
+    }
 
     let lastSignature = '';
     function refreshFillStatus() {
         formControls.forEach(field => {
-            field.element.hidden = hiddenFields.has(fieldKey(field)) && !isRequired(field);
+            field.element.hidden = hiddenFields.has(field.positionKey) && !isRequired(field);
         });
         const states = statusGroups.map(group => {
             if (group.hidden) return null;
@@ -1360,12 +1319,7 @@ document.addEventListener("DOMContentLoaded", () => {
         setTimeout(() => { lastSignature = ''; refreshFillStatus(); }, 0);
     });
     // On a failed Save, mark missing required fields red
-    formElement.addEventListener('invalid', event => {
-        const field = formControls.find(control => control.element.hidden && control.element.contains(event.target));
-        if (field) {
-            hiddenFields.delete(fieldKey(field));
-            saveFieldPreferences();
-        }
+    formElement.addEventListener('invalid', () => {
         formGridWrapper.classList.add('erp-show-errors');
         refreshFillStatus();
     }, true);

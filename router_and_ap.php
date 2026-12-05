@@ -60,27 +60,7 @@ if ($category) {
 
 asset_handle_column_label_post($pdo, $table_name, $company_code, $category, $action);
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['cc_action'])) {
-    $target_comp = !empty($_POST['company']) ? trim($_POST['company']) : $company_code;
-    $target_cat = !empty($_POST['category']) ? trim($_POST['category']) : $category;
-    $target_table = strtolower($target_cat);
-    if ($_POST['cc_action'] === 'add_column') {
-        $res = add_custom_column($pdo, $target_table, $_POST['cc_label'] ?? '', $_POST['cc_type'] ?? 'text', $target_comp, $_POST['cc_after'] ?? '', $_POST['cc_section'] ?? '');
-        $_SESSION['message'] = $res[1];
-        $_SESSION['alert_type'] = $res[0] ? 'success' : 'danger';
-        header("Location: router_and_ap.php?company=" . urlencode($target_comp) . "&action=entry&category=" . urlencode($target_cat));
-        exit();
-    }
-    if ($_POST['cc_action'] === 'drop_column') {
-        $res = drop_custom_column($pdo, $target_table, $_POST['cc_column'] ?? '', $target_comp);
-        $_SESSION['message'] = $res[1];
-        $_SESSION['alert_type'] = $res[0] ? 'success' : 'danger';
-        $ret_action = (!empty($_POST['return_action']) && $_POST['return_action'] === 'entry') ? 'entry' : 'edit';
-        $redirect_page = basename($_SERVER['PHP_SELF']);
-        header("Location: {$redirect_page}?company=" . urlencode($target_comp) . "&action=" . urlencode($ret_action) . "&category=" . urlencode($target_cat));
-        exit();
-    }
-}
+handle_custom_column_post_action($pdo, $category, $company_code, $action);
 
 if ($action == 'entry') {
   if ($_SERVER["REQUEST_METHOD"] == "POST") {
@@ -768,34 +748,6 @@ body, .main-content, .container-fluid {
 
 
     <?php if ($action == 'entry'): ?>
-
-      <!-- Add Custom Column Modal -->
-      <div id="ccAddModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,.5); z-index:9999; align-items:center; justify-content:center;">
-        <div style="background:#fff; border-radius:10px; padding:24px; width:min(420px, 92vw); box-shadow:0 10px 30px rgba(0,0,0,.2);">
-          <h5 style="margin-bottom:16px;">Add New Column</h5>
-          <form method="POST" action="router_and_ap.php?company=<?= urlencode($company_code) ?>&category=<?= urlencode($category) ?>&action=entry">
-            <input type="hidden" name="cc_action" value="add_column">
-            <input type="hidden" name="company" value="<?= htmlspecialchars($company_code) ?>">
-            <input type="hidden" name="category" value="<?= htmlspecialchars($category) ?>">
-            <div class="mb-3">
-              <label class="form-label">Column Label</label>
-              <input type="text" name="cc_label" class="form-control" placeholder="e.g. Warranty Expiry" required>
-            </div>
-            <div class="mb-3">
-              <label class="form-label">Data Type</label>
-              <select name="cc_type" class="form-select">
-                <option value="text">Text</option>
-                <option value="number">Number</option>
-                <option value="date">Date</option>
-              </select>
-            </div>
-            <div class="d-flex justify-content-end gap-2">
-              <button type="button" class="btn btn-secondary" onclick="document.getElementById('ccAddModal').style.display='none';">Cancel</button>
-              <button type="submit" class="btn btn-success">Add Column</button>
-            </div>
-          </form>
-        </div>
-      </div>
 
       <div class="item-entry-form-container">
         <form action="router_and_ap.php?action=entry&company=<?= urlencode($company_code) ?>&category=<?= urlencode($category) ?>" method="POST">

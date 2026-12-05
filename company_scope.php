@@ -53,6 +53,7 @@ final class InventoryCompanyScope {
             'branch_stocks'=>'company_name','product_requisition'=>'company_name','email_requisition'=>'company_name',
             'service_requisitions'=>'company_code','requisition_vendor_receipts'=>'company_code',
             'recycle_bin'=>'company_code','scrap'=>'company_code','custom_columns'=>'company_code','asset_column_labels'=>'company_code',
+            'asset_entry_hidden_columns'=>'company_code',
             'edit_history'=>'company_code','user_logs'=>'company_code','email_info'=>'company','system_info'=>'company',
             'requisition_number_sequences'=>'company_code','it_clearance_documents'=>'company_code',
         ];

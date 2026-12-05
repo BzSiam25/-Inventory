@@ -5,6 +5,7 @@
 // - All other categories: uses assets.custom_fields JSON for dynamic field discovery.
 
 require_once __DIR__ . '/asset_system_info_helper.php';
+require_once __DIR__ . '/asset_entry_columns.php';
 
 if (!function_exists('asset_entry_sections')) {
 function asset_entry_sections(): array {
@@ -270,7 +271,7 @@ if (!function_exists('get_custom_columns')) {
      *
      * @return array [success(bool), message(string)]
      */
-    function add_custom_column($pdo, $table_name, $label, $data_type = 'text', $company_code = null, $position_after = '', $entrySection = '') {
+    function add_custom_column($pdo, $table_name, $label, $data_type = 'text', $company_code = null, $position_after = '', $entrySection = '', bool $initializeAssets = true) {
         $label = trim($label);
         $position_after = strtolower(trim((string)$position_after));
         if ($position_after !== '__first__') {
@@ -339,13 +340,26 @@ if (!function_exists('get_custom_columns')) {
                     return [false, "A field named '{$label}' already exists in a different section."];
                 }
             }
+            $onDuplicate = $initializeAssets
+                ? 'label = VALUES(label), data_type = VALUES(data_type), position_after = VALUES(position_after), entry_section = VALUES(entry_section)'
+                : 'id = id';
             $stmt_ins = $pdo->prepare("
                 INSERT INTO custom_columns (category_slug, company_code, column_name, label, data_type, position_after, entry_section)
                 VALUES (?, ?, ?, ?, ?, ?, ?)
-                ON DUPLICATE KEY UPDATE label = VALUES(label), data_type = VALUES(data_type),
-                    position_after = VALUES(position_after), entry_section = VALUES(entry_section)
+                ON DUPLICATE KEY UPDATE $onDuplicate
             ");
             $stmt_ins->execute([$table, $company_code, $base, $label, $data_type, $position_after ?: null, $entrySection ?: null]);
+            if (!$initializeAssets) {
+                $check = $pdo->prepare('SELECT data_type, entry_section FROM custom_columns
+                    WHERE category_slug = ? AND company_code = ? AND column_name = ? FOR UPDATE');
+                $check->execute([$table, $company_code, $base]);
+                $registered = $check->fetch(PDO::FETCH_ASSOC);
+                if (!$registered || $registered['data_type'] !== $data_type
+                    || ($registered['entry_section'] === 'system_info') !== $isSystemInfo) {
+                    return [false, "A field named '{$label}' already uses another type or storage section."];
+                }
+                return [true, "Custom field '{$label}' registered."];
+            }
             if ($isSystemInfo) {
                 return [true, "Custom field '{$label}' added to System Info."];
             }
@@ -380,105 +394,17 @@ if (!function_exists('get_custom_columns')) {
     }
 
     /**
-     * Drop a custom field dynamically, optionally scoped to a company.
-     *
-     * For system_info: ALTER TABLE system_info DROP COLUMN (no assets table interaction).
-     * For other categories: DELETE from custom_columns & JSON_REMOVE on assets.custom_fields.
-     *
-     * @return array [success(bool), message(string)]
-     */
-    function drop_custom_column($pdo, $table_name, $column_name, $company_code = null) {
-        $col = strtolower(trim($column_name));
-        if ($col === '') {
-            return [false, 'Field name cannot be empty.'];
-        }
-
-        $table = strtolower(trim(str_replace(['-', ' '], '_', $table_name)));
-        $slug  = strtolower(trim(str_replace('_', '-', $table_name)));
-        $company_code = !empty($company_code) ? trim($company_code) : null;
-
-        // Guard against dropping built-in core columns
-        $built_in = get_category_built_in_fields($table);
-        if (isset($built_in[$col])) {
-            return [false, 'Cannot delete built-in system columns.'];
-        }
-
-        try {
-            // ── SYSTEM INFO: physical column only ───────────────────────────────
-            if ($table === 'system_info') {
-                $check = $pdo->prepare("SHOW COLUMNS FROM system_info LIKE ?");
-                $check->execute([$col]);
-                if ($check->fetch()) {
-                    $pdo->exec("ALTER TABLE system_info DROP COLUMN `$col`");
-                }
-                try {
-                    $stmt_del = $pdo->prepare("DELETE FROM custom_columns WHERE category_slug = 'system_info' AND column_name = ?");
-                    $stmt_del->execute([$col]);
-                } catch (Exception $e) {}
-                return [true, "Custom field '{$column_name}' deleted from system_info table."];
-            }
-
-            // ── OTHER CATEGORIES: explicit registry removal ────────────────────
-            ensure_custom_columns_table($pdo);
-            $registered = array_column(get_custom_columns($pdo, $table, $company_code, true), null, 'column_name');
-            if (!empty($company_code)) {
-                $stmt_del = $pdo->prepare("
-                    DELETE FROM custom_columns 
-                    WHERE (category_slug = ? OR category_slug = ?) AND column_name = ? 
-                      AND (company_code = ? OR company_code IS NULL OR company_code = '')
-                ");
-                $stmt_del->execute([$table, $slug, $col, $company_code]);
-            } else {
-                $stmt_del = $pdo->prepare("
-                    DELETE FROM custom_columns 
-                    WHERE (category_slug = ? OR category_slug = ?) AND column_name = ?
-                ");
-                $stmt_del->execute([$table, $slug, $col]);
-            }
-
-            // Removing a displayed standard business field must retain historical values.
-            // Its registry entry controls visibility, while provenance remains with the asset.
-            if (($registered[$col]['entry_section'] ?? '') === 'system_info' || isset(get_category_built_in_fields()[$col])) {
-                return [true, "Custom field '{$column_name}' removed from this category's form."];
-            }
-            // Also remove from assets custom_fields
-            $stmt_cat = $pdo->prepare("SELECT id FROM categories WHERE slug = ? OR slug = ? LIMIT 1");
-            $stmt_cat->execute([$table, $slug]);
-            $cat_id = $stmt_cat->fetchColumn();
-
-            if ($cat_id) {
-                if (!empty($company_code)) {
-                    $stmt = $pdo->prepare("
-                        UPDATE assets
-                        SET custom_fields = JSON_REMOVE(custom_fields, ?)
-                        WHERE category_id = ? AND company_code = ?
-                          AND JSON_CONTAINS_PATH(custom_fields, 'one', ?)
-                    ");
-                    $stmt->execute(['$.' . $col, $cat_id, $company_code, '$.' . $col]);
-                } else {
-                    $stmt = $pdo->prepare("
-                        UPDATE assets
-                        SET custom_fields = JSON_REMOVE(custom_fields, ?)
-                        WHERE category_id = ?
-                          AND JSON_CONTAINS_PATH(custom_fields, 'one', ?)
-                    ");
-                    $stmt->execute(['$.' . $col, $cat_id, '$.' . $col]);
-                }
-            }
-            return [true, "Custom field '{$column_name}' deleted successfully."];
-        } catch (Exception $e) {
-            return [false, 'Error removing dynamic field: ' . $e->getMessage()];
-        }
-    }
-
-    /**
      * Collect custom column values from $_POST (keyed by column_name).
      */
     function collect_custom_post($pdo, $table_name, $company_code = null) {
         $out = [];
+        $hidden = ($_GET['action'] ?? 'entry') === 'entry'
+            ? asset_entry_hidden_columns($pdo, $table_name, $company_code ?? '') : [];
         foreach (get_custom_columns($pdo, $table_name, $company_code) as $cc) {
             $col = $cc['column_name'];
-            $out[$col] = isset($_POST[$col]) ? trim($_POST[$col]) : '';
+            if (!isset($hidden[$col]) && is_string($_POST[$col] ?? null)) {
+                $out[$col] = trim($_POST[$col]);
+            }
         }
         return $out;
     }
@@ -609,40 +535,6 @@ if (!function_exists('apply_custom_column_positions')) {
             array_splice($columns, $target + 1, 0, [$col]);
         }
         return $columns;
-    }
-}
-
-if (!function_exists('handle_custom_column_post_action')) {
-    /**
-     * Unified handler for Add / Drop column POST actions.
-     * Can be invoked from category controllers or centrally.
-     */
-    function handle_custom_column_post_action($pdo, $default_category = '', $default_company = 'HO') {
-        if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['cc_action'])) {
-            if (session_status() === PHP_SESSION_NONE) {
-                session_start();
-            }
-            $target_comp  = !empty($_POST['company']) ? trim($_POST['company']) : $default_company;
-            $target_cat   = !empty($_POST['category']) ? trim($_POST['category']) : $default_category;
-            $target_table = strtolower(str_replace(['-', ' '], '_', $target_cat));
-            $ret_action   = (!empty($_POST['return_action']) && $_POST['return_action'] === 'entry') ? 'entry' : 'edit';
-            $redirect_page = basename($_SERVER['PHP_SELF']);
-
-            if ($_POST['cc_action'] === 'add_column') {
-                $res = add_custom_column($pdo, $target_table, $_POST['cc_label'] ?? '', $_POST['cc_type'] ?? 'text', $target_comp, $_POST['cc_after'] ?? '', $_POST['cc_section'] ?? '');
-                $_SESSION['message'] = $res[1];
-                $_SESSION['alert_type'] = $res[0] ? 'success' : 'danger';
-                header("Location: {$redirect_page}?company=" . urlencode($target_comp) . "&action=entry&category=" . urlencode($target_cat));
-                exit();
-            }
-            if ($_POST['cc_action'] === 'drop_column') {
-                $res = drop_custom_column($pdo, $target_table, $_POST['cc_column'] ?? '', $target_comp);
-                $_SESSION['message'] = $res[1];
-                $_SESSION['alert_type'] = $res[0] ? 'success' : 'danger';
-                header("Location: {$redirect_page}?company=" . urlencode($target_comp) . "&action=" . urlencode($ret_action) . "&category=" . urlencode($target_cat));
-                exit();
-            }
-        }
     }
 }
 

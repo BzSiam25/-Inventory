@@ -63,27 +63,7 @@ if(preg_replace('/[^a-z0-9]/','',strtolower($category))==='rflaptop')$short_name
 
 asset_handle_column_label_post($pdo, $table_name, $company_code, $category, $action);
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['cc_action'])) {
-    $target_comp = !empty($_POST['company']) ? trim($_POST['company']) : $company_code;
-    $target_cat = !empty($_POST['category']) ? trim($_POST['category']) : $category;
-    $target_table = strtolower($target_cat);
-    if ($_POST['cc_action'] === 'add_column') {
-        $res = add_custom_column($pdo, $target_table, $_POST['cc_label'] ?? '', $_POST['cc_type'] ?? 'text', $target_comp, $_POST['cc_after'] ?? '', $_POST['cc_section'] ?? '');
-        $_SESSION['message'] = $res[1];
-        $_SESSION['alert_type'] = $res[0] ? 'success' : 'danger';
-        header("Location: laptop.php?company=" . urlencode($target_comp) . "&action=entry&category=" . urlencode($target_cat));
-        exit();
-    }
-    if ($_POST['cc_action'] === 'drop_column') {
-        $res = drop_custom_column($pdo, $target_table, $_POST['cc_column'] ?? '', $target_comp);
-        $_SESSION['message'] = $res[1];
-        $_SESSION['alert_type'] = $res[0] ? 'success' : 'danger';
-        $ret_action = (!empty($_POST['return_action']) && $_POST['return_action'] === 'entry') ? 'entry' : 'edit';
-        $redirect_page = basename($_SERVER['PHP_SELF']);
-        header("Location: {$redirect_page}?company=" . urlencode($target_comp) . "&action=" . urlencode($ret_action) . "&category=" . urlencode($target_cat));
-        exit();
-    }
-}
+handle_custom_column_post_action($pdo, $category, $company_code, $action);
 
 if ($action == 'entry') {
   if ($_SERVER["REQUEST_METHOD"] == "POST") {
@@ -145,14 +125,21 @@ if ($action == 'entry') {
 
     // Query the database to get the last serial number across all laptop categories
     $serialNo = function_exists('get_next_category_serial_no')
-        ? get_next_category_serial_no($pdo, 'laptop', $company_code)
+        ? get_next_category_serial_no($pdo, $table_name, $company_code)
         : 1;
 
     // Generate the Purbani Serial Number
     $purbani_serial_number = $company_code . '-' . $unique_code . '-' . $serialNo;
 
     // Prepare SQL to insert data into the database
-    $custom_data = collect_custom_post($pdo, 'laptop', $company_code);
+    $custom_data = collect_custom_post($pdo, $table_name, $company_code);
+    $entryTable = 'laptop';
+    if ($table_name === 'rf_laptop') {
+        $rfCategory = $pdo->query("SELECT 1 FROM categories WHERE REPLACE(slug, '-', '_') = 'rf_laptop' LIMIT 1");
+        if ($rfCategory->fetchColumn()) {
+            $entryTable = 'rf_laptop';
+        }
+    }
     $extra_cols = '';
     $extra_placeholders = '';
     $extra_binds = [];
@@ -162,7 +149,7 @@ if ($action == 'entry') {
         $extra_binds[":$ccol"] = $cval;
     }
 
-    $sql = "INSERT INTO laptop (company_code, unique_code, purbani_serial_number, item_name, prd_serial_number, 
+    $sql = "INSERT INTO `$entryTable` (company_code, unique_code, purbani_serial_number, item_name, prd_serial_number,
                                      brand_model, processor, ram, nv, ssd, hdd, display_size, existing_user, existing_user_id, 
                                      existing_user_designation, existing_section, existing_dept, existing_company, purchased_for_user, 
                                      purchased_for_user_id, purchased_for_user_designation, purchased_for_user_section, purchased_for_user_company, purchased_for_dept, purchase_date, replacement_warranty, service_warranty, 
@@ -227,7 +214,7 @@ if ($action == 'entry') {
         // If purbani_serial_number existed as In Stock, mark it as Assigned
         if (!empty($purbani_serial_number)) {
             try {
-                $pdo->prepare("UPDATE laptop SET present_condition = 'Assigned' WHERE purbani_serial_number = ? AND (present_condition = 'In Stock' OR present_condition IS NULL OR present_condition = '')")
+                $pdo->prepare("UPDATE `$entryTable` SET present_condition = 'Assigned' WHERE purbani_serial_number = ? AND (present_condition = 'In Stock' OR present_condition IS NULL OR present_condition = '')")
                     ->execute([$purbani_serial_number]);
             } catch (Exception $ex) {}
         }
@@ -427,7 +414,7 @@ if ($action == 'entry') {
       $display_size = number_format($display_size, 2, '.', '');
 
       // Update the record
-      $custom_data = collect_custom_post($pdo, 'laptop', $company_code);
+      $custom_data = collect_custom_post($pdo, $table_name, $company_code);
       $extra_set = '';
       $extra_binds_u = [];
       foreach ($custom_data as $ccol => $cval) {
@@ -908,34 +895,6 @@ body, .main-content, .container-fluid {
 
     <?php if ($action == 'entry'): ?>
 
-      <!-- Add Custom Column Modal -->
-      <div id="ccAddModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,.5); z-index:9999; align-items:center; justify-content:center;">
-        <div style="background:#fff; border-radius:10px; padding:24px; width:min(420px, 92vw); box-shadow:0 10px 30px rgba(0,0,0,.2);">
-          <h5 style="margin-bottom:16px;">Add New Column</h5>
-          <form method="POST" action="laptop.php?company=<?= urlencode($company_code) ?>&category=<?= urlencode($category) ?>&action=entry">
-            <input type="hidden" name="cc_action" value="add_column">
-            <input type="hidden" name="company" value="<?= htmlspecialchars($company_code) ?>">
-            <input type="hidden" name="category" value="<?= htmlspecialchars($category) ?>">
-            <div class="mb-3">
-              <label class="form-label">Column Label</label>
-              <input type="text" name="cc_label" class="form-control" placeholder="e.g. Warranty Expiry" required>
-            </div>
-            <div class="mb-3">
-              <label class="form-label">Data Type</label>
-              <select name="cc_type" class="form-select">
-                <option value="text">Text</option>
-                <option value="number">Number</option>
-                <option value="date">Date</option>
-              </select>
-            </div>
-            <div class="d-flex justify-content-end gap-2">
-              <button type="button" class="btn btn-secondary" onclick="document.getElementById('ccAddModal').style.display='none';">Cancel</button>
-              <button type="submit" class="btn btn-success">Add Column</button>
-            </div>
-          </form>
-        </div>
-      </div>
-
       <div class="item-entry-form-container">
         <form action="laptop.php?action=entry&company=<?= urlencode($company_code) ?>&category=<?= urlencode($category) ?>" method="POST">
             <div class="entry-form-grid">
@@ -1276,7 +1235,7 @@ body, .main-content, .container-fluid {
               <th><?= asset_column_label_html($columnLabels, 'servicing_date', 'Servicing Date') ?></th>
               <th><?= asset_column_label_html($columnLabels, 'h_w_replace_history', 'H/W Replace History') ?></th>
               <th><?= asset_column_label_html($columnLabels, 'comments', 'Comments') ?></th>
-              <?= render_custom_view_th($pdo, 'laptop', $company_code, $columnLabels) ?>
+              <?= render_custom_view_th($pdo, $table_name, $company_code, $columnLabels) ?>
             </tr>
           </thead>
           <tbody>
@@ -1339,7 +1298,7 @@ body, .main-content, .container-fluid {
                   </button>
                 </td>
                 <td><?= isset($item['comments']) ? htmlspecialchars($item['comments']) : '' ?></td>
-                <?= render_custom_view_td($pdo, 'laptop', $item, $company_code) ?>
+                <?= render_custom_view_td($pdo, $table_name, $item, $company_code) ?>
               </tr>
             <?php endforeach; ?>
           </tbody>
