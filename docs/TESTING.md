@@ -4,6 +4,8 @@
 
 Use a clean checkout with PHP and PDO MySQL, Composer, Node.js, Python 3, and a disposable local MariaDB or MySQL schema. Create `inventory_qa` and a dedicated account with privileges on that schema only. Import [the baseline schema](../database/schema/inventory_db.sql) into the empty QA schema, then set `DB_HOST=127.0.0.1`, `DB_PORT`, `DB_DATABASE=inventory_qa`, `DB_USERNAME` and `DB_PASSWORD` in your shell. Names such as `inventory_qa_local` also work.
 
+Escape underscores in the database-level grant, for example ``GRANT ALL PRIVILEGES ON `inventory\_qa`.* TO 'inventory_qa_runner'@'127.0.0.1'``. MariaDB treats unescaped underscores in this grant as wildcards.
+
 ```sh
 composer install --no-interaction
 npm ci

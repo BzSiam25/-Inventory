@@ -23,7 +23,9 @@ function inventory_qa_connection(): PDO
     }
 
     $scoped = false;
-    $scope = '/^GRANT [A-Z ,_]+ ON `' . preg_quote($name, '/') . '`\.\* TO /i';
+    // A literal underscore is escaped in database-level MariaDB grants.
+    $grantDatabase = str_replace('_', '\\_', $name);
+    $scope = '/^GRANT [A-Z ,_]+ ON `' . preg_quote($grantDatabase, '/') . '`\.\* TO /i';
     foreach ($connection->query('SHOW GRANTS')->fetchAll(PDO::FETCH_COLUMN) as $grant) {
         if (stripos($grant, 'GRANT USAGE ON *.* TO ') === 0 && stripos($grant, 'WITH GRANT OPTION') === false) {
             continue;
