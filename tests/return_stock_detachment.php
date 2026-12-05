@@ -8,7 +8,7 @@ try{
  $pdo->prepare("INSERT INTO assets(category_id,company_code,item_name,custom_fields) VALUES (?,'HO',?,?)")->execute([$cat,$token,json_encode(['return_stock'=>['state'=>'available','product_id'=>$product]])]);$asset=(int)$pdo->lastInsertId();
  $pdo->prepare("INSERT INTO stock_in(product_id,quantity,company_code,present_status,returned_asset_id) VALUES (?,1,'HO','In Stock',?)")->execute([$product,$asset]);
  $pdo->prepare("INSERT INTO stock_in(product_id,quantity,company_code,present_status) VALUES (?,1,'HO','In Stock')")->execute([$product]);$normal=(int)$pdo->lastInsertId();
- $pdo->prepare("INSERT INTO stock_out(product_id,quantity,emp_id,remarks,company_code) VALUES (?,1,'0',?,'HO')")->execute([$product,'Reassigned from Return Transfer Stock In | Asset #'.$asset.' | test']);
+ $pdo->prepare("INSERT INTO stock_out(product_id,quantity,out_date,emp_id,remarks,company_code) VALUES (?,1,CURRENT_DATE,'0',?,'HO')")->execute([$product,'Reassigned from Return Transfer Stock In | Asset #'.$asset.' | test']);
  detach_legacy_return_stock($pdo);
  $q=$pdo->prepare('SELECT COUNT(*) FROM stock_in WHERE id=?');$q->execute([$normal]);if((int)$q->fetchColumn()!==1)throw new RuntimeException('Regular purchase removed');
  $q=$pdo->prepare('SELECT current_stock FROM products WHERE id=?');$q->execute([$product]);if((int)$q->fetchColumn()!==1)throw new RuntimeException('Balance not corrected');

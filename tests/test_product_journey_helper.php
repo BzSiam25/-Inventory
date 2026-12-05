@@ -18,13 +18,16 @@ $pdo->prepare("INSERT INTO requisition_beneficiaries (requisition_id, beneficiar
 $pdo->prepare("INSERT INTO requisition_items (requisition_id, item_name, specification, unit, company_name, required_for, purpose_reason, requested_qty, received_qty, receiving_status) VALUES (?, 'Laptop', 'Core i7, 16GB RAM', 'P', 'HO', 'Target Alice', 'Development Work', 1, 1, 'Completed')")->execute([$test_req_id]);
 
 // 1b. Stock In
+$pdo->prepare("INSERT INTO products (product_name, category, current_stock, tracking_type, unit_price)
+    VALUES (?, 'laptop', 0, 'Serialized Asset', 85000.00)")->execute([$test_serial]);
+$product_id = (int)$pdo->lastInsertId();
 $pdo->prepare("INSERT INTO stock_in (
-    company_code, purbani_serial_number, prd_serial_number, brand_model,
+    product_id, quantity, company_code, purbani_serial_number, prd_serial_number, brand_model,
     challan_no, purchase_from, unit_price, total_cost, sr_date, present_status, requisition_id
 ) VALUES (
-    'HO', ?, ?, 'Dell Latitude 5420',
+    ?, 1, 'HO', ?, ?, 'Dell Latitude 5420',
     'CH-9876', 'Global Brand Ltd', 85000.00, 85000.00, '2026-01-15', 'Assigned', ?
-)")->execute([$test_serial, $test_hw_serial, $test_req_id]);
+)")->execute([$product_id, $test_serial, $test_hw_serial, $test_req_id]);
 $stock_in_id = $pdo->lastInsertId();
 
 // 1c. Asset
@@ -54,9 +57,9 @@ $asset_id = $pdo->lastInsertId();
 
 // 1d. Transfer History
 $pdo->prepare("INSERT INTO transfer_history (
-    from_company_code, to_location, category, purbani_serial_number, emp_id, transfer_date
+    from_company_code, to_location, category, purbani_serial_number, serial_no, emp_id, transfer_date
 ) VALUES (
-    'HO', 'KTL', 'Laptop', ?, 99901, '2026-03-01 10:00:00'
+    'HO', 'KTL', 'Laptop', ?, 1, 99901, '2026-03-01 10:00:00'
 )")->execute([$test_serial]);
 
 // 1e. Repair
@@ -133,6 +136,7 @@ $pdo->prepare("DELETE FROM asset_repairs WHERE asset_id = ?")->execute([$asset_i
 $pdo->prepare("DELETE FROM transfer_history WHERE purbani_serial_number = ?")->execute([$test_serial]);
 $pdo->prepare("DELETE FROM assets WHERE id = ?")->execute([$asset_id]);
 $pdo->prepare("DELETE FROM stock_in WHERE id = ?")->execute([$stock_in_id]);
+$pdo->prepare("DELETE FROM products WHERE id = ?")->execute([$product_id]);
 $pdo->prepare("DELETE FROM requisition_items WHERE requisition_id = ?")->execute([$test_req_id]);
 $pdo->prepare("DELETE FROM product_requisition WHERE requisition_id = ?")->execute([$test_req_id]);
 $pdo->prepare("DELETE FROM employee_info WHERE emp_id = 99901")->execute();

@@ -9,7 +9,9 @@ try{
     $token='SCOPE-'.bin2hex(random_bytes(6));$employees=[];$assets=[];$stocks=[];$users=[];$invoices=[];$items=[];$requests=[];$docs=[];$paths=[];
     tenant_check(get_table_for_category($pdo,'users')===''&&get_table_for_category($pdo,'admin')==='','Non-asset database table accepted as a category.');
     $category=$pdo->query("SELECT id FROM categories WHERE slug='laptop'")->fetchColumn();
-    $product=$pdo->query('SELECT id FROM products LIMIT 1')->fetchColumn();
+    $pdo->prepare("INSERT INTO products (product_name, category, current_stock, tracking_type, unit_price)
+        VALUES (?, 'laptop', 2, 'Serialized Asset', 0)")->execute([$token]);
+    $product=(int)$pdo->lastInsertId();
     foreach(['HO','KTL'] as $company){
         $employee=random_int(80000000,89999999);$employees[$company]=$employee;
         $pdo->prepare('INSERT INTO employee_info(emp_id,name,company,designation,department,section) VALUES (?,?,?,\'Officer\',\'IT\',\'Support\')')->execute([$employee,$token.' '.$company,$company]);

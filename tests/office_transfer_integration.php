@@ -2,7 +2,7 @@
 if(PHP_SAPI!=='cli')exit;
 session_set_save_handler(fn()=>true,fn()=>true,fn()=>'',fn()=>true,fn()=>true,fn()=>0);session_start();
 require __DIR__.'/../config.php';require __DIR__.'/../office_transfer_helper.php';
-$_SESSION=['logged_in'=>true,'is_super_admin'=>true,'role'=>'super_admin','emp_id'=>'office-test'];
+$_SESSION=['logged_in'=>true,'is_super_admin'=>true,'role'=>'super_admin','emp_id'=>'90901910'];
 function office_test($ok,$message){if(!$ok)throw new RuntimeException($message);}
 function office_reject($run,$message){$rejected=false;try{$run();}catch(RuntimeException|InvalidArgumentException $e){$rejected=true;}office_test($rejected,$message);}
 foreach(['assets','employee_info','transfer_history','companies'] as $table){$q=$pdo->prepare('SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=?');$q->execute([$table]);office_test($q->fetchColumn()==='InnoDB','Rollback requires InnoDB: '.$table);}
@@ -23,10 +23,10 @@ $pdo->beginTransaction();try{
  $run('STML',$ids['STML']);$usage=get_internal_asset_usage($pdo,$assetId,'STML');office_test(count($usage['timeline'])===3,'Earlier user history lost across offices');office_test($usage['timeline'][0]['employee']['emp_id']===(string)$ids['HO']&&$usage['timeline'][1]['employee']['emp_id']===(string)$ids['KTL']&&$usage['timeline'][2]['employee']['emp_id']===(string)$ids['STML'],'User sequence incorrect');
  office_test(!in_array($assetId,array_column(old_stock_assets($pdo,'KTL'),'id'))&&in_array($assetId,array_column(old_stock_assets($pdo,'STML'),'id')),'Moved device remained in previous incoming stock');
  office_reject(fn()=>process_internal_asset_transfer($pdo,$assetId,'STML',(string)$ids['STML'],internal_asset_version($read()),$today,'Duplicate user'),'Same-user internal handover accepted');
- $_SESSION=['logged_in'=>true,'role'=>'moderator','factory_name'=>'HO','emp_id'=>'office-test'];
+ $_SESSION=['logged_in'=>true,'role'=>'moderator','factory_name'=>'HO','emp_id'=>(string)$ids['HO']];
  office_reject(fn()=>$run('KTL',$ids['KTL']),'Source-office permission bypassed');
  office_reject(fn()=>get_internal_asset_usage($pdo,$assetId,'STML'),'Other office history exposed');
- $_SESSION=['logged_in'=>true,'is_super_admin'=>true,'role'=>'super_admin','emp_id'=>'office-test'];
+ $_SESSION=['logged_in'=>true,'is_super_admin'=>true,'role'=>'super_admin','emp_id'=>'90901910'];
  office_test($before===$stockHash(),'Office transfer changed regular stock/purchase records');$pdo->rollBack();
  echo "PASS: HO → KTL → STML, employee validation, immutable purchase origin/specs/price, exact incoming ledger, all previous users, stale/same-office/source-access rejection, unchanged regular stock; all fixtures rolled back.\n";
 }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}

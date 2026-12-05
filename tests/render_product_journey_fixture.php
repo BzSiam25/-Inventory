@@ -41,8 +41,8 @@ try {
     $fields = ['existing_user_id' => $recipient['emp_id'], 'existing_user' => $recipient['name'], 'processor' => 'QA CPU'];
     $pdo->prepare($sql)->execute([$categoryId, $tag, $tag . '-HW', "QA first usage note\nQA second usage note", json_encode($fields)]);
     $assetId = (int)$pdo->lastInsertId();
-    $insert = $pdo->prepare("INSERT INTO transfer_history (transfer_date, transfer_datetime, from_company_code, to_location, category, purbani_serial_number, emp_id, internal_transfer_details)
-                             VALUES (?, ?, 'HO', ?, 'laptop', ?, 0, ?)");
+    $insert = $pdo->prepare("INSERT INTO transfer_history (transfer_date, transfer_datetime, from_company_code, to_location, category, purbani_serial_number, serial_no, emp_id, internal_transfer_details)
+                             VALUES (?, ?, 'HO', ?, 'laptop', ?, 0, 0, ?)");
     $office = ['event' => 'office_transfer', 'asset_id' => $assetId, 'handover_date' => '2026-10-05', 'from' => $prior, 'to' => $recipient];
     $internal = ['asset_id' => $assetId, 'handover_date' => '2026-10-02', 'from' => ['emp_id' => '99000001', 'name' => 'QA Original Holder'], 'to' => $prior];
     $insert->execute(['2026-10-05 00:00:00', '2026-10-05 11:00:00', 'KTL', $tag, json_encode($office)]);

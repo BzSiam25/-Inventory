@@ -8,7 +8,7 @@ ensure_custom_columns_table($pdo);
 foreach(['assets','categories','custom_columns'] as $table){$q=$pdo->prepare('SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=?');$q->execute([$table]);column_check($q->fetchColumn()==='InnoDB','Rollback required: '.$table);}
 $pdo->beginTransaction();try{
     $token='column-check-'.bin2hex(random_bytes(5));$table=str_replace('-','_',$token);
-    $pdo->prepare('INSERT INTO categories(name,slug,short_name,status) VALUES (?,?,?,\'active\')')->execute([$token,$token,'CCHECK']);$category=(int)$pdo->lastInsertId();$ids=[];
+    $pdo->prepare('INSERT INTO categories(name,slug,short_name,status,icon_class) VALUES (?,?,?,\'active\',\'fas fa-tags\')')->execute([$token,$token,'CCHECK']);$category=(int)$pdo->lastInsertId();$ids=[];
     foreach(['HO','KTL'] as $company){$pdo->prepare('INSERT INTO assets(category_id,company_code,item_name,purbani_serial_number,custom_fields) VALUES (?,?,?,?,?)')->execute([$category,$company,$token,$company.'-'.$token,json_encode(['purchased_for_user_id'=>'000123','laser_type'=>'Saved laser value'])]);$ids[$company]=(int)$pdo->lastInsertId();}
     InventoryCompanyScope::$active=true;InventoryCompanyScope::$aliases=['HO','Head Office'];InventoryCompanyScope::$employee='column-fixture';
     $_SESSION=['logged_in'=>true,'role'=>'admin','is_admin'=>true,'factory_name'=>'HO','emp_id'=>'column-fixture'];
