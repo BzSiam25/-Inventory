@@ -513,14 +513,14 @@ if (!function_exists('get_custom_columns')) {
     /**
      * Render a <th> header cell for each custom column (edit table).
      */
-    function render_custom_edit_th($pdo, $table_name, $company_code = null) {
+    function render_custom_edit_th($pdo, $table_name, $company_code = null, array $labels = []) {
         $html = '';
         $has_position = false;
         foreach (get_custom_columns($pdo, $table_name, $company_code) as $cc) {
             $after = $cc['position_after'] ?? '';
             if ($after !== '') $has_position = true;
             $html .= '<th data-cc-col="' . htmlspecialchars($cc['column_name']) . '" data-cc-after="' . htmlspecialchars($after) . '">'
-                   . htmlspecialchars($cc['label']) . '</th>';
+                   . htmlspecialchars($labels[$cc['column_name']] ?? $cc['label']) . '</th>';
         }
         if ($has_position) {
             $html .= custom_column_position_script_tag();
@@ -544,8 +544,8 @@ if (!function_exists('get_custom_columns')) {
     /**
      * Render a <th> header cell for each custom column (view table).
      */
-    function render_custom_view_th($pdo, $table_name, $company_code = null) {
-        return render_custom_edit_th($pdo, $table_name, $company_code);
+    function render_custom_view_th($pdo, $table_name, $company_code = null, array $labels = []) {
+        return render_custom_edit_th($pdo, $table_name, $company_code, $labels);
     }
 
     /**

@@ -58,6 +58,8 @@ if ($category) {
   }
 }
 
+asset_handle_column_label_post($pdo, $table_name, $company_code, $category, $action);
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['cc_action'])) {
     $target_comp = !empty($_POST['company']) ? trim($_POST['company']) : $company_code;
     $target_cat = !empty($_POST['category']) ? trim($_POST['category']) : $category;
@@ -912,49 +914,18 @@ body, .main-content, .container-fluid {
       }
 
       // Number of records per page
-      $records_per_page = 20;
-      $page = isset($_GET['page']) ? (int)$_GET['page'] : 1;
-      $offset = ($page - 1) * $records_per_page;
-
-      // Search filter
-      $search = isset($_GET['search']) ? trim($_GET['search']) : '';
-
-      // Base query with proper parentheses to ensure correct filtering
-      $base_where = "((company_code = :company_code AND delete_flag = 0 AND transfer_flag = 0 AND scrap_flag = 0) 
-                     OR (location = :company_code AND delete_flag = 0 AND scrap_flag = 0))";
-
-      if (!empty($search)) {
-        $search_where = "(serial_no = :search OR prd_serial_number = :search OR brand_model = :search OR purbani_serial_number = :search)";
-        
-        $stmt = $pdo->prepare("SELECT * FROM `$table_name` WHERE ($search_where) AND ($base_where) ORDER BY serial_no");
-        $stmt->bindValue(':search', $search, PDO::PARAM_STR);
-        $stmt->bindValue(':company_code', $company_code, PDO::PARAM_STR);
-        $stmt->execute();
-        $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
-        
-        $total_items = count($items);
-        $total_pages = 1;
-      } else {
-        $total_items_stmt = $pdo->prepare("SELECT COUNT(*) AS total FROM `$table_name` WHERE $base_where");
-        $total_items_stmt->bindValue(':company_code', $company_code, PDO::PARAM_STR);
-        $total_items_stmt->execute();
-        $total_items = $total_items_stmt->fetchColumn();
-
-        $total_pages = ceil($total_items / $records_per_page);
-
-        $stmt = $pdo->prepare("SELECT * FROM `$table_name` WHERE $base_where ORDER BY serial_no LIMIT :offset, :limit");
-        $stmt->bindValue(':company_code', $company_code, PDO::PARAM_STR);
-        $stmt->bindValue(':offset', (int) $offset, PDO::PARAM_INT);
-        $stmt->bindValue(':limit', (int) $records_per_page, PDO::PARAM_INT);
-        $stmt->execute();
-        $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
-      }
+      $columnLabels = asset_column_labels($pdo, $table_name, $company_code);
+      $search = is_string($_GET['search'] ?? null) ? trim($_GET['search']) : '';
+      $legacySearch = "serial_no = :search OR prd_serial_number = :search OR brand_model = :search OR purbani_serial_number = :search";
+      [$items, $total_items, $total_pages, $page] = asset_category_view_records(
+          $pdo, $table_name, $company_code, $search, (int) ($_GET['page'] ?? 1), 20, $legacySearch
+      );
       ?>
 
       <!-- Your HTML code remains the same, below is where the company code is printed in the page -->
       <div class="search-container search-container-modern">
         <form class="search-form" action="photocopier.php" method="GET">
-          <input type="text" placeholder="Search" name="search" value="<?= htmlspecialchars($search) ?>" required>
+          <input type="text" placeholder="Asset or employee name / ID" name="search" value="<?= htmlspecialchars($search) ?>" required>
           <input type="hidden" name="action" value="view">
           <input type="hidden" name="company" value="<?= htmlspecialchars($company_code) ?>">
           <input type="hidden" name="category" value="<?= htmlspecialchars($category) ?>">
@@ -976,22 +947,22 @@ body, .main-content, .container-fluid {
         <table class="table" id="data-table">
           <thead>
             <tr>
-              <th>Company Code</th>
-              <th>Unique Code</th>
-              <th>Serial No</th>
-              <th>Purbani Serial No</th>
-              <th>Item Name</th>
-              <th>Brand Model</th>
-              <th class="specification-column">Specification</th>
-              <th>PRD Serial Number</th>
-              <th>Purchase From</th>
-              <th>Purchase Date</th>
-              <th>Warranty Period</th>
-              <th>Purchase For</th>
-              <th>Present Condition</th>
-              <th>Installed Location</th>
-              <th>Comments</th>
-              <?= render_custom_view_th($pdo, 'photocopier', $company_code) ?>
+              <th><?= asset_column_label_html($columnLabels, 'company_code', 'Company Code') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'unique_code', 'Unique Code') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'serial_no', 'Serial No') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'purbani_serial_number', 'Purbani Serial No') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'item_name', 'Item Name') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'brand_model', 'Brand Model') ?></th>
+              <th class="specification-column"><?= asset_column_label_html($columnLabels, 'specification', 'Specification') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'prd_serial_number', 'PRD Serial Number') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'purchase_from', 'Purchase From') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'purchase_date', 'Purchase Date') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'warranty_period', 'Warranty Period') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'purchase_for', 'Purchase For') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'present_condition', 'Present Condition') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'installed_location', 'Installed Location') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'comments', 'Comments') ?></th>
+              <?= render_custom_view_th($pdo, 'photocopier', $company_code, $columnLabels) ?>
             </tr>
           </thead>
           <tbody>

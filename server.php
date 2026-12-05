@@ -16,7 +16,7 @@ if (!isset($_SESSION['emp_id'])) {
 $emp_id = $_SESSION['emp_id'];
 
 // Ensure the logged-in user exists in the employee_info table on write actions without breaking company-scoped views
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['rename_asset_column'] ?? '') !== '1') {
     try {
         $check_emp = $pdo->prepare("SELECT COUNT(*) FROM employee_info WHERE emp_id = ?");
         $check_emp->execute([$emp_id]);
@@ -97,6 +97,8 @@ if ($category) {
     $alert_type = "danger";
   }
 }
+
+asset_handle_column_label_post($pdo, $table_name, $company_code, $category, $action);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['cc_action'])) {
     $target_comp = !empty($_POST['company']) ? trim($_POST['company']) : $company_code;
@@ -922,66 +924,18 @@ if ($action == 'entry') {
       }
 
       // Number of records per page
-      $records_per_page = 20;
-      $page = isset($_GET['page']) ? (int)$_GET['page'] : 1;
-      $offset = ($page - 1) * $records_per_page;
-
-      $total_items_stmt = $pdo->prepare("SELECT COUNT(*) AS total 
-    FROM `$table_name` 
-    WHERE ((company_code = :company_code  
-    AND delete_flag = 0 
-    AND transfer_flag = 0 AND scrap_flag = 0) 
-    OR (location = :company_code AND delete_flag = 0 AND scrap_flag = 0))");
-      $total_items_stmt->bindValue(':company_code', $company_code, PDO::PARAM_STR);
-      $total_items_stmt->execute();
-      $total_items = $total_items_stmt->fetchColumn();
-
-      $total_pages = ceil($total_items / $records_per_page);
-
-      // Search filter
-      $search = isset($_GET['search']) ? trim($_GET['search']) : '';
-
-      // Base query with proper parentheses to ensure correct filtering
-      $query = "SELECT * FROM `$table_name` 
-    WHERE ((company_code = :company_code  
-    AND delete_flag = 0 
-    AND transfer_flag = 0 AND scrap_flag = 0) 
-    OR (location = :company_code AND delete_flag = 0 AND scrap_flag = 0))";
-
-      $params = [':company_code' => $company_code];
-
-    if (!empty($search)) {
-        $clean_search = trim($search);
-        
-        $stmt = $pdo->prepare("SELECT * FROM `$table_name` 
-            WHERE (purbani_serial_number = :exact_search
-                OR prd_serial_number = :exact_search
-                OR used_for = :exact_search)
-            AND delete_flag = 0 AND (transfer_flag = 0 OR location = :company_code)");
-            
-        $stmt->bindValue(':exact_search', $clean_search, PDO::PARAM_STR);
-        $stmt->bindValue(':company_code', $company_code, PDO::PARAM_STR);
-        $stmt->execute();
-        $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
-        $total_items = count($items);
-        $total_pages = 1;
-    } else {
-      $query .= " ORDER BY serial_no LIMIT :offset, :limit";
-
-      // Prepare statement
-      $stmt = $pdo->prepare($query);
-      $stmt->bindValue(':company_code', $company_code, PDO::PARAM_STR);
-      $stmt->bindValue(':offset', (int) $offset, PDO::PARAM_INT);
-      $stmt->bindValue(':limit', (int) $records_per_page, PDO::PARAM_INT);
-      $stmt->execute();
-      $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
-    }
+      $columnLabels = asset_column_labels($pdo, $table_name, $company_code);
+      $search = is_string($_GET['search'] ?? null) ? trim($_GET['search']) : '';
+      $legacySearch = "purbani_serial_number = :search OR prd_serial_number = :search OR used_for = :search";
+      [$items, $total_items, $total_pages, $page] = asset_category_view_records(
+          $pdo, $table_name, $company_code, $search, (int) ($_GET['page'] ?? 1), 20, $legacySearch
+      );
       ?>
 
       <!-- Your HTML code remains the same, below is where the company code is printed in the page -->
       <div class="search-container search-container-modern">
         <form class="search-form" action="server.php" method="GET">
-          <input type="text" placeholder="Search" name="search" value="<?= htmlspecialchars($search) ?>" required>
+          <input type="text" placeholder="Asset or employee name / ID" name="search" value="<?= htmlspecialchars($search) ?>" required>
           <input type="hidden" name="action" value="view">
           <input type="hidden" name="company" value="<?= htmlspecialchars($company_code) ?>">
           <input type="hidden" name="category" value="<?= htmlspecialchars($category) ?>">
@@ -1005,22 +959,22 @@ if ($action == 'entry') {
         <table class="table table-sm table-hover table-bordered" id="data-table" style="font-size: 13px;">
           <thead>
             <tr>
-              <th>Company Code</th>
-              <th>Unique Code</th>
-              <th>Serial No</th>
-              <th>Purbani Serial No</th>
-              <th>Item Name</th>
-              <th>Brand Model</th>
-              <th class="specification-column">Specification</th>
-              <th>Used For</th>
-              <th>Installed Location</th>
-              <th>PRD Serial Number</th>
-              <th>Purchase From</th>
-              <th>Purchase Date</th>
-              <th>Warranty Period</th>
-              <th>Present Condition</th>
-              <th>Comments</th>
-              <?= render_custom_view_th($pdo, 'server', $company_code) ?>
+              <th><?= asset_column_label_html($columnLabels, 'company_code', 'Company Code') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'unique_code', 'Unique Code') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'serial_no', 'Serial No') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'purbani_serial_number', 'Purbani Serial No') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'item_name', 'Item Name') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'brand_model', 'Brand Model') ?></th>
+              <th class="specification-column"><?= asset_column_label_html($columnLabels, 'specification', 'Specification') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'used_for', 'Used For') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'installed_location', 'Installed Location') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'prd_serial_number', 'PRD Serial Number') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'purchase_from', 'Purchase From') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'purchase_date', 'Purchase Date') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'warranty_period', 'Warranty Period') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'present_condition', 'Present Condition') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'comments', 'Comments') ?></th>
+              <?= render_custom_view_th($pdo, 'server', $company_code, $columnLabels) ?>
             </tr>
           </thead>
           <tbody>
@@ -1185,7 +1139,13 @@ if ($action == 'entry') {
           <button type="button" class="btn btn-sm btn-danger" onclick="confirmDeleteAll()"><i class="fa fa-trash-alt"></i> Delete All</button>
         <?php endif; ?>
         <?php
+        $columnLabels = asset_column_labels($pdo, $table_name, $company_code);
         $cc_for_edit = get_custom_columns($pdo, 'server', $company_code);
+        if ($action === 'edit') {
+            $renameColumns = asset_edit_column_fields('server');
+            $renameCustomColumns = $cc_for_edit;
+            include __DIR__ . '/partials/rename_asset_column.php';
+        }
         if (!empty($cc_for_edit)):
         ?>
           <button type="button" class="btn btn-sm btn-outline-warning" onclick="document.getElementById('ccDropModal').style.display='flex';">
@@ -1227,22 +1187,22 @@ if ($action == 'entry') {
           <thead>
             <tr>
               <th class="actions-column">Action</th>
-              <th>Company</th>
-              <th>Unique Code</th>
-              <th>Serial No</th>
-              <th>Purbani Serial</th>
-              <th>Item Name</th>
-              <th>Brand Model</th>
-              <th>Specification</th>
-              <th>Used For</th>
-              <th>Location</th>
-              <th>PRD Serial No</th>
-              <th>Purchased From</th>
-              <th>Purchase Date</th>
-              <th>Warranty</th>
-              <th>Condition</th>
-              <th>Comments</th>
-              <?= render_custom_view_th($pdo, 'server', $company_code) ?>
+              <th><?= asset_column_label_html($columnLabels, 'company_code', 'Company') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'unique_code', 'Unique Code') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'serial_no', 'Serial No') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'purbani_serial_number', 'Purbani Serial') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'item_name', 'Item Name') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'brand_model', 'Brand Model') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'specification', 'Specification') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'used_for', 'Used For') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'installed_location', 'Location') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'prd_serial_number', 'PRD Serial No') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'purchase_from', 'Purchased From') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'purchase_date', 'Purchase Date') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'warranty_period', 'Warranty') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'present_condition', 'Condition') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'comments', 'Comments') ?></th>
+              <?= render_custom_view_th($pdo, 'server', $company_code, $columnLabels) ?>
             </tr>
           </thead>
           <tbody>
@@ -1296,51 +1256,51 @@ if ($action == 'entry') {
                 <h6 class="section-label"><i class="fa-regular fa-file-lines me-2"></i>General Information</h6>
                 <div class="row g-3 mb-2">
                   <div class="col-md-4">
-                    <label class="form-label">Item Name</label>
+                    <label class="form-label"><?= asset_column_label_html($columnLabels, 'item_name', 'Item Name') ?></label>
                     <input type="text" class="form-control" name="item_name" id="edit_item_name">
                   </div>
                   <div class="col-md-4">
-                    <label class="form-label">Brand / Model</label>
+                    <label class="form-label"><?= asset_column_label_html($columnLabels, 'brand_model', 'Brand / Model') ?></label>
                     <input type="text" class="form-control" name="brand_model" id="edit_brand_model">
                   </div>
                   <div class="col-md-4">
-                    <label class="form-label">Specification</label>
+                    <label class="form-label"><?= asset_column_label_html($columnLabels, 'specification', 'Specification') ?></label>
                     <input type="text" class="form-control" name="specification" id="edit_specification">
                   </div>
                 </div>
                 <h6 class="section-label mt-3"><i class="bi bi-geo-alt me-2"></i>Usage & Location</h6>
                 <div class="row g-3 mb-2">
                   <div class="col-md-6">
-                    <label class="form-label">Used For</label>
+                    <label class="form-label"><?= asset_column_label_html($columnLabels, 'used_for', 'Used For') ?></label>
                     <input type="text" class="form-control" name="used_for" id="edit_used_for">
                   </div>
                   <div class="col-md-6">
-                    <label class="form-label">Installed Location</label>
+                    <label class="form-label"><?= asset_column_label_html($columnLabels, 'installed_location', 'Installed Location') ?></label>
                     <input type="text" class="form-control" name="installed_location" id="edit_installed_location">
                   </div>
                 </div>
                 <h6 class="section-title mt-3"><i class="bi bi-cart3 me-2"></i>Purchase Details</h6>
                 <div class="row g-3 mb-2">
                   <div class="col-md-6">
-                    <label class="form-label">Purchased From</label>
+                    <label class="form-label"><?= asset_column_label_html($columnLabels, 'purchase_from', 'Purchased From') ?></label>
                     <input type="text" class="form-control" name="purchase_from" id="edit_purchase_from">
                   </div>
                   <div class="col-md-3">
-                    <label class="form-label">Purchase Date</label>
+                    <label class="form-label"><?= asset_column_label_html($columnLabels, 'purchase_date', 'Purchase Date') ?></label>
                     <input type="date" class="form-control" name="purchase_date" id="edit_purchase_date">
                   </div>
                   <div class="col-md-3">
-                    <label class="form-label">Warranty Period</label>
+                    <label class="form-label"><?= asset_column_label_html($columnLabels, 'warranty_period', 'Warranty Period') ?></label>
                     <input type="text" class="form-control" name="warranty_period" id="edit_warranty_period">
                   </div>
                 </div>
                 <div class="row g-3 mb-2">
                   <div class="col-md-6">
-                    <label class="form-label">Present Condition</label>
+                    <label class="form-label"><?= asset_column_label_html($columnLabels, 'present_condition', 'Present Condition') ?></label>
                     <input type="text" class="form-control" name="present_condition" id="edit_present_condition">
                   </div>
                   <div class="col-md-6">
-                    <label class="form-label">Comments</label>
+                    <label class="form-label"><?= asset_column_label_html($columnLabels, 'comments', 'Comments') ?></label>
                     <textarea class="form-control" name="comments" id="edit_comments" rows="2"></textarea>
                   </div>
                 </div>
@@ -1361,7 +1321,7 @@ if ($action == 'entry') {
                         : '<input type="text" class="form-control" name="' . htmlspecialchars($fcol) . '" id="edit_custom_' . htmlspecialchars($fcol) . '">');
                   ?>
                     <div class="col-md-4">
-                      <label class="form-label"><?= htmlspecialchars($cc_field['label']) ?></label>
+                      <label class="form-label"><?= asset_column_label_html($columnLabels, $cc_field['column_name'], $cc_field['label']) ?></label>
                       <?= $f_input ?>
                     </div>
                   <?php endforeach; ?>

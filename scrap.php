@@ -174,6 +174,8 @@ $table_mapping = [
     'OTH' => 'accessories_and_others'
 ];
 
+asset_handle_column_label_post($pdo, $table_name, $company_code, $category, $action);
+
 if ($action == 'edit') {
     if (isset($_GET['delete'])) {
         try {
@@ -782,6 +784,7 @@ if ($action == 'edit') {
       $page = isset($_GET['page']) ? max(1, (int)$_GET['page']) : 1;
       $offset = ($page - 1) * $records_per_page;
 
+      $columnLabels = asset_column_labels($pdo, $table_name, $company_code);
       $search = isset($_GET['search']) ? trim($_GET['search']) : '';
       $selected_cat_key = isset($_GET['selected_cat']) ? trim($_GET['selected_cat']) : (isset($_GET['unique_code']) ? trim($_GET['unique_code']) : 'all');
 
@@ -848,7 +851,8 @@ if ($action == 'edit') {
       }
 
       if (!empty($search)) {
-          $where_conditions[] = "(serial_no LIKE :search OR purbani_serial_number LIKE :search OR prd_serial_number LIKE :search OR brand_model LIKE :search_like OR existing_user LIKE :search_like OR purchased_for_user LIKE :search_like)";
+          $employeeSearch = asset_employee_search($search, $params, $company_code);
+          $where_conditions[] = "(serial_no LIKE :search OR purbani_serial_number LIKE :search OR prd_serial_number LIKE :search OR brand_model LIKE :search_like OR $employeeSearch)";
           $params[':search'] = "%$search%";
           $params[':search_like'] = "%$search%";
       }
@@ -928,7 +932,7 @@ if ($action == 'edit') {
       <div class="search-container search-container-modern">
         <!-- Search Input Form -->
         <form class="search-form" action="scrap.php" method="GET">
-          <input type="text" placeholder="Search by Serial / Brand / User..." name="search" value="<?= htmlspecialchars($search) ?>">
+          <input type="text" placeholder="Asset or employee name / ID" name="search" value="<?= htmlspecialchars($search) ?>">
           <input type="hidden" name="action" value="view">
           <input type="hidden" name="company" value="<?= htmlspecialchars($company_code) ?>">
           <input type="hidden" name="category" value="<?= htmlspecialchars($category) ?>">
@@ -980,54 +984,54 @@ if ($action == 'edit') {
         <table class="table table-hover align-middle" id="data-table">
           <thead>
             <tr>
-              <th>Company Code</th>
-              <th>Category</th>
-              <th>Serial No</th>
-              <th>Purbani Serial No</th>
-              <th>Item Name</th>
-              <th>Brand Model</th>
-              <th>Specification</th>
-              <th>Purchase Date</th>
-              <th>Warranty Period</th>
-              <th>Present Condition</th>
-              <th>Comments</th>
-              <th>PRD Serial Number</th>
-              <th>Used For</th>
-              <th>Installed Location</th>
-              <th>Purchase From</th>
-              <th>Purchase From Vendor</th>
-              <th>Processor</th>
-              <th>RAM</th>
-              <th>NVMe</th>
-              <th>SSD</th>
-              <th>HDD</th>
-              <th>Display Size</th>
-              <th>Existing User</th>
-              <th>Existing User ID</th>
-              <th>Existing User Designation</th>
-              <th>Existing Dept</th>
-              <th>Existing Company</th>
-              <th>Purchased For User</th>
-              <th>Purchased For User Designation</th>
-              <th>Purchased For User ID</th>
-              <th>Replacement Warranty</th>
-              <th>Service Warranty</th>
-              <th>Servicing Date</th>
-              <th>H/W Replace History</th>
-              <th>Motherboard</th>
-              <th>Existing User Name</th>
-              <th>Purchased For Dept</th>
-              <th>Type</th>
-              <th>Color/BW</th>
-              <th>Toner Cartridge</th>
-              <th>Purchase For</th>
-              <th>Mode</th>
-              <th>Quantity</th>
-              <th>Assign Date</th>
-              <th>User ID</th>
-              <th>User Designation</th>
-              <th>User Dept</th>
-              <th>Emp ID</th>
+              <th><?= asset_column_label_html($columnLabels, 'company_code', 'Company Code') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'unique_code', 'Category') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'serial_no', 'Serial No') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'purbani_serial_number', 'Purbani Serial No') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'item_name', 'Item Name') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'brand_model', 'Brand Model') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'specification', 'Specification') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'purchase_date', 'Purchase Date') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'warranty_period', 'Warranty Period') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'present_condition', 'Present Condition') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'comments', 'Comments') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'prd_serial_number', 'PRD Serial Number') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'used_for', 'Used For') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'installed_location', 'Installed Location') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'purchase_from', 'Purchase From') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'purchase_from_vendor', 'Purchase From Vendor') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'processor', 'Processor') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'ram', 'RAM') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'nv', 'NVMe') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'ssd', 'SSD') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'hdd', 'HDD') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'display_size', 'Display Size') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'existing_user', 'Existing User') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'existing_user_id', 'Existing User ID') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'existing_user_designation', 'Existing User Designation') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'existing_dept', 'Existing Dept') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'existing_company', 'Existing Company') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'purchased_for_user', 'Purchased For User') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'purchased_for_user_designation', 'Purchased For User Designation') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'purchased_for_user_id', 'Purchased For User ID') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'replacement_warranty', 'Replacement Warranty') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'service_warranty', 'Service Warranty') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'servicing_date', 'Servicing Date') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'h_w_replace_history', 'H/W Replace History') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'motherboard', 'Motherboard') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'existing_user_name', 'Existing User Name') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'purchased_for_dept', 'Purchased For Dept') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'type', 'Type') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'color_bw', 'Color/BW') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'toner_cartiage', 'Toner Cartridge') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'purchase_for', 'Purchase For') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'mode', 'Mode') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'quantity', 'Quantity') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'assign_date', 'Assign Date') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'user_id', 'User ID') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'user_designation', 'User Designation') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'user_dept', 'User Dept') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'emp_id', 'Emp ID') ?></th>
             </tr>
           </thead>
           <tbody>
@@ -1246,6 +1250,12 @@ if ($action == 'edit') {
               <i class="fas fa-times"></i> Clear Filter
             </a>
           <?php endif; ?>
+          <?php
+          $columnLabels = asset_column_labels($pdo, $table_name, $company_code);
+          $renameColumns = asset_edit_column_fields('scrap');
+          $renameCustomColumns = [];
+          include __DIR__ . '/partials/rename_asset_column.php';
+          ?>
           <?php if ($total_items > 0): ?>
             <button type="button" class="btn btn-danger btn-sm" onclick="confirmDeleteAll()">
               <i class="fa fa-trash-alt"></i> Delete All
@@ -1259,53 +1269,53 @@ if ($action == 'edit') {
         <table class="edit-table table table-hover align-middle">
           <thead>
             <tr>
-              <th>Company Code</th>
-              <th>Unique Code</th>
-              <th>Serial No</th>
-              <th>Purbani Serial No</th>
-              <th>Item Name</th>
-              <th>Brand Model</th>
-              <th>Specification</th>
-              <th>Purchase Date</th>
-              <th>Warranty Period</th>
-              <th>Present Condition</th>
-              <th>Comments</th>
-              <th>PRD Serial Number</th>
-              <th>Used For</th>
-              <th>Installed Location</th>
-              <th>Purchase From</th>
-              <th>Purchase From Vendor</th>
-              <th>Processor</th>
-              <th>RAM</th>
-              <th>NVMe</th>
-              <th>SSD</th>
-              <th>HDD</th>
-              <th>Display Size</th>
-              <th>Existing User</th>
-              <th>Existing User ID</th>
-              <th>Existing User Designation</th>
-              <th>Existing Dept</th>
-              <th>Existing Company</th>
-              <th>Purchased For User</th>
-              <th>Purchased For User Designation</th>
-              <th>Purchased For User ID</th>
-              <th>Replacement Warranty</th>
-              <th>Service Warranty</th>
-              <th>Servicing Date</th>
-              <th>H/W Replace History</th>
-              <th>Motherboard</th>
-              <th>Existing User Name</th>
-              <th>Purchased For Dept</th>
-              <th>Type</th>
-              <th>Color/BW</th>
-              <th>Toner Cartridge</th>
-              <th>Purchase For</th>
-              <th>Mode</th>
-              <th>Quantity</th>
-              <th>Assign Date</th>
-              <th>User ID</th>
-              <th>User Designation</th>
-              <th>User Dept</th>
+              <th><?= asset_column_label_html($columnLabels, 'company_code', 'Company Code') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'unique_code', 'Unique Code') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'serial_no', 'Serial No') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'purbani_serial_number', 'Purbani Serial No') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'item_name', 'Item Name') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'brand_model', 'Brand Model') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'specification', 'Specification') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'purchase_date', 'Purchase Date') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'warranty_period', 'Warranty Period') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'present_condition', 'Present Condition') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'comments', 'Comments') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'prd_serial_number', 'PRD Serial Number') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'used_for', 'Used For') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'installed_location', 'Installed Location') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'purchase_from', 'Purchase From') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'purchase_from_vendor', 'Purchase From Vendor') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'processor', 'Processor') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'ram', 'RAM') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'nv', 'NVMe') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'ssd', 'SSD') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'hdd', 'HDD') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'display_size', 'Display Size') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'existing_user', 'Existing User') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'existing_user_id', 'Existing User ID') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'existing_user_designation', 'Existing User Designation') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'existing_dept', 'Existing Dept') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'existing_company', 'Existing Company') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'purchased_for_user', 'Purchased For User') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'purchased_for_user_designation', 'Purchased For User Designation') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'purchased_for_user_id', 'Purchased For User ID') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'replacement_warranty', 'Replacement Warranty') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'service_warranty', 'Service Warranty') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'servicing_date', 'Servicing Date') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'h_w_replace_history', 'H/W Replace History') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'motherboard', 'Motherboard') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'existing_user_name', 'Existing User Name') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'purchased_for_dept', 'Purchased For Dept') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'type', 'Type') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'color_bw', 'Color/BW') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'toner_cartiage', 'Toner Cartridge') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'purchase_for', 'Purchase For') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'mode', 'Mode') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'quantity', 'Quantity') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'assign_date', 'Assign Date') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'user_id', 'User ID') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'user_designation', 'User Designation') ?></th>
+              <th><?= asset_column_label_html($columnLabels, 'user_dept', 'User Dept') ?></th>
               <th>Actions</th>
             </tr>
           </thead>

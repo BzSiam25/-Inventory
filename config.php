@@ -5,6 +5,8 @@ require_once __DIR__.'/password_helper.php';
 require_once __DIR__.'/category_icon_helper.php';
 require_once __DIR__.'/stock_purchase_provenance.php';
 require_once __DIR__.'/requisition_number_helper.php';
+require_once __DIR__.'/asset_category_search.php';
+require_once __DIR__.'/asset_column_labels.php';
 // config.php
 require_once __DIR__ . '/config/app.php';
 
@@ -230,7 +232,7 @@ class CentralizedPDOWrapper extends PDO {
                 $tables = [];
             }
             $defaults = [
-                'server', 'laptop', 'desktop_pc', 'desktop-pc', 'desktop pc', 'printer', 'scanner', 
+                'server', 'laptop', 'rf_laptop', 'rf-laptop', 'desktop_pc', 'desktop-pc', 'desktop pc', 'printer', 'scanner',
                 'router_and_ap', 'router-and-ap', 'router and ap', 'switch', 'photocopier', 'dvr_nvr', 
                 'dvr-nvr', 'dvr nvr', 'cctv', 'cctv camera', 'projector', 'pabx', 'attendance_device', 
                 'attendance-device', 'attendance device', 'accessories_and_others', 'accessories-and-others', 'accessories and others',
@@ -667,7 +669,7 @@ class SQLRewriter {
         $legacy_columns = [
             'server' => [
                 'company_code', 'unique_code', 'serial_no', 'purbani_serial_number', 'prd_serial_number',
-                'item_name', 'brand_model', 'processor', 'ram', 'ssd', 'hdd', 'existing_user',
+                'item_name', 'brand_model', 'used_for', 'processor', 'ram', 'ssd', 'hdd', 'existing_user',
                 'existing_user_id', 'existing_user_designation', 'existing_dept', 'purchase_from_vendor',
                 'purchase_date', 'warranty_period', 'purchased_for_user', 'purchased_for_user_id',
                 'purchased_for_dept', 'present_condition', 'installed_location', 'comments', 'created_at',
@@ -886,7 +888,7 @@ class SQLRewriter {
         }
     }
 
-    private function getCategorySubquery($table) {
+    private function getCategorySubquery($table, bool $includeEmployeeFields = false) {
         $standard = [
             'company_code', 'unique_code', 'serial_no', 'purbani_serial_number', 'prd_serial_number', 
             'item_name', 'brand_model', 'purchase_from', 'purchase_date', 'warranty_period', 
@@ -901,6 +903,9 @@ class SQLRewriter {
         ];
         
         $cols = $this->getTableColumns($table);
+        if ($includeEmployeeFields) {
+            $cols = array_unique(array_merge($cols, asset_employee_search_columns()));
+        }
         if (empty($cols)) {
             $clean_t = str_replace(['-', ' '], '_', strtolower(trim(str_replace(['`', '"', "'"], '', $table))));
             return "`$clean_t`";
@@ -1145,7 +1150,7 @@ class SQLRewriter {
             $esc = preg_quote($table, '/');
             $pattern = '/\b(FROM|JOIN)\s+(?:`' . $esc . '`|' . $esc . ')(?!\w)/i';
             if (preg_match($pattern, $sql)) {
-                $subquery = $this->getCategorySubquery($table);
+                $subquery = $this->getCategorySubquery($table, str_contains($sql, ':employee_name'));
                 $sql = preg_replace($pattern, "$1 $subquery AS `$norm_alias`", $sql);
                 $rewritten = true;
             }

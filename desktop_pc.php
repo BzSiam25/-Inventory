@@ -58,6 +58,8 @@ if ($category) {
   }
 }
 
+asset_handle_column_label_post($pdo, $table_name, $company_code, $category, $action);
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['cc_action'])) {
     $target_comp = !empty($_POST['company']) ? trim($_POST['company']) : $company_code;
     $target_cat = !empty($_POST['category']) ? trim($_POST['category']) : $category;
@@ -1130,67 +1132,19 @@ body, .main-content, .container-fluid {
         die("Error: Company code is required.");
       }
       // Number of records per page
-      $records_per_page = 20;
-
-      // Get the current page number from the URL, default is 1
-      $page = isset($_GET['page']) ? (int)$_GET['page'] : 1;
-      $offset = ($page - 1) * $records_per_page;
-
-      $total_items_stmt = $pdo->prepare("SELECT COUNT(*) AS total 
-    FROM `$table_name` 
-    WHERE ((company_code = :company_code  
-    AND delete_flag = 0 
-    AND transfer_flag = 0 AND scrap_flag = 0) 
-    OR (location = :company_code AND delete_flag = 0 AND scrap_flag = 0))
-    AND (present_condition != 'In Stock' OR (existing_user_name IS NOT NULL AND existing_user_name != ''))");
-      $total_items_stmt->bindValue(':company_code', $company_code, PDO::PARAM_STR);
-      $total_items_stmt->execute();
-      $total_items = $total_items_stmt->fetchColumn();
-
-      $total_pages = ceil($total_items / $records_per_page);
-
-      // Search filter
-      $search = isset($_GET['search']) ? trim($_GET['search']) : '';
-
-      // Prepare query dynamically
-      if (!empty($search)) {
-          $clean_search = trim($search);
-
-          $stmt = $pdo->prepare("SELECT * FROM `$table_name` 
-              WHERE (purbani_serial_number = :exact_search
-                  OR CAST(existing_user_id AS CHAR) = :exact_search
-                  OR CAST(purchased_for_user_id AS CHAR) = :exact_search)
-              AND delete_flag = 0 AND (transfer_flag = 0 OR location = :company_code)
-              AND (present_condition != 'In Stock' OR (existing_user_name IS NOT NULL AND existing_user_name != ''))");
-
-          $stmt->bindValue(':exact_search', $clean_search, PDO::PARAM_STR);
-          $stmt->bindValue(':company_code', $company_code, PDO::PARAM_STR);
-          $stmt->execute();
-          $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
-          $total_items = count($items);
-          $total_pages = 1;
-      } else {
-          $query = "SELECT * FROM `$table_name` 
-              WHERE ((company_code = :company_code  
-              AND delete_flag = 0 
-              AND transfer_flag = 0 AND scrap_flag = 0) 
-              OR (location = :company_code AND delete_flag = 0 AND scrap_flag = 0))
-              AND (present_condition != 'In Stock' OR (existing_user_name IS NOT NULL AND existing_user_name != ''))
-              ORDER BY serial_no LIMIT :offset, :limit";
-
-          $stmt = $pdo->prepare($query);
-          $stmt->bindValue(':company_code', $company_code, PDO::PARAM_STR);
-          $stmt->bindValue(':offset', (int) $offset, PDO::PARAM_INT);
-          $stmt->bindValue(':limit', (int) $records_per_page, PDO::PARAM_INT);
-          $stmt->execute();
-          $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
-      }
-  ?>
+      $columnLabels = asset_column_labels($pdo, $table_name, $company_code);
+      $search = is_string($_GET['search'] ?? null) ? trim($_GET['search']) : '';
+      $legacySearch = "purbani_serial_number = :search";
+      [$items, $total_items, $total_pages, $page] = asset_category_view_records(
+          $pdo, $table_name, $company_code, $search, (int) ($_GET['page'] ?? 1), 20, $legacySearch,
+          " AND (present_condition != 'In Stock' OR (existing_user_name IS NOT NULL AND existing_user_name != ''))"
+      );
+      ?>
 
   <!-- Your HTML code remains the same, below is where the company code is printed in the page -->
   <div class="search-container search-container-modern">
     <form class="search-form" action="desktop_pc.php" method="GET">
-      <input type="text" placeholder="Search" name="search" value="<?= htmlspecialchars($search) ?>" required>
+      <input type="text" placeholder="Asset or employee name / ID" name="search" value="<?= htmlspecialchars($search) ?>" required>
       <input type="hidden" name="action" value="view">
       <input type="hidden" name="company" value="<?= htmlspecialchars($company_code) ?>">
       <input type="hidden" name="category" value="<?= htmlspecialchars($category) ?>">
@@ -1212,38 +1166,38 @@ body, .main-content, .container-fluid {
     <table class="table" id="data-table">
       <thead>
         <tr>
-          <th>Company Code</th>
-          <th>Unique Code</th>
-          <th>Serial No</th>
-          <th>Purbani Serial No</th>
-          <th>Serial Number</th>
-          <th>Item Name</th>
-          <th>Brand Model</th>
-          <th>Motherboard</th>
-          <th>Processor</th>
-          <th>Ram</th>
-          <th>SSD</th>
-          <th>HDD</th>
-          <th>Existing User Name</th>
-          <th>Existing User ID</th>
-          <th>Existing User Designation</th>
-          <th>Existing Section</th>
-          <th>Existing Dept.</th>
-          <th>Existing Company</th>
-          <th>Purchase From Vendor</th>
-          <th>Purchase Date</th>
-          <th>Warranty Period</th>
-          <th>Purchased For User</th>
-          <th>Purchased For User Designation</th>
-          <th>Purchased For User Section</th>
-          <th>Purchased For User Company</th>
-          <th>Purchased For Dept.</th>
-          <th>Purchased For User ID</th>
-          <th>Present Condition</th>
-          <th>H_W_Replace_History</th>
-          <th>Installed Location</th>
-          <th>Comments</th>
-          <?= render_custom_view_th($pdo, 'desktop_pc', $company_code) ?>
+          <th><?= asset_column_label_html($columnLabels, 'company_code', 'Company Code') ?></th>
+          <th><?= asset_column_label_html($columnLabels, 'unique_code', 'Unique Code') ?></th>
+          <th><?= asset_column_label_html($columnLabels, 'serial_no', 'Serial No') ?></th>
+          <th><?= asset_column_label_html($columnLabels, 'purbani_serial_number', 'Purbani Serial No') ?></th>
+          <th><?= asset_column_label_html($columnLabels, 'prd_serial_number', 'Serial Number') ?></th>
+          <th><?= asset_column_label_html($columnLabels, 'item_name', 'Item Name') ?></th>
+          <th><?= asset_column_label_html($columnLabels, 'brand_model', 'Brand Model') ?></th>
+          <th><?= asset_column_label_html($columnLabels, 'motherboard', 'Motherboard') ?></th>
+          <th><?= asset_column_label_html($columnLabels, 'processor', 'Processor') ?></th>
+          <th><?= asset_column_label_html($columnLabels, 'ram', 'Ram') ?></th>
+          <th><?= asset_column_label_html($columnLabels, 'ssd', 'SSD') ?></th>
+          <th><?= asset_column_label_html($columnLabels, 'hdd', 'HDD') ?></th>
+          <th><?= asset_column_label_html($columnLabels, 'existing_user_name', 'Existing User Name') ?></th>
+          <th><?= asset_column_label_html($columnLabels, 'existing_user_id', 'Existing User ID') ?></th>
+          <th><?= asset_column_label_html($columnLabels, 'existing_user_designation', 'Existing User Designation') ?></th>
+          <th><?= asset_column_label_html($columnLabels, 'existing_section', 'Existing Section') ?></th>
+          <th><?= asset_column_label_html($columnLabels, 'existing_dept', 'Existing Dept.') ?></th>
+          <th><?= asset_column_label_html($columnLabels, 'existing_company', 'Existing Company') ?></th>
+          <th><?= asset_column_label_html($columnLabels, 'purchase_from_vendor', 'Purchase From Vendor') ?></th>
+          <th><?= asset_column_label_html($columnLabels, 'purchase_date', 'Purchase Date') ?></th>
+          <th><?= asset_column_label_html($columnLabels, 'warranty_period', 'Warranty Period') ?></th>
+          <th><?= asset_column_label_html($columnLabels, 'purchased_for_user', 'Purchased For User') ?></th>
+          <th><?= asset_column_label_html($columnLabels, 'purchased_for_user_designation', 'Purchased For User Designation') ?></th>
+          <th><?= asset_column_label_html($columnLabels, 'purchased_for_user_section', 'Purchased For User Section') ?></th>
+          <th><?= asset_column_label_html($columnLabels, 'purchased_for_user_company', 'Purchased For User Company') ?></th>
+          <th><?= asset_column_label_html($columnLabels, 'purchased_for_dept', 'Purchased For Dept.') ?></th>
+          <th><?= asset_column_label_html($columnLabels, 'purchased_for_user_id', 'Purchased For User ID') ?></th>
+          <th><?= asset_column_label_html($columnLabels, 'present_condition', 'Present Condition') ?></th>
+          <th><?= asset_column_label_html($columnLabels, 'h_w_replace_history', 'H_W_Replace_History') ?></th>
+          <th><?= asset_column_label_html($columnLabels, 'installed_location', 'Installed Location') ?></th>
+          <th><?= asset_column_label_html($columnLabels, 'comments', 'Comments') ?></th>
+          <?= render_custom_view_th($pdo, 'desktop_pc', $company_code, $columnLabels) ?>
         </tr>
       </thead>
       <tbody>

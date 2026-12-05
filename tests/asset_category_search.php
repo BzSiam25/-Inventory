@@ -1,0 +1,57 @@
+<?php
+if (PHP_SAPI !== 'cli') {
+    exit;
+}
+
+require __DIR__ . '/qa/database.php';
+inventory_qa_connection();
+require __DIR__ . '/../config.php';
+
+function asset_category_check(bool $condition, string $message): void
+{
+    if (!$condition) {
+        throw new RuntimeException($message);
+    }
+}
+
+$token = strtoupper(bin2hex(random_bytes(5)));
+$employeeId = (string) random_int(92000000, 92999999);
+$employeeName = 'Search Fixture ' . $token;
+$category = 'rename_test_' . strtolower($token);
+$pdo->beginTransaction();
+try {
+    $pdo->prepare("INSERT INTO employee_info (emp_id, name, company) VALUES (?, ?, 'HO')")
+        ->execute([$employeeId, $employeeName]);
+    $assets = $pdo->prepare("INSERT INTO assets (category_id, company_code, purbani_serial_number, brand_model,
+        serial_no, present_condition, custom_fields, scrap_flag) VALUES (?, ?, ?, ?, 1, 'Running', ?, ?)");
+    $categories = $pdo->query("SELECT id, slug FROM categories WHERE status = 'active'")->fetchAll(PDO::FETCH_ASSOC);
+    foreach ($categories as $index => $row) {
+        $table = get_table_for_category($pdo, $row['slug']);
+        $tag = "HO-QA-$token-$index";
+        $otherTag = "KTL-QA-$token-$index";
+        $assets->execute([$row['id'], 'HO', $tag, 'Fixture', json_encode(['purchase_for' => $employeeName]), 0]);
+        $assets->execute([$row['id'], 'KTL', $otherTag, 'Fixture', json_encode(['user_id' => $employeeId, 'existing_user_name' => $employeeName]), 0]);
+        $assets->execute([$row['id'], 'HO', "$tag-S", 'Fixture', json_encode(['purchase_for' => $employeeName]), 1]);
+        foreach ([[$employeeId, 'HO', $tag], [$token, 'HO', $tag], [$employeeId, 'KTL', $otherTag], [$tag, 'HO', $tag]] as [$query, $office, $expected]) {
+            [$items, $count, $pages] = asset_category_view_records(
+                $pdo, $table, $office, $query, 1, 20, 'purbani_serial_number = :search'
+            );
+            asset_category_check($count === 1 && $pages === 1 && array_column($items, 'purbani_serial_number') === [$expected],
+                "Unexpected employee or Asset Tag results in $table / $office.");
+        }
+    }
+} finally {
+    $pdo->rollBack();
+}
+
+try {
+    asset_save_column_label($pdo, $category, 'HO', 'specification', 'Device details');
+    asset_save_column_label($pdo, $category, 'HO', 'specification', 'Device <details>');
+    asset_category_check(asset_column_labels($pdo, $category, 'HO') === ['specification' => 'Device <details>'], 'Column label did not persist.');
+    asset_category_check(asset_column_labels($pdo, $category, 'KTL') === [], 'Column label escaped the selected office.');
+    asset_category_check(asset_column_label_html(asset_column_labels($pdo, $category, 'HO'), 'specification', 'Specification') === 'Device &lt;details&gt;',
+        'The display label was not escaped.');
+} finally {
+    $pdo->prepare('DELETE FROM asset_column_labels WHERE category_slug = ? AND company_code = ?')->execute([$category, 'HO']);
+}
+echo 'PASS: employee name/ID, legacy Asset Tag, office scope and saved column labels across ' . count($categories) . " categories.\n";

@@ -14,11 +14,13 @@
 if (empty($EDIT_COLUMNS)) {
   return;
 }
+require_once __DIR__ . '/../asset_column_labels.php';
 $EDIT_ACTIONS_FIRST = $EDIT_ACTIONS_FIRST ?? true;
 $EDIT_PREMIUM = $EDIT_PREMIUM ?? true;
 $compactActions = !empty($EDIT_COMPACT_ACTIONS);
 $edit_page = basename($_SERVER['PHP_SELF'] ?? '');
 $edit_cc   = get_custom_columns($pdo, $table_name, $company_code);
+$columnLabels = $pdo ? asset_column_labels($pdo, $table_name, $company_code) : [];
 $edit_ro_keys = [];
 foreach ($EDIT_COLUMNS as $_ec) {
   if (($_ec['type'] ?? 'text') === 'ro') { $edit_ro_keys[] = $_ec['key']; }
@@ -44,6 +46,13 @@ foreach ($EDIT_COLUMNS as $_ec) {
   <span class="total-pill"><?= number_format((int)$total_items) ?> records</span>
   <?php if ($total_items > 0): ?>
     <button type="button" class="btn btn-sm btn-danger" onclick="confirmDeleteAll()"><i class="fa fa-trash-alt"></i> Delete All</button>
+  <?php endif; ?>
+  <?php if (($action ?? 'edit') === 'edit'): ?>
+    <?php
+    $renameColumns = $EDIT_COLUMNS;
+    $renameCustomColumns = $edit_cc;
+    include __DIR__ . '/rename_asset_column.php';
+    ?>
   <?php endif; ?>
   <?php if (!empty($edit_cc)): ?>
     <button type="button" class="btn btn-sm btn-outline-warning" onclick="document.getElementById('ccDropModal').style.display='flex';">
@@ -85,9 +94,9 @@ foreach ($EDIT_COLUMNS as $_ec) {
       <tr>
         <?php if(!empty($EDIT_ACTIONS_FIRST)):?><th class="actions-column" scope="col">Action</th><?php endif;?>
         <?php foreach ($EDIT_COLUMNS as $ed): ?>
-          <th scope="col"><?= htmlspecialchars($ed['label']) ?></th>
+          <th scope="col"><?= asset_column_label_html($columnLabels, $ed['key'], $ed['label']) ?></th>
         <?php endforeach; ?>
-        <?= render_custom_view_th($pdo, $table_name, $company_code) ?>
+        <?= render_custom_view_th($pdo, $table_name, $company_code, $columnLabels) ?>
         <?php if(empty($EDIT_ACTIONS_FIRST)):?><th class="actions-column">Actions</th><?php endif;?>
       </tr>
     </thead>
@@ -186,7 +195,7 @@ foreach ($EDIT_COLUMNS as $_ec) {
               $fid = 'edit_' . $key;
             ?>
               <div class="<?= $key === 'comments' ? 'col-12' : 'col-md-4' ?>">
-                <label class="form-label" for="<?= htmlspecialchars($fid) ?>"><?= htmlspecialchars($ec['label']) ?></label>
+                <label class="form-label" for="<?= htmlspecialchars($fid) ?>"><?= asset_column_label_html($columnLabels, $key, $ec['label']) ?></label>
                 <?php if ($typ === 'date'): ?>
                   <input type="date" class="form-control" name="<?= htmlspecialchars($key) ?>" id="<?= htmlspecialchars($fid) ?>">
                 <?php elseif ($typ === 'textarea'): ?>
@@ -210,7 +219,7 @@ foreach ($EDIT_COLUMNS as $_ec) {
             <?php foreach ($edit_cc as $ccf): ?>
               <?php $cType = $ccf['data_type']; ?>
               <div class="col-md-4">
-                <label class="form-label"><?= htmlspecialchars($ccf['label']) ?></label>
+                <label class="form-label"><?= asset_column_label_html($columnLabels, $ccf['column_name'], $ccf['label']) ?></label>
                 <?php if ($cType === 'date'): ?>
                   <input type="date" class="form-control" name="<?= htmlspecialchars($ccf['column_name']) ?>" id="edit_custom_<?= htmlspecialchars($ccf['column_name']) ?>">
                 <?php elseif ($cType === 'number'): ?>
