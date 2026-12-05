@@ -53,6 +53,7 @@ php tests/requisition_numbers_integration.php
 php tests/due_metrics_integration.php
 php tests/invoice_shop_split_integration.php
 php tests/asset_view_fields.php
+php tests/asset_entry_required_fields.php
 php tests/shared_asset_assignment_integration.php
 ```
 
@@ -105,7 +106,13 @@ The [Stock Records modal test](../tests/stock_records_modal_ui.cjs) checks `Asse
 
 The QA runner generates the rendered HTML required by the layout tests. Keep those artifacts in the ignored results directory and use synthetic fixtures.
 
-For a manual regression pass, follow one synthetic asset from requisition through partial and final receipt, Stock Out, internal handover and office transfer. Check the requisition link in Purchase History, the previous holder and custody dates in Product Journey, and the selected rows and columns in All Table Data exports. In Add Asset, hide an optional field, reload, restore it and confirm its saved value remains visible in Edit and View. Record Pass, Fail and any missing prerequisites separately.
+### Add Asset required fields
+
+The [required-field integration test](../tests/asset_entry_required_fields.php) checks active fields across configured product categories, including custom fields and System Info. It checks that blank values are rejected, zero is accepted, and the Printer assignment type determines whether employee or department fields are required. Eligible fields hidden for the selected category and office are excluded from validation.
+
+The `manage-fields` browser workflow checks that active fields carry a `*` and are required, verifies the Printer assignment switch, and checks that a hidden Server field becomes required again when restored.
+
+For a manual regression pass, follow one synthetic asset from requisition through partial and final receipt, Stock Out, internal handover and office transfer. Check the requisition link in Purchase History, the previous holder and custody dates in Product Journey, and the selected rows and columns in All Table Data exports. In Add Asset, hide an eligible field, reload, restore it and confirm its saved value remains visible in Edit and View. Record Pass, Fail and any missing prerequisites separately.
 
 ## Current CI scope
 
@@ -123,7 +130,15 @@ The first CI attempt for commit `f3685de` ended with the Docker build cancelled.
 
 ## Recorded QA run
 
-The latest full run included the Stock Records modal test fix in `7c68545`. All 109 checks passed on the first run without retries. The suite ran in an isolated project copy using a database account limited to the local XAMPP `inventory_qa` schema.
+### Add Asset required fields
+
+GitHub Actions ran the Add Asset update in [`b7e3fd3`](https://github.com/BzSiam25/-Inventory/commit/b7e3fd34d5b9957ae0c7e897f9cdd86588513d11) on 5 December 2026. PHP 8.1, PHP 8.2, Docker build and Full QA all passed on the first attempt. [CI run](https://github.com/BzSiam25/-Inventory/actions/runs/47494926193)
+
+The Full QA job used isolated MariaDB and Chromium. The Add Asset required-field test passed, and the suite finished with **112 passed, 0 failed**. [Full QA log](https://github.com/BzSiam25/-Inventory/actions/runs/47494926193/job/145595762864)
+
+### Earlier XAMPP run
+
+The Stock Records modal test fix in `7c68545` was verified in an isolated project copy using a database account limited to the local XAMPP `inventory_qa` schema. All 109 checks passed on the first attempt.
 
 | Suite | Passed | Failed |
 | --- | ---: | ---: |

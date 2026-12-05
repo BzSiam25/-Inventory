@@ -45,7 +45,8 @@ Returned devices retain their original asset ID, serials and recorded user histo
 
 ### Add and view assets
 
-- Every active field on the **Add Asset** form is required and marked with an asterisk. Super Admins can use **Add Column** to register fields in any section, including **System Info**, and **Delete Column** to hide or restore eligible fields on the form. Both tools support product and office scope. Saved data remains in Edit and View.
+- Every active field on the **Add Asset** form is required and marked with `*`, including System Info and custom fields. The form and server both check that these fields are filled before saving. For printers, the selected assignment type determines which employee or department fields are required.
+- Super Admins can use **Add Column** to register fields in any section, including **System Info**, and **Delete Column** to hide or restore eligible fields on the form. Both tools support product and office scope. Saved data remains in Edit and View.
 - Enter network and system information in **Add Asset → System Info**. Open **System Info** to browse the saved records. **With System Info** includes system columns alongside the asset columns. **Without System Info** shows asset columns only. Both views use the same record filters.
 - Changing a System Info filter refreshes the table within the unlocked page. A full page refresh asks for the account password again. PDF and Excel exports use the active filters and column view. Credential values are masked in the exports.
 
@@ -108,7 +109,7 @@ CI validates Composer metadata, lints PHP, runs database-free checks and verifie
 
 The CI rerun for the Old Stock Assignment test fix (`f3685de`) finished with **3 passed, 0 failed**. PHP 8.1 checks, PHP 8.2 checks and Docker build all passed. [GitHub Actions attempt 2](https://github.com/BzSiam25/-Inventory/actions/runs/46841011888/attempts/2)
 
-The latest XAMPP run against `inventory_qa` finished with **109 passed, 0 failed on the first run**, including the Stock Records modal test. That test now checks the underlying `Asset Tag` and `Hardware S/N` label text independently of CSS capitalization. See the [QA run details](docs/TESTING.md#recorded-qa-run).
+For the Add Asset update in `b7e3fd3`, GitHub Actions passed PHP 8.1, PHP 8.2, Docker build and Full QA on the first attempt. Full QA finished with **112 passed, 0 failed**, including the Add Asset required-field test. [CI run](https://github.com/BzSiam25/-Inventory/actions/runs/47494926193) · [QA run details](docs/TESTING.md#recorded-qa-run)
 
 ## Project layout
 
