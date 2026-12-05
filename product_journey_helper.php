@@ -2,12 +2,44 @@
 // product_journey_helper.php
 // Centralized helper to retrieve and aggregate the end-to-end lifecycle / journey of an asset
 require_once __DIR__ . '/requisition_summary_helper.php';
+require_once __DIR__ . '/stock_purchase_provenance.php';
+
+function journey_asset_tag_aliases(PDO $pdo, string $tag, ?string $office): array {
+    $params = [':tag' => $tag];
+    $scope = '';
+    if ($office !== null && $office !== 'all') {
+        $scope = ' AND a.company_code = :office';
+        $params[':office'] = $office;
+    }
+    $metadata = "IF(JSON_VALID(th.internal_transfer_details), th.internal_transfer_details, '{}')";
+    try {
+        $stmt = $pdo->prepare("SELECT DISTINCT a.id FROM transfer_history th
+            JOIN assets a ON JSON_UNQUOTE(JSON_EXTRACT($metadata, '$.asset_id')) = CAST(a.id AS CHAR)
+            WHERE a.delete_flag = 0 AND a.scrap_flag = 0
+              AND JSON_UNQUOTE(JSON_EXTRACT($metadata, '$.event')) = 'office_transfer'
+              AND JSON_UNQUOTE(JSON_EXTRACT($metadata, '$.old_asset_tag')) = :tag
+              $scope LIMIT 25");
+        $stmt->execute($params);
+        $ids = $stmt->fetchAll(PDO::FETCH_COLUMN);
+        if ($ids) {
+            return array_map('intval', $ids);
+        }
+        $stmt = $pdo->prepare("SELECT a.id FROM assets a WHERE a.delete_flag = 0 AND a.scrap_flag = 0
+            AND JSON_UNQUOTE(JSON_EXTRACT(IF(JSON_VALID(a.custom_fields), a.custom_fields, '{}'), '$.office_transfer.original_asset_tag')) = :tag
+            $scope LIMIT 25");
+        $stmt->execute($params);
+        $ids = $stmt->fetchAll(PDO::FETCH_COLUMN);
+        return array_map('intval', $ids);
+    } catch (PDOException $e) {
+        return [];
+    }
+}
 
 if (!function_exists('find_matching_assets')) {
     /**
      * Search for assets matching a query term (Purbani Serial, Hardware Serial, Challan, Model)
      */
-    function find_matching_assets(PDO $pdo, string $term, ?string $enforced_company = null): array {
+    function find_matching_assets(PDO $pdo, string $term, ?string $enforced_company = null, array $assetIds = []): array {
         $term = trim($term);
         if ($term === '') {
             return [];
@@ -20,6 +52,16 @@ if (!function_exists('find_matching_assets')) {
         // 1. Search in `assets`
         $where_assets = "(a.purbani_serial_number LIKE :term OR a.prd_serial_number LIKE :term OR a.unique_code LIKE :term OR a.brand_model LIKE :term)";
         $params_assets = [':term' => $like];
+        if ($assetIds) {
+            $placeholders = [];
+            $params_assets = [];
+            foreach (array_values($assetIds) as $index => $assetId) {
+                $name = ':asset' . $index;
+                $placeholders[] = $name;
+                $params_assets[$name] = (int)$assetId;
+            }
+            $where_assets = 'a.scrap_flag = 0 AND a.id IN (' . implode(', ', $placeholders) . ')';
+        }
         if (!empty($enforced_company) && $enforced_company !== 'all') {
             $where_assets .= " AND (a.company_code = :company OR a.location = :company)";
             $params_assets[':company'] = $enforced_company;
@@ -54,13 +96,16 @@ if (!function_exists('find_matching_assets')) {
             $stmt = $pdo->prepare($sql_assets);
             $stmt->execute($params_assets);
             while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
-                $key = !empty($row['purbani_serial_number']) ? $row['purbani_serial_number'] : $row['prd_serial_number'];
+                $key = $assetIds ? $row['asset_id'] : ($row['purbani_serial_number'] ?: $row['prd_serial_number']);
                 if ($key && !isset($seen[$key])) {
                     $seen[$key] = true;
                     $results[] = $row;
                 }
             }
         } catch (Exception $e) {}
+        if ($assetIds) {
+            return $results;
+        }
 
         // 2. Search in `stock_in` for items that might be in warehouse or not in assets yet
         $where_si = "(s.purbani_serial_number LIKE :term OR s.prd_serial_number LIKE :term OR s.challan_no LIKE :term OR s.brand_model LIKE :term OR s.unique_id LIKE :term)";
@@ -114,7 +159,7 @@ if (!function_exists('get_product_complete_journey')) {
     /**
      * Retrieve the complete end-to-end lifecycle and chronological event timeline for a product
      */
-    function get_product_complete_journey(PDO $pdo, string $serial, ?string $enforced_company = null, ?int $custodyAssetId = null): ?array {
+    function get_product_complete_journey(PDO $pdo, string $serial, ?string $enforced_company = null, ?int $custodyAssetId = null, ?int $selectedAssetId = null): ?array {
         $serial = trim($serial);
         if ($serial === '' && $custodyAssetId === null) {
             return null;
@@ -122,25 +167,40 @@ if (!function_exists('get_product_complete_journey')) {
 
         // 1. Fetch from `assets` table
         $asset = null;
+        $old_tag = '';
         try {
-            $assetFilter = $custodyAssetId === null
+            $requestedId = $custodyAssetId ?? $selectedAssetId;
+            $assetFilter = $requestedId === null
                 ? '(a.purbani_serial_number = :s OR a.prd_serial_number = :s OR a.unique_code = :s)'
                 : 'a.id = :id AND a.delete_flag = 0 AND a.scrap_flag = 0';
-            $stmt = $pdo->prepare("
+            $assetQuery = "
                 SELECT a.*, c.name AS category_name, c.slug AS category_slug, c.icon_class AS category_icon,
                        e.name AS emp_name, e.designation AS emp_designation, e.department AS emp_department,
                        e.section AS emp_section, e.company AS emp_company, e.email AS emp_email
                 FROM assets a
                 LEFT JOIN categories c ON a.category_id = c.id
                 LEFT JOIN employee_info e ON a.emp_id = e.emp_id
-                WHERE $assetFilter
-                ORDER BY a.id DESC LIMIT 1
-            ");
-            $stmt->execute($custodyAssetId === null ? [':s' => $serial] : [':id' => $custodyAssetId]);
+            ";
+            $stmt = $pdo->prepare($assetQuery . " WHERE $assetFilter ORDER BY a.id DESC LIMIT 1");
+            $stmt->execute($requestedId === null ? [':s' => $serial] : [':id' => $requestedId]);
             $asset = $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
+            if ($requestedId === null && !$asset) {
+                $aliases = journey_asset_tag_aliases($pdo, $serial, $enforced_company);
+                if (count($aliases) === 1) {
+                    $stmt = $pdo->prepare($assetQuery . ' WHERE a.id = :id AND a.delete_flag = 0 AND a.scrap_flag = 0');
+                    $stmt->execute([':id' => $aliases[0]]);
+                    $asset = $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
+                    if ($asset && strcasecmp($serial, (string)$asset['purbani_serial_number']) !== 0) {
+                        $old_tag = $serial;
+                    }
+                }
+            } elseif ($selectedAssetId !== null && $asset && strcasecmp($serial, (string)$asset['purbani_serial_number']) !== 0
+                && in_array($selectedAssetId, journey_asset_tag_aliases($pdo, $serial, $enforced_company), true)) {
+                $old_tag = $serial;
+            }
         } catch (Exception $e) {}
 
-        if ($custodyAssetId !== null && (!$asset || ($enforced_company !== null
+        if (($custodyAssetId !== null || $selectedAssetId !== null) && (!$asset || ($enforced_company !== null
             && strcasecmp((string)$asset['company_code'], $enforced_company) !== 0))) {
             return null;
         }
@@ -208,7 +268,7 @@ if (!function_exists('get_product_complete_journey')) {
         $hw_serial      = $asset['prd_serial_number'] ?? ($stock_in['prd_serial_number'] ?? '');
         $brand_model    = $asset['brand_model'] ?? ($stock_in['brand_model'] ?? 'Standard Device');
         $item_name      = $asset['item_name'] ?? ($stock_in['product_name'] ?? 'Asset');
-        $company_code   = $asset['company_code'] ?? ($stock_in['company_code'] ?? 'HO');
+        $company_code   = (string)($asset ? ($asset['company_code'] ?? '') : ($stock_in['company_code'] ?? ''));
         $location       = $asset['location'] ?? ($stock_in['company_code'] ?? $company_code);
         $status         = $asset['present_condition'] ?? ($stock_in['present_status'] ?? 'In Stock');
         $category_name  = $asset['category_name'] ?? ($stock_in['prod_category'] ?? 'General Asset');
@@ -265,7 +325,7 @@ if (!function_exists('get_product_complete_journey')) {
 
         $custody['received_on'] = journey_custody_received_on($custody, $transfers, (int)($asset['id'] ?? 0));
         if ($custodyAssetId !== null) {
-            return ['custody' => $custody];
+            return ['custody' => $custody, 'current_asset' => ['company' => $company_code, 'tag' => (string)($asset['purbani_serial_number'] ?? '')]];
         }
 
         // Parse custom specs
@@ -404,23 +464,34 @@ if (!function_exists('get_product_complete_journey')) {
             ];
         }
 
+        $first_transfer = journey_first_office_transfer($transfers, (int)($asset['id'] ?? 0));
+        $registered_tag = $original_asset_tag ?: ($first_transfer['tag'] ?? $purbani_serial);
+        $registration_company = trim((string)($asset_custom['registration_stock_office'] ?? ''));
+        if ($registration_company === '' && $asset) {
+            $receipt = inventory_asset_registration_receipt($pdo, $linked_stock_in_id, $registered_tag, $hw_serial);
+            $registration_company = trim((string)($receipt['company_code'] ?? ''));
+        }
+        if ($registration_company === '') {
+            $registration_company = $first_transfer['company'] ?? ($asset['company_code'] ?? ($stock_in['company_code'] ?? ''));
+        }
+
         // Event: Asset Registration & Hardware Specs
         $reg_date = $asset['purchase_date'] ?? ($asset['created_at'] ?? ($stock_in['created_at'] ?? ''));
         $timeline_events[] = [
             'type' => 'registration',
-            'title' => 'Asset Registration & Tagging',
+            'title' => 'Asset Registration',
             'date' => $reg_date,
             'timestamp' => strtotime((string)$reg_date) ?: 0,
             'icon' => 'fas fa-tag',
             'badge' => 'Registered',
             'badge_class' => 'bg-info-subtle text-info border border-info-subtle',
-            'summary' => "Registered as {$category_name} with Asset Tag: {$purbani_serial}",
+            'summary' => "Registered as {$category_name} with Asset Tag: {$registered_tag}",
             'details' => [
-                'Asset Tag (Purbani S/N)' => $purbani_serial,
+                'Asset Tag (Purbani S/N)' => $registered_tag,
                 'Hardware S/N' => $hw_serial ?: 'N/A',
                 'Brand / Model' => $brand_model,
                 'Category' => $category_name,
-                'Company' => $company_code
+                'Company' => $registration_company ?: 'Not recorded'
             ],
             'specs' => $specs
         ];
@@ -480,6 +551,8 @@ if (!function_exists('get_product_complete_journey')) {
                 'purchase_from' => $asset['purchase_from'] ?? ($stock_in['purchase_from'] ?? '')
             ],
             'asset_comments' => (string)($asset['comments'] ?? ''),
+            'searched_old_asset_tag' => $old_tag,
+            'current_asset_tag' => (string)($asset['purbani_serial_number'] ?? ''),
             'specs' => $specs,
             'custody' => $custody,
             'requisition' => $requisition,
@@ -490,6 +563,21 @@ if (!function_exists('get_product_complete_journey')) {
             'timeline_events' => $timeline_events
         ];
     }
+}
+
+function journey_first_office_transfer(array $transfers, int $assetId): ?array {
+    $first = null;
+    foreach ($transfers as $row) {
+        $details = json_decode($row['internal_transfer_details'] ?? '', true);
+        if (($details['event'] ?? '') !== 'office_transfer' || (int)($details['asset_id'] ?? 0) !== $assetId) {
+            continue;
+        }
+        $id = (int)$row['id'];
+        if ($first === null || $id < $first['id']) {
+            $first = ['id' => $id, 'company' => (string)$row['from_company_code'], 'tag' => (string)($details['old_asset_tag'] ?? $row['purbani_serial_number'])];
+        }
+    }
+    return $first;
 }
 
 function journey_custody_received_on(array $custody, array $transfers, int $assetId): ?string {
@@ -569,20 +657,29 @@ function journey_transfer_events(array $transfers, int $assetId, array $officeCo
         $date = $movement['date'];
         $fromId = trim((string)($from['emp_id'] ?? ''));
         $start = '';
+        $duration = 'Not recorded';
         if ($previous && $date !== '' && $previous['date'] !== ''
             && $fromOffice !== '' && strcasecmp($previous['destination'], $fromOffice) === 0
             && strcasecmp($from['company'] ?? $fromOffice, $fromOffice) === 0
-            && strcasecmp($previous['to']['company'] ?? $fromOffice, $fromOffice) === 0
-            && $fromId !== '' && !in_array(strtoupper($fromId), ['0', 'DEPT', 'N/A'], true)
-            && $fromId === trim((string)($previous['to']['emp_id'] ?? ''))) {
-            $start = $previous['date'];
+            && strcasecmp($previous['to']['company'] ?? $fromOffice, $fromOffice) === 0) {
+            $previousRecipient = $previous['to'];
+            $sameEmployee = $fromId !== '' && !in_array(strtoupper($fromId), ['0', 'DEPT', 'N/A'], true)
+                && $fromId === trim((string)($previousRecipient['emp_id'] ?? ''));
+            $sameStockLocation = ($from['kind'] ?? '') === 'stock' && ($previousRecipient['kind'] ?? '') === 'stock'
+                && !empty($from['name']) && $from['name'] === ($previousRecipient['name'] ?? '')
+                && ($from['department'] ?? '') === ($previousRecipient['department'] ?? '');
+            if ($sameEmployee || $sameStockLocation) {
+                $start = $previous['date'];
+                $days = (new DateTimeImmutable($start))->diff(new DateTimeImmutable($date))->days;
+                $duration = $days === 0 ? 'Same day' : $days . ($days === 1 ? ' day' : ' days');
+            }
         }
 
         $isInternal = $fromOffice !== '' && strcasecmp($fromOffice, $destination) === 0;
         $isOffice = $fromOffice !== '' && $destination !== '' && in_array(strtoupper($destination), $knownOffices, true);
         $title = match ($movement['event']) {
             'office_transfer' => 'Office Transfer',
-            'it_clearance_return' => 'IT Clearance Return',
+            'it_clearance_return' => 'Return to IT',
             'return_stock_return' => 'Return to Stock',
             'return_stock_release' => 'Stock Released from Repair',
             'return_stock_reassign' => 'Stock Reassignment',
@@ -590,21 +687,15 @@ function journey_transfer_events(array $transfers, int $assetId, array $officeCo
                 ? 'Internal Transfer'
                 : ($isOffice || !empty($to['company']) ? 'Office Transfer' : 'Location Transfer'),
         };
-        $previousName = $from['name'] ?? '';
-        $receivingName = $to['name'] ?? '';
-        $details = [
-            'From Office' => $fromOffice ?: 'Not recorded',
-            'To Office / Location' => $destination ?: 'Not recorded',
-            'Previous User / Holder' => $previousName ?: 'Not recorded',
-            'Previous Employee ID' => $fromId ?: 'Not recorded',
-            'Previous Designation' => ($from['designation'] ?? '') ?: 'Not recorded',
-            'Previous Section' => ($from['section'] ?? '') ?: 'Not recorded',
-            'Previous Department' => ($from['department'] ?? '') ?: 'Not recorded',
-            'Held From' => $start !== '' ? date('d M Y', strtotime($start)) : 'Not recorded',
-            'Held Until' => $date !== '' && ($previousName !== '' || $fromId !== '') ? date('d M Y', strtotime($date)) : 'Not recorded',
-            'Received By' => $receivingName ?: 'Not recorded',
-            'Receiving Employee ID' => ($to['emp_id'] ?? '') ?: 'Not recorded',
-            'Recorded At' => $movement['recorded'] !== '' ? date('d M Y, H:i:s', strtotime($movement['recorded'])) : '',
+        $cards = [
+            'From' => ['Office / Location' => $fromOffice] + journey_transfer_party($from) + [
+                'Held From' => $start !== '' ? date('d M Y', strtotime($start)) : '',
+                'Held Until' => $date !== '' ? date('d M Y', strtotime($date)) : '',
+                'Duration' => $duration,
+            ],
+            'To' => ['Office / Location' => $destination] + journey_transfer_party($to, 'Recipient') + [
+                'Received On' => $date !== '' ? date('d M Y', strtotime($date)) : '',
+            ],
         ];
         $events[] = [
             'type' => 'transfer',
@@ -616,11 +707,28 @@ function journey_transfer_events(array $transfers, int $assetId, array $officeCo
             'badge' => 'Transferred',
             'badge_class' => 'bg-warning-subtle text-warning border border-warning-subtle',
             'summary' => $fromOffice !== '' && $destination !== '' ? "$fromOffice → $destination" : 'Transfer recorded',
-            'details' => $details,
+            'transfer_cards' => $cards,
+            'recorded_at' => $movement['recorded'] !== '' ? date('d M Y, H:i:s', strtotime($movement['recorded'])) : '',
         ];
         $previous = $movement;
     }
     return $events;
+}
+
+function journey_transfer_party(array $party, string $nameLabel = 'Holder'): array {
+    $name = trim((string)($party['name'] ?? ''));
+    if (($party['kind'] ?? '') === 'stock') {
+        return [$nameLabel => $name, 'Stock Location' => trim((string)($party['department'] ?? ''))];
+    }
+
+    $fields = [$nameLabel => $name];
+    foreach (['emp_id' => 'Employee ID', 'designation' => 'Designation', 'section' => 'Section', 'department' => 'Department'] as $key => $label) {
+        $fields[$label] = trim((string)($party[$key] ?? ''));
+    }
+    if (in_array(strtoupper($fields['Employee ID']), ['0', 'DEPT', 'N/A'], true)) {
+        $fields['Employee ID'] = '';
+    }
+    return $fields;
 }
 
 if (!function_exists('resolve_product_procurement_documents')) {

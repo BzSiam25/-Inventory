@@ -42,6 +42,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET' && isset($_GET['live_custody
     echo json_encode([
         'html' => $card,
         'holder' => $custody['emp_name'] ?: ($custody['type'] === 'assigned' ? 'Assigned' : 'In stock'),
+        'current_asset' => $live['current_asset'],
     ], JSON_INVALID_UTF8_SUBSTITUTE);
     exit;
 }
@@ -103,13 +104,26 @@ $search_term = trim($_GET['search'] ?? ($_GET['serial'] ?? ($_GET['q'] ?? '')));
 $matches = [];
 $journey = null;
 $error_message = '';
+$tag_ambiguity = false;
 
 if ($search_term !== '') {
-    // First attempt direct journey lookup
-    $journey = get_product_complete_journey($pdo, $search_term, $enforced_company);
+    $selected_asset_id = filter_var($_GET['asset'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: null;
+    $journey = get_product_complete_journey($pdo, $search_term, $enforced_company, null, $selected_asset_id);
+    if ($selected_asset_id === null && empty($journey['searched_old_asset_tag'])) {
+        $ids = journey_asset_tag_aliases($pdo, $search_term, $enforced_company);
+        if ($ids && !empty($journey['identity']['asset_id'])) {
+            $ids[] = $journey['identity']['asset_id'];
+        }
+        $ids = array_unique($ids);
+        if (count($ids) > 1) {
+            $matches = find_matching_assets($pdo, $search_term, $enforced_company, $ids);
+            $journey = null;
+            $tag_ambiguity = true;
+        }
+    }
     
     // If not exact or if user entered a partial query, check matches
-    if (!$journey) {
+    if (!$journey && !$tag_ambiguity) {
         $matches = find_matching_assets($pdo, $search_term, $enforced_company);
         if (count($matches) === 1) {
             $single_serial = !empty($matches[0]['purbani_serial_number']) ? $matches[0]['purbani_serial_number'] : $matches[0]['prd_serial_number'];
@@ -209,7 +223,7 @@ if ($search_term !== '') {
                       <?php endif; ?>
                     </td>
                     <td class="text-end pe-3">
-                      <a href="product_journey.php?search=<?= urlencode($sn) ?>" class="btn btn-sm btn-primary px-3 py-1 rounded-2">
+                      <a href="product_journey.php?<?= htmlspecialchars(http_build_query($tag_ambiguity ? ['search' => $search_term, 'asset' => $m['asset_id']] : ['search' => $sn])) ?>" class="btn btn-sm btn-primary px-3 py-1 rounded-2">
                         View Journey <i class="fas fa-arrow-right ms-1"></i>
                       </a>
                     </td>
@@ -231,6 +245,31 @@ if ($search_term !== '') {
               static fn(string $line): bool => $line !== ''
           ));
       ?>
+        <?php if ($journey['searched_old_asset_tag'] !== ''): ?>
+          <dialog id="journeyRetagNotice" class="journey-retag-notice no-print" aria-labelledby="journeyRetagTitle">
+            <header class="journey-retag-header">
+              <span class="journey-retag-icon" aria-hidden="true"><i class="fas fa-arrow-right-arrow-left"></i></span>
+              <h2 id="journeyRetagTitle">Asset transferred</h2>
+              <button type="submit" form="journeyRetagActions" class="journey-retag-close" aria-label="Close">×</button>
+            </header>
+            <div class="journey-retag-flow">
+              <dl class="journey-retag-source">
+                <dt>Previous Asset Tag</dt>
+                <dd><?= htmlspecialchars($journey['searched_old_asset_tag']) ?></dd>
+              </dl>
+              <span class="journey-retag-direction" aria-hidden="true">→</span>
+              <dl class="journey-retag-destination">
+                <dt>Current Asset Tag</dt>
+                <dd data-current-tag><?= htmlspecialchars($journey['current_asset_tag'] ?: 'Not recorded') ?></dd>
+                <dt class="journey-retag-office-label">Current Office</dt>
+                <dd data-current-office><?= htmlspecialchars($id['company_code'] ?: 'Not recorded') ?></dd>
+              </dl>
+            </div>
+            <form id="journeyRetagActions" method="dialog" class="journey-retag-actions">
+              <button type="submit" class="btn btn-primary" autofocus>View Journey <span aria-hidden="true">→</span></button>
+            </form>
+          </dialog>
+        <?php endif; ?>
         <!-- Asset Identity Hero Card -->
         <div class="asset-hero-card">
           <div class="d-flex align-items-center gap-3">
@@ -410,8 +449,26 @@ if ($search_term !== '') {
                           <?= htmlspecialchars($event['summary']) ?>
                         </p>
 
-                        <!-- Key-Value Metadata Grid -->
-                        <?php if (!empty($event['details'])): ?>
+                        <?php if (!empty($event['transfer_cards'])): ?>
+                          <div class="journey-transfer-cards">
+                            <?php foreach ($event['transfer_cards'] as $cardTitle => $fields): ?>
+                              <section class="journey-transfer-card" aria-label="<?= htmlspecialchars($cardTitle) ?>">
+                                <div class="journey-transfer-card-title"><?= htmlspecialchars($cardTitle) ?></div>
+                                <dl class="journey-transfer-fields">
+                                  <?php foreach ($fields as $label => $value): ?>
+                                    <div>
+                                      <dt><?= htmlspecialchars($label) ?></dt>
+                                      <dd><?= htmlspecialchars($value !== '' ? $value : 'Not recorded') ?></dd>
+                                    </div>
+                                  <?php endforeach; ?>
+                                </dl>
+                              </section>
+                            <?php endforeach; ?>
+                          </div>
+                          <?php if (!empty($event['recorded_at'])): ?>
+                            <div class="journey-transfer-recorded">Recorded at <?= htmlspecialchars($event['recorded_at']) ?></div>
+                          <?php endif; ?>
+                        <?php elseif (!empty($event['details'])): ?>
                           <div class="bg-light p-2.5 rounded-2 border mb-2">
                             <div class="row g-2">
                               <?php foreach ($event['details'] as $lbl => $val): if ($val === '' || $val === null) continue; ?>

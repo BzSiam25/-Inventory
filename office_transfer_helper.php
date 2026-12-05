@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__.'/internal_transfer_helper.php';
+require_once __DIR__.'/stock_purchase_provenance.php';
 
 require_once __DIR__.'/employee_lookup_helper.php';
 function office_employee_companies(string $company): array {return employee_company_aliases($company);}
@@ -53,7 +54,14 @@ function process_office_asset_transfer($pdo,int $assetId,string $destination,str
         do{$tag=$destination.'-'.$code.'-'.$serial;$collision=$pdo->officeTransferTagExists($tag,$assetId);if($collision)$serial++;}while($collision);
         foreach(['name'=>'purchased_for_user','emp_id'=>'purchased_for_user_id','designation'=>'purchased_for_user_designation','department'=>'purchased_for_dept','section'=>'purchased_for_user_section','company'=>'purchased_for_user_company'] as $key=>$column){if(!isset($fields[$column])||trim((string)$fields[$column])==='')$fields[$column]=$origin[$key]??'';}
         $fields=array_replace($fields,['existing_user'=>$after['name'],'existing_user_name'=>$after['name'],'existing_user_id'=>$after['emp_id'],'existing_user_designation'=>$after['designation'],'existing_dept'=>$after['department'],'existing_section'=>$after['section'],'existing_company'=>$destination,'existing_user_email'=>$after['email'],'allocation_scope'=>'employee','old_user'=>$before['name'],'assign_date'=>$date]);
-        $fields['office_transfer']=['from_company'=>$source,'to_company'=>$destination,'received_on'=>$date,'previous_holder'=>$before,'purchase_origin'=>$origin,'original_asset_tag'=>$fields['office_transfer']['original_asset_tag']??$asset['purbani_serial_number']];
+        $originalTag = (string)(($fields['office_transfer']['original_asset_tag'] ?? '') ?: $asset['purbani_serial_number']);
+        if (empty($fields['registration_stock_office'])) {
+            $receipt = inventory_asset_registration_receipt($pdo, (int)($fields['stock_in_id'] ?? $fields['source_stock_in_id'] ?? 0), $originalTag, (string)($asset['prd_serial_number'] ?? ''));
+            if (!empty($receipt['company_code'])) {
+                $fields['registration_stock_office'] = $receipt['company_code'];
+            }
+        }
+        $fields['office_transfer']=['from_company'=>$source,'to_company'=>$destination,'received_on'=>$date,'previous_holder'=>$before,'purchase_origin'=>$origin,'original_asset_tag'=>$originalTag];
         $details=['event'=>'office_transfer','asset_id'=>$assetId,'item_name'=>$asset['item_name'],'brand_model'=>$asset['brand_model'],'hardware_serial'=>$asset['prd_serial_number'],'old_asset_tag'=>$asset['purbani_serial_number'],'new_asset_tag'=>$tag,'from'=>$before,'to'=>$after,'purchase_origin'=>$origin,'handover_date'=>$date,'note'=>$note];
         $pdo->prepare('INSERT INTO transfer_history(transfer_date,transfer_datetime,from_company_code,to_location,category,purbani_serial_number,serial_no,emp_id,internal_transfer_details) VALUES (?,NOW(),?,?,?,?,?,?,?)')->execute([$date,$source,$destination,$asset['slug'],$asset['purbani_serial_number'],$serial,$_SESSION['emp_id']??'0',json_encode($details,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR)]);
         $historyId=(int)$pdo->lastInsertId();$fields['office_transfer']['history_id']=$historyId;

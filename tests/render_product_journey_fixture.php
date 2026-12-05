@@ -27,7 +27,11 @@ $categoryId = (int)$pdo->query("SELECT id FROM categories WHERE slug='laptop'")-
 if (!$categoryId) throw new RuntimeException('Laptop category is missing.');
 
 $tag = 'JOURNEY-UI-' . bin2hex(random_bytes(6));
-$recipient = ['emp_id' => '99000003', 'name' => 'QA Office Recipient', 'company' => 'KTL'];
+$oldTag = 'HO-' . $tag;
+$recipient = [
+    'emp_id' => '99000003', 'name' => 'QA Office Recipient', 'company' => 'KTL',
+    'designation' => 'QA Office Officer', 'section' => 'QA Office Section', 'department' => 'QA Office Department',
+];
 $prior = [
     'emp_id' => '99000002', 'name' => 'QA Internal Recipient', 'company' => 'HO',
     'designation' => 'QA Officer', 'section' => 'QA Section', 'department' => 'QA Department',
@@ -43,12 +47,30 @@ try {
     $assetId = (int)$pdo->lastInsertId();
     $insert = $pdo->prepare("INSERT INTO transfer_history (transfer_date, transfer_datetime, from_company_code, to_location, category, purbani_serial_number, serial_no, emp_id, internal_transfer_details)
                              VALUES (?, ?, 'HO', ?, 'laptop', ?, 0, 0, ?)");
-    $office = ['event' => 'office_transfer', 'asset_id' => $assetId, 'handover_date' => '2026-10-05', 'from' => $prior, 'to' => $recipient];
+    $office = ['event' => 'office_transfer', 'asset_id' => $assetId, 'handover_date' => '2026-10-05', 'from' => $prior, 'to' => $recipient,
+        'old_asset_tag' => $oldTag, 'new_asset_tag' => $tag];
     $internal = ['asset_id' => $assetId, 'handover_date' => '2026-10-02', 'from' => ['emp_id' => '99000001', 'name' => 'QA Original Holder'], 'to' => $prior];
+    $stock = ['kind' => 'stock', 'name' => 'Old Stock In — Available', 'department' => 'IT Store'];
+    $return = [
+        'event' => 'it_clearance_return', 'asset_id' => $assetId, 'handover_date' => '2026-10-01',
+        'from' => ['emp_id' => '99000001', 'name' => 'QA Original Holder'], 'to' => $stock,
+    ];
+    $reassignment = [
+        'event' => 'return_stock_reassign', 'asset_id' => $assetId, 'handover_date' => '2026-10-01',
+        'from' => $stock,
+        'to' => ['name' => 'QA Stock Recipient', 'emp_id' => '99000004', 'designation' => 'QA Stock Officer', 'section' => 'QA Stock Section', 'department' => 'QA Stock Department'],
+    ];
+    $insert->execute(['2026-10-01 09:00:00', '2026-10-01 09:00:00', 'HO', $tag, json_encode($return)]);
+    $insert->execute(['2026-10-01 10:00:00', '2026-10-01 10:00:00', 'HO', $tag, json_encode($reassignment)]);
     $insert->execute(['2026-10-05 00:00:00', '2026-10-05 11:00:00', 'KTL', $tag, json_encode($office)]);
     $insert->execute(['2026-10-02 09:00:00', '2026-10-02 09:00:00', 'HO', $tag, json_encode($internal)]);
 
-    $_GET = ['search' => $tag];
+    $reused = in_array('--reused-tag', $argv, true);
+    if ($reused) {
+        $pdo->prepare("INSERT INTO assets (category_id, company_code, purbani_serial_number, prd_serial_number, item_name, brand_model)
+            VALUES (?, 'HO', ?, ?, 'Laptop', 'QA New Asset')")->execute([$categoryId, $oldTag, $oldTag . '-REUSED']);
+    }
+    $_GET = ['search' => ($reused || in_array('--old-tag', $argv, true)) ? $oldTag : $tag];
     ob_start();
     try {
         require __DIR__ . '/../product_journey.php';
@@ -67,4 +89,4 @@ if ((int)$check->fetchColumn() !== 0) throw new RuntimeException('Journey fixtur
 $check = $pdo->prepare('SELECT COUNT(*) FROM transfer_history WHERE purbani_serial_number=?');
 $check->execute([$tag]);
 if ((int)$check->fetchColumn() !== 0) throw new RuntimeException('Journey transfer fixtures did not roll back.');
-echo json_encode(['html' => $html, 'tag' => $tag], JSON_THROW_ON_ERROR);
+echo json_encode(['html' => $html, 'tag' => $tag, 'oldTag' => $oldTag], JSON_THROW_ON_ERROR);

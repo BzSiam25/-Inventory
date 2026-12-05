@@ -1,4 +1,44 @@
 <?php
+function inventory_asset_registration_receipt(PDO $pdo, int $stockId, string $tag, string $hardware = ''): ?array {
+    $columns = 'SELECT company_code, purbani_serial_number FROM stock_in';
+    $hardware = trim($hardware);
+    $knownHardware = $hardware !== '' && !in_array(strtolower($hardware), ['n/a', 'na', '0', '-', 'unknown'], true);
+    try {
+        if ($stockId > 0) {
+            $query = $pdo->prepare($columns . ' WHERE id = ?');
+            $query->execute([$stockId]);
+            if ($receipt = $query->fetch(PDO::FETCH_ASSOC)) {
+                return $receipt;
+            }
+        }
+        if ($tag !== '') {
+            $sql = $columns . ' WHERE purbani_serial_number = ?';
+            $params = [$tag];
+            if ($knownHardware) {
+                $sql .= " AND (prd_serial_number = ? OR product_serial_number = ?
+                    OR (LOWER(TRIM(COALESCE(prd_serial_number, ''))) IN ('', 'n/a', 'na', '0', '-', 'unknown')
+                        AND LOWER(TRIM(COALESCE(product_serial_number, ''))) IN ('', 'n/a', 'na', '0', '-', 'unknown')))";
+                $params[] = $hardware;
+                $params[] = $hardware;
+            }
+            $query = $pdo->prepare($sql . ' ORDER BY id ASC LIMIT 1');
+            $query->execute($params);
+            if ($receipt = $query->fetch(PDO::FETCH_ASSOC)) {
+                return $receipt;
+            }
+        }
+        if ($knownHardware) {
+            $query = $pdo->prepare($columns . ' WHERE prd_serial_number = ? OR product_serial_number = ? LIMIT 2');
+            $query->execute([$hardware, $hardware]);
+            $matches = $query->fetchAll(PDO::FETCH_ASSOC);
+            return count($matches) === 1 ? $matches[0] : null;
+        }
+    } catch (PDOException $e) {
+        return null;
+    }
+    return null;
+}
+
 function preserve_assigned_stock_purchase($pdo,array $stock,string $company,string $assetTag,string $hardware): void {
     $where=[];$params=[$company];
     if($assetTag!==''){$where[]='purbani_serial_number=?';$params[]=$assetTag;}
@@ -7,6 +47,10 @@ function preserve_assigned_stock_purchase($pdo,array $stock,string $company,stri
     $q=$pdo->prepare('SELECT id,custom_fields,unit_price FROM assets WHERE company_code=? AND delete_flag=0 AND ('.implode(' OR ',$where).') ORDER BY id DESC LIMIT 2');$q->execute($params);$assets=$q->fetchAll(PDO::FETCH_ASSOC);
     if(count($assets)!==1)throw new RuntimeException('Cannot uniquely link the assigned asset to its purchase record.');
     $asset=$assets[0];$custom=json_decode($asset['custom_fields']??'{}',true)?:[];$custom['stock_in_id']=(int)$stock['id'];
+    $stockOffice = trim((string)($stock['company_code'] ?? ''));
+    if (empty($custom['registration_stock_office']) && $stockOffice !== '') {
+        $custom['registration_stock_office'] = $stockOffice;
+    }
     if(!empty($stock['vendor_receipt_id']))$custom['purchase_receipt_id']=(int)$stock['vendor_receipt_id'];
     if(!empty($stock['requisition_id']))$custom['requisition_id']=(string)$stock['requisition_id'];
     if(!empty($stock['requisition_item_id']))$custom['requisition_item_id']=(int)$stock['requisition_item_id'];

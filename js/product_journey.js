@@ -1,6 +1,9 @@
 (() => {
   'use strict';
 
+  const retagNotice = document.getElementById('journeyRetagNotice');
+  if (retagNotice) retagNotice.showModal();
+
   const layout = document.querySelector('.journey-detail-layout');
   if (!layout) return;
 
@@ -119,6 +122,10 @@
       try {
         const response = await fetch(url, { cache: 'no-store', credentials: 'same-origin', signal: AbortSignal.timeout(8000) });
         if (response.redirected || [401, 403, 404].includes(response.status)) {
+          if (retagNotice) {
+            retagNotice.querySelector('[data-current-office]').textContent = 'Unavailable';
+            retagNotice.querySelector('[data-current-tag]').textContent = 'Unavailable';
+          }
           cardHtml = '';
           custody.textContent = 'Current custody is no longer available.';
           custodyOverview.textContent = 'Unavailable';
@@ -126,6 +133,10 @@
         }
         if (!response.ok) return;
         const data = await response.json();
+        if (retagNotice && data.current_asset) {
+          retagNotice.querySelector('[data-current-office]').textContent = data.current_asset.company || 'Not recorded';
+          retagNotice.querySelector('[data-current-tag]').textContent = data.current_asset.tag || 'Not recorded';
+        }
         if (typeof data.html !== 'string' || typeof data.holder !== 'string') return;
         if (data.html !== cardHtml) {
           custody.innerHTML = data.html;
