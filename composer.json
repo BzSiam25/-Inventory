@@ -3,7 +3,7 @@
     "type": "project",
     "license": "MIT",
     "require": {
-        "phpoffice/phpspreadsheet": "^3.8",
+        "phpoffice/phpspreadsheet": "^3.10.8",
         "tecnickcom/tcpdf": "^6.8"
     },
     "config": {
