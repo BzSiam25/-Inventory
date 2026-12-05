@@ -5,7 +5,7 @@ const { chromium } = require('playwright');
   const start = source.indexOf('    const emailInfoRemainingMs =');
   const code = source.slice(start, source.indexOf('    const pendingEmailRequests =', start)).replace(/<\?=[\s\S]*?\?>/g, '600');
   const html = source.slice(source.indexOf('<dialog id="emailHandoverDialog"'), source.indexOf('</dialog>', source.indexOf('<dialog id="emailHandoverDialog"')) + 9).replace(/<\?=[\s\S]*?\?>/g, '2026-11-01');
-  const browser = await chromium.launch({headless:true, executablePath:'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'});
+  const browser = await chromium.launch({headless:true, executablePath:require('./qa/runtime.cjs').browserExecutable});
   try {
     for (const success of [true, false]) {
       const page = await browser.newPage();

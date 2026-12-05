@@ -2,12 +2,24 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const {chromium} = require('playwright');
+const {startDocumentServer} = require('./qa/document-server.cjs');
 
 (async () => {
-    const browser = await chromium.launch({headless:true, executablePath:'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'});
+    const browser = await chromium.launch({headless:true, executablePath:require('./qa/runtime.cjs').browserExecutable});
+    let server;
     try {
         const page = await browser.newPage({viewport:{width:1366,height:900}});
         const html = fs.readFileSync(path.join(os.tmpdir(), 'inventory-service-form.html'), 'utf8');
+        const printHtml = fs.readFileSync(path.join(os.tmpdir(), 'inventory-service-print.html'), 'utf8');
+        server = await startDocumentServer((method, url, fields) => {
+            if (url.pathname === '/print_service_req.php') return { html: printHtml };
+            if (url.pathname !== '/service_requisition.php') return { status: 404 };
+            if (method !== 'POST') return { html };
+            if (!fields.get('csrf') || !fields.get('items[0][item_name]') || !fields.get('items[0][purpose_reason]')) {
+                throw Error('Save omitted required fields');
+            }
+            return { status: 303, headers: { Location: '/print_service_req.php?req_id=HO-Service-2026-01' } };
+        });
         await page.route('**/*', async route => {
             const url = new URL(route.request().url());
             if (url.pathname === '/service_requisition.php' && url.searchParams.has('lookup')) {
@@ -20,13 +32,7 @@ const {chromium} = require('playwright');
             }
             if(url.hostname==='cdn.jsdelivr.net'&&url.pathname.endsWith('bootstrap.min.css'))return route.fulfill({contentType:'text/css',body:fs.readFileSync(path.join(os.tmpdir(),'inventory-service-bootstrap.css'))});
             if(url.pathname.startsWith('/img/')){const local=path.join(process.cwd(),url.pathname.slice(1));if(fs.existsSync(local))return route.fulfill({contentType:'image/png',body:fs.readFileSync(local)});}
-            if(url.pathname==='/print_service_req.php')return route.fulfill({contentType:'text/html',body:fs.readFileSync(path.join(os.tmpdir(),'inventory-service-print.html'),'utf8')});
-            if (url.pathname === '/service_requisition.php' && route.request().method() === 'POST') {
-                const fields=new URLSearchParams(route.request().postData());
-                if(!fields.get('csrf')||!fields.get('items[0][item_name]')||!fields.get('items[0][purpose_reason]'))throw Error('Save omitted required fields');
-                return route.fulfill({status:303,headers:{Location:'/print_service_req.php?req_id=HO-Service-2026-01'}});
-            }
-            if (url.pathname === '/service_requisition.php') return route.fulfill({contentType:'text/html',body:html});
+            if (url.origin === server.origin && ['/print_service_req.php', '/service_requisition.php'].includes(url.pathname)) return route.continue();
             if (url.pathname.startsWith('/js/') || url.pathname.startsWith('/css/')) {
                 const local = path.join(process.cwd(), url.pathname.slice(1));
                 if (fs.existsSync(local)) return route.fulfill({contentType:url.pathname.endsWith('.css')?'text/css':'text/javascript',body:fs.readFileSync(local)});
@@ -35,7 +41,7 @@ const {chromium} = require('playwright');
         });
         const errors = [];
         page.on('pageerror', error => errors.push(error.message));
-        await page.goto('https://inventory.test/service_requisition.php');
+        await page.goto(server.origin + '/service_requisition.php');
         await page.locator('.service-item').waitFor();
         if((await page.locator('.service-heading').boundingBox()).y>100)throw Error('Form starts below sidebar');
         await page.locator('[name="emp_id"]').fill('12345');
@@ -92,5 +98,8 @@ const {chromium} = require('playwright');
         await page.screenshot({path:path.join(os.tmpdir(),'inventory-service-print.png'),fullPage:true});
         if (errors.length) throw new Error(errors.join('\n'));
         console.log('PASS: real rendered service form, requester and asset lookup, item controls, validation and mobile width.');
-    } finally { await browser.close(); }
+    } finally {
+        await browser.close();
+        if (server) await server.close();
+    }
 })().catch(error => { console.error(error.message); process.exit(1); });

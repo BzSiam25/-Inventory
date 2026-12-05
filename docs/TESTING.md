@@ -1,5 +1,21 @@
 # Testing
 
+## Full QA from a fresh clone
+
+Use a clean checkout with PHP and PDO MySQL, Composer, Node.js, Python 3, and a disposable local MariaDB or MySQL schema. Create `inventory_qa` and a dedicated account with privileges on that schema only. Import [the baseline schema](../database/schema/inventory_db.sql) into the empty QA schema, then set `DB_HOST=127.0.0.1`, `DB_PORT`, `DB_DATABASE=inventory_qa`, `DB_USERNAME` and `DB_PASSWORD` in your shell. Names such as `inventory_qa_local` also work.
+
+```sh
+composer install --no-interaction
+npm ci
+npx playwright install chromium
+php tests/qa/schema.php initialize
+npm run qa
+```
+
+On Linux, use `npx playwright install --with-deps chromium` to install the browser's system dependencies. On Windows, set `PHP_BINARY` or `PYTHON_BINARY` to the appropriate executable if it is unavailable on `PATH`. Set `BROWSER_EXECUTABLE` to select an existing browser installation. The scripts also recognize XAMPP PHP and Microsoft Edge at their default Windows paths.
+
+Use `npm run qa:browser` to run the browser and HTTP checks with the same database setup. The runner renders the required pages with synthetic data, builds fixtures from the pinned npm dependencies and writes logs and screenshots under the ignored `test-results/` directory. The runner checks the active schema and account grants before running PHP integration tests or the browser fixture preparation. Use a separate checkout from any live web root so file-writing tests also run in isolation.
+
 ## Checks that do not connect to a database
 
 ```sh
@@ -53,10 +69,9 @@ Set `PHP_BINARY` when PHP is not available as `php` on your path. Stock consiste
 
 ## Browser checks
 
-Existing browser scripts require Node.js and `playwright`, installed outside or in an ignored local `node_modules` directory:
+The full QA runner installs no dependencies at runtime. After the setup above, use `npm run qa:browser` to prepare fixtures and run every browser script. Self-contained checks can also run individually, for example:
 
 ```sh
-npm install --no-save --package-lock=false playwright
 node tests/email_progress_ui.cjs
 node tests/internal_transfer_ui.cjs
 node tests/internal_office_assets_ui.cjs
@@ -86,26 +101,13 @@ The [Old Stock Assignment test](../tests/old_stock_assignment_ui.cjs) checks the
 
 The [Stock Records modal test](../tests/stock_records_modal_ui.cjs) checks `Asset Tag` and `Hardware S/N` through the label elements' text content. The previous `innerText()` assertion sometimes read `HARDWARE S/N` because the modal stylesheet renders labels in uppercase. Reading the label text directly keeps the assertion stable while the modal opens.
 
-Some page-layout scripts need a local rendered HTML fixture first. For example, in PowerShell:
-
-```powershell
-$env:INVENTORY_RENDER_OUTPUT = Join-Path $env:TEMP 'inventory-return-render.html'
-php tests/render_product_view.php employee_returns.php HO
-node tests/return_stock_ui.cjs
-
-$env:INVENTORY_RENDER_OUTPUT = Join-Path $env:TEMP 'inventory-sidebar-check.html'
-php tests/render_product_view.php dashboard.php HO
-node tests/sidebar_layout_ui.cjs
-Remove-Item Env:INVENTORY_RENDER_OUTPUT
-```
-
-Rendered fixtures can contain application data. Keep them in ignored temporary storage and never attach production fixture HTML to an issue or commit.
+The QA runner generates the rendered HTML required by the layout tests. Keep those artifacts in the ignored results directory and use synthetic fixtures.
 
 For a manual regression pass, follow one synthetic asset from requisition through partial and final receipt, Stock Out, internal handover and office transfer. Check the requisition link in Purchase History, the previous holder and custody dates in Product Journey, and the selected rows and columns in All Table Data exports. In Add Asset, hide an optional field, reload, restore it and confirm its saved value remains visible in Edit and View. Record Pass, Fail and any missing prerequisites separately.
 
 ## Current CI scope
 
-CI uses PHP 8.1/8.2 for Composer metadata, syntax and database-free tests, then checks the Docker build. Integration and browser tests are separate checks with the prerequisites above; they are not reported as covered by that CI workflow.
+CI uses PHP 8.1 and 8.2 for Composer metadata, syntax and database-free tests, then checks the Docker build. The Full QA job uses its own MariaDB service, a schema-only account, Chromium and the same `npm run qa` command as a local checkout. It imports only the baseline schema and reports fixture or test failures in GitHub Actions.
 
 ### Old Stock Assignment CI rerun
 

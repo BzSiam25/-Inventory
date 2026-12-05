@@ -2,7 +2,7 @@ const assert=require('node:assert/strict');
 const {chromium}=require('playwright');
 const path=require('node:path');
 (async()=>{
- const browser=await chromium.launch({headless:true,executablePath:process.env.BROWSER_EXECUTABLE||'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'});
+ const browser=await chromium.launch({headless:true,executablePath:require('./qa/runtime.cjs').browserExecutable});
  try{
   const page=await browser.newPage({viewport:{width:1200,height:900}});
   const state={assigned:2,stock:3,fail:false,requests:0};

@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict'),path=require('node:path');
 const {chromium}=require('playwright');
 (async()=>{
- const browser=await chromium.launch({headless:true,executablePath:process.env.BROWSER_EXECUTABLE||'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'});
+ const browser=await chromium.launch({headless:true,executablePath:require('./qa/runtime.cjs').browserExecutable});
  try{
   const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
   const asset={id:7,name:'Test Laptop',serial:'TEST-7',version:'fixture-version',mode:'employee',holder:{name:'Current User',emp_id:'101',department:'IT',section:'Support'}};

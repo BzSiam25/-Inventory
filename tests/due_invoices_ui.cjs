@@ -1,5 +1,5 @@
 const fs=require('fs'),{chromium}=require('playwright');
-(async()=>{const browser=await chromium.launch({headless:true,executablePath:'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'});try{
+(async()=>{const browser=await chromium.launch({headless:true,executablePath:require('./qa/runtime.cjs').browserExecutable});try{
  const source=fs.readFileSync('due_products.php','utf8');const start=source.indexOf('<dialog id="receiveDialog"');const dialog=source.slice(start,source.indexOf('</dialog>',start)+9).replace(/<\?=[\s\S]*?\?>/g,'TEST-CSRF');
  for(const mode of ['saved','exhausted','new','other-product']){
   const page=await browser.newPage();await page.setContent('<button data-action="open-receive" data-req-id="TEST-REQ" data-item-id="11" data-due-qty="'+(mode==='new'?5:1)+'" data-company="HO" data-item-name="Mouse">Receive</button>'+dialog);

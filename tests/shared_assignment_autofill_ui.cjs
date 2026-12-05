@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const {chromium}=require('playwright');
-(async()=>{const browser=await chromium.launch({headless:true,executablePath:process.env.BROWSER_EXECUTABLE||'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'});try{
+(async()=>{const browser=await chromium.launch({headless:true,executablePath:require('./qa/runtime.cjs').browserExecutable});try{
 const page=await browser.newPage();
 const dept={scope:'department',department:'IT',section:'Infrastructure',room:'Room 3'},office={scope:'office',department:'',section:'',room:'Lake Office'};
 await page.setContent('<form id="sharedAssignmentForm"><select id="scope"><option value="department">Department</option><option value="office">Office</option></select><select id="department"><option value="">Choose</option><option>IT</option></select><select id="section"></select><input id="room"><input id="stockFilter"><span id="assignmentAutofillStatus"></span><span id="assignmentSelectedCount"></span><table><tbody>'+[dept,dept,office].map((d,i)=>`<tr data-destination='${JSON.stringify(d)}'><td><input type="checkbox" name="stock_ids[]" value="${i}"></td></tr>`).join('')+'</tbody></table></form>');

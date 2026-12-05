@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict'),path=require('path'),{execFileSync}=require('node:child_process'),{chromium}=require('playwright');
-(async()=>{const browser=await chromium.launch({headless:true,executablePath:'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'});try{
+(async()=>{const browser=await chromium.launch({headless:true,executablePath:require('./qa/runtime.cjs').browserExecutable});try{
  for(const category of ['bar-code-scanner','laptop','printer']){
-  const card=execFileSync('C:/xampp/php/php.exe',['-r',`$_SERVER['PHP_SELF']='category_template.php';$category='${category}';$company_code='HO';include 'stock_in_autofill_card.php';`],{cwd:path.join(__dirname,'..'),encoding:'utf8'});
+  const card=execFileSync(require('./qa/runtime.cjs').php,['-r',`$_SERVER['PHP_SELF']='category_template.php';$category='${category}';$company_code='HO';include 'stock_in_autofill_card.php';`],{cwd:path.join(__dirname,'..'),encoding:'utf8'});
   const input=name=>`<input id="${name}" name="${name}">`;
   const fields=['prd_serial_number','purbani_serial_number','serial_no','specification','processor','ram','nv','scan_rate','purchase_from','purchase_date','warranty_period','replacement_warranty','service_warranty','purchase_for','purchased_for_user_id','purchase_for_user_department','purchase_for_user_section','existing_user','existing_user_id','existing_dept','existing_section','comments','present_condition','unit_price'];
   const html=`<!doctype html><form id="assetForm"><select id="company_code" name="company_code"><option value="" selected>Choose company</option><option value="HO">HO</option><option value="KTL">KTL</option></select><select id="unique_code" name="unique_code"><option value="">Choose code</option><option value="BS">BS</option></select>${card}${input('brand_model')}${fields.map(input).join('')}</form><form id="unrelated"><input name="company_code" value="UNRELATED"></form>`;

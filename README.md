@@ -104,7 +104,7 @@ php tests/requisition_vendor_lines.php
 
 Database and browser checks have additional prerequisites. See [testing](docs/TESTING.md). Integration fixtures use transactions and roll back, but should still run against a disposable test database. Maintenance scripts can modify real data and are not a general test suite.
 
-CI validates Composer metadata, lints PHP, runs database-free checks and verifies the Docker build. It does **not** prove that production database migrations or browser workflows passed.
+CI validates Composer metadata, lints PHP, runs database-free checks and verifies the Docker build. The Full QA job runs the integration and browser checks on a freshly initialized MariaDB service with synthetic fixtures. [Full QA from a fresh clone](docs/TESTING.md#full-qa-from-a-fresh-clone)
 
 The CI rerun for the Old Stock Assignment test fix (`f3685de`) finished with **3 passed, 0 failed**. PHP 8.1 checks, PHP 8.2 checks and Docker build all passed. [GitHub Actions attempt 2](https://github.com/BzSiam25/-Inventory/actions/runs/46841011888/attempts/2)
 

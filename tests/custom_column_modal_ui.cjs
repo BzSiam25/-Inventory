@@ -1,5 +1,5 @@
 const fs=require('fs'),path=require('path'),assert=require('node:assert/strict'),{chromium}=require('playwright');
-(async()=>{const browser=await chromium.launch({headless:true,executablePath:'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'});try{
+(async()=>{const browser=await chromium.launch({headless:true,executablePath:require('./qa/runtime.cjs').browserExecutable});try{
  const page=await browser.newPage({viewport:{width:1120,height:600}}),errors=[];page.on('pageerror',error=>errors.push(error.message));let posted=null;
  await page.route('**/*',route=>{const u=new URL(route.request().url());
   if(u.hostname==='column.test'&&u.pathname==='/category_template.php'){if(route.request().method()==='POST'){posted=new URLSearchParams(route.request().postData());return route.fulfill({contentType:'text/html',body:'Column saved in test.'});}return route.fulfill({contentType:'text/html',body:fs.readFileSync('test-results/column-modal-page.html')});}

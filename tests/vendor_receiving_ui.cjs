@@ -2,7 +2,7 @@ const assert=require('node:assert/strict');
 const {chromium}=require('playwright');
 const path=require('node:path');
 (async()=>{
- const browser=await chromium.launch({headless:true,executablePath:process.env.BROWSER_EXECUTABLE||'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'});
+ const browser=await chromium.launch({headless:true,executablePath:require('./qa/runtime.cjs').browserExecutable});
  try {
   const page=await browser.newPage({viewport:{width:1280,height:800}});
   await page.setContent('<form><input name="purchase_from" value="Default"><input name="challan_no" value="INV-1"><table><tbody id="recv_items_tbody"><tr><td>Printer</td><td><input type="number" name="receiving_now[42]" value="5" max="5"></td><td><input name="unit_price[42]" value="10"></td></tr></tbody></table></form>');

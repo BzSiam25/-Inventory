@@ -1,6 +1,6 @@
 const fs=require('fs'),assert=require('node:assert/strict'),{chromium}=require('playwright');
-const schemas=JSON.parse(require('child_process').execFileSync('C:/xampp/php/php.exe',['tests/asset_spec_schema.php','--json'],{encoding:'utf8'}));
-(async()=>{const browser=await chromium.launch({headless:true,executablePath:'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'});try{
+const schemas=JSON.parse(require('child_process').execFileSync(require('./qa/runtime.cjs').php,['tests/asset_spec_schema.php','--json'],{encoding:'utf8'}));
+(async()=>{const browser=await chromium.launch({headless:true,executablePath:require('./qa/runtime.cjs').browserExecutable});try{
  for(const scenario of ['new-shared','extend-shared','five-shops','new-different']){
   const source=fs.readFileSync('due_products.php','utf8'),start=source.indexOf('<dialog id="receiveDialog"');const dialog=source.slice(start,source.indexOf('</dialog>',start)+9).replace(/<\?=[\s\S]*?\?>/g,'TEST-CSRF');
   const page=await browser.newPage({viewport:{width:1366,height:768}});const errors=[];page.on('pageerror',e=>errors.push(e.message));

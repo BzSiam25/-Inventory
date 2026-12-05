@@ -1,5 +1,5 @@
 const {chromium}=require('playwright'),assert=require('node:assert/strict'),path=require('node:path');
-(async()=>{const browser=await chromium.launch({headless:true,executablePath:process.env.BROWSER_EXECUTABLE||'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'});try{
+(async()=>{const browser=await chromium.launch({headless:true,executablePath:require('./qa/runtime.cjs').browserExecutable});try{
  const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
  const states={pending:'Pending',in_progress:'In Progress',created:'Created',handed_over:'Handed Over',blocked:'Blocked',cancelled:'Cancelled'};
  let fail=false;const data={success:true,company:'HO',can_edit:true,requisition:{requisition_id:'TEST-EMAIL'},states,summary:{status:'In Progress',total:2,active:2,completed:0,counts:{pending:1,in_progress:1,created:0,handed_over:0,cancelled:0,blocked:0}},items:[{id:1,suggested_email:'requested',version:'version-1',justification:'Work',progress:{status:'in_progress',owner:{emp_id:'1',name:'IT Person'}}},{id:2,suggested_email:'second',version:'version-2',progress:{status:'pending'}}],owners:[{emp_id:'1',name:'IT Person'}],beneficiaries:[{emp_id:'10',name:'Beneficiary'}],accounts:[{id:11,email:'actual@example.invalid',name:'Beneficiary',emp_id:'10'}],history:[]};

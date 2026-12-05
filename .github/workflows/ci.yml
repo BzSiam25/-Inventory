@@ -58,3 +58,52 @@ jobs:
           tags: inventory-app:ci-test
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  full-qa:
+    name: Full QA (isolated MariaDB and Chromium)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      mariadb:
+        image: mariadb:10.11
+        env:
+          MARIADB_RANDOM_ROOT_PASSWORD: '1'
+          MARIADB_DATABASE: inventory_qa
+          MARIADB_USER: inventory_qa_runner
+          MARIADB_PASSWORD: inventory-qa-service-only
+        ports:
+          - 3306/tcp
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      DB_HOST: 127.0.0.1
+      DB_DATABASE: inventory_qa
+      DB_USERNAME: inventory_qa_runner
+      DB_PASSWORD: inventory-qa-service-only
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: pdo_mysql, mysqli, gd, zip, bcmath, mbstring, dom, xml, xmlreader, xmlwriter, simplexml, fileinfo
+          coverage: none
+          tools: composer:v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install QA dependencies
+        run: |
+          composer install --no-interaction --prefer-dist
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Load the clean QA baseline and run all checks
+        env:
+          DB_PORT: ${{ job.services.mariadb.ports[3306] }}
+          QA_MARIADB_CONTAINER: ${{ job.services.mariadb.id }}
+        run: |
+          docker exec -i -e MYSQL_PWD="$DB_PASSWORD" "$QA_MARIADB_CONTAINER" \
+            mariadb --protocol=TCP -h 127.0.0.1 -u "$DB_USERNAME" "$DB_DATABASE" < database/schema/inventory_db.sql
+          php tests/qa/schema.php initialize
+          npm run qa

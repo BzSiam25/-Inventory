@@ -1,5 +1,5 @@
 const fs=require('fs'),assert=require('node:assert/strict'),{chromium}=require('playwright');
-(async()=>{const browser=await chromium.launch({headless:true,executablePath:'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'});try{
+(async()=>{const browser=await chromium.launch({headless:true,executablePath:require('./qa/runtime.cjs').browserExecutable});try{
  const page=await browser.newPage({viewport:{width:1366,height:768}}),source=fs.readFileSync('due_products.php','utf8'),start=source.indexOf('<dialog id="receiveDialog"');const html=source.slice(start,source.indexOf('</dialog>',start)+9).replace(/<\?=[\s\S]*?\?>/g,'TEST');
  await page.setContent(html);for(const style of ['css/due-tracking.css','css/due_receiving_entries.css','css/receive_window.css'])await page.addStyleTag({path:style});await page.addScriptTag({path:'js/receive_window.js'});await page.evaluate(()=>{const d=document.querySelector('#receiveDialog');d.classList.add('has-shop-mode');d.showModal();});
  const dialog=page.locator('#receiveDialog');assert.equal(await page.locator('[data-resize-edge]').count(),8);

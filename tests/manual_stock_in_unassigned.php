@@ -10,12 +10,9 @@ try {
     $test_token = 'TEST-STK-' . bin2hex(random_bytes(4));
     $test_sn = 'SN-' . bin2hex(random_bytes(4));
 
-    // Get an existing serialized product id
-    $prod_stmt = $pdo->query("SELECT id, category FROM products WHERE tracking_type = 'Serialized Asset' LIMIT 1");
-    $prod = $prod_stmt->fetch(PDO::FETCH_ASSOC);
-    if (!$prod) throw new Exception("No serialized product found");
-
-    $product_id = (int)$prod['id'];
+    $pdo->prepare("INSERT INTO products (product_name, category, current_stock, tracking_type, unit_price)
+        VALUES (?, 'laptop', 0, 'Serialized Asset', 100)")->execute([$test_token]);
+    $product_id = (int) $pdo->lastInsertId();
 
     // Insert into stock_in simulating manual stock in with intended user
     $sql = "INSERT INTO stock_in (

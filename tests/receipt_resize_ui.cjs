@@ -2,7 +2,7 @@ const assert=require('node:assert/strict');
 const path=require('node:path');
 const {chromium}=require('playwright');
 (async()=>{
- const browser=await chromium.launch({headless:true,executablePath:process.env.BROWSER_EXECUTABLE||'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'});
+ const browser=await chromium.launch({headless:true,executablePath:require('./qa/runtime.cjs').browserExecutable});
  try{
   const page=await browser.newPage({viewport:{width:1400,height:1000}});
   await page.setContent('<style>.modal-dialog{position:fixed;left:180px;top:120px;width:900px;height:650px}.modal-content{position:relative;width:100%;height:100%}</style><div id="receiveModal"><div class="modal-dialog"><div class="modal-content"><header>Receive</header></div></div></div>');

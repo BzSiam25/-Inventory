@@ -1,6 +1,6 @@
 const fs=require('fs'),os=require('os'),path=require('path'),{chromium}=require('playwright');
 (async()=>{
- const browser=await chromium.launch({headless:true,executablePath:'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'});
+ const browser=await chromium.launch({headless:true,executablePath:require('./qa/runtime.cjs').browserExecutable});
  try{
   const source=fs.readFileSync('due_products.php','utf8');const start=source.indexOf('<dialog id="serviceReceiveDialog"');
   const html=source.slice(start,source.indexOf('</dialog>',start)+9).replace(/<\?=[\s\S]*?\?>/g,'TEST-CSRF');

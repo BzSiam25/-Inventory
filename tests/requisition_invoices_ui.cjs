@@ -1,5 +1,5 @@
 const fs=require('fs'),{chromium}=require('playwright');
-(async()=>{const browser=await chromium.launch({headless:true,executablePath:'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'});try{
+(async()=>{const browser=await chromium.launch({headless:true,executablePath:require('./qa/runtime.cjs').browserExecutable});try{
  const page=await browser.newPage();await page.setContent('<form id="receiveItemForm"><div class="col-md-6"><input type="file" id="recv_payment_slip_file"></div><input name="sr_date" value="2026-11-03"><input name="purchase_from"><input name="challan_no"><table><tbody id="recv_items_tbody"><tr><td>Mouse</td><td><input name="receiving_now[11]" value="4" max="5"></td></tr><tr><td>Keyboard</td><td><input name="receiving_now[12]" value="0" max="1"></td></tr></tbody></table></form>');
  const invoice={id:1,vendor_name:'Shop A',invoice_no:'INV-1',documents:[{payment_slip_path:'uploads/test.pdf'}],items:{11:{quantity:5,received:0,remaining:5},12:{quantity:1,received:0,remaining:1}}};
  await page.evaluate(invoice=>{window.fetch=async(url,options)=>{const body=options.body;if(body.get('coverage[11]')!=='5'||body.get('coverage[12]')!=='1'||body.getAll('documents[]').length!==1)throw Error('Invoice coverage or single upload lost');return{ok:true,json:async()=>({success:true,invoices:[invoice]})};};},invoice);

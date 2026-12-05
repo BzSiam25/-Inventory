@@ -1,0 +1,95 @@
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+const {chromium}=require('playwright');
+const { browserExecutable } = require('./runtime.cjs');
+const root = process.cwd(), qaDir = path.join(root, 'test-results');
+const mode = process.argv[2];
+const journey = JSON.parse(fs.readFileSync(path.join(qaDir, 'journey-qa.json'), 'utf8'));
+const tableTag = 'KTL-LP-QA';
+const files = {'/server.php':'server-add', '/all_table_data.php':'all-table-page', '/all_data.php':'all-table-laptop'};
+const content=(file,type)=>({body:fs.readFileSync(file),contentType:type});
+async function main(){
+ const browser=await chromium.launch({headless:true,executablePath:browserExecutable});
+ let failed=0;
+ try {
+  if (!['manage-fields', 'journey', 'all-table'].includes(mode)) throw new Error('Unknown workflow check');
+  const context=await browser.newContext({acceptDownloads:true});
+  await context.route('**/*',async route=>{
+   const url=new URL(route.request().url());
+   if(url.pathname.endsWith('jquery-3.7.1.min.js'))return route.fulfill(content(path.join(qaDir,'typing-jquery.js'),'application/javascript'));
+   if(url.pathname.endsWith('bootstrap.min.css'))return route.fulfill(content(path.join(qaDir,'bootstrap-due.css'),'text/css'));
+   if(url.pathname.endsWith('bootstrap.bundle.min.js'))return route.fulfill(content(path.join(qaDir,'bootstrap-access.js'),'application/javascript'));
+   if(url.pathname.endsWith('/1.13.6/js/jquery.dataTables.min.js'))return route.fulfill(content(path.join(qaDir,'all-table-datatables.js'),'application/javascript'));
+   if(url.hostname!=='inventory-qa.test')return route.fulfill({body:''});
+   if(url.pathname==='/all_data.php')assert.equal(url.searchParams.get('company'),'KTL');
+   if(url.pathname === '/product_journey.php') return route.fulfill({contentType:'text/html; charset=utf-8',body:journey.html});
+   if(files[url.pathname])return route.fulfill(content(path.join(qaDir,files[url.pathname]+'.html'),'text/html; charset=utf-8'));
+   if(/^\/(?:css|js)\/[a-zA-Z0-9_.\/-]+$/.test(url.pathname)&&!url.pathname.includes('..')){
+    const file=path.join(root,url.pathname);
+    if(fs.existsSync(file)&&fs.statSync(file).isFile())return route.fulfill(content(file,url.pathname.endsWith('.css')?'text/css':'application/javascript'));
+   }
+   return route.fulfill({body:''});
+  });
+  async function check(label,run){
+   const page=await context.newPage();
+   page.setDefaultTimeout(6500);
+   page.on('pageerror',e=>console.log('PAGE:', e.message));
+   try{await run(page);console.log('PASS: '+label);}
+   catch(error){failed++;console.log('FAIL: '+label+' — '+error.message);}
+   finally{await page.close();}
+  }
+  if (mode === 'manage-fields') await check('Server Add: hide Specification, reload, restore, reload',async page=>{
+   await page.goto('http://inventory-qa.test/server.php');
+   const control=page.locator('#erpFormBodyContainer [name="specification"]'), required=page.locator('#erpFormBodyContainer [name="prd_serial_number"]');
+   const option=page.locator('#entryFieldsDialog input[value="specification:specification"]');
+   await control.waitFor({state:'visible',timeout:8000});
+   await page.locator('#manageEntryFields').click();
+   await option.uncheck();
+   await page.locator('#entryFieldsDialog button[type="submit"]').click();
+   await page.reload();
+   assert.equal(await control.isVisible(),false);
+   assert.equal(await required.isVisible(),true);
+   await page.locator('#manageEntryFields').click();
+   await option.check();
+   await page.locator('#entryFieldsDialog button[type="submit"]').click();
+   await page.reload();
+   await control.waitFor({state:'visible',timeout:5000});
+  });
+  if (mode === 'journey') await check('Product Journey: two numbered Usage Notes and both transfer cards in order',async page=>{
+   await page.goto('http://inventory-qa.test/product_journey.php?search='+encodeURIComponent(journey.tag));
+   const panel=page.locator('#journey-panel-journey');
+   await panel.waitFor({state:'visible',timeout:6000});
+   assert.deepEqual(await panel.locator('.journey-usage-notes li').allTextContents(),['QA first usage note','QA second usage note']);
+   assert.deepEqual((await panel.locator('.timeline-card h6').allTextContents()).filter(title=>title.endsWith('Transfer')),['Internal Transfer','Office Transfer']);
+  });
+  if (mode === 'all-table') await check('All Table Data: Recent opens Laptop in KTL, search, selected Excel and CSV export',async page=>{
+   await page.goto('http://inventory-qa.test/all_table_data.php?company=KTL');
+   await page.locator('.recent-card').filter({hasText:'Laptop'}).click();
+   await page.locator('#ad-page-info').filter({hasText:/Showing/}).waitFor({timeout:8000});
+   await page.locator('#ad-search').fill(tableTag);
+   assert.equal(await page.locator('#myTable tbody tr').count(),1);
+   assert.ok((await page.locator('#myTable tbody').innerText()).includes(tableTag));
+   assert.ok(!(await page.locator('#myTable tbody').innerText()).includes('HO-LP-902'));
+   await page.locator('.ad-row-check').check();
+   const xlsx=require(path.join(root,'js/xlsx.full.min.js'));
+   for(const format of ['xlsx','csv']){
+    await page.locator('#btn-export').click();
+    await page.locator('#ad-cols-none').click();
+    const exportLabel=page.locator('#ad-export-cols label').filter({hasText:/Purbani Serial Number|Purbani Serial No/i});
+    assert.equal(await exportLabel.count(),1);
+    await page.locator('#'+await exportLabel.getAttribute('for')).check();
+    await page.locator('#ad-export-format').selectOption(format);
+    const pending=page.waitForEvent('download',{timeout:8000});
+    await page.locator('#ad-export-go').click();
+    const download=await pending;
+    assert.ok(download.suggestedFilename().endsWith('.'+format));
+    const book=xlsx.read(fs.readFileSync(await download.path()));
+    const rows=xlsx.utils.sheet_to_json(book.Sheets[book.SheetNames[0]],{header:1});
+    assert.equal(rows.length,2);
+    assert.deepEqual(rows[1],[tableTag]);
+    await page.locator('#adExportModal').waitFor({state:'hidden',timeout:5000});
+   }
+  });
+ }finally{await browser.close();}
+ if(failed)process.exitCode=1;
+}
+main().catch(e=>{console.error(e.message);process.exitCode=1;});

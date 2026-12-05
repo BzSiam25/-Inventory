@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict'),path=require('node:path'),os=require('node:os');
 const {chromium}=require('playwright');
-(async()=>{const browser=await chromium.launch({headless:true,executablePath:process.env.BROWSER_EXECUTABLE||'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'});try{
+(async()=>{const browser=await chromium.launch({headless:true,executablePath:require('./qa/runtime.cjs').browserExecutable});try{
  const page=await browser.newPage({viewport:{width:1280,height:850}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
  const employee={emp_id:'102',name:'Receiving Employee',department:'Finance',section:'Accounts',designation:'Officer',date_of_joining:'2020-05-16'};
  const asset={id:7,name:'Laptop',serial:'HO-LP-7',holder:{emp_id:'101',name:'Previous Employee'},version:'test-version'};

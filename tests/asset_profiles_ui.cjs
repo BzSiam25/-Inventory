@@ -5,7 +5,7 @@ const os = require('node:os');
 const { chromium } = require('playwright');
 const root = path.resolve(__dirname, '..');
 (async () => {
-  const browser = await chromium.launch({ headless: true, executablePath: 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe' });
+  const browser = await chromium.launch({ headless: true, executablePath: require('./qa/runtime.cjs').browserExecutable });
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
     const errors = []; page.on('pageerror', error => errors.push(error.message));

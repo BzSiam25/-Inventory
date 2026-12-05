@@ -3,7 +3,7 @@ const {chromium}=require('playwright');
 const source=fs.readFileSync('stock_in_autofill_card.php','utf8');
 const script=source.slice(source.indexOf('<script>')+8,source.lastIndexOf('</script>')).replace(/<\?= json_encode\(\$card_category[\s\S]*?\?>/,'"laptop"').replace(/<\?= json_encode\(\$card_company[\s\S]*?\?>/,'"HO"');
 (async()=>{
- const browser=await chromium.launch({headless:true,executablePath:'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'});
+ const browser=await chromium.launch({headless:true,executablePath:require('./qa/runtime.cjs').browserExecutable});
  try{
   const page=await browser.newPage();
   await page.setContent('<form><select id="company_code"><option>HO</option><option>KTL</option></select><select id="stock_in_item_selector"></select><span id="stock_in_count_badge"></span><button type="button" id="btn_clear_stock_autofill">Reset</button><input id="warranty_period"><input id="replacement_warranty"><input id="service_warranty"><input id="stock_in_id"><input id="stock_in_product_id"><input id="stock_in_ref_serial"><div><input id="brand_model" name="brand_model"></div><textarea id="specification"></textarea><input id="prd_serial_number"><input id="purbani_serial_number"></form>');
