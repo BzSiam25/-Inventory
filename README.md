@@ -57,6 +57,7 @@ Returned devices retain their original asset ID, serials and recorded user histo
 - Under **Asset Details → Current custody**, **Received On** shows the handover date confirmed for the current employee and office. The custody card and overview refresh every 10 seconds while the page is visible. Unconfirmed receipt dates display **Not recorded**.
 - Product Journey uses the inventory site's navy header and blue actions, with a light-blue Usage Notes card and a highlighted active tab.
 - Product Journey sorts Repair & Maintenance, Internal Transfer and Office Transfer by event date for each asset. Events on the same date are ordered by their recorded times when available. If an event was recorded on a different day, the timeline shows its event date and a separate `Recorded at` timestamp.
+- The **Asset Registration** card shows the name, employee ID, designation, section, department and company saved on the original Stock In receipt. These details stay tied to that receipt after an asset transfer. When the receipt has no saved user name, the card shows **Not recorded**.
 - Use **All Table Data** to reopen recent categories or search the current table. Export selected, filtered or all rows from the open table and choose the columns to include.
 - **Email Info** provides the searchable account directory, CSV export and XLSX import with file selection and drag-and-drop.
 
@@ -121,6 +122,8 @@ The built-in asset migration adds 19 dedicated columns to `assets`. New fields c
 Commit `2c61c0d` passed **4/4 GitHub Actions checks** on the first attempt. Full QA finished with **114 passed, 0 failed**. [CI run](https://github.com/BzSiam25/-Inventory/actions/runs/47627209379) · [QA and backup verification](docs/TESTING.md#built-in-asset-column-migration)
 
 The Assign Moderator browser test waits for the dialog to finish opening and closing. Commit `fbdf081` passed **4/4 GitHub Actions checks** on the first attempt. Full QA finished with **114 passed, 0 failed**. [CI run](https://github.com/BzSiam25/-Inventory/actions/runs/47630721856) · [QA run details](docs/TESTING.md#assign-moderator-dialog)
+
+The Asset Registration Stock In user update (`4d1d45f`) passed **4/4 GitHub Actions checks** on the first attempt. Full QA finished with **114 passed, 0 failed**, including the registration checks for Laptop and Printer. [CI run](https://github.com/BzSiam25/-Inventory/actions/runs/47636740203) · [QA run details](docs/TESTING.md#asset-registration-stock-in-user)
 
 ## Project layout
 

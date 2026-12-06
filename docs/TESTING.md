@@ -132,6 +132,12 @@ The first CI attempt for commit `f3685de` ended with the Docker build cancelled.
 
 ## Recorded QA run
 
+### Asset Registration Stock In user
+
+The Product Journey browser test uses synthetic Laptop and Printer records to verify that Asset Registration shows the saved user from the original Stock In receipt after an office transfer. The Laptop fixture uses a linked receipt ID. The Printer fixture checks lookup by the original tag. The test also verifies that the current recipient and a later receipt's user stay out of the registration card, and that a missing receipt displays `Not recorded`. [Browser test](../tests/test_product_journey_ui.cjs) · [Stock In snapshot test](../tests/stock_unit_employee_snapshot.php)
+
+Commit `4d1d45f` passed **4/4 GitHub Actions checks** on the first attempt. PHP 8.1, PHP 8.2, Docker build and Full QA all passed. The isolated MariaDB and Chromium job finished with **114 passed, 0 failed**, including both tests. [CI run](https://github.com/BzSiam25/-Inventory/actions/runs/47636740203) · [Full QA log](https://github.com/BzSiam25/-Inventory/actions/runs/47636740203/job/146041566788)
+
 ### Assign Moderator dialog
 
 The Company Access browser test waits for Bootstrap's `shown.bs.modal` event before interacting with the Assign Moderator dialog and for `hidden.bs.modal` after closing it. This covers the add, edit and company-switch flows and prevents the close action from racing the opening animation. [Browser test](../tests/company_access_ui.cjs)
