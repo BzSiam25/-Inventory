@@ -439,9 +439,13 @@ if ($search_term !== '') {
                             <h6 class="fw-bold mb-0 text-dark"><?= htmlspecialchars($event['title']) ?></h6>
                           </div>
                           <?php if (!empty($event['date'])): ?>
-                            <span class="text-muted small fw-semibold">
-                              <i class="far fa-clock me-1 text-secondary"></i><?= htmlspecialchars(date('d M Y', strtotime($event['date']))) ?>
-                            </span>
+                            <?php
+                              $eventDay = substr($event['date'], 0, 10);
+                              $eventTime = $event['recorded_time'] ?? '';
+                            ?>
+                            <time class="text-muted small fw-semibold" datetime="<?= htmlspecialchars($eventDay . ($eventTime !== '' ? 'T' . $eventTime : '')) ?>">
+                              <i class="far fa-clock me-1 text-secondary" aria-hidden="true"></i><?= htmlspecialchars(date('d M Y', strtotime($eventDay)) . ($eventTime !== '' ? ', ' . $eventTime : '')) ?>
+                            </time>
                           <?php endif; ?>
                         </div>
 
@@ -465,9 +469,6 @@ if ($search_term !== '') {
                               </section>
                             <?php endforeach; ?>
                           </div>
-                          <?php if (!empty($event['recorded_at'])): ?>
-                            <div class="journey-transfer-recorded">Recorded at <?= htmlspecialchars($event['recorded_at']) ?></div>
-                          <?php endif; ?>
                         <?php elseif (!empty($event['details'])): ?>
                           <div class="bg-light p-2.5 rounded-2 border mb-2">
                             <div class="row g-2">
@@ -479,6 +480,9 @@ if ($search_term !== '') {
                               <?php endforeach; ?>
                             </div>
                           </div>
+                        <?php endif; ?>
+                        <?php if (!empty($event['recorded_at']) && empty($event['recorded_time'])): ?>
+                          <div class="journey-transfer-recorded">Recorded at <?= htmlspecialchars($event['recorded_at']) ?></div>
                         <?php endif; ?>
 
                         <!-- Attached documents in timeline step -->

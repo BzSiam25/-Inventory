@@ -153,8 +153,30 @@ async function run() {
         assert.equal(await choices.count(), 2, 'A reused tag must list both devices');
         assert.ok((await choices.first().getAttribute('href')).includes('asset='));
         assert.notEqual(await choices.first().getAttribute('href'), await choices.last().getAttribute('href'));
+
+        for (const [repairFirst, expected] of [
+            [false, ['Internal Transfer', 'Repair & Maintenance', 'Office Transfer']],
+            [true, ['Repair & Maintenance', 'Internal Transfer', 'Office Transfer']],
+        ]) {
+            liveCustody = null;
+            const scenario = fixture('--ho-lp-140', ...(repairFirst ? ['--repair-first'] : []));
+            assert.equal(scenario.oldTag, 'HO-LP-140');
+            pages.set(scenario.oldTag, scenario.html);
+            await page.goto('http://journey-qa.test/product_journey.php?search=HO-LP-140');
+            await notice.getByRole('button', { name: 'View Journey' }).click();
+            const sameDay = timeline.locator('.timeline-card').filter({ has: page.locator('time[datetime^="2026-10-05T"]') });
+            assert.deepEqual(await sameDay.locator('h6').allTextContents(), expected);
+            const times = await sameDay.locator('time').evaluateAll(nodes => nodes.map(node => node.dateTime));
+            assert.deepEqual(times, (repairFirst ? ['08:00:00', '09:00:00', '11:00:00'] : ['09:00:00', '10:00:00', '11:00:00'])
+                .map(time => '2026-10-05T' + time));
+            const backdated = timeline.locator('.timeline-card').filter({ hasText: 'QA backdated repair' });
+            assert.equal(await backdated.locator('time').getAttribute('datetime'), '2026-10-04');
+            assert.match(await backdated.innerText(), /Recorded at 06 Oct 2026, 15:00:00/);
+            const eventDates = await timeline.locator('.timeline-card time').evaluateAll(nodes => nodes.map(node => node.dateTime));
+            assert.ok(eventDates.indexOf('2026-10-04') < eventDates.indexOf(times[0]));
+        }
         assert.deepEqual(errors, []);
-        console.log('PASS: actual Product Journey page, asset lookup, notes, chronological transfers, custody and tabs; fixture rolled back.');
+        console.log('PASS: Product Journey lookup, notes, transfers, custody and tabs; HO-LP-140 same-day ordering in both sequences and backdated repair; fixtures rolled back.');
     } finally {
         await browser.close();
     }

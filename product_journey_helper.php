@@ -506,11 +506,16 @@ if (!function_exists('get_product_complete_journey')) {
         // Event(s): Repairs & Maintenance
         foreach ($repairs as $r) {
             $r_date = $r['repair_date'] ?: ($r['created_at'] ?? '');
+            $recorded = journey_recorded_datetime($r['created_at'] ?? '');
             $timeline_events[] = [
                 'type' => 'repair',
                 'title' => 'Repair & Maintenance',
                 'date' => $r_date,
                 'timestamp' => strtotime((string)$r_date) ?: 0,
+                'recorded_timestamp' => $recorded?->getTimestamp(),
+                'recorded_at' => $recorded?->format('d M Y, H:i:s') ?? '',
+                'recorded_time' => journey_same_day_time($r_date, $recorded),
+                'source_id' => (int)$r['id'],
                 'icon' => 'fas fa-wrench',
                 'badge' => 'Repaired',
                 'badge_class' => 'bg-danger-subtle text-danger border border-danger-subtle',
@@ -527,10 +532,7 @@ if (!function_exists('get_product_complete_journey')) {
         }
 
         // Sort timeline chronologically (earliest to latest)
-        usort($timeline_events, static function($a, $b) {
-            return strcmp(substr((string)$a['date'], 0, 10), substr((string)$b['date'], 0, 10))
-                ?: (($a['recorded_timestamp'] ?? $a['timestamp']) <=> ($b['recorded_timestamp'] ?? $b['timestamp']));
-        });
+        usort($timeline_events, static fn(array $a, array $b): int => journey_timeline_order($a) <=> journey_timeline_order($b));
 
         return [
             'identity' => [
@@ -613,6 +615,25 @@ function journey_custody_received_on(array $custody, array $transfers, int $asse
     return $date && $date->format('Y-m-d') === $day ? $day : null;
 }
 
+function journey_recorded_datetime(string $value): ?DateTimeImmutable {
+    $recorded = DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', $value);
+    return $recorded && $recorded->format('Y-m-d H:i:s') === $value ? $recorded : null;
+}
+
+function journey_same_day_time(string $eventDate, ?DateTimeImmutable $recorded): string {
+    return $recorded && substr($eventDate, 0, 10) === $recorded->format('Y-m-d')
+        ? $recorded->format('H:i:s')
+        : '';
+}
+
+function journey_timeline_order(array $event): array {
+    // A repair or transfer with only a date has no known position within that day.
+    $type = $event['type'];
+    $time = $event['recorded_timestamp'] ?? (in_array($type, ['repair', 'transfer'], true) ? PHP_INT_MAX : $event['timestamp']);
+    $displayOrder = ['requisition' => 0, 'stock_in' => 1, 'registration' => 2, 'transfer' => 3, 'repair' => 4];
+    return [substr((string)$event['date'], 0, 10), $time, $displayOrder[$type], $event['source_id'] ?? 0];
+}
+
 function journey_transfer_events(array $transfers, int $assetId, array $officeCodes): array {
     $knownOffices = array_map('strtoupper', $officeCodes);
     $movements = [];
@@ -629,10 +650,15 @@ function journey_transfer_events(array $transfers, int $assetId, array $officeCo
             continue;
         }
         $details = $details ?: $shared;
-        $recorded = $ledgerDate($row['transfer_datetime'] ?? '') !== '' ? $row['transfer_datetime'] : '';
+        $recorded = journey_recorded_datetime($row['transfer_datetime'] ?? '');
+        $transferDate = $row['transfer_date'] ?? '';
+        // Legacy date-only office transfers may store midnight in transfer_date.
+        if (!$recorded && substr($transferDate, 11) !== '00:00:00') {
+            $recorded = journey_recorded_datetime($transferDate);
+        }
         $date = $ledgerDate($details['handover_date'] ?? '')
-            ?: $ledgerDate($row['transfer_date'] ?? '')
-            ?: $ledgerDate($recorded);
+            ?: $ledgerDate($transferDate)
+            ?: ($recorded?->format('Y-m-d') ?? '');
         $movements[] = [
             'id' => (int)$row['id'],
             'from_office' => trim((string)$row['from_company_code']),
@@ -642,10 +668,12 @@ function journey_transfer_events(array $transfers, int $assetId, array $officeCo
             'event' => $details['event'] ?? '',
             'date' => $date,
             'recorded' => $recorded,
-            'recorded_timestamp' => strtotime($recorded ?: (string)($row['transfer_date'] ?? '')) ?: 0,
+            'recorded_timestamp' => $recorded?->getTimestamp(),
         ];
     }
-    usort($movements, static fn(array $a, array $b): int => [$a['date'], $a['recorded_timestamp'], $a['id']] <=> [$b['date'], $b['recorded_timestamp'], $b['id']]);
+    usort($movements, static fn(array $a, array $b): int =>
+        [$a['date'], $a['recorded_timestamp'] ?? PHP_INT_MAX, $a['id']]
+        <=> [$b['date'], $b['recorded_timestamp'] ?? PHP_INT_MAX, $b['id']]);
 
     $previous = null;
     $events = [];
@@ -703,12 +731,14 @@ function journey_transfer_events(array $transfers, int $assetId, array $officeCo
             'date' => $date,
             'timestamp' => strtotime($date) ?: 0,
             'recorded_timestamp' => $movement['recorded_timestamp'],
+            'recorded_time' => journey_same_day_time($date, $movement['recorded']),
+            'source_id' => $movement['id'],
             'icon' => 'fas fa-exchange-alt',
             'badge' => 'Transferred',
             'badge_class' => 'bg-warning-subtle text-warning border border-warning-subtle',
             'summary' => $fromOffice !== '' && $destination !== '' ? "$fromOffice → $destination" : 'Transfer recorded',
             'transfer_cards' => $cards,
-            'recorded_at' => $movement['recorded'] !== '' ? date('d M Y, H:i:s', strtotime($movement['recorded'])) : '',
+            'recorded_at' => $movement['recorded']?->format('d M Y, H:i:s') ?? '',
         ];
         $previous = $movement;
     }

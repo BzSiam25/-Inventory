@@ -1,6 +1,12 @@
 <?php
 if (PHP_SAPI !== 'cli') exit;
 
+$sameDayCase = in_array('--ho-lp-140', $argv, true);
+if ($sameDayCase) {
+    require_once __DIR__ . '/qa/database.php';
+    inventory_qa_connection();
+}
+
 $settings = require __DIR__ . '/../config/database.php';
 $expectedDatabase = getenv('INVENTORY_JOURNEY_TEST_DB') ?: 'inventory_qa';
 if (getenv('DB_DATABASE') !== $expectedDatabase || $settings['database'] !== $expectedDatabase) {
@@ -19,7 +25,7 @@ if ($pdo->query('SELECT DATABASE()')->fetchColumn() !== $expectedDatabase) {
     throw new RuntimeException('Journey fixture opened an unexpected database.');
 }
 $engine = $pdo->prepare('SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=?');
-foreach (['assets', 'transfer_history'] as $table) {
+foreach (['assets', 'transfer_history', 'asset_repairs'] as $table) {
     $engine->execute([$table]);
     if ($engine->fetchColumn() !== 'InnoDB') throw new RuntimeException('Rollback requires InnoDB: ' . $table);
 }
@@ -27,7 +33,7 @@ $categoryId = (int)$pdo->query("SELECT id FROM categories WHERE slug='laptop'")-
 if (!$categoryId) throw new RuntimeException('Laptop category is missing.');
 
 $tag = 'JOURNEY-UI-' . bin2hex(random_bytes(6));
-$oldTag = 'HO-' . $tag;
+$oldTag = $sameDayCase ? 'HO-LP-140' : 'HO-' . $tag;
 $recipient = [
     'emp_id' => '99000003', 'name' => 'QA Office Recipient', 'company' => 'KTL',
     'designation' => 'QA Office Officer', 'section' => 'QA Office Section', 'department' => 'QA Office Department',
@@ -49,7 +55,8 @@ try {
                              VALUES (?, ?, 'HO', ?, 'laptop', ?, 0, 0, ?)");
     $office = ['event' => 'office_transfer', 'asset_id' => $assetId, 'handover_date' => '2026-10-05', 'from' => $prior, 'to' => $recipient,
         'old_asset_tag' => $oldTag, 'new_asset_tag' => $tag];
-    $internal = ['asset_id' => $assetId, 'handover_date' => '2026-10-02', 'from' => ['emp_id' => '99000001', 'name' => 'QA Original Holder'], 'to' => $prior];
+    $internalDay = $sameDayCase ? '2026-10-05' : '2026-10-02';
+    $internal = ['asset_id' => $assetId, 'handover_date' => $internalDay, 'from' => ['emp_id' => '99000001', 'name' => 'QA Original Holder'], 'to' => $prior];
     $stock = ['kind' => 'stock', 'name' => 'Old Stock In — Available', 'department' => 'IT Store'];
     $return = [
         'event' => 'it_clearance_return', 'asset_id' => $assetId, 'handover_date' => '2026-10-01',
@@ -63,14 +70,22 @@ try {
     $insert->execute(['2026-10-01 09:00:00', '2026-10-01 09:00:00', 'HO', $tag, json_encode($return)]);
     $insert->execute(['2026-10-01 10:00:00', '2026-10-01 10:00:00', 'HO', $tag, json_encode($reassignment)]);
     $insert->execute(['2026-10-05 00:00:00', '2026-10-05 11:00:00', 'KTL', $tag, json_encode($office)]);
-    $insert->execute(['2026-10-02 09:00:00', '2026-10-02 09:00:00', 'HO', $tag, json_encode($internal)]);
+    $insert->execute(["$internalDay 09:00:00", "$internalDay 09:00:00", 'HO', $tag, json_encode($internal)]);
+
+    if ($sameDayCase) {
+        $repair = $pdo->prepare("INSERT INTO asset_repairs (asset_id, serial_number, repair_date, issue_description, cost, created_at)
+            VALUES (?, ?, ?, ?, 0, ?)");
+        $repairTime = in_array('--repair-first', $argv, true) ? '08:00:00' : '10:00:00';
+        $repair->execute([$assetId, $tag, '2026-10-05', 'QA same-day repair', "2026-10-05 $repairTime"]);
+        $repair->execute([$assetId, $tag, '2026-10-04', 'QA backdated repair', '2026-10-06 15:00:00']);
+    }
 
     $reused = in_array('--reused-tag', $argv, true);
     if ($reused) {
         $pdo->prepare("INSERT INTO assets (category_id, company_code, purbani_serial_number, prd_serial_number, item_name, brand_model)
             VALUES (?, 'HO', ?, ?, 'Laptop', 'QA New Asset')")->execute([$categoryId, $oldTag, $oldTag . '-REUSED']);
     }
-    $_GET = ['search' => ($reused || in_array('--old-tag', $argv, true)) ? $oldTag : $tag];
+    $_GET = ['search' => ($sameDayCase || $reused || in_array('--old-tag', $argv, true)) ? $oldTag : $tag];
     ob_start();
     try {
         require __DIR__ . '/../product_journey.php';
@@ -89,4 +104,7 @@ if ((int)$check->fetchColumn() !== 0) throw new RuntimeException('Journey fixtur
 $check = $pdo->prepare('SELECT COUNT(*) FROM transfer_history WHERE purbani_serial_number=?');
 $check->execute([$tag]);
 if ((int)$check->fetchColumn() !== 0) throw new RuntimeException('Journey transfer fixtures did not roll back.');
+$check = $pdo->prepare('SELECT COUNT(*) FROM asset_repairs WHERE asset_id=?');
+$check->execute([$assetId]);
+if ((int)$check->fetchColumn() !== 0) throw new RuntimeException('Journey repair fixtures did not roll back.');
 echo json_encode(['html' => $html, 'tag' => $tag, 'oldTag' => $oldTag], JSON_THROW_ON_ERROR);
