@@ -132,6 +132,12 @@ The first CI attempt for commit `f3685de` ended with the Docker build cancelled.
 
 ## Recorded QA run
 
+### Assign Moderator dialog
+
+The Company Access browser test waits for Bootstrap's `shown.bs.modal` event before interacting with the Assign Moderator dialog and for `hidden.bs.modal` after closing it. This covers the add, edit and company-switch flows and prevents the close action from racing the opening animation. [Browser test](../tests/company_access_ui.cjs)
+
+Commit `fbdf081` passed **4/4 GitHub Actions checks** on the first attempt. PHP 8.1, PHP 8.2, Docker build and Full QA all passed. The isolated local QA run and GitHub Actions Full QA each finished with **114 passed, 0 failed**, including `company_access_ui.cjs`. [CI run](https://github.com/BzSiam25/-Inventory/actions/runs/47630721856) · [Full QA log](https://github.com/BzSiam25/-Inventory/actions/runs/47630721856/job/146022426183)
+
 ### Built-in asset column migration
 
 Commit `2c61c0d` passed **4/4 GitHub Actions checks** on the first attempt. PHP 8.1, PHP 8.2, Docker build and Full QA all passed. The isolated MariaDB and Chromium job finished with **114 passed, 0 failed**. [CI run](https://github.com/BzSiam25/-Inventory/actions/runs/47627209379) · [Full QA log](https://github.com/BzSiam25/-Inventory/actions/runs/47627209379/job/146011282960)

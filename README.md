@@ -120,6 +120,8 @@ The built-in asset migration adds 19 dedicated columns to `assets`. New fields c
 
 Commit `2c61c0d` passed **4/4 GitHub Actions checks** on the first attempt. Full QA finished with **114 passed, 0 failed**. [CI run](https://github.com/BzSiam25/-Inventory/actions/runs/47627209379) · [QA and backup verification](docs/TESTING.md#built-in-asset-column-migration)
 
+The Assign Moderator browser test waits for the dialog to finish opening and closing. Commit `fbdf081` passed **4/4 GitHub Actions checks** on the first attempt. Full QA finished with **114 passed, 0 failed**. [CI run](https://github.com/BzSiam25/-Inventory/actions/runs/47630721856) · [QA run details](docs/TESTING.md#assign-moderator-dialog)
+
 ## Project layout
 
 | Path | Contents |
