@@ -2,6 +2,8 @@
 if (PHP_SAPI !== 'cli') exit;
 
 $sameDayCase = in_array('--ho-lp-140', $argv, true);
+$registrationUserCase = in_array('--registration-user', $argv, true);
+$category = in_array('--printer', $argv, true) ? 'printer' : 'laptop';
 if ($sameDayCase) {
     require_once __DIR__ . '/qa/database.php';
     inventory_qa_connection();
@@ -25,12 +27,14 @@ if ($pdo->query('SELECT DATABASE()')->fetchColumn() !== $expectedDatabase) {
     throw new RuntimeException('Journey fixture opened an unexpected database.');
 }
 $engine = $pdo->prepare('SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=?');
-foreach (['assets', 'transfer_history', 'asset_repairs'] as $table) {
+foreach (['assets', 'transfer_history', 'asset_repairs', 'stock_in', 'products'] as $table) {
     $engine->execute([$table]);
     if ($engine->fetchColumn() !== 'InnoDB') throw new RuntimeException('Rollback requires InnoDB: ' . $table);
 }
-$categoryId = (int)$pdo->query("SELECT id FROM categories WHERE slug='laptop'")->fetchColumn();
-if (!$categoryId) throw new RuntimeException('Laptop category is missing.');
+$categoryQuery = $pdo->prepare('SELECT id FROM categories WHERE slug = ?');
+$categoryQuery->execute([$category]);
+$categoryId = (int)$categoryQuery->fetchColumn();
+if (!$categoryId) throw new RuntimeException('Journey fixture category is missing.');
 
 $tag = 'JOURNEY-UI-' . bin2hex(random_bytes(6));
 $oldTag = $sameDayCase ? 'HO-LP-140' : 'HO-' . $tag;
@@ -47,12 +51,29 @@ $pdo->beginTransaction();
 try {
     $sql = "INSERT INTO assets (category_id, company_code, location, purbani_serial_number, prd_serial_number, item_name, brand_model,
                                 comments, purchase_date, present_condition, custom_fields)
-            VALUES (?, 'KTL', 'KTL', ?, ?, 'Laptop', 'QA Journey Laptop', ?, '2026-10-01', 'Running', ?)";
+            VALUES (?, 'KTL', 'KTL', ?, ?, ?, ?, ?, '2026-10-01', 'Running', ?)";
     $fields = ['existing_user_id' => $recipient['emp_id'], 'existing_user' => $recipient['name'], 'processor' => 'QA CPU'];
-    $pdo->prepare($sql)->execute([$categoryId, $tag, $tag . '-HW', "QA first usage note\nQA second usage note", json_encode($fields)]);
+    if ($registrationUserCase) {
+        $pdo->prepare('INSERT INTO products (product_name, category, current_stock) VALUES (?, ?, 0)')
+            ->execute([$tag, $category]);
+        $productId = (int)$pdo->lastInsertId();
+        $stockIn = $pdo->prepare("INSERT INTO stock_in (product_id, quantity, company_code, purbani_serial_number,
+            prd_serial_number, purchase_for_user, purchased_for_user_id, purchased_user_designation, purchased_user_section,
+            purchased_user_dept, existing_user_company, sr_date, challan_no)
+            VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        $stockIn->execute([$productId, 'HO', $oldTag, $tag . '-HW', 'QA Original Stock User', '00990001',
+            'QA Original Designation', 'QA Original Section', 'QA Original Department', 'Head Office', '2026-10-01', 'QA-ORIGINAL']);
+        if ($category === 'laptop') {
+            $fields['stock_in_id'] = (int)$pdo->lastInsertId();
+        }
+        $stockIn->execute([$productId, 'KTL', $oldTag, $tag . '-HW', 'QA Later Stock User', '00990002',
+            'QA Later Designation', 'QA Later Section', 'QA Later Department', 'KTL', '2026-10-06', 'QA-LATER']);
+    }
+    $pdo->prepare($sql)->execute([$categoryId, $tag, $tag . '-HW', ucfirst($category), 'QA Journey ' . ucfirst($category),
+        "QA first usage note\nQA second usage note", json_encode($fields)]);
     $assetId = (int)$pdo->lastInsertId();
     $insert = $pdo->prepare("INSERT INTO transfer_history (transfer_date, transfer_datetime, from_company_code, to_location, category, purbani_serial_number, serial_no, emp_id, internal_transfer_details)
-                             VALUES (?, ?, 'HO', ?, 'laptop', ?, 0, 0, ?)");
+                             VALUES (?, ?, 'HO', ?, ?, ?, 0, 0, ?)");
     $office = ['event' => 'office_transfer', 'asset_id' => $assetId, 'handover_date' => '2026-10-05', 'from' => $prior, 'to' => $recipient,
         'old_asset_tag' => $oldTag, 'new_asset_tag' => $tag];
     $internalDay = $sameDayCase ? '2026-10-05' : '2026-10-02';
@@ -67,10 +88,10 @@ try {
         'from' => $stock,
         'to' => ['name' => 'QA Stock Recipient', 'emp_id' => '99000004', 'designation' => 'QA Stock Officer', 'section' => 'QA Stock Section', 'department' => 'QA Stock Department'],
     ];
-    $insert->execute(['2026-10-01 09:00:00', '2026-10-01 09:00:00', 'HO', $tag, json_encode($return)]);
-    $insert->execute(['2026-10-01 10:00:00', '2026-10-01 10:00:00', 'HO', $tag, json_encode($reassignment)]);
-    $insert->execute(['2026-10-05 00:00:00', '2026-10-05 11:00:00', 'KTL', $tag, json_encode($office)]);
-    $insert->execute(["$internalDay 09:00:00", "$internalDay 09:00:00", 'HO', $tag, json_encode($internal)]);
+    $insert->execute(['2026-10-01 09:00:00', '2026-10-01 09:00:00', 'HO', $category, $tag, json_encode($return)]);
+    $insert->execute(['2026-10-01 10:00:00', '2026-10-01 10:00:00', 'HO', $category, $tag, json_encode($reassignment)]);
+    $insert->execute(['2026-10-05 00:00:00', '2026-10-05 11:00:00', 'KTL', $category, $tag, json_encode($office)]);
+    $insert->execute(["$internalDay 09:00:00", "$internalDay 09:00:00", 'HO', $category, $tag, json_encode($internal)]);
 
     if ($sameDayCase) {
         $repair = $pdo->prepare("INSERT INTO asset_repairs (asset_id, serial_number, repair_date, issue_description, cost, created_at)
@@ -107,4 +128,9 @@ if ((int)$check->fetchColumn() !== 0) throw new RuntimeException('Journey transf
 $check = $pdo->prepare('SELECT COUNT(*) FROM asset_repairs WHERE asset_id=?');
 $check->execute([$assetId]);
 if ((int)$check->fetchColumn() !== 0) throw new RuntimeException('Journey repair fixtures did not roll back.');
+if ($registrationUserCase) {
+    $check = $pdo->prepare('SELECT COUNT(*) FROM stock_in WHERE product_id = ?');
+    $check->execute([$productId]);
+    if ((int)$check->fetchColumn() !== 0) throw new RuntimeException('Journey Stock In fixtures did not roll back.');
+}
 echo json_encode(['html' => $html, 'tag' => $tag, 'oldTag' => $oldTag], JSON_THROW_ON_ERROR);

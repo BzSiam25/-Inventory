@@ -145,6 +145,7 @@ async function run() {
         const registration = timeline.locator('.timeline-card').filter({ has: page.getByRole('heading', { name: 'Asset Registration', exact: true }) });
         assert.equal(await registration.getByText('HO', { exact: true }).count(), 1);
         assert.equal(await registration.getByText(historical.oldTag, { exact: true }).count(), 1);
+        assert.equal(await registration.getByText('Not recorded', { exact: true }).count(), 1);
         await page.goto('http://journey-qa.test/product_journey.php?search=' + encodeURIComponent(historical.oldTag));
         await notice.getByRole('button', { name: 'Close', exact: true }).click();
         await notice.waitFor({ state: 'hidden' });
@@ -175,8 +176,18 @@ async function run() {
             const eventDates = await timeline.locator('.timeline-card time').evaluateAll(nodes => nodes.map(node => node.dateTime));
             assert.ok(eventDates.indexOf('2026-10-04') < eventDates.indexOf(times[0]));
         }
+        for (const category of ['Laptop', 'Printer']) {
+            const registered = fixture('--registration-user', ...(category === 'Printer' ? ['--printer'] : []));
+            pages.set(registered.tag, registered.html);
+            await page.goto('http://journey-qa.test/product_journey.php?search=' + encodeURIComponent(registered.tag));
+            for (const value of [category, 'QA Original Stock User', '00990001', 'QA Original Designation',
+                'QA Original Section', 'QA Original Department', 'Head Office']) {
+                assert.equal(await registration.getByText(value, { exact: true }).count(), 1, `${category}: missing ${value}`);
+            }
+            assert.doesNotMatch(await registration.innerText(), /QA Later Stock User|QA Office Recipient/);
+        }
         assert.deepEqual(errors, []);
-        console.log('PASS: Product Journey lookup, notes, transfers, custody and tabs; HO-LP-140 same-day ordering in both sequences and backdated repair; fixtures rolled back.');
+        console.log('PASS: Product Journey lookup, notes, transfers, custody and tabs; HO-LP-140 ordering; original Stock In user for Laptop and Printer; fixtures rolled back.');
     } finally {
         await browser.close();
     }

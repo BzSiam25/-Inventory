@@ -3,6 +3,7 @@
 // Centralized helper to retrieve and aggregate the end-to-end lifecycle / journey of an asset
 require_once __DIR__ . '/requisition_summary_helper.php';
 require_once __DIR__ . '/stock_purchase_provenance.php';
+require_once __DIR__ . '/stock_unit_employee_snapshot.php';
 
 function journey_asset_tag_aliases(PDO $pdo, string $tag, ?string $office): array {
     $params = [':tag' => $tag];
@@ -467,8 +468,13 @@ if (!function_exists('get_product_complete_journey')) {
         $first_transfer = journey_first_office_transfer($transfers, (int)($asset['id'] ?? 0));
         $registered_tag = $original_asset_tag ?: ($first_transfer['tag'] ?? $purbani_serial);
         $registration_company = trim((string)($asset_custom['registration_stock_office'] ?? ''));
-        if ($registration_company === '' && $asset) {
-            $receipt = inventory_asset_registration_receipt($pdo, $linked_stock_in_id, $registered_tag, $hw_serial);
+        $receipt = $asset
+            ? inventory_asset_registration_receipt(
+                $pdo, $linked_stock_in_id, $registered_tag, $hw_serial,
+                $registration_company ?: ($first_transfer['company'] ?? '')
+            )
+            : $stock_in;
+        if ($registration_company === '') {
             $registration_company = trim((string)($receipt['company_code'] ?? ''));
         }
         if ($registration_company === '') {
@@ -492,7 +498,7 @@ if (!function_exists('get_product_complete_journey')) {
                 'Brand / Model' => $brand_model,
                 'Category' => $category_name,
                 'Company' => $registration_company ?: 'Not recorded'
-            ],
+            ] + journey_registration_user($pdo, $receipt),
             'specs' => $specs
         ];
 
@@ -565,6 +571,24 @@ if (!function_exists('get_product_complete_journey')) {
             'timeline_events' => $timeline_events
         ];
     }
+}
+
+function journey_registration_user(PDO $pdo, ?array $receipt): array {
+    if (!$receipt) {
+        return ['Stock In User' => 'Not recorded'];
+    }
+    $specification = json_decode((string)($receipt['specification'] ?? ''), true);
+    $user = stock_unit_employee_snapshot($pdo, $receipt, is_array($specification) ? $specification : null, false);
+    $user = array_filter($user, static fn(string $value): bool =>
+        !in_array(strtolower($value), ['', '0', '-', 'n/a', 'na', 'none', 'null', 'not recorded'], true));
+    return [
+        'Stock In User' => $user['name'] ?? 'Not recorded',
+        'Stock In Employee ID' => $user['emp_id'] ?? '',
+        'Stock In Designation' => $user['designation'] ?? '',
+        'Stock In Section' => $user['section'] ?? '',
+        'Stock In Department' => $user['department'] ?? '',
+        'Stock In User Company' => $user['company'] ?? '',
+    ];
 }
 
 function journey_first_office_transfer(array $transfers, int $assetId): ?array {

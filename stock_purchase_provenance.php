@@ -1,19 +1,21 @@
 <?php
-function inventory_asset_registration_receipt(PDO $pdo, int $stockId, string $tag, string $hardware = ''): ?array {
-    $columns = 'SELECT company_code, purbani_serial_number FROM stock_in';
+function inventory_asset_registration_receipt(PDO $pdo, int $stockId, string $tag, string $hardware = '', string $company = ''): ?array {
+    $columns = 'SELECT * FROM stock_in';
+    $officeCondition = $company === '' ? '' : ' AND company_code = ?';
+    $officeParams = $company === '' ? [] : [$company];
     $hardware = trim($hardware);
     $knownHardware = $hardware !== '' && !in_array(strtolower($hardware), ['n/a', 'na', '0', '-', 'unknown'], true);
     try {
         if ($stockId > 0) {
-            $query = $pdo->prepare($columns . ' WHERE id = ?');
-            $query->execute([$stockId]);
+            $query = $pdo->prepare($columns . ' WHERE id = ?' . $officeCondition);
+            $query->execute([$stockId, ...$officeParams]);
             if ($receipt = $query->fetch(PDO::FETCH_ASSOC)) {
                 return $receipt;
             }
         }
         if ($tag !== '') {
-            $sql = $columns . ' WHERE purbani_serial_number = ?';
-            $params = [$tag];
+            $sql = $columns . ' WHERE purbani_serial_number = ?' . $officeCondition;
+            $params = [$tag, ...$officeParams];
             if ($knownHardware) {
                 $sql .= " AND (prd_serial_number = ? OR product_serial_number = ?
                     OR (LOWER(TRIM(COALESCE(prd_serial_number, ''))) IN ('', 'n/a', 'na', '0', '-', 'unknown')
@@ -28,8 +30,8 @@ function inventory_asset_registration_receipt(PDO $pdo, int $stockId, string $ta
             }
         }
         if ($knownHardware) {
-            $query = $pdo->prepare($columns . ' WHERE prd_serial_number = ? OR product_serial_number = ? LIMIT 2');
-            $query->execute([$hardware, $hardware]);
+            $query = $pdo->prepare($columns . ' WHERE (prd_serial_number = ? OR product_serial_number = ?)' . $officeCondition . ' LIMIT 2');
+            $query->execute([$hardware, $hardware, ...$officeParams]);
             $matches = $query->fetchAll(PDO::FETCH_ASSOC);
             return count($matches) === 1 ? $matches[0] : null;
         }
