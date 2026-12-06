@@ -121,6 +121,8 @@ The built-in asset migration adds 19 dedicated columns to `assets`. New fields c
 
 Commit `2c61c0d` passed **4/4 GitHub Actions checks** on the first attempt. Full QA finished with **114 passed, 0 failed**. [CI run](https://github.com/BzSiam25/-Inventory/actions/runs/47627209379) · [QA and backup verification](docs/TESTING.md#built-in-asset-column-migration)
 
+The Full QA rerun for documentation commit `1cefc59` passed with **114 passed, 0 failed**, bringing that commit to **4/4 GitHub Actions checks passed**. [CI rerun](https://github.com/BzSiam25/-Inventory/actions/runs/47629642158/attempts/2)
+
 The Assign Moderator browser test waits for the dialog to finish opening and closing. Commit `fbdf081` passed **4/4 GitHub Actions checks** on the first attempt. Full QA finished with **114 passed, 0 failed**. [CI run](https://github.com/BzSiam25/-Inventory/actions/runs/47630721856) · [QA run details](docs/TESTING.md#assign-moderator-dialog)
 
 The Asset Registration Stock In user update (`4d1d45f`) passed **4/4 GitHub Actions checks** on the first attempt. Full QA finished with **114 passed, 0 failed**, including the registration checks for Laptop and Printer. [CI run](https://github.com/BzSiam25/-Inventory/actions/runs/47636740203) · [QA run details](docs/TESTING.md#asset-registration-stock-in-user)
