@@ -17,6 +17,17 @@ php tools/maintenance/setup_email_progress.php
 
 These commands should be repeatable. Do not run unrelated historical scripts from `tools/maintenance/` as part of a routine upgrade.
 
+## Built-in asset columns
+
+On MariaDB or MySQL, use the PHP CLI to preview missing columns and apply the migration after verifying it on an isolated copy. The account applying the migration needs `ALTER` and `TRIGGER` privileges on the application schema. The application does not apply it when serving web requests.
+
+```sh
+php tools/maintenance/migrate_asset_builtin_columns.php
+php tools/maintenance/migrate_asset_builtin_columns.php --apply
+```
+
+The migration adds the listed built-in fields as nullable columns on `assets` and backfills columns whose values are `NULL`. It preserves populated physical values, the original JSON and historical update timestamps. The database synchronizes subsequent writes for those fields so existing Add, Edit and assignment workflows can keep using the same data. Fields registered through **Add Column** still use `custom_columns` and `assets.custom_fields`, or `asset_system_info.details` for the System Info section. A scoped custom field keeps its JSON storage even if its key matches a migrated built-in field.
+
 ## Older installations with connected return stock
 
 The previous implementation may have created `stock_in.returned_asset_id` rows and changed normal product balances. The field is now only a legacy migration marker.

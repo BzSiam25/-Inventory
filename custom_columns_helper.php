@@ -57,7 +57,7 @@ if (!function_exists('get_category_built_in_fields')) {
             'vnc_password', 'mac_address', 'os_version', 'wifi_ssid', 'ssid_password', 'wifi_ssid_5g',
             'ssid_password_5g', 'wifi_mode', 'db_user', 'db_password', 'db_version',
             'installed_location', 'present_condition', 'p2p', 'sn', 'purbani_serial_number',
-            'brand_model', 'specification', 'others_info', 'remarks', 'rack_number',
+            'brand_model', 'specification', 'others_info', 'remarks',
             'motherboard', 'processor', 'ram', 'ssd', 'hdd', 'nv', 'display_size',
             'existing_user', 'existing_user_id', 'existing_dept', 'existing_section',
             'existing_user_designation', 'assign_date', 'installation_date', 'antivirus', 'urbackup_status',
@@ -79,7 +79,7 @@ if (!function_exists('get_category_built_in_fields')) {
             'shared_assignment_fields','requisition_id','requisition_item_id','vendor_receipt_id',
             'original_asset_id','source_asset_id',
         ];
-        if ($table === '' || $table === 'system_info') return array_flip(array_merge($common,$protected));
+        if ($table === '' || $table === 'system_info') return array_flip(array_merge($common,$protected,['rack_number']));
 
         $file = $table === 'rf_laptop' ? 'laptop' : $table;
         $physical = preg_match('/^[a-z0-9_]+$/D',$file) && $file !== 'category_template' && is_file(__DIR__.'/'.$file.'.php');
