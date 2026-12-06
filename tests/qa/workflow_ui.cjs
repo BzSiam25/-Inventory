@@ -59,6 +59,8 @@ async function main(){
    const control=page.locator('#erpFormBodyContainer [name="specification"]'), required=page.locator('#erpFormBodyContainer [name="prd_serial_number"]');
    await control.waitFor({state:'visible',timeout:8000});
    assert.equal(await control.getAttribute('aria-required'),'true');
+   assert.match(await page.locator('.erp-progress-text').innerText(), /^\d+ of \d+ fields filled$/);
+   assert.equal(await page.locator('.erp-progress-legend').getByText('Required', {exact:true}).count(),0);
    await page.locator('#deleteEntryColumn').click();
    await page.locator('#deleteColumnProduct').selectOption('*');
    await page.locator('#deleteColumnOffice').selectOption('*');
@@ -86,15 +88,21 @@ async function main(){
    const department=form.locator('#assigned_department');
    const ipAddress=form.locator('#system_info_ip_address');
    const inspect=()=>form.locator('.erp-field-group:not([hidden]) input:not(.d-none),.erp-field-group:not([hidden]) select,.erp-field-group:not([hidden]) textarea').evaluateAll(nodes=>
-    nodes.filter(control=>control.name&&!control.disabled).map(control=>({
-     name:control.name,required:control.required,
-     star:getComputedStyle(control.labels[0],'::after').content.includes('*')
-    }))
+    nodes.filter(control=>control.name&&!control.disabled).map(control=>{
+     const label=control.labels[0];
+     const star=getComputedStyle(label,'::after');
+     return {
+      name:control.name,required:control.required,
+      redStar:star.content.includes('*')&&star.color==='rgb(185, 28, 28)',
+      requiredBadge:/\bRequired\b/i.test(label.textContent)
+     };
+    })
    );
    await assignment.waitFor({state:'visible'});
    let active=await inspect();
    assert.ok(active.length > 10);
-   assert.ok(active.every(control=>control.required&&control.star),JSON.stringify(active.filter(control=>!control.required||!control.star)));
+   const validMarker=control=>control.required&&control.redStar&&!control.requiredBadge;
+   assert.ok(active.every(validMarker),JSON.stringify(active.filter(control=>!validMarker(control))));
    assert.equal(await section.getAttribute('required'),'');
    assert.equal(await ipAddress.getAttribute('required'),'');
    assert.equal(await department.isVisible(),false);
@@ -103,7 +111,7 @@ async function main(){
    assert.equal(await section.getAttribute('required'),null);
    assert.equal(await department.isVisible(),true);
    active=await inspect();
-   assert.ok(active.every(control=>control.required&&control.star));
+   assert.ok(active.every(validMarker));
    assert.equal(await form.evaluate(element=>element.checkValidity()),false);
   });
   if (mode === 'journey') await check('Product Journey: two numbered Usage Notes and both transfer cards in order',async page=>{

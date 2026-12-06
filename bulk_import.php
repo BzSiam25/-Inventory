@@ -338,13 +338,6 @@ body > div {
     border-style: solid;
 }
 .erp-field-group.is-filled label { color: #166534; }
-.erp-field-group.is-required.is-empty .erp-input,
-.erp-field-group.is-required.is-empty .erp-select,
-.erp-field-group.is-required.is-empty .erp-textarea {
-    background-color: #fffbeb;
-    border-color: #f59e0b;
-    border-style: solid;
-}
 .erp-show-errors .erp-field-group.is-required.is-empty .erp-input,
 .erp-show-errors .erp-field-group.is-required.is-empty .erp-select,
 .erp-show-errors .erp-field-group.is-required.is-empty .erp-textarea {
@@ -369,16 +362,6 @@ body > div {
     gap: 3px;
 }
 .erp-field-group.is-filled .erp-field-status.ok { display: inline-flex; color: #16a34a; }
-.erp-field-group.is-required.is-empty .erp-field-status.req {
-    display: inline-flex;
-    color: #b45309;
-    background: #fef3c7;
-    border-radius: 999px;
-    padding: 0 6px;
-    text-transform: uppercase;
-    letter-spacing: 0.3px;
-}
-.erp-show-errors .erp-field-group.is-required.is-empty .erp-field-status.req { color: #b91c1c; background: #fee2e2; }
 
 .erp-section-count {
     margin-left: auto;
@@ -1176,7 +1159,6 @@ document.addEventListener("DOMContentLoaded", () => {
         '<div class="erp-progress-legend">' +
             '<span><i class="dot" style="background:#dcfce7;border:1px solid #4ade80"></i>Filled</span>' +
             '<span><i class="dot" style="background:#f8fafc;border:1px solid #94a3b8"></i>Empty</span>' +
-            '<span><i class="dot" style="background:#fffbeb;border:1px solid #f59e0b"></i>Required</span>' +
         '</div>';
     const firstSection = formGridWrapper.querySelector('.erp-form-section');
     formGridWrapper.insertBefore(progress, firstSection);
@@ -1185,8 +1167,7 @@ document.addEventListener("DOMContentLoaded", () => {
     statusGroups.forEach(group => {
         group.querySelectorAll('label').forEach(label => {
             label.insertAdjacentHTML('beforeend',
-                '<span class="erp-field-status ok"><i class="fas fa-check-circle"></i></span>' +
-                '<span class="erp-field-status req">Required</span>');
+                '<span class="erp-field-status ok"><i class="fas fa-check-circle"></i></span>');
         });
     });
 
@@ -1296,7 +1277,7 @@ document.addEventListener("DOMContentLoaded", () => {
         if (signature === lastSignature) return;
         lastSignature = signature;
 
-        let visible = 0, filled = 0, required = 0, requiredFilled = 0;
+        let visible = 0, filled = 0, missing = 0;
         statusGroups.forEach((g, i) => {
             const state = states[i];
             if (!state) return;
@@ -1305,10 +1286,7 @@ document.addEventListener("DOMContentLoaded", () => {
             g.classList.toggle('is-empty', !state.filled);
             g.classList.toggle('is-required', state.required);
             if (state.filled) filled++;
-            if (state.required) {
-                required++;
-                if (state.filled) requiredFilled++;
-            }
+            if (state.required && !state.filled) missing++;
         });
 
         sectionCounters.forEach(({ section, badge }) => {
@@ -1321,15 +1299,14 @@ document.addEventListener("DOMContentLoaded", () => {
             badge.classList.toggle('missing', missingReq);
         });
 
-        const missing = required - requiredFilled;
         progress.querySelector('.erp-progress-text').textContent =
-            filled + ' of ' + visible + ' fields filled · Required ' + requiredFilled + '/' + required;
+            filled + ' of ' + visible + ' fields filled';
         progress.querySelector('.erp-progress-bar > span').style.width =
             (visible ? Math.round(filled * 100 / visible) : 0) + '%';
         footerStatus.className = 'erp-footer-status ' + (missing ? 'missing' : 'ok');
         footerStatus.innerHTML = missing
-            ? '<i class="fas fa-exclamation-triangle"></i> ' + missing + ' required field' + (missing > 1 ? 's' : '') + ' missing'
-            : '<i class="fas fa-check-circle"></i> All required fields filled';
+            ? '<i class="fas fa-exclamation-triangle"></i> ' + missing + ' field' + (missing > 1 ? 's' : '') + ' left to fill'
+            : '<i class="fas fa-check-circle"></i> All fields filled';
         if (!missing) formGridWrapper.classList.remove('erp-show-errors');
     }
 
@@ -1342,7 +1319,7 @@ document.addEventListener("DOMContentLoaded", () => {
         event.preventDefault();
         formGridWrapper.classList.add('erp-show-errors');
         const label = missing.labels?.[0]?.firstChild?.textContent.trim();
-        footerStatus.textContent = label ? 'Complete ' + label + ' before saving.' : 'Complete all required fields before saving.';
+        footerStatus.textContent = label ? 'Complete ' + label + ' before saving.' : 'Complete all fields before saving.';
         missing.focus();
     });
     formElement.addEventListener('reset', () => {
