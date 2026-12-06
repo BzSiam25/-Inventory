@@ -52,8 +52,6 @@ const { chromium } = require('playwright');
             <!DOCTYPE html>
             <html>
             <head>
-                <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/css/bootstrap.min.css" rel="stylesheet">
-                <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
             </head>
             <body>
                 <div id="beneficiaries_container">
@@ -85,6 +83,8 @@ const { chromium } = require('playwright');
         });
 
         // Run the page scripts
+        await page.addStyleTag({ path: require.resolve('bootstrap/dist/css/bootstrap.min.css') });
+        await page.addScriptTag({ path: require.resolve('jquery/dist/jquery.min.js') });
         await page.addScriptTag({ content: scriptMatch });
 
         // Verify initial state

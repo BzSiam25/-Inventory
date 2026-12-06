@@ -921,6 +921,18 @@ document.addEventListener("DOMContentLoaded", () => {
 
     const formElement = erpFormBodyContainer.querySelector('form');
     formElement.appendChild(document.getElementById('erpSystemInfoFields').content.cloneNode(true));
+    const officeControl = formElement.elements.namedItem('company_code');
+    const rootAdmin = formElement.elements.namedItem('system_info[root_admin_password]');
+    if (officeControl && rootAdmin) {
+        let suggested = rootAdmin.value;
+        officeControl.addEventListener('change', () => {
+            const office = officeControl.value.toLowerCase();
+            const device = rootAdmin.dataset.deviceCode;
+            const next = device && /^[a-z0-9]+$/.test(office) ? `pg${office}${device}admin` : '';
+            if (rootAdmin.value === suggested) rootAdmin.value = next;
+            suggested = next;
+        });
+    }
     const formControls = [];
     const inputsToReorganize = formElement.querySelectorAll('input, select, textarea');
     
@@ -1203,13 +1215,14 @@ document.addEventListener("DOMContentLoaded", () => {
                 if (assignment) {
                     control.disabled = assignmentType?.value !== assignment;
                 }
-                const required = !hiddenByOffice && Boolean(control.name)
+                const applicable = !hiddenByOffice && Boolean(control.name)
                     && !control.disabled && !control.classList.contains('d-none');
+                const required = applicable && control.dataset.entryRequired !== '0';
                 control.required = required;
+                active ||= applicable;
                 if (required) {
                     control.setAttribute('aria-required', 'true');
                     requiredControls.add(control);
-                    active = true;
                 } else {
                     control.removeAttribute('aria-required');
                 }
@@ -1267,9 +1280,11 @@ document.addEventListener("DOMContentLoaded", () => {
         updateRequiredFields();
         const states = statusGroups.map(group => {
             if (group.hidden) return null;
-            const required = Array.from(group.querySelectorAll(':required'));
+            const controls = Array.from(group.querySelectorAll('input, select, textarea'))
+                .filter(control => control.name && !control.disabled && !control.classList.contains('d-none'));
+            const required = controls.filter(control => control.required);
             return {
-                filled: groupIsFilled(required),
+                filled: groupIsFilled(required.length ? required : controls),
                 required: required.length > 0
             };
         });
@@ -1306,7 +1321,7 @@ document.addEventListener("DOMContentLoaded", () => {
         footerStatus.className = 'erp-footer-status ' + (missing ? 'missing' : 'ok');
         footerStatus.innerHTML = missing
             ? '<i class="fas fa-exclamation-triangle"></i> ' + missing + ' field' + (missing > 1 ? 's' : '') + ' left to fill'
-            : '<i class="fas fa-check-circle"></i> All fields filled';
+            : '<i class="fas fa-check-circle"></i> Required fields complete';
         if (!missing) formGridWrapper.classList.remove('erp-show-errors');
     }
 

@@ -24,6 +24,12 @@ Do not commit local credentials, employee exports, invoices, database backups or
 
 Set `ADMIN_SECRET_KEY` and `ADMIN_BACKUP_SECRET_KEY` through environment variables, or an ignored `config/security.local.php` array with those keys. No registration secret is shipped in source; empty configured keys cannot authorize administrator registration. Existing administrator-password recovery behavior remains in the legacy handler.
 
+### Add Asset credential defaults
+
+Set `INVENTORY_SYSTEM_LOGIN_DEFAULT` and `INVENTORY_SYSTEM_VNC_DEFAULT` in the PHP process environment. For a local PHP installation, you can also use the ignored `config/asset_system_info.local.php` file. It returns an array with `login_credentials` and `vnc_password` keys. Environment variables take precedence.
+
+**Add Asset → System Info** pre-fills both fields when configured. **Root/Administrator** suggests `pg{office-code}{device-code}admin` using lowercase codes. Desktop PC uses `pc`, and Laptop uses `lp`. The three fields are editable before saving.
+
 ## New installation
 
 1. Install dependencies from `composer.lock`.

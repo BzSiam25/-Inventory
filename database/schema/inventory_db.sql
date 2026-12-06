@@ -231,6 +231,7 @@ CREATE TABLE `custom_columns` (
   `column_name` varchar(100) NOT NULL,
   `label` varchar(150) NOT NULL,
   `data_type` enum('text','number','date') DEFAULT 'text',
+  `is_required` tinyint(1) NOT NULL DEFAULT 1,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`id`),
   UNIQUE KEY `idx_category_company_column` (`category_slug`,`company_code`,`column_name`)

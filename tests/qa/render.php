@@ -11,6 +11,7 @@ chdir(dirname(__DIR__, 2));
 
 $fixtures = [
     'dashboard' => ['dashboard.php', []],
+    'upload' => ['upload.php', []],
     'logged-home' => ['index.php', []],
     'guest-home' => ['index.php', []],
     'profile' => ['profile.php', []],
@@ -56,6 +57,12 @@ if ($fixture === 'all-table') {
 }
 
 require 'config.php';
+if ($fixture === 'server-add') {
+    require_once 'custom_columns_helper.php';
+    ensure_custom_columns_table($pdo);
+    putenv('INVENTORY_SYSTEM_LOGIN_DEFAULT=qa-login-default');
+    putenv('INVENTORY_SYSTEM_VNC_DEFAULT=qa-vnc-default');
+}
 $cleanup = [];
 register_shutdown_function(static function () use ($pdo, &$cleanup) {
     if ($pdo->inTransaction()) {
@@ -66,6 +73,11 @@ register_shutdown_function(static function () use ($pdo, &$cleanup) {
     }
 });
 $pdo->beginTransaction();
+if ($fixture === 'server-add') {
+    $pdo->exec("INSERT INTO custom_columns (category_slug, company_code, column_name, label, entry_section, is_required)
+        VALUES ('server', 'HO', 'qa_optional_entry', 'QA Optional Field', 'system_info', 0)");
+    $cleanup[] = ["DELETE FROM custom_columns WHERE category_slug='server' AND company_code='HO' AND column_name='qa_optional_entry'", []];
+}
 if ($fixture === 'profile' || $fixture === 'company-access') {
     $pdo->prepare('INSERT INTO admin (emp_id, name, password) VALUES (?, ?, ?)')
         ->execute(['90901901', 'QA Page Admin', password_hash(bin2hex(random_bytes(16)), PASSWORD_DEFAULT)]);

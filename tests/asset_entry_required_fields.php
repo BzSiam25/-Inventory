@@ -57,6 +57,10 @@ try {
         VALUES (?, ?, ?, ?, ?)');
     $custom->execute([$token, 'HO', 'qa_reference', 'QA Reference', 'additional']);
     $custom->execute([$token, 'HO', 'qa_system', 'QA System', 'system_info']);
+    $optional = $pdo->prepare('INSERT INTO custom_columns (category_slug, company_code, column_name, label, entry_section, is_required)
+        VALUES (?, ?, ?, ?, ?, 0)');
+    $optional->execute([$token, 'HO', 'qa_optional', 'QA Optional', 'additional']);
+    $optional->execute([$token, 'HO', 'qa_system_optional', 'QA System Optional', 'system_info']);
     $pdo->prepare('INSERT INTO asset_entry_hidden_columns (category_slug, company_code, field_key) VALUES (?, ?, ?)')
         ->execute([$token, 'HO', 'specification']);
     $values = $post('category_template');

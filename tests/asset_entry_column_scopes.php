@@ -42,8 +42,13 @@ try {
         $keys[] = $key = custom_column_key($label);
         $expected = count($categories) * count($offices);
         $input = ['cc_label' => $label, 'cc_type' => 'text', 'cc_section' => $number === 4 ? 'system_info' : 'additional'];
+        if ($number === 4) {
+            $input['cc_required'] = '0';
+        }
         $field = $number === 4 ? 'system_info_' . $key : $key;
         entry_scope_check(asset_entry_change_column_scope($pdo, $categories, $offices, 'add_column', $input) === $expected, 'Add scope count mismatch.');
+        $registered = array_column(get_custom_columns($pdo, $probeCategory, $probeOffice, true), null, 'column_name')[$key];
+        entry_scope_check($registered['is_required'] === ($number !== 4), 'Requirement was not saved for the selected scope.');
         entry_scope_check(isset(asset_entry_scope_fields($pdo, $categories, $offices, false)[$field]), 'New definition missing from Delete options.');
         $fieldInput = ['cc_column' => $field];
         entry_scope_check(asset_entry_change_column_scope($pdo, $categories, $offices, 'drop_column', $fieldInput) === $expected, 'Delete scope count mismatch.');

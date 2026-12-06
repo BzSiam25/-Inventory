@@ -32,6 +32,13 @@ foreach (['add' => 'Add Column', 'delete' => 'Delete Column'] as $mode => $title
           <option value="text">Text</option><option value="number">Number</option><option value="date">Date</option>
         </select>
       </div>
+      <div class="mb-3">
+        <label class="form-label" for="customColumnRequired">Field requirement</label>
+        <select id="customColumnRequired" name="cc_required" class="form-select">
+          <option value="1">Required</option>
+          <option value="0">Optional</option>
+        </select>
+      </div>
       <?php else: ?>
       <div class="mb-3">
         <label class="form-label" for="deleteColumnAction">Action</label>

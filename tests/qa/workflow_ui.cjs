@@ -5,7 +5,7 @@ const root = process.cwd(), qaDir = path.join(root, 'test-results');
 const mode = process.argv[2];
 const journey = JSON.parse(fs.readFileSync(path.join(qaDir, 'journey-qa.json'), 'utf8'));
 const tableTag = 'KTL-LP-QA';
-const files = {'/server.php':'server-add', '/printer.php':'printer-add', '/all_table_data.php':'all-table-page', '/all_data.php':'all-table-laptop'};
+const files = {'/server.php':'server-add', '/printer.php':'printer-add', '/all_table_data.php':'all-table-page', '/all_data.php':'all-table-laptop', '/upload.php':'ui-upload'};
 const content=(file,type)=>({body:fs.readFileSync(file),contentType:type});
 let specificationHidden = false;
 const columnRequests = [];
@@ -13,7 +13,7 @@ async function main(){
  const browser=await chromium.launch({headless:true,executablePath:browserExecutable});
  let failed=0;
  try {
-  if (!['manage-fields', 'journey', 'all-table'].includes(mode)) throw new Error('Unknown workflow check');
+  if (!['manage-fields', 'journey', 'all-table', 'upload'].includes(mode)) throw new Error('Unknown workflow check');
   const context=await browser.newContext({acceptDownloads:true});
   await context.route('**/*',async route=>{
    const url=new URL(route.request().url());
@@ -54,6 +54,52 @@ async function main(){
    catch(error){failed++;console.log('FAIL: '+label+' — '+error.message);}
    finally{await page.close();}
   }
+  if (mode === 'upload') await check('Upload & Import: theme colors and Single Category / Master Ledger mode switch', async page => {
+   await page.goto('http://inventory-qa.test/upload.php');
+   const single = page.locator('#btnModeSingle');
+   const ledger = page.locator('#btnModeLedger');
+   const activeColor = tab => tab.evaluate(element => getComputedStyle(element).backgroundColor);
+   assert.equal(await activeColor(single), 'rgb(25, 52, 84)');
+   assert.equal(await page.locator('.step-card.active .step-label').evaluate(e => getComputedStyle(e).color), 'rgb(25, 52, 84)');
+   await ledger.click();
+   await page.locator('#ledgerUploadContainer').waitFor({state:'visible'});
+   await page.waitForFunction(() => getComputedStyle(document.getElementById('btnModeLedger')).backgroundColor === 'rgb(25, 52, 84)');
+   assert.equal(await activeColor(ledger), 'rgb(25, 52, 84)');
+   assert.equal(await page.locator('#singleUploadContainer').isVisible(), false);
+   await single.click();
+   await page.locator('#singleUploadContainer').waitFor({state:'visible'});
+  });
+  if (mode === 'manage-fields') await check('Server Add: credential defaults are editable and optional fields stay visible', async page => {
+   await page.goto('http://inventory-qa.test/server.php');
+   const form = page.locator('#erpFormBodyContainer form');
+   const office = form.locator('[name="company_code"]');
+   const login = form.locator('#system_info_login_credentials');
+   const vnc = form.locator('#system_info_vnc_password');
+   const root = form.locator('#system_info_root_admin_password');
+   const optional = form.locator('#system_info_qa_optional_entry');
+   await root.waitFor({state:'visible'});
+   assert.equal(await login.inputValue(), 'qa-login-default');
+   assert.equal(await vnc.inputValue(), 'qa-vnc-default');
+   const device = await root.getAttribute('data-device-code');
+   assert.ok(device);
+   assert.equal(await root.inputValue(), `pgho${device}admin`);
+   await office.evaluate(e => e.add(new Option('KTL', 'KTL')));
+   await office.selectOption('KTL');
+   assert.equal(await root.inputValue(), `pgktl${device}admin`);
+   await login.fill('qa-edited-login');
+   await vnc.fill('qa-edited-vnc');
+   await root.fill('qa-edited-root');
+   await office.selectOption('HO');
+   assert.equal(await login.inputValue(), 'qa-edited-login');
+   assert.equal(await vnc.inputValue(), 'qa-edited-vnc');
+   assert.equal(await root.inputValue(), 'qa-edited-root');
+   assert.equal(await optional.isVisible(), true);
+   assert.equal(await optional.getAttribute('required'), null);
+   assert.equal(await optional.evaluate(e => getComputedStyle(e.labels[0], '::after').content.includes('*')), false);
+   assert.equal(await optional.locator('..').evaluate(e => e.classList.contains('is-empty')), true);
+   await optional.fill('QA value');
+   assert.equal(await optional.locator('..').evaluate(e => e.classList.contains('is-filled')), true);
+  });
   if (mode === 'manage-fields') await check('Server Add: hide Specification, reload, restore, reload',async page=>{
    await page.goto('http://inventory-qa.test/server.php');
    const control=page.locator('#erpFormBodyContainer [name="specification"]'), required=page.locator('#erpFormBodyContainer [name="prd_serial_number"]');

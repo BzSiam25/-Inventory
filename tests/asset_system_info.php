@@ -15,6 +15,10 @@ $token = 'SYSIT-' . bin2hex(random_bytes(5));
 $category = 'printer';
 $categoryId = (int)$pdo->query("SELECT id FROM categories WHERE slug = 'printer'")->fetchColumn();
 system_info_check($categoryId > 0, 'Printer fixture category missing.');
+system_info_check(asset_system_info_entry_defaults($pdo, 'desktop_pc', 'HO')['root_admin_password'] === ('pg' . 'ho' . 'pc' . 'admin'),
+    'Desktop PC did not use the PC device code.');
+system_info_check(asset_system_info_entry_defaults($pdo, 'laptop', 'KTL')['root_admin_password'] === ('pg' . 'ktl' . 'lp' . 'admin'),
+    'Laptop did not use the selected office and the LP device code.');
 $save = function (string $company, string $tag, array $details, string $stockTag = '') use ($pdo, $category): int {
     $_POST = ['system_info' => $details, 'stock_in_ref_serial' => $stockTag];
     $statement = $pdo->prepare("INSERT INTO printer (company_code, purbani_serial_number, item_name, brand_model, present_condition)
@@ -52,7 +56,9 @@ try {
     system_info_check(substr_count($fields, 'name="system_info[') >= 7 && str_contains($fields, 'data-cc-after="system_info_pc_name"'),
         'System Info inputs or custom positioning metadata were missing.');
 
-    $ho = $save('HO', 'HO-' . $token . '-A', ['ip_address' => '192.0.2.10', 'login_credentials' => 'fixture/fixture', 'vnc_password' => 'fixture', $customKey => '0']);
+    $rootFixture = 'root/fixture';
+    $ho = $save('HO', 'HO-' . $token . '-A', ['ip_address' => '192.0.2.10', 'login_credentials' => 'fixture/fixture',
+        'vnc_password' => 'fixture', 'root_admin_password' => $rootFixture, $customKey => '0']);
     $pdo->prepare('UPDATE assets SET prd_serial_number = ?, purchase_date = ?, custom_fields = ? WHERE id = ?')
         ->execute(['FIXTURE-SERIAL-01', '2026-01-15', json_encode([
             'type' => 'Laser',
@@ -65,10 +71,11 @@ try {
     $secondCompany = $save('KTL', 'KTL-' . $token . '-D', ['os_version' => 'Fixture OS']);
 
     $stockTag = 'HO-' . $token . '-E';
-    $stock = $save('HO', $stockTag, ['pc_name' => 'Fixture PC']);
+    $stock = $save('HO', $stockTag, ['pc_name' => 'Fixture PC', 'root_admin_password' => $rootFixture]);
     InventoryCompanyScope::$active = true;
     InventoryCompanyScope::$aliases = ['HO', 'Head Office'];
-    $updated = $save('HO', 'HO-' . $token . '-F', ['mac_address' => '00:00:5E:00:53:01'], $stockTag);
+    $updated = $save('HO', 'HO-' . $token . '-F', ['mac_address' => '00:00:5E:00:53:01',
+        'root_admin_password' => asset_system_info_entry_defaults($pdo, $category, 'HO')['root_admin_password']], $stockTag);
     InventoryCompanyScope::$active = false;
     system_info_check($stock === $updated, 'Stock assignment created a duplicate or attached System Info to the wrong asset.');
 
@@ -128,6 +135,7 @@ try {
     $byTag = array_column($cells, null, $tagPosition);
     $tag = 'HO-' . $token . '-A';
     $loginPosition = array_search('login_credentials', array_keys($columns), true);
+    $rootPosition = array_search('root_admin_password', array_keys($columns), true);
     $customPosition = array_search('custom:' . $customKey, array_keys($columns), true);
     $ordinaryValues = array_combine(array_keys($summaryColumns), array_column($summary, null, $tagPosition)[$tag]);
     system_info_check($byTag[$tag][$loginPosition] === 'Masked' && $byTag[$tag][$customPosition] === '0'
@@ -138,8 +146,14 @@ try {
         && $ordinaryValues['existing_user_designation'] === 'Fixture Buyer'
         && $ordinaryValues['asset_custom:' . $ordinaryKey] === 'Ordinary custom value',
         'Export values, masking or mode-specific columns were incorrect.');
+    system_info_check($with['details'][$ho]['root_admin_password'] === $rootFixture
+        && $rootPosition !== false && $byTag[$tag][$rootPosition] === 'Masked'
+        && str_contains($withHtml, '<summary aria-label="Show Root/Administrator">Show</summary>')
+        && !str_contains($withoutHtml, $rootFixture) && !isset($summaryColumns['root_admin_password']),
+        'Root/Administrator was not saved or masked correctly.');
     system_info_check($with['details'][$customOnly]['custom'][$customKey]['value'] === '0', 'Custom-only zero value was lost.');
-    system_info_check($with['details'][$stock]['pc_name'] === 'Fixture PC' && isset($with['details'][$stock]['mac_address']),
+    system_info_check($with['details'][$stock]['pc_name'] === 'Fixture PC' && isset($with['details'][$stock]['mac_address'])
+        && $with['details'][$stock]['root_admin_password'] === $rootFixture,
         'Updating one field erased existing details.');
     $query = $pdo->prepare('SELECT custom_fields FROM assets WHERE id = ?');
     $query->execute([$ho]);

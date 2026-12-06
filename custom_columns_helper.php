@@ -127,6 +127,7 @@ if (!function_exists('ensure_custom_columns_table')) {
                 `column_name` VARCHAR(100) NOT NULL,
                 `label` VARCHAR(150) NOT NULL,
                 `data_type` ENUM('text', 'number', 'date') DEFAULT 'text',
+                `is_required` TINYINT(1) NOT NULL DEFAULT 1,
                 `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 UNIQUE KEY `idx_category_company_column` (`category_slug`, `company_code`, `column_name`)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
@@ -148,6 +149,10 @@ if (!function_exists('ensure_custom_columns_table')) {
             $section_check = $pdo->query("SHOW COLUMNS FROM custom_columns LIKE 'entry_section'");
             if ($section_check && !$section_check->fetch()) {
                 $pdo->exec("ALTER TABLE custom_columns ADD COLUMN entry_section VARCHAR(32) NULL DEFAULT NULL AFTER position_after");
+            }
+            $required_check = $pdo->query("SHOW COLUMNS FROM custom_columns LIKE 'is_required'");
+            if ($required_check && !$required_check->fetch()) {
+                $pdo->exec("ALTER TABLE custom_columns ADD COLUMN is_required TINYINT(1) NOT NULL DEFAULT 1");
             }
             $ensured = true;
         } catch (Exception $e) {}
@@ -227,15 +232,17 @@ if (!function_exists('get_custom_columns')) {
             $params = [$table, $slug];
             $section_clause = $includeSystemInfo ? '' : " AND (entry_section IS NULL OR entry_section <> 'system_info')";
             $comp_clause = "";
+            $scope_order = "";
             if (!empty($company_code)) {
                 $comp_clause = " AND (company_code = ? OR company_code IS NULL OR company_code = '')";
+                $scope_order = "(company_code IS NOT NULL AND company_code <> ''), ";
                 $params[] = trim($company_code);
             }
             $stmt = $pdo->prepare("
-                SELECT id, category_slug, company_code, column_name, label, data_type, position_after, entry_section
+                SELECT id, category_slug, company_code, column_name, label, data_type, position_after, entry_section, is_required
                 FROM custom_columns
                 WHERE (category_slug = ? OR category_slug = ?) $comp_clause $section_clause
-                ORDER BY id ASC
+                ORDER BY {$scope_order}id ASC
             ");
             $stmt->execute($params);
             $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
@@ -254,6 +261,7 @@ if (!function_exists('get_custom_columns')) {
                     'company_code'=> $r['company_code'] ?? null,
                     'position_after' => $r['position_after'] ?? '',
                     'entry_section' => $r['entry_section'] ?? '',
+                    'is_required' => (bool) $r['is_required'],
                 ];
             }
         } catch (Exception $e) {
@@ -271,7 +279,7 @@ if (!function_exists('get_custom_columns')) {
      *
      * @return array [success(bool), message(string)]
      */
-    function add_custom_column($pdo, $table_name, $label, $data_type = 'text', $company_code = null, $position_after = '', $entrySection = '', bool $initializeAssets = true) {
+    function add_custom_column($pdo, $table_name, $label, $data_type = 'text', $company_code = null, $position_after = '', $entrySection = '', bool $initializeAssets = true, bool $isRequired = true) {
         $label = trim($label);
         $position_after = strtolower(trim((string)$position_after));
         if ($position_after !== '__first__') {
@@ -344,11 +352,11 @@ if (!function_exists('get_custom_columns')) {
                 ? 'label = VALUES(label), data_type = VALUES(data_type), position_after = VALUES(position_after), entry_section = VALUES(entry_section)'
                 : 'id = id';
             $stmt_ins = $pdo->prepare("
-                INSERT INTO custom_columns (category_slug, company_code, column_name, label, data_type, position_after, entry_section)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO custom_columns (category_slug, company_code, column_name, label, data_type, position_after, entry_section, is_required)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 ON DUPLICATE KEY UPDATE $onDuplicate
             ");
-            $stmt_ins->execute([$table, $company_code, $base, $label, $data_type, $position_after ?: null, $entrySection ?: null]);
+            $stmt_ins->execute([$table, $company_code, $base, $label, $data_type, $position_after ?: null, $entrySection ?: null, (int) $isRequired]);
             if (!$initializeAssets) {
                 $check = $pdo->prepare('SELECT data_type, entry_section FROM custom_columns
                     WHERE category_slug = ? AND company_code = ? AND column_name = ? FOR UPDATE');
@@ -358,6 +366,9 @@ if (!function_exists('get_custom_columns')) {
                     || ($registered['entry_section'] === 'system_info') !== $isSystemInfo) {
                     return [false, "A field named '{$label}' already uses another type or storage section."];
                 }
+                $update = $pdo->prepare('UPDATE custom_columns SET is_required = ?
+                    WHERE category_slug = ? AND company_code = ? AND column_name = ?');
+                $update->execute([(int) $isRequired, $table, $company_code, $base]);
                 return [true, "Custom field '{$label}' registered."];
             }
             if ($isSystemInfo) {
@@ -420,6 +431,7 @@ if (!function_exists('get_custom_columns')) {
             $type  = $cc['data_type'];
             $after = ' data-cc-after="' . htmlspecialchars($cc['position_after'] ?? '') . '"';
             $after .= ' data-entry-section="' . htmlspecialchars($cc['entry_section'] ?? '') . '"';
+            $after .= ' data-entry-required="' . (int) $cc['is_required'] . '"';
             if ($type === 'date') {
                 $input = '<input type="date" class="form-control" id="' . $col . '" name="' . $col . '" placeholder="' . $label . '"' . $after . '>';
             } elseif ($type === 'number') {

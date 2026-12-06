@@ -249,7 +249,7 @@ try {
       .history-table td { padding: 6px 10px; border-bottom: 1px solid #f1f5f9; }
       .dashboard-header .search-bar { display: none !important; }
   </style>
-  <link rel="stylesheet" href="css/upload_premium.css?v=20261126-2">
+  <link rel="stylesheet" href="css/upload_premium.css?v=<?= filemtime(__DIR__ . '/css/upload_premium.css') ?>">
   <link rel="stylesheet" href="css/upload_header.css?v=20261119-1">
   <script src="js/upload_history_pagination.js?v=20261028-1" defer></script>
 </head>

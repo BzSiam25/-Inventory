@@ -3,6 +3,7 @@
 *.sql
 *.bak
 .env
+config/asset_system_info.local.php
 .vscode
 node_modules
 test-results

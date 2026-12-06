@@ -63,6 +63,7 @@ function prepareBrowserFixtures() {
 
     const pages = {
         'ui-dashboard.html': 'dashboard',
+        'ui-upload.html': 'upload',
         'ui-logged.html': 'logged-home',
         'ui-guest.html': 'guest-home',
         'profile-page.html': 'profile',
@@ -121,7 +122,7 @@ async function main() {
         }
     }));
 
-    for (const mode of ['manage-fields', 'journey', 'all-table']) {
+    for (const mode of ['manage-fields', 'journey', 'all-table', 'upload']) {
         await test(mode, process.execPath, ['tests/qa/workflow_ui.cjs', mode]);
     }
     if (!browserOnly) {

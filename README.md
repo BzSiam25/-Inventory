@@ -45,7 +45,7 @@ Returned devices retain their original asset ID, serials and recorded user histo
 
 ### Add and view assets
 
-- Every active field on the **Add Asset** form is required and marked with `*`, including System Info and custom fields. The form and server both check that these fields are filled before saving. For printers, the selected assignment type determines which employee or department fields are required.
+- Required fields on **Add Asset** display a red `*` and are checked in the form and on the server. In **Add Column**, a Super Admin can choose **Required** or **Optional** for the selected products and offices. For printers, the assignment type determines which employee or department fields are required.
 - Super Admins can use **Add Column** to register fields in any section, including **System Info**, and **Delete Column** to hide or restore eligible fields on the form. Both tools support product and office scope. Saved data remains in Edit and View.
 - Enter network and system information in **Add Asset → System Info**. Open **System Info** to browse the saved records. **With System Info** includes system columns alongside the asset columns. **Without System Info** shows asset columns only. Both views use the same record filters.
 - Changing a System Info filter refreshes the table within the unlocked page. A full page refresh asks for the account password again. PDF and Excel exports use the active filters and column view. Credential values are masked in the exports.

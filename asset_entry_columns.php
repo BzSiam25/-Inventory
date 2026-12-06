@@ -117,6 +117,9 @@ function asset_entry_missing_fields($pdo, string $table, string $slug, string $o
         $systemInfo['system_info_' . $key] = ['key' => $key, 'label' => $label];
     }
     foreach (get_custom_columns($pdo, $table, $office, true) as $column) {
+        if (!$column['is_required']) {
+            continue;
+        }
         $key = $column['column_name'];
         if ($column['entry_section'] === 'system_info') {
             $systemInfo['system_info_' . $key] = ['key' => $key, 'label' => $column['label']];
@@ -181,10 +184,12 @@ function asset_entry_change_column_scope($pdo, array $categories, array $offices
     $type = $read('cc_type');
     $section = $read('cc_section');
     $position = $read('cc_after');
+    $requirement = array_key_exists('cc_required', $input) ? $read('cc_required') : '1';
     $key = $add ? custom_column_key($label) : $read('cc_column');
     if (!preg_match('/^[a-z][a-z0-9_]{0,109}$/D', $key)
         || ($add && (!preg_match('/^.{1,150}$/uD', $label) || strlen($key) > 100
-            || !in_array($type, ['text', 'number', 'date'], true)))) {
+            || !in_array($type, ['text', 'number', 'date'], true)
+            || !in_array($requirement, ['0', '1'], true)))) {
         throw new InvalidArgumentException('Select a valid column or enter a valid column name and data type.');
     }
 
@@ -204,8 +209,12 @@ function asset_entry_change_column_scope($pdo, array $categories, array $offices
                         || ($existing['entry_section'] === 'system_info') !== ($section === 'system_info'))) {
                         throw new InvalidArgumentException("This name already uses another type or storage section in {$category['name']} / $office.");
                     }
-                    if (!$existing) {
-                        [$saved, $message] = add_custom_column($pdo, $table, $label, $type, $office, $position, $section, false);
+                    if (!$existing || (isset($input['cc_required']) && $existing['is_required'] !== ($requirement === '1'))) {
+                        [$saved, $message] = add_custom_column(
+                            $pdo, $table, $label, $type, $office,
+                            $existing['position_after'] ?? $position, $existing['entry_section'] ?? $section,
+                            false, $requirement === '1'
+                        );
                         if (!$saved) {
                             throw new InvalidArgumentException($message);
                         }

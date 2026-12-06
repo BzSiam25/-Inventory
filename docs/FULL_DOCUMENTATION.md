@@ -806,7 +806,7 @@ The **Asset Profiles View Engine** (`asset_profiles_view.php` / `asset_view_fiel
 
 ## 12. Asset forms, System Info and reporting
 
-- **Add Asset** requires every active field and marks it with an asterisk. Super Admins can use **Add Column** to register a custom field with a section and position and **Delete Column** to hide or restore eligible fields on the form. Both tools can target all or one configured product category and all or one office. Edit and View continue to display saved data.
+- **Add Asset** marks required fields with a red asterisk. Super Admins can use **Add Column** to set a custom field's requirement, section and position and **Delete Column** to hide or restore eligible fields on the form. Both tools can target all or one configured product category and all or one office. Edit and View continue to display saved data.
 - **System Info** is a read-only directory. Its built-in asset fields are IP Address, MAC Address (LAN & Wi-Fi), PC Name, Login User/Pass, VNC Pass and OS Version. These fields and the section's custom fields are entered from Add Asset. The directory also reads older System Info records where applicable.
 - **Column View** includes or omits system columns while keeping the matching asset records. The filters cover company, category and Asset Tag or model. Super admins can select from all companies, while other users are scoped to their company.
 - Filter changes fetch only the table while the page is unlocked. A full reload or the **Lock** action requires verification again. PDF and Excel exports use the selected columns and filters, with credential values masked.

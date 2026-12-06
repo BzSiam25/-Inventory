@@ -13,7 +13,7 @@
   for(const child of [...form.children])if(child!==footer&&!(child.tagName==='INPUT'&&child.type==='hidden'))body.append(child);
   form.insertBefore(body,footer);
   const label=form.querySelector('[name="cc_label"]'),type=form.querySelector('[name="cc_type"]'),section=form.querySelector('[name="cc_section"]'),position=form.querySelector('[name="cc_after"]');
-  for(const [control,id,title] of [[label,'customColumnName','Column name'],[type,'customColumnType','Data type'],[form.elements.cc_category_scope,'addColumnProduct','Product category'],[form.elements.cc_office_scope,'addColumnOffice','Office'],[section,'customColumnSection','Section'],[position,'customColumnPosition','Position']]){
+  for(const [control,id,title] of [[label,'customColumnName','Column name'],[type,'customColumnType','Data type'],[form.elements.cc_required,'customColumnRequired','Field requirement'],[form.elements.cc_category_scope,'addColumnProduct','Product category'],[form.elements.cc_office_scope,'addColumnOffice','Office'],[section,'customColumnSection','Section'],[position,'customColumnPosition','Position']]){
    if(!control)continue;control.id=id;const wrapper=control.parentElement;wrapper.classList.add('cc-column-field');const caption=wrapper.querySelector('label');if(caption){caption.htmlFor=id;caption.textContent=title;}
   }
   if(type){const hint=document.createElement('small');hint.id='customColumnTypeHint';hint.className='cc-column-help';type.parentElement.append(hint);type.setAttribute('aria-describedby',hint.id);const update=()=>hint.textContent=({text:'Names, IDs or other text.',number:'Numeric values, such as capacity or quantity.',date:'A calendar date, such as warranty expiry.'})[type.value]||'';type.addEventListener('change',update);update();}

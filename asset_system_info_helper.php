@@ -10,6 +10,7 @@ function asset_system_info_fields(): array {
         'pc_name' => 'PC Name',
         'login_credentials' => 'Login User/Pass',
         'vnc_password' => 'VNC Pass',
+        'root_admin_password' => 'Root/Administrator',
         'os_version' => 'OS Version',
     ];
 }
@@ -21,13 +22,32 @@ function asset_system_info_custom_columns(PDO $pdo, string $category, string $co
     );
 }
 
+function asset_system_info_entry_defaults(PDO $pdo, string $category, string $company): array {
+    $local = __DIR__ . '/config/asset_system_info.local.php';
+    $config = is_file($local) ? require $local : [];
+    $table = get_table_for_category($pdo, $category);
+    $device = strtolower($table === 'desktop_pc' ? 'pc' : (string) get_shortname_for_category($pdo, $category));
+    $office = strtolower($company);
+    $device = ctype_alnum($device) ? $device : '';
+    $login = getenv('INVENTORY_SYSTEM_LOGIN_DEFAULT');
+    $vnc = getenv('INVENTORY_SYSTEM_VNC_DEFAULT');
+    return [
+        'login_credentials' => $login !== false ? $login : ($config['login_credentials'] ?? ''),
+        'vnc_password' => $vnc !== false ? $vnc : ($config['vnc_password'] ?? ''),
+        'root_admin_password' => $device !== '' && ctype_alnum($office) ? "pg{$office}{$device}admin" : '',
+        'device_code' => $device,
+    ];
+}
+
 function render_asset_system_info_fields(PDO $pdo, string $category, string $company): void {
+    $defaults = asset_system_info_entry_defaults($pdo, $category, $company);
     $fields = [];
     foreach (asset_system_info_fields() as $key => $label) {
         $fields[$key] = [
             'label' => $label,
-            'type' => in_array($key, ['login_credentials', 'vnc_password'], true) ? 'password' : 'text',
+            'type' => asset_system_info_cell_is_secret($key, $label) ? 'password' : 'text',
             'after' => '',
+            'required' => true,
         ];
     }
     foreach (asset_system_info_custom_columns($pdo, $category, $company) as $column) {
@@ -35,6 +55,7 @@ function render_asset_system_info_fields(PDO $pdo, string $category, string $com
             'label' => $column['label'],
             'type' => $column['data_type'],
             'after' => $column['position_after'],
+            'required' => $column['is_required'],
         ];
     }
     foreach ($fields as $key => $field) {
@@ -45,6 +66,9 @@ function render_asset_system_info_fields(PDO $pdo, string $category, string $com
           <input class="form-control" type="<?= htmlspecialchars($type) ?>" id="<?= htmlspecialchars($id) ?>"
                  name="system_info[<?= htmlspecialchars($key) ?>]" data-entry-section="system_info"
                  data-cc-after="<?= htmlspecialchars($field['after']) ?>"
+                 data-entry-required="<?= (int) $field['required'] ?>"
+                 <?php if (isset($defaults[$key])): ?>value="<?= htmlspecialchars($defaults[$key]) ?>"<?php endif; ?>
+                 <?php if ($key === 'root_admin_password'): ?>data-device-code="<?= htmlspecialchars($defaults['device_code']) ?>"<?php endif; ?>
                  <?= $type === 'password' ? 'autocomplete="new-password"' : 'autocomplete="off"' ?>
                  <?= $type === 'number' ? 'step="any"' : ($type === 'date' ? '' : 'maxlength="1000"') ?>>
           <label for="<?= htmlspecialchars($id) ?>"><?= htmlspecialchars($field['label']) ?></label>
@@ -76,7 +100,7 @@ function collect_asset_system_info(PDO $pdo, string $category, string $company, 
     foreach (asset_system_info_fields() as $key => $label) {
         $value = $posted[$key] ?? '';
         if (!isset($hidden['system_info_' . $key]) && is_string($value) && trim($value) !== '') {
-            $details[$key] = in_array($key, ['login_credentials', 'vnc_password'], true) ? $value : trim($value);
+            $details[$key] = asset_system_info_cell_is_secret($key, $label) ? $value : trim($value);
         }
     }
     foreach (asset_system_info_custom_columns($pdo, $category, $company) as $column) {
@@ -121,7 +145,19 @@ function save_asset_entry(PDO $pdo, $statement, string $category, string $compan
             throw new RuntimeException('The saved asset belongs to another company.');
         }
 
-        $json = json_encode($details, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+        if (is_string($_POST['stock_in_ref_serial'] ?? null) && trim($_POST['stock_in_ref_serial']) !== '') {
+            $read = $pdo->prepare('SELECT details FROM asset_system_info WHERE asset_id = ? FOR UPDATE');
+            $read->execute([$assetId]);
+            $stored = json_decode((string) $read->fetchColumn(), true) ?: [];
+            $defaults = asset_system_info_entry_defaults($pdo, $category, $company);
+            foreach (['login_credentials', 'vnc_password', 'root_admin_password'] as $key) {
+                if (isset($stored[$key], $details[$key]) && $details[$key] === $defaults[$key]) {
+                    unset($details[$key]);
+                }
+            }
+        }
+
+        $json = json_encode((object) $details, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
         $save = $pdo->prepare('INSERT INTO asset_system_info (asset_id, details) VALUES (?, ?)
             ON DUPLICATE KEY UPDATE details = JSON_MERGE_PATCH(details, VALUES(details))');
         $save->execute([$assetId, $json]);
@@ -407,8 +443,7 @@ function asset_system_info_row_values(array $row, array $directory, array $colum
             $extra[$key] = $field;
         }
     }
-    $handled = ['ip_address', 'mac_address', 'pc_name', 'host_name', 'login_user', 'login_password',
-        'login_credentials', 'vnc_password', 'os_version'];
+    $handled = array_merge(array_keys(asset_system_info_fields()), ['host_name', 'login_user', 'login_password']);
     foreach ($directory['legacyColumns'] as $column) {
         $key = strtolower($column);
         if (in_array($key, $handled, true) || !isset($legacy[$key])) {
