@@ -132,6 +132,14 @@ The first CI attempt for commit `f3685de` ended with the Docker build cancelled.
 
 ## Recorded QA run
 
+### Built-in asset column migration
+
+Commit `2c61c0d` passed **4/4 GitHub Actions checks** on the first attempt. PHP 8.1, PHP 8.2, Docker build and Full QA all passed. The isolated MariaDB and Chromium job finished with **114 passed, 0 failed**. [CI run](https://github.com/BzSiam25/-Inventory/actions/runs/47627209379) · [Full QA log](https://github.com/BzSiam25/-Inventory/actions/runs/47627209379/job/146011282960)
+
+The migration test checks JSON backfill, reuse of an existing physical column, preservation of original JSON and timestamps, and a repeat run with zero changes. It also verifies that asset edits stay synchronized and that new custom fields and scoped custom fields sharing a built-in name stay in JSON. [Migration test](../tests/asset_builtin_columns_migration.php) · [Custom field test](../tests/custom_category_columns.php)
+
+Before applying the migration to the local `inventory_db`, the backup was restored into a disposable database. Row counts matched across all 37 tables, and a checksum comparison matched all 730 asset rows. After adding the 19 columns and backfilling 720 assets, the checksum of the original asset columns still matched. phpMyAdmin showed all 19 columns and returned saved `processor` and `ram` values. [Migration guide](DATABASE_UPDATES.md#built-in-asset-columns)
+
 ### Product Journey date-time sorting
 
 On 6 December 2026, commit `a8e47d2` passed **4/4 GitHub Actions checks** on the first attempt. PHP 8.1, PHP 8.2, Docker build and Full QA all passed. [CI run](https://github.com/BzSiam25/-Inventory/actions/runs/47622535864)

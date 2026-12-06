@@ -116,6 +116,10 @@ The All Table Data browser test now waits for the Export dialog to finish openin
 
 The Product Journey date-time sorting fix (`a8e47d2`) passed **4/4 GitHub Actions checks** on the first attempt. Full QA finished with **113 passed, 0 failed**, including the synthetic `HO-LP-140` case for same-day repair and transfer ordering. [CI run](https://github.com/BzSiam25/-Inventory/actions/runs/47622535864) · [QA run details](docs/TESTING.md#product-journey-date-time-sorting)
 
+The built-in asset migration adds 19 dedicated columns to `assets`. New fields created through **Add Column** continue to use JSON storage. Before applying the migration to `inventory_db`, a test restore verified 37 tables and 730 asset rows. The migration backfilled 720 assets and preserved all 730 original asset rows. [Migration guide](docs/DATABASE_UPDATES.md#built-in-asset-columns)
+
+Commit `2c61c0d` passed **4/4 GitHub Actions checks** on the first attempt. Full QA finished with **114 passed, 0 failed**. [CI run](https://github.com/BzSiam25/-Inventory/actions/runs/47627209379) · [QA and backup verification](docs/TESTING.md#built-in-asset-column-migration)
+
 ## Project layout
 
 | Path | Contents |
