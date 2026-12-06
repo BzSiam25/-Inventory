@@ -96,9 +96,11 @@ node tests/asset_view_fields_ui.cjs
 
 Many scripts use `BROWSER_EXECUTABLE` when set. On Windows, they commonly default to the installed Microsoft Edge binary. Browser fixtures mock requests and should use synthetic data.
 
-The Product Journey browser test renders the actual PHP page with temporary asset and transfer rows. Set `DB_DATABASE=inventory_qa` in the test process. If your disposable database has another name, set both `DB_DATABASE` and `INVENTORY_JOURNEY_TEST_DB` to that name. Set `PHP_BINARY` if the test cannot find PHP. The test verifies the fixture rows were rolled back before it checks the rendered page.
+The Product Journey browser test renders the actual PHP page with temporary asset, transfer and repair rows. Set `DB_DATABASE=inventory_qa` in the test process. If your disposable database has another name, set both `DB_DATABASE` and `INVENTORY_JOURNEY_TEST_DB` to that name. Set `PHP_BINARY` if the test cannot find PHP. The test verifies the fixture rows were rolled back before it checks the rendered page.
 
 The Product Journey test checks the initial **Received On** date, simulates a new handover response, and advances the browser clock by 10 seconds to verify the custody card and overview update.
+
+The synthetic `HO-LP-140` fixture verifies two same-day sequences through the real Journey page. One run shows Internal Transfer → Repair & Maintenance → Office Transfer. The other shows Repair & Maintenance → Internal Transfer → Office Transfer. A backdated repair verifies that its event date controls its timeline day and its later recording timestamp appears separately. [Browser test](../tests/test_product_journey_ui.cjs)
 
 The [Old Stock Assignment test](../tests/old_stock_assignment_ui.cjs) checks the assignment POST and its redirect, then waits for the updated count on the destination page. It verifies that the assigned device leaves the Old Stock list and the device under repair stays visible.
 
@@ -129,6 +131,12 @@ The first CI attempt for commit `f3685de` ended with the Docker build cancelled.
 | Docker build | Passed |
 
 ## Recorded QA run
+
+### Product Journey date-time sorting
+
+On 6 December 2026, commit `a8e47d2` passed **4/4 GitHub Actions checks** on the first attempt. PHP 8.1, PHP 8.2, Docker build and Full QA all passed. [CI run](https://github.com/BzSiam25/-Inventory/actions/runs/47622535864)
+
+Full QA ran against isolated MariaDB and Chromium and finished with **113 passed, 0 failed**. The Product Journey helper and browser tests passed, including the synthetic `HO-LP-140` date-time ordering checks. [Full QA log](https://github.com/BzSiam25/-Inventory/actions/runs/47622535864/job/145996609354)
 
 ### All Table Data Export dialog
 

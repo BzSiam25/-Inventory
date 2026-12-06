@@ -56,6 +56,7 @@ Returned devices retain their original asset ID, serials and recorded user histo
 - Open **Product Tracking → Product History** and search by Asset Tag or hardware serial. The **Journey** tab displays numbered Usage Notes from saved comments. It distinguishes **Internal Transfer** within an office from **Office Transfer** across offices. The previous holder's details come from the handover record. **Held From** appears when the preceding handover confirms the same holder and office. Missing dates display **Not recorded**.
 - Under **Asset Details → Current custody**, **Received On** shows the handover date confirmed for the current employee and office. The custody card and overview refresh every 10 seconds while the page is visible. Unconfirmed receipt dates display **Not recorded**.
 - Product Journey uses the inventory site's navy header and blue actions, with a light-blue Usage Notes card and a highlighted active tab.
+- Product Journey sorts Repair & Maintenance, Internal Transfer and Office Transfer by event date for each asset. Events on the same date are ordered by their recorded times when available. If an event was recorded on a different day, the timeline shows its event date and a separate `Recorded at` timestamp.
 - Use **All Table Data** to reopen recent categories or search the current table. Export selected, filtered or all rows from the open table and choose the columns to include.
 - **Email Info** provides the searchable account directory, CSV export and XLSX import with file selection and drag-and-drop.
 
@@ -112,6 +113,8 @@ The CI rerun for the Old Stock Assignment test fix (`f3685de`) finished with **3
 For the Add Asset update in `b7e3fd3`, GitHub Actions passed PHP 8.1, PHP 8.2, Docker build and Full QA on the first attempt. Full QA finished with **112 passed, 0 failed**, including the Add Asset required-field test. [CI run](https://github.com/BzSiam25/-Inventory/actions/runs/47494926193) · [QA run details](docs/TESTING.md#recorded-qa-run)
 
 The All Table Data browser test now waits for the Export dialog to finish opening and closing. Commit `f26229e` passed **4/4 GitHub Actions checks** on the first attempt. Full QA finished with **113 passed, 0 failed**. [CI run](https://github.com/BzSiam25/-Inventory/actions/runs/47616139080) · [QA run details](docs/TESTING.md#all-table-data-export-dialog)
+
+The Product Journey date-time sorting fix (`a8e47d2`) passed **4/4 GitHub Actions checks** on the first attempt. Full QA finished with **113 passed, 0 failed**, including the synthetic `HO-LP-140` case for same-day repair and transfer ordering. [CI run](https://github.com/BzSiam25/-Inventory/actions/runs/47622535864) · [QA run details](docs/TESTING.md#product-journey-date-time-sorting)
 
 ## Project layout
 
