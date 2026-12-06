@@ -130,6 +130,14 @@ The first CI attempt for commit `f3685de` ended with the Docker build cancelled.
 
 ## Recorded QA run
 
+### All Table Data Export dialog
+
+The All Table Data browser test waits for Bootstrap's `shown.bs.modal` event before clicking Close and for `hidden.bs.modal` before checking that the dialog is hidden. Clicking Close during the opening transition could leave the dialog open and cause the test to time out. [Browser test](../tests/all_table_workspace_ui.cjs)
+
+On 6 December 2026, commit `f26229e` passed **4/4 GitHub Actions checks** on the first attempt. PHP 8.1, PHP 8.2, Docker build and Full QA all passed. [CI run](https://github.com/BzSiam25/-Inventory/actions/runs/47616139080)
+
+Full QA ran against isolated MariaDB and Chromium. The Export dialog test passed, and the suite finished with **113 passed, 0 failed**. [Full QA log](https://github.com/BzSiam25/-Inventory/actions/runs/47616139080/job/145976572838)
+
 ### Add Asset required fields
 
 GitHub Actions ran the Add Asset update in [`b7e3fd3`](https://github.com/BzSiam25/-Inventory/commit/b7e3fd34d5b9957ae0c7e897f9cdd86588513d11) on 5 December 2026. PHP 8.1, PHP 8.2, Docker build and Full QA all passed on the first attempt. [CI run](https://github.com/BzSiam25/-Inventory/actions/runs/47494926193)

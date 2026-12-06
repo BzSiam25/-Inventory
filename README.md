@@ -111,6 +111,8 @@ The CI rerun for the Old Stock Assignment test fix (`f3685de`) finished with **3
 
 For the Add Asset update in `b7e3fd3`, GitHub Actions passed PHP 8.1, PHP 8.2, Docker build and Full QA on the first attempt. Full QA finished with **112 passed, 0 failed**, including the Add Asset required-field test. [CI run](https://github.com/BzSiam25/-Inventory/actions/runs/47494926193) · [QA run details](docs/TESTING.md#recorded-qa-run)
 
+The All Table Data browser test now waits for the Export dialog to finish opening and closing. Commit `f26229e` passed **4/4 GitHub Actions checks** on the first attempt. Full QA finished with **113 passed, 0 failed**. [CI run](https://github.com/BzSiam25/-Inventory/actions/runs/47616139080) · [QA run details](docs/TESTING.md#all-table-data-export-dialog)
+
 ## Project layout
 
 | Path | Contents |
