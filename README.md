@@ -48,6 +48,7 @@ Returned devices retain their original asset ID, serials and recorded user histo
 - Required fields on **Add Asset** display a red `*` and are checked in the form and on the server. In **Add Column**, a Super Admin can choose **Required** or **Optional** for the selected products and offices. For printers, the assignment type determines which employee or department fields are required.
 - Super Admins can use **Add Column** to register fields in any section, including **System Info**, and **Delete Column** to hide or restore eligible fields on the form. Both tools support product and office scope. Saved data remains in Edit and View.
 - Enter network and system information in **Add Asset → System Info**. Open **System Info** to browse the saved records. **With System Info** includes system columns alongside the asset columns. **Without System Info** shows asset columns only. Both views use the same record filters.
+- In **Add Asset → System Info**, use the individual **Show** and **Hide** buttons for **Login User/Pass**, **VNC Pass**, and **Root/Administrator**. Each password is masked when the form opens or resets.
 - Changing a System Info filter refreshes the table within the unlocked page. A full page refresh asks for the account password again. PDF and Excel exports use the active filters and column view. Credential values are masked in the exports.
 
 ### Follow a purchase or device
@@ -131,6 +132,8 @@ The Asset Registration Stock In user update (`4d1d45f`) passed **4/4 GitHub Acti
 Commit `d9cb06d` passed **4/4 GitHub Actions checks**, with **114 passed, 0 failed** in Full QA. Older red checks reflect Composer validation and early Full QA failures. The `Unverified` badge on `a6f8a26` concerns its SSH signing key. That commit passed all three CI checks. [CI run](https://github.com/BzSiam25/-Inventory/actions/runs/47638133360) · [Historical CI and signature details](docs/TESTING.md#historical-ci-and-commit-signatures)
 
 The Product Journey requisition-link fix (`824ee61`) passed **4/4 GitHub Actions checks** on the first attempt, with **115 passed, 0 failed** in Full QA. The QA coverage includes the synthetic `HO-DC-22` case, a valid receipt-to-item link and **209 category–office combinations**. [CI run](https://github.com/BzSiam25/-Inventory/actions/runs/47751780184) · [QA coverage](docs/TESTING.md#product-journey-requisition-link-verification)
+
+The Add Asset password Show/Hide update (`5a46aaf`) passed **4/4 GitHub Actions checks** on the first attempt. Full QA finished with **115 passed, 0 failed**. [CI run](https://github.com/BzSiam25/-Inventory/actions/runs/47793620522) · [QA coverage](docs/TESTING.md#add-asset-system-info-password-visibility)
 
 ## Project layout
 

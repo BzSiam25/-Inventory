@@ -132,6 +132,12 @@ The first CI attempt for commit `f3685de` ended with the Docker build cancelled.
 
 ## Recorded QA run
 
+### Add Asset System Info password visibility
+
+The [manage-fields browser workflow](../tests/qa/workflow_ui.cjs) checks **Login User/Pass**, **VNC Pass**, and **Root/Administrator** on the Server Add Asset form. Each password starts masked. The test uses the keyboard to show one field at a time, verifies that the other fields stay masked, then clicks **Hide**. It also checks that toggling preserves the field value, required state and fill counter, and that resetting the form masks a revealed password again.
+
+Commit `5a46aaf` passed **4/4 GitHub Actions checks** on the first attempt. PHP 8.1, PHP 8.2, Docker build and Full QA all passed. Full QA ran on isolated MariaDB and Chromium and finished with **115 passed, 0 failed**. [CI run](https://github.com/BzSiam25/-Inventory/actions/runs/47793620522) · [Full QA log](https://github.com/BzSiam25/-Inventory/actions/runs/47793620522/job/146541773680)
+
 ### Product Journey requisition link verification
 
 Product Journey checks the saved Stock In and asset requisition references first. A linked requisition item supplies that item's details. The serial fallback accepts an exact Asset Tag or Hardware Serial match in the original office only when it resolves to a single requisition. It ignores blank and placeholder serials. An explicit receipt link can span offices when requisitioning and receiving were handled by different offices.
