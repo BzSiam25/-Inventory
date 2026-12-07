@@ -496,8 +496,11 @@ foreach ($rows as $index => $row) {
 
     // Unique Code (Prefix) fallback
     if (empty($row_unique) || is_placeholder_val($row_unique)) {
-        $cat_stmt = $pdo->prepare("SELECT short_name FROM categories WHERE slug = :slug OR LOWER(REPLACE(REPLACE(name,' ','_'),'-','_')) = LOWER(:raw_cat) LIMIT 1");
-        $cat_stmt->execute([':slug' => strtolower(str_replace([' ', '-'], '_', $category)), ':raw_cat' => $category]);
+        $cat_stmt = $pdo->prepare("SELECT short_name FROM categories
+            WHERE slug = :slug OR REPLACE(slug, '-', '_') = :table
+                OR LOWER(REPLACE(REPLACE(name, ' ', '_'), '-', '_')) = :name
+            ORDER BY (slug = :preferred_slug) DESC LIMIT 1");
+        $cat_stmt->execute([':slug' => $category, ':table' => $table_name, ':name' => $table_name, ':preferred_slug' => $category]);
         $row_unique = $cat_stmt->fetchColumn() ?: '';
         if (empty($row_unique)) {
             $clean_cat = preg_replace('/[^a-zA-Z]/', '', $category);

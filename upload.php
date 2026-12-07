@@ -12,9 +12,34 @@ if (!isset($_SESSION['logged_in']) || !$_SESSION['logged_in']) {
 
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/custom_columns_helper.php';
+require_once __DIR__ . '/ledger_import_categories.php';
 $is_super_admin = is_super_admin();
 $is_admin = is_company_admin() || $is_super_admin;
 $user_factory = get_user_company();
+
+if (($_GET['action'] ?? '') === 'register_ledger_category') {
+    header('Content-Type: application/json');
+    $data = json_decode(file_get_contents('php://input'), true);
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !$is_admin
+        || empty($_SESSION['ledger_category_csrf'])
+        || !hash_equals($_SESSION['ledger_category_csrf'], (string) ($data['csrf'] ?? ''))) {
+        http_response_code(403);
+        echo json_encode(['status' => 'error', 'message' => 'Category creation requires an administrator and an active upload session.']);
+        exit;
+    }
+    try {
+        ledger_register_category($pdo, (string) ($data['slug'] ?? ''), (string) ($data['name'] ?? ''), (string) ($data['prefix'] ?? ''));
+        echo json_encode(['status' => 'success']);
+    } catch (InvalidArgumentException $error) {
+        http_response_code(422);
+        echo json_encode(['status' => 'error', 'message' => $error->getMessage()]);
+    } catch (PDOException $error) {
+        error_log('Ledger category creation failed: ' . $error->getCode());
+        http_response_code(500);
+        echo json_encode(['status' => 'error', 'message' => 'The category could not be saved. Please try again.']);
+    }
+    exit;
+}
 
 // AJAX Endpoint: Fetch columns dynamically based on selected category schema
 if (isset($_GET['action']) && $_GET['action'] === 'get_columns') {
@@ -153,10 +178,10 @@ if (isset($_GET['action']) && $_GET['action'] === 'clear_upload_history') {
     exit;
 }
 
-// Fetch all active categories from DB for JS auto-detection
+// Match existing categories by name or slug, including inactive records.
 $db_categories_json = [];
 try {
-    $cat_stmt = $pdo->query("SELECT id, name, slug FROM categories WHERE status = 'active' OR status IS NULL ORDER BY name ASC");
+    $cat_stmt = $pdo->query("SELECT name, slug FROM categories ORDER BY name ASC");
     $db_categories_json = $cat_stmt->fetchAll(PDO::FETCH_ASSOC);
 } catch (Exception $e) {}
 
@@ -703,7 +728,9 @@ try {
 <script>
 document.addEventListener('DOMContentLoaded', () => {
     const $ = id => document.getElementById(id);
-    const dbCategories = <?= json_encode($db_categories_json) ?>;
+    const dbCategories = <?= json_encode($db_categories_json, JSON_HEX_TAG | JSON_INVALID_UTF8_SUBSTITUTE) ?>;
+    const ledgerBuiltins = <?= json_encode(ledger_builtin_categories(), JSON_HEX_TAG) ?>;
+    const ledgerCategoryCsrf = <?= json_encode($is_admin ? ($_SESSION['ledger_category_csrf'] ??= bin2hex(random_bytes(32))) : null) ?>;
 
     // ── Mode Switcher Logic ──
     const btnModeSingle = $('btnModeSingle');
@@ -898,6 +925,7 @@ document.addEventListener('DOMContentLoaded', () => {
             'purbaniserialno': 'purbaniserialnumber',
             'purbaniserialnumber': 'purbaniserialnumber',
             'purbanitag': 'purbaniserialnumber',
+            'assettag': 'purbaniserialnumber',
             'printertag': 'purbaniserialnumber',
             'laptoptag': 'purbaniserialnumber',
             'servertag': 'purbaniserialnumber',
@@ -1031,79 +1059,47 @@ document.addEventListener('DOMContentLoaded', () => {
         return aliases[s] || s;
     }
 
-    function matchSheetToCategory(sheetName) {
-        if (!sheetName) return null;
-        const cleanName = String(sheetName).toLowerCase().trim();
-        if (cleanName.includes('do_not_touch') || cleanName.includes('dont touch') || cleanName.includes('backup') || cleanName === 'sheet1' || cleanName.includes('summary')) {
-            return null;
-        }
-
-        const map = {
-            'server': 'server',
-            'ip server': 'server',
-            'ip_server': 'server',
-            'laptop': 'laptop',
-            'desktop-pc': 'desktop_pc',
-            'desktop pc': 'desktop_pc',
-            'desktop': 'desktop_pc',
-            'switch': 'switch',
-            'network switch': 'switch',
-            'printer': 'printer',
-            'scanner': 'scanner',
-            'router & ap': 'router_and_ap',
-            'router and ap': 'router_and_ap',
-            'router': 'router_and_ap',
-            'photocopier': 'photocopier',
-            'photo copier': 'photocopier',
-            'dvr-nvr': 'dvr_nvr',
-            'dvr nvr': 'dvr_nvr',
-            'dvr': 'dvr_nvr',
-            'nvr': 'dvr_nvr',
-            'cctv': 'cctv',
-            'cctv camera': 'cctv',
-            'projector': 'projector',
-            'pabx': 'pabx',
-            'ip telephone': 'pabx',
-            'ip_telephone': 'pabx',
-            'telephone': 'pabx',
-            'phone': 'pabx',
-            'attendance device': 'attendance_device',
-            'attendance': 'attendance_device',
-            'product & accessories': 'accessories_and_others',
-            'product & accessories assign': 'accessories_and_others',
-            'accessories & others': 'accessories_and_others',
-            'accessories and others': 'accessories_and_others',
-            'accessories': 'accessories_and_others',
-            'smart tv': 'smart_tv',
-            'smart-tv': 'smart_tv',
-            'scrap': 'scrap',
-            'scrab': 'scrap'
-        };
-
-        if (map[cleanName]) return map[cleanName];
-
-        const normalized = cleanName.replace(/\s+/g, ' ');
-        if (map[normalized]) return map[normalized];
-
-        const alphanumeric = cleanName.replace(/[^a-z0-9]/g, '');
-        for (let key in map) {
-            if (key.replace(/[^a-z0-9]/g, '') === alphanumeric) {
-                return map[key];
-            }
-        }
-
-        if (dbCategories && dbCategories.length) {
-            const found = dbCategories.find(c => {
-                const cn = (c.name || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-                const cs = (c.slug || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-                return cn === alphanumeric || cs === alphanumeric;
-            });
-            if (found) return (found.slug || '').replace(/-/g, '_');
-        }
-
-        return null;
+    function ledgerCategoryKey(name) {
+        return String(name).toLowerCase().replace(/[^a-z0-9]/g, '');
     }
 
+    function matchSheetToCategory(sheetName, parsed) {
+        const title = sheetName.trim();
+        const key = ledgerCategoryKey(title);
+        if (!key || /^(sheet\d+|recyclebin|systeminfo)$/.test(key)
+            || ['donottouch', 'donttouch', 'backup', 'summary'].some(word => key.includes(word))) return null;
+
+        const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+        const builtin = Object.entries(ledgerBuiltins).find(([id, [name, , , aliases = []]]) =>
+            [id, name, ...aliases].some(alias => ledgerCategoryKey(alias) === key));
+        const canonicalSlug = builtin?.[0] || slug;
+        const existing = dbCategories.filter(cat =>
+            [cat.slug, cat.name].some(value => [key, ledgerCategoryKey(canonicalSlug)].includes(ledgerCategoryKey(value))));
+        if (existing.length > 1) return null;
+        if (existing.length === 1) return {slug: existing[0].slug, name: existing[0].name};
+        if (key === 'scrap' || key === 'scrab') return {slug: 'scrap', name: 'Scrap'};
+        if (builtin) {
+            const [name, prefix] = builtin[1];
+            return {slug: canonicalSlug, name, prefix, missing: true, builtin: true};
+        }
+
+        const headers = parsed.headers.map(normalize);
+        if (!headers.some(header => ['brandmodel', 'prdserialnumber', 'purbaniserialnumber'].includes(header))) return null;
+        const prefixes = new Set();
+        for (const row of parsed.rows) {
+            for (const [header, value] of Object.entries(row)) {
+                const field = normalize(header);
+                if (field === 'uniquecode' && /^[a-z0-9]{1,12}$/i.test(value) && !isPlaceholder(value)) {
+                    prefixes.add(value.toUpperCase());
+                }
+                if (field === 'purbaniserialnumber') {
+                    const tag = value.match(/^[a-z0-9]+-([a-z0-9]{1,12})-\d+$/i);
+                    if (tag) prefixes.add(tag[1].toUpperCase());
+                }
+            }
+        }
+        return {slug, name: title, prefix: prefixes.size === 1 ? [...prefixes][0] : '', missing: true, builtin: false};
+    }
     // Category Icon Helper
     function getCategoryIcon(slug) {
         const s = String(slug || '').toLowerCase();
@@ -1527,29 +1523,24 @@ document.addEventListener('DOMContentLoaded', () => {
                 let totalMatchedAssets = 0;
 
                 wb.SheetNames.forEach(sheetName => {
-                    const catSlug = matchSheetToCategory(sheetName);
-                    if (!catSlug) return;
-
                     const ws = wb.Sheets[sheetName];
                     const sheetData = XLSX.utils.sheet_to_json(ws, {header: 1, raw: false});
                     const parsed = detectHeaderRowAndRows(sheetData);
+                    const category = matchSheetToCategory(sheetName, parsed);
 
-                    if (parsed.rows.length > 0) {
-                        const matchedCat = dbCategories.find(c => {
-                            const s = (c.slug || '').replace(/-/g, '_');
-                            return s === catSlug || (c.name || '').toLowerCase() === catSlug.replace(/_/g, ' ');
-                        });
-                        const catLabel = matchedCat ? matchedCat.name : catSlug.replace(/_/g, ' ').toUpperCase();
-
+                    if (category && parsed.rows.length > 0) {
                         parsedLedgerSheets.push({
                             sheetName: sheetName,
-                            category: catSlug,
-                            categoryLabel: catLabel,
-                            icon: getCategoryIcon(catSlug),
+                            category: category.slug,
+                            categoryLabel: category.name,
+                            icon: getCategoryIcon(category.slug),
+                            missing: Boolean(category.missing),
+                            builtin: Boolean(category.builtin),
+                            prefix: category.prefix || '',
                             headers: parsed.headers,
                             rows: parsed.rows,
                             count: parsed.rows.length,
-                            selected: true
+                            selected: !category.missing || (category.builtin && Boolean(ledgerCategoryCsrf))
                         });
                         totalMatchedAssets += parsed.rows.length;
                     }
@@ -1565,6 +1556,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 $('ledgerTotalAssetsCount').textContent = totalMatchedAssets.toLocaleString();
 
                 renderLedgerAllocationCards();
+                updateLedgerSelectedTotal();
 
                 $('ledgerStep1').style.display = 'none';
                 $('ledgerStep2').style.display = 'block';
@@ -1583,6 +1575,11 @@ document.addEventListener('DOMContentLoaded', () => {
         parsedLedgerSheets.forEach((s, idx) => {
             const col = document.createElement('div');
             col.className = 'col-6 col-md-4 col-lg-3';
+            const prefixField = s.missing && !s.builtin && ledgerCategoryCsrf
+                ? `<label for="ledgerPrefix_${idx}" class="small fw-semibold mt-2">Asset tag prefix</label>
+                   <input id="ledgerPrefix_${idx}" class="form-control form-control-sm ledger-category-prefix"
+                          data-idx="${idx}" value="${escapeHtml(s.prefix)}" maxlength="12" placeholder="e.g. BCS">`
+                : '';
             
             col.innerHTML = `
                 <div class="sheet-alloc-card ${s.selected ? 'active-sheet' : 'disabled-sheet'}" id="cardSheet_${idx}">
@@ -1591,24 +1588,33 @@ document.addEventListener('DOMContentLoaded', () => {
                             <div class="d-flex align-items-center gap-2 text-truncate">
                                 <span style="font-size: 1rem;"><i class="${s.icon}"></i></span>
                                 <div class="text-truncate">
-                                    <div class="fw-bold text-dark text-truncate" style="font-size: .8rem;">${s.categoryLabel}</div>
-                                    <span class="sheet-name-label text-secondary" style="font-size: .68rem;">Sheet: ${s.sheetName}</span>
+                                    <div class="fw-bold text-dark text-truncate" style="font-size: .8rem;">${escapeHtml(s.categoryLabel)}</div>
+                                    <span class="sheet-name-label text-secondary" style="font-size: .68rem;">Sheet: ${escapeHtml(s.sheetName)}</span>
                                 </div>
                             </div>
                             <div class="form-check form-switch mb-0">
-                                <input class="form-check-input sheet-toggle" type="checkbox" data-idx="${idx}" ${s.selected ? 'checked' : ''} style="cursor: pointer; width: 1.8em; height: .95em;">
+                                <input class="form-check-input sheet-toggle" type="checkbox" data-idx="${idx}" ${s.selected ? 'checked' : ''} ${s.missing && !ledgerCategoryCsrf ? 'disabled' : ''} aria-label="Import ${escapeHtml(s.sheetName)}" style="cursor: pointer; width: 1.8em; height: .95em;">
                             </div>
                         </div>
                         <div class="d-flex align-items-center justify-content-between mt-1 pt-1 border-top" style="font-size: .72rem;">
-                            <span class="text-secondary"><code>${s.category}</code></span>
+                            <span class="text-secondary"><code>${escapeHtml(s.category)}</code></span>
                             <span class="badge bg-success-subtle text-success fw-bold px-1 py-0 rounded" style="font-size: .68rem;">${s.count} Items</span>
                         </div>
+                        ${s.missing ? `<div class="small text-primary mt-2">${ledgerCategoryCsrf
+                            ? 'Missing category · will be created on import' : 'Missing category · administrator required'}${s.builtin ? ` (${escapeHtml(s.prefix)})` : ''}</div>` : ''}
+                        ${prefixField}
                     </div>
                 </div>
             `;
             container.appendChild(col);
         });
 
+        container.querySelectorAll('.ledger-category-prefix').forEach(input => {
+            input.addEventListener('input', () => {
+                parsedLedgerSheets[Number(input.dataset.idx)].prefix = input.value.trim().toUpperCase();
+                updateLedgerSelectedTotal();
+            });
+        });
         container.querySelectorAll('.sheet-toggle').forEach(t => {
             t.addEventListener('change', e => {
                 const idx = parseInt(e.target.dataset.idx);
@@ -1634,11 +1640,12 @@ document.addEventListener('DOMContentLoaded', () => {
         });
         $('ledgerMatchedCatCount').textContent = count;
         $('ledgerTotalAssetsCount').textContent = total.toLocaleString();
-        $('btnStartLedgerImport').disabled = (count === 0);
+        const missingPrefix = parsedLedgerSheets.some(s => s.selected && s.missing && !/^[a-z0-9]{1,12}$/i.test(s.prefix));
+        $('btnStartLedgerImport').disabled = count === 0 || missingPrefix;
     }
 
     $('btnLedgerSelectAll').addEventListener('click', () => {
-        parsedLedgerSheets.forEach(s => s.selected = true);
+        parsedLedgerSheets.forEach(s => s.selected = !s.missing || Boolean(ledgerCategoryCsrf));
         renderLedgerAllocationCards();
         updateLedgerSelectedTotal();
     });
@@ -1674,7 +1681,7 @@ document.addEventListener('DOMContentLoaded', () => {
             li.className = 'd-flex justify-content-between align-items-center py-1 border-bottom';
             li.style.fontSize = '.76rem';
             li.innerHTML = `
-                <div><i class="${s.icon} me-1"></i><strong>${s.categoryLabel}</strong> <span class="text-secondary">(${s.count} rows)</span></div>
+                <div><i class="${s.icon} me-1"></i><strong>${escapeHtml(s.categoryLabel)}</strong> <span class="text-secondary">(${s.count} rows)</span></div>
                 <span class="badge bg-secondary" id="badgeItem_${i}" style="font-size: .68rem;"><i class="fas fa-clock me-1"></i> Waiting</span>
             `;
             statusList.appendChild(li);
@@ -1700,13 +1707,36 @@ document.addEventListener('DOMContentLoaded', () => {
             $('ledgerProgressTitle').textContent = `Importing ${currentSheet.categoryLabel} (${i+1} of ${totalSelected})...`;
 
             let sheetCols = [];
+            let categoryError = '';
             try {
+                if (currentSheet.missing) {
+                    const registration = await fetch('upload.php?action=register_ledger_category', {
+                        method: 'POST',
+                        headers: {'Content-Type': 'application/json'},
+                        body: JSON.stringify({
+                            csrf: ledgerCategoryCsrf,
+                            slug: currentSheet.category,
+                            name: currentSheet.categoryLabel,
+                            prefix: currentSheet.prefix
+                        })
+                    });
+                    const result = await registration.json();
+                    if (!registration.ok || result.status !== 'success') {
+                        throw new Error(result.message || 'The category could not be created.');
+                    }
+                    currentSheet.missing = false;
+                    if (!dbCategories.some(cat => cat.slug === currentSheet.category)) {
+                        dbCategories.push({slug: currentSheet.category, name: currentSheet.categoryLabel});
+                    }
+                }
                 const colRes = await fetch(`upload.php?action=get_columns&category=${encodeURIComponent(currentSheet.category)}`);
                 const colData = await colRes.json();
                 if (colData.status === 'success') {
                     sheetCols = colData.columns;
                 }
-            } catch (ce) {}
+            } catch (error) {
+                if (currentSheet.missing) categoryError = error.message;
+            }
 
             const mappedCurrent = currentSheet.headers.map(h => {
                 const n = normalize(h);
@@ -1747,6 +1777,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 const chunk = transformedRows.slice(start, end);
 
                 try {
+                    if (categoryError) throw new Error(categoryError);
                     const res = await fetch('import_batch.php', {
                         method: 'POST',
                         headers: {'Content-Type': 'application/json'},
@@ -1825,8 +1856,8 @@ document.addEventListener('DOMContentLoaded', () => {
         resultSummary.forEach(r => {
             const tr = document.createElement('tr');
             tr.innerHTML = `
-                <td class="fw-bold">${r.category}</td>
-                <td><code>${r.sheet}</code></td>
+                <td class="fw-bold">${escapeHtml(r.category)}</td>
+                <td><code>${escapeHtml(r.sheet)}</code></td>
                 <td class="text-end text-success fw-bold">${r.ok}</td>
                 <td class="text-end ${r.fail > 0 ? 'text-danger fw-bold' : 'text-secondary'}">${r.fail}</td>
             `;
@@ -1840,7 +1871,7 @@ document.addEventListener('DOMContentLoaded', () => {
             ledgerFailedExportData.slice(0, 15).forEach(e => {
                 const li = document.createElement('li');
                 li.className = 'py-1 border-bottom border-light';
-                li.innerHTML = `<span class="fw-bold text-dark">[${e.Category}]:</span> <span class="text-danger">${e.Error_Reason || 'Failed'}</span>`;
+                li.innerHTML = `<span class="fw-bold text-dark">[${escapeHtml(e.Category)}]:</span> <span class="text-danger">${escapeHtml(e.Error_Reason || 'Failed')}</span>`;
                 errList.appendChild(li);
             });
             errBox.classList.remove('d-none');
