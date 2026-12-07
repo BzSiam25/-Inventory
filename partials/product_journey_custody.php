@@ -1,7 +1,14 @@
-<?php if (!isset($custody)) return; ?>
+<?php
+if (!isset($custody)) return;
+$custodyStatus = match ($custody['type']) {
+    'assigned' => 'Assigned',
+    'in_stock' => 'In Stock',
+    default => 'Not recorded',
+};
+?>
 <div class="card-custom-header">
   <span><i class="fas fa-user-shield text-primary me-2"></i>Current custody</span>
-  <span class="badge bg-light text-muted border"><?= htmlspecialchars($custody['type'] === 'assigned' ? 'Assigned' : 'In Stock') ?></span>
+  <span class="badge bg-light text-muted border"><?= htmlspecialchars($custodyStatus) ?></span>
 </div>
 <div class="card-custom-body">
   <?php if ($custody['type'] === 'assigned'): ?>
@@ -10,7 +17,7 @@
         <?= htmlspecialchars(mb_strtoupper(mb_substr($custody['emp_name'] ?: 'Employee', 0, 1))) ?>
       </div>
       <div class="overflow-hidden">
-        <div class="fw-bold text-dark text-truncate"><?= htmlspecialchars($custody['emp_name'] ?: 'Employee') ?></div>
+        <div class="fw-bold text-dark text-truncate"><?= htmlspecialchars($custody['holder_label']) ?></div>
         <div class="text-muted small text-truncate"><?= htmlspecialchars($custody['emp_designation'] ?: 'Employee') ?></div>
         <div class="text-primary fw-semibold" style="font-size: 0.76rem;">ID: <?= htmlspecialchars($custody['emp_id'] ?: 'N/A') ?></div>
       </div>
@@ -49,11 +56,13 @@
         <?php endif; ?>
       </tbody>
     </table>
-  <?php else: ?>
+  <?php elseif ($custody['type'] === 'in_stock'): ?>
     <div class="p-3 text-center bg-light rounded-3 border">
       <i class="fas fa-boxes-stacked text-success fs-2 mb-2"></i>
       <h6 class="fw-bold text-dark mb-1">In Stock (Warehouse)</h6>
-      <p class="text-muted small mb-0">This device is currently unassigned and ready in inventory storage at <strong><?= htmlspecialchars($custody['company_code']) ?></strong>.</p>
+      <p class="text-muted small mb-0">Current holder is <strong>Not recorded</strong>.</p>
     </div>
+  <?php else: ?>
+    <p class="text-muted small mb-0">Current holder is <strong>Not recorded</strong>.</p>
   <?php endif; ?>
 </div>

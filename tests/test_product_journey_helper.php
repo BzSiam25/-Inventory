@@ -34,6 +34,8 @@ $stock_in_id = $pdo->lastInsertId();
 $cat_id = $pdo->query("SELECT id FROM categories WHERE LOWER(name) LIKE '%laptop%' LIMIT 1")->fetchColumn() ?: 1;
 
 $custom_fields = json_encode([
+    'existing_user' => 'Target Alice',
+    'existing_user_id' => '99901',
     'brand_model' => 'Dell Latitude 5420',
     'processor' => 'Intel Core i7-1185G7',
     'ram' => '16 GB',

@@ -72,25 +72,13 @@ if (!function_exists('find_matching_assets')) {
         try {
             $sql_assets = "
                 SELECT 
-                    a.id AS asset_id,
+                    a.*, a.id AS asset_id,
                     0 AS stock_in_id,
-                    a.purbani_serial_number,
-                    a.prd_serial_number,
-                    a.brand_model,
-                    a.item_name,
-                    a.company_code,
-                    a.location,
                     a.present_condition AS status,
-                    a.purchase_date,
                     c.name AS category_name,
-                    c.icon_class AS category_icon,
-                    e.name AS user_name,
-                    e.emp_id AS user_emp_id,
-                    e.designation AS user_designation,
-                    e.department AS user_dept
+                    c.icon_class AS category_icon
                 FROM assets a
                 LEFT JOIN categories c ON a.category_id = c.id
-                LEFT JOIN employee_info e ON a.emp_id = e.emp_id
                 WHERE $where_assets AND a.delete_flag = 0
                 ORDER BY a.id DESC
                 LIMIT 25
@@ -105,6 +93,13 @@ if (!function_exists('find_matching_assets')) {
                 }
             }
         } catch (Exception $e) {}
+        if ($results) {
+            $transfers = journey_custody_transfers($pdo, array_column($results, 'asset_id'));
+            foreach ($results as &$row) {
+                $row['custody'] = journey_current_custody($pdo, $row, null, $transfers[(int)$row['asset_id']] ?? []);
+            }
+            unset($row);
+        }
         if ($assetIds) {
             return $results;
         }
@@ -131,11 +126,7 @@ if (!function_exists('find_matching_assets')) {
                     s.present_status AS status,
                     s.sr_date AS purchase_date,
                     p.category AS category_name,
-                    'fas fa-box-open' AS category_icon,
-                    s.purchase_for_user AS user_name,
-                    s.purchased_for_user_id AS user_emp_id,
-                    s.purchased_user_designation AS user_designation,
-                    s.purchased_user_dept AS user_dept
+                    'fas fa-box-open' AS category_icon
                 FROM stock_in s
                 LEFT JOIN products p ON s.product_id = p.id
                 WHERE $where_si
@@ -148,6 +139,7 @@ if (!function_exists('find_matching_assets')) {
                 $key = !empty($row['purbani_serial_number']) ? $row['purbani_serial_number'] : $row['prd_serial_number'];
                 if ($key && !isset($seen[$key])) {
                     $seen[$key] = true;
+                    $row['custody'] = journey_current_custody($pdo, null, ['company_code' => $row['company_code'], 'present_status' => $row['status']], []);
                     $results[] = $row;
                 }
             }
@@ -176,12 +168,9 @@ if (!function_exists('get_product_complete_journey')) {
                 ? '(a.purbani_serial_number = :s OR a.prd_serial_number = :s OR a.unique_code = :s)'
                 : 'a.id = :id AND a.delete_flag = 0 AND a.scrap_flag = 0';
             $assetQuery = "
-                SELECT a.*, c.name AS category_name, c.slug AS category_slug, c.icon_class AS category_icon,
-                       e.name AS emp_name, e.designation AS emp_designation, e.department AS emp_department,
-                       e.section AS emp_section, e.company AS emp_company, e.email AS emp_email
+                SELECT a.*, c.name AS category_name, c.slug AS category_slug, c.icon_class AS category_icon
                 FROM assets a
                 LEFT JOIN categories c ON a.category_id = c.id
-                LEFT JOIN employee_info e ON a.emp_id = e.emp_id
             ";
             $stmt = $pdo->prepare($assetQuery . " WHERE $assetFilter ORDER BY a.id DESC LIMIT 1");
             $stmt->execute($requestedId === null ? [':s' => $serial] : [':id' => $requestedId]);
@@ -283,38 +272,7 @@ if (!function_exists('get_product_complete_journey')) {
         $category_name  = $asset['category_name'] ?? ($stock_in['prod_category'] ?? 'General Asset');
         $category_icon  = $asset['category_icon'] ?? 'fas fa-laptop';
 
-        // 5. Custody Stage
-        $custody = [
-            'type' => 'in_stock',
-            'status' => $status,
-            'company_code' => $company_code,
-            'location' => $location,
-            'emp_name' => $asset['emp_name'] ?? ($stock_in['purchase_for_user'] ?? ''),
-            'emp_id' => $asset['emp_id'] ?? ($stock_in['purchased_for_user_id'] ?? ''),
-            'emp_designation' => $asset['emp_designation'] ?? ($stock_in['purchased_user_designation'] ?? ''),
-            'emp_dept' => $asset['emp_department'] ?? ($stock_in['purchased_user_dept'] ?? ''),
-            'emp_section' => $asset['emp_section'] ?? ($stock_in['purchased_user_section'] ?? ''),
-            'emp_email' => $asset['emp_email'] ?? '',
-            'emp_company' => $asset['emp_company'] ?? $company_code
-        ];
-
-        // Current custody is the saved Existing User, not the original entry/purchase employee.
-        if(!empty($asset_custom['existing_user_id'])||!empty($asset_custom['existing_user'])||!empty($asset_custom['existing_user_name'])){
-            $custody['emp_name']=$asset_custom['existing_user']??$asset_custom['existing_user_name']??'';
-            $custody['emp_id']=$asset_custom['existing_user_id']??'';
-            $custody['emp_designation']=$asset_custom['existing_user_designation']??'';
-            $custody['emp_dept']=$asset_custom['existing_dept']??'';
-            $custody['emp_section']=$asset_custom['existing_section']??'';
-            $custody['emp_email']=$asset_custom['existing_user_email']??'';
-            $custody['emp_company']=($asset_custom['existing_company'] ?? '') ?: $company_code;
-        }
-        if (($asset_custom['allocation_scope'] ?? '') === 'stock') {
-            $custody['emp_name'] = $custody['emp_id'] = '';
-        } elseif (!empty($custody['emp_name']) || !empty($custody['emp_id'])) {
-            $custody['type'] = 'assigned';
-        }
-
-        // 6. Transfer History
+        // Transfer history and current custody
         $transfers = [];
         try {
             $stmt_trans = $pdo->prepare("
@@ -332,7 +290,7 @@ if (!function_exists('get_product_complete_journey')) {
             $transfers = $stmt_trans->fetchAll(PDO::FETCH_ASSOC);
         } catch (Exception $e) {}
 
-        $custody['received_on'] = journey_custody_received_on($custody, $transfers, (int)($asset['id'] ?? 0));
+        $custody = journey_current_custody($pdo, $asset, $stock_in, $transfers);
         if ($custodyAssetId !== null) {
             return ['custody' => $custody, 'current_asset' => ['company' => $company_code, 'tag' => (string)($asset['purbani_serial_number'] ?? '')]];
         }
@@ -673,11 +631,25 @@ function journey_first_office_transfer(array $transfers, int $assetId): ?array {
     return $first;
 }
 
-function journey_custody_received_on(array $custody, array $transfers, int $assetId): ?string {
-    $holderId = trim((string)($custody['emp_id'] ?? ''));
-    if ($assetId <= 0 || $custody['type'] !== 'assigned' || $holderId === '' || $holderId === '0') {
-        return null;
+function journey_custody_transfers(PDO $pdo, array $assetIds): array {
+    $metadata = "IF(JSON_VALID(internal_transfer_details), internal_transfer_details, '{}')";
+    $placeholders = implode(',', array_fill(0, count($assetIds), '?'));
+    try {
+        $stmt = $pdo->prepare("SELECT id, to_location, transfer_date, transfer_datetime, internal_transfer_details,
+                JSON_UNQUOTE(JSON_EXTRACT($metadata, '$.asset_id')) AS linked_asset_id
+            FROM transfer_history WHERE JSON_UNQUOTE(JSON_EXTRACT($metadata, '$.asset_id')) IN ($placeholders)");
+        $stmt->execute(array_map('strval', $assetIds));
+        $results = [];
+        while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
+            $results[(int)$row['linked_asset_id']][] = $row;
+        }
+        return $results;
+    } catch (PDOException $error) {
+        return [];
     }
+}
+
+function journey_latest_custody_transfer(array $transfers, int $assetId): ?array {
     $latest = null;
     $order = [];
     foreach ($transfers as $row) {
@@ -685,25 +657,86 @@ function journey_custody_received_on(array $custody, array $transfers, int $asse
         if (!is_array($snapshot) || (int)($snapshot['asset_id'] ?? 0) !== $assetId) {
             continue;
         }
-        $recorded = (string)($row['transfer_datetime'] ?: $row['transfer_date']);
-        $key = [$snapshot['handover_date'] ?? substr($recorded, 0, 10), $recorded, (int)$row['id']];
+        $recorded = (string)(($row['transfer_datetime'] ?? '') ?: ($row['transfer_date'] ?? ''));
+        $day = (string)($snapshot['handover_date'] ?? '');
+        $date = preg_match('/^\d{4}-\d{2}-\d{2}$/D', $day) ? DateTimeImmutable::createFromFormat('!Y-m-d', $day) : false;
+        $validDay = $date && $date->format('Y-m-d') === $day ? $day : null;
+        $key = [$validDay ?? substr($recorded, 0, 10), $recorded, (int)$row['id']];
         if ($latest === null || $key > $order) {
-            $latest = [$snapshot, $row['to_location']];
+            $latest = [$snapshot, $row['to_location'], $validDay];
             $order = $key;
         }
     }
-    if ($latest === null) return null;
-    [$snapshot, $office] = $latest;
-    $destination = $snapshot['to'] ?? [];
-    if ($holderId !== trim((string)($destination['emp_id'] ?? ''))
-        || strcasecmp((string)$office, $custody['company_code']) !== 0
-        || strcasecmp((string)($destination['company'] ?? $office), $custody['company_code']) !== 0) {
-        return null;
+    return $latest;
+}
+
+function journey_current_custody(PDO $pdo, ?array $asset, ?array $receipt, array $transfers): array {
+    $office = (string)($asset['company_code'] ?? $receipt['company_code'] ?? '');
+    $status = (string)($asset['present_condition'] ?? $receipt['present_status'] ?? '');
+    $fields = json_decode((string)($asset['custom_fields'] ?? ''), true);
+    $fields = is_array($fields) ? $fields : [];
+    $scope = $fields['allocation_scope'] ?? '';
+    $inStock = $scope === 'stock' || in_array($fields['return_stock']['state'] ?? '', ['available', 'repair'], true)
+        || in_array(strtolower(trim($status)), ['in stock', 'available', 'stock in hand'], true);
+
+    $holder = [];
+    $receivedOn = null;
+    if ($asset && !$inStock && !in_array($scope, ['office', 'department'], true)) {
+        $name = journey_linkable_serial((string)($fields['existing_user'] ?? $asset['existing_user'] ?? ''))
+            ?: journey_linkable_serial((string)($fields['existing_user_name'] ?? ''));
+        $employeeId = journey_linkable_serial((string)($fields['existing_user_id'] ?? $asset['existing_user_id'] ?? ''));
+        if (strcasecmp($employeeId, 'DEPT') === 0) {
+            $employeeId = '';
+        }
+        if ($name !== '' || $employeeId !== '') {
+            $holder = ['name' => $name, 'emp_id' => $employeeId, 'email' => $fields['existing_user_email'] ?? ''];
+            foreach (['designation' => 'existing_user_designation', 'department' => 'existing_dept', 'section' => 'existing_section', 'company' => 'existing_company'] as $key => $column) {
+                $holder[$key] = $fields[$column] ?? $asset[$column] ?? '';
+            }
+        }
+
+        [$snapshot, $destinationOffice, $day] = journey_latest_custody_transfer($transfers, (int)$asset['id']) ?? [[], '', null];
+        $recipient = $snapshot['to'] ?? null;
+        if ($day && is_array($recipient) && $office !== ''
+            && strcasecmp((string)$destinationOffice, $office) === 0
+            && strcasecmp((string)($recipient['company'] ?? $destinationOffice), $office) === 0
+            && in_array($snapshot['event'] ?? 'internal_transfer', ['internal_transfer', 'office_transfer', 'return_stock_reassign'], true)
+            && !in_array($recipient['kind'] ?? 'employee', ['stock', 'office', 'department'], true)
+            && preg_match('/^[0-9]{1,10}$/D', trim((string)($recipient['emp_id'] ?? '')))
+            && (int)$recipient['emp_id'] > 0) {
+            $recipient['emp_id'] = trim((string)$recipient['emp_id']);
+            if (!$holder || $holder['emp_id'] === $recipient['emp_id']) {
+                $holder = array_replace($recipient, array_filter($holder, static fn($value) => trim((string)$value) !== ''));
+                $receivedOn = $day;
+            }
+        }
+
+        if ($holder && empty($holder['name']) && !empty($holder['emp_id'])) {
+            try {
+                $employee = find_company_employee($pdo, $office, $holder['emp_id']);
+                $holder = array_replace($employee, array_filter($holder, static fn($value) => trim((string)$value) !== ''));
+            } catch (InvalidArgumentException | RuntimeException $error) {
+                // A recorded ID can be displayed even when its employee directory entry is unavailable.
+            }
+        }
     }
-    $day = (string)($snapshot['handover_date'] ?? '');
-    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/D', $day)) return null;
-    $date = DateTimeImmutable::createFromFormat('!Y-m-d', $day);
-    return $date && $date->format('Y-m-d') === $day ? $day : null;
+
+    $name = journey_linkable_serial((string)($holder['name'] ?? ''));
+    return [
+        'type' => $holder ? 'assigned' : ($inStock ? 'in_stock' : 'not_recorded'),
+        'status' => $status,
+        'company_code' => $office,
+        'location' => $asset['location'] ?? $office,
+        'emp_name' => $name,
+        'emp_id' => (string)($holder['emp_id'] ?? ''),
+        'emp_designation' => (string)($holder['designation'] ?? ''),
+        'emp_dept' => (string)($holder['department'] ?? ''),
+        'emp_section' => (string)($holder['section'] ?? ''),
+        'emp_email' => (string)($holder['email'] ?? ''),
+        'emp_company' => (string)(($holder['company'] ?? '') ?: $office),
+        'received_on' => $receivedOn,
+        'holder_label' => $name ?: 'Not recorded',
+    ];
 }
 
 function journey_recorded_datetime(string $value): ?DateTimeImmutable {

@@ -41,7 +41,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET' && isset($_GET['live_custody
     $card = ob_get_clean();
     echo json_encode([
         'html' => $card,
-        'holder' => $custody['emp_name'] ?: ($custody['type'] === 'assigned' ? 'Assigned' : 'In stock'),
+        'holder' => $custody['holder_label'],
         'current_asset' => $live['current_asset'],
     ], JSON_INVALID_UTF8_SUBSTITUTE);
     exit;
@@ -215,11 +215,9 @@ if ($search_term !== '') {
                       </span>
                     </td>
                     <td>
-                      <?php if (!empty($m['user_name'])): ?>
-                        <div class="fw-medium text-dark"><?= htmlspecialchars($m['user_name']) ?></div>
-                        <div class="text-muted" style="font-size: 0.72rem;"><?= htmlspecialchars($m['user_dept'] ?? '') ?></div>
-                      <?php else: ?>
-                        <span class="text-muted small">Warehouse Stock</span>
+                      <div class="fw-medium"><?= htmlspecialchars($m['custody']['holder_label']) ?></div>
+                      <?php if ($m['custody']['emp_dept'] !== ''): ?>
+                        <div class="text-muted" style="font-size: 0.72rem;"><?= htmlspecialchars($m['custody']['emp_dept']) ?></div>
                       <?php endif; ?>
                     </td>
                     <td class="text-end pe-3">
@@ -320,7 +318,7 @@ if ($search_term !== '') {
         <div class="journey-overview" aria-label="Journey overview">
           <div><span class="journey-overview-icon"><i class="fas fa-route" aria-hidden="true"></i></span><div><small>Recorded events</small><strong><?= count($journey['timeline_events']) ?> <?= count($journey['timeline_events']) === 1 ? 'milestone' : 'milestones' ?></strong></div></div>
           <div><span class="journey-overview-icon"><i class="fas fa-building" aria-hidden="true"></i></span><div><small>Current branch</small><strong><?= htmlspecialchars($id['company_code']) ?></strong></div></div>
-          <div><span class="journey-overview-icon"><i class="fas fa-user-shield" aria-hidden="true"></i></span><div><small>Current custody</small><strong id="journeyCustodyOverview"><?= htmlspecialchars($custody['emp_name'] ?: ($custody['type'] === 'assigned' ? 'Assigned' : 'In stock')) ?></strong></div></div>
+          <div><span class="journey-overview-icon"><i class="fas fa-user-shield" aria-hidden="true"></i></span><div><small>Current custody</small><strong id="journeyCustodyOverview"><?= htmlspecialchars($custody['holder_label']) ?></strong></div></div>
         </div>
         <div class="row g-3 journey-detail-layout">
           <!-- Left Column: Custody & Hardware Specs -->
@@ -525,8 +523,8 @@ if ($search_term !== '') {
                         </span>
                       </div>
                       <p class="text-secondary small mt-1 mb-0">
-                        Asset is currently tracked as <strong><?= htmlspecialchars($id['status']) ?></strong> in <strong><?= htmlspecialchars($id['company_code']) ?></strong>
-                        <?= !empty($custody['emp_name']) ? "under custody of <strong>" . htmlspecialchars($custody['emp_name']) . "</strong>." : "available in stock storage." ?>
+                        Asset is currently tracked as <strong><?= htmlspecialchars($id['status']) ?></strong> in <strong><?= htmlspecialchars($id['company_code']) ?></strong>.
+                        Current custody is <strong><?= htmlspecialchars($custody['holder_label']) ?></strong>.
                       </p>
                     </div>
                   </div>
