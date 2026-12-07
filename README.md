@@ -127,6 +127,8 @@ The Assign Moderator browser test waits for the dialog to finish opening and clo
 
 The Asset Registration Stock In user update (`4d1d45f`) passed **4/4 GitHub Actions checks** on the first attempt. Full QA finished with **114 passed, 0 failed**, including the registration checks for Laptop and Printer. [CI run](https://github.com/BzSiam25/-Inventory/actions/runs/47636740203) · [QA run details](docs/TESTING.md#asset-registration-stock-in-user)
 
+Commit `d9cb06d` passed **4/4 GitHub Actions checks**, with **114 passed, 0 failed** in Full QA. Older red checks reflect Composer validation and early Full QA failures. The `Unverified` badge on `a6f8a26` concerns its SSH signing key. That commit passed all three CI checks. [CI run](https://github.com/BzSiam25/-Inventory/actions/runs/47638133360) · [Historical CI and signature details](docs/TESTING.md#historical-ci-and-commit-signatures)
+
 ## Project layout
 
 | Path | Contents |

@@ -132,6 +132,22 @@ The first CI attempt for commit `f3685de` ended with the Docker build cancelled.
 
 ## Recorded QA run
 
+### Historical CI and commit signatures
+
+Commit `d9cb06d` passed **4/4 GitHub Actions checks**. PHP 8.1, PHP 8.2, Docker build and Full QA all passed. The isolated Full QA job finished with **114 passed, 0 failed**. [CI run](https://github.com/BzSiam25/-Inventory/actions/runs/47638133360) · [Full QA log](https://github.com/BzSiam25/-Inventory/actions/runs/47638133360/job/146045985601)
+
+| Historical commits | Recorded cause | Correction on `master` |
+| --- | --- | --- |
+| `1211c8c` | Playwright 1.56.1 could not install Chromium on the Ubuntu 26.04 runner. | [Pin the Full QA runner to Ubuntu 24.04](https://github.com/BzSiam25/-Inventory/commit/240ce8e) |
+| `240ce8e` | The QA safety check rejected the database account's grant scope. | [Check literal schema grants](https://github.com/BzSiam25/-Inventory/commit/36e1b52) |
+| `36e1b52` | QA fixtures omitted required fields or used values that MariaDB strict mode rejected. | [Correct the test fixtures](https://github.com/BzSiam25/-Inventory/commit/e71b12a) |
+| `e71b12a` | A fresh QA schema lacked the requisition invoices table, and the receiving-window browser test failed. | [Stabilize fresh-schema and viewport tests](https://github.com/BzSiam25/-Inventory/commit/c6ebed8) |
+| `e6846af`, `dd3493d`, `444b3fc`, `e3b3dfb`, `44a23c7` | Composer strict validation failed because `composer.json` omitted the license. The dependent Docker job was skipped. | [Add the MIT license to Composer metadata](https://github.com/BzSiam25/-Inventory/commit/c15ad9c) |
+
+GitHub Actions reruns use the original commit and can be requested within 30 days of the initial run. The four December runs still failed on their second attempts. The October runs are outside that rerun window. [GitHub rerun rules](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs)
+
+Commit `a6f8a26` passed **3/3 CI checks**. GitHub reports `unknown_key` for its SSH commit signature because the signing key is unregistered. This status is tracked separately from Actions results. [CI run](https://github.com/BzSiam25/-Inventory/actions/runs/46405948763) · [GitHub signature verification](https://docs.github.com/en/rest/commits/commits#get-a-commit)
+
 ### Asset Registration Stock In user
 
 The Product Journey browser test uses synthetic Laptop and Printer records to verify that Asset Registration shows the saved user from the original Stock In receipt after an office transfer. The Laptop fixture uses a linked receipt ID. The Printer fixture checks lookup by the original tag. The test also verifies that the current recipient and a later receipt's user stay out of the registration card, and that a missing receipt displays `Not recorded`. [Browser test](../tests/test_product_journey_ui.cjs) · [Stock In snapshot test](../tests/stock_unit_employee_snapshot.php)
