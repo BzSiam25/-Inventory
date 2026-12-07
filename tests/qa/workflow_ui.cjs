@@ -80,6 +80,27 @@ async function main(){
    await root.waitFor({state:'visible'});
    assert.equal(await login.inputValue(), 'qa-login-default');
    assert.equal(await vnc.inputValue(), 'qa-vnc-default');
+   const credentials = [[login, 'Login User/Pass'], [vnc, 'VNC Pass'], [root, 'Root/Administrator']];
+   const progress = await page.locator('.erp-progress-text').innerText();
+   for (const [input, label] of credentials) {
+    const value = await input.inputValue();
+    assert.equal(await input.getAttribute('type'), 'password');
+    const show = form.getByRole('button', {name: `Show ${label}`, exact: true});
+    await show.focus();
+    await show.press('Space');
+    assert.equal(await input.getAttribute('type'), 'text');
+    assert.equal(await input.inputValue(), value);
+    assert.equal(await input.getAttribute('aria-required'), 'true');
+    for (const [other] of credentials.filter(([control]) => control !== input)) {
+     assert.equal(await other.getAttribute('type'), 'password');
+    }
+    await form.getByRole('button', {name: `Hide ${label}`, exact: true}).click();
+    assert.equal(await input.getAttribute('type'), 'password');
+   }
+   assert.equal(await page.locator('.erp-progress-text').innerText(), progress);
+   await form.getByRole('button', {name: 'Show VNC Pass', exact: true}).click();
+   await form.evaluate(element => element.reset());
+   assert.equal(await vnc.getAttribute('type'), 'password');
    const device = await root.getAttribute('data-device-code');
    assert.ok(device);
    assert.equal(await root.inputValue(), `pgho${device}admin`);

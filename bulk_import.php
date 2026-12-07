@@ -352,6 +352,41 @@ body > div {
     border-color: #3b82f6;
     border-style: solid;
 }
+.erp-password-field {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+}
+.erp-password-field > .erp-input,
+.erp-password-toggle {
+    grid-area: 2 / 1;
+}
+.erp-password-field > .erp-input {
+    padding-inline-end: 4rem;
+}
+.erp-password-field > .erp-input::-ms-reveal {
+    display: none;
+}
+.erp-password-toggle {
+    z-index: 1;
+    justify-self: end;
+    align-self: stretch;
+    margin: 1px;
+    padding: 0 0.65rem;
+    border: 0;
+    border-radius: 5px;
+    background: transparent;
+    color: #2459ba;
+    font-size: 0.75rem;
+    font-weight: 600;
+}
+.erp-password-toggle:hover,
+.erp-password-toggle:focus-visible {
+    background-color: #eaf1fe;
+}
+.erp-password-toggle:focus-visible {
+    outline: 2px solid #2459ba;
+    outline-offset: -2px;
+}
 .erp-field-status {
     float: inline-end;
     margin-inline-start: 6px;
@@ -990,6 +1025,26 @@ document.addEventListener("DOMContentLoaded", () => {
 
         fieldGroup.appendChild(input);
         const explicitSection = input.dataset.entrySection || '';
+        if (explicitSection === 'system_info' && input.type === 'password') {
+            const fieldLabel = label.textContent;
+            const toggle = document.createElement('button');
+            toggle.type = 'button';
+            toggle.className = 'erp-password-toggle';
+            toggle.setAttribute('aria-controls', input.id);
+
+            function setPasswordVisible(visible) {
+                input.type = visible ? 'text' : 'password';
+                const action = visible ? 'Hide' : 'Show';
+                toggle.textContent = action;
+                toggle.setAttribute('aria-label', `${action} ${fieldLabel}`);
+            }
+
+            setPasswordVisible(false);
+            toggle.addEventListener('click', () => setPasswordVisible(input.type === 'password'));
+            formElement.addEventListener('reset', () => setPasswordVisible(false));
+            fieldGroup.classList.add('erp-password-field');
+            fieldGroup.appendChild(toggle);
+        }
         const inferredSection = Object.keys(grouping).find(section => grouping[section].includes(name));
         formControls.push({
             name,
