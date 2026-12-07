@@ -127,6 +127,10 @@ body {
     color: rgba(255, 255, 255, 0.5) !important; 
 }
 .sidebar-column .nav-item .collapse .nav-link.active { color: #60A5FA !important; background: rgba(37, 99, 235, 0.1); }
+.sidebar-column #transferMenu > .nav > .nav-item > .nav-link {
+    padding-inline-start: 35px !important;
+    font-size: 13.5px !important;
+}
 .sidebar-column #stockInSubMenu > .nav > .nav-item > .nav-link {
     padding-inline-start: 52px !important;
 }
@@ -297,9 +301,9 @@ $isTransferMenuActive=in_array($currentPage,['transfer_center.php','internal_tra
 <li class="nav-item">
 <a class="nav-link sidebar-collapse-toggle <?= $isTransferMenuActive ? 'active' : '' ?>" href="#transferMenu" role="button" aria-controls="transferMenu" aria-expanded="<?= $isTransferMenuActive ? 'true' : 'false' ?>"><i class="fas fa-exchange-alt"></i><span>Transfer Center</span><i class="fas fa-chevron-down ms-auto" style="font-size:12px;transition:transform .3s ease;"></i></a>
 <div class="collapse <?= $isTransferMenuActive ? 'show' : '' ?>" id="transferMenu"><ul class="nav flex-column">
-<li class="nav-item"><a href="transfer_center.php" class="nav-link <?= $currentPage==='transfer_center.php'?'active':'' ?>" style="padding-left:35px!important;font-size:13.5px!important"><i class="fas fa-building"></i><span>Office Transfer</span></a></li>
-<li class="nav-item"><a href="internal_transfers.php?company=<?=urlencode($navigation_company)?>" class="nav-link <?= $currentPage==='internal_transfers.php'?'active':'' ?>" style="padding-left:35px!important;font-size:13.5px!important"><i class="fas fa-people-arrows"></i><span>Internal Device Transfer</span></a></li>
-<li class="nav-item"><a href="transfer_history.php" class="nav-link <?= $currentPage == 'transfer_history.php' ? 'active' : '' ?>"><i class="fas fa-history"></i> <span>Transfer History</span></a></li>
+<li class="nav-item"><a href="transfer_center.php" class="nav-link <?= $currentPage==='transfer_center.php'?'active':'' ?>"><i class="fas fa-building"></i><span>Office Transfer</span></a></li>
+<li class="nav-item"><a href="internal_transfers.php?company=<?=urlencode($navigation_company)?>" class="nav-link <?= $currentPage==='internal_transfers.php'?'active':'' ?>"><i class="fas fa-people-arrows"></i><span>Internal Device Transfer</span></a></li>
+<li class="nav-item"><a href="transfer_history.php" class="nav-link <?= $currentPage == 'transfer_history.php' ? 'active' : '' ?>"><i class="fas fa-history"></i><span>Transfer History</span></a></li>
 </ul></div></li>
 
 
