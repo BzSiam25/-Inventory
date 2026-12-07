@@ -132,6 +132,16 @@ The first CI attempt for commit `f3685de` ended with the Docker build cancelled.
 
 ## Recorded QA run
 
+### Master Ledger missing categories
+
+Preview flags missing categories before any database writes. After an administrator starts the import, the workflow creates missing categories for the selected sheets in the existing `categories` table, then imports their assets. Built-in categories use their standard prefixes. New custom categories accept a prefix inferred from the workbook or entered during Preview.
+
+- The browser test checks that Preview sends no category creation or import requests, ignores the Summary sheet, requires a prefix for a selected custom category, and sends each category creation request before its asset import. [Browser test](../tests/ledger_import_preview_ui.cjs)
+- The database integration test verifies category creation, safe retries, and rejection of conflicting metadata, reserved names and reused prefixes. [Integration test](../tests/ledger_import_categories.php)
+- A separate end-to-end run in a disposable `inventory_qa` schema started with an empty category table. It imported all 18 baseline categories and two custom categories, verified that an unselected sheet was skipped, and repeated the upload without creating duplicate categories or assets.
+
+Commit `d5d7694` passed **4/4 GitHub Actions checks**. PHP 8.1, PHP 8.2, Docker build and Full QA passed. The isolated MariaDB and Chromium job finished with **117 passed, 0 failed**, including both Ledger tests. [CI run](https://github.com/BzSiam25/-Inventory/actions/runs/47798403767) · [Full QA log](https://github.com/BzSiam25/-Inventory/actions/runs/47798403767/job/146557888123)
+
 ### Add Asset System Info password visibility
 
 The [manage-fields browser workflow](../tests/qa/workflow_ui.cjs) checks **Login User/Pass**, **VNC Pass**, and **Root/Administrator** on the Server Add Asset form. Each password starts masked. The test uses the keyboard to show one field at a time, verifies that the other fields stay masked, then clicks **Hide**. It also checks that toggling preserves the field value, required state and fill counter, and that resetting the form masks a revealed password again.

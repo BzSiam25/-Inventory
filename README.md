@@ -51,6 +51,14 @@ Returned devices retain their original asset ID, serials and recorded user histo
 - In **Add Asset → System Info**, use the individual **Show** and **Hide** buttons for **Login User/Pass**, **VNC Pass**, and **Root/Administrator**. Each password is masked when the form opens or resets.
 - Changing a System Info filter refreshes the table within the unlocked page. A full page refresh asks for the account password again. PDF and Excel exports use the active filters and column view. Credential values are masked in the exports.
 
+### Import a Master Ledger
+
+1. In **Upload & Import → Master Ledger**, select the company and upload the Excel workbook.
+2. Review the sheet allocation **Preview**. It flags missing categories and leaves the database untouched. Built-in categories use their standard Asset Tag prefixes. For a new custom category, review the suggested prefix or enter one, then select its sheet.
+3. Select **Start Master Ledger Import**. An administrator can create the missing categories for the selected sheets in the existing `categories` table. Each category is created before its asset rows are imported. Existing category records are reused.
+
+Deleting a category directly from the database can still delete its linked assets. Recreating a category during import creates a category record for the uploaded rows.
+
 ### Follow a purchase or device
 
 - **Purchase History** resolves the requisition number from available procurement links and supports searching by that number. When delivery specifications are supplied, receiving stores them with the stock record. If the delivery specification is blank and no structured unit details were supplied, receiving uses the requisition descriptor.
@@ -134,6 +142,8 @@ Commit `d9cb06d` passed **4/4 GitHub Actions checks**, with **114 passed, 0 fail
 The Product Journey requisition-link fix (`824ee61`) passed **4/4 GitHub Actions checks** on the first attempt, with **115 passed, 0 failed** in Full QA. The QA coverage includes the synthetic `HO-DC-22` case, a valid receipt-to-item link and **209 category–office combinations**. [CI run](https://github.com/BzSiam25/-Inventory/actions/runs/47751780184) · [QA coverage](docs/TESTING.md#product-journey-requisition-link-verification)
 
 The Add Asset password Show/Hide update (`5a46aaf`) passed **4/4 GitHub Actions checks** on the first attempt. Full QA finished with **115 passed, 0 failed**. [CI run](https://github.com/BzSiam25/-Inventory/actions/runs/47793620522) · [QA coverage](docs/TESTING.md#add-asset-system-info-password-visibility)
+
+The Master Ledger missing category update (`d5d7694`) passed **4/4 GitHub Actions checks**. Full QA finished with **117 passed, 0 failed**, including the new Preview and category creation tests. [CI run](https://github.com/BzSiam25/-Inventory/actions/runs/47798403767) · [QA coverage](docs/TESTING.md#master-ledger-missing-categories)
 
 ## Project layout
 
