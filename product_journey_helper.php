@@ -4,6 +4,7 @@
 require_once __DIR__ . '/requisition_summary_helper.php';
 require_once __DIR__ . '/stock_purchase_provenance.php';
 require_once __DIR__ . '/stock_unit_employee_snapshot.php';
+require_once __DIR__ . '/requisition_number_helper.php';
 
 function journey_asset_tag_aliases(PDO $pdo, string $tag, ?string $office): array {
     $params = [':tag' => $tag];
@@ -234,20 +235,27 @@ if (!function_exists('get_product_complete_journey')) {
                 $stock_in = $st_by_id->fetch(PDO::FETCH_ASSOC) ?: null;
             }
             if (!$stock_in && $serial !== '') {
-                $st_stmt = $pdo->prepare("
-                    SELECT s.*, p.product_name, p.category AS prod_category
-                    FROM stock_in s
-                    LEFT JOIN products p ON s.product_id = p.id
-                    WHERE (s.purbani_serial_number = :psn OR s.prd_serial_number = :hsn OR s.product_serial_number = :hsn OR s.purbani_serial_number = :raw OR s.prd_serial_number = :raw OR (:orig_tag <> '' AND s.purbani_serial_number = :orig_tag))
-                    ORDER BY s.id DESC LIMIT 1
-                ");
-                $st_stmt->execute([
-                    ':psn' => $purbani_sn ?: $serial,
-                    ':hsn' => $prd_sn ?: $serial,
-                    ':raw' => $serial,
-                    ':orig_tag' => $original_asset_tag,
-                ]);
-                $stock_in = $st_stmt->fetch(PDO::FETCH_ASSOC) ?: null;
+                $conditions = [];
+                $parameters = [];
+                foreach ([
+                    'purbani_serial_number' => [$purbani_sn, $serial, $original_asset_tag],
+                    'prd_serial_number' => [$prd_sn, $serial],
+                    'product_serial_number' => [$prd_sn ?: $serial],
+                ] as $column => $candidates) {
+                    $valid = array_values(array_unique(array_filter(array_map('journey_linkable_serial', $candidates))));
+                    if ($valid) {
+                        $marks = implode(', ', array_fill(0, count($valid), '?'));
+                        $conditions[] = "s.$column IN ($marks)";
+                        array_push($parameters, ...$valid);
+                    }
+                }
+                if ($conditions) {
+                    $st_stmt = $pdo->prepare("SELECT s.*, p.product_name, p.category AS prod_category
+                        FROM stock_in s LEFT JOIN products p ON s.product_id = p.id
+                        WHERE " . implode(' OR ', $conditions) . " ORDER BY s.id DESC LIMIT 1");
+                    $st_stmt->execute($parameters);
+                    $stock_in = $st_stmt->fetch(PDO::FETCH_ASSOC) ?: null;
+                }
             }
         } catch (Exception $e) {}
 
@@ -358,35 +366,40 @@ if (!function_exists('get_product_complete_journey')) {
             } catch (Exception $ex) {}
         }
 
+        $first_transfer = journey_first_office_transfer($transfers, (int)($asset['id'] ?? 0));
+        $registered_tag = $original_asset_tag ?: ($first_transfer['tag'] ?? $purbani_serial);
+        $registration_company = trim((string)($asset_custom['registration_stock_office'] ?? ''));
+        $registrationOffice = $registration_company ?: ($first_transfer['company'] ?? '');
+
         // 3. Requisition Stage Lookup
         $requisition = null;
-        $req_id = $stock_in['requisition_id'] ?? ($specs['requisition_id'] ?? null);
-
-        // Fallback: search requisition_items by purbani_serial or hardware serial
-        if (empty($req_id)) {
-            try {
-                $stmt_ri = $pdo->prepare("SELECT requisition_id FROM requisition_items WHERE serial_no = :s1 OR serial_no = :s2 LIMIT 1");
-                $stmt_ri->execute([':s1' => $purbani_serial, ':s2' => $hw_serial]);
-                $req_id = $stmt_ri->fetchColumn();
-            } catch (Exception $e) {}
-        }
-
-        if (!empty($req_id)) {
-            try {
+        try {
+            $requisitionHardware = journey_linkable_serial($asset ? $prd_sn : $hw_serial);
+            $receiptLink = inventory_asset_registration_receipt(
+                $pdo, $linked_stock_in_id, journey_linkable_serial($registered_tag),
+                $requisitionHardware,
+                $registrationOffice ?: ($linked_stock_in_id > 0 ? '' : $company_code),
+                true
+            );
+            $link = journey_requisition_reference(
+                $pdo, $receiptLink, $asset_custom, [$registered_tag, $purbani_serial, $requisitionHardware],
+                $registrationOffice ?: ($receiptLink['company_code'] ?? $company_code)
+            );
+            if ($link) {
                 ensure_requisition_allocations_schema($pdo);
                 $stmt_req = $pdo->prepare("
                     SELECT pr.*" . product_requisition_summary_sql('pr') . ", ri.item_name AS ri_item_name, ri.specification AS ri_spec,
                            ri.quantity AS ri_quantity, ri.unit AS ri_unit, ri.purpose_reason AS ri_purpose,
                            ri.product_status AS ri_status, ri.receiving_status AS ri_rec_status
                     FROM product_requisition pr
-                    LEFT JOIN requisition_items ri ON pr.requisition_id = ri.requisition_id
+                    LEFT JOIN requisition_items ri ON pr.requisition_id = ri.requisition_id AND ri.id = ?
                     WHERE pr.requisition_id = ?
                     LIMIT 1
                 ");
-                $stmt_req->execute([$req_id]);
+                $stmt_req->execute([$link['item_id'], $link['requisition_id']]);
                 $requisition = $stmt_req->fetch(PDO::FETCH_ASSOC) ?: null;
-            } catch (Exception $e) {}
-        }
+            }
+        } catch (PDOException $e) {}
 
         // 4. Unified Procurement Documents (Same-Shop Shared Invoices, Different-Shop Per-Item Invoices, Stock-In Challans & Asset Attachments)
         $stock_in_documents = resolve_product_procurement_documents($pdo, $asset, $stock_in, $specs, $requisition);
@@ -431,7 +444,9 @@ if (!function_exists('get_product_complete_journey')) {
                     'Department' => $requisition['dept'] . (!empty($requisition['section']) ? " / {$requisition['section']}" : ''),
                     'Intended For' => !empty($requisition['beneficiary_name']) ? "{$requisition['beneficiary_name']} (ID: {$requisition['beneficiary_emp_id']})" : 'Department',
                     'Purpose' => $requisition['ri_purpose'] ?? ($requisition['purpose_reason'] ?? ''),
-                    'Quantity & Unit' => ($requisition['ri_quantity'] ?? '1') . ' ' . ($requisition['ri_unit'] ?? 'P'),
+                    'Quantity & Unit' => isset($requisition['ri_quantity'])
+                        ? trim($requisition['ri_quantity'] . ' ' . ($requisition['ri_unit'] ?? ''))
+                        : '',
                     'Receiving Status' => $requisition['receiving_status'] ?? 'Completed'
                 ],
                 'action_url' => 'print_product_req.php?req_id=' . urlencode($requisition['requisition_id']),
@@ -465,13 +480,9 @@ if (!function_exists('get_product_complete_journey')) {
             ];
         }
 
-        $first_transfer = journey_first_office_transfer($transfers, (int)($asset['id'] ?? 0));
-        $registered_tag = $original_asset_tag ?: ($first_transfer['tag'] ?? $purbani_serial);
-        $registration_company = trim((string)($asset_custom['registration_stock_office'] ?? ''));
         $receipt = $asset
             ? inventory_asset_registration_receipt(
-                $pdo, $linked_stock_in_id, $registered_tag, $hw_serial,
-                $registration_company ?: ($first_transfer['company'] ?? '')
+                $pdo, $linked_stock_in_id, $registered_tag, $hw_serial, $registrationOffice
             )
             : $stock_in;
         if ($registration_company === '') {
@@ -571,6 +582,62 @@ if (!function_exists('get_product_complete_journey')) {
             'timeline_events' => $timeline_events
         ];
     }
+}
+
+function journey_linkable_serial(string $value): string {
+    $value = trim($value);
+    return in_array(strtolower($value), ['', 'n/a', 'na', '0', '-', 'unknown', 'none', 'null', 'nil'], true) ? '' : $value;
+}
+
+function journey_requisition_reference(PDO $pdo, ?array $receipt, array $assetFields, array $serials, string $office): ?array {
+    $direct = [];
+    foreach ([$receipt ?? [], $assetFields] as $source) {
+        $itemId = filter_var($source['requisition_item_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if ($itemId !== false) {
+            $query = $pdo->prepare('SELECT ri.requisition_id FROM requisition_items ri
+                JOIN product_requisition pr ON pr.requisition_id = ri.requisition_id WHERE ri.id = ?');
+            $query->execute([$itemId]);
+            if ($id = $query->fetchColumn()) {
+                $direct[$id] ??= $itemId;
+            }
+        }
+        $number = trim((string)($source['requisition_id'] ?? ''));
+        if ($number !== '') {
+            $query = $pdo->prepare('SELECT requisition_id FROM product_requisition WHERE requisition_id = ?');
+            $query->execute([resolve_requisition_number($pdo, $number)]);
+            if ($id = $query->fetchColumn()) {
+                $direct[$id] ??= null;
+            }
+        }
+    }
+    if ($direct) {
+        if (count($direct) !== 1) {
+            return null;
+        }
+        return ['requisition_id' => array_key_first($direct), 'item_id' => reset($direct)];
+    }
+
+    $serials = array_values(array_unique(array_filter(array_map('journey_linkable_serial', $serials))));
+    if (!$serials) {
+        return null;
+    }
+    // A serial-only match must belong to the original office. Explicit receipt links above
+    // also cover central purchasing where the requesting and receiving offices differ.
+    try {
+        $offices = employee_company_aliases($office);
+    } catch (InvalidArgumentException $e) {
+        return null;
+    }
+    $placeholders = implode(', ', array_fill(0, count($serials), '?'));
+    $officePlaceholders = implode(', ', array_fill(0, count($offices), '?'));
+    $query = $pdo->prepare("SELECT pr.requisition_id, CASE WHEN COUNT(*) = 1 THEN MIN(ri.id) END AS item_id
+        FROM requisition_items ri JOIN product_requisition pr ON pr.requisition_id = ri.requisition_id
+        WHERE ri.serial_no IN ($placeholders)
+          AND COALESCE(NULLIF(TRIM(ri.company_name), ''), TRIM(pr.company_name)) IN ($officePlaceholders)
+        GROUP BY pr.requisition_id LIMIT 2");
+    $query->execute([...$serials, ...$offices]);
+    $matches = $query->fetchAll(PDO::FETCH_ASSOC);
+    return count($matches) === 1 ? $matches[0] : null;
 }
 
 function journey_registration_user(PDO $pdo, ?array $receipt): array {

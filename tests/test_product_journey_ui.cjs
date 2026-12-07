@@ -186,8 +186,28 @@ async function run() {
             }
             assert.doesNotMatch(await registration.innerText(), /QA Later Stock User|QA Office Recipient/);
         }
+
+        const blank = fixture('--ho-dc-22');
+        assert.equal(blank.oldTag, 'HO-DC-22');
+        pages.set(blank.oldTag, blank.html);
+        await page.goto('http://journey-qa.test/product_journey.php?search=HO-DC-22');
+        await notice.getByRole('button', { name: 'View Journey' }).click();
+        assert.equal(await registration.getByText('HO-DC-22', { exact: true }).count(), 1);
+        assert.equal(await timeline.getByRole('heading', { name: 'Requisition Initiated' }).count(), 0);
+        assert.doesNotMatch(await timeline.innerText(), /QA unrelated purpose/);
+
+        const linked = fixture('--linked-requisition');
+        pages.set(linked.tag, linked.html);
+        await page.goto('http://journey-qa.test/product_journey.php?search=' + encodeURIComponent(linked.tag));
+        const requisition = timeline.locator('.timeline-card').filter({
+            has: page.getByRole('heading', { name: 'Requisition Initiated', exact: true }),
+        });
+        assert.equal(await requisition.getByText(linked.requisitionId, { exact: true }).count(), 1);
+        assert.equal(await requisition.getByText('QA verified item purpose', { exact: true }).count(), 1);
+        assert.doesNotMatch(await requisition.innerText(), /QA unrelated purpose/);
+        assert.equal(await timeline.locator('.timeline-card h6').first().innerText(), 'Requisition Initiated');
         assert.deepEqual(errors, []);
-        console.log('PASS: Product Journey lookup, notes, transfers, custody and tabs; HO-LP-140 ordering; original Stock In user for Laptop and Printer; fixtures rolled back.');
+        console.log('PASS: Product Journey lifecycle and registration; HO-DC-22 blank requisition match rejected; valid linked requisition and exact item shown; fixtures rolled back.');
     } finally {
         await browser.close();
     }

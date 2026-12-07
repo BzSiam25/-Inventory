@@ -2,9 +2,11 @@
 if (PHP_SAPI !== 'cli') exit;
 
 $sameDayCase = in_array('--ho-lp-140', $argv, true);
-$registrationUserCase = in_array('--registration-user', $argv, true);
-$category = in_array('--printer', $argv, true) ? 'printer' : 'laptop';
-if ($sameDayCase) {
+$blankRequisitionCase = in_array('--ho-dc-22', $argv, true);
+$linkedRequisitionCase = in_array('--linked-requisition', $argv, true);
+$registrationUserCase = $linkedRequisitionCase || in_array('--registration-user', $argv, true);
+$category = $blankRequisitionCase ? 'desktop_pc' : (in_array('--printer', $argv, true) ? 'printer' : 'laptop');
+if ($sameDayCase || $blankRequisitionCase || $linkedRequisitionCase) {
     require_once __DIR__ . '/qa/database.php';
     inventory_qa_connection();
 }
@@ -37,7 +39,8 @@ $categoryId = (int)$categoryQuery->fetchColumn();
 if (!$categoryId) throw new RuntimeException('Journey fixture category is missing.');
 
 $tag = 'JOURNEY-UI-' . bin2hex(random_bytes(6));
-$oldTag = $sameDayCase ? 'HO-LP-140' : 'HO-' . $tag;
+$oldTag = $blankRequisitionCase ? 'HO-DC-22' : ($sameDayCase ? 'HO-LP-140' : 'HO-' . $tag);
+$requisitionId = 'QA-REQ-' . $tag;
 $recipient = [
     'emp_id' => '99000003', 'name' => 'QA Office Recipient', 'company' => 'KTL',
     'designation' => 'QA Office Officer', 'section' => 'QA Office Section', 'department' => 'QA Office Department',
@@ -49,6 +52,19 @@ $prior = [
 
 $pdo->beginTransaction();
 try {
+    if ($blankRequisitionCase || $linkedRequisitionCase) {
+        $pdo->prepare("INSERT INTO product_requisition (requisition_id, company_name, req_date, requested_by, designation,
+            dept, required_type, receiving_status) VALUES (?, 'HO', ?, 'QA requester', 'Officer', 'IT', 'IT Product', 'Completed')")
+            ->execute([$requisitionId, $blankRequisitionCase ? '2026-12-05' : '2026-09-30']);
+        $item = $pdo->prepare("INSERT INTO requisition_items (requisition_id, item_name, specification, unit, company_name,
+            purpose_reason, requested_qty, received_qty, receiving_status, serial_no)
+            VALUES (?, ?, 'QA spec', 'P', 'HO', ?, 1, 1, 'Completed', ?)");
+        $item->execute([$requisitionId, 'QA unrelated item', 'QA unrelated purpose', '']);
+        if ($linkedRequisitionCase) {
+            $item->execute([$requisitionId, 'QA linked item', 'QA verified item purpose', '']);
+            $linkedItemId = (int)$pdo->lastInsertId();
+        }
+    }
     $sql = "INSERT INTO assets (category_id, company_code, location, purbani_serial_number, prd_serial_number, item_name, brand_model,
                                 comments, purchase_date, present_condition, custom_fields)
             VALUES (?, 'KTL', 'KTL', ?, ?, ?, ?, ?, '2026-10-01', 'Running', ?)";
@@ -63,13 +79,17 @@ try {
             VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
         $stockIn->execute([$productId, 'HO', $oldTag, $tag . '-HW', 'QA Original Stock User', '00990001',
             'QA Original Designation', 'QA Original Section', 'QA Original Department', 'Head Office', '2026-10-01', 'QA-ORIGINAL']);
+        $originalStockId = (int)$pdo->lastInsertId();
         if ($category === 'laptop') {
-            $fields['stock_in_id'] = (int)$pdo->lastInsertId();
+            $fields['stock_in_id'] = $originalStockId;
+        }
+        if ($linkedRequisitionCase) {
+            $pdo->prepare('UPDATE stock_in SET requisition_item_id = ? WHERE id = ?')->execute([$linkedItemId, $originalStockId]);
         }
         $stockIn->execute([$productId, 'KTL', $oldTag, $tag . '-HW', 'QA Later Stock User', '00990002',
             'QA Later Designation', 'QA Later Section', 'QA Later Department', 'KTL', '2026-10-06', 'QA-LATER']);
     }
-    $pdo->prepare($sql)->execute([$categoryId, $tag, $tag . '-HW', ucfirst($category), 'QA Journey ' . ucfirst($category),
+    $pdo->prepare($sql)->execute([$categoryId, $tag, $blankRequisitionCase ? null : $tag . '-HW', ucfirst($category), 'QA Journey ' . ucfirst($category),
         "QA first usage note\nQA second usage note", json_encode($fields)]);
     $assetId = (int)$pdo->lastInsertId();
     $insert = $pdo->prepare("INSERT INTO transfer_history (transfer_date, transfer_datetime, from_company_code, to_location, category, purbani_serial_number, serial_no, emp_id, internal_transfer_details)
@@ -106,7 +126,7 @@ try {
         $pdo->prepare("INSERT INTO assets (category_id, company_code, purbani_serial_number, prd_serial_number, item_name, brand_model)
             VALUES (?, 'HO', ?, ?, 'Laptop', 'QA New Asset')")->execute([$categoryId, $oldTag, $oldTag . '-REUSED']);
     }
-    $_GET = ['search' => ($sameDayCase || $reused || in_array('--old-tag', $argv, true)) ? $oldTag : $tag];
+    $_GET = ['search' => ($sameDayCase || $blankRequisitionCase || $reused || in_array('--old-tag', $argv, true)) ? $oldTag : $tag];
     ob_start();
     try {
         require __DIR__ . '/../product_journey.php';
@@ -133,4 +153,9 @@ if ($registrationUserCase) {
     $check->execute([$productId]);
     if ((int)$check->fetchColumn() !== 0) throw new RuntimeException('Journey Stock In fixtures did not roll back.');
 }
-echo json_encode(['html' => $html, 'tag' => $tag, 'oldTag' => $oldTag], JSON_THROW_ON_ERROR);
+if ($blankRequisitionCase || $linkedRequisitionCase) {
+    $check = $pdo->prepare('SELECT COUNT(*) FROM product_requisition WHERE requisition_id = ?');
+    $check->execute([$requisitionId]);
+    if ((int)$check->fetchColumn() !== 0) throw new RuntimeException('Journey requisition fixtures did not roll back.');
+}
+echo json_encode(['html' => $html, 'tag' => $tag, 'oldTag' => $oldTag, 'requisitionId' => $requisitionId], JSON_THROW_ON_ERROR);

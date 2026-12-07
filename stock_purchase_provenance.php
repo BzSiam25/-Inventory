@@ -1,5 +1,5 @@
 <?php
-function inventory_asset_registration_receipt(PDO $pdo, int $stockId, string $tag, string $hardware = '', string $company = ''): ?array {
+function inventory_asset_registration_receipt(PDO $pdo, int $stockId, string $tag, string $hardware = '', string $company = '', bool $requireUnique = false): ?array {
     $columns = 'SELECT * FROM stock_in';
     $officeCondition = $company === '' ? '' : ' AND company_code = ?';
     $officeParams = $company === '' ? [] : [$company];
@@ -23,10 +23,11 @@ function inventory_asset_registration_receipt(PDO $pdo, int $stockId, string $ta
                 $params[] = $hardware;
                 $params[] = $hardware;
             }
-            $query = $pdo->prepare($sql . ' ORDER BY id ASC LIMIT 1');
+            $query = $pdo->prepare($sql . ' ORDER BY id ASC LIMIT ' . ($requireUnique ? '2' : '1'));
             $query->execute($params);
-            if ($receipt = $query->fetch(PDO::FETCH_ASSOC)) {
-                return $receipt;
+            $matches = $query->fetchAll(PDO::FETCH_ASSOC);
+            if (count($matches) === 1) {
+                return $matches[0];
             }
         }
         if ($knownHardware) {
