@@ -132,6 +132,14 @@ The first CI attempt for commit `f3685de` ended with the Docker build cancelled.
 
 ## Recorded QA run
 
+### Product Journey requisition link verification
+
+Product Journey checks the saved Stock In and asset requisition references first. A linked requisition item supplies that item's details. The serial fallback accepts an exact Asset Tag or Hardware Serial match in the original office only when it resolves to a single requisition. It ignores blank and placeholder serials. An explicit receipt link can span offices when requisitioning and receiving were handled by different offices.
+
+The browser test recreates `HO-DC-22` with a blank Hardware Serial and an unrelated requisition item with a blank serial. It verifies that **Requisition Initiated** stays hidden. A separate fixture checks that a valid Stock In receipt shows the correct requisition and its specific item. The scope test covers **19 active product categories × 11 offices = 209 combinations**, checking own-office matches, cross-office serial rejection and explicit receipt links. It also checks that an ambiguous same-office serial is rejected. [Browser test](../tests/test_product_journey_ui.cjs) · [Scope test](../tests/asset_journey_requisition_scope.php)
+
+Commit `824ee61` passed **4/4 GitHub Actions checks** on the first attempt. PHP 8.1, PHP 8.2, Docker build and Full QA all passed. The isolated MariaDB and Chromium job finished with **115 passed, 0 failed**, including both requisition-link tests. The 209 combinations are assertions within one test suite. [CI run](https://github.com/BzSiam25/-Inventory/actions/runs/47751780184) · [Full QA log](https://github.com/BzSiam25/-Inventory/actions/runs/47751780184/job/146406038970)
+
 ### Historical CI and commit signatures
 
 Commit `d9cb06d` passed **4/4 GitHub Actions checks**. PHP 8.1, PHP 8.2, Docker build and Full QA all passed. The isolated Full QA job finished with **114 passed, 0 failed**. [CI run](https://github.com/BzSiam25/-Inventory/actions/runs/47638133360) · [Full QA log](https://github.com/BzSiam25/-Inventory/actions/runs/47638133360/job/146045985601)

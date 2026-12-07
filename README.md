@@ -57,6 +57,7 @@ Returned devices retain their original asset ID, serials and recorded user histo
 - Under **Asset Details → Current custody**, **Received On** shows the handover date confirmed for the current employee and office. The custody card and overview refresh every 10 seconds while the page is visible. Unconfirmed receipt dates display **Not recorded**.
 - Product Journey uses the inventory site's navy header and blue actions, with a light-blue Usage Notes card and a highlighted active tab.
 - Product Journey sorts Repair & Maintenance, Internal Transfer and Office Transfer by event date for each asset. Events on the same date are ordered by their recorded times when available. If an event was recorded on a different day, the timeline shows its event date and a separate `Recorded at` timestamp.
+- Product Journey shows **Requisition Initiated** when it can verify the link from Stock In, the asset record or an exact serial match in the original office. Blank and placeholder serials, cross-office serial-only matches and ambiguous matches are excluded across all product categories and companies.
 - The **Asset Registration** card shows the name, employee ID, designation, section, department and company saved on the original Stock In receipt. These details stay tied to that receipt after an asset transfer. When the receipt has no saved user name, the card shows **Not recorded**.
 - Use **All Table Data** to reopen recent categories or search the current table. Export selected, filtered or all rows from the open table and choose the columns to include.
 - **Email Info** provides the searchable account directory, CSV export and XLSX import with file selection and drag-and-drop.
@@ -128,6 +129,8 @@ The Assign Moderator browser test waits for the dialog to finish opening and clo
 The Asset Registration Stock In user update (`4d1d45f`) passed **4/4 GitHub Actions checks** on the first attempt. Full QA finished with **114 passed, 0 failed**, including the registration checks for Laptop and Printer. [CI run](https://github.com/BzSiam25/-Inventory/actions/runs/47636740203) · [QA run details](docs/TESTING.md#asset-registration-stock-in-user)
 
 Commit `d9cb06d` passed **4/4 GitHub Actions checks**, with **114 passed, 0 failed** in Full QA. Older red checks reflect Composer validation and early Full QA failures. The `Unverified` badge on `a6f8a26` concerns its SSH signing key. That commit passed all three CI checks. [CI run](https://github.com/BzSiam25/-Inventory/actions/runs/47638133360) · [Historical CI and signature details](docs/TESTING.md#historical-ci-and-commit-signatures)
+
+The Product Journey requisition-link fix (`824ee61`) passed **4/4 GitHub Actions checks** on the first attempt, with **115 passed, 0 failed** in Full QA. The QA coverage includes the synthetic `HO-DC-22` case, a valid receipt-to-item link and **209 category–office combinations**. [CI run](https://github.com/BzSiam25/-Inventory/actions/runs/47751780184) · [QA coverage](docs/TESTING.md#product-journey-requisition-link-verification)
 
 ## Project layout
 
