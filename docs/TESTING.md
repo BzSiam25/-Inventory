@@ -132,6 +132,15 @@ The first CI attempt for commit `f3685de` ended with the Docker build cancelled.
 
 ## Recorded QA run
 
+### Master Ledger field layout
+
+The shared layouts define the Ledger headings and sequence for 14 product categories across all offices and for the Scrap view. The two **User Section** headings in Laptop and Printer use separate keys for the existing user and purchase beneficiary. The layouts drive Add Asset, View, Edit, All Table Data, Product Journey asset details, CSV exports, and category-filtered System Info.
+
+- The integration test checks the Ledger sequence, repeated labels, saving and reading additional fields, System Info storage, and protection of historical credentials in ordinary asset views. [Ledger field test](../tests/asset_ledger_fields.php)
+- A separate browser run against a disposable QA database compared all 14 Add, View, and Edit layouts and Scrap View with the workbook's headings. It also verified the All Table Data and CSV order for Laptop, Router & AP, and Printer.
+
+Commit `b111fd2` passed **4/4 GitHub Actions checks** on the first attempt. PHP 8.1, PHP 8.2, Docker build and Full QA passed. The isolated MariaDB and Chromium job finished with **119 passed, 0 failed**. [CI run](https://github.com/BzSiam25/-Inventory/actions/runs/47998173068) · [Full QA log](https://github.com/BzSiam25/-Inventory/actions/runs/47998173068/job/147246546058)
+
 ### Master Ledger missing categories
 
 Preview flags missing categories before any database writes. After an administrator starts the import, the workflow creates missing categories for the selected sheets in the existing `categories` table, then imports their assets. Built-in categories use their standard prefixes. New custom categories accept a prefix inferred from the workbook or entered during Preview.
