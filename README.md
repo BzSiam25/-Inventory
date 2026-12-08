@@ -46,6 +46,7 @@ Returned devices retain their original asset ID, serials and recorded user histo
 ### Add and view assets
 
 - The Master Ledger defines the default field names and order for 14 product categories across all offices. Add Asset, View, Edit, All Table Data, Product Journey asset details, and CSV exports use the category's Ledger sequence. Select a single category in **System Info** to see its Ledger order. System information columns display **Restricted** in ordinary asset views.
+- In **View** or **Edit** for any of the 14 Ledger categories, type part of an Asset Tag, hardware serial, brand/model, employee name, or employee ID to filter the current office's records without reloading the page. Clear the search box to restore the unfiltered list. The View CSV download uses the active search.
 - Required fields on **Add Asset** display a red `*` and are checked in the form and on the server. In **Add Column**, a Super Admin can choose **Required** or **Optional** for the selected products and offices. For printers, the assignment type determines which employee or department fields are required.
 - Super Admins can use **Add Column** to register fields in any section, including **System Info**, and **Delete Column** to hide or restore eligible fields on the form. Both tools support product and office scope. Saved data remains in Edit and View.
 - Enter network and system information in **Add Asset → System Info**. Open **System Info** to browse the saved records. **With System Info** includes system columns alongside the asset columns. **Without System Info** shows asset columns only. Both views use the same record filters.
@@ -147,6 +148,8 @@ The Add Asset password Show/Hide update (`5a46aaf`) passed **4/4 GitHub Actions 
 The Master Ledger missing category update (`d5d7694`) passed **4/4 GitHub Actions checks**. Full QA finished with **117 passed, 0 failed**, including the new Preview and category creation tests. [CI run](https://github.com/BzSiam25/-Inventory/actions/runs/47798403767) · [QA coverage](docs/TESTING.md#master-ledger-missing-categories)
 
 The Ledger field layout update (`b111fd2`) passed **4/4 GitHub Actions checks** on the first attempt. Full QA finished with **119 passed, 0 failed**. [CI run](https://github.com/BzSiam25/-Inventory/actions/runs/47998173068) · [QA coverage](docs/TESTING.md#master-ledger-field-layout)
+
+The 14-category View and Edit live search update (`56de16e`) passed **4/4 GitHub Actions checks** on the first attempt. Full QA finished with **120 passed, 0 failed**, including the browser and database tests for live search. [CI run](https://github.com/BzSiam25/-Inventory/actions/runs/48032424441) · [QA coverage](docs/TESTING.md#asset-category-live-search)
 
 ## Project layout
 

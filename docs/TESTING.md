@@ -132,6 +132,16 @@ The first CI attempt for commit `f3685de` ended with the Docker build cancelled.
 
 ## Recorded QA run
 
+### Asset category live search
+
+The View and Edit lists for all 14 Master Ledger categories refresh as users type a partial match. Search stays within the selected office. Clearing the search returns the unfiltered list to page one. The View CSV download uses the same search filter.
+
+- The database integration test checks partial employee names, employee IDs and Asset Tags across active categories. It also verifies office scope, scrap exclusion, literal `%` matching, and the empty search. [Database test](../tests/asset_category_search.php)
+- The Chromium test runs the shared live search script in View and Edit fixtures. It verifies partial matches, result counts, pagination updates, input focus, the empty-result state, and restoring the full list without reloading. [Browser test](../tests/asset_live_search_ui.cjs)
+- A separate isolated `inventory_qa` browser run checked the View and Edit pages for all 14 categories, including office scope, opening the Edit dialog from a filtered result, and downloading a filtered View CSV.
+
+Commit `56de16e` passed **4/4 GitHub Actions checks** on the first attempt. PHP 8.1, PHP 8.2, Docker build and Full QA all passed. Full QA used isolated MariaDB and Chromium and finished with **120 passed, 0 failed**. [CI run](https://github.com/BzSiam25/-Inventory/actions/runs/48032424441) · [Full QA log](https://github.com/BzSiam25/-Inventory/actions/runs/48032424441/job/147360563687)
+
 ### Master Ledger field layout
 
 The shared layouts define the Ledger headings and sequence for 14 product categories across all offices and for the Scrap view. The two **User Section** headings in Laptop and Printer use separate keys for the existing user and purchase beneficiary. The layouts drive Add Asset, View, Edit, All Table Data, Product Journey asset details, CSV exports, and category-filtered System Info.
