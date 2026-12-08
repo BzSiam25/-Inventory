@@ -29,12 +29,14 @@ try {
         $table = get_table_for_category($pdo, $row['slug']);
         $tag = "HO-QA-$token-$index";
         $otherTag = "KTL-QA-$token-$index";
-        $assets->execute([$row['id'], 'HO', $tag, 'Fixture', json_encode(['purchase_for' => $employeeName]), 0]);
+        $assets->execute([$row['id'], 'HO', $tag, 'Fixture 100% Genuine', json_encode(['purchase_for' => $employeeName]), 0]);
         $assets->execute([$row['id'], 'KTL', $otherTag, 'Fixture', json_encode(['user_id' => $employeeId, 'existing_user_name' => $employeeName]), 0]);
         $assets->execute([$row['id'], 'HO', "$tag-S", 'Fixture', json_encode(['purchase_for' => $employeeName]), 1]);
-        foreach ([[$employeeId, 'HO', $tag], [$token, 'HO', $tag], [$employeeId, 'KTL', $otherTag], [$tag, 'HO', $tag]] as [$query, $office, $expected]) {
+        foreach ([[$employeeId, 'HO', $tag], [$token, 'HO', $tag], [$employeeId, 'KTL', $otherTag],
+            [substr($employeeId, -4), 'KTL', $otherTag], [substr($tag, 3), 'HO', $tag],
+            ['100%', 'HO', $tag], ['', 'HO', $tag]] as [$query, $office, $expected]) {
             [$items, $count, $pages] = asset_category_view_records(
-                $pdo, $table, $office, $query, 1, 20, 'purbani_serial_number = :search'
+                $pdo, $table, $office, $query, 1, 20
             );
             asset_category_check($count === 1 && $pages === 1 && array_column($items, 'purbani_serial_number') === [$expected],
                 "Unexpected employee or Asset Tag results in $table / $office.");

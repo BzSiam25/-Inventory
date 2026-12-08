@@ -790,9 +790,9 @@ body, .main-content, .container-fluid {
     function downloadCSV() {
       const category = "<?= htmlspecialchars($category) ?>";
       const shortCode = "<?= htmlspecialchars($short_code) ?>";
-      const searchQuery = "<?= isset($_GET['search']) ? htmlspecialchars($_GET['search']) : '' ?>";
+      const searchQuery = new URLSearchParams(window.location.search).get('search');
 
-      let url = `download_csv.php?category=${category}&short_code=${shortCode}`;
+      let url = `download_csv.php?category=${category}&short_code=${shortCode}&asset_view_filter=1`;
       if (searchQuery) {
         url += `&search=${encodeURIComponent(searchQuery)}`;
       }
@@ -1061,9 +1061,8 @@ body, .main-content, .container-fluid {
       // Number of records per page
       $columnLabels = asset_column_labels($pdo, $table_name, $company_code);
       $search = is_string($_GET['search'] ?? null) ? trim($_GET['search']) : '';
-      $legacySearch = "purbani_serial_number = :search OR prd_serial_number = :search OR assigned_department = :search OR existing_dept = :search";
       [$items, $total_items, $total_pages, $page] = asset_category_view_records(
-          $pdo, $table_name, $company_code, $search, (int) ($_GET['page'] ?? 1), 20, $legacySearch
+          $pdo, $table_name, $company_code, $search, (int) ($_GET['page'] ?? 1), 20
       );
       ?>
 
@@ -1203,72 +1202,11 @@ body, .main-content, .container-fluid {
         die("Error: Company code is required.");
       }
 
-      // Number of records per page
-      $records_per_page = 20;
-      $page = isset($_GET['page']) ? (int)$_GET['page'] : 1;
-      $offset = ($page - 1) * $records_per_page;
-
-      // Fetch total items count with company_code filter
-      $total_items_stmt = $pdo->prepare("SELECT COUNT(*) AS total 
-          FROM `$table_name` 
-          WHERE ((company_code = :company_code  
-          AND delete_flag = 0 
-          AND transfer_flag = 0 AND scrap_flag = 0) 
-          OR (location = :company_code AND delete_flag = 0 AND scrap_flag = 0))");
-
-      $total_items_stmt->bindValue(':company_code', $company_code, PDO::PARAM_STR);
-      $total_items_stmt->execute();
-      $total_items = $total_items_stmt->fetchColumn();
-
-      $total_pages = ceil($total_items / $records_per_page);
-
-      // Search filter
-      $search = isset($_GET['search']) ? trim($_GET['search']) : '';
-
-      // Base query for fetching data
-      $query = "SELECT * FROM `$table_name` 
-      WHERE ((company_code = :company_code  
-      AND delete_flag = 0 
-      AND transfer_flag = 0 AND scrap_flag = 0) 
-      OR (location = :company_code AND delete_flag = 0 AND scrap_flag = 0))";
-
-      $params = [':company_code' => $company_code];
-
-      // Prepare query dynamically
-      if (!empty($search)) {
-          $clean_search = trim($search);
-
-          $stmt = $pdo->prepare("SELECT * FROM `$table_name` 
-              WHERE (purbani_serial_number = :exact_search
-                  OR prd_serial_number = :exact_search
-                  OR existing_user = :exact_search
-                  OR CAST(existing_user_id AS CHAR) = :exact_search
-                  OR assigned_department = :exact_search
-                  OR existing_dept = :exact_search)
-              AND delete_flag = 0 AND (transfer_flag = 0 OR location = :company_code)");
-
-          $stmt->bindValue(':exact_search', $clean_search, PDO::PARAM_STR);
-          $stmt->bindValue(':company_code', $company_code, PDO::PARAM_STR);
-          $stmt->execute();
-          $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
-          $total_items = count($items);
-          $total_pages = 1;
-      } else {
-          $query = "SELECT * FROM `$table_name` 
-              WHERE ((company_code = :company_code  
-              AND delete_flag = 0 
-              AND transfer_flag = 0 AND scrap_flag = 0) 
-              OR (location = :company_code AND delete_flag = 0 AND scrap_flag = 0))
-              ORDER BY serial_no LIMIT :offset, :limit";
-
-          $stmt = $pdo->prepare($query);
-          $stmt->bindValue(':company_code', $company_code, PDO::PARAM_STR);
-          $stmt->bindValue(':offset', (int) $offset, PDO::PARAM_INT);
-          $stmt->bindValue(':limit', (int) $records_per_page, PDO::PARAM_INT);
-          $stmt->execute();
-          $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
-      }
-  ?>
+      $search = is_string($_GET['search'] ?? null) ? trim($_GET['search']) : '';
+      [$items, $total_items, $total_pages, $page] = asset_category_view_records(
+          $pdo, $table_name, $company_code, $search, (int) ($_GET['page'] ?? 1), 20
+      );
+      ?>
 
       <!-- Your HTML code remains the same, below is where the company code is printed in the page -->
         <?php

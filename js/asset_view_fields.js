@@ -1,5 +1,5 @@
 // Add saved form fields missing from the category's hand-written View table.
-(() => {
+window.applyAssetViewFields = () => {
     const table=document.querySelector('#data-table, #categoryEditTable, #serverEditTable');
     const payload=document.getElementById('assetViewSavedFields');
     const ledger=document.getElementById('assetLedgerFields');
@@ -75,4 +75,5 @@
         rows.forEach((row,i)=>{const td=document.createElement('td');td.textContent=field.values[i];td.dataset.savedField=field.name;row.append(td);});
         headings.add(normalize(field.label));
     }
-})();
+};
+window.applyAssetViewFields();

@@ -1,4 +1,4 @@
-(() => {
+window.applyAssetOldStockHistory = () => {
  const table=document.getElementById('data-table'),payload=document.getElementById('assetViewOldStockSources');
  if(!table?.tHead?.rows[0]||!payload)return;
  const sources=JSON.parse(payload.textContent),rows=[...table.tBodies].flatMap(body=>[...body.rows]).filter(row=>!row.querySelector('[colspan]'));
@@ -19,4 +19,5 @@
  }catch(error){if(token===request&&dialog.open){body.replaceChildren();text('p',error.message,body);}}}
  dialog.addEventListener('close',()=>request++);
  rows.forEach((row,i)=>{const cell=document.createElement('td'),source=sources[i];if(source){const button=text('button','Assigned from Old Stock In',cell);button.type='button';button.className='asset-old-stock-tag';button.title='View all previous users and stock movements';button.onclick=()=>open(source);if(source.assigned_on)text('small',source.assigned_on,cell);}else cell.textContent='—';row.append(cell);});
-})();
+};
+window.applyAssetOldStockHistory();
