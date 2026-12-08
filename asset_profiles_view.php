@@ -35,5 +35,16 @@ if (($action ?? '') === 'view') {
 }
 if ($assetLedger && $assetLedgerCategory !== 'scrap' && in_array($action ?? '', ['view', 'edit'], true)) {
     echo '<span id="assetSearchResultCount" hidden data-total="' . (int)($total_items ?? 0) . '"></span>';
+    if (($_GET['asset_suggest'] ?? '') === '1') {
+        $suggestions = array_map(static fn(array $row): array => [
+            'id' => (string) $row['id'],
+            'tag' => $row['purbani_serial_number'],
+            'serial' => $row['prd_serial_number'],
+            'model' => $row['brand_model'],
+        ], $items ?? []);
+        echo '<script type="application/json" id="assetSearchSuggestions">'
+            . json_encode($suggestions, JSON_HEX_TAG | JSON_INVALID_UTF8_SUBSTITUTE) . '</script>';
+    }
+    echo '<link rel="stylesheet" href="css/asset_live_search.css?v=' . filemtime(__DIR__ . '/css/asset_live_search.css') . '">';
     echo '<script src="js/asset_live_search.js?v=' . filemtime(__DIR__ . '/js/asset_live_search.js') . '"></script>';
 }

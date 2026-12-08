@@ -46,10 +46,10 @@ function asset_employee_search(string $search, array &$params, string $company):
     if (ctype_digit($search)) {
         $params[':employee_id'] = $search;
         // Older categories stored only the assignee name in Purchase For.
-        $directoryName = "(SELECT TRIM(name) FROM employee_info WHERE $officeFilter AND TRIM(name) <> ''
-            GROUP BY TRIM(name) HAVING COUNT(DISTINCT emp_id) = 1 AND MAX(CAST(emp_id AS CHAR)) = :employee_id)";
+        $directoryNames = "(SELECT TRIM(name) FROM employee_info WHERE $officeFilter AND TRIM(name) <> ''
+            GROUP BY TRIM(name) HAVING COUNT(DISTINCT emp_id) = 1 AND MAX(CAST(emp_id AS CHAR)) LIKE :employee_name ESCAPE '!')";
         foreach ([$existing => $existingId, $existingName => $existingId, $purchased => $purchasedId, $purchaseFor => $userId] as $name => $id) {
-            $conditions[] = "(COALESCE(TRIM(CAST($id AS CHAR)), '') IN ('', '0') AND TRIM($name) = $directoryName)";
+            $conditions[] = "(COALESCE(TRIM(CAST($id AS CHAR)), '') IN ('', '0') AND TRIM($name) IN $directoryNames)";
         }
         $conditions[] = "TRIM($purchaseFor) = :employee_id";
     } else {
@@ -62,20 +62,26 @@ function asset_employee_search(string $search, array &$params, string $company):
     return implode(' OR ', $conditions);
 }
 
-function asset_category_record_filter(string $table, string $company, string $search, string $legacySearch = '', string $visibility = ''): array
+function asset_category_record_filter(string $table, string $company, string $search, string $legacySearch = '', string $visibility = '', ?string $assetId = null, bool $suggest = false): array
 {
     $where = " WHERE delete_flag = 0 AND scrap_flag = 0
         AND ((company_code = :company_code AND transfer_flag = 0) OR location = :company_code)";
     $params = [':company_code' => $company];
     $where .= $visibility;
+    if ($assetId !== null) {
+        $params[':selected_asset'] = $assetId;
+        return [$where . ' AND id = :selected_asset', $params];
+    }
     if ($search !== '') {
-        $fields = ['serial_no', 'purbani_serial_number', 'prd_serial_number', 'brand_model', 'item_name', 'unique_code'];
-        $fields = array_merge($fields, match ($table) {
-            'server' => ['used_for'],
-            'printer' => ['assigned_department', 'existing_dept'],
-            'scanner' => ['existing_dept'],
-            default => [],
-        });
+        $fields = ['purbani_serial_number', 'prd_serial_number'];
+        if (!$suggest) {
+            $fields = array_merge($fields, ['serial_no', 'brand_model', 'item_name', 'unique_code'], match ($table) {
+                'server' => ['used_for'],
+                'printer' => ['assigned_department', 'existing_dept'],
+                'scanner' => ['existing_dept'],
+                default => [],
+            });
+        }
         $params[':asset_query'] = asset_category_search_pattern($search);
         $conditions = array_map(static fn(string $field): string => "CAST(`$field` AS CHAR) LIKE :asset_query ESCAPE '!'", $fields);
         if ($legacySearch !== '') {
@@ -93,12 +99,25 @@ function asset_category_record_filter(string $table, string $company, string $se
     return [$where, $params];
 }
 
-function asset_category_view_records($pdo, string $table, string $company, string $search, int $page, int $limit, string $legacySearch = '', string $visibility = ''): array
+function asset_category_selected_id(array $query): ?string
+{
+    $id = $query['search_asset'] ?? null;
+    return is_string($id) && preg_match('/^[1-9][0-9]{0,17}$/D', $id) ? $id : null;
+}
+
+function asset_category_page_records($pdo, string $table, string $company, string $search, int $page, int $limit, string $legacySearch = '', string $visibility = ''): array
+{
+    $suggest = ($_GET['asset_suggest'] ?? '') === '1';
+    return asset_category_view_records($pdo, $table, $company, $search, $suggest ? 1 : $page, $limit,
+        $legacySearch, $visibility, asset_category_selected_id($_GET), $suggest);
+}
+
+function asset_category_view_records($pdo, string $table, string $company, string $search, int $page, int $limit, string $legacySearch = '', string $visibility = '', ?string $assetId = null, bool $suggest = false): array
 {
     if (!preg_match('/^[a-z0-9_]+$/D', $table)) {
         return [[], 0, 0, 1];
     }
-    [$where, $params] = asset_category_record_filter($table, $company, $search, $legacySearch, $visibility);
+    [$where, $params] = asset_category_record_filter($table, $company, $search, $legacySearch, $visibility, $assetId, $suggest);
     $count = $pdo->prepare("SELECT COUNT(*) FROM `$table`$where");
     $count->execute($params);
     $total = (int) $count->fetchColumn();

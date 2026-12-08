@@ -41,6 +41,23 @@ try {
             asset_category_check($count === 1 && $pages === 1 && array_column($items, 'purbani_serial_number') === [$expected],
                 "Unexpected employee or Asset Tag results in $table / $office.");
         }
+
+        $serial = "HW-$token-$index";
+        $assetId = (string) $pdo->query("SELECT id FROM assets WHERE purbani_serial_number = " . $pdo->quote($tag))->fetchColumn();
+        $pdo->prepare('UPDATE assets SET prd_serial_number = ? WHERE id = ?')->execute([$serial, $assetId]);
+        $secondTag = "$tag-2";
+        $assets->execute([$row['id'], 'HO', $secondTag, 'Second fixture', json_encode(['purchase_for' => $employeeName]), 0]);
+        foreach ([$tag => [$tag, $secondTag], $serial => [$tag], $token => [$tag, $secondTag],
+            substr($employeeId, -4) => [$tag, $secondTag], 'Genuine' => []] as $query => $expected) {
+            [$items] = asset_category_view_records($pdo, $table, 'HO', (string) $query, 1, 20, '', '', null, true);
+            asset_category_check(array_column($items, 'purbani_serial_number') === $expected,
+                "Unexpected search suggestions in $table for $query.");
+        }
+        [$selected, $count] = asset_category_view_records($pdo, $table, 'HO', $tag, 1, 20, '', '', $assetId);
+        asset_category_check($count === 1 && array_column($selected, 'purbani_serial_number') === [$tag],
+            "Selection did not isolate the asset in $table.");
+        [, $outOfScope] = asset_category_view_records($pdo, $table, 'KTL', $tag, 1, 20, '', '', $assetId);
+        asset_category_check($outOfScope === 0, "Selection escaped the company in $table.");
     }
 } finally {
     $pdo->rollBack();
@@ -56,4 +73,4 @@ try {
 } finally {
     $pdo->prepare('DELETE FROM asset_column_labels WHERE category_slug = ? AND company_code = ?')->execute([$category, 'HO']);
 }
-echo 'PASS: employee name/ID, legacy Asset Tag, office scope and saved column labels across ' . count($categories) . " categories.\n";
+echo 'PASS: four-field suggestions, exact selection, office scope and saved column labels across ' . count($categories) . " categories.\n";

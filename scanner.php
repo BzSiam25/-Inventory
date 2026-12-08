@@ -558,8 +558,10 @@ body, .main-content, .container-fluid {
     function downloadCSV() {
       const category = "<?= htmlspecialchars($category) ?>";
       const shortCode = "<?= htmlspecialchars($short_code) ?>";
-      const searchQuery = new URLSearchParams(window.location.search).get('search');
-      window.location.href = `download_csv.php?category=${category}&short_code=${shortCode}&asset_view_filter=1&search=${encodeURIComponent(searchQuery)}`;
+      const params = new URLSearchParams(window.location.search);
+      const searchQuery = params.get('search');
+      const selectedAsset = params.get('search_asset');
+      window.location.href = `download_csv.php?category=${category}&short_code=${shortCode}&asset_view_filter=1&search=${encodeURIComponent(searchQuery || '')}${selectedAsset ? '&search_asset=' + encodeURIComponent(selectedAsset) : ''}`;
     }
     function confirmDelete(purbaniSerialNo) {
       if (confirm('Are you sure?')) window.location.href = `scanner.php?action=edit&company=<?= urlencode($company_code) ?>&category=<?= urlencode($category) ?>&purbani_serial_number=${encodeURIComponent(purbaniSerialNo)}&delete=true`;
@@ -641,7 +643,7 @@ body, .main-content, .container-fluid {
       // Number of records per page
       $columnLabels = asset_column_labels($pdo, $table_name, $company_code);
       $search = is_string($_GET['search'] ?? null) ? trim($_GET['search']) : '';
-      [$items, $total_items, $total_pages, $page] = asset_category_view_records(
+      [$items, $total_items, $total_pages, $page] = asset_category_page_records(
           $pdo, $table_name, $company_code, $search, (int) ($_GET['page'] ?? 1), 20
       );
       ?>
@@ -775,7 +777,7 @@ body, .main-content, .container-fluid {
       }
 
       $search = is_string($_GET['search'] ?? null) ? trim($_GET['search']) : '';
-      [$items, $total_items, $total_pages, $page] = asset_category_view_records(
+      [$items, $total_items, $total_pages, $page] = asset_category_page_records(
           $pdo, $table_name, $company_code, $search, (int) ($_GET['page'] ?? 1), 20
       );
       ?>
