@@ -50,12 +50,13 @@ $offset = ($page - 1) * $items_per_page;
 try {
   // Fetch column names
   $stmt = $pdo->query("SHOW COLUMNS FROM `$item`");
+  $restrictedColumns = array_fill_keys([...asset_ledger_secure_keys($item), 'custom_fields'], true);
   $columns = [];
   $all_columns = [];
   while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
     $field = $row['Field'];
     $all_columns[] = $field;
-    if (!in_array($field, ['delete_flag', 'scrap_flag', 'transfer_flag', 'location'])) {
+    if (!isset($restrictedColumns[$field]) && !in_array($field, ['delete_flag', 'scrap_flag', 'transfer_flag', 'location'])) {
       $columns[] = $field;
     }
   }
@@ -212,7 +213,12 @@ try {
 
   // Show custom columns where "Add Column" placed them
   require_once __DIR__ . '/custom_columns_helper.php';
-  $columns = apply_custom_column_positions($columns, get_custom_columns($pdo, $item, $active_company !== '' ? $active_company : null));
+  $custom = get_custom_columns($pdo, $item, $active_company !== '' ? $active_company : null);
+  $ledger = asset_ledger_fields($item);
+  $restricted = asset_ledger_system_fields($item);
+  $displayColumns = asset_ledger_order($item, array_merge($columns, array_keys($ledger)));
+  $displayColumns = apply_custom_column_positions($displayColumns, array_filter($custom,
+      static fn(array $field): bool => !isset($ledger[$field['column_name']])));
 
   if ($item_name_filter !== '') {
       if (in_array('item_name', $all_columns)) {
@@ -248,6 +254,13 @@ try {
   }
   $data_stmt->execute();
   $data = $data_stmt->fetchAll(PDO::FETCH_ASSOC);
+  $columns = $displayColumns;
+  foreach ($data as &$row) {
+      foreach ($ledger as $key => $label) {
+          $row[$key] = isset($restricted[$key]) ? 'Restricted' : asset_ledger_value($row, $key, $label);
+      }
+  }
+  unset($row);
 } catch (PDOException $e) {
   if ($is_ajax) {
       header('Content-Type: application/json');
@@ -480,7 +493,7 @@ body, .main-content, .container-fluid {
       $item_title = ucwords(str_replace(['_', '-'], ' ', $item));
       $col_labels = [];
       foreach ($columns as $col) {
-          $col_labels[$col] = ucwords(str_replace(['_', '-'], ' ', $col));
+          $col_labels[$col] = $ledger[$col] ?? ucwords(str_replace(['_', '-'], ' ', $col));
       }
       ?>
       <!-- Table Section -->
@@ -538,8 +551,8 @@ body, .main-content, .container-fluid {
                                   <input class="form-check-input" type="checkbox" id="ad-check-all" title="Select all rows matching the search" style="transform: scale(0.85);">
                               </th>
                               <?php foreach ($columns as $col): ?>
-                                  <th class="py-2" data-col="<?= htmlspecialchars($col) ?>" style="background-color: #f8fafc; font-weight: 600; font-size: 0.75rem; color: #475569; text-transform: uppercase; white-space: nowrap;">
-                                      <?= htmlspecialchars($col) ?>
+                                  <th class="py-2" data-col="<?= htmlspecialchars($col) ?>" style="background-color: #f8fafc; font-weight: 600; font-size: 0.75rem; color: #475569; white-space: nowrap;">
+                                      <?= htmlspecialchars($col_labels[$col]) ?>
                                   </th>
                               <?php endforeach; ?>
                           </tr>

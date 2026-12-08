@@ -15,11 +15,15 @@ if (empty($EDIT_COLUMNS)) {
   return;
 }
 require_once __DIR__ . '/../asset_column_labels.php';
+require_once __DIR__ . '/../custom_columns_helper.php';
 $EDIT_ACTIONS_FIRST = $EDIT_ACTIONS_FIRST ?? true;
 $EDIT_PREMIUM = $EDIT_PREMIUM ?? true;
 $compactActions = !empty($EDIT_COMPACT_ACTIONS);
 $edit_page = basename($_SERVER['PHP_SELF'] ?? '');
-$edit_cc   = get_custom_columns($pdo, $table_name, $company_code);
+$edit_cc   = array_filter(asset_editable_extra_columns($pdo, $table_name, $company_code),
+    static fn(array $field): bool => !in_array($field['column_name'], array_column($EDIT_COLUMNS, 'key'), true));
+$edit_keys = asset_ledger_order($table_name, array_column($EDIT_COLUMNS, 'key'));
+$EDIT_COLUMNS = array_replace(array_fill_keys($edit_keys, null), array_column($EDIT_COLUMNS, null, 'key'));
 $columnLabels = $pdo ? asset_column_labels($pdo, $table_name, $company_code) : [];
 $edit_ro_keys = [];
 foreach ($EDIT_COLUMNS as $_ec) {
@@ -63,9 +67,16 @@ foreach ($EDIT_COLUMNS as $_ec) {
       <tr>
         <?php if(!empty($EDIT_ACTIONS_FIRST)):?><th class="actions-column" scope="col">Action</th><?php endif;?>
         <?php foreach ($EDIT_COLUMNS as $ed): ?>
-          <th scope="col"><?= asset_column_label_html($columnLabels, $ed['key'], $ed['label']) ?></th>
+          <th scope="col" data-asset-field="<?= htmlspecialchars($ed['key']) ?>"><?= asset_column_label_html($columnLabels, $ed['key'], $ed['label']) ?></th>
         <?php endforeach; ?>
-        <?= render_custom_view_th($pdo, $table_name, $company_code, $columnLabels) ?>
+        <?php foreach ($edit_cc as $field): ?>
+          <th scope="col" data-cc-col="<?= htmlspecialchars($field['column_name']) ?>" data-cc-after="<?= htmlspecialchars($field['position_after'] ?? '') ?>">
+            <?= asset_column_label_html($columnLabels, $field['column_name'], $field['label']) ?>
+          </th>
+        <?php endforeach; ?>
+        <?php if (array_filter(array_column($edit_cc, 'position_after'))): ?>
+          <?= custom_column_position_script_tag() ?>
+        <?php endif; ?>
         <?php if(empty($EDIT_ACTIONS_FIRST)):?><th class="actions-column">Actions</th><?php endif;?>
       </tr>
     </thead>
@@ -76,7 +87,7 @@ foreach ($EDIT_COLUMNS as $_ec) {
       ?>
           <td class="actions-column">
             <div class="button-group">
-              <button type="button" class="btn btn-outline-primary btn-sm <?= $compactActions ? 'asset-action-button' : 'pill-btn' ?>" title="Edit" onclick='openEditModal(<?= json_encode($item, JSON_HEX_APOS | JSON_HEX_QUOT) ?>)'>
+              <button type="button" class="btn btn-outline-primary btn-sm <?= $compactActions ? 'asset-action-button' : 'pill-btn' ?>" title="Edit" onclick='openEditModal(<?= json_encode(asset_ledger_public_item($table_name, $item), JSON_HEX_APOS | JSON_HEX_QUOT) ?>)'>
                 <i class="fa fa-edit" aria-hidden="true"></i> <span>Edit</span>
               </button>
               <button type="button" class="btn btn-outline-danger btn-sm <?= $compactActions ? 'asset-action-button' : 'icon-btn' ?>" title="Delete" aria-label="Delete asset" onclick="confirmDelete(<?= $actionTag ?>)">
@@ -156,15 +167,15 @@ foreach ($EDIT_COLUMNS as $_ec) {
         <?php endforeach; ?>
         <div class="modal-body">
           <h6 class="section-title"><i class="fa-regular fa-file-lines me-2"></i>Asset Details</h6>
-          <div class="row g-3 mb-2">
+          <div class="row g-3 mb-2" data-ledger-edit-fields>
             <?php foreach ($EDIT_COLUMNS as $ec):
               if ($ec['type'] === 'ro' || $ec['key'] === 'h_w_replace_history') continue;
               $key = $ec['key'];
               $typ = $ec['type'];
               $fid = 'edit_' . $key;
             ?>
-              <div class="<?= $key === 'comments' ? 'col-12' : 'col-md-4' ?>">
-                <label class="form-label" for="<?= htmlspecialchars($fid) ?>"><?= asset_column_label_html($columnLabels, $key, $ec['label']) ?></label>
+              <div class="<?= $key === 'comments' ? 'col-12' : 'col-md-4' ?>" data-ledger-edit-key="<?= htmlspecialchars($key) ?>">
+                <label class="form-label" for="<?= htmlspecialchars($fid) ?>"><?= asset_column_label_html($columnLabels, $key, asset_ledger_fields($table_name)[$key] ?? $ec['label']) ?></label>
                 <?php if ($typ === 'date'): ?>
                   <input type="date" class="form-control" name="<?= htmlspecialchars($key) ?>" id="<?= htmlspecialchars($fid) ?>">
                 <?php elseif ($typ === 'textarea'): ?>
@@ -187,8 +198,8 @@ foreach ($EDIT_COLUMNS as $_ec) {
           <div class="row g-3 mb-2">
             <?php foreach ($edit_cc as $ccf): ?>
               <?php $cType = $ccf['data_type']; ?>
-              <div class="col-md-4">
-                <label class="form-label"><?= asset_column_label_html($columnLabels, $ccf['column_name'], $ccf['label']) ?></label>
+              <div class="col-md-4" data-ledger-edit-key="<?= htmlspecialchars($ccf['column_name']) ?>">
+                <label class="form-label" for="edit_custom_<?= htmlspecialchars($ccf['column_name']) ?>"><?= asset_column_label_html($columnLabels, $ccf['column_name'], $ccf['label']) ?></label>
                 <?php if ($cType === 'date'): ?>
                   <input type="date" class="form-control" name="<?= htmlspecialchars($ccf['column_name']) ?>" id="edit_custom_<?= htmlspecialchars($ccf['column_name']) ?>">
                 <?php elseif ($cType === 'number'): ?>

@@ -7,6 +7,26 @@
 require_once __DIR__ . '/asset_system_info_helper.php';
 require_once __DIR__ . '/asset_entry_columns.php';
 
+if (!function_exists('asset_editable_extra_columns')) {
+function asset_editable_extra_columns($pdo, $table_name, $company_code = null): array {
+    $columns = array_column(get_custom_columns($pdo, $table_name, $company_code), null, 'column_name');
+    $base = asset_entry_field_labels($table_name) + asset_ledger_generated_fields();
+    $ledger = asset_ledger_data_fields($table_name);
+    foreach (array_diff_key($ledger, $base) as $key => $label) {
+        $columns[$key] ??= [
+            'column_name' => $key,
+            'label' => $label,
+            'data_type' => in_array($key, ['installation_date', 'assign_date'], true) ? 'date' : 'text',
+            'position_after' => '',
+            'entry_section' => '',
+            'is_required' => false,
+        ];
+    }
+    $columns = array_replace(array_intersect_key($ledger, $columns), $columns);
+    return array_values(array_diff_key($columns, array_fill_keys(asset_ledger_secure_keys($table_name), true)));
+}
+}
+
 if (!function_exists('asset_entry_sections')) {
 function asset_entry_sections(): array {
     return [
@@ -411,7 +431,7 @@ if (!function_exists('get_custom_columns')) {
         $out = [];
         $hidden = ($_GET['action'] ?? 'entry') === 'entry'
             ? asset_entry_hidden_columns($pdo, $table_name, $company_code ?? '') : [];
-        foreach (get_custom_columns($pdo, $table_name, $company_code) as $cc) {
+        foreach (asset_editable_extra_columns($pdo, $table_name, $company_code) as $cc) {
             $col = $cc['column_name'];
             if (!isset($hidden[$col]) && is_string($_POST[$col] ?? null)) {
                 $out[$col] = trim($_POST[$col]);
@@ -425,7 +445,7 @@ if (!function_exists('get_custom_columns')) {
      */
     function render_custom_entry_fields($pdo, $table_name, $company_code = null) {
         $html = '';
-        foreach (get_custom_columns($pdo, $table_name, $company_code) as $cc) {
+        foreach (asset_editable_extra_columns($pdo, $table_name, $company_code) as $cc) {
             $col   = htmlspecialchars($cc['column_name']);
             $label = htmlspecialchars($cc['label']);
             $type  = $cc['data_type'];
@@ -455,6 +475,7 @@ if (!function_exists('get_custom_columns')) {
         $html = '';
         $has_position = false;
         foreach (get_custom_columns($pdo, $table_name, $company_code) as $cc) {
+            if (in_array($cc['column_name'], asset_ledger_secure_keys($table_name), true)) continue;
             $after = $cc['position_after'] ?? '';
             if ($after !== '') $has_position = true;
             $html .= '<th data-cc-col="' . htmlspecialchars($cc['column_name']) . '" data-cc-after="' . htmlspecialchars($after) . '">'
@@ -493,6 +514,7 @@ if (!function_exists('get_custom_columns')) {
         $html = '';
         foreach (get_custom_columns($pdo, $table_name, $company_code) as $cc) {
             $col  = $cc['column_name'];
+            if (in_array($col, asset_ledger_secure_keys($table_name), true)) continue;
             $val  = isset($row[$col]) ? $row[$col] : '';
             $type = $cc['data_type'];
             if ($type === 'date') {
@@ -514,6 +536,7 @@ if (!function_exists('get_custom_columns')) {
         $html = '';
         foreach (get_custom_columns($pdo, $table_name, $company_code) as $cc) {
             $col = $cc['column_name'];
+            if (in_array($col, asset_ledger_secure_keys($table_name), true)) continue;
             $val = isset($row[$col]) ? $row[$col] : '';
             $html .= '<td data-cc-col="' . htmlspecialchars($col) . '">' . htmlspecialchars($val ?? '') . '</td>';
         }

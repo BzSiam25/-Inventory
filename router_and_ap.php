@@ -913,22 +913,22 @@ body, .main-content, .container-fluid {
         <table class="table" id="data-table">
           <thead>
             <tr>
-              <th><?= asset_column_label_html($columnLabels, 'company_code', 'Company Code') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'unique_code', 'Unique Code') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'serial_no', 'Serial No') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'purbani_serial_number', 'Purbani Serial No') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'item_name', 'Item Name') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'mode', 'Mode') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'brand_model', 'Brand Model') ?></th>
-              <th class="specification-column"><?= asset_column_label_html($columnLabels, 'specification', 'Specification') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'prd_serial_number', 'PRD Serial Number') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'purchase_from', 'Purchase From') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'purchase_date', 'Purchase Date') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'warranty_period', 'Warranty Period') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'purchase_for', 'Purchase For') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'present_condition', 'Present Condition') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'installed_location', 'Installed Location') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'comments', 'Comments') ?></th>
+              <th data-asset-field="company_code"><?= asset_column_label_html($columnLabels, 'company_code', 'Company Code') ?></th>
+              <th data-asset-field="unique_code"><?= asset_column_label_html($columnLabels, 'unique_code', 'Unique Code') ?></th>
+              <th data-asset-field="serial_no"><?= asset_column_label_html($columnLabels, 'serial_no', 'Serial No') ?></th>
+              <th data-asset-field="purbani_serial_number"><?= asset_column_label_html($columnLabels, 'purbani_serial_number', 'Purbani Serial No') ?></th>
+              <th data-asset-field="item_name"><?= asset_column_label_html($columnLabels, 'item_name', 'Item Name') ?></th>
+              <th data-asset-field="mode"><?= asset_column_label_html($columnLabels, 'mode', 'Mode') ?></th>
+              <th data-asset-field="brand_model"><?= asset_column_label_html($columnLabels, 'brand_model', 'Brand Model') ?></th>
+              <th class="specification-column" data-asset-field="specification"><?= asset_column_label_html($columnLabels, 'specification', 'Specification') ?></th>
+              <th data-asset-field="prd_serial_number"><?= asset_column_label_html($columnLabels, 'prd_serial_number', 'PRD Serial Number') ?></th>
+              <th data-asset-field="purchase_from"><?= asset_column_label_html($columnLabels, 'purchase_from', 'Purchase From') ?></th>
+              <th data-asset-field="purchase_date"><?= asset_column_label_html($columnLabels, 'purchase_date', 'Purchase Date') ?></th>
+              <th data-asset-field="warranty_period"><?= asset_column_label_html($columnLabels, 'warranty_period', 'Warranty Period') ?></th>
+              <th data-asset-field="purchase_for"><?= asset_column_label_html($columnLabels, 'purchase_for', 'Purchase For') ?></th>
+              <th data-asset-field="present_condition"><?= asset_column_label_html($columnLabels, 'present_condition', 'Present Condition') ?></th>
+              <th data-asset-field="installed_location"><?= asset_column_label_html($columnLabels, 'installed_location', 'Installed Location') ?></th>
+              <th data-asset-field="comments"><?= asset_column_label_html($columnLabels, 'comments', 'Comments') ?></th>
               <?= render_custom_view_th($pdo, 'router_and_ap', $company_code, $columnLabels) ?>
             </tr>
           </thead>

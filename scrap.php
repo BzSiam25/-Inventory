@@ -984,54 +984,54 @@ if ($action == 'edit') {
         <table class="table table-hover align-middle" id="data-table">
           <thead>
             <tr>
-              <th><?= asset_column_label_html($columnLabels, 'company_code', 'Company Code') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'unique_code', 'Category') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'serial_no', 'Serial No') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'purbani_serial_number', 'Purbani Serial No') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'item_name', 'Item Name') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'brand_model', 'Brand Model') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'specification', 'Specification') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'purchase_date', 'Purchase Date') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'warranty_period', 'Warranty Period') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'present_condition', 'Present Condition') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'comments', 'Comments') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'prd_serial_number', 'PRD Serial Number') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'used_for', 'Used For') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'installed_location', 'Installed Location') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'purchase_from', 'Purchase From') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'purchase_from_vendor', 'Purchase From Vendor') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'processor', 'Processor') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'ram', 'RAM') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'nv', 'NVMe') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'ssd', 'SSD') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'hdd', 'HDD') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'display_size', 'Display Size') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'existing_user', 'Existing User') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'existing_user_id', 'Existing User ID') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'existing_user_designation', 'Existing User Designation') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'existing_dept', 'Existing Dept') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'existing_company', 'Existing Company') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'purchased_for_user', 'Purchased For User') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'purchased_for_user_designation', 'Purchased For User Designation') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'purchased_for_user_id', 'Purchased For User ID') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'replacement_warranty', 'Replacement Warranty') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'service_warranty', 'Service Warranty') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'servicing_date', 'Servicing Date') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'h_w_replace_history', 'H/W Replace History') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'motherboard', 'Motherboard') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'existing_user_name', 'Existing User Name') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'purchased_for_dept', 'Purchased For Dept') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'type', 'Type') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'color_bw', 'Color/BW') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'toner_cartiage', 'Toner Cartridge') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'purchase_for', 'Purchase For') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'mode', 'Mode') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'quantity', 'Quantity') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'assign_date', 'Assign Date') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'user_id', 'User ID') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'user_designation', 'User Designation') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'user_dept', 'User Dept') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'emp_id', 'Emp ID') ?></th>
+              <th data-asset-field="company_code"><?= asset_column_label_html($columnLabels, 'company_code', 'Company Code') ?></th>
+              <th data-asset-field="unique_code"><?= asset_column_label_html($columnLabels, 'unique_code', 'Category') ?></th>
+              <th data-asset-field="serial_no"><?= asset_column_label_html($columnLabels, 'serial_no', 'Serial No') ?></th>
+              <th data-asset-field="purbani_serial_number"><?= asset_column_label_html($columnLabels, 'purbani_serial_number', 'Purbani Serial No') ?></th>
+              <th data-asset-field="item_name"><?= asset_column_label_html($columnLabels, 'item_name', 'Item Name') ?></th>
+              <th data-asset-field="brand_model"><?= asset_column_label_html($columnLabels, 'brand_model', 'Brand Model') ?></th>
+              <th data-asset-field="specification"><?= asset_column_label_html($columnLabels, 'specification', 'Specification') ?></th>
+              <th data-asset-field="purchase_date"><?= asset_column_label_html($columnLabels, 'purchase_date', 'Purchase Date') ?></th>
+              <th data-asset-field="warranty_period"><?= asset_column_label_html($columnLabels, 'warranty_period', 'Warranty Period') ?></th>
+              <th data-asset-field="present_condition"><?= asset_column_label_html($columnLabels, 'present_condition', 'Present Condition') ?></th>
+              <th data-asset-field="comments"><?= asset_column_label_html($columnLabels, 'comments', 'Comments') ?></th>
+              <th data-asset-field="prd_serial_number"><?= asset_column_label_html($columnLabels, 'prd_serial_number', 'PRD Serial Number') ?></th>
+              <th data-asset-field="used_for"><?= asset_column_label_html($columnLabels, 'used_for', 'Used For') ?></th>
+              <th data-asset-field="installed_location"><?= asset_column_label_html($columnLabels, 'installed_location', 'Installed Location') ?></th>
+              <th data-asset-field="purchase_from"><?= asset_column_label_html($columnLabels, 'purchase_from', 'Purchase From') ?></th>
+              <th data-asset-field="purchase_from_vendor"><?= asset_column_label_html($columnLabels, 'purchase_from_vendor', 'Purchase From Vendor') ?></th>
+              <th data-asset-field="processor"><?= asset_column_label_html($columnLabels, 'processor', 'Processor') ?></th>
+              <th data-asset-field="ram"><?= asset_column_label_html($columnLabels, 'ram', 'RAM') ?></th>
+              <th data-asset-field="nv"><?= asset_column_label_html($columnLabels, 'nv', 'NVMe') ?></th>
+              <th data-asset-field="ssd"><?= asset_column_label_html($columnLabels, 'ssd', 'SSD') ?></th>
+              <th data-asset-field="hdd"><?= asset_column_label_html($columnLabels, 'hdd', 'HDD') ?></th>
+              <th data-asset-field="display_size"><?= asset_column_label_html($columnLabels, 'display_size', 'Display Size') ?></th>
+              <th data-asset-field="existing_user"><?= asset_column_label_html($columnLabels, 'existing_user', 'Existing User') ?></th>
+              <th data-asset-field="existing_user_id"><?= asset_column_label_html($columnLabels, 'existing_user_id', 'Existing User ID') ?></th>
+              <th data-asset-field="existing_user_designation"><?= asset_column_label_html($columnLabels, 'existing_user_designation', 'Existing User Designation') ?></th>
+              <th data-asset-field="existing_dept"><?= asset_column_label_html($columnLabels, 'existing_dept', 'Existing Dept') ?></th>
+              <th data-asset-field="existing_company"><?= asset_column_label_html($columnLabels, 'existing_company', 'Existing Company') ?></th>
+              <th data-asset-field="purchased_for_user"><?= asset_column_label_html($columnLabels, 'purchased_for_user', 'Purchased For User') ?></th>
+              <th data-asset-field="purchased_for_user_designation"><?= asset_column_label_html($columnLabels, 'purchased_for_user_designation', 'Purchased For User Designation') ?></th>
+              <th data-asset-field="purchased_for_user_id"><?= asset_column_label_html($columnLabels, 'purchased_for_user_id', 'Purchased For User ID') ?></th>
+              <th data-asset-field="replacement_warranty"><?= asset_column_label_html($columnLabels, 'replacement_warranty', 'Replacement Warranty') ?></th>
+              <th data-asset-field="service_warranty"><?= asset_column_label_html($columnLabels, 'service_warranty', 'Service Warranty') ?></th>
+              <th data-asset-field="servicing_date"><?= asset_column_label_html($columnLabels, 'servicing_date', 'Servicing Date') ?></th>
+              <th data-asset-field="h_w_replace_history"><?= asset_column_label_html($columnLabels, 'h_w_replace_history', 'H/W Replace History') ?></th>
+              <th data-asset-field="motherboard"><?= asset_column_label_html($columnLabels, 'motherboard', 'Motherboard') ?></th>
+              <th data-asset-field="existing_user_name"><?= asset_column_label_html($columnLabels, 'existing_user_name', 'Existing User Name') ?></th>
+              <th data-asset-field="purchased_for_dept"><?= asset_column_label_html($columnLabels, 'purchased_for_dept', 'Purchased For Dept') ?></th>
+              <th data-asset-field="type"><?= asset_column_label_html($columnLabels, 'type', 'Type') ?></th>
+              <th data-asset-field="color_bw"><?= asset_column_label_html($columnLabels, 'color_bw', 'Color/BW') ?></th>
+              <th data-asset-field="toner_cartiage"><?= asset_column_label_html($columnLabels, 'toner_cartiage', 'Toner Cartridge') ?></th>
+              <th data-asset-field="purchase_for"><?= asset_column_label_html($columnLabels, 'purchase_for', 'Purchase For') ?></th>
+              <th data-asset-field="mode"><?= asset_column_label_html($columnLabels, 'mode', 'Mode') ?></th>
+              <th data-asset-field="quantity"><?= asset_column_label_html($columnLabels, 'quantity', 'Quantity') ?></th>
+              <th data-asset-field="assign_date"><?= asset_column_label_html($columnLabels, 'assign_date', 'Assign Date') ?></th>
+              <th data-asset-field="user_id"><?= asset_column_label_html($columnLabels, 'user_id', 'User ID') ?></th>
+              <th data-asset-field="user_designation"><?= asset_column_label_html($columnLabels, 'user_designation', 'User Designation') ?></th>
+              <th data-asset-field="user_dept"><?= asset_column_label_html($columnLabels, 'user_dept', 'User Dept') ?></th>
+              <th data-asset-field="emp_id"><?= asset_column_label_html($columnLabels, 'emp_id', 'Emp ID') ?></th>
             </tr>
           </thead>
           <tbody>
@@ -1269,53 +1269,53 @@ if ($action == 'edit') {
         <table class="edit-table table table-hover align-middle">
           <thead>
             <tr>
-              <th><?= asset_column_label_html($columnLabels, 'company_code', 'Company Code') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'unique_code', 'Unique Code') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'serial_no', 'Serial No') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'purbani_serial_number', 'Purbani Serial No') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'item_name', 'Item Name') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'brand_model', 'Brand Model') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'specification', 'Specification') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'purchase_date', 'Purchase Date') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'warranty_period', 'Warranty Period') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'present_condition', 'Present Condition') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'comments', 'Comments') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'prd_serial_number', 'PRD Serial Number') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'used_for', 'Used For') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'installed_location', 'Installed Location') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'purchase_from', 'Purchase From') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'purchase_from_vendor', 'Purchase From Vendor') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'processor', 'Processor') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'ram', 'RAM') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'nv', 'NVMe') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'ssd', 'SSD') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'hdd', 'HDD') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'display_size', 'Display Size') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'existing_user', 'Existing User') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'existing_user_id', 'Existing User ID') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'existing_user_designation', 'Existing User Designation') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'existing_dept', 'Existing Dept') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'existing_company', 'Existing Company') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'purchased_for_user', 'Purchased For User') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'purchased_for_user_designation', 'Purchased For User Designation') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'purchased_for_user_id', 'Purchased For User ID') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'replacement_warranty', 'Replacement Warranty') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'service_warranty', 'Service Warranty') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'servicing_date', 'Servicing Date') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'h_w_replace_history', 'H/W Replace History') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'motherboard', 'Motherboard') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'existing_user_name', 'Existing User Name') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'purchased_for_dept', 'Purchased For Dept') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'type', 'Type') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'color_bw', 'Color/BW') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'toner_cartiage', 'Toner Cartridge') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'purchase_for', 'Purchase For') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'mode', 'Mode') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'quantity', 'Quantity') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'assign_date', 'Assign Date') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'user_id', 'User ID') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'user_designation', 'User Designation') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'user_dept', 'User Dept') ?></th>
+              <th data-asset-field="company_code"><?= asset_column_label_html($columnLabels, 'company_code', 'Company Code') ?></th>
+              <th data-asset-field="unique_code"><?= asset_column_label_html($columnLabels, 'unique_code', 'Unique Code') ?></th>
+              <th data-asset-field="serial_no"><?= asset_column_label_html($columnLabels, 'serial_no', 'Serial No') ?></th>
+              <th data-asset-field="purbani_serial_number"><?= asset_column_label_html($columnLabels, 'purbani_serial_number', 'Purbani Serial No') ?></th>
+              <th data-asset-field="item_name"><?= asset_column_label_html($columnLabels, 'item_name', 'Item Name') ?></th>
+              <th data-asset-field="brand_model"><?= asset_column_label_html($columnLabels, 'brand_model', 'Brand Model') ?></th>
+              <th data-asset-field="specification"><?= asset_column_label_html($columnLabels, 'specification', 'Specification') ?></th>
+              <th data-asset-field="purchase_date"><?= asset_column_label_html($columnLabels, 'purchase_date', 'Purchase Date') ?></th>
+              <th data-asset-field="warranty_period"><?= asset_column_label_html($columnLabels, 'warranty_period', 'Warranty Period') ?></th>
+              <th data-asset-field="present_condition"><?= asset_column_label_html($columnLabels, 'present_condition', 'Present Condition') ?></th>
+              <th data-asset-field="comments"><?= asset_column_label_html($columnLabels, 'comments', 'Comments') ?></th>
+              <th data-asset-field="prd_serial_number"><?= asset_column_label_html($columnLabels, 'prd_serial_number', 'PRD Serial Number') ?></th>
+              <th data-asset-field="used_for"><?= asset_column_label_html($columnLabels, 'used_for', 'Used For') ?></th>
+              <th data-asset-field="installed_location"><?= asset_column_label_html($columnLabels, 'installed_location', 'Installed Location') ?></th>
+              <th data-asset-field="purchase_from"><?= asset_column_label_html($columnLabels, 'purchase_from', 'Purchase From') ?></th>
+              <th data-asset-field="purchase_from_vendor"><?= asset_column_label_html($columnLabels, 'purchase_from_vendor', 'Purchase From Vendor') ?></th>
+              <th data-asset-field="processor"><?= asset_column_label_html($columnLabels, 'processor', 'Processor') ?></th>
+              <th data-asset-field="ram"><?= asset_column_label_html($columnLabels, 'ram', 'RAM') ?></th>
+              <th data-asset-field="nv"><?= asset_column_label_html($columnLabels, 'nv', 'NVMe') ?></th>
+              <th data-asset-field="ssd"><?= asset_column_label_html($columnLabels, 'ssd', 'SSD') ?></th>
+              <th data-asset-field="hdd"><?= asset_column_label_html($columnLabels, 'hdd', 'HDD') ?></th>
+              <th data-asset-field="display_size"><?= asset_column_label_html($columnLabels, 'display_size', 'Display Size') ?></th>
+              <th data-asset-field="existing_user"><?= asset_column_label_html($columnLabels, 'existing_user', 'Existing User') ?></th>
+              <th data-asset-field="existing_user_id"><?= asset_column_label_html($columnLabels, 'existing_user_id', 'Existing User ID') ?></th>
+              <th data-asset-field="existing_user_designation"><?= asset_column_label_html($columnLabels, 'existing_user_designation', 'Existing User Designation') ?></th>
+              <th data-asset-field="existing_dept"><?= asset_column_label_html($columnLabels, 'existing_dept', 'Existing Dept') ?></th>
+              <th data-asset-field="existing_company"><?= asset_column_label_html($columnLabels, 'existing_company', 'Existing Company') ?></th>
+              <th data-asset-field="purchased_for_user"><?= asset_column_label_html($columnLabels, 'purchased_for_user', 'Purchased For User') ?></th>
+              <th data-asset-field="purchased_for_user_designation"><?= asset_column_label_html($columnLabels, 'purchased_for_user_designation', 'Purchased For User Designation') ?></th>
+              <th data-asset-field="purchased_for_user_id"><?= asset_column_label_html($columnLabels, 'purchased_for_user_id', 'Purchased For User ID') ?></th>
+              <th data-asset-field="replacement_warranty"><?= asset_column_label_html($columnLabels, 'replacement_warranty', 'Replacement Warranty') ?></th>
+              <th data-asset-field="service_warranty"><?= asset_column_label_html($columnLabels, 'service_warranty', 'Service Warranty') ?></th>
+              <th data-asset-field="servicing_date"><?= asset_column_label_html($columnLabels, 'servicing_date', 'Servicing Date') ?></th>
+              <th data-asset-field="h_w_replace_history"><?= asset_column_label_html($columnLabels, 'h_w_replace_history', 'H/W Replace History') ?></th>
+              <th data-asset-field="motherboard"><?= asset_column_label_html($columnLabels, 'motherboard', 'Motherboard') ?></th>
+              <th data-asset-field="existing_user_name"><?= asset_column_label_html($columnLabels, 'existing_user_name', 'Existing User Name') ?></th>
+              <th data-asset-field="purchased_for_dept"><?= asset_column_label_html($columnLabels, 'purchased_for_dept', 'Purchased For Dept') ?></th>
+              <th data-asset-field="type"><?= asset_column_label_html($columnLabels, 'type', 'Type') ?></th>
+              <th data-asset-field="color_bw"><?= asset_column_label_html($columnLabels, 'color_bw', 'Color/BW') ?></th>
+              <th data-asset-field="toner_cartiage"><?= asset_column_label_html($columnLabels, 'toner_cartiage', 'Toner Cartridge') ?></th>
+              <th data-asset-field="purchase_for"><?= asset_column_label_html($columnLabels, 'purchase_for', 'Purchase For') ?></th>
+              <th data-asset-field="mode"><?= asset_column_label_html($columnLabels, 'mode', 'Mode') ?></th>
+              <th data-asset-field="quantity"><?= asset_column_label_html($columnLabels, 'quantity', 'Quantity') ?></th>
+              <th data-asset-field="assign_date"><?= asset_column_label_html($columnLabels, 'assign_date', 'Assign Date') ?></th>
+              <th data-asset-field="user_id"><?= asset_column_label_html($columnLabels, 'user_id', 'User ID') ?></th>
+              <th data-asset-field="user_designation"><?= asset_column_label_html($columnLabels, 'user_designation', 'User Designation') ?></th>
+              <th data-asset-field="user_dept"><?= asset_column_label_html($columnLabels, 'user_dept', 'User Dept') ?></th>
               <th>Actions</th>
             </tr>
           </thead>

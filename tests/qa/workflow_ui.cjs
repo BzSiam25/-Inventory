@@ -80,7 +80,7 @@ async function main(){
    await root.waitFor({state:'visible'});
    assert.equal(await login.inputValue(), 'qa-login-default');
    assert.equal(await vnc.inputValue(), 'qa-vnc-default');
-   const credentials = [[login, 'Login User/Pass'], [vnc, 'VNC Pass'], [root, 'Root/Administrator']];
+   const credentials = [[login, 'Login User/Pass'], [vnc, 'VNC Pass'], [root, 'Administrator/Root Pass']];
    const progress = await page.locator('.erp-progress-text').innerText();
    for (const [input, label] of credentials) {
     const value = await input.inputValue();
@@ -159,7 +159,7 @@ async function main(){
      const label=control.labels[0];
      const star=getComputedStyle(label,'::after');
      return {
-      name:control.name,required:control.required,
+      name:control.name,required:control.required,optional:control.dataset.entryRequired==='0',
       redStar:star.content.includes('*')&&star.color==='rgb(185, 28, 28)',
       requiredBadge:/\bRequired\b/i.test(label.textContent)
      };
@@ -168,7 +168,7 @@ async function main(){
    await assignment.waitFor({state:'visible'});
    let active=await inspect();
    assert.ok(active.length > 10);
-   const validMarker=control=>control.required&&control.redStar&&!control.requiredBadge;
+   const validMarker=control=>control.required===!control.optional&&control.redStar===!control.optional&&!control.requiredBadge;
    assert.ok(active.every(validMarker),JSON.stringify(active.filter(control=>!validMarker(control))));
    assert.equal(await section.getAttribute('required'),'');
    assert.equal(await ipAddress.getAttribute('required'),'');

@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/asset_ledger_fields.php';
 // Expose only fields offered by this category's form, never internal asset metadata.
 function asset_view_form_fields(string $source, array $records): array {
     if (!is_file($source) || dirname(realpath($source)) !== __DIR__) return [];
@@ -47,5 +48,6 @@ function asset_entry_form_source(string $slug): string {
 }
 
 function asset_entry_field_labels(string $slug): array {
-    return asset_form_field_labels(asset_entry_form_source($slug));
+    $fields = asset_form_field_labels(asset_entry_form_source($slug));
+    return array_replace($fields, array_intersect_key(asset_ledger_data_fields($slug), $fields));
 }

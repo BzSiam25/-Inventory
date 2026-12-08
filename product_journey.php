@@ -544,6 +544,14 @@ if ($search_term !== '') {
               <div class="card-custom-body p-0">
                 <table class="table spec-table table-sm mb-0">
                   <tbody>
+                    <?php if ($journey['ledger_details']): ?>
+                      <?php foreach ($journey['ledger_details'] as [$label, $value]): ?>
+                        <tr>
+                          <th scope="row"><?= htmlspecialchars($label) ?></th>
+                          <td><?= htmlspecialchars($value === '' ? '—' : $value) ?></td>
+                        </tr>
+                      <?php endforeach; ?>
+                    <?php else: ?>
                     <tr>
                       <th>Brand / Model</th>
                       <td class="fw-semibold text-dark"><?= htmlspecialchars($id['brand_model'] ?: 'N/A') ?></td>
@@ -593,6 +601,7 @@ if ($search_term !== '') {
                         <th>Details</th>
                         <td><?= htmlspecialchars($specs['raw_spec']) ?></td>
                       </tr>
+                    <?php endif; ?>
                     <?php endif; ?>
                   </tbody>
                 </table>

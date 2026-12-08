@@ -63,10 +63,10 @@ function asset_entry_optional_columns($pdo, string $table, string $slug, string 
         }
     }
     $fields = array_diff_key($fields, array_fill_keys($protected, true));
-    foreach (asset_system_info_fields() as $key => $label) {
+    foreach (asset_system_info_category_fields($table) as $key => $label) {
         $fields['system_info_' . $key] = $label;
     }
-    foreach (get_custom_columns($pdo, $table, $office, true) as $column) {
+    foreach (array_merge(asset_editable_extra_columns($pdo, $table, $office), asset_system_info_custom_columns($pdo, $table, $office)) as $column) {
         $prefix = $column['entry_section'] === 'system_info' ? 'system_info_' : '';
         $fields[$prefix . $column['column_name']] = $column['label'];
     }

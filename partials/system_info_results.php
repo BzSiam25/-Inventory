@@ -1,14 +1,21 @@
 <?php if (!isset($directory)) return; ?>
 <?php
 $systemColumnKeys = array_fill_keys(array_filter(array_keys($columns), 'asset_system_info_is_system_column'), true);
-$systemColumnCount = count($systemColumnKeys);
-$assetColumnCount = count($columns) - $systemColumnCount;
-$firstSystemKey = array_key_first($systemColumnKeys);
-$systemCellClass = static function (string $key) use ($systemColumnKeys, $firstSystemKey): string {
+$groups = [];
+$systemStarts = [];
+foreach (array_keys($columns) as $key) {
+    $system = isset($systemColumnKeys[$key]);
+    if (!$groups || $groups[array_key_last($groups)]['system'] !== $system) {
+        $groups[] = ['system' => $system, 'count' => 0];
+        if ($system) $systemStarts[$key] = true;
+    }
+    $groups[array_key_last($groups)]['count']++;
+}
+$systemCellClass = static function (string $key) use ($systemColumnKeys, $systemStarts): string {
     if (!isset($systemColumnKeys[$key])) {
         return '';
     }
-    return $key === $firstSystemKey ? 'directory-system-cell directory-system-start' : 'directory-system-cell';
+    return isset($systemStarts[$key]) ? 'directory-system-cell directory-system-start' : 'directory-system-cell';
 };
 ?>
 <section id="directory-results" class="stripe-table-container directory-card"
@@ -21,14 +28,12 @@ $systemCellClass = static function (string $key) use ($systemColumnKeys, $firstS
     </div>
     <div class="table-responsive directory-scroll" id="directory-scroll" role="region" aria-label="Asset table. Scroll horizontally for more columns." tabindex="0">
         <table class="table stripe-table directory-table align-middle">
-            <colgroup span="<?= $assetColumnCount ?>"></colgroup>
-            <?php if ($systemColumnCount): ?><colgroup span="<?= $systemColumnCount ?>"></colgroup><?php endif; ?>
+            <?php foreach ($groups as $group): ?><colgroup span="<?= $group['count'] ?>"></colgroup><?php endforeach; ?>
             <thead>
                 <tr class="directory-groups">
-                    <th scope="colgroup" colspan="<?= $assetColumnCount ?>">Asset Information</th>
-                    <?php if ($systemColumnCount): ?>
-                        <th scope="colgroup" colspan="<?= $systemColumnCount ?>" class="directory-system-group directory-system-start">System Info</th>
-                    <?php endif; ?>
+                    <?php foreach ($groups as $group): ?>
+                        <th scope="colgroup" colspan="<?= $group['count'] ?>" <?= $group['system'] ? 'class="directory-system-group directory-system-start"' : '' ?>><?= $group['system'] ? 'System Info' : 'Asset Information' ?></th>
+                    <?php endforeach; ?>
                 </tr>
                 <tr>
                     <?php foreach ($columns as $key => $label): ?>

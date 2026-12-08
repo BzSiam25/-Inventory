@@ -78,13 +78,16 @@ if (isset($_GET['category']) && isset($_GET['short_code'])) {
         fwrite($output, "\xEF\xBB\xBF");
 
         // Add CSV headers
-        if (!empty($items)) {
-            fputcsv($output, array_keys($items[0]));
-        }
-
-        // Add data rows
-        foreach ($items as $row) {
-            fputcsv($output, $row);
+        $ledger = asset_ledger_fields($table_name);
+        if (!empty($items) || $ledger) {
+            $restricted = asset_ledger_system_fields($table_name);
+            $keys = array_keys(asset_ledger_public_item($table_name, $items[0] ?? []));
+            $keys = asset_ledger_order($table_name, array_merge($keys, array_keys($ledger)));
+            fputcsv($output, array_map(static fn(string $key): string => $ledger[$key] ?? $key, $keys));
+            foreach ($items as $row) {
+                fputcsv($output, array_map(static fn(string $key): string => isset($restricted[$key]) ? 'Restricted'
+                    : asset_ledger_value($row, $key, $ledger[$key] ?? $key), $keys));
+            }
         }
 
         fclose($output);

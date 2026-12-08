@@ -912,21 +912,21 @@ if ($action == 'entry') {
         <table class="table table-sm table-hover table-bordered" id="data-table" style="font-size: 13px;">
           <thead>
             <tr>
-              <th><?= asset_column_label_html($columnLabels, 'company_code', 'Company Code') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'unique_code', 'Unique Code') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'serial_no', 'Serial No') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'purbani_serial_number', 'Purbani Serial No') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'item_name', 'Item Name') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'brand_model', 'Brand Model') ?></th>
-              <th class="specification-column"><?= asset_column_label_html($columnLabels, 'specification', 'Specification') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'used_for', 'Used For') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'installed_location', 'Installed Location') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'prd_serial_number', 'PRD Serial Number') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'purchase_from', 'Purchase From') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'purchase_date', 'Purchase Date') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'warranty_period', 'Warranty Period') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'present_condition', 'Present Condition') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'comments', 'Comments') ?></th>
+              <th data-asset-field="company_code"><?= asset_column_label_html($columnLabels, 'company_code', 'Company Code') ?></th>
+              <th data-asset-field="unique_code"><?= asset_column_label_html($columnLabels, 'unique_code', 'Unique Code') ?></th>
+              <th data-asset-field="serial_no"><?= asset_column_label_html($columnLabels, 'serial_no', 'Serial No') ?></th>
+              <th data-asset-field="purbani_serial_number"><?= asset_column_label_html($columnLabels, 'purbani_serial_number', 'Purbani Serial No') ?></th>
+              <th data-asset-field="item_name"><?= asset_column_label_html($columnLabels, 'item_name', 'Item Name') ?></th>
+              <th data-asset-field="brand_model"><?= asset_column_label_html($columnLabels, 'brand_model', 'Brand Model') ?></th>
+              <th class="specification-column" data-asset-field="specification"><?= asset_column_label_html($columnLabels, 'specification', 'Specification') ?></th>
+              <th data-asset-field="used_for"><?= asset_column_label_html($columnLabels, 'used_for', 'Used For') ?></th>
+              <th data-asset-field="installed_location"><?= asset_column_label_html($columnLabels, 'installed_location', 'Installed Location') ?></th>
+              <th data-asset-field="prd_serial_number"><?= asset_column_label_html($columnLabels, 'prd_serial_number', 'PRD Serial Number') ?></th>
+              <th data-asset-field="purchase_from"><?= asset_column_label_html($columnLabels, 'purchase_from', 'Purchase From') ?></th>
+              <th data-asset-field="purchase_date"><?= asset_column_label_html($columnLabels, 'purchase_date', 'Purchase Date') ?></th>
+              <th data-asset-field="warranty_period"><?= asset_column_label_html($columnLabels, 'warranty_period', 'Warranty Period') ?></th>
+              <th data-asset-field="present_condition"><?= asset_column_label_html($columnLabels, 'present_condition', 'Present Condition') ?></th>
+              <th data-asset-field="comments"><?= asset_column_label_html($columnLabels, 'comments', 'Comments') ?></th>
               <?= render_custom_view_th($pdo, 'server', $company_code, $columnLabels) ?>
             </tr>
           </thead>
@@ -1093,7 +1093,7 @@ if ($action == 'entry') {
         <?php endif; ?>
         <?php
         $columnLabels = asset_column_labels($pdo, $table_name, $company_code);
-        $cc_for_edit = get_custom_columns($pdo, 'server', $company_code);
+        $cc_for_edit = asset_editable_extra_columns($pdo, 'server', $company_code);
         if ($action === 'edit') {
             $renameColumns = asset_edit_column_fields('server');
             $renameCustomColumns = $cc_for_edit;
@@ -1108,21 +1108,21 @@ if ($action == 'entry') {
           <thead>
             <tr>
               <th class="actions-column">Action</th>
-              <th><?= asset_column_label_html($columnLabels, 'company_code', 'Company') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'unique_code', 'Unique Code') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'serial_no', 'Serial No') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'purbani_serial_number', 'Purbani Serial') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'item_name', 'Item Name') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'brand_model', 'Brand Model') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'specification', 'Specification') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'used_for', 'Used For') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'installed_location', 'Location') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'prd_serial_number', 'PRD Serial No') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'purchase_from', 'Purchased From') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'purchase_date', 'Purchase Date') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'warranty_period', 'Warranty') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'present_condition', 'Condition') ?></th>
-              <th><?= asset_column_label_html($columnLabels, 'comments', 'Comments') ?></th>
+              <th data-asset-field="company_code"><?= asset_column_label_html($columnLabels, 'company_code', 'Company') ?></th>
+              <th data-asset-field="unique_code"><?= asset_column_label_html($columnLabels, 'unique_code', 'Unique Code') ?></th>
+              <th data-asset-field="serial_no"><?= asset_column_label_html($columnLabels, 'serial_no', 'Serial No') ?></th>
+              <th data-asset-field="purbani_serial_number"><?= asset_column_label_html($columnLabels, 'purbani_serial_number', 'Purbani Serial') ?></th>
+              <th data-asset-field="item_name"><?= asset_column_label_html($columnLabels, 'item_name', 'Item Name') ?></th>
+              <th data-asset-field="brand_model"><?= asset_column_label_html($columnLabels, 'brand_model', 'Brand Model') ?></th>
+              <th data-asset-field="specification"><?= asset_column_label_html($columnLabels, 'specification', 'Specification') ?></th>
+              <th data-asset-field="used_for"><?= asset_column_label_html($columnLabels, 'used_for', 'Used For') ?></th>
+              <th data-asset-field="installed_location"><?= asset_column_label_html($columnLabels, 'installed_location', 'Location') ?></th>
+              <th data-asset-field="prd_serial_number"><?= asset_column_label_html($columnLabels, 'prd_serial_number', 'PRD Serial No') ?></th>
+              <th data-asset-field="purchase_from"><?= asset_column_label_html($columnLabels, 'purchase_from', 'Purchased From') ?></th>
+              <th data-asset-field="purchase_date"><?= asset_column_label_html($columnLabels, 'purchase_date', 'Purchase Date') ?></th>
+              <th data-asset-field="warranty_period"><?= asset_column_label_html($columnLabels, 'warranty_period', 'Warranty') ?></th>
+              <th data-asset-field="present_condition"><?= asset_column_label_html($columnLabels, 'present_condition', 'Condition') ?></th>
+              <th data-asset-field="comments"><?= asset_column_label_html($columnLabels, 'comments', 'Comments') ?></th>
               <?= render_custom_view_th($pdo, 'server', $company_code, $columnLabels) ?>
             </tr>
           </thead>
@@ -1131,7 +1131,7 @@ if ($action == 'entry') {
               <tr>
                 <td class="actions-column">
                   <div class="button-group">
-                    <button type="button" class="btn btn-outline-primary btn-sm pill-btn" title="Edit" onclick='openEditModal(<?= json_encode($item) ?>)'><i class="fa fa-edit"></i> <span>Edit</span></button>
+                    <button type="button" class="btn btn-outline-primary btn-sm pill-btn" title="Edit" onclick='openEditModal(<?= json_encode(asset_ledger_public_item($table_name, $item), JSON_HEX_APOS | JSON_HEX_QUOT) ?>)'><i class="fa fa-edit"></i> <span>Edit</span></button>
                     <button type="button" class="btn btn-outline-danger btn-sm icon-btn" title="Delete" onclick="confirmDelete('<?= $item['purbani_serial_number'] ?>')"><i class="fa fa-trash-alt"></i></button>
                     <button type="button" class="btn btn-outline-warning btn-sm icon-btn" title="Scrap" onclick="confirmScrap('<?= $item['purbani_serial_number'] ?>')"><i class="fa fa-ban"></i></button>
                   </div>
@@ -1227,7 +1227,7 @@ if ($action == 'entry') {
                 </div>
 
                 <?php
-                $custom_cols_edit = get_custom_columns($pdo, 'server', $company_code);
+                $custom_cols_edit = asset_editable_extra_columns($pdo, 'server', $company_code);
                 if (!empty($custom_cols_edit)):
                 ?>
                 <h6 class="section-title mt-3"><i class="bi bi-diagram-3 me-2"></i>Custom Fields</h6>

@@ -5,6 +5,7 @@ require_once __DIR__ . '/requisition_summary_helper.php';
 require_once __DIR__ . '/stock_purchase_provenance.php';
 require_once __DIR__ . '/stock_unit_employee_snapshot.php';
 require_once __DIR__ . '/requisition_number_helper.php';
+require_once __DIR__ . '/asset_ledger_fields.php';
 
 function journey_asset_tag_aliases(PDO $pdo, string $tag, ?string $office): array {
     $params = [':tag' => $tag];
@@ -509,6 +510,20 @@ if (!function_exists('get_product_complete_journey')) {
         // Sort timeline chronologically (earliest to latest)
         usort($timeline_events, static fn(array $a, array $b): int => journey_timeline_order($a) <=> journey_timeline_order($b));
 
+        $ledgerCategory = (string)($asset['category_slug'] ?? $category_name);
+        $ledgerRow = ($asset ?? []) + $asset_custom + $specs + ($stock_in ?? []);
+        $ledgerRow['purbani_serial_number'] = $purbani_serial;
+        $ledgerRow['prd_serial_number'] = $hw_serial;
+        $ledgerRow['brand_model'] = $brand_model;
+        $ledgerRow['company_code'] = $company_code;
+        $ledgerRow['item_name'] = $item_name;
+        $ledgerRow['present_condition'] = $status;
+        $restricted = asset_ledger_system_fields($ledgerCategory);
+        $ledgerDetails = [];
+        foreach (asset_ledger_fields($ledgerCategory) as $key => $label) {
+            $ledgerDetails[] = [$label, isset($restricted[$key]) ? 'Restricted' : asset_ledger_value($ledgerRow, $key, $label)];
+        }
+
         return [
             'identity' => [
                 'asset_id' => (int)($asset['id'] ?? 0),
@@ -528,6 +543,7 @@ if (!function_exists('get_product_complete_journey')) {
                 'purchase_from' => $asset['purchase_from'] ?? ($stock_in['purchase_from'] ?? '')
             ],
             'asset_comments' => (string)($asset['comments'] ?? ''),
+            'ledger_details' => $ledgerDetails,
             'searched_old_asset_tag' => $old_tag,
             'current_asset_tag' => (string)($asset['purbani_serial_number'] ?? ''),
             'specs' => $specs,

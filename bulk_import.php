@@ -930,10 +930,10 @@ document.addEventListener("DOMContentLoaded", () => {
     // ----------------------------------------------------
     const grouping = {
         general: [
-            'company_code', 'unique_code', 'unique_code_input', 'prd_serial_number', 'item_name', 'motherboard'
+            'company_code', 'unique_code', 'unique_code_input', 'prd_serial_number', 'item_name', 'serial_no', 'purbani_serial_number'
         ],
         specification: [
-            'brand_model', 'specification', 'used_for', 'processor', 'ram', 'nv', 'ssd', 'hdd', 'display_size', 'type', 'color_bw', 'toner_cartiage', 'mode', 'quantity'
+            'brand_model', 'specification', 'used_for', 'motherboard', 'processor', 'ram', 'nv', 'ssd', 'hdd', 'display_size', 'type', 'color_bw', 'toner_cartiage', 'mode', 'quantity', 'graphics_card', 'port_count'
         ],
         assignment: [
             'assignment_type', 'assigned_department'
@@ -955,6 +955,7 @@ document.addEventListener("DOMContentLoaded", () => {
     };
 
     const formElement = erpFormBodyContainer.querySelector('form');
+    const ledgerFields = new Map(Object.entries(<?= json_encode(asset_ledger_fields($table_name), JSON_HEX_TAG | JSON_HEX_APOS) ?>));
     formElement.appendChild(document.getElementById('erpSystemInfoFields').content.cloneNode(true));
     const officeControl = formElement.elements.namedItem('company_code');
     const rootAdmin = formElement.elements.namedItem('system_info[root_admin_password]');
@@ -1008,7 +1009,8 @@ document.addEventListener("DOMContentLoaded", () => {
         }
         
         label.htmlFor = input.id;
-        label.textContent = label.textContent.replace(/\*|\(Optional\)/gi, '').trim();
+        const fieldKey = input.dataset.entrySection === 'system_info' ? input.id.slice('system_info_'.length) : name;
+        label.textContent = ledgerFields.get(fieldKey) || label.textContent.replace(/\*|\(Optional\)/gi, '').trim();
         label.classList.add('erp-required-label');
         fieldGroup.appendChild(label);
 
@@ -1048,6 +1050,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const inferredSection = Object.keys(grouping).find(section => grouping[section].includes(name));
         formControls.push({
             name,
+            fieldKey,
             label: label.textContent.replace(/\*|\(Optional\)/gi, '').trim(),
             positionKey: explicitSection === 'system_info' ? input.id : name,
             section: explicitSection || inferredSection || 'custom',
@@ -1057,6 +1060,23 @@ document.addEventListener("DOMContentLoaded", () => {
         });
         parentDiv.style.display = 'none';
     });
+
+    const generatedFields = <?= json_encode(asset_ledger_generated_fields(), JSON_HEX_TAG) ?>;
+    for (const [key, value] of Object.entries(generatedFields)) {
+        if (!ledgerFields.has(key) || formControls.some(control => control.fieldKey === key)) continue;
+        const element = document.createElement('div');
+        element.className = 'erp-field-group';
+        const label = document.createElement('label');
+        const output = document.createElement('output');
+        output.id = 'ledger_generated_' + key;
+        label.htmlFor = output.id;
+        label.textContent = ledgerFields.get(key);
+        output.className = 'erp-input text-muted';
+        output.textContent = value;
+        element.append(label, output);
+        formControls.push({name: key, fieldKey: key, positionKey: key, label: label.textContent,
+            section: 'general', element, displayOnly: true});
+    }
 
     const formGridWrapper = document.createElement('div');
     formGridWrapper.className = 'erp-form-wrapper-sections';
@@ -1081,9 +1101,33 @@ document.addEventListener("DOMContentLoaded", () => {
         additional: 'fa-info-circle'
     };
     const sectionGrids = new Map();
-    Object.keys(grouping).forEach(sectionKey => {
-        const matchingControls = formControls.filter(ctrl => ctrl.section === sectionKey);
-        if (matchingControls.length === 0) return;
+    const sectionRuns = [];
+    if (ledgerFields.size) {
+        const ranks = new Map([...ledgerFields.keys()].map((key, index) => [key, index]));
+        if (ranks.has('existing_user')) {
+            ranks.set('assignment_type', ranks.get('existing_user') - 0.2);
+            ranks.set('assigned_department', ranks.get('existing_user') - 0.1);
+        }
+        const ordered = formControls.filter(control => ranks.has(control.fieldKey))
+            .sort((a, b) => ranks.get(a.fieldKey) - ranks.get(b.fieldKey));
+        for (const control of ordered) {
+            if (sectionRuns.at(-1)?.key !== control.section) sectionRuns.push({key: control.section, controls: []});
+            sectionRuns.at(-1).controls.push(control);
+        }
+        for (const key of Object.keys(grouping)) {
+            const extras = formControls.filter(control => control.section === key && !ranks.has(control.fieldKey));
+            if (!extras.length) continue;
+            const run = key === 'system_info' ? sectionRuns.find(section => section.key === key) : null;
+            if (run) run.controls.push(...extras);
+            else sectionRuns.push({key, controls: extras});
+        }
+    } else {
+        for (const key of Object.keys(grouping)) {
+            const controls = formControls.filter(control => control.section === key);
+            if (controls.length) sectionRuns.push({key, controls});
+        }
+    }
+    sectionRuns.forEach(({key: sectionKey, controls: matchingControls}) => {
 
         const section = document.createElement('div');
         section.className = 'erp-form-section';
@@ -1103,7 +1147,7 @@ document.addEventListener("DOMContentLoaded", () => {
         grid.className = 'erp-input-grid';
         
         matchingControls.forEach(ctrl => grid.appendChild(ctrl.element));
-        sectionGrids.set(sectionKey, grid);
+        if (!sectionGrids.has(sectionKey)) sectionGrids.set(sectionKey, grid);
         section.appendChild(grid);
         formGridWrapper.appendChild(section);
     });
@@ -1262,6 +1306,7 @@ document.addEventListener("DOMContentLoaded", () => {
     function updateRequiredFields() {
         requiredControls.clear();
         formControls.forEach(field => {
+            if (field.displayOnly) return;
             const hiddenByOffice = hiddenFields.has(field.positionKey);
             const controls = Array.from(field.element.querySelectorAll('input, select, textarea'));
             let active = false;
@@ -1337,6 +1382,7 @@ document.addEventListener("DOMContentLoaded", () => {
             if (group.hidden) return null;
             const controls = Array.from(group.querySelectorAll('input, select, textarea'))
                 .filter(control => control.name && !control.disabled && !control.classList.contains('d-none'));
+            if (!controls.length) return null;
             const required = controls.filter(control => control.required);
             return {
                 filled: groupIsFilled(required.length ? required : controls),
@@ -1360,8 +1406,8 @@ document.addEventListener("DOMContentLoaded", () => {
         });
 
         sectionCounters.forEach(({ section, badge }) => {
-            const groups = statusGroups.filter(g => !g.hidden && section.contains(g));
-            section.hidden = groups.length === 0;
+            const groups = statusGroups.filter((g, index) => states[index] && section.contains(g));
+            section.hidden = groups.length === 0 && !section.querySelector('output');
             const done = groups.filter(g => g.classList.contains('is-filled')).length;
             const missingReq = groups.some(g => g.classList.contains('is-required') && g.classList.contains('is-empty'));
             badge.textContent = done + '/' + groups.length + ' filled';

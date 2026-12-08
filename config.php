@@ -7,6 +7,7 @@ require_once __DIR__.'/stock_purchase_provenance.php';
 require_once __DIR__.'/requisition_number_helper.php';
 require_once __DIR__.'/asset_category_search.php';
 require_once __DIR__.'/asset_column_labels.php';
+require_once __DIR__.'/asset_ledger_fields.php';
 // config.php
 require_once __DIR__ . '/config/app.php';
 
@@ -823,6 +824,7 @@ class SQLRewriter {
             $cols = array_merge($cols, ['specification', 'purchase_for', 'installed_location']);
         }
 
+        $cols = array_values(array_unique(array_merge($cols, array_keys(asset_ledger_data_fields($table)))));
         try {
             $cat_id = $this->getCategoryId($table);
             if ($cat_id) {
@@ -917,7 +919,10 @@ class SQLRewriter {
             if (in_array($col, $standard)) {
                 $select_parts[] = "a.`$col`";
             } elseif ($col === 'service_warranty') {
-                $select_parts[] = "COALESCE(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(a.custom_fields, '$.service_warranty')), 'null'), NULLIF(a.`warranty_period`,''), '') AS `service_warranty`";
+                $value = "NULLIF(JSON_UNQUOTE(JSON_EXTRACT(a.custom_fields, '$.service_warranty')), 'null')";
+                $select_parts[] = isset(asset_ledger_fields($table)[$col])
+                    ? "$value AS `service_warranty`"
+                    : "COALESCE($value, NULLIF(a.`warranty_period`,''), '') AS `service_warranty`";
             } elseif ($col === 'replacement_warranty') {
                 $select_parts[] = "COALESCE(NULLIF(a.`warranty_period`,''), NULLIF(JSON_UNQUOTE(JSON_EXTRACT(a.custom_fields, '$.replacement_warranty')), 'null'), '') AS `replacement_warranty`";
             } elseif (isset($mapped[$col])) {

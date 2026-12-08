@@ -40,8 +40,8 @@ function write_asset_system_info_excel(array $columns, array $rows, string $targ
 function build_asset_system_info_pdf(array $columns, array $rows, string $mode): string {
     $h = static fn(string $value): string => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     $labels = array_values($columns);
-    $baseColumns = array_keys(array_slice($labels, 0, 4, true));
-    $detailColumns = array_keys(array_slice($labels, 4, null, true));
+    $baseColumns = array_values(array_intersect(array_keys($labels), ['asset_tag', 'company', 'category', 'model']));
+    $detailColumns = array_values(array_diff(array_keys($labels), $baseColumns));
     // Repeat the asset identifiers when many custom columns require more than one table.
     $groups = array_chunk($detailColumns, 8) ?: [[]];
 
