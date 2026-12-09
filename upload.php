@@ -673,6 +673,9 @@ try {
                       <button type="button" class="btn btn-primary px-4 fw-semibold" data-bs-dismiss="modal" id="modalBtnDone" style="border-radius: 8px;">
                         <i class="fas fa-check me-1"></i> Done
                       </button>
+                      <button type="button" class="btn btn-outline-danger px-3 d-none" id="modalBtnDownloadFailed" style="border-radius: 8px;">
+                        <i class="fas fa-file-excel me-1"></i> Download Failed Rows
+                      </button>
                       <button type="button" class="btn btn-outline-secondary px-3" id="modalBtnUploadAnother" style="border-radius: 8px;">
                         <i class="fas fa-plus me-1"></i> Upload Another
                       </button>
@@ -860,6 +863,18 @@ document.addEventListener('DOMContentLoaded', () => {
             } else {
                 autoRecovAlert.classList.add('d-none');
             }
+        }
+
+        // Some rows failed: say so and offer the failed-rows file right here.
+        const failedCount = config.failed || 0;
+        if (failedCount > 0 && $('uploadSuccessModalTitle')) {
+            $('uploadSuccessModalTitle').textContent = `Upload finished: ${failedCount} row(s) failed`;
+            $('uploadSuccessModalSubtitle').textContent = 'Failed rows were not saved. Download them, fix the employee details to match Manage Employees, and upload again.';
+        }
+        const btnDownloadFailed = $('modalBtnDownloadFailed');
+        if (btnDownloadFailed) {
+            btnDownloadFailed.classList.toggle('d-none', failedCount === 0);
+            btnDownloadFailed.onclick = () => $(config.mode === 'ledger' ? 'btnDownloadLedgerErrors' : 'btnDownloadErrors')?.click();
         }
 
         const btnUploadAnother = $('modalBtnUploadAnother');

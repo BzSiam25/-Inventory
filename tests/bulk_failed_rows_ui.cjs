@@ -76,7 +76,10 @@ async function main() {
         assert.equal(await page.locator('#ledgerTotalFailed').textContent(), '2');
         assert.match(await page.locator('#ledgerErrorList').textContent(), /Excel row 6\]/);
 
-        const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#btnDownloadLedgerErrors').click()]);
+        const modal = page.locator('#uploadSuccessModal');
+        await modal.getByText('Upload finished: 2 row(s) failed').waitFor();
+        const [download] = await Promise.all([page.waitForEvent('download'),
+            modal.getByRole('button', { name: 'Download Failed Rows' }).click()]);
         const file = XLSX.read(fs.readFileSync(await download.path()));
         assert.deepEqual(file.SheetNames, ['Laptop']);
         const rows = XLSX.utils.sheet_to_json(file.Sheets.Laptop, { header: 1, raw: false });
