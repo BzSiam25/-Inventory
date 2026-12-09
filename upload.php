@@ -1132,6 +1132,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let parsedRows = [];
     let mappedCols = [];
     let failedRowsExportData = [];
+    let singleSheetName = 'Failed Rows';
 
     const selCompany = $('selCompany');
     const selCategory = $('selCategory');
@@ -1203,6 +1204,7 @@ document.addEventListener('DOMContentLoaded', () => {
             try {
                 const wb = XLSX.read(new Uint8Array(e.target.result), {type: 'array', cellFormula: true, cellNF: true});
                 const ws = wb.Sheets[wb.SheetNames[0]];
+                singleSheetName = wb.SheetNames[0];
                 const json = XLSX.utils.sheet_to_json(ws, {header: 1, raw: false});
                 if (!json || json.length < 2) { alert('File has no data rows.'); return; }
 
@@ -1310,11 +1312,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const btnDownloadErrors = $('btnDownloadErrors');
     if (btnDownloadErrors) {
         btnDownloadErrors.addEventListener('click', () => {
-            if (!failedRowsExportData.length) return;
-            const wb = XLSX.utils.book_new();
-            const ws = XLSX.utils.json_to_sheet(failedRowsExportData);
-            XLSX.utils.book_append_sheet(wb, ws, "Failed_Rows");
-            XLSX.writeFile(wb, `${selectedCompany || 'HO'}_${selectedCategory || 'Asset'}_Failed_Rows.xlsx`);
+            downloadFailedRows(failedRowsExportData, `${selectedCompany || 'HO'}_${selectedCategory || 'Asset'}_Failed_Rows.xlsx`);
         });
     }
 
@@ -1348,19 +1346,20 @@ document.addEventListener('DOMContentLoaded', () => {
                     if (result.errors && result.errors.length) {
                         result.errors.forEach(e => {
                             allErrors.push(e);
-                            const origRow = parsedRows[((typeof e.row === 'number') ? e.row - 2 : start)] || chunk[0] || {};
-                            failedRowsExportData.push({ ...origRow, 'Error_Reason': `${e.column}: ${e.reason}` });
+                const record = failedRowRecord(singleSheetName, parsedHeaders, parsedRows, chunk, e);
+                            e.excelRow = record.excelRow;
+                            failedRowsExportData.push(record);
                         });
                     }
                 } else {
                     fail += chunk.length; const errMsg = result.message || 'Server error';
                     allErrors.push({row: `${start+1}–${end}`, column: 'System', reason: errMsg});
-                    chunk.forEach(ch => failedRowsExportData.push({ ...(parsedRows[ch._origIndex] || ch), 'Error_Reason': errMsg }));
+                    chunk.forEach(ch => failedRowsExportData.push(failedRowRecord(singleSheetName, parsedHeaders, parsedRows, [], {index: ch._origIndex, reason: errMsg})));
                 }
             } catch (err) {
                 fail += chunk.length; const errMsg = err.message || 'Network error';
                 allErrors.push({row: `${start+1}–${end}`, column: 'Network', reason: errMsg});
-                chunk.forEach(ch => failedRowsExportData.push({ ...(parsedRows[ch._origIndex] || ch), 'Error_Reason': errMsg }));
+                chunk.forEach(ch => failedRowsExportData.push(failedRowRecord(singleSheetName, parsedHeaders, parsedRows, [], {index: ch._origIndex, reason: errMsg})));
             }
             $('importBar').style.width = Math.round((end / total) * 100) + '%';
             $('importOk').textContent = success; $('importFail').textContent = fail;
@@ -1374,7 +1373,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const el = $('importErrorDetails'); const list = $('importErrorList'); list.innerHTML = '';
             allErrors.slice(-15).forEach(e => {
                 const li = document.createElement('li'); li.className = 'py-1 border-bottom border-light';
-                li.innerHTML = `<span class="text-secondary fw-semibold">Row ${e.row}:</span> <span class="text-danger">${e.reason || e.message || e}</span>`;
+                li.innerHTML = `<span class="text-secondary fw-semibold">Excel row ${escapeHtml(String(e.excelRow || e.row))}:</span> <span class="text-danger">${escapeHtml(String(e.reason || e.message || e))}</span>`;
                 list.appendChild(li);
             });
             el.classList.remove('d-none');
@@ -1440,6 +1439,60 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const knownHeaderKeywords = ['company', 'unique', 'serial', 'item', 'brand', 'model', 'specification', 'processor', 'ram', 'purchase', 'warranty', 'condition', 'location', 'user', 'dept'];
 
+    // Columns added to the downloadable failed-rows file; ignored when that file is uploaded again.
+    const failureReportHeaders = ['Excel Row', 'Failure Reason'];
+    function isFailureReportHeader(header) {
+        return failureReportHeaders.some(name => normalize(name) === normalize(header));
+    }
+
+    // A repeated header (e.g. two "User Section" columns) must not overwrite the first one.
+    // After a "Purchased for" column it belongs to the purchased-for user.
+    function uniqueLedgerHeaders(headers) {
+        const seen = new Set();
+        let purchasedBlock = false;
+        return headers.map(header => {
+            if (!header) return header;
+            const key = normalize(header);
+            if (/^purchase/.test(String(header).toLowerCase().replace(/[^a-z]/g, ''))) purchasedBlock = true;
+            let unique = header;
+            if (seen.has(key)) {
+                unique = purchasedBlock && !/^purchase/i.test(header) ? `Purchased for ${header}` : header;
+                for (let n = 2; seen.has(normalize(unique)); n++) unique = `${header} (${n})`;
+            }
+            seen.add(normalize(unique));
+            return unique;
+        });
+    }
+
+    // Failed rows, kept per sheet so the download can be fixed and uploaded again.
+    function failedRowRecord(sheetName, headers, rows, chunk, error) {
+        const index = Number.isInteger(error.index) ? error.index : (chunk[0] ? chunk[0]._origIndex : -1);
+        const row = rows[index] || {};
+        return {sheet: sheetName, headers, row, excelRow: row.__excelRow || '', reason: error.reason};
+    }
+
+    function downloadFailedRows(records, fileName) {
+        if (!records.length) return;
+        const wb = XLSX.utils.book_new();
+        const sheets = new Map();
+        records.forEach(record => {
+            if (!sheets.has(record.sheet)) sheets.set(record.sheet, record);
+        });
+        const used = new Set();
+        sheets.forEach((first, sheetName) => {
+            const rows = records.filter(record => record.sheet === sheetName);
+            const aoa = [[...first.headers, ...failureReportHeaders],
+                ...rows.map(record => [...first.headers.map(h => record.row[h] ?? ''), record.excelRow, record.reason])];
+            let name = String(sheetName || 'Failed Rows').replace(/[\\/?*\[\]:]/g, ' ').slice(0, 31) || 'Failed Rows';
+            for (let n = 2; used.has(name); n++) name = `${name.slice(0, 27)} (${n})`;
+            used.add(name);
+            const ws = XLSX.utils.aoa_to_sheet(aoa);
+            ws['!cols'] = aoa[0].map((h, i) => ({wch: i === aoa[0].length - 1 ? 80 : Math.min(30, Math.max(10, String(h).length + 2))}));
+            XLSX.utils.book_append_sheet(wb, ws, name);
+        });
+        XLSX.writeFile(wb, fileName);
+    }
+
     function detectHeaderRowAndRows(sheetData) {
         if (!sheetData || sheetData.length === 0) return {headerRow: 0, headers: [], rows: []};
         
@@ -1471,7 +1524,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         const dataRows = [];
-        const rawHeaders = (sheetData[bestRow] || []).map(h => String(h || '').trim());
+        const rawHeaders = uniqueLedgerHeaders((sheetData[bestRow] || []).map(h => String(h || '').trim()));
         
         for (let r = bestRow + 1; r < sheetData.length; r++) {
             const rd = sheetData[r];
@@ -1480,16 +1533,18 @@ document.addEventListener('DOMContentLoaded', () => {
 
             const obj = {};
             rawHeaders.forEach((h, idx) => {
-                if (h) {
+                if (h && !isFailureReportHeader(h)) {
                     obj[h] = (rd[idx] !== undefined && rd[idx] !== null) ? String(rd[idx]).trim() : '';
                 }
             });
+            // Original Excel row number, kept out of the uploaded values.
+            Object.defineProperty(obj, '__excelRow', {value: r + 1, enumerable: false});
             dataRows.push(obj);
         }
 
         return {
             headerRow: bestRow + 1,
-            headers: rawHeaders.filter(Boolean),
+            headers: rawHeaders.filter(h => h && !isFailureReportHeader(h)),
             rows: dataRows
         };
     }
@@ -1795,24 +1850,24 @@ document.addEventListener('DOMContentLoaded', () => {
                         sheetAutoRecov += rData.auto_recovered_count || 0;
                         if (rData.errors && rData.errors.length) {
                             rData.errors.forEach(e => {
-                                const orig = currentSheet.rows[((typeof e.row === 'number') ? e.row - 2 : start)] || chunk[0] || {};
-                                ledgerFailedExportData.push({ ...orig, 'Category': currentSheet.categoryLabel, 'Error_Reason': `${e.column}: ${e.reason}` });
+                                ledgerFailedExportData.push({category: currentSheet.categoryLabel,
+                                    ...failedRowRecord(currentSheet.sheetName, currentSheet.headers, currentSheet.rows, chunk, e)});
                             });
                         }
                     } else {
                         sheetFail += chunk.length;
                         const errMsg = rData.message || 'Server error';
                         chunk.forEach(ch => {
-                            const orig = currentSheet.rows[ch._origIndex] || ch;
-                            ledgerFailedExportData.push({ ...orig, 'Category': currentSheet.categoryLabel, 'Error_Reason': errMsg });
+                            ledgerFailedExportData.push({category: currentSheet.categoryLabel,
+                                ...failedRowRecord(currentSheet.sheetName, currentSheet.headers, currentSheet.rows, [], {index: ch._origIndex, reason: errMsg})});
                         });
                     }
                 } catch (err) {
                     sheetFail += chunk.length;
                     const errMsg = err.message || 'Network error';
                     chunk.forEach(ch => {
-                        const orig = currentSheet.rows[ch._origIndex] || ch;
-                        ledgerFailedExportData.push({ ...orig, 'Category': currentSheet.categoryLabel, 'Error_Reason': errMsg });
+                        ledgerFailedExportData.push({category: currentSheet.categoryLabel,
+                            ...failedRowRecord(currentSheet.sheetName, currentSheet.headers, currentSheet.rows, [], {index: ch._origIndex, reason: errMsg})});
                     });
                 }
             }
@@ -1871,7 +1926,7 @@ document.addEventListener('DOMContentLoaded', () => {
             ledgerFailedExportData.slice(0, 15).forEach(e => {
                 const li = document.createElement('li');
                 li.className = 'py-1 border-bottom border-light';
-                li.innerHTML = `<span class="fw-bold text-dark">[${escapeHtml(e.Category)}]:</span> <span class="text-danger">${escapeHtml(e.Error_Reason || 'Failed')}</span>`;
+                li.innerHTML = `<span class="fw-bold text-dark">[${escapeHtml(e.category)}, Excel row ${escapeHtml(String(e.excelRow))}]:</span> <span class="text-danger">${escapeHtml(e.reason || 'Failed')}</span>`;
                 errList.appendChild(li);
             });
             errBox.classList.remove('d-none');
@@ -1929,11 +1984,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const btnDownloadLedgerErrors = $('btnDownloadLedgerErrors');
     if (btnDownloadLedgerErrors) {
         btnDownloadLedgerErrors.addEventListener('click', () => {
-            if (!ledgerFailedExportData.length) return;
-            const wb = XLSX.utils.book_new();
-            const ws = XLSX.utils.json_to_sheet(ledgerFailedExportData);
-            XLSX.utils.book_append_sheet(wb, ws, "Failed_Ledger_Rows");
-            XLSX.writeFile(wb, `${ledgerCompanyVal || 'HO'}_Master_Ledger_Failed_Rows.xlsx`);
+            downloadFailedRows(ledgerFailedExportData, `${ledgerCompanyVal || 'HO'}_Master_Ledger_Failed_Rows.xlsx`);
         });
     }
 

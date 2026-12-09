@@ -288,6 +288,12 @@ try {
     $session_emp_id = $_SESSION['emp_id'] ?? null;
 
     // ── 5. Ingestion with Auto-Recovery & Savepoint Isolation ────────────────
+    require_once __DIR__ . '/bulk_employee_verification.php';
+    $uploadCompany = (string) ($_SESSION['factory_name'] ?? 'HO');
+    $employeeDirectory = new BulkEmployeeDirectory($pdo, $uploadCompany);
+    $failedEmployeeRows = 0;
+    $failedEmployeeReasons = [];
+
     $pdo->beginTransaction();
 
     $importedCount = 0;
@@ -340,6 +346,19 @@ try {
                 error_log("Duplicate Skip - Row #$rowNum: PRD Serial '{$insertData['prd_serial_number']}' already exists in '$tableName'.");
                 continue;
             }
+        }
+
+        // Manage Employees is the source of truth: mismatching rows fail.
+        [$employeeErrors, $employeeFills] = bulk_verify_employee_row($employeeDirectory, $insertData, $db_col_names);
+        if ($employeeErrors) {
+            $failedEmployeeRows++;
+            if (count($failedEmployeeReasons) < 5) {
+                $failedEmployeeReasons[] = "Row $rowNum: " . implode(' ', $employeeErrors);
+            }
+            continue;
+        }
+        foreach ($employeeFills as $fillCol => $fillVal) {
+            $insertData[$fillCol] = $fillVal;
         }
 
         // Generate serials if needed
@@ -412,29 +431,7 @@ try {
 
         if ($rowRecovered) $autoRecoveredCount++;
 
-        // Auto-sync employee directory in real-time from Excel data
-        $final_uid = (!empty($insertData['existing_user_id']) && is_numeric($insertData['existing_user_id'])) ? intval($insertData['existing_user_id']) : 0;
-        $final_uname = !empty($insertData['existing_user']) ? trim($insertData['existing_user']) : (!empty($insertData['existing_user_name']) ? trim($insertData['existing_user_name']) : '');
-        if ($final_uid > 0 && !empty($final_uname) && !is_placeholder_pu($final_uname)) {
-            try {
-                $sync_emp = $pdo->prepare("INSERT INTO employee_info (emp_id, name, designation, department, company, section)
-                    VALUES (?, ?, ?, ?, ?, ?)
-                    ON DUPLICATE KEY UPDATE
-                        name = IF(VALUES(name) != '' AND VALUES(name) IS NOT NULL, VALUES(name), name),
-                        designation = IF(VALUES(designation) != '' AND VALUES(designation) IS NOT NULL, VALUES(designation), designation),
-                        department = IF(VALUES(department) != '' AND VALUES(department) IS NOT NULL, VALUES(department), department),
-                        company = IF(VALUES(company) != '' AND VALUES(company) IS NOT NULL, VALUES(company), company),
-                        section = IF(VALUES(section) != '' AND VALUES(section) IS NOT NULL, VALUES(section), section)");
-                $sync_emp->execute([
-                    $final_uid,
-                    $final_uname,
-                    trim($insertData['existing_user_designation'] ?? ''),
-                    trim($insertData['existing_dept'] ?? ''),
-                    trim($insertData['existing_company'] ?? ''),
-                    trim($insertData['existing_section'] ?? '')
-                ]);
-            } catch (Exception $sync_e) {}
-        }
+        // Uploads never change Manage Employees; it is the source of truth.
 
         // Execute Row Insertion with Savepoint
         $pdo->exec("SAVEPOINT r_sp");
@@ -454,8 +451,12 @@ try {
 
     $pdo->commit();
 
-    $_SESSION['message'] = "Import complete for $tableName: $importedCount rows inserted, $skippedDuplicates duplicates skipped, $autoRecoveredCount rows auto-recovered with complete employee allocation.";
-    $_SESSION['alert_type'] = "success";
+    $_SESSION['message'] = "Import complete for $tableName: $importedCount rows inserted, $skippedDuplicates duplicates skipped, $failedEmployeeRows rows failed employee verification.";
+    if ($failedEmployeeReasons) {
+        $_SESSION['message'] .= ' ' . implode(' ', $failedEmployeeReasons)
+            . ' Use Bulk Upload to download all failed rows.';
+    }
+    $_SESSION['alert_type'] = $failedEmployeeRows ? "warning" : "success";
     header("Location: dashboard.php");
     exit;
 

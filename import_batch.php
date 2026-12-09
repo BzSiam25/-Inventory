@@ -376,6 +376,10 @@ if (!empty($_SESSION['emp_id']) && in_array((int)$_SESSION['emp_id'], $valid_emp
     $default_emp_id = (int)$valid_emp_ids[0];
 }
 
+// Manage Employees is the source of truth for every employee field in the upload.
+require_once __DIR__ . '/bulk_employee_verification.php';
+$employee_directory = new BulkEmployeeDirectory($pdo, $company);
+
 // Centralized Memoized Employee Directory Lookup (Fast & Non-Blocking)
 $employee_cache_by_id = [];
 $employee_cache_by_name = [];
@@ -635,6 +639,26 @@ foreach ($rows as $index => $row) {
         continue;
     }
 
+    // ── Employee verification against Manage Employees ──
+    $employee_values = [];
+    foreach ($row as $header => $val) {
+        $db_col = $mapped_columns[$header] ?? '';
+        if ($db_col !== '') {
+            $employee_values[$db_col] = sanitize_cell($val);
+        }
+    }
+    [$employee_errors, $employee_fills] = bulk_verify_employee_row($employee_directory, $employee_values, $db_col_names);
+    if ($employee_errors) {
+        $failed_count++;
+        $errors_list[] = [
+            'row' => $row_num,
+            'index' => $row['_origIndex'] ?? $index,
+            'column' => 'Employee verification',
+            'reason' => implode(' ', $employee_errors)
+        ];
+        continue;
+    }
+
     // ── Begin Row Transaction via Savepoint ──
     try {
         $pdo->exec("SAVEPOINT row_savepoint");
@@ -654,6 +678,15 @@ foreach ($rows as $index => $row) {
                 }
                 $set_parts[] = "`$db_col` = ?";
                 $set_params[] = $val_clean;
+            }
+            foreach ($employee_fills as $fill_col => $fill_val) {
+                $fill_at = array_search("`$fill_col` = ?", $set_parts, true);
+                if ($fill_at !== false) {
+                    $set_params[$fill_at] = $fill_val;
+                } else {
+                    $set_parts[] = "`$fill_col` = ?";
+                    $set_params[] = $fill_val;
+                }
             }
             $set_parts[] = "`emp_id` = ?";
             $set_params[] = $default_emp_id;
@@ -766,6 +799,11 @@ foreach ($rows as $index => $row) {
                 $af_val = $af_not_null ? '0000-00-00' : null;
             }
             $insert_data[$af_col] = $af_val;
+        }
+
+        // Employee fields always use the exact Manage Employees values.
+        foreach ($employee_fills as $fill_col => $fill_val) {
+            $insert_data[$fill_col] = $fill_val;
         }
 
         // ── 4. PRE-INSERT INTERCEPTION & SMART ALLOCATION AUTO-RECOVERY ─────
@@ -889,51 +927,7 @@ foreach ($rows as $index => $row) {
             ];
         }
 
-        // Auto-sync employee directory in real-time from Excel data
-        $final_uid = ($target_uid_col && !empty($insert_data[$target_uid_col]) && is_numeric($insert_data[$target_uid_col])) ? intval($insert_data[$target_uid_col]) : 0;
-        $final_uname = ($target_uname_col && !empty($insert_data[$target_uname_col])) ? trim($insert_data[$target_uname_col]) : '';
-        if ($final_uid > 0 && !empty($final_uname) && !is_placeholder_val($final_uname)) {
-            try {
-                $sync_emp = $pdo->prepare("INSERT INTO employee_info (emp_id, name, designation, department, company, section)
-                    VALUES (?, ?, ?, ?, ?, ?)
-                    ON DUPLICATE KEY UPDATE
-                        name = IF(VALUES(name) != '' AND VALUES(name) IS NOT NULL, VALUES(name), name),
-                        designation = IF(VALUES(designation) != '' AND VALUES(designation) IS NOT NULL, VALUES(designation), designation),
-                        department = IF(VALUES(department) != '' AND VALUES(department) IS NOT NULL, VALUES(department), department),
-                        company = IF(VALUES(company) != '' AND VALUES(company) IS NOT NULL, VALUES(company), company),
-                        section = IF(VALUES(section) != '' AND VALUES(section) IS NOT NULL, VALUES(section), section)");
-                $sync_emp->execute([
-                    $final_uid,
-                    $final_uname,
-                    trim($insert_data[$target_desig_col] ?? ''),
-                    trim($insert_data[$target_dept_col] ?? ''),
-                    trim($insert_data[$target_comp_col] ?? ''),
-                    trim($insert_data[$target_sec_col] ?? '')
-                ]);
-            } catch (Exception $sync_e) {}
-        }
-        $final_puid = (!empty($insert_data['purchased_for_user_id']) && is_numeric($insert_data['purchased_for_user_id'])) ? intval($insert_data['purchased_for_user_id']) : 0;
-        $final_puname = !empty($insert_data['purchased_for_user']) ? trim($insert_data['purchased_for_user']) : '';
-        if ($final_puid > 0 && !empty($final_puname) && !is_placeholder_val($final_puname)) {
-            try {
-                $sync_pemp = $pdo->prepare("INSERT INTO employee_info (emp_id, name, designation, department, company, section)
-                    VALUES (?, ?, ?, ?, ?, ?)
-                    ON DUPLICATE KEY UPDATE
-                        name = IF(VALUES(name) != '' AND VALUES(name) IS NOT NULL, VALUES(name), name),
-                        designation = IF(VALUES(designation) != '' AND VALUES(designation) IS NOT NULL, VALUES(designation), designation),
-                        department = IF(VALUES(department) != '' AND VALUES(department) IS NOT NULL, VALUES(department), department),
-                        company = IF(VALUES(company) != '' AND VALUES(company) IS NOT NULL, VALUES(company), company),
-                        section = IF(VALUES(section) != '' AND VALUES(section) IS NOT NULL, VALUES(section), section)");
-                $sync_pemp->execute([
-                    $final_puid,
-                    $final_puname,
-                    trim($insert_data['purchased_for_user_designation'] ?? ''),
-                    trim($insert_data['purchased_for_dept'] ?? ''),
-                    trim($insert_data['purchased_for_user_company'] ?? ''),
-                    trim($insert_data['purchased_for_user_section'] ?? '')
-                ]);
-            } catch (Exception $sync_pe) {}
-        }
+        // Uploads never change Manage Employees; it is the source of truth.
 
         // ── 5. Prepare and Execute Single Unified Insert ────────────────────
         $cols = array_keys($insert_data);
@@ -952,6 +946,7 @@ foreach ($rows as $index => $row) {
         error_log("Database Insert Error - Row #$row_num: " . $e->getMessage());
         $errors_list[] = [
             'row' => $row_num,
+            'index' => $row['_origIndex'] ?? $index,
             'column' => 'Database Insert',
             'reason' => 'SQL Error: ' . $e->getMessage()
         ];

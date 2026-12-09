@@ -1,0 +1,132 @@
+<?php
+if (PHP_SAPI !== 'cli') {
+    exit;
+}
+
+require __DIR__ . '/qa/database.php';
+inventory_qa_connection();
+chdir(dirname(__DIR__));
+
+session_set_save_handler(fn() => true, fn() => true, fn() => '', fn() => true, fn() => true, fn() => 0);
+session_start();
+$_SESSION = [
+    'logged_in' => true, 'emp_id' => '90901901', 'name' => 'QA Upload Admin', 'role' => 'super_admin',
+    'is_admin' => true, 'is_super_admin' => true, 'factory_name' => 'HO',
+];
+require 'config.php';
+require_once 'bulk_employee_verification.php';
+
+function bulk_check(bool $condition, string $message): void
+{
+    if (!$condition) {
+        throw new RuntimeException($message);
+    }
+}
+
+function bulk_import(string $category, array $rows): array
+{
+    global $pdo;
+    // Every uploaded row carries the same columns, like a real sheet.
+    $columns = array_fill_keys(array_merge(...array_map('array_keys', $rows)), '');
+    foreach ($rows as $index => &$row) {
+        $row = array_merge($columns, $row, ['_origIndex' => $index]);
+    }
+    unset($row);
+    $cli_data = ['category' => $category, 'company' => 'HO', 'rows' => $rows];
+    ob_start();
+    include 'import_batch.php';
+    $result = json_decode(ob_get_clean(), true);
+    bulk_check(($result['status'] ?? '') === 'success', 'Import did not run: ' . json_encode($result));
+    return $result;
+}
+
+$token = strtoupper(bin2hex(random_bytes(4)));
+$first = (string) random_int(93000000, 93499999);
+$second = (string) random_int(93500000, 93999999);
+$twinA = (string) random_int(94000000, 94499999);
+$twinB = (string) random_int(94500000, 94999999);
+$people = [
+    [$first, "Md. Verify Karim $token", 'Manager', 'IT', 'Infrastructure', 'HO'],
+    [$second, "Rahima Verify $token", 'Executive', 'Accounts', 'Payables', 'HO'],
+    [$twinA, "Twin Verify $token", 'Officer', 'Audit', 'Internal', 'KTL'],
+    [$twinB, "Twin Verify $token", 'Officer', 'Audit', 'Internal', 'STML'],
+];
+$directoryBefore = null;
+$tags = [];
+try {
+    $add = $pdo->prepare('INSERT INTO employee_info (emp_id, name, designation, department, section, company) VALUES (?, ?, ?, ?, ?, ?)');
+    foreach ($people as $person) {
+        $add->execute($person);
+    }
+    $snapshot = static fn() => $pdo->query("SELECT emp_id, name, designation, department, section, company FROM employee_info
+        WHERE emp_id IN ($first, $second, $twinA, $twinB) ORDER BY emp_id")->fetchAll(PDO::FETCH_ASSOC);
+    $directoryBefore = $snapshot();
+
+    $row = static function (int $n, array $fields) use ($token, &$tags): array {
+        $tag = "HO-QAV-$token-$n";
+        $tags[] = $tag;
+        return ['purbani_serial_number' => $tag, 'prd_serial_number' => "QAV-$token-$n", 'brand_model' => 'Verify Fixture',
+            'present_condition' => 'Running'] + $fields;
+    };
+    $rows = [
+        // 0: every field matches (letter case and spacing differ only)
+        $row(0, ['existing_user' => strtolower("md. verify  karim $token"), 'existing_user_id' => $first,
+            'existing_user_designation' => 'manager', 'existing_dept' => 'IT', 'existing_section' => 'infrastructure']),
+        // 1: name spelled wrong
+        $row(1, ['existing_user' => "Md Verify Karim $token", 'existing_user_id' => $first]),
+        // 2: department wrong
+        $row(2, ['existing_user' => "Md. Verify Karim $token", 'existing_user_id' => $first, 'existing_dept' => 'Accounts']),
+        // 3: unknown ID
+        $row(3, ['existing_user' => "Md. Verify Karim $token", 'existing_user_id' => '99999999931']),
+        // 4: name only, found once: ID and details come from Manage Employees
+        $row(4, ['existing_user' => "Rahima Verify $token"]),
+        // 5: name only, misspelled
+        $row(5, ['existing_user' => "Rahima Verifi $token"]),
+        // 6: name only, two employees with that name
+        $row(6, ['existing_user' => "Twin Verify $token"]),
+        // 7: a place instead of an employee
+        $row(7, ['purchased_for_user' => 'Head office']),
+        // 8: no employee data
+        $row(8, ['existing_user' => 'N/A', 'existing_user_id' => '0']),
+        // 9: purchased-for user designation wrong
+        $row(9, ['purchased_for_user_id' => $second, 'purchased_for_user_designation' => 'Manager']),
+        // 10: section given without a person
+        $row(10, ['existing_section' => 'Infrastructure']),
+    ];
+    $result = bulk_import('laptop', $rows);
+
+    $failed = [];
+    foreach ($result['errors'] as $error) {
+        $failed[$error['index']] = $error['reason'];
+    }
+    ksort($failed);
+    bulk_check(array_keys($failed) === [1, 2, 3, 5, 6, 7, 9, 10], 'Wrong rows failed: ' . json_encode($failed));
+    bulk_check($result['failed'] === 8 && $result['imported'] === 3, 'Wrong counts: ' . json_encode($result));
+    bulk_check(str_contains($failed[1], 'Name') && str_contains($failed[1], "Md. Verify Karim $token"), 'Name mismatch not explained.');
+    bulk_check(str_contains($failed[2], 'Department "Accounts"'), 'Department mismatch not explained.');
+    bulk_check(str_contains($failed[3], 'not found'), 'Unknown ID not explained.');
+    bulk_check(str_contains($failed[6], 'more than one'), 'Ambiguous name not explained.');
+    bulk_check(str_contains($failed[7], 'Head office'), 'Place name not rejected.');
+    bulk_check(str_contains($failed[9], 'Designation "Manager"'), 'Purchased-for designation not checked.');
+
+    $saved = $pdo->prepare('SELECT * FROM laptop WHERE purbani_serial_number = ? AND delete_flag = 0');
+    $saved->execute([$tags[0]]);
+    $asset = $saved->fetch(PDO::FETCH_ASSOC);
+    bulk_check($asset['existing_user'] === "Md. Verify Karim $token" && $asset['existing_user_designation'] === 'Manager'
+        && $asset['existing_section'] === 'Infrastructure', 'Manage Employees spelling was not stored.');
+    $saved->execute([$tags[4]]);
+    $asset = $saved->fetch(PDO::FETCH_ASSOC);
+    bulk_check((string) $asset['existing_user_id'] === $second && $asset['existing_dept'] === 'Accounts',
+        'Name-only row was not linked to Manage Employees.');
+    $saved->execute([$tags[1]]);
+    bulk_check($saved->fetch() === false, 'A failed row was saved.');
+    bulk_check($snapshot() === $directoryBefore, 'The upload changed Manage Employees.');
+} finally {
+    if ($tags) {
+        $marks = implode(',', array_fill(0, count($tags), '?'));
+        $pdo->prepare("DELETE FROM assets WHERE purbani_serial_number IN ($marks)")->execute($tags);
+    }
+    $pdo->prepare('DELETE FROM employee_info WHERE emp_id IN (?, ?, ?, ?)')->execute([$first, $second, $twinA, $twinB]);
+}
+
+echo "PASS: bulk upload verifies employee name, ID, designation, department and section against Manage Employees.\n";
