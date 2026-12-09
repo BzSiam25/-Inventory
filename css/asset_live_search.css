@@ -37,3 +37,8 @@
     background: #edf3fc;
     color: #164ca4;
 }
+
+.asset-search-suggestions .asset-search-user {
+    font-weight: 600;
+    color: #2b5a8f;
+}

@@ -36,12 +36,16 @@ if (($action ?? '') === 'view') {
 if ($assetLedger && $assetLedgerCategory !== 'scrap' && in_array($action ?? '', ['view', 'edit'], true)) {
     echo '<span id="assetSearchResultCount" hidden data-total="' . (int)($total_items ?? 0) . '"></span>';
     if (($_GET['asset_suggest'] ?? '') === '1') {
-        $suggestions = array_map(static fn(array $row): array => [
+        require_once __DIR__ . '/asset_category_search.php';
+        $suggestionRows = array_values($items ?? []);
+        $suggestionUsers = asset_category_suggestion_users($pdo, (string) ($company_code ?? ''), $suggestionRows);
+        $suggestions = array_map(static fn(array $row, string $user): array => [
             'id' => (string) $row['id'],
             'tag' => $row['purbani_serial_number'],
             'serial' => $row['prd_serial_number'],
             'model' => $row['brand_model'],
-        ], $items ?? []);
+            'user' => $user,
+        ], $suggestionRows, $suggestionUsers);
         echo '<script type="application/json" id="assetSearchSuggestions">'
             . json_encode($suggestions, JSON_HEX_TAG | JSON_INVALID_UTF8_SUBSTITUTE) . '</script>';
     }

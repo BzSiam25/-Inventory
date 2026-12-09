@@ -11,6 +11,28 @@ function asset_category_search_pattern(string $search): string
     return '%' . strtr($search, ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
 }
 
+function asset_employee_name_pattern(string $search): string
+{
+    // Names are matched loosely: "md abdul karim" also finds "Md. Abdul  Karim".
+    $words = preg_split('/\s+/u', trim(str_replace('.', ' ', $search)), -1, PREG_SPLIT_NO_EMPTY);
+    if (!$words) {
+        return asset_category_search_pattern($search);
+    }
+    return '%' . implode('%', array_map(static fn(string $word): string =>
+        strtr($word, ['!' => '!!', '%' => '!%', '_' => '!_']), $words)) . '%';
+}
+
+function asset_search_ci(string $expression): string
+{
+    // Custom-field values come from JSON and compare case-sensitively unless re-collated.
+    return "CONVERT($expression USING utf8mb4) COLLATE utf8mb4_unicode_ci";
+}
+
+function asset_employee_name_match(string $column, string $param): string
+{
+    return asset_search_ci("REPLACE($column, '.', ' ')") . " LIKE $param ESCAPE '!'";
+}
+
 function asset_category_view_visibility(string $table): string
 {
     return match ($table) {
@@ -25,10 +47,11 @@ function asset_employee_search(string $search, array &$params, string $company):
     [$existing, $existingName, $purchased, $purchaseFor, $existingId, $purchasedId, $userId]
         = asset_employee_search_columns();
     $params[':employee_name'] = asset_category_search_pattern($search);
+    $params[':employee_name_loose'] = asset_employee_name_pattern($search);
     $names = [$existing, $existingName, $purchased, $purchaseFor];
     $ids = [$existingId, $purchasedId, $userId];
     $conditions = array_merge(
-        array_map(static fn($key) => "$key LIKE :employee_name ESCAPE '!'", $names),
+        array_map(static fn($key) => asset_employee_name_match($key, ':employee_name_loose'), $names),
         array_map(static fn($key) => "CAST($key AS CHAR) LIKE :employee_name ESCAPE '!'", $ids)
     );
     if (!isset(get_factory_names()[$company])) {
@@ -53,7 +76,7 @@ function asset_employee_search(string $search, array &$params, string $company):
         }
         $conditions[] = "TRIM($purchaseFor) = :employee_id";
     } else {
-        $directoryIds = "(SELECT CAST(emp_id AS CHAR) FROM employee_info WHERE $officeFilter AND name LIKE :employee_name ESCAPE '!')";
+        $directoryIds = "(SELECT CAST(emp_id AS CHAR) FROM employee_info WHERE $officeFilter AND " . asset_employee_name_match('name', ':employee_name_loose') . ")";
         foreach ($ids as $id) {
             $conditions[] = "TRIM(CAST($id AS CHAR)) IN $directoryIds";
         }
@@ -83,7 +106,7 @@ function asset_category_record_filter(string $table, string $company, string $se
             });
         }
         $params[':asset_query'] = asset_category_search_pattern($search);
-        $conditions = array_map(static fn(string $field): string => "CAST(`$field` AS CHAR) LIKE :asset_query ESCAPE '!'", $fields);
+        $conditions = array_map(static fn(string $field): string => asset_search_ci("CAST(`$field` AS CHAR)") . " LIKE :asset_query ESCAPE '!'", $fields);
         if ($legacySearch !== '') {
             if (str_contains($legacySearch, ':search_like')) {
                 $params[':search_like'] = "%$search%";
@@ -132,4 +155,53 @@ function asset_category_view_records($pdo, string $table, string $company, strin
     $stmt->bindValue(':limit', $limit, PDO::PARAM_INT);
     $stmt->execute();
     return [$stmt->fetchAll(PDO::FETCH_ASSOC), $total, $pages, $page];
+}
+
+function asset_category_suggestion_users(PDO $pdo, string $company, array $rows): array
+{
+    $users = [];
+    $missing = [];
+    foreach ($rows as $index => $row) {
+        $name = '';
+        foreach (['existing_user_name', 'existing_user', 'purchased_for_user', 'purchase_for'] as $key) {
+            $value = trim((string) ($row[$key] ?? ''));
+            if ($value !== '' && !ctype_digit($value)) {
+                $name = $value;
+                break;
+            }
+        }
+        $id = '';
+        foreach (['existing_user_id', 'purchased_for_user_id', 'user_id', 'purchase_for'] as $key) {
+            $value = trim((string) ($row[$key] ?? ''));
+            if (ctype_digit($value) && $value !== '0') {
+                $id = $value;
+                break;
+            }
+        }
+        $users[$index] = [$name, $id];
+        if ($name === '' && $id !== '') {
+            $missing[$id] = true;
+        }
+    }
+    if ($missing) {
+        try {
+            require_once __DIR__ . '/employee_lookup_helper.php';
+            $offices = employee_company_aliases($company);
+            $ids = array_keys($missing);
+            $stmt = $pdo->prepare('SELECT CAST(emp_id AS CHAR) AS emp_id, TRIM(name) AS name FROM employee_info WHERE CAST(emp_id AS CHAR) IN ('
+                . implode(',', array_fill(0, count($ids), '?')) . ') AND TRIM(company) IN ('
+                . implode(',', array_fill(0, count($offices), '?')) . ')');
+            $stmt->execute(array_merge(array_map('strval', $ids), $offices));
+            $directory = array_column($stmt->fetchAll(PDO::FETCH_ASSOC), 'name', 'emp_id');
+            foreach ($users as $index => [$name, $id]) {
+                if ($name === '' && isset($directory[$id])) {
+                    $users[$index][0] = $directory[$id];
+                }
+            }
+        } catch (Throwable $e) {
+            // The employee ID alone is still shown.
+        }
+    }
+    return array_map(static fn(array $user): string => $user[0] !== '' && $user[1] !== ''
+        ? "{$user[0]} ({$user[1]})" : ($user[0] !== '' ? $user[0] : $user[1]), $users);
 }

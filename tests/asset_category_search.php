@@ -48,11 +48,16 @@ try {
         $secondTag = "$tag-2";
         $assets->execute([$row['id'], 'HO', $secondTag, 'Second fixture', json_encode(['purchase_for' => $employeeName]), 0]);
         foreach ([$tag => [$tag, $secondTag], $serial => [$tag], $token => [$tag, $secondTag],
-            substr($employeeId, -4) => [$tag, $secondTag], 'Genuine' => []] as $query => $expected) {
+            substr($employeeId, -4) => [$tag, $secondTag], 'Genuine' => [],
+            // Names stored in custom fields must match regardless of letter case and dots.
+            strtolower("search. fixture $token") => [$tag, $secondTag]] as $query => $expected) {
             [$items] = asset_category_view_records($pdo, $table, 'HO', (string) $query, 1, 20, '', '', null, true);
             asset_category_check(array_column($items, 'purbani_serial_number') === $expected,
                 "Unexpected search suggestions in $table for $query.");
         }
+        [$suggested] = asset_category_view_records($pdo, $table, 'HO', $token, 1, 20, '', '', null, true);
+        asset_category_check(asset_category_suggestion_users($pdo, 'HO', $suggested) === [$employeeName, $employeeName],
+            "Suggestions did not name the assigned employee in $table.");
         [$selected, $count] = asset_category_view_records($pdo, $table, 'HO', $tag, 1, 20, '', '', $assetId);
         asset_category_check($count === 1 && array_column($selected, 'purbani_serial_number') === [$tag],
             "Selection did not isolate the asset in $table.");
@@ -73,4 +78,4 @@ try {
 } finally {
     $pdo->prepare('DELETE FROM asset_column_labels WHERE category_slug = ? AND company_code = ?')->execute([$category, 'HO']);
 }
-echo 'PASS: four-field suggestions, exact selection, office scope and saved column labels across ' . count($categories) . " categories.\n";
+echo 'PASS: four-field suggestions with employee names, case-insensitive name search, exact selection, office scope and saved column labels across ' . count($categories) . " categories.\n";

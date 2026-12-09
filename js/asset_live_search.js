@@ -51,7 +51,7 @@
     function showSuggestions(matches, total) {
         closeSuggestions();
         if (document.activeElement !== input) return;
-        matches.forEach(({ id, tag, serial, model }, index) => {
+        matches.forEach(({ id, tag, serial, model, user }, index) => {
             const option = document.createElement('li');
             option.id = `${list.id}-${index}`;
             option.dataset.assetId = id;
@@ -62,7 +62,14 @@
             title.textContent = option.dataset.label;
             const detail = document.createElement('span');
             detail.textContent = [serial, model].filter(value => value && value !== title.textContent).join(' · ');
-            option.append(title, detail);
+            option.append(title);
+            if (user) {
+                const owner = document.createElement('span');
+                owner.className = 'asset-search-user';
+                owner.textContent = user;
+                option.append(owner);
+            }
+            option.append(detail);
             list.append(option);
         });
         list.hidden = matches.length === 0;

@@ -10,8 +10,8 @@ async function main() {
         const errors = [];
         const origin = 'http://asset-search.test';
         const assets = [
-            { id: '1', tag: 'HO-LP-1', serial: 'PC-QA-01', model: 'QA Needle', employee: 'QA Agent', employeeId: '1234' },
-            { id: '2', tag: 'HO-LP-10', serial: 'PC-QA-02', model: 'QA Other', employee: 'QA Agent', employeeId: '1234' },
+            { id: '1', tag: 'HO-LP-1', serial: 'PC-QA-01', model: 'QA Needle', employee: 'QA Agent', employeeId: '1234', user: 'QA Agent (1234)' },
+            { id: '2', tag: 'HO-LP-10', serial: 'PC-QA-02', model: 'QA Other', employee: 'QA Agent', employeeId: '1234', user: 'QA Agent (1234)' },
         ];
         const fixture = (action, query, names, options) => `<!doctype html>
             <div class="search-container"><form class="search-form" action="laptop.php" method="get">
@@ -53,6 +53,8 @@ async function main() {
                     { timeout: 8000 });
                 assert.deepEqual(await table.locator('tbody td').allTextContents(), ['QA Needle', 'QA Other']);
             }
+            assert.deepEqual(await page.locator('[role="option"] .asset-search-user').allTextContents(),
+                ['QA Agent (1234)', 'QA Agent (1234)']);
             if (action === 'view') {
                 await input.press('ArrowDown');
                 await input.press('Enter');
