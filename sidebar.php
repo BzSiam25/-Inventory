@@ -311,7 +311,7 @@ $isTransferMenuActive=in_array($currentPage,['transfer_center.php','internal_tra
 <?php
 $stockInSubPages = ['main_stock_in.php', 'main_stock_product.php', 'stock_in.php', 'pending_details.php', 'stock_in_details.php', 'print_stock_in.php', 'old_stock_in.php', 'return_stock_in.php'];
 $isStockInSubActive = in_array($currentPage, $stockInSubPages, true);
-$trackingPages = array_merge(['product_journey.php', 'stock_out.php', 'purchase_history.php'], $stockInSubPages);
+$trackingPages = array_merge(['product_journey.php', 'employee_devices.php', 'stock_out.php', 'purchase_history.php'], $stockInSubPages);
 $isTrackingActive = in_array($currentPage, $trackingPages, true);
 $canAnyStockIn = inventory_can_module($pdo, 'main_stock') || inventory_can_module($pdo, 'stock_in') || inventory_can_module($pdo, 'returns');
 ?>
@@ -322,6 +322,9 @@ $canAnyStockIn = inventory_can_module($pdo, 'main_stock') || inventory_can_modul
 <div class="collapse <?= $isTrackingActive ? 'show' : '' ?>" id="trackingMenu">
 <ul class="nav flex-column">
 <li class="nav-item"><a href="product_journey.php" class="nav-link <?= $currentPage == 'product_journey.php' ? 'active' : '' ?>"><i class="fas fa-route text-info"></i> <span>Product History</span></a></li>
+<?php if (inventory_can_module($pdo, 'journey')): ?>
+<li class="nav-item"><a href="employee_devices.php" class="nav-link <?= $currentPage === 'employee_devices.php' ? 'active' : '' ?>"><i class="fas fa-laptop"></i> <span>Employee Devices</span></a></li>
+<?php endif; ?>
 <?php if ($canAnyStockIn): ?>
 <li class="nav-item">
 <a class="nav-link sidebar-collapse-toggle <?= $isStockInSubActive ? 'active' : '' ?>" href="#stockInSubMenu" role="button" aria-controls="stockInSubMenu" aria-expanded="<?= $isStockInSubActive ? 'true' : 'false' ?>">

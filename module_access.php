@@ -7,7 +7,7 @@ function inventory_modules(): array { return [
     'transfers'=>['label'=>'Transfer center','routes'=>['transfer_center.php','transfer_history.php','internal_transfers.php','employee_returns.php']],
     'main_stock'=>['label'=>'Main Stock In (old + new, device-wise)','routes'=>[]],
     'returns'=>['label'=>'Old Stock In','routes'=>['return_stock_in.php','old_stock_in.php']],
-    'journey'=>['label'=>'Product history','routes'=>['product_journey.php']],
+    'journey'=>['label'=>'Product history','routes'=>['product_journey.php','employee_devices.php']],
     'stock_in'=>['label'=>'New Stock In & pending details','routes'=>['stock_in.php','pending_details.php','stock_in_details.php','print_stock_in.php']],
     'stock_out'=>['label'=>'Stock out','routes'=>['stock_out.php']],
     'purchases'=>['label'=>'Purchase history','routes'=>['purchase_history.php']],
