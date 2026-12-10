@@ -10,6 +10,7 @@ A PHP application for tracking IT devices, procurement and employee custody acro
 - **Asset management** supports company inventories, category-specific Add, Edit and View forms, custom fields and spreadsheet imports.
 - **System Info** is a password-protected directory of saved asset and system information, with company and category filters and PDF or Excel export.
 - **Product Journey** traces a single device across purchases, assignments, transfers and repairs. It shows saved comments as **Usage Notes** and displays custody dates confirmed by handover records.
+- **Employee Devices** lists a person's currently assigned devices by Employee ID, with category totals and a printable report.
 - **All Table Data** provides per-category records, recently opened categories, table search, column visibility and Excel or CSV export.
 - **Purchase History** shows available stock and assigned asset purchases, with linked requisition numbers and documents when recorded.
 - Product and email requisitions, multiple beneficiaries and department/office purchase targets.
@@ -31,6 +32,7 @@ A PHP application for tracking IT devices, procurement and employee custody acro
 | --- | --- | --- |
 | System Info | Browse and export saved asset and system information | No |
 | Product Journey | Follow one asset's purchase, custody, transfers and service history | No |
+| Employee Devices | Search by Employee ID and print a current assignment report | No |
 | All Table Data | Browse and export company and category records | No for browsing and export |
 | Purchase History | Find purchases, requisitions and documents | No for browsing and export |
 | Stock In | Receive newly purchased devices and shipments | Yes |
@@ -72,6 +74,7 @@ Deleting a category directly from the database can still delete its linked asset
 - Product Journey sorts Repair & Maintenance, Internal Transfer and Office Transfer by event date for each asset. Events on the same date are ordered by their recorded times when available. If an event was recorded on a different day, the timeline shows its event date and a separate `Recorded at` timestamp.
 - Product Journey shows **Requisition Initiated** when it can verify the link from Stock In, the asset record or an exact serial match in the original office. Blank and placeholder serials, cross-office serial-only matches and ambiguous matches are excluded across all product categories and companies.
 - The **Asset Registration** card shows the name, employee ID, designation, section, department and company saved on the original Stock In receipt. These details stay tied to that receipt after an asset transfer. When the receipt has no saved user name, the card shows **Not recorded**.
+- Open **Product Tracking → Employee Devices** and search by Employee ID. The report shows employee details, total devices, category counts and an asset table with horizontal scrolling on mobile. It refreshes every 10 seconds while visible. **Print report** fetches the latest data and prints the report with its **As of** time. Browser-added print date, page title, URL and page numbers are suppressed in Chromium.
 - Use **All Table Data** to reopen recent categories or search the current table. Export selected, filtered or all rows from the open table and choose the columns to include.
 - **Email Info** provides the searchable account directory, CSV export and XLSX import with file selection and drag-and-drop.
 
@@ -152,6 +155,10 @@ The Master Ledger missing category update (`d5d7694`) passed **4/4 GitHub Action
 The Ledger field layout update (`b111fd2`) passed **4/4 GitHub Actions checks** on the first attempt. Full QA finished with **119 passed, 0 failed**. [CI run](https://github.com/BzSiam25/-Inventory/actions/runs/47998173068) · [QA coverage](docs/TESTING.md#master-ledger-field-layout)
 
 The 14-category View and Edit live search update (`56de16e`) passed **4/4 GitHub Actions checks** on the first attempt. Full QA finished with **120 passed, 0 failed**, including the browser and database tests for live search. [CI run](https://github.com/BzSiam25/-Inventory/actions/runs/48032424441) · [QA coverage](docs/TESTING.md#asset-category-live-search)
+
+The Employee Devices module, UI and print update (`dba9879`) passed **4/4 GitHub Actions checks** on the first attempt. Full QA finished with **123 passed, 0 failed**. [CI run](https://github.com/BzSiam25/-Inventory/actions/runs/48511599412) · [QA coverage](docs/TESTING.md#employee-devices-report)
+
+The standalone CI run for the Company Access role filter commit (`4e5be1d`) passed **4/4 checks**. Full QA finished with **122 passed, 0 failed**. [CI run](https://github.com/BzSiam25/-Inventory/actions/runs/48532333636) · [Historical CI details](docs/TESTING.md#historical-ci-and-commit-signatures)
 
 ## Project layout
 

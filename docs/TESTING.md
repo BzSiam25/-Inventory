@@ -132,6 +132,15 @@ The first CI attempt for commit `f3685de` ended with the Docker build cancelled.
 
 ## Recorded QA run
 
+### Employee Devices report
+
+Search **Product Tracking → Employee Devices** by Employee ID to see current assignments, category counts and device details. The report refreshes every 10 seconds while visible. The mobile table scrolls horizontally and preserves its scroll position on refresh. **Print report** refreshes the information before opening the print dialog. In Chromium, printed pages show the report's **As of** time and omit the browser-added date, page title, URL and page numbers.
+
+- The database integration test checks exact employee matching, category totals, office scope, handovers and returned stock. Its fixtures also cover purchase-only, stock, scrap, deleted and office-assigned assets. [Employee Devices integration test](../tests/employee_devices.php)
+- Separate Chromium checks used isolated QA data to verify Employee ID search, the 10-second refresh, office scope, and desktop and mobile layouts. Print verification used single-page and 100-device reports with browser headers and footers enabled. It confirmed that device rows and the report timestamp printed without browser metadata.
+
+Commit `dba9879` passed **4/4 GitHub Actions checks** on its first attempt. PHP 8.1, PHP 8.2, Docker build and Full QA passed. The isolated MariaDB and Chromium job finished with **123 passed, 0 failed**, including the Employee Devices integration test. [CI run](https://github.com/BzSiam25/-Inventory/actions/runs/48511599412) · [Full QA log](https://github.com/BzSiam25/-Inventory/actions/runs/48511599412/job/149030981529)
+
 ### Company Access role filter & ERD documentation
 
 Super Admins can filter Company Access accounts by role (`All roles`, `Company Admins`, `Moderators`) alongside company workspace and search filters, while Company Admins remain scoped without seeing admin accounts or the role filter. [Browser test](../tests/company_access_ui.cjs) · [HTTP test](../tests/company_access_http.cjs)
@@ -182,6 +191,8 @@ The browser test recreates `HO-DC-22` with a blank Hardware Serial and an unrela
 Commit `824ee61` passed **4/4 GitHub Actions checks** on the first attempt. PHP 8.1, PHP 8.2, Docker build and Full QA all passed. The isolated MariaDB and Chromium job finished with **115 passed, 0 failed**, including both requisition-link tests. The 209 combinations are assertions within one test suite. [CI run](https://github.com/BzSiam25/-Inventory/actions/runs/47751780184) · [Full QA log](https://github.com/BzSiam25/-Inventory/actions/runs/47751780184/job/146406038970)
 
 ### Historical CI and commit signatures
+
+The standalone CI run for `4e5be1d` (Company Access role filter) ran against that exact commit from a temporary branch. PHP 8.1, PHP 8.2, Docker build and Full QA passed on the first attempt for **4/4 checks passed**. The isolated Full QA job finished with **122 passed, 0 failed**. [CI run](https://github.com/BzSiam25/-Inventory/actions/runs/48532333636) · [Full QA log](https://github.com/BzSiam25/-Inventory/actions/runs/48532333636/job/149102665718)
 
 Commit `d9cb06d` passed **4/4 GitHub Actions checks**. PHP 8.1, PHP 8.2, Docker build and Full QA all passed. The isolated Full QA job finished with **114 passed, 0 failed**. [CI run](https://github.com/BzSiam25/-Inventory/actions/runs/47638133360) · [Full QA log](https://github.com/BzSiam25/-Inventory/actions/runs/47638133360/job/146045985601)
 
