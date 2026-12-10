@@ -23,7 +23,31 @@ async function closeAssignDialog(dialog) {
   assert.equal(await dialog.isVisible(), false);
 }
 
-(async()=>{const b=await chromium.launch({headless:true,executablePath:require('./qa/runtime.cjs').browserExecutable});try{const p=await b.newPage({viewport:{width:1440,height:1000}});const errors=[];p.on('pageerror',e=>errors.push(e.message));await p.route('**/*',r=>{const u=new URL(r.request().url());if(u.hostname==='access.test'&&u.pathname==='/')return r.fulfill({contentType:'text/html',body:fs.readFileSync('test-results/company-access.html')});if(u.pathname==='/company_admins_logs.php'&&u.searchParams.get('action')==='employee_profile')return r.fulfill({contentType:'application/json',body:JSON.stringify({success:true,employee:{name:'Employee directory name',emp_id:u.searchParams.get('emp_id'),designation:'IT Officer',department:'IT',section:'Support',company:'HO',email:'fixture@example.test',date_of_joining:'2020-01-01'}})});if(u.href.includes('bootstrap.min.css'))return r.fulfill({contentType:'text/css',body:fs.readFileSync('test-results/bootstrap-due.css')});if(u.href.includes('bootstrap.bundle.min.js'))return r.fulfill({contentType:'text/javascript',body:fs.readFileSync('test-results/bootstrap-access.js')});const f=path.join(process.cwd(),decodeURIComponent(u.pathname));if(u.hostname==='access.test'&&fs.existsSync(f)&&fs.statSync(f).isFile())return r.fulfill({body:fs.readFileSync(f),contentType:u.pathname.endsWith('.css')?'text/css':u.pathname.endsWith('.js')?'text/javascript':'image/png'});return r.fulfill({body:''});});await p.goto('http://access.test/');await p.waitForTimeout(400);await p.screenshot({path:'test-results/company-access-desktop.png',fullPage:true});await openAssignDialog(p,p.locator('.open-assign-modal-btn').first());assert.deepEqual((await p.locator('[name="modules[]"]').evaluateAll(boxes=>boxes.map(box=>box.value))).sort(),expectedModules);assert.equal(await p.locator('[name="modules[]"]:checked').count(),0);await p.locator('[data-access-select="all"]').click();assert.equal(await p.locator('[name="modules[]"]:checked').count(),expectedModules.length);await p.locator('[data-access-select="none"]').click();await p.locator('[name="modules[]"][value="receiving"]').check();assert.match(await p.locator('#moduleSelectionCount').innerText(),/^1 of/);await p.setViewportSize({width:1366,height:768});
+(async()=>{const b=await chromium.launch({headless:true,executablePath:require('./qa/runtime.cjs').browserExecutable});try{const p=await b.newPage({viewport:{width:1440,height:1000}});const errors=[];p.on('pageerror',e=>errors.push(e.message));await p.route('**/*',r=>{const u=new URL(r.request().url());if(u.hostname==='access.test'&&u.pathname==='/')return r.fulfill({contentType:'text/html',body:fs.readFileSync('test-results/company-access.html')});if(u.pathname==='/company_admins_logs.php'&&u.searchParams.get('action')==='employee_profile')return r.fulfill({contentType:'application/json',body:JSON.stringify({success:true,employee:{name:'Employee directory name',emp_id:u.searchParams.get('emp_id'),designation:'IT Officer',department:'IT',section:'Support',company:'HO',email:'fixture@example.test',date_of_joining:'2020-01-01'}})});if(u.href.includes('bootstrap.min.css'))return r.fulfill({contentType:'text/css',body:fs.readFileSync('test-results/bootstrap-due.css')});if(u.href.includes('bootstrap.bundle.min.js'))return r.fulfill({contentType:'text/javascript',body:fs.readFileSync('test-results/bootstrap-access.js')});const f=path.join(process.cwd(),decodeURIComponent(u.pathname));if(u.hostname==='access.test'&&fs.existsSync(f)&&fs.statSync(f).isFile())return r.fulfill({body:fs.readFileSync(f),contentType:u.pathname.endsWith('.css')?'text/css':u.pathname.endsWith('.js')?'text/javascript':'image/png'});return r.fulfill({body:''});});await p.goto('http://access.test/');
+const workspace=p.locator('#companyAccessSelect');
+const accountRole=p.getByLabel('Account role');
+const search=p.getByLabel('Find an account');
+const activeCompany=p.locator('[data-company-panel]:visible');
+const visibleAccounts=()=>activeCompany.locator('[data-account-role]:visible strong').allTextContents();
+await workspace.selectOption('HO');
+assert.deepEqual(await visibleAccounts(),['QA Company Admin','QA Company Moderator']);
+await accountRole.selectOption('moderator');
+assert.deepEqual(await visibleAccounts(),['QA Company Moderator']);
+assert.equal(await activeCompany.locator('.company-account-count').innerText(),'1 account');
+await search.fill('90901903');
+assert.deepEqual(await visibleAccounts(),[]);
+assert.match(await activeCompany.locator('.company-account-empty').innerText(),/No accounts match your search/);
+await search.fill('90901902');
+assert.deepEqual(await visibleAccounts(),['QA Company Moderator']);
+await workspace.selectOption('KTL');
+assert.deepEqual(await visibleAccounts(),['QA Branch Moderator']);
+await accountRole.selectOption('admin');
+assert.deepEqual(await visibleAccounts(),[]);
+assert.match(await activeCompany.locator('.company-account-empty').innerText(),/No company admins in this company/);
+await workspace.selectOption('HO');
+assert.deepEqual(await visibleAccounts(),['QA Company Admin']);
+await accountRole.selectOption('');
+await p.waitForTimeout(400);await p.screenshot({path:'test-results/company-access-desktop.png',fullPage:true});await openAssignDialog(p,p.locator('.open-assign-modal-btn').first());assert.deepEqual((await p.locator('[name="modules[]"]').evaluateAll(boxes=>boxes.map(box=>box.value))).sort(),expectedModules);assert.equal(await p.locator('[name="modules[]"]:checked').count(),0);await p.locator('[data-access-select="all"]').click();assert.equal(await p.locator('[name="modules[]"]:checked').count(),expectedModules.length);await p.locator('[data-access-select="none"]').click();await p.locator('[name="modules[]"][value="receiving"]').check();assert.match(await p.locator('#moduleSelectionCount').innerText(),/^1 of/);await p.setViewportSize({width:1366,height:768});
 const panes=p.locator('.account-panel-scroll');assert.equal(await panes.count(),2);
 const headingTop=await p.locator('.account-modules .access-section-heading').evaluate(e=>e.getBoundingClientRect().top);
 await panes.nth(0).evaluate(e=>e.scrollTop=e.scrollHeight);assert.ok(await panes.nth(0).evaluate(e=>e.scrollTop)>0);assert.equal(await panes.nth(1).evaluate(e=>e.scrollTop),0);

@@ -92,6 +92,18 @@ if ($fixture === 'company-access') {
     $pdo->exec("INSERT INTO users (emp_id, name, password, role, factory_name, module_permissions)
         VALUES (90901902, 'QA Company Moderator', 'unused-qa-account', 'moderator', 'HO', '[\"assets\"]')");
     $cleanup[] = ['DELETE FROM users WHERE emp_id=? AND name=?', ['90901902', 'QA Company Moderator']];
+    $employee = $pdo->prepare('INSERT INTO employee_info (emp_id, name, company) VALUES (?, ?, ?)');
+    $account = $pdo->prepare("INSERT INTO users (emp_id, name, password, role, factory_name, module_permissions)
+        VALUES (?, ?, 'unused-qa-account', ?, ?, '[\"assets\"]')");
+    foreach ([
+        ['90901903', 'QA Company Admin', 'admin', 'HO'],
+        ['90901904', 'QA Branch Moderator', 'moderator', 'KTL'],
+    ] as [$id, $name, $role, $company]) {
+        $employee->execute([$id, $name, $company]);
+        $cleanup[] = ['DELETE FROM employee_info WHERE emp_id=? AND name=?', [$id, $name]];
+        $account->execute([$id, $name, $role, $company]);
+        $cleanup[] = ['DELETE FROM users WHERE emp_id=? AND name=?', [$id, $name]];
+    }
 }
 if ($fixture === 'all-table' || $fixture === 'all-table-laptop') {
     $pdo->exec("INSERT INTO assets (category_id, company_code, purbani_serial_number, prd_serial_number, item_name, brand_model)

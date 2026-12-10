@@ -9,6 +9,7 @@ const {spawn}=require('child_process'),assert=require('node:assert/strict'),fs=r
   for(const office of ['HO','KTL']){
    const response=await fetch(base+'/company_admins_logs.php?_office='+office);const html=await response.text();assert.equal(response.status,200,html.slice(0,300));assert.ok(!/Fatal error|<b>Warning<\/b>|Parse error/.test(html),html.match(/.{0,100}(?:Fatal error|Warning:).{0,300}/s)?.[0]);
    assert.ok(!html.includes('id="superadmins-tab"'),'Super Admin tab exposed');assert.ok(!html.includes('<option value="admin">'),'Admin role is assignable');
+   assert.ok(!html.includes('id="companyRoleFilter"')&&!html.includes('data-account-role="admin"'),'Company Admin can see an admin account or role filter');
    assert.ok(!html.includes('value="service_req"'),'A module outside the creator permissions can be delegated');
    assert.ok(html.includes('value="assets"'),'Allowed module missing');assert.equal((html.match(/data-company-panel=/g)||[]).length,1,'Another company appears in workspace');
    fs.writeFileSync('test-results/company-access-'+office.toLowerCase()+'.html',html);

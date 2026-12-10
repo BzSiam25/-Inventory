@@ -32,6 +32,7 @@ body.premium-admin-page{height:auto!important;overflow:visible!important;backgro
 .company-switchbar{display:flex;align-items:end;gap:12px;background:#fff;border:1px solid #dce4ef;border-radius:8px;padding:9px 12px;margin-bottom:12px}
 .company-switchbar label{display:block;font-size:10px;font-weight:600;color:#4a627d;margin:0}
 .company-switchbar label:first-child{flex:1;max-width:400px}
+.company-switchbar label[for="companyRoleFilter"]{flex:0 0 150px}
 .company-switchbar label:last-child{flex:1;max-width:270px;margin-left:auto}
 .company-switchbar select,.company-switchbar input{display:block;width:100%;margin-top:4px;border:1px solid #cfdbe8;border-radius:6px;background:#fcfdff;padding:4px 10px;color:#193454;height:31px;min-height:31px;font-size:11.5px}
 .company-switchbar select:focus,.company-switchbar input:focus{outline:none;background:#fff;border-color:#2459ba;box-shadow:0 0 0 3px rgba(36,89,186,.12)}
@@ -41,7 +42,7 @@ body.premium-admin-page{height:auto!important;overflow:visible!important;backgro
 .company-panel-heading h2{font-size:14.5px!important;font-weight:700!important;color:#193454!important;text-transform:none!important;padding:0!important;margin:0 0 2px!important;border:0!important;letter-spacing:-.02em!important}
 .company-panel-heading h2 span{display:inline-block;font-size:9.5px;font-weight:600;color:#2459ba;background:#edf3ff;border:1px solid #d6e3fa;border-radius:4px;padding:1px 6px;margin-left:8px;vertical-align:middle}
 .company-panel-heading p{font-size:10.5px;color:#62758d;margin:0}
-.company-panel-heading p span{margin:0 5px}
+.company-panel-heading p span[aria-hidden="true"]{margin:0 5px}
 
 .company-access-table-wrap{overflow-x:auto;background:#fff;border:1px solid #dce4ef;border-radius:8px}
 .company-access-table{width:100%;border-collapse:collapse;font-size:11.5px;min-width:540px}
@@ -439,6 +440,7 @@ body.premium-admin-page{height:auto!important;overflow:visible!important;backgro
   .superadmin-person{width:100%;border-right:0;border-bottom:1px solid #e5ecf5}
   .superadmin-person:last-child{border-bottom:0}
   .company-switchbar{gap:8px;align-items:stretch;flex-direction:column}
+  .company-switchbar label[for="companyRoleFilter"]{flex:auto}
   .company-switchbar label:first-child,.company-switchbar label:last-child{max-width:none;width:100%;margin-left:0}
   .superadmin-compact-heading{align-items:start;flex-direction:column;gap:4px}
   .premium-admin-page #assignModeratorModal .account-access-layout{grid-template-columns:1fr;height:calc(100dvh - 150px);grid-template-rows:1fr 1fr}

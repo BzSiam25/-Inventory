@@ -853,7 +853,7 @@ $total_companies_count = count($factory_names);
     .badge-create { background: #f0fdf4; color: #15803d; border: 1px solid #bbf7d0; }
   </style>
     <link rel="stylesheet" href="css/admin_workspace_premium.css?v=20261028-3">
-<link rel="stylesheet" href="css/company_access.css?v=20261129-1">
+<link rel="stylesheet" href="css/company_access.css?v=<?= filemtime(__DIR__ . '/css/company_access.css') ?>">
 <link rel="stylesheet" href="css/password_strength.css?v=20261122-1">
 </head>
 <body class="premium-admin-page">
@@ -938,14 +938,34 @@ $total_companies_count = count($factory_names);
 
           <!-- TAB 1: COMPANY DIRECTORY -->
           <div class="tab-pane fade <?= $current_tab === 'directory' ? 'show active' : '' ?>" id="directory-content" role="tabpanel">
-            <div class="company-switchbar"><label for="companyAccessSelect">Company workspace<select id="companyAccessSelect"><?php foreach($company_moderators as $code=>$data): ?><option value="<?= htmlspecialchars($code) ?>"><?= htmlspecialchars($data['info']['name']) ?> (<?= htmlspecialchars($code) ?>) - <?= count($data['users']) ?> accounts</option><?php endforeach; ?></select></label><label for="directorySearchInput">Find an account<input type="search" id="directorySearchInput" placeholder="Search name or employee ID"></label></div>
+            <div class="company-switchbar">
+              <label for="companyAccessSelect">Company workspace
+                <select id="companyAccessSelect">
+                  <?php foreach ($company_moderators as $code => $data): ?>
+                    <option value="<?= htmlspecialchars($code) ?>"><?= htmlspecialchars($data['info']['name']) ?> (<?= htmlspecialchars($code) ?>) - <?= count($data['users']) ?> accounts</option>
+                  <?php endforeach; ?>
+                </select>
+              </label>
+              <?php if ($access_super): ?>
+                <label for="companyRoleFilter">Account role
+                  <select id="companyRoleFilter">
+                    <option value="">All roles</option>
+                    <option value="admin">Company Admins</option>
+                    <option value="moderator">Moderators</option>
+                  </select>
+                </label>
+              <?php endif; ?>
+              <label for="directorySearchInput">Find an account
+                <input type="search" id="directorySearchInput" placeholder="Search name or employee ID">
+              </label>
+            </div>
             <div id="companyAccessWorkspace">
             <?php foreach($company_moderators as $code=>$data): $users=$data['users']; ?>
             <section class="company-access-panel" data-company-panel="<?= htmlspecialchars($code) ?>" <?= $code!==array_key_first($company_moderators)?'hidden':'' ?>>
-                <header class="company-panel-heading"><div><h2><?= htmlspecialchars($data['info']['name']) ?><span><?= htmlspecialchars($code) ?></span></h2><p><?= count($users) ?> accounts <span>&middot;</span> <?= number_format($data['asset_count']) ?> assets</p></div><button type="button" class="btn-primary-action open-assign-modal-btn" data-bs-toggle="modal" data-bs-target="#assignModeratorModal" data-company="<?= htmlspecialchars($code) ?>"><i class="fas fa-plus" aria-hidden="true"></i> Add account</button></header>
+                <header class="company-panel-heading"><div><h2><?= htmlspecialchars($data['info']['name']) ?><span><?= htmlspecialchars($code) ?></span></h2><p><span class="company-account-count" role="status"><?= count($users) ?> <?= count($users) === 1 ? 'account' : 'accounts' ?></span><span aria-hidden="true">&middot;</span> <?= number_format($data['asset_count']) ?> assets</p></div><button type="button" class="btn-primary-action open-assign-modal-btn" data-bs-toggle="modal" data-bs-target="#assignModeratorModal" data-company="<?= htmlspecialchars($code) ?>"><i class="fas fa-plus" aria-hidden="true"></i> Add account</button></header>
                 <div class="company-access-table-wrap"><table class="company-access-table"><thead><tr><th>Account</th><th>Role</th><th>Module access</th><th>Actions</th></tr></thead><tbody>
                 <?php foreach($users as $u): ?>
-                <tr data-account-search="<?= htmlspecialchars(strtolower($u['name'].' '.$u['emp_id'])) ?>"><td><button type="button" class="account-profile-trigger" data-employee-profile="<?= htmlspecialchars($u['emp_id']) ?>"><span class="compact-avatar"><?= htmlspecialchars(get_user_initials($u['name'])) ?></span><span><strong><?= htmlspecialchars($u['name']) ?></strong><small><?= htmlspecialchars($u['emp_id']) ?> - <?= htmlspecialchars($u['designation']?:'Designation not recorded') ?></small></span></button></td><td><span class="account-role"><?= ($u['role']??'')==='admin'?'Admin':'Moderator' ?></span></td><td><span class="access-count"><?= $u['module_permissions']===null?'Role defaults':count(json_decode($u['module_permissions'],true)??[]).' modules' ?></span></td><td><div class="account-row-actions"><button type="button" class="btn btn-link btn-sm p-0 text-primary edit-user-btn"
+                <tr data-account-role="<?= htmlspecialchars($u['role']) ?>" data-account-search="<?= htmlspecialchars($u['name'].' '.$u['emp_id']) ?>"><td><button type="button" class="account-profile-trigger" data-employee-profile="<?= htmlspecialchars($u['emp_id']) ?>"><span class="compact-avatar"><?= htmlspecialchars(get_user_initials($u['name'])) ?></span><span><strong><?= htmlspecialchars($u['name']) ?></strong><small><?= htmlspecialchars($u['emp_id']) ?> - <?= htmlspecialchars($u['designation']?:'Designation not recorded') ?></small></span></button></td><td><span class="account-role"><?= $u['role']==='admin'?'Admin':'Moderator' ?></span></td><td><span class="access-count"><?= $u['module_permissions']===null?'Role defaults':count(json_decode($u['module_permissions'],true)??[]).' modules' ?></span></td><td><div class="account-row-actions"><button type="button" class="btn btn-link btn-sm p-0 text-primary edit-user-btn"
                                 data-bs-toggle="modal"
                                 data-bs-target="#assignModeratorModal"
                                 data-id="<?= $u['id'] ?>"
@@ -1220,9 +1240,47 @@ $total_companies_count = count($factory_names);
 document.addEventListener("DOMContentLoaded", () => {
     // 1. Live Directory Search
     const directorySearch = document.getElementById('directorySearchInput');
-    const companySelectView=document.getElementById('companyAccessSelect');
-    function filterDirectory(){const term=(directorySearch?.value||'').toLowerCase().trim();for(const panel of document.querySelectorAll('[data-company-panel]')){panel.hidden=panel.dataset.companyPanel!==companySelectView?.value;let shown=0;for(const row of panel.querySelectorAll('[data-account-search]')){row.hidden=!(row.dataset.accountSearch||'').includes(term);if(!row.hidden)shown++;}const empty=panel.querySelector('.company-account-empty');empty.hidden=shown>0;empty.textContent=panel.querySelectorAll('[data-account-search]').length?'No accounts match your search.':'No accounts assigned to this company. Use Add account to get started.';}}
-    directorySearch?.addEventListener('input',filterDirectory);companySelectView?.addEventListener('change',()=>{directorySearch.value='';filterDirectory();});filterDirectory();
+    const companySelectView = document.getElementById('companyAccessSelect');
+    const companyRoleFilter = document.getElementById('companyRoleFilter');
+    function filterDirectory() {
+        const term = (directorySearch?.value || '').trim().toLowerCase();
+        const role = companyRoleFilter?.value || '';
+        for (const panel of document.querySelectorAll('[data-company-panel]')) {
+            panel.hidden = panel.dataset.companyPanel !== companySelectView?.value;
+            if (panel.hidden) continue;
+
+            const rows = panel.querySelectorAll('[data-account-search]');
+            let roleMatches = 0;
+            let shown = 0;
+            for (const row of rows) {
+                const matchesRole = !role || row.dataset.accountRole === role;
+                if (matchesRole) roleMatches++;
+                row.hidden = !matchesRole || !row.dataset.accountSearch.toLowerCase().includes(term);
+                if (!row.hidden) shown++;
+            }
+            const count = panel.querySelector('.company-account-count');
+            const countLabel = shown === 1 ? '1 account' : shown.toLocaleString() + ' accounts';
+            if (count.textContent !== countLabel) count.textContent = countLabel;
+            const empty = panel.querySelector('.company-account-empty');
+            empty.hidden = shown > 0;
+            if (shown === 0) {
+                if (!rows.length) {
+                    empty.textContent = 'No accounts assigned to this company.';
+                } else if (!roleMatches) {
+                    empty.textContent = 'No ' + companyRoleFilter.selectedOptions[0].textContent.trim().toLowerCase() + ' in this company.';
+                } else {
+                    empty.textContent = 'No accounts match your search.';
+                }
+            }
+        }
+    }
+    directorySearch?.addEventListener('input', filterDirectory);
+    companyRoleFilter?.addEventListener('change', filterDirectory);
+    companySelectView?.addEventListener('change', () => {
+        directorySearch.value = '';
+        filterDirectory();
+    });
+    filterDirectory();
 
     // 2. Elements
     const assignModalEl = document.getElementById('assignModeratorModal');
