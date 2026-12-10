@@ -72,12 +72,13 @@ Receiving entry totals and the grand total are calculated as quantity times unit
 
 ## Service requisitions & vendor repairs (2026-11-12)
 
-Service requisitions track third-party hardware repair and servicing workflows without modifying regular physical asset stock balances. Storage relies on:
-- `service_requisition`: Primary service request record tracking company, department, submission date, status, authorized budget and remarks.
-- `service_requisition_items`: Specific service lines, device descriptions, issue symptoms, diagnostic notes, and estimated servicing costs.
-- `service_vendor_receipts`: Service billings, technician notes, repair invoices, and completion sign-offs.
+Service requisitions track third-party hardware repair and servicing workflows without modifying regular physical asset stock balances. Current installations use the consolidated `service_requisitions` table (storing request header metadata alongside `items_json` and `receipts_json` with optimistic `version` locking). Older multi-table installations (`service_requisition`, `service_requisition_items`, `service_vendor_receipts`) can migrate using `php database/migrate_service_single_table.php`.
 
 Setup is automated via `service_requisition_helper.php` when loading the module, safely verifying required columns and indexes idempotently.
+
+## Visual Schema Reference
+
+For a complete Entity-Relationship Diagram of all 37 `inventory_db` tables (including enforced foreign keys and application-level relationships), open [Database ERD (draw.io)](ERD.drawio) in draw.io / diagrams.net.
 
 ## Shop invoice splitting & reusable upload storage (2026-11-16)
 

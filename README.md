@@ -22,6 +22,8 @@ A PHP application for tracking IT devices, procurement and employee custody acro
 - A **separate Return Transfer Stock In** store for returned devices, repair completion and reassignment.
 - Office transfers, recycle-bin recovery, employee directories and administrative logs.
 - Live refresh for stock availability, office counts and transfer lists (normally every 10 seconds).
+- **Bulk upload employee verification** (`bulk_employee_verification.php`) checks uploaded employee columns against `employee_info` and offers a per-sheet **Download Failed Rows** Excel export with row numbers and failure reasons.
+- **Company Access** (`company_admins_logs.php`) lets Super Admins manage company admins and moderators, assign module permissions, and filter accounts by company, role (`All roles`, `Company Admins`, `Moderators`), or name/employee ID.
 
 ### Understand the modules
 
@@ -163,13 +165,14 @@ The 14-category View and Edit live search update (`56de16e`) passed **4/4 GitHub
 | `tools/maintenance/` | Explicit setup, repair and migration commands |
 | `tools/checks/` | Repository checks safe to run without a database |
 | `tests/` | Unit, integration, read-only consistency and browser checks |
-| `docs/` | Setup, data updates, testing and architecture notes |
+| `docs/` | Setup, data updates, testing, architecture notes and [ERD.drawio](docs/ERD.drawio) |
 
 `config.php` includes a compatibility layer that maps legacy product tables onto the central `assets` table. Changes to this layer affect many categories; test them across multiple product types.
 
 ## Documentation
 
 - [Full Comprehensive Documentation](docs/FULL_DOCUMENTATION.md)
+- [Database ERD (draw.io)](docs/ERD.drawio)
 - [Receiving products against shop invoices](docs/RECEIVING_INVOICES.md)
 - [Setup and configuration](docs/SETUP.md)
 - [Database updates and legacy return separation](docs/DATABASE_UPDATES.md)

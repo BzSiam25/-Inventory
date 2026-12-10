@@ -167,23 +167,26 @@ The application provides direct endpoints for individual hardware types that sea
 
 ## 4. Comprehensive Database Schema & Data Dictionary
 
-The `inventory_db` database contains **36 relational tables**. Below is the exhaustive reference of core enterprise tables, column data types, constraints, and business logic.
+The `inventory_db` database contains **37 relational tables**. Open [Database ERD (draw.io)](ERD.drawio) in [draw.io / diagrams.net](https://app.diagrams.net/) for the interactive Entity-Relationship Diagram containing both **Full Schema (37 Tables)** grouped by domain (Page 1) and **Core Operational Overview** (Page 2), distinguishing enforced InnoDB foreign keys from application-level relationships. Below is the reference of enterprise tables, column data types, constraints, and business logic.
 
 ```mermaid
 erDiagram
     COMPANIES ||--o{ ASSETS : "owns"
     CATEGORIES ||--o{ ASSETS : "classifies"
     EMPLOYEE_INFO ||--o{ ASSETS : "holds custody of"
+    ASSETS ||--o| ASSET_SYSTEM_INFO : "system details"
     ASSETS ||--o{ TRANSFER_HISTORY : "custody log"
     ASSETS ||--o{ ASSET_REPAIRS : "service records"
     PRODUCTS ||--o{ STOCK_IN : "received into"
     STOCK_IN ||--o{ STOCK_IN_DOCUMENTS : "attached receipts"
-    STOCK_IN ||--o{ STOCK_OUT : "issued from"
+    PRODUCTS ||--o{ STOCK_OUT : "issued from"
     PRODUCT_REQUISITION ||--o{ REQUISITION_ITEMS : "requests"
+    PRODUCT_REQUISITION ||--o{ REQUISITION_BENEFICIARIES : "beneficiaries"
+    PRODUCT_REQUISITION ||--o{ REQUISITION_ALLOCATIONS : "allocations"
     PRODUCT_REQUISITION ||--o{ REQUISITION_VENDOR_RECEIPTS : "billed by"
     PRODUCT_REQUISITION ||--o{ REQUISITION_INVOICES : "invoiced by"
-    EMAIL_REQUISITION ||--o{ EMAIL_REQUISITION_ITEMS : "requests"
-    EMAIL_REQUISITION ||--o{ EMAIL_REQUISITION_BENEFICIARIES : "assigns"
+    EMPLOYEE_INFO ||--o{ EMAIL_INFO : "mailbox owner"
+    EMPLOYEE_INFO ||--o{ USERS : "account profile"
     USERS ||--o{ USER_LOGS : "generates"
 ```
 
@@ -479,6 +482,34 @@ High-resolution security and administrative action audit trail.
 | `ip_address` | `VARCHAR(45)` | YES | | NULL | Client IP address (IPv4 or IPv6). |
 | `user_agent` | `VARCHAR(255)` | YES | | NULL | Client browser User-Agent header. |
 | `created_at` | `TIMESTAMP` | NO | MUL | CURRENT_TIMESTAMP | Timestamp event took place. |
+
+---
+
+### 4.6 Complete 37-Table Inventory Reference
+
+In addition to the detailed tables above, `inventory_db` includes the following normalized, workflow, audit, and legacy snapshot tables (all mapped in [Database ERD (draw.io)](ERD.drawio)):
+
+| Table | Domain | Purpose |
+| :--- | :--- | :--- |
+| `companies` | Master Data | Corporate offices and factory branches (`company_code`, `company_name`, `is_active`). |
+| `employee_info` | Directory | Master employee directory (`emp_id` PK, `name`, `designation`, `department`, `section`, `company`). |
+| `asset_system_info` | Master Assets | 1:1 protected system-info JSON payload keyed to `assets.id` (FK). |
+| `requisition_beneficiaries` | Requisitions | Named employee beneficiaries linked to `product_requisition` and `employee_info`. |
+| `requisition_allocations` | Requisitions | Department/office/location allocation targets and custodian snapshots. |
+| `requisition_invoices` | Requisitions | Shared or split vendor shop invoices (`documents` JSON, `invoice_no`, `invoice_date`). |
+| `requisition_invoice_items` | Requisitions | Join table mapping `requisition_invoices` to `requisition_items` with quantities. |
+| `requisition_number_sequences` | Requisitions | Transaction-locked annual numbering counters per company, type, and year. |
+| `requisition_number_aliases` | Requisitions | Maps historical requisition IDs (`old_id`) to annual IDs (`new_id`). |
+| `service_requisitions` | Requisitions | Consolidated external repair/servicing requests (`items_json`, `receipts_json`, `version`). |
+| `it_clearance_documents` | Clearance | Uploaded IT clearance documents linked to employees and offices. |
+| `purchase_history_hidden` | Procurement | Tracks hidden purchase history rows (`source_type`, `source_id`) without deleting stock records. |
+| `admin` | Security | Legacy administrator credentials table retained alongside `users`. |
+| `edit_history` | Audit | Before/after field-level edit audit trail keyed by table and `purbani_serial_number`. |
+| `upload_history` | Audit | Bulk spreadsheet upload outcomes (`total_rows`, `inserted_rows`, `skipped_rows`, `failed_rows`). |
+| `notifications` | System | In-app notification feed linked to modules and reference numbers. |
+| `system_info` | Legacy Snapshot | Pre-centralization system specification table read for backward compatibility. |
+| `recycle_bin` | Archive | Legacy soft-deleted asset snapshot table (`purbani_serial_number` PK). |
+| `scrap` | Archive | Decommissioned/scrapped asset snapshot table (`purbani_serial_number` PK). |
 
 ---
 

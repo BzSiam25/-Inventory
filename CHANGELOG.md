@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Added
+
+- **Database ERD (`docs/ERD.drawio`):** Added a multi-page draw.io Entity-Relationship Diagram covering all 37 `inventory_db` tables grouped by domain (Page 1) and a Core Operational Overview (Page 2), distinguishing enforced InnoDB foreign keys from logical relationships.
+- **Company Access role filter (`company_admins_logs.php`):** Super Admins can filter company accounts by role (`All roles`, `Company Admins`, `Moderators`) alongside workspace and search filters, with live visible-account counts and role-aware empty states.
+- **Bulk upload employee verification & category search suggestions (`bulk_employee_verification.php`, `upload.php`, `asset_category_search.php`):** Verifies uploaded employee identity blocks against `employee_info`, allows downloading failed rows per sheet with Excel row numbers and failure reasons, and suggests matching assets and employee names during category live search.
+
 ### Changed
 
 - **Product Journey** shows numbered Usage Notes from saved asset comments and separates Internal Transfer from Office Transfer. Transfer cards show recorded custody details and dates when confirmed.
@@ -98,6 +104,12 @@
 - **Comprehensive Integration & UI Test Suite:**
   - Added test suites for service requisitions, due live metrics, invoice shop splitting, and asset view field customizations.
 
+### Added
+
+- **Database ERD (`docs/ERD.drawio`):** Added a multi-page draw.io Entity-Relationship Diagram covering all 37 `inventory_db` tables grouped by domain (Page 1) and a Core Operational Overview (Page 2), distinguishing enforced InnoDB foreign keys from logical relationships.
+- **Company Access role filter (`company_admins_logs.php`):** Super Admins can filter company accounts by role (`All roles`, `Company Admins`, `Moderators`) alongside workspace and search filters, with live visible-account counts and role-aware empty states.
+- **Bulk upload employee verification & category search suggestions (`bulk_employee_verification.php`, `upload.php`, `asset_category_search.php`):** Verifies uploaded employee identity blocks against `employee_info`, allows downloading failed rows per sheet with Excel row numbers and failure reasons, and suggests matching assets and employee names during category live search.
+
 ### Changed
 
 - Requisition signature title updates across all print templates (`printer.php`, `print_product_req.php`).
@@ -116,6 +128,12 @@
 - Multi-vendor requisition receiving, quantity allocation and invoice references.
 - Live office metrics and consistent available-stock counts.
 - Rollback integration tests and isolated browser checks for critical workflows.
+
+### Added
+
+- **Database ERD (`docs/ERD.drawio`):** Added a multi-page draw.io Entity-Relationship Diagram covering all 37 `inventory_db` tables grouped by domain (Page 1) and a Core Operational Overview (Page 2), distinguishing enforced InnoDB foreign keys from logical relationships.
+- **Company Access role filter (`company_admins_logs.php`):** Super Admins can filter company accounts by role (`All roles`, `Company Admins`, `Moderators`) alongside workspace and search filters, with live visible-account counts and role-aware empty states.
+- **Bulk upload employee verification & category search suggestions (`bulk_employee_verification.php`, `upload.php`, `asset_category_search.php`):** Verifies uploaded employee identity blocks against `employee_info`, allows downloading failed rows per sheet with Excel row numbers and failure reasons, and suggests matching assets and employee names during category live search.
 
 ### Changed
 

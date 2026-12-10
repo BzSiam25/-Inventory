@@ -132,6 +132,12 @@ The first CI attempt for commit `f3685de` ended with the Docker build cancelled.
 
 ## Recorded QA run
 
+### Company Access role filter & ERD documentation
+
+Super Admins can filter Company Access accounts by role (`All roles`, `Company Admins`, `Moderators`) alongside company workspace and search filters, while Company Admins remain scoped without seeing admin accounts or the role filter. [Browser test](../tests/company_access_ui.cjs) · [HTTP test](../tests/company_access_http.cjs)
+
+An isolated local `npm run qa` run against the local XAMPP MariaDB `inventory_qa` schema finished with **121 passed, 1 failed** (all 67 PHP/database checks, all 49 repository JS/browser/HTTP checks including `company_access_http.cjs`, `company_access_ui.cjs`, `bulk_failed_rows_ui.cjs`, and `asset_live_search_ui.cjs`, plus `manage-fields`, `journey`, `all-table`, `upload`, and `live-custody` passed; `stock-count-consistency` failed solely because Python 3 is not installed on the local Windows host).
+
 ### Asset category live search
 
 The View and Edit lists for all 14 Master Ledger categories refresh as users type a partial match. Search stays within the selected office. Clearing the search returns the unfiltered list to page one. The View CSV download uses the same search filter.
