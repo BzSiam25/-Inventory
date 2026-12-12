@@ -49,6 +49,11 @@
 .upgrade-spec-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .upgrade-stock-fields { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); margin-top: .8rem; }
 .upgrade-search, .upgrade-stock-search { display: flex; align-items: end; gap: .5rem; }
+.upgrade-target-status { margin: .35rem 0 0; color: var(--upgrade-muted); font-size: 12px; }
+.upgrade-target-status:empty { display: none; }
+#upgradeTargetResults .form-select { margin-top: .28rem; }
+#upgradeTarget[size] { padding: 4px; }
+#upgradeTarget option { padding: .3rem .4rem; }
 .upgrade-stock-search label { flex: 1 1 auto; min-width: 0; }
 .upgrades-page label { display: block; font-size: 12px; font-weight: 650; }
 .upgrade-fields label > :is(input, select), .upgrade-search, .upgrade-note textarea { margin-top: .28rem; }
@@ -61,6 +66,9 @@
 .upgrades-page .btn-outline-primary { --bs-btn-color: var(--upgrade-accent); --bs-btn-border-color: #b3c7e1; --bs-btn-hover-color: var(--upgrade-accent-hover); --bs-btn-hover-bg: var(--upgrade-tint); --bs-btn-hover-border-color: #8eacd4; }
 .upgrade-part { margin: 0; padding: 10px 14px 14px; border: 1px solid var(--upgrade-border); border-radius: 7px; background: var(--upgrade-surface); min-width: 0; }
 .upgrade-part + .upgrade-part { margin-top: .75rem; }
+.upgrade-pending-stock:not(:empty) { margin-top: .75rem; padding: .55rem .75rem; border-left: 3px solid #d99b49; background: #fff7ec; color: #69451c; font-size: 12px; overflow-wrap: anywhere; }
+.upgrade-pending-stock p { margin: 0 0 .25rem; font-weight: 650; }
+.upgrade-pending-stock ul { margin: 0; padding-left: 1rem; }
 .upgrade-part legend { float: none; width: auto; margin: 0; padding: 0 .38rem; font-size: .9rem; font-weight: 650; }
 .upgrade-part .upgrade-remove { min-height: 0; margin-top: .55rem; padding-left: 0; color: #9f303c; }
 .upgrade-remove:hover { text-decoration: underline; }
@@ -73,6 +81,15 @@
 #upgradeHolder { padding: .55rem .75rem; border-left: 3px solid #8facd4; background: var(--upgrade-surface); color: var(--upgrade-text); font-size: .87rem; overflow-wrap: anywhere; }
 #upgradeHolder strong, #upgradeHolder span { display: block; }
 #upgradeHolder span { margin-top: .2rem; color: var(--upgrade-muted); }
+.upgrade-configuration { padding: 10px 12px; border: 1px solid var(--upgrade-border); border-radius: 7px; background: var(--upgrade-surface); }
+.upgrade-configuration h3 { margin: 0; font-size: 13px; font-weight: 700; }
+.upgrade-configuration dl, .upgrade-configuration p { margin: 6px 0 0; }
+.upgrade-configuration :is(dl, p):empty { display: none; }
+.upgrade-configuration p { color: var(--upgrade-muted); font-size: 12px; }
+.upgrade-configuration dl > div { padding: 5px 0; border-bottom: 1px solid var(--upgrade-border); }
+.upgrade-configuration dl > div:last-child { border-bottom: 0; padding-bottom: 0; }
+.upgrade-configuration dt { font-size: 11px; font-weight: 600; color: var(--upgrade-muted); }
+.upgrade-configuration dd { margin: 0; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .upgrade-details { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr)); gap: .75rem 1rem; align-items: start; margin: 0; }
 .upgrade-details dt { font-size: .76rem; color: var(--upgrade-muted); }
 .upgrade-details dd { margin: .15rem 0 0; overflow-wrap: anywhere; font-size: .88rem; }

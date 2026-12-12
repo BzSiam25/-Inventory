@@ -1,8 +1,11 @@
 <?php
+require_once __DIR__ . '/qa/database.php';
+inventory_qa_connection();
 require_once __DIR__ . '/../config.php';
 require_once __DIR__ . '/../requisition_receiving_helper.php';
 require_once __DIR__ . '/../due_receipt_entries_helper.php';
 require_once __DIR__ . '/../requisition_invoice_helper.php';
+require_once __DIR__ . '/../stock_in_qr_helper.php';
 
 ensure_requisition_receiving_schema($pdo);
 ensure_requisition_invoice_schema($pdo);
@@ -165,6 +168,37 @@ try {
     }
 
     echo "PASS: fallback to requisition Brand/Model when delivery specification is empty works correctly!\n";
+
+    $firstId = (int)$stock_row['id'];
+    $secondId = (int)$stock_row2['id'];
+    $pending = stock_in_qr_lookup($pdo, $firstId);
+    if (!$pending || stock_in_qr_unit($pending) !== null) {
+        throw new RuntimeException('A label was available before Stock In approval.');
+    }
+    $approve = $pdo->prepare("UPDATE stock_in SET details_status='completed', purbani_serial_number=?, product_serial_number=? WHERE id=?");
+    $approve->execute(['HO-LP-QR-A', null, $firstId]);
+    $approve->execute(['HO-LP-QR-B', 'EXPLICIT-PRODUCT-QR-B', $secondId]);
+    $firstQr = stock_in_qr_unit(stock_in_qr_lookup($pdo, $firstId));
+    $secondQr = stock_in_qr_unit(stock_in_qr_lookup($pdo, $secondId));
+    if ($firstQr !== ['prd_serial' => $stock_row['prd_serial_number'], 'product_serial' => 'HO-LP-QR-A', 'specification' => $test_hardware_spec]
+        || !$secondQr || $secondQr['product_serial'] !== 'EXPLICIT-PRODUCT-QR-B'
+        || $secondQr['prd_serial'] === $firstQr['prd_serial']) {
+        throw new RuntimeException('Labels did not use each unit’s saved serials and specification.');
+    }
+    $firstText = stock_in_qr_text($firstQr);
+    $secondText = stock_in_qr_text($secondQr);
+    $svg = stock_in_qr_svg($firstText);
+    if (!str_contains($firstText, "Specification: $test_hardware_spec")
+        || !str_contains($svg, '<path fill="black"')
+        || $svg === stock_in_qr_svg($secondText)
+        || stock_in_qr_unit(['quantity' => 2] + $pending) !== null) {
+        throw new RuntimeException('Label was not encoded per individually recorded requisition unit.');
+    }
+    $pdo->prepare('UPDATE stock_in SET requisition_item_id=NULL WHERE id=?')->execute([$firstId]);
+    if (stock_in_qr_lookup($pdo, $firstId) !== null) {
+        throw new RuntimeException('An unlinked receipt was eligible for a QR label.');
+    }
+    echo "PASS: QR labels use approved per-unit specifications and serials with valid requisition links.\n";
 
 } finally {
     if ($pdo->inTransaction()) {

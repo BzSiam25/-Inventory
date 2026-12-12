@@ -546,6 +546,12 @@ try {
             border: 1px solid #e2e8f0 !important;
             font-size: 0.65rem !important;
         }
+        tr[id^="pending-stock-unit-"]:target > td {
+            background-color: #fff2d6;
+        }
+        tr[id^="pending-stock-unit-"] {
+            scroll-margin-top: 16px;
+        }
         .btn-global-filter {
             font-size: 0.76rem !important;
             padding: 0.35rem 0.75rem !important;
@@ -741,7 +747,7 @@ try {
                                     $emp_sec_val = htmlspecialchars($u['purchased_user_section'] ?? '');
                                     $is_draft_saved = (!empty($u['purbani_serial_number']) || !empty($u['sl_no']));
                                 ?>
-                                    <tr data-unit-id="<?= (int)$u['id'] ?>" data-is-draft="<?= $is_draft_saved ? '1' : '0' ?>">
+                                    <tr id="pending-stock-unit-<?= (int)$u['id'] ?>" data-unit-id="<?= (int)$u['id'] ?>" data-is-draft="<?= $is_draft_saved ? '1' : '0' ?>">
                                         <td class="text-center">
                                             <input type="checkbox" class="form-check-input unit-select-check m-0" value="<?= (int)$u['id'] ?>" title="Select this unit">
                                         </td>

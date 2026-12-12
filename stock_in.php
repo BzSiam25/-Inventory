@@ -3,6 +3,7 @@ require_once __DIR__.'/stock_availability_helper.php';
 require_once __DIR__.'/main_stock_helper.php';
 require_once 'config.php';
 require_once __DIR__ . '/requisition_receiving_helper.php';
+require_once __DIR__ . '/stock_in_qr_helper.php';
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
@@ -153,6 +154,11 @@ if (isset($_GET['action']) && $_GET['action'] == 'get_stock_in_category_details'
                 p.product_name,
                 p.category AS product_category,
                 p.current_stock AS product_current_stock,
+                EXISTS (
+                    SELECT 1 FROM requisition_items i
+                    JOIN product_requisition r ON r.requisition_id = i.requisition_id
+                    WHERE i.id = s.requisition_item_id AND i.requisition_id = s.requisition_id
+                ) AS has_qr_requisition,
                 doc.file_path,
                 doc.original_file_name,
                 doc.document_type
@@ -187,6 +193,7 @@ if (isset($_GET['action']) && $_GET['action'] == 'get_stock_in_category_details'
         $total_valuation = 0.0;
 
         foreach ($records as &$r) {
+            $r['qr_available'] = (bool)$r['has_qr_requisition'] && stock_in_qr_unit($r) !== null;
             $availability=stock_unit_availability($r);
             $qty = max(1, (int)($r['quantity'] ?? 1));
             $total_items += $qty;
@@ -2033,7 +2040,7 @@ if(($_GET['action']??'')==='live_stock_overview'){
                       <th class="py-2.5 px-3 text-uppercase text-secondary font-monospace" style="font-size: 0.68rem; font-weight: 700;">Purchase Details</th>
                       <th class="py-2.5 px-3 text-uppercase text-secondary font-monospace" style="font-size: 0.68rem; font-weight: 700;">Unit Price</th>
                       <th class="py-2.5 px-3 text-uppercase text-secondary font-monospace" style="font-size: 0.68rem; font-weight: 700; width: 110px;">Status</th>
-                      <th class="py-2.5 px-3 text-uppercase text-secondary font-monospace text-center" style="font-size: 0.68rem; font-weight: 700; width: 95px;">Document</th>
+                      <th class="py-2.5 px-3 text-uppercase text-secondary font-monospace text-center" style="font-size: 0.68rem; font-weight: 700; width: 95px;">Documents / QR</th>
                     </tr>
                   </thead>
                   <tbody id="drillTableBody">
@@ -2981,6 +2988,11 @@ $(document).ready(function() {
             var docBtn = '<span class="text-muted small" style="font-size: 0.72rem;">None</span>';
             if (filePath) {
                 docBtn = '<a href="' + filePath + '" target="_blank" class="btn btn-xs btn-outline-primary px-2 py-1 rounded shadow-none" style="font-size: 0.72rem; font-weight: 600;" title="View Attached Challan / Invoice"><i class="fas fa-file-pdf text-danger me-1"></i> View</a>';
+            }
+            if (r.qr_available) {
+                var qrId = Number(r.id);
+                var qrLink = '<a href="stock_in_qr.php?id=' + qrId + '" target="_blank" rel="noopener" class="btn btn-xs btn-outline-primary px-2 py-1" style="font-size: 0.72rem; white-space: nowrap;"><i class="fas fa-qrcode me-1" aria-hidden="true"></i> QR label</a>';
+                docBtn = '<div class="d-flex flex-wrap justify-content-center gap-1">' + (filePath ? docBtn : '') + qrLink + '</div>';
             }
 
             // Warranty badges

@@ -3,6 +3,7 @@
 require_once __DIR__ . '/asset_upgrade_procurement.php';
 require_once __DIR__ . '/employee_devices_helper.php';
 require_once __DIR__ . '/stock_availability_helper.php';
+require_once __DIR__ . '/asset_spec_schema.php';
 
 function asset_upgrade_install_schema(PDO $pdo): void
 {
@@ -41,7 +42,8 @@ function asset_upgrade_json(array $value): string
 
 function asset_upgrade_fields(array $asset): array
 {
-    return json_decode($asset['custom_fields'] ?? '{}', true) ?: [];
+    $fields = json_decode($asset['custom_fields'] ?? '{}', true);
+    return is_array($fields) ? $fields : [];
 }
 
 function asset_upgrade_like(string $term): string
@@ -143,8 +145,23 @@ function asset_upgrade_sources(PDO $pdo, string $office, string $source, string 
     if (!$old) {
         $rows = stock_rows_with_custody($pdo, $rows);
     }
-    return array_values(array_map(static fn(array $row) => asset_upgrade_source_display($row, $source),
-        array_slice(array_values(array_filter($rows, static fn(array $row) => asset_upgrade_eligible_source($row, $source, $type))), 0, 50)));
+    $available = [];
+    $pending = [];
+    foreach ($rows as $row) {
+        if (count($available) < 50 && asset_upgrade_eligible_source($row, $source, $type)) {
+            $available[] = asset_upgrade_source_display($row, $source);
+        } elseif (!$old && count($pending) < 5
+            && stock_unit_availability($row)['label'] === 'Pending Details'
+            && empty($row['_has_assigned_asset'])
+            && !empty($row['requisition_id'])
+            && asset_upgrade_part_matches($type, $row['product_category'] ?? '', $row['product_name'] . ' ' . ($row['brand_model'] ?? ''), false)) {
+            $pending[] = asset_upgrade_source_display($row, $source) + [
+                'status' => 'pending_details',
+                'requisition' => $row['requisition_id'],
+            ];
+        }
+    }
+    return [...$available, ...$pending];
 }
 
 function asset_upgrade_source(PDO $pdo, string $office, string $source, int $id, string $type, bool $lock): array
@@ -166,23 +183,62 @@ function asset_upgrade_source(PDO $pdo, string $office, string $source, int $id,
     return $row;
 }
 
+function asset_upgrade_current_configuration(array $asset, array $fields): array
+{
+    // A saved dedicated column takes precedence. Older assets still carry values only in JSON.
+    $saved = array_replace($fields, array_filter($asset, static fn($value) => $value !== null));
+    $aliases = [
+        'nv' => ['nv', 'nvme', 'storage_nvme'],
+        'ssd' => ['ssd', 'storage_ssd'],
+        'hdd' => ['hdd', 'storage_hdd'],
+        'gpu' => ['graphics_card', 'gpu'],
+        'specification' => ['specification', 'raw_spec'],
+    ];
+    $read = static function (string $key) use ($saved, $aliases): string {
+        foreach ($aliases[$key] ?? [$key] as $candidate) {
+            if (isset($saved[$candidate]) && is_scalar($saved[$candidate])) {
+                return (string)$saved[$candidate];
+            }
+        }
+        return '';
+    };
+    $specs = [];
+    foreach (asset_upgrade_types() as $key => [$label]) {
+        $specs[$key] = $read($key);
+    }
+    $labels = [
+        'processor' => 'Processor', 'ram' => 'RAM', 'nv' => 'NVMe', 'ssd' => 'SSD', 'hdd' => 'HDD',
+        'motherboard' => 'Motherboard', 'gpu' => 'Graphics card', 'display_size' => 'Display size',
+        'battery' => 'Battery', 'other' => 'Other component', 'specification' => 'Specification',
+    ];
+    $labels += asset_spec_fields($asset['category_slug'] ?? $asset['category_name'] ?? '');
+    $configuration = [];
+    foreach ($labels as $key => $label) {
+        if (in_array($key, ['brand_model', 'nvme', 'graphics_card'], true)) {
+            continue;
+        }
+        $value = $specs[$key] ?? $read($key);
+        if (trim($value) !== '') {
+            $configuration[] = ['label' => $label, 'value' => $value];
+        }
+    }
+    return ['specs' => $specs, 'configuration' => $configuration];
+}
+
 function asset_upgrade_target_summary(PDO $pdo, array $asset): array
 {
     $fields = asset_upgrade_fields($asset);
     $transfers = journey_custody_transfers($pdo, [(int)$asset['id']]);
     $custody = journey_current_custody($pdo, $asset, null, $transfers[(int)$asset['id']] ?? []);
-    $specs = [];
-    foreach (asset_upgrade_types() as $key => [$label]) {
-        $specs[$key] = (string)($fields[$key] ?? $asset[$key] ?? '');
-    }
+    $current = asset_upgrade_current_configuration($asset, $fields);
     return [
         'id' => (int)$asset['id'], 'tag' => $asset['purbani_serial_number'] ?? '',
         'serial' => $asset['prd_serial_number'] ?? '', 'model' => $asset['brand_model'] ?: $asset['item_name'],
         'category' => $asset['category_name'], 'employee' => array_intersect_key($custody, array_flip([
             'emp_id', 'emp_name', 'emp_designation', 'emp_dept', 'emp_section', 'emp_company', 'holder_label',
-        ])), 'specs' => $specs,
-        'version' => hash('sha256', asset_upgrade_json([$asset['id'], $asset['updated_at'], $fields, $specs, $custody['emp_id']])),
-    ];
+        ])),
+        'version' => hash('sha256', asset_upgrade_json([$asset['id'], $asset['updated_at'], $fields, $current, $custody['emp_id']])),
+    ] + $current;
 }
 
 function asset_upgrade_source_details(PDO $pdo, array $row, string $source): array
@@ -322,12 +378,15 @@ function asset_upgrade_consume(PDO $pdo, string $office, array $part, int $upgra
 
 function asset_upgrade_save_specs(PDO $pdo, array $asset, array $changes, string $office): void
 {
+    if (isset($changes['gpu'])) {
+        $changes['graphics_card'] = $changes['gpu'];
+    }
     $assignments = ['custom_fields = ?', 'updated_at = NOW()'];
     $params = [asset_upgrade_json(array_replace(asset_upgrade_fields($asset), $changes))];
     $columns = $pdo->query('SHOW COLUMNS FROM assets')->fetchAll(PDO::FETCH_ASSOC);
     foreach ($columns as $column) {
         $key = $column['Field'];
-        if (isset($changes[$key]) && isset(asset_upgrade_types()[$key]) && stripos($column['Extra'], 'GENERATED') === false) {
+        if (isset($changes[$key]) && stripos($column['Extra'], 'GENERATED') === false) {
             $assignments[] = "`$key` = ?";
             $params[] = $changes[$key];
         }

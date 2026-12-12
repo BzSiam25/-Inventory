@@ -9,7 +9,7 @@ function inventory_modules(): array { return [
     'returns'=>['label'=>'Old Stock In','routes'=>['return_stock_in.php','old_stock_in.php']],
     'journey'=>['label'=>'Product history','routes'=>['product_journey.php','employee_devices.php']],
     'asset_upgrades'=>['label'=>'Asset upgrades','routes'=>['asset_upgrades.php']],
-    'stock_in'=>['label'=>'New Stock In & pending details','routes'=>['stock_in.php','pending_details.php','stock_in_details.php','print_stock_in.php']],
+    'stock_in'=>['label'=>'New Stock In & pending details','routes'=>['stock_in.php','pending_details.php','stock_in_details.php','print_stock_in.php','stock_in_qr.php']],
     'stock_out'=>['label'=>'Stock out','routes'=>['stock_out.php']],
     'purchases'=>['label'=>'Purchase history','routes'=>['purchase_history.php']],
     'product_req'=>['label'=>'Product requisition','routes'=>['product_requisition.php','edit_product_req.php','print_product_req.php','print_requisition.php']],

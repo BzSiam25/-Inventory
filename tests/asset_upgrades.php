@@ -30,6 +30,17 @@ $submit = static function (array $input) use ($pdo, $secret): array {
         'preview_token' => asset_upgrade_preview_token(asset_upgrade_plan($pdo, 'HO', $input), $secret)];
 };
 $quantity = static fn(int $id): int => (int)asset_upgrade_query($pdo, 'SELECT quantity FROM stock_in WHERE id = ?', [$id])->fetchColumn();
+$configuration = asset_upgrade_current_configuration(
+    ['category_slug' => 'desktop_pc', 'ram' => ' 16 GB DDR4 ', 'ssd' => ''],
+    ['ram' => '8 GB', 'ssd' => 'Old SSD', 'motherboard' => 'QA board', 'graphics_card' => 'QA graphics',
+        'storage_nvme' => '512 GB', 'vnc_password' => 'QA private value']
+);
+$check($configuration['specs']['ram'] === ' 16 GB DDR4 ' && $configuration['specs']['ssd'] === ''
+    && $configuration['specs']['gpu'] === 'QA graphics' && $configuration['specs']['nv'] === '512 GB',
+    'Current configuration did not preserve the exact dedicated and legacy field values.');
+$check(in_array(['label' => 'Motherboard', 'value' => 'QA board'], $configuration['configuration'], true)
+    && !in_array('QA private value', array_column($configuration['configuration'], 'value'), true),
+    'Current configuration omitted a saved component or included a private field.');
 try {
     asset_upgrade_query($pdo, "INSERT INTO product_requisition (requisition_id, company_name, requested_by) VALUES (?, 'HO', 'QA Requester')", [$req]);
     asset_upgrade_query($pdo, "INSERT INTO requisition_items (requisition_id, item_name, requested_qty, purpose_reason)
@@ -69,6 +80,24 @@ try {
     $check(count(asset_upgrade_find_targets($pdo, 'HO', '90984622')) === 1, 'Employee search did not find the target.');
     $check(asset_upgrade_find_targets($pdo, 'KTL', $tag) === [], 'Asset search escaped the office.');
 
+    $setStatus = $pdo->prepare('UPDATE stock_in SET details_status = ? WHERE id = ?');
+    $setStatus->execute(['pending', $stockIds[0]]);
+    $pending = asset_upgrade_sources($pdo, 'HO', 'new', 'ram', $token);
+    $check(count($pending) === 1 && $pending[0]['id'] === $stockIds[0]
+        && $pending[0]['status'] === 'pending_details' && $pending[0]['available'] === 0 && $pending[0]['requisition'] === $req,
+        'A received RAM unit awaiting details did not appear as pending.');
+    $check(asset_upgrade_sources($pdo, 'KTL', 'new', 'ram', $token) === [], 'Pending stock escaped the office.');
+    try {
+        asset_upgrade_source($pdo, 'HO', 'new', $stockIds[0], 'ram', false);
+        throw new LogicException('Pending stock became selectable.');
+    } catch (InvalidArgumentException $expected) {
+        $check($quantity($stockIds[0]) === 4, 'Pending-stock check changed quantity.');
+    }
+    $setStatus->execute(['completed', $stockIds[0]]);
+    $available = asset_upgrade_sources($pdo, 'HO', 'new', 'ram', $token);
+    $check(count($available) === 1 && $available[0]['id'] === $stockIds[0] && $available[0]['available'] === 4,
+        'The approved RAM unit did not become selectable.');
+
     $input = ['asset_id' => $targetId, 'performed_at' => '2026-01-02T12:00', 'lines' => [
         ['type' => 'ram', 'source' => 'new', 'id' => $stockIds[0], 'quantity' => 2, 'after' => '16 GB'],
     ]];
@@ -86,6 +115,9 @@ try {
     $newLine = asset_upgrade_query($pdo, 'SELECT * FROM asset_upgrade_components WHERE upgrade_id = ?', [$upgrade])->fetch(PDO::FETCH_ASSOC);
     $check((int)$newLine['invoice_id'] === $invoiceIds[0] && (int)$newLine['stock_out_id'] > 0 && $newLine['before_spec'] === '8 GB',
         'Upgrade linked the wrong invoice, movement or starting specification.');
+    $snapshot = asset_upgrade_target_summary($pdo, asset_upgrade_target($pdo, 'HO', $targetId));
+    $check(in_array(['label' => 'RAM', 'value' => '16 GB'], $snapshot['configuration'], true),
+        'Current configuration did not reflect the saved upgrade.');
     if ($pdo->query("SHOW COLUMNS FROM assets LIKE 'ram'")->fetchColumn()) {
         $check(asset_upgrade_query($pdo, 'SELECT ram FROM assets WHERE id = ?', [$targetId])->fetchColumn() === '16 GB',
             'The dedicated RAM column disagrees with the saved upgrade.');

@@ -7,6 +7,7 @@ if (!isset($_SESSION['logged_in']) || !$_SESSION['logged_in']) {
   exit;
 }
 require 'config.php';
+require_once __DIR__ . '/stock_in_qr_helper.php';
 
 $is_admin = (isset($_SESSION['is_admin']) && $_SESSION['is_admin']);
 $user_branch = isset($_SESSION['factory_name']) ? $_SESSION['factory_name'] : 'HO';
@@ -31,6 +32,9 @@ if (!$stock_in) {
 if (!$is_admin && $stock_in['company_code'] !== $user_branch) {
     die("Access denied. You do not have permission to view this record.");
 }
+$qrAvailable = stock_in_qr_unit($stock_in) !== null
+    && check_company_access(trim((string)$stock_in['company_code']) ?: $stock_in['consignee_company'])
+    && stock_in_qr_lookup($pdo, $stock_in_id) !== null;
 
 // Handle delete action (soft delete)
 if (isset($_GET['action']) && $_GET['action'] == 'delete_doc') {
@@ -228,6 +232,9 @@ if (isset($_GET['msg']) && $_GET['msg'] == 'deleted') {
                 <div>
                     <a href="stock_in.php" class="btn btn-outline-secondary btn-sm me-2"><i class="fas fa-arrow-left me-1"></i> Back to New Stock In</a>
                     <a href="print_stock_in.php?id=<?= $stock_in_id ?>" target="_blank" class="btn btn-success btn-sm me-2"><i class="fas fa-print me-1"></i> Print Voucher</a>
+                    <?php if ($qrAvailable): ?>
+                        <a href="stock_in_qr.php?id=<?= $stock_in_id ?>" class="btn btn-outline-primary btn-sm me-2"><i class="fas fa-qrcode me-1" aria-hidden="true"></i> QR label</a>
+                    <?php endif; ?>
                     <a href="stock_in.php" class="btn btn-primary btn-sm"><i class="fas fa-plus me-1"></i> Add New Stock In</a>
                 </div>
             </div>

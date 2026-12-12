@@ -789,13 +789,11 @@ $service_count_total = 0;
 $pending_count_total = 0;
 $partial_count_total = 0;
 $completed_count_total = 0;
-$total_due_qty_all = 0;
 
 foreach ($all_requisitions as $req) {
     if (!empty($req['is_service'])) {
         $service_count_total++;
         $tab_counts['service']++;
-        $total_due_qty_all += (int)$req['sum_due'];
         if ($req['sum_due'] > 0) $tab_counts['due']++;
         if ($req['sum_due'] === 0) $completed_count_total++;
         elseif ($req['sum_received'] > 0) $partial_count_total++;
@@ -806,7 +804,6 @@ foreach ($all_requisitions as $req) {
     } else {
         $product_count_total++;
         $sum_d = (int)($req['sum_due'] ?? 0);
-        $total_due_qty_all += $sum_d;
         if ($sum_d > 0) {
             $tab_counts['due']++;
         }
@@ -1082,19 +1079,9 @@ function build_req_url($new_params = []) {
       position: relative;
       width: 260px;
     }
-    .search-input-wrap i {
-      position: absolute;
-      left: 10px;
-      top: 50%;
-      transform: translateY(-50%);
-      color: #94a3b8;
-      font-size: 0.8rem;
-      pointer-events: none;
-    }
     .search-input-wrap input {
       height: 33px;
-      padding-left: 30px;
-      padding-right: 10px;
+      padding: 0 10px;
       font-size: 0.8rem;
       border: 1px solid #cbd5e1;
       border-radius: 6px;
@@ -1174,92 +1161,6 @@ function build_req_url($new_params = []) {
     }
     .b-meta-tag strong {
       color: var(--navy);
-    }
-
-    /* Summary KPI Strip */
-    .summary-strip {
-      display: flex;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 8px;
-      margin-bottom: 12px;
-    }
-    .kpi-pill {
-      background: #ffffff;
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      padding: 5px 11px;
-      font-size: 0.77rem;
-      display: inline-flex;
-      align-items: center;
-      gap: 7px;
-      color: var(--slate);
-      box-shadow: 0 1px 2px rgba(0,0,0,0.015);
-    }
-    .kpi-pill i { font-size: 0.8rem; }
-    .kpi-pill .val {
-      font-weight: 700;
-      color: var(--navy);
-      font-size: 0.82rem;
-    }
-    .kpi-pill.blue i { color: #2563eb; }
-    .kpi-pill.emerald i { color: #16a34a; }
-    .kpi-pill.purple i { color: #9333ea; }
-    .kpi-pill.amber i { color: #d97706; }
-
-    /* Tab Filter Bar */
-    .tab-filter-container {
-      background: #ffffff;
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 6px 8px;
-      margin-bottom: 12px;
-      display: flex;
-      align-items: center;
-      gap: 4px;
-      overflow-x: auto;
-      white-space: nowrap;
-      scrollbar-width: thin;
-      box-shadow: 0 1px 2px rgba(0,0,0,0.015);
-    }
-    .cat-tab-btn {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 5px 11px;
-      font-size: 0.78rem;
-      font-weight: 600;
-      color: #475569;
-      background: transparent;
-      border: 1px solid transparent;
-      border-radius: 6px;
-      text-decoration: none;
-      transition: all 0.15s ease;
-      cursor: pointer;
-    }
-    .cat-tab-btn:hover {
-      background: #f1f5f9;
-      color: #0f172a;
-    }
-    .cat-tab-btn.active {
-      background: #0f172a;
-      color: #ffffff;
-      border-color: #0f172a;
-    }
-    .cat-tab-btn .tab-badge {
-      font-size: 0.7rem;
-      font-weight: 700;
-      padding: 1px 6px;
-      border-radius: 10px;
-      background: #e2e8f0;
-      color: #334155;
-    }
-    .cat-tab-btn.active .tab-badge {
-      background: rgba(255, 255, 255, 0.25);
-      color: #ffffff;
-    }
-    .cat-tab-btn.is-empty {
-      opacity: 0.6;
     }
 
     /* Main Table Card */
@@ -1661,7 +1562,7 @@ function build_req_url($new_params = []) {
       margin: 0 auto;
     }
   </style>
-  <link rel="stylesheet" href="css/requisition_history_page.css?v=20261029-10">
+  <link rel="stylesheet" href="css/requisition_history_page.css?v=20261029-12">
 <script src="js/requisition_vendor_receiving.js?v=20261031-3" defer></script>
 <link rel="stylesheet" href="css/requisition_vendor_receiving.css?v=20261031-3">
 <link rel="stylesheet" href="css/requisition_invoices.css?v=20261112-2">
@@ -1673,14 +1574,14 @@ function build_req_url($new_params = []) {
 <?php include 'sidebar.php'; ?>
 
 <!-- MAIN CONTENT -->
-<div class="col-md-9 col-lg-10 p-0" style="height: 100vh; overflow-y: auto; background-color: #f8fafc;">
+<div class="col-md-9 col-lg-10 p-0 req-history-workspace" style="height: 100vh; overflow-y: auto; background-color: #f8fafc;">
 <div class="app-container">
   
   <!-- 1. COMPACT TOP HEADER BAR -->
-  <div class="compact-header">
+  <header class="compact-header">
     <div class="compact-header-title">
       <div class="icon-box">
-        <i class="fas fa-history"></i>
+        <i class="fas fa-history" aria-hidden="true"></i>
       </div>
       <div>
         <h1>Requisition History &amp; Master Ledger</h1>
@@ -1694,11 +1595,11 @@ function build_req_url($new_params = []) {
         <input type="hidden" name="category" value="<?= htmlspecialchars($selected_cat) ?>">
       <?php endif; ?>
       <div class="search-input-wrap">
-        <i class="fas fa-id-card"></i>
-        <input type="text" name="search_id" value="<?= htmlspecialchars($search_id) ?>" placeholder="Search Beneficiary ID (e.g. 18003835)">
+        <label for="reqBeneficiaryId">Beneficiary ID</label>
+        <input type="text" id="reqBeneficiaryId" name="search_id" value="<?= htmlspecialchars($search_id) ?>">
       </div>
       <button type="submit" class="btn btn-primary btn-search">
-        <i class="fas fa-search"></i> Search
+        <i class="fas fa-search" aria-hidden="true"></i> Search
       </button>
       <?php if ($is_search_mode): ?>
         <a href="requisition_history.php<?= !empty($selected_cat) && $selected_cat !== 'all' ? '?category=' . urlencode($selected_cat) : '' ?>" class="btn btn-outline-secondary btn-search" title="Clear Employee Search">
@@ -1706,7 +1607,7 @@ function build_req_url($new_params = []) {
         </a>
       <?php endif; ?>
     </form>
-  </div>
+  </header>
 
   <!-- Flash Messages -->
   <?php if (!empty($flash_success)): ?>
@@ -1760,73 +1661,22 @@ function build_req_url($new_params = []) {
     </div>
   <?php endif; ?>
 
-  <!-- 3. COMPACT SUMMARY METRICS STRIP -->
-  <div class="summary-strip">
-    <div class="kpi-pill blue">
-      <i class="fas fa-clipboard-list"></i>
-      <span>Total:</span>
-      <span class="val"><?= count($all_requisitions) ?></span>
-    </div>
-    <div class="kpi-pill emerald">
-      <i class="fas fa-laptop"></i>
-      <span>Product:</span>
-      <span class="val"><?= $product_count_total ?></span>
-    </div>
-    <div class="kpi-pill purple">
-      <i class="fas fa-envelope"></i>
-      <span>Email:</span>
-      <span class="val"><?= $email_count_total ?></span>
-    </div>
-    <div class="kpi-pill"><i class="fas fa-screwdriver-wrench"></i><span>Service:</span><span class="val"><?= $service_count_total ?></span></div>
-    <div class="kpi-pill amber">
-      <i class="fas fa-users"></i>
-      <span>Beneficiaries:</span>
-      <span class="val"><?= count($distinct_beneficiary_ids) ?></span>
-    </div>
-    <div class="kpi-pill" style="border-color:#fde68a; background:#fefce8; color:#92400e;">
-      <i class="fas fa-clock" style="color:#d97706;"></i>
-      <span>Pending:</span>
-      <span class="val" style="color:#92400e;"><?= $pending_count_total ?></span>
-    </div>
-    <div class="kpi-pill" style="border-color:#bfdbfe; background:#eff6ff; color:#1e40af;">
-      <i class="fas fa-boxes-packing" style="color:#2563eb;"></i>
-      <span>Partial:</span>
-      <span class="val" style="color:#1e40af;"><?= $partial_count_total ?></span>
-    </div>
-    <div class="kpi-pill" style="border-color:#bbf7d0; background:#f0fdf4; color:#065f46;">
-      <i class="fas fa-check-circle" style="color:#16a34a;"></i>
-      <span>Completed:</span>
-      <span class="val" style="color:#065f46;"><?= $completed_count_total ?></span>
-    </div>
-    <a href="due_products.php" class="kpi-pill text-decoration-none" style="border-color:#fca5a5; background:#fef2f2; color:#b91c1c;" title="View comprehensive Due Products Ledger">
-      <i class="fas fa-exclamation-triangle" style="color:#dc2626;"></i>
-      <span>Total Due:</span>
-      <span class="val" style="color:#b91c1c;"><?= $total_due_qty_all ?> Units</span>
-      <span class="badge bg-danger ms-1" style="font-size:0.65rem; padding:1px 5px;">Ledger &rarr;</span>
-    </a>
-    <?php if ($selected_cat !== 'all'): ?>
-      <div class="kpi-pill" style="border-color: #cbd5e1; background: #f1f5f9;">
-        <i class="fas fa-filter text-primary"></i>
-        <span>Filtered [<?= htmlspecialchars($category_tabs[$selected_cat]['label']) ?>]:</span>
-        <span class="val text-primary"><?= $total_records ?></span>
-      </div>
-    <?php endif; ?>
-  </div>
-
-  <!-- 4. TAB-BASED CATEGORY & EMAIL FILTERING -->
-  <div class="tab-filter-container">
-    <?php foreach ($category_tabs as $cat_k => $tab): 
-        $is_active = ($selected_cat === $cat_k);
-        $tab_url = build_req_url(['category' => $cat_k, 'page' => 1]);
-        $empty_cls = ($tab['count'] === 0) ? 'is-empty' : '';
-    ?>
-      <a href="<?= htmlspecialchars($tab_url) ?>" class="cat-tab-btn <?= $is_active ? 'active' : '' ?> <?= $empty_cls ?>" title="Filter by <?= htmlspecialchars($tab['label']) ?>">
-        <i class="<?= $tab['icon'] ?>"></i>
-        <span><?= htmlspecialchars($tab['label']) ?></span>
-        <span class="tab-badge"><?= $tab['count'] ?></span>
-      </a>
-    <?php endforeach; ?>
-  </div>
+  <section class="req-summary" aria-label="Requisition summary">
+    <dl class="req-metrics">
+      <?php foreach ([
+          'Total requisitions' => count($all_requisitions),
+          'Product' => $product_count_total,
+          'Email' => $email_count_total,
+          'Service' => $service_count_total,
+          'Beneficiaries' => count($distinct_beneficiary_ids),
+          'Pending' => $pending_count_total,
+          'Partial' => $partial_count_total,
+          'Completed' => $completed_count_total,
+      ] as $label => $count): ?>
+        <div><dt><?= $label ?></dt><dd><?= $count ?></dd></div>
+      <?php endforeach; ?>
+    </dl>
+  </section>
 
   <!-- 5. MAIN REQUISITION LEDGER TABLE CARD -->
   <div class="table-card">
@@ -1843,14 +1693,26 @@ function build_req_url($new_params = []) {
       </div>
 
       <div class="table-toolbar-right">
+        <form class="req-category-filter" action="requisition_history.php" method="get">
+          <?php foreach (['search_id' => $search_id, 'q' => $filter_q, 'per_page' => $per_page === 10 ? '' : $per_page] as $name => $value): ?>
+            <?php if ($value !== ''): ?><input type="hidden" name="<?= $name ?>" value="<?= htmlspecialchars((string)$value) ?>"><?php endif; ?>
+          <?php endforeach; ?>
+          <label for="reqCategoryFilter">Category</label>
+          <select class="form-select form-select-sm" id="reqCategoryFilter" name="category" onchange="this.form.requestSubmit()">
+            <?php foreach ($category_tabs as $cat_k => $tab): ?>
+              <option value="<?= htmlspecialchars($cat_k) ?>" <?= $selected_cat === $cat_k ? 'selected' : '' ?>><?= htmlspecialchars($tab['label']) ?> (<?= $tab['count'] ?>)</option>
+            <?php endforeach; ?>
+          </select>
+          <noscript><button class="btn btn-sm btn-outline-primary" type="submit">Apply</button></noscript>
+        </form>
         <!-- Client-Side Quick Live Filter -->
         <div class="table-quick-filter">
           <i class="fas fa-search"></i>
-          <input type="text" id="liveTableSearch" placeholder="Filter this page...">
+          <input type="text" id="liveTableSearch" aria-label="Filter records on this page" placeholder="Filter this page...">
         </div>
 
         <!-- Per-Page Selector -->
-        <select class="form-select form-select-sm" style="width: auto; font-size: 0.74rem; height: 27px; padding-top: 2px; padding-bottom: 2px;" onchange="location = this.value;">
+        <select class="form-select form-select-sm" aria-label="Records per page" onchange="location = this.value;">
           <option value="<?= htmlspecialchars(build_req_url(['per_page' => 10, 'page' => 1])) ?>" <?= $per_page == 10 ? 'selected' : '' ?>>10 / page</option>
           <option value="<?= htmlspecialchars(build_req_url(['per_page' => 15, 'page' => 1])) ?>" <?= $per_page == 15 ? 'selected' : '' ?>>15 / page</option>
           <option value="<?= htmlspecialchars(build_req_url(['per_page' => 25, 'page' => 1])) ?>" <?= $per_page == 25 ? 'selected' : '' ?>>25 / page</option>

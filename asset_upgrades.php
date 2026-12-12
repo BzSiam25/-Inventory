@@ -117,6 +117,7 @@ $h = static fn($value): string => htmlspecialchars((string)$value, ENT_QUOTES | 
 $url = static fn(array $params = []): string => 'asset_upgrades.php?' . http_build_query(['company' => $office] + $params);
 $filters = array_intersect_key($_GET, array_flip(['asset', 'employee', 'date', 'requisition']));
 $showHistory = !$canWrite || ($_GET['view'] ?? '') === 'history' || $filters !== [] || $page > 1;
+$canOpenPendingDetails = $canWrite && inventory_can_module($pdo, 'stock_in');
 $historyUrl = static fn(array $params = []): string => $url(['view' => 'history'] + $params);
 $now = (new DateTimeImmutable('now', new DateTimeZone('Asia/Dhaka')))->format('Y-m-d\TH:i');
 ?>
@@ -127,7 +128,7 @@ $now = (new DateTimeImmutable('now', new DateTimeZone('Asia/Dhaka')))->format('Y
     <title>Asset Upgrades | Purbani IT Inventory</title>
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/css/bootstrap.min.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
-    <link rel="stylesheet" href="css/asset_upgrades.css?v=4">
+    <link rel="stylesheet" href="css/asset_upgrades.css?v=7">
 </head>
 <body><div class="container-fluid p-0"><div class="row g-0">
 <?php require __DIR__ . '/sidebar.php'; ?>
@@ -196,17 +197,26 @@ $now = (new DateTimeImmutable('now', new DateTimeZone('Asia/Dhaka')))->format('Y
         <?php endif; ?>
     <?php else: ?>
         <?php if (!$showHistory): ?>
-            <section id="upgradeEntry" data-office="<?= $h($office) ?>" data-csrf="<?= $h($secret) ?>">
+            <section id="upgradeEntry" data-office="<?= $h($office) ?>" data-csrf="<?= $h($secret) ?>" data-can-open-pending="<?= $canOpenPendingDetails ? '1' : '0' ?>">
                 <form id="upgradeForm">
                     <div class="upgrade-editor">
                     <section class="upgrade-card upgrade-section upgrade-device-panel" aria-labelledby="upgradeDeviceTitle">
                         <h2 id="upgradeDeviceTitle">Device</h2>
                         <div class="upgrade-fields upgrade-device-fields">
                             <div><label for="upgradeTargetSearch">Asset tag, hardware serial or Employee ID</label>
-                                <div class="upgrade-search"><input class="form-control" type="search" id="upgradeTargetSearch" maxlength="150"><button type="button" class="btn btn-outline-primary" id="upgradeFind"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> Find device</button></div>
+                                <div class="upgrade-search"><input class="form-control" type="search" id="upgradeTargetSearch" maxlength="150" autocomplete="off" aria-describedby="upgradeTargetStatus"><button type="button" class="btn btn-outline-primary" id="upgradeFind"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> Find device</button></div>
+                                <p class="upgrade-target-status" id="upgradeTargetStatus" role="status"></p>
                             </div>
-                            <label class="upgrade-target">Target device<select class="form-select" id="upgradeTarget" required><option value="">Find a device first</option></select></label>
+                            <div id="upgradeTargetResults" hidden>
+                                <label for="upgradeTarget">Matching devices</label>
+                                <select class="form-select" id="upgradeTarget" aria-describedby="upgradeTargetStatus"></select>
+                            </div>
                             <div id="upgradeHolder" aria-live="polite"></div>
+                            <section class="upgrade-configuration" id="upgradeConfiguration" aria-labelledby="upgradeConfigurationTitle" hidden>
+                                <h3 id="upgradeConfigurationTitle">Current configuration</h3>
+                                <p id="upgradeConfigurationStatus" role="status"></p>
+                                <dl id="upgradeConfigurationFields"></dl>
+                            </section>
                             <label>Work date and time (Dhaka)<input class="form-control" type="datetime-local" id="upgradeDate" value="<?= $h($now) ?>" required></label>
                         </div>
                         <label class="upgrade-note">Notes <span>(optional)</span><textarea class="form-control" id="upgradeNote" maxlength="1000" rows="3"></textarea></label>
@@ -228,9 +238,10 @@ $now = (new DateTimeImmutable('now', new DateTimeZone('Asia/Dhaka')))->format('Y
                             <div class="upgrade-fields upgrade-stock-fields">
                                 <label>Stock source<select class="form-select" data-field="source"><option value="new">New Stock In</option><option value="old">Old Stock In</option></select></label>
                                 <div class="upgrade-stock-search"><label>Find component<input class="form-control" type="search" data-field="term" maxlength="150"></label><button type="button" class="btn btn-outline-primary" data-action="stock">Find stock</button></div>
-                                <label>Stock record<select class="form-select" data-field="id" required><option value="">Find stock first</option></select></label>
+                                <label>Stock record<select class="form-select" data-field="id" required><option value="">Loading stock…</option></select></label>
                                 <label>Quantity<input class="form-control" type="number" data-field="quantity" min="1" step="1" value="1" required></label>
                             </div>
+                            <div class="upgrade-pending-stock" data-pending-stock></div>
                             <div data-source-details></div>
                             <button type="button" class="btn btn-sm upgrade-remove" data-action="remove" hidden><i class="fa-solid fa-xmark" aria-hidden="true"></i> Remove component</button>
                         </fieldset>
@@ -284,5 +295,5 @@ $now = (new DateTimeImmutable('now', new DateTimeZone('Asia/Dhaka')))->format('Y
     <?php endif; ?>
     </div>
 </main></div></div>
-<script src="js/asset_upgrades.js?v=4" defer></script>
+<script src="js/asset_upgrades.js?v=7" defer></script>
 </body></html>

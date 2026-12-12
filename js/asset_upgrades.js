@@ -9,10 +9,14 @@
     const status = byId('upgradeStatus');
     const previewButton = byId('upgradePreviewButton');
     const confirm = byId('upgradeConfirm');
+    const configuration = byId('upgradeConfiguration');
+    const configurationStatus = byId('upgradeConfigurationStatus');
+    const configurationFields = byId('upgradeConfigurationFields');
     let target;
     let selection;
     let version = 0;
     let targetRequest = 0;
+    let pendingTarget = null;
 
     function message(value) {
         status.textContent = value;
@@ -31,6 +35,7 @@
         const url = new URL('asset_upgrades.php', location.href);
         url.search = new URLSearchParams({ company: entry.dataset.office, api, ...parameters });
         const options = { cache: 'no-store', headers: { Accept: 'application/json' } };
+        if (api === 'target' || api === 'targets') options.signal = AbortSignal.timeout(8000);
         if (body) {
             options.method = 'POST';
             options.headers['Content-Type'] = 'application/json';
@@ -39,7 +44,9 @@
         }
         const response = await fetch(url, options);
         const data = await response.json();
-        if (!response.ok || data.error) throw new Error(data.error || 'Unable to load upgrade data.');
+        if (!response.ok || data.error) {
+            throw Object.assign(new Error(data.error || 'Unable to load upgrade data.'), { status: response.status });
+        }
         return data.data;
     }
 
@@ -118,6 +125,7 @@
         const line = byId('upgradeLineTemplate').content.firstElementChild.cloneNode(true);
         const field = name => line.querySelector('[data-field="' + name + '"]');
         const details = line.querySelector('[data-source-details]');
+        const pendingStock = line.querySelector('[data-pending-stock]');
         const stockButton = line.querySelector('[data-action="stock"]');
         const stockSelect = field('id');
         searchOnEnter(field('term'), stockButton);
@@ -125,12 +133,12 @@
         function resetStock() {
             stockRequest++;
             details.replaceChildren();
-            fillSelect(stockSelect, [], 'Find stock first');
+            pendingStock.replaceChildren();
             field('quantity').value = '1';
             field('quantity').removeAttribute('max');
         }
-        field('type').addEventListener('change', () => { updateBefore(line); resetStock(); });
-        field('source').addEventListener('change', resetStock);
+        field('type').addEventListener('change', () => { updateBefore(line); loadStock(); });
+        field('source').addEventListener('change', loadStock);
         line.querySelector('[data-action="remove"]').addEventListener('click', () => {
             if (lines.children.length === 1) return;
             line.remove();
@@ -138,27 +146,52 @@
             updateLineControls();
             byId('upgradeAddLine').focus();
         });
-        stockButton.addEventListener('click', async () => {
+        async function loadStock() {
             resetStock();
             invalidate();
             message('');
-            fillSelect(stockSelect, [], 'Searching…');
+            fillSelect(stockSelect, [], 'Loading stock…');
             const stamp = stockRequest;
             setBusy(stockButton, true);
             try {
                 const stock = await request('sources', { source: field('source').value, type: field('type').value, q: field('term').value });
                 if (stamp !== stockRequest || !line.isConnected) return;
-                fillSelect(stockSelect, stock, stock.length ? 'Select stock' : 'No eligible stock',
+                const available = stock.filter(row => row.available > 0);
+                const pending = stock.filter(row => row.status === 'pending_details');
+                const emptyLabel = pending.length ? 'No approved stock available' : 'No available stock';
+                fillSelect(stockSelect, available, available.length ? 'Select stock' : emptyLabel,
                     row => [row.name, row.model, row.serial || row.tag || '#' + row.id, row.available + ' available'].filter(Boolean).join(' · '));
+                if (pending.length) {
+                    const heading = document.createElement('p');
+                    heading.textContent = 'Received stock awaiting approval';
+                    const list = document.createElement('ul');
+                    for (const row of pending) {
+                        const item = document.createElement('li');
+                        const label = [row.name, row.model, row.requisition].filter(Boolean).join(' · ');
+                        if (entry.dataset.canOpenPending === '1') {
+                            const link = document.createElement('a');
+                            link.href = 'pending_details.php#pending-stock-unit-' + row.id;
+                            link.target = '_blank';
+                            link.rel = 'noopener';
+                            link.textContent = 'Open Pending Details';
+                            item.append(label + ' · ', link);
+                        } else {
+                            item.textContent = label;
+                        }
+                        list.append(item);
+                    }
+                    pendingStock.append(heading, list);
+                }
             } catch (error) {
                 if (stamp === stockRequest) {
                     fillSelect(stockSelect, [], 'Search unavailable');
                     message(error.message);
                 }
             } finally {
-                setBusy(stockButton, false);
+                if (stamp === stockRequest) setBusy(stockButton, false);
             }
-        });
+        }
+        stockButton.addEventListener('click', loadStock);
         field('id').addEventListener('change', async () => {
             const stamp = ++stockRequest;
             details.replaceChildren();
@@ -176,6 +209,7 @@
         lines.append(line);
         updateBefore(line);
         updateLineControls();
+        loadStock();
         return line;
     }
     addLine();
@@ -187,54 +221,158 @@
         target = data;
         const holder = byId('upgradeHolder');
         holder.replaceChildren();
+        configurationFields.replaceChildren();
+        configuration.hidden = !data;
+        configurationStatus.textContent = '';
         if (data) {
             const device = document.createElement('strong');
             device.textContent = [data.tag, data.model, data.serial].filter(Boolean).join(' · ');
             const employee = document.createElement('span');
             employee.textContent = [data.employee.holder_label, data.employee.emp_id, data.employee.emp_dept].filter(Boolean).join(' · ');
             holder.append(device, employee);
+            for (const {label, value} of data.configuration || []) {
+                const row = document.createElement('div');
+                const name = document.createElement('dt');
+                const spec = document.createElement('dd');
+                name.textContent = label;
+                spec.textContent = value;
+                row.append(name, spec);
+                configurationFields.append(row);
+            }
+            if (!configurationFields.children.length) configurationStatus.textContent = 'No configuration recorded.';
         }
         for (const line of lines.children) updateBefore(line);
     }
     const targetSearch = byId('upgradeTargetSearch');
     const findButton = byId('upgradeFind');
+    const targetResults = byId('upgradeTargetResults');
+    const targetStatus = byId('upgradeTargetStatus');
+    let searchTimer;
     searchOnEnter(targetSearch, findButton);
-    findButton.addEventListener('click', async () => {
+
+    function resetTargetSearch() {
+        clearTimeout(searchTimer);
         const stamp = ++targetRequest;
         invalidate();
         message('');
         showTarget(null);
-        fillSelect(targetSelect, [], 'Searching…');
+        targetSelect.replaceChildren();
+        targetSelect.removeAttribute('size');
+        targetResults.hidden = true;
+        targetStatus.textContent = '';
+        setBusy(findButton, false);
+        return stamp;
+    }
+
+    async function findTargets(term, stamp) {
+        targetStatus.textContent = 'Finding devices…';
         setBusy(findButton, true);
         try {
-            const matches = await request('targets', { q: targetSearch.value });
+            const matches = await request('targets', { q: term });
             if (stamp !== targetRequest) return;
-            fillSelect(targetSelect, matches, matches.length ? 'Select a device' : 'No devices found',
-                row => [row.tag, row.model, row.serial].filter(Boolean).join(' · '));
+            if (!matches.length) {
+                targetStatus.textContent = 'No devices found in this office. Check the ID, tag or serial.';
+                return;
+            }
+            const options = matches.map(row => new Option([row.tag, row.model, row.serial].filter(Boolean).join(' · '), row.id));
+            targetSelect.replaceChildren(...options);
+            if (matches.length === 1) {
+                targetStatus.textContent = 'One device found and selected.';
+                setBusy(findButton, false);
+                selectTarget();
+                return;
+            }
+            targetSelect.selectedIndex = -1;
+            targetSelect.size = Math.min(matches.length, 5);
+            targetResults.hidden = false;
+            targetStatus.textContent = matches.length + ' matches shown. Choose a device below.';
         } catch (error) {
             if (stamp === targetRequest) {
-                fillSelect(targetSelect, [], 'Search unavailable');
-                message(error.message);
+                targetStatus.textContent = error.status === 403 ? error.message : 'Device search unavailable. Try again.';
             }
         } finally {
-            setBusy(findButton, false);
+            if (stamp === targetRequest) setBusy(findButton, false);
+        }
+    }
+
+    targetSearch.addEventListener('input', () => {
+        const stamp = resetTargetSearch();
+        const term = targetSearch.value.trim();
+        if (term.length >= 2) searchTimer = setTimeout(() => findTargets(term, stamp), 300);
+    });
+    findButton.addEventListener('click', () => {
+        const stamp = resetTargetSearch();
+        const term = targetSearch.value.trim();
+        if (term) {
+            findTargets(term, stamp);
+        } else {
+            targetStatus.textContent = 'Enter an employee ID, asset tag or hardware serial.';
+            targetSearch.focus();
         }
     });
-    targetSelect.addEventListener('change', async () => {
+    async function loadTarget(id, stamp) {
+        pendingTarget = stamp;
+        try {
+            const current = await request('target', { id });
+            if (stamp !== targetRequest) return;
+            if (!target || current.version !== target.version) {
+                if (target) {
+                    const wasReviewing = Boolean(selection);
+                    invalidate();
+                    if (wasReviewing) message('Device details changed. Review a fresh preview before confirming.');
+                }
+                showTarget(current);
+            } else {
+                configurationStatus.textContent = configurationFields.children.length ? '' : 'No configuration recorded.';
+            }
+        } catch (error) {
+            if (stamp !== targetRequest) return;
+            if (error.status === 403 || error.status === 422) {
+                invalidate();
+                showTarget(null);
+            }
+            configuration.hidden = false;
+            configurationStatus.textContent = target ? 'Refresh unavailable. Showing the last loaded values.' : 'Current configuration unavailable.';
+        } finally {
+            if (pendingTarget === stamp) pendingTarget = null;
+        }
+    }
+
+    function selectTarget() {
         const stamp = ++targetRequest;
+        invalidate();
         showTarget(null);
         if (!targetSelect.value) return;
-        try {
-            const current = await request('target', { id: targetSelect.value });
-            if (stamp === targetRequest) showTarget(current);
-        } catch (error) {
-            if (stamp === targetRequest) message(error.message);
+        configuration.hidden = false;
+        configurationStatus.textContent = 'Loading configuration…';
+        loadTarget(targetSelect.value, stamp);
+    }
+    targetSelect.addEventListener('change', () => {
+        if (targetSelect.value) targetStatus.textContent = 'Device selected.';
+        selectTarget();
+    });
+    function refreshTarget() {
+        if (!document.hidden && !confirm.disabled && targetSelect.value && pendingTarget !== targetRequest) {
+            loadTarget(targetSelect.value, targetRequest);
+        }
+    }
+    setInterval(refreshTarget, 10000);
+    document.addEventListener('visibilitychange', refreshTarget);
+    window.addEventListener('focus', () => {
+        for (const line of lines.children) {
+            if (!line.querySelector('[data-field="id"]').value && line.querySelector('[data-pending-stock]').children.length) {
+                line.querySelector('[data-action="stock"]').click();
+            }
         }
     });
 
     form.addEventListener('submit', async event => {
         event.preventDefault();
-        if (!target) { message('Select a target device first.'); return; }
+        if (!target) {
+            message('Find and select a device before previewing.');
+            (targetResults.hidden ? targetSearch : targetSelect).focus();
+            return;
+        }
         invalidate();
         const stamp = version;
         const payload = {
