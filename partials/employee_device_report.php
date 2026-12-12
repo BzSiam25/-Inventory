@@ -1,18 +1,13 @@
 <?php if (!isset($report, $escape)) return; ?>
 <?php if (!$report['employee'] && !$report['devices']): ?>
-<p class="device-panel device-message">Employee ID <?= $escape($report['id']) ?> was not found in the accessible records.</p>
+<p class="device-message" role="status">Employee ID <?= $escape($report['id']) ?> was not found in the accessible records.</p>
 <?php else: ?>
-<section class="device-panel" data-printable-report>
-    <header class="device-person">
-        <div class="device-identity">
-            <span class="device-person-icon" aria-hidden="true"><i class="fas fa-id-card"></i></span>
-            <div>
-                <h2><?= $escape($report['employee']['name'] ?? 'Employee device report') ?></h2>
-                <p>Employee ID <strong><?= $escape($report['id']) ?></strong></p>
-            </div>
-        </div>
-        <p class="device-snapshot"><i class="far fa-clock" aria-hidden="true"></i> As of <?= $escape($report['as_of']) ?></p>
-    </header>
+<section class="device-report-layout" data-printable-report aria-label="Employee device report">
+    <section class="device-panel device-profile" aria-labelledby="deviceEmployeeName">
+        <header class="device-person">
+            <h2 id="deviceEmployeeName"><?= $escape($report['employee']['name'] ?? 'Employee device report') ?></h2>
+            <p>Employee ID <strong><?= $escape($report['id']) ?></strong></p>
+        </header>
     <?php if ($report['employee']): ?>
     <dl class="device-details">
         <?php foreach (['designation' => 'Designation', 'department' => 'Department', 'section' => 'Section', 'company' => 'Employee office'] as $key => $label): ?>
@@ -20,18 +15,26 @@
         <?php endforeach; ?>
     </dl>
     <?php endif; ?>
-    <div class="device-summary" aria-label="Device totals">
-        <div class="device-total"><span>Total devices</span><strong><?= count($report['devices']) ?></strong></div>
+    </section>
+    <section class="device-panel device-inventory" aria-labelledby="deviceInventoryTitle">
+    <header class="device-inventory-header">
+        <div class="device-inventory-heading">
+            <h3 id="deviceInventoryTitle">Assigned devices</h3>
+            <span class="device-total"><?= count($report['devices']) ?> total</span>
+        </div>
+        <p class="device-snapshot">As of <?= $escape($report['as_of']) ?></p>
+    </header>
+    <?php if ($report['counts']): ?>
+    <dl class="device-summary" aria-label="Devices by category">
         <?php foreach ($report['counts'] as $category => $count): ?>
-        <div><span><?= $escape($category) ?></span><strong><?= $count ?></strong></div>
+        <div><dt><?= $escape($category) ?></dt><dd><?= $count ?></dd></div>
         <?php endforeach; ?>
-    </div>
-    <div class="device-inventory">
-    <h3 id="deviceInventoryTitle">Assigned devices</h3>
+    </dl>
+    <?php endif; ?>
     <?php if (!$report['devices']): ?>
         <p class="device-empty">No devices are currently assigned to this employee.</p>
     <?php else: ?>
-    <div class="device-table-scroll" tabindex="0" role="region" aria-labelledby="deviceInventoryTitle">
+    <div class="device-table-scroll" tabindex="0" role="region" aria-label="Assigned devices table">
         <table class="device-table">
             <caption class="visually-hidden">Currently assigned devices</caption>
             <thead><tr><th scope="col">Category</th><th scope="col">Asset tag</th><th scope="col">Product serial</th><th scope="col">Brand / Model</th><th scope="col">Office</th><th scope="col">Condition</th><th scope="col">Received on</th></tr></thead>
@@ -51,6 +54,6 @@
         </table>
     </div>
     <?php endif; ?>
-    </div>
+    </section>
 </section>
 <?php endif; ?>
