@@ -244,6 +244,8 @@ body {
 #mainSidebar .nav-link.active{color:#fff!important;background:#1c365d;border-color:#315481;box-shadow:inset 3px 0 #5799ff}
 #mainSidebar .nav-link.active>i{color:#80b3ff!important}
 #mainSidebar .sidebar-collapse-toggle[aria-expanded="true"]:not(.active){background:#17253d;color:#e5edfa!important}
+#mainSidebar .sidebar-collapse-toggle[aria-expanded="true"]>.fa-chevron-down{transform:rotate(180deg)}
+#mainSidebar .sidebar-collapse-toggle>.fa-chevron-down{transition:transform .16s ease}
 #mainSidebar .collapse>.nav{margin:4px 10px 7px 25px;padding:0 0 0 7px;border-left:1px solid #30445f;max-width:calc(100% - 35px)}
 #mainSidebar .collapse .collapse>.nav{margin:2px 0 4px 14px;padding:0 0 0 7px;border-left:1px solid #3c5476;max-width:calc(100% - 14px)}
 #mainSidebar .nav-item .collapse .nav-link{margin:2px 0!important;padding:7px 8px!important;font-size:11.5px!important;min-height:33px;color:#a9bdd8!important;gap:8px}
@@ -253,7 +255,7 @@ body {
 #mainSidebar .btn-danger{margin:8px!important;width:calc(100% - 16px);font-size:12px!important;padding:9px 12px!important;background:#401e2b!important;border-color:#673044!important;color:#ffadb6!important}
 #mainSidebar .nav-link:focus-visible,#mainSidebar .btn-danger:focus-visible{outline:2px solid #80b3ff;outline-offset:1px}
 @media(max-width:768px){#mainSidebar .nav-link{min-height:40px}#mainSidebar>.sidebar-logo-container{justify-content:space-between;padding:17px 20px;min-height:82px}}
-@media(prefers-reduced-motion:reduce){#mainSidebar .nav-link{transition:none}}
+@media(prefers-reduced-motion:reduce){#mainSidebar .nav-link,#mainSidebar .sidebar-collapse-toggle>.fa-chevron-down{transition:none!important}}
 /* Compact desktop navigation, with matching content width. */
 @media(min-width:769px){
  #mainSidebar{width:var(--inventory-sidebar-width,205px)!important;max-width:var(--inventory-sidebar-width,205px);flex:0 0 var(--inventory-sidebar-width,205px)!important}
@@ -308,13 +310,46 @@ body {
 <a href="index.php" title="Go to Landing Homepage"><img src="img/logo.png" alt="Purbani Logo"></a>
 <button type="button" class="btn-close btn-close-white d-md-none ms-auto me-1" id="closeSidebarBtn" aria-label="Close menu"></button>
 </div>
-<?php ob_start(); ?>
+<?php
+$currentPage = basename($_SERVER['PHP_SELF']);
+$filterSidebarLinks = static function (string $links) use ($pdo): string {
+    static $allowedModules = [];
+    return preg_replace_callback('~<li class="nav-item"><a href="([^"?]+)(?:[^"]*)"[\s\S]*?</a></li>~', static function ($match) use ($pdo, &$allowedModules) {
+        $modules = inventory_route_modules(basename($match[1]));
+        foreach ($modules as $module) {
+            if ($allowedModules[$module] ??= inventory_can_module($pdo, $module)) {
+                return $match[0];
+            }
+        }
+        return $modules ? '' : $match[0];
+    }, $links);
+};
+$renderSidebarSection = static function (string $id, string $label, string $icon, string $links) use ($filterSidebarLinks): void {
+    $links = $filterSidebarLinks($links);
+    if (trim($links) === '') {
+        return;
+    }
+    $active = (bool)preg_match('/class="nav-link\s+active"/', $links);
+    ?>
+    <li class="nav-item">
+        <a class="nav-link sidebar-collapse-toggle <?= $active ? 'active' : '' ?>" href="#<?= $id ?>" role="button" aria-controls="<?= $id ?>" aria-expanded="<?= $active ? 'true' : 'false' ?>">
+            <i class="fas <?= $icon ?>" aria-hidden="true"></i><span><?= $label ?></span><i class="fas fa-chevron-down" aria-hidden="true"></i>
+        </a>
+        <div class="collapse <?= $active ? 'show' : '' ?>" id="<?= $id ?>">
+            <ul class="nav flex-column"><?= $links ?></ul>
+        </div>
+    </li>
+    <?php
+};
+ob_start();
+?>
 <ul class="nav flex-column mb-auto">
-<?php $currentPage = basename($_SERVER['PHP_SELF']); ?>
 <li class="nav-item"><a href="dashboard.php" class="nav-link <?= $currentPage == 'dashboard.php' ? 'active' : '' ?>"><i class="fas fa-home"></i> <span>Dashboard</span></a></li>
+<?php ob_start(); ?>
 <li class="nav-item"><a href="upload.php" class="nav-link <?= $currentPage == 'upload.php' ? 'active' : '' ?>"><i class="fas fa-upload"></i> <span>Upload</span></a></li>
-<li class="nav-item"><a href="recyclebin.php" class="nav-link <?= $currentPage == 'recyclebin.php' ? 'active' : '' ?>"><i class="fas fa-trash-restore"></i> <span>Recycle Item</span></a></li>
 <li class="nav-item"><a href="all_table_data.php" class="nav-link <?= $currentPage == 'all_table_data.php' ? 'active' : '' ?>"><i class="fas fa-table"></i> <span>ALL Table Data</span></a></li>
+<li class="nav-item"><a href="recyclebin.php" class="nav-link <?= $currentPage == 'recyclebin.php' ? 'active' : '' ?>"><i class="fas fa-trash-restore"></i> <span>Recycle Item</span></a></li>
+<?php $renderSidebarSection('inventoryDataMenu', 'Inventory Data', 'fa-database', ob_get_clean()); ?>
 <?php
 $navigation_companies=get_factory_names();
 $navigation_company=is_super_admin()?trim((string)($_GET['company']??$short_code??$_SESSION['inventory_navigation_company']??'HO')):get_user_company();
@@ -378,7 +413,7 @@ $canAnyStockIn = inventory_can_module($pdo, 'main_stock') || inventory_can_modul
 $requisitionPages = ['product_requisition.php', 'email_requisition.php', 'service_requisition.php', 'print_service_req.php', 'requisition_history.php', 'due_products.php'];
 $isRequisitionActive = in_array($currentPage, $requisitionPages);
 ?>
-<a class="nav-link sidebar-collapse-toggle <?= $isRequisitionActive ? 'active' : '' ?>" href="#requisitionMenu" role="button" aria-expanded="<?= $isRequisitionActive ? 'true' : 'false' ?>">
+<a class="nav-link sidebar-collapse-toggle <?= $isRequisitionActive ? 'active' : '' ?>" href="#requisitionMenu" role="button" aria-controls="requisitionMenu" aria-expanded="<?= $isRequisitionActive ? 'true' : 'false' ?>">
 <i class="fas fa-clipboard-list"></i> <span>Requisition</span>
 <i class="fas fa-chevron-down ms-auto" style="font-size: 12px; transition: transform 0.3s ease;"></i>
 </a>
@@ -393,6 +428,7 @@ $isRequisitionActive = in_array($currentPage, $requisitionPages);
 </div>
 </li>
 
+<?php ob_start(); ?>
 <?php if ($is_super_admin || $is_admin || inventory_can_module($pdo,'email') || inventory_can_module($pdo,'system')): ?>
 <li class="nav-item"><a href="email_info.php?relock=1" class="nav-link <?= $currentPage == 'email_info.php' ? 'active' : '' ?>"><i class="fas fa-envelope"></i> <span>Email Info</span></a></li>
 <li class="nav-item"><a href="system_info.php?relock=1" class="nav-link <?= $currentPage == 'system_info.php' ? 'active' : '' ?>"><i class="fas fa-desktop"></i> <span>System Info</span></a></li>
@@ -400,6 +436,9 @@ $isRequisitionActive = in_array($currentPage, $requisitionPages);
 <li class="nav-item"><a href="resign.php" class="nav-link <?= $currentPage == 'resign.php' ? 'active' : '' ?>"><i class="fas fa-user-times"></i> <span>IT Clearance</span></a></li>
 <li class="nav-item"><a href="repair_management.php" class="nav-link <?= $currentPage == 'repair_management.php' ? 'active' : '' ?>"><i class="fas fa-wrench"></i> <span>Repair & Maintenance</span></a></li>
 <li class="nav-item"><a href="user_history.php" class="nav-link <?= $currentPage == 'user_history.php' ? 'active' : '' ?>"><i class="fas fa-history"></i> <span>Resigned User Info</span></a></li>
+<?php $renderSidebarSection('itOperationsMenu', 'IT Operations', 'fa-screwdriver-wrench', ob_get_clean()); ?>
+
+<?php ob_start(); ?>
 <li class="nav-item"><a href="manage_employees.php" class="nav-link <?= $currentPage == 'manage_employees.php' ? 'active' : '' ?>"><i class="fas fa-users-cog"></i> <span>Manage Employees</span></a></li>
 <?php if ($is_super_admin): ?>
 <li class="nav-item"><a href="manage_categories.php" class="nav-link <?= $currentPage == 'manage_categories.php' ? 'active' : '' ?>"><i class="fas fa-tags"></i> <span>Manage Categories</span></a></li>
@@ -408,12 +447,9 @@ $isRequisitionActive = in_array($currentPage, $requisitionPages);
 <?php endif; ?>
 <?php if (!$is_super_admin && is_company_admin()): ?><li class="nav-item"><a href="company_admins_logs.php" class="nav-link <?= $currentPage === 'company_admins_logs.php' ? 'active' : '' ?>"><i class="fas fa-user-shield"></i><span>Manage Moderators</span></a></li><?php endif; ?>
 <li class="nav-item"><a href="password_reset.php" class="nav-link <?= $currentPage === 'password_reset.php' ? 'active' : '' ?>"><i class="fas fa-key"></i> <span>Password Reset</span></a></li>
+<?php $renderSidebarSection('administrationMenu', 'Administration', 'fa-user-shield', ob_get_clean()); ?>
 </ul>
-<?php
-$moduleNav=ob_get_clean();
-$moduleNav=preg_replace_callback('~<li class="nav-item"><a href="([^"?]+)(?:[^"]*)"[\s\S]*?</a></li>~',function($match)use($pdo){$keys=inventory_route_modules(basename($match[1]));foreach($keys as $key)if(inventory_can_module($pdo,$key))return $match[0];return $keys?'':$match[0];},$moduleNav);
-echo $moduleNav;
-?>
+<?= $filterSidebarLinks(ob_get_clean()) ?>
 <a href="logout.php" class="btn btn-danger mt-auto" style="font-size: 14px; padding: 10px; margin: 10px 15px; font-weight: bold; border-radius: 8px;"><i class="fas fa-sign-out-alt"></i> Logout</a>
 </div>
 <?php include 'toast.php'; ?>
@@ -448,32 +484,39 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     });
 
-    var collapseToggles = document.querySelectorAll('.sidebar-column .sidebar-collapse-toggle');
-    collapseToggles.forEach(function(toggleEl) {
-        toggleEl.addEventListener('click', function(e) {
-            e.preventDefault();
-            var targetId = this.getAttribute('href') || this.getAttribute('data-bs-target');
-            if (targetId) {
-                var targetEl = document.querySelector(targetId);
-                if (targetEl) {
-                    var isShown = targetEl.classList.contains('show');
-                    if (isShown) {
-                        targetEl.classList.remove('show');
-                        this.setAttribute('aria-expanded', 'false');
-                    } else {
-                        targetEl.classList.add('show');
-                        this.setAttribute('aria-expanded', 'true');
-                    }
-                    // Save scroll position after expanding/collapsing submenus
-                    if (sidebar) {
-                        setTimeout(function() {
-                            sessionStorage.setItem('sidebar_scroll_pos', sidebar.scrollTop);
-                        }, 50);
+    if (sidebar) {
+        const topLevel = sidebar.querySelectorAll(':scope > .nav > .nav-item > .sidebar-collapse-toggle');
+        const submenus = new Map();
+        for (const toggle of sidebar.querySelectorAll('.sidebar-collapse-toggle')) {
+            const panel = document.getElementById(toggle.getAttribute('aria-controls'));
+            if (panel) submenus.set(toggle, panel);
+        }
+        function setSection(toggle, open) {
+            const panel = submenus.get(toggle);
+            if (!panel) return;
+            panel.classList.toggle('show', open);
+            toggle.setAttribute('aria-expanded', String(open));
+        }
+        for (const [toggle, panel] of submenus) {
+            toggle.addEventListener('click', event => {
+                event.preventDefault();
+                const opening = !panel.classList.contains('show');
+                if (opening && toggle.matches('#mainSidebar > .nav > .nav-item > .sidebar-collapse-toggle')) {
+                    for (const other of topLevel) {
+                        if (other !== toggle) setSection(other, false);
                     }
                 }
-            }
-        });
-    });
+                setSection(toggle, opening);
+                sessionStorage.setItem('sidebar_scroll_pos', sidebar.scrollTop);
+            });
+            toggle.addEventListener('keydown', event => {
+                if (event.key === ' ') {
+                    event.preventDefault();
+                    toggle.click();
+                }
+            });
+        }
+    }
 
     // Mobile Off-Canvas Drawer Logic
     var backdrop = document.getElementById('sidebarBackdrop');
@@ -564,7 +607,11 @@ document.addEventListener('DOMContentLoaded', function() {
   if(label){link.setAttribute('aria-label',label);if(!link.title)link.title=label;}
  }
  side.addEventListener('click',event=>{
-  if(innerWidth>768&&event.target.closest('.sidebar-collapse-toggle')&&root.classList.contains('inventory-menu-compact'))compact(false);
+  const section=event.target.closest('.sidebar-collapse-toggle');
+  if(innerWidth>768&&section&&root.classList.contains('inventory-menu-compact')){
+   compact(false);
+   if(section.getAttribute('aria-expanded')==='true'){event.preventDefault();event.stopPropagation();}
+  }
  },true);
  function mobileFallback(){
   const button=document.querySelector('.inventory-menu-mobile');

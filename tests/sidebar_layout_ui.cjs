@@ -7,4 +7,21 @@ const transferStyles=await transferLinks.evaluateAll(links=>links.map(link=>{
  return [style.paddingInlineStart,style.fontSize,link.querySelector('span').getBoundingClientRect().left];
 }));
 assert.deepEqual(transferStyles,[transferStyles[0],transferStyles[0],transferStyles[0]],'Transfer submenu peers should have aligned labels and matching font sizes');
-const clipped=await p.locator('#mainSidebar .nav-link>span').evaluateAll(nodes=>nodes.filter(e=>e.getBoundingClientRect().width>0&&e.scrollWidth>e.clientWidth+1).map(e=>e.textContent));assert.deepEqual(clipped,[],'Menu labels clipped');await p.locator('a[href="#transferMenu"]').click();assert.equal(await p.locator('#transferMenu').evaluate(e=>e.classList.contains('show')),false);console.log('PASS: narrow sidebar labels fit and transfer submenu opens/closes.');}finally{await b.close();}})().catch(e=>{console.error(e);process.exit(1)});
+const clipped=await p.locator('#mainSidebar .nav-link>span').evaluateAll(nodes=>nodes.filter(e=>e.getBoundingClientRect().width>0&&e.scrollWidth>e.clientWidth+1).map(e=>e.textContent));assert.deepEqual(clipped,[],'Menu labels clipped');await p.locator('a[href="#transferMenu"]').click();assert.equal(await p.locator('#transferMenu').evaluate(e=>e.classList.contains('show')),false);
+
+const inventory = p.getByRole('button', { name: 'Inventory Data' });
+const operations = p.getByRole('button', { name: 'IT Operations' });
+const admin = p.getByRole('button', { name: 'Administration' });
+assert.equal(await p.locator('#mainSidebar > .nav .collapse.show').count(), 0);
+await inventory.press('Space');
+assert.equal(await inventory.getAttribute('aria-expanded'), 'true');
+assert(await p.getByRole('link', { name: 'Upload', exact: true }).isVisible());
+await operations.click();
+assert.equal(await inventory.getAttribute('aria-expanded'), 'false');
+assert(await p.getByRole('link', { name: 'IT Clearance', exact: true }).isVisible());
+await admin.click();
+assert.equal(await operations.getAttribute('aria-expanded'), 'false');
+assert(await p.getByRole('link', { name: 'Password Reset', exact: true }).isVisible());
+assert(await p.getByRole('link', { name: 'Logout', exact: true }).isVisible());
+console.log('PASS: section navigation, keyboard toggles, and aligned transfer links.');
+}finally{await b.close();}})().catch(e=>{console.error(e);process.exit(1)});
