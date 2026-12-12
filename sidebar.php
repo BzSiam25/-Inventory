@@ -258,8 +258,10 @@ body {
 @media(prefers-reduced-motion:reduce){#mainSidebar .nav-link,#mainSidebar .sidebar-collapse-toggle>.fa-chevron-down{transition:none!important}}
 /* Compact desktop navigation, with matching content width. */
 @media(min-width:769px){
- #mainSidebar{width:var(--inventory-sidebar-width,205px)!important;max-width:var(--inventory-sidebar-width,205px);flex:0 0 var(--inventory-sidebar-width,205px)!important}
- #mainSidebar~.col-md-9,#mainSidebar~.col-lg-10{width:calc(100% - var(--inventory-sidebar-width,205px));max-width:calc(100% - var(--inventory-sidebar-width,205px));flex:1 1 0;min-width:0}
+ :root{--inventory-sidebar-visible-width:var(--inventory-sidebar-width,205px)}
+ html.inventory-menu-compact{--inventory-sidebar-visible-width:60px}
+ #mainSidebar{width:var(--inventory-sidebar-visible-width)!important;max-width:var(--inventory-sidebar-visible-width);flex:0 0 var(--inventory-sidebar-visible-width)!important}
+ #mainSidebar~.col-md-9,#mainSidebar~.col-lg-10{width:calc(100% - var(--inventory-sidebar-visible-width));max-width:calc(100% - var(--inventory-sidebar-visible-width));flex:1 1 0;min-width:0}
  #mainSidebar>.sidebar-logo-container{min-height:70px;padding:14px;margin-bottom:5px}
  #mainSidebar>.sidebar-logo-container img{max-width:105px}
  #mainSidebar .nav-link{padding:6px 9px!important;min-height:33px;font-size:12px!important;margin:1px 6px!important;gap:7px}
@@ -273,8 +275,6 @@ body {
 @media(min-width:769px){
  .inventory-menu-toggle:not(.inventory-menu-mobile){display:grid}
  #mainSidebar>.sidebar-logo-container{gap:8px}
- html.inventory-menu-compact #mainSidebar{width:60px!important;max-width:60px;flex-basis:60px!important}
- html.inventory-menu-compact #mainSidebar~.col-md-9,html.inventory-menu-compact #mainSidebar~.col-lg-10{width:calc(100% - 60px);max-width:calc(100% - 60px)}
  html.inventory-menu-compact #mainSidebar>.sidebar-logo-container{padding:12px 0}
  html.inventory-menu-compact #mainSidebar>.sidebar-logo-container>a,
  html.inventory-menu-compact #mainSidebar .nav-link>span,

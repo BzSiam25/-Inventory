@@ -246,7 +246,7 @@ try {
     .col-md-9.col-lg-10 { background-color: #f8fafc !important; }
   </style>
   <link rel="stylesheet" href="css/dashboard_home.css?v=20261101-2">
-  <link rel="stylesheet" href="css/dashboard_workspace.css?v=20261119-3">
+  <link rel="stylesheet" href="css/dashboard_workspace.css?v=20261119-4">
 
   <script>
     setTimeout(() => {
