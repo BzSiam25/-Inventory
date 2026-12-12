@@ -265,8 +265,31 @@ body {
  #mainSidebar .collapse>.nav{margin:2px 7px 4px 19px;max-width:calc(100% - 26px)}
  #mainSidebar .btn-danger{padding:6px 10px!important;font-size:12px!important}
 }
+.inventory-menu-toggle{display:none;flex:0 0 34px;width:34px;height:34px;place-items:center;border:1px solid #425674;border-radius:6px;background:#17263e;color:#e9f2ff}
+.inventory-menu-toggle span{display:block;width:15px;height:2px;border-radius:2px;background:currentColor;box-shadow:0 -5px currentColor,0 5px currentColor}
+.inventory-menu-toggle:focus-visible{outline:2px solid #80b3ff;outline-offset:2px}
+@media(min-width:769px){
+ .inventory-menu-toggle:not(.inventory-menu-mobile){display:grid}
+ #mainSidebar>.sidebar-logo-container{gap:8px}
+ html.inventory-menu-compact #mainSidebar{width:60px!important;max-width:60px;flex-basis:60px!important}
+ html.inventory-menu-compact #mainSidebar~.col-md-9,html.inventory-menu-compact #mainSidebar~.col-lg-10{width:calc(100% - 60px);max-width:calc(100% - 60px)}
+ html.inventory-menu-compact #mainSidebar>.sidebar-logo-container{padding:12px 0}
+ html.inventory-menu-compact #mainSidebar>.sidebar-logo-container>a,
+ html.inventory-menu-compact #mainSidebar .nav-link>span,
+ html.inventory-menu-compact #mainSidebar .nav-link>.fa-chevron-down,
+ html.inventory-menu-compact #mainSidebar .collapse,
+ html.inventory-menu-compact .inventory-sidebar-resizer{display:none!important}
+ html.inventory-menu-compact #mainSidebar .nav-link{justify-content:center;padding-inline:4px!important}
+ html.inventory-menu-compact #mainSidebar .btn-danger{padding:6px!important;font-size:0!important}
+ html.inventory-menu-compact #mainSidebar .btn-danger i{margin:0!important}
+}
+@media(max-width:768px){
+ .inventory-menu-mobile[data-fallback-visible]{display:grid;position:fixed;right:12px;bottom:12px;z-index:1035}
+}
+@media print{.inventory-menu-toggle{display:none!important}}
 </style>
 <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+<button type="button" class="inventory-menu-toggle inventory-menu-mobile mobile-sidebar-toggle" aria-label="Open navigation" aria-controls="mainSidebar"><span aria-hidden="true"></span></button>
 <div class="col-md-3 col-lg-2 sidebar-column d-flex flex-column" id="mainSidebar">
 <script>
 // Instant scroll restoration before DOM rendering to prevent visual jump
@@ -281,6 +304,7 @@ body {
 })();
 </script>
 <div class="sidebar-logo-container">
+<button type="button" class="inventory-menu-toggle" id="inventoryDesktopMenuToggle" aria-label="Collapse navigation" aria-controls="mainSidebar" aria-expanded="true"><span aria-hidden="true"></span></button>
 <a href="index.php" title="Go to Landing Homepage"><img src="img/logo.png" alt="Purbani Logo"></a>
 <button type="button" class="btn-close btn-close-white d-md-none ms-auto me-1" id="closeSidebarBtn" aria-label="Close menu"></button>
 </div>
@@ -311,7 +335,7 @@ $isTransferMenuActive=in_array($currentPage,['transfer_center.php','internal_tra
 <?php
 $stockInSubPages = ['main_stock_in.php', 'main_stock_product.php', 'stock_in.php', 'pending_details.php', 'stock_in_details.php', 'print_stock_in.php', 'old_stock_in.php', 'return_stock_in.php'];
 $isStockInSubActive = in_array($currentPage, $stockInSubPages, true);
-$trackingPages = array_merge(['product_journey.php', 'employee_devices.php', 'stock_out.php', 'purchase_history.php'], $stockInSubPages);
+$trackingPages = array_merge(['product_journey.php', 'employee_devices.php', 'asset_upgrades.php', 'stock_out.php', 'purchase_history.php'], $stockInSubPages);
 $isTrackingActive = in_array($currentPage, $trackingPages, true);
 $canAnyStockIn = inventory_can_module($pdo, 'main_stock') || inventory_can_module($pdo, 'stock_in') || inventory_can_module($pdo, 'returns');
 ?>
@@ -324,6 +348,9 @@ $canAnyStockIn = inventory_can_module($pdo, 'main_stock') || inventory_can_modul
 <li class="nav-item"><a href="product_journey.php" class="nav-link <?= $currentPage == 'product_journey.php' ? 'active' : '' ?>"><i class="fas fa-route text-info"></i> <span>Product History</span></a></li>
 <?php if (inventory_can_module($pdo, 'journey')): ?>
 <li class="nav-item"><a href="employee_devices.php" class="nav-link <?= $currentPage === 'employee_devices.php' ? 'active' : '' ?>"><i class="fas fa-laptop"></i> <span>Employee Devices</span></a></li>
+<?php endif; ?>
+<?php if (inventory_can_module($pdo, 'asset_upgrades')): ?>
+<li class="nav-item"><a href="asset_upgrades.php" class="nav-link <?= $currentPage === 'asset_upgrades.php' ? 'active' : '' ?>"><i class="fas fa-microchip"></i> <span>Asset Upgrades</span></a></li>
 <?php endif; ?>
 <?php if ($canAnyStockIn): ?>
 <li class="nav-item">
@@ -487,7 +514,7 @@ document.addEventListener('DOMContentLoaded', function() {
     // Attach listener to any sidebar toggle buttons (#sidebarToggle or .mobile-sidebar-toggle)
     document.addEventListener('click', function(e) {
         var toggleTrigger = e.target.closest('#sidebarToggle, .mobile-sidebar-toggle');
-        if (toggleTrigger) {
+        if (toggleTrigger && window.innerWidth <= 768) {
             e.preventDefault();
             toggleMobileSidebar();
         }
@@ -523,6 +550,29 @@ document.addEventListener('DOMContentLoaded', function() {
 (function(){
  const root=document.documentElement,side=document.getElementById('mainSidebar');if(!side)return;
  root.classList.remove('inventory-menu-hidden');try{localStorage.removeItem('inventory_menu_hidden');}catch(e){}
+ const toggle=document.getElementById('inventoryDesktopMenuToggle');
+ function compact(value){
+  root.classList.toggle('inventory-menu-compact',value);
+  toggle.setAttribute('aria-expanded',String(!value));
+  toggle.setAttribute('aria-label',value?'Expand navigation':'Collapse navigation');
+  try{localStorage.setItem('inventory_menu_compact',value?'1':'0');}catch(e){}
+ }
+ try{compact(localStorage.getItem('inventory_menu_compact')==='1');}catch(e){}
+ toggle.addEventListener('click',()=>compact(!root.classList.contains('inventory-menu-compact')));
+ for(const link of side.querySelectorAll('a.nav-link,.btn-danger')){
+  const label=(link.querySelector('span')?.textContent||link.textContent).trim();
+  if(label){link.setAttribute('aria-label',label);if(!link.title)link.title=label;}
+ }
+ side.addEventListener('click',event=>{
+  if(innerWidth>768&&event.target.closest('.sidebar-collapse-toggle')&&root.classList.contains('inventory-menu-compact'))compact(false);
+ },true);
+ function mobileFallback(){
+  const button=document.querySelector('.inventory-menu-mobile');
+  const hasTrigger=[...document.querySelectorAll('#sidebarToggle,.mobile-sidebar-toggle:not(.inventory-menu-mobile)')]
+   .some(control=>control.getClientRects().length>0);
+  button.toggleAttribute('data-fallback-visible',innerWidth<=768&&!hasTrigger);
+ }
+ document.addEventListener('DOMContentLoaded',mobileFallback);window.addEventListener('resize',mobileFallback);mobileFallback();
  const key='inventory_sidebar_width',grip=document.createElement('div');
  grip.className='inventory-sidebar-resizer';grip.tabIndex=0;grip.setAttribute('role','separator');grip.setAttribute('aria-label','Resize sidebar');grip.setAttribute('aria-orientation','vertical');grip.title='Drag anywhere along this edge to resize. Double-click to reset.';
  document.body.appendChild(grip);let dragging=false;

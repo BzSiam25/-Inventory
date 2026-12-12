@@ -1,5 +1,11 @@
 # Database updates
 
+## Asset Upgrade Management
+
+Run `php tools/maintenance/setup_asset_upgrades.php` for the intended database before opening **Product Tracking → Asset Upgrades**. This additive migration creates the upgrade and component history tables. It does not modify existing assets or stock.
+
+Confirming an upgrade requires InnoDB for the asset, stock and upgrade tables. Use the existing stock and receiving migrations on installations that still have non-transactional tables. Confirm works on explicit stock records and keeps the original receipt and invoice. Old Stock sources must be available standalone components with working condition.
+
 Always take a verified backup and test against a copy first. Commands run against the database selected by the application's configuration. Run them from the repository root with a PHP CLI that has PDO MySQL enabled.
 
 ## Additive module setup

@@ -160,6 +160,43 @@ class CentralizedPDOWrapper extends PDO {
         $q=parent::prepare('SELECT 1 FROM admin WHERE emp_id=? LIMIT 1');$q->execute([$employee]);return (bool)$q->fetchColumn();
     }
 
+    /** Return only the verified procurement identifiers for an office-owned upgrade source. */
+    public function assetUpgradeOriginIdentifiers(string $office, string $source, int $id): array
+    {
+        if (!check_company_access($office)) {
+            return [];
+        }
+        $originOffice = '';
+        if ($source === 'old') {
+            $read = $this->prepare('SELECT custom_fields FROM assets WHERE id = ? AND company_code = ?
+                AND delete_flag = 0 AND scrap_flag = 0 AND transfer_flag = 0');
+            $read->execute([$id, $office]);
+            $fields = json_decode((string)$read->fetchColumn(), true) ?: [];
+            if (($fields['return_stock']['state'] ?? '') !== 'available') {
+                return [];
+            }
+            $stockId = (int)($fields['stock_in_id'] ?? $fields['source_stock_in_id'] ?? 0);
+            $originOffice = (string)($fields['registration_stock_office'] ?? '');
+        } elseif ($source === 'new') {
+            $read = $this->prepare('SELECT id FROM stock_in WHERE id = ? AND company_code = ?');
+            $read->execute([$id, $office]);
+            $stockId = (int)$read->fetchColumn();
+        } else {
+            return [];
+        }
+        if (!$stockId) {
+            return [];
+        }
+        $read = parent::prepare("SELECT s.id AS original_stock_in_id, r.requisition_id, i.id AS requisition_item_id
+            FROM stock_in s
+            LEFT JOIN requisition_items i ON i.id = s.requisition_item_id
+            JOIN product_requisition r ON r.requisition_id = COALESCE(i.requisition_id, NULLIF(s.requisition_id, ''))
+            WHERE s.id = ? AND (? = '' OR s.company_code = ?)
+              AND (COALESCE(s.requisition_id, '') = '' OR s.requisition_id = r.requisition_id)");
+        $read->execute([$stockId, $originOffice, $originOffice]);
+        return $read->fetch(PDO::FETCH_ASSOC) ?: [];
+    }
+
     public function officeTransferTagExists(string $tag, int $exceptId): bool {
         $q=parent::prepare('SELECT 1 FROM assets WHERE purbani_serial_number=? AND id<>? LIMIT 1');
         $q->execute([$tag,$exceptId]);return (bool)$q->fetchColumn();

@@ -70,6 +70,9 @@ final class InventoryCompanyScope {
         $reqIds = "SELECT __req.requisition_id FROM product_requisition __req WHERE TRIM(__req.company_name) IN ($values)";
         $allReqIds=$reqIds." UNION SELECT __email.requisition_id COLLATE utf8mb4_unicode_ci FROM email_requisition __email WHERE TRIM(__email.company_name) IN ($values) UNION SELECT __service.requisition_id COLLATE utf8mb4_unicode_ci FROM service_requisitions __service WHERE TRIM(__service.company_code) IN ($values)";
         return match ($table) {
+            'asset_upgrades' => "(TRIM({$a}company_code) IN ($values) OR {$a}target_asset_id IN ($assetIds))",
+            'asset_upgrade_components' => "{$a}upgrade_id IN (SELECT __upgrade.id FROM asset_upgrades __upgrade
+                WHERE TRIM(__upgrade.company_code) IN ($values) OR __upgrade.target_asset_id IN ($assetIds))",
             'admin' => '0=1',
             'requisition_items','requisition_invoices','requisition_beneficiaries','requisition_allocations' => "CONVERT({$a}requisition_id USING utf8mb4) COLLATE utf8mb4_unicode_ci IN ($reqIds)",
             'requisition_invoice_items' => "{$a}invoice_id IN (SELECT __invoice.id FROM requisition_invoices __invoice WHERE CONVERT(__invoice.requisition_id USING utf8mb4) COLLATE utf8mb4_unicode_ci IN ($reqIds)) AND {$a}requisition_item_id IN (SELECT __item.id FROM requisition_items __item WHERE CONVERT(__item.requisition_id USING utf8mb4) COLLATE utf8mb4_unicode_ci IN ($reqIds))",
@@ -179,7 +182,7 @@ final class InventoryCompanyScope {
             foreach($t as $i=>$token)if($token['word']==='set'&&$token['depth']===0){
                 for($j=$i+1;isset($t[$j])&&$t[$j]['word']!=='where';$j++)if(($t[$j+1]['v']??'')==='='&&$t[$j]['depth']===0){
                     $key=$t[$j]['word'];
-                    if(in_array($key,['company_code','company','company_name','factory_name','role','stock_in_id','asset_id','requisition_id','requisition_item_id','invoice_id'],true))$row[$key]=$resolve($j+2);
+                    if(in_array($key,['company_code','company','company_name','factory_name','role','stock_in_id','asset_id','requisition_id','requisition_item_id','invoice_id','upgrade_id'],true))$row[$key]=$resolve($j+2);
                 }
                 break;
             }
@@ -193,7 +196,7 @@ final class InventoryCompanyScope {
                 for($j++;isset($t[$j]);$j++){
                     if(($t[$j]['v']===','&&$t[$j]['depth']===1)||($t[$j]['v']===')'&&$t[$j]['depth']===0)){
                         $key=$cols[$col++]??'';
-                        if(in_array($key,['id','emp_id','purbani_serial_number','company_code','company','company_name','factory_name','role','stock_in_id','asset_id','requisition_id','requisition_item_id','invoice_id','from_company_code','uploaded_by'],true))$row[$key]=$resolve($start);
+                        if(in_array($key,['id','emp_id','purbani_serial_number','company_code','company','company_name','factory_name','role','stock_in_id','asset_id','requisition_id','requisition_item_id','invoice_id','from_company_code','uploaded_by','upgrade_id'],true))$row[$key]=$resolve($start);
                         $start=$j+1;if($t[$j]['v']===')')break;
                     }
                 }
@@ -203,13 +206,23 @@ final class InventoryCompanyScope {
         }
         foreach($rows as $row){
             $companyColumns=['assets'=>'company_code','stock_in'=>'company_code','stock_out'=>'company_code','employee_info'=>'company','users'=>'factory_name','system_users'=>'factory_name','branch_stocks'=>'company_name','product_requisition'=>'company_name','email_requisition'=>'company_name','service_requisitions'=>'company_code','requisition_vendor_receipts'=>'company_code','recycle_bin'=>'company_code','scrap'=>'company_code','custom_columns'=>'company_code','edit_history'=>'company_code','user_logs'=>'company_code','email_info'=>'company','system_info'=>'company','requisition_number_sequences'=>'company_code','it_clearance_documents'=>'company_code','transfer_history'=>'from_company_code'];
-            $companyColumn=$table==='asset_column_labels'?'company_code':($companyColumns[$table]??null);
+            $companyColumn=in_array($table,['asset_column_labels','asset_upgrades'],true)?'company_code':($companyColumns[$table]??null);
             if($companyColumn && ($verb!=='update'||array_key_exists($companyColumn,$row))){
                 $company=(string)($row[$companyColumn]??'');
                 $allowed=in_array(strtolower(trim($company)),array_map(fn($v)=>strtolower(trim($v)),self::$aliases),true);
                 if(!$allowed && !($table==='assets'&&$verb==='update'&&self::$movingAsset!==null))throw new RuntimeException('You can save records in your own company only.');
             }
             if(in_array($table,['users','system_users'],true)&&isset($row['role'])&&$row['role']!=='moderator')throw new RuntimeException('Only Super Admin can grant administrator access.');
+            if ($table === 'asset_upgrade_components' && $verb === 'insert') {
+                $q = $raw('SELECT company_code FROM asset_upgrades WHERE id = ?');
+                $q->execute([$row['upgrade_id'] ?? 0]);
+                $owner = $q->fetchColumn();
+                if (!$owner || !in_array($owner, self::$aliases, true)) {
+                    throw new RuntimeException('The upgrade does not belong to your company.');
+                }
+                // Procurement identifiers come from the verified component source, which can predate an office transfer.
+                continue;
+            }
             $parents=['stock_in_id'=>'stock_in','asset_id'=>'assets','invoice_id'=>'requisition_invoices','requisition_item_id'=>'requisition_items','requisition_id'=>'product_requisition'];
             foreach($parents as $key=>$parent)if(isset($row[$key])&&$row[$key]!==''&&$row[$key]!==null){
                 // Requisition headers are the ownership root, not their own parent.

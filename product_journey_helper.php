@@ -507,6 +507,9 @@ if (!function_exists('get_product_complete_journey')) {
             ];
         }
 
+        if ($asset) {
+            $timeline_events = array_merge($timeline_events, journey_asset_upgrades($pdo, (int)$asset['id']));
+        }
         // Sort timeline chronologically (earliest to latest)
         usort($timeline_events, static fn(array $a, array $b): int => journey_timeline_order($a) <=> journey_timeline_order($b));
 
@@ -766,11 +769,45 @@ function journey_same_day_time(string $eventDate, ?DateTimeImmutable $recorded):
         : '';
 }
 
+function journey_asset_upgrades(PDO $pdo, int $assetId): array
+{
+    try {
+        $query = $pdo->prepare('SELECT u.id, u.company_code, u.performed_at, u.recorded_at, p.component_type,
+            p.before_spec, p.after_spec FROM asset_upgrades u JOIN asset_upgrade_components p ON p.upgrade_id = u.id
+            WHERE u.target_asset_id = ? ORDER BY u.performed_at, u.id, p.id');
+        $query->execute([$assetId]);
+    } catch (PDOException $error) {
+        if ((int)($error->errorInfo[1] ?? 0) === 1146) {
+            return [];
+        }
+        throw $error;
+    }
+    $events = [];
+    foreach ($query->fetchAll(PDO::FETCH_ASSOC) as $row) {
+        $id = (int)$row['id'];
+        $performed = journey_recorded_datetime($row['performed_at']);
+        $events[$id] ??= [
+            'type' => 'upgrade', 'title' => 'Asset Upgrade', 'date' => $row['performed_at'],
+            'timestamp' => $performed?->getTimestamp() ?? 0, 'source_id' => $id,
+            'recorded_timestamp' => $performed?->getTimestamp(), 'recorded_time' => $performed?->format('H:i:s') ?? '',
+            'icon' => 'fas fa-microchip', 'badge' => 'Upgraded',
+            'badge_class' => 'bg-primary-subtle text-primary border border-primary-subtle',
+            'summary' => 'Component upgrade recorded in ' . $row['company_code'],
+            'details' => [], 'action_label' => 'Open Upgrade Record',
+            'action_url' => inventory_can_module($pdo, 'asset_upgrades') && check_company_access($row['company_code'])
+                ? 'asset_upgrades.php?' . http_build_query(['record' => $id, 'company' => $row['company_code']]) : '',
+        ];
+        $events[$id]['details'][strtoupper($row['component_type'])] =
+            ($row['before_spec'] ?: 'Not recorded') . ' → ' . $row['after_spec'];
+    }
+    return array_values($events);
+}
+
 function journey_timeline_order(array $event): array {
     // A repair or transfer with only a date has no known position within that day.
     $type = $event['type'];
     $time = $event['recorded_timestamp'] ?? (in_array($type, ['repair', 'transfer'], true) ? PHP_INT_MAX : $event['timestamp']);
-    $displayOrder = ['requisition' => 0, 'stock_in' => 1, 'registration' => 2, 'transfer' => 3, 'repair' => 4];
+    $displayOrder = ['requisition' => 0, 'stock_in' => 1, 'registration' => 2, 'transfer' => 3, 'repair' => 4, 'upgrade' => 5];
     return [substr((string)$event['date'], 0, 10), $time, $displayOrder[$type], $event['source_id'] ?? 0];
 }
 

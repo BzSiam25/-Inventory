@@ -60,6 +60,7 @@ function employee_device_report(PDO $pdo, string $employeeId, ?string $office): 
         $category = $asset['category_name'];
         $counts[$category] = ($counts[$category] ?? 0) + 1;
         $devices[] = [
+            'id' => (int)$asset['id'],
             'category' => $category,
             'office' => employee_company_code($custody['company_code']),
             'tag' => $asset['purbani_serial_number'],

@@ -38,7 +38,7 @@ function process_office_asset_transfer($pdo,int $assetId,string $destination,str
         $source=$asset['company_code'];if($source===$destination)throw new InvalidArgumentException('Use Internal Device Transfer for handovers within the same office.');
         if(!hash_equals(internal_asset_version($asset),$version))throw new RuntimeException('Asset details changed. Refresh the transfer list and try again.');
         $fields=json_decode($asset['custom_fields']??'{}',true)?:[];
-        if(in_array($fields['return_stock']['state']??'',['available','repair'],true))throw new RuntimeException('Complete the internal return or repair process before an office transfer.');
+        if(in_array($fields['return_stock']['state']??'',['available','repair','installed_component'],true))throw new RuntimeException('Only independent devices outside the return and upgrade stock workflows can be transferred.');
         $employee=office_receiving_employee($pdo,$destination,$employeeId,true);
         $before=internal_asset_holder($fields);
         if(!$before)$before=['kind'=>$fields['allocation_scope']??'unknown','name'=>$fields['allocation_department']??'Previous holder not recorded','emp_id'=>'','designation'=>'','department'=>'','section'=>''];
@@ -73,7 +73,7 @@ function process_office_asset_transfer($pdo,int $assetId,string $destination,str
 function old_stock_assets($pdo,string $company): array {
     if(!check_company_access($company))throw new RuntimeException('Company access denied.');
     $q=$pdo->prepare('SELECT a.*,c.name category_name,c.slug FROM assets a JOIN categories c ON c.id=a.category_id WHERE a.company_code=? AND a.delete_flag=0 AND a.scrap_flag=0 ORDER BY a.id DESC');$q->execute([$company]);$rows=[];
-    foreach($q->fetchAll(PDO::FETCH_ASSOC) as $asset){$fields=json_decode($asset['custom_fields']??'{}',true)?:[];$office=$fields['office_transfer']??[];$returned=$fields['return_stock']??[];if($returned&&($returned['returned_from_company']??$company)!==$company)$returned=[];if(($returned['state']??'')==='reassigned')continue;
+    foreach($q->fetchAll(PDO::FETCH_ASSOC) as $asset){$fields=json_decode($asset['custom_fields']??'{}',true)?:[];$office=$fields['office_transfer']??[];$returned=$fields['return_stock']??[];if($returned&&($returned['returned_from_company']??$company)!==$company)$returned=[];if(in_array($returned['state']??'',['reassigned','installed_component'],true))continue;
         if($returned){$office=['from_company'=>$company,'to_company'=>$company,'received_on'=>$returned['returned_on']??'','source'=>($returned['source_module']??'')==='it_clearance'?'it_clearance':'internal_return'];}
         if(($office['to_company']??'')!==$company){
             // Older office transfers have no user snapshot. Match only the exact destination tag/category.

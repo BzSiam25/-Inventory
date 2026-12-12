@@ -1,0 +1,41 @@
+CREATE TABLE IF NOT EXISTS asset_upgrades (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    company_code VARCHAR(100) NOT NULL,
+    target_asset_id INT NOT NULL,
+    target_tag VARCHAR(150) NOT NULL DEFAULT '',
+    target_serial VARCHAR(191) NOT NULL DEFAULT '',
+    target_model VARCHAR(255) NOT NULL DEFAULT '',
+    employee_id VARCHAR(100) NOT NULL DEFAULT '',
+    employee_snapshot LONGTEXT NOT NULL,
+    performed_at DATETIME NOT NULL,
+    recorded_at DATETIME NOT NULL,
+    recorded_by VARCHAR(100) NOT NULL,
+    note VARCHAR(1000) NOT NULL DEFAULT '',
+    request_key CHAR(40) NOT NULL,
+    UNIQUE KEY uq_asset_upgrade_request (request_key),
+    KEY idx_asset_upgrade_target (target_asset_id, performed_at, id),
+    KEY idx_asset_upgrade_office (company_code, performed_at, id),
+    KEY idx_asset_upgrade_employee (employee_id, performed_at, id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS asset_upgrade_components (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    upgrade_id BIGINT UNSIGNED NOT NULL,
+    component_type VARCHAR(32) NOT NULL,
+    before_spec VARCHAR(255) NOT NULL DEFAULT '',
+    after_spec VARCHAR(255) NOT NULL,
+    source_type VARCHAR(10) NOT NULL,
+    source_id INT NOT NULL,
+    quantity INT UNSIGNED NOT NULL,
+    stock_out_id INT NULL,
+    original_stock_in_id INT NULL,
+    requisition_id VARCHAR(100) NULL,
+    requisition_item_id INT NULL,
+    vendor_receipt_id BIGINT UNSIGNED NULL,
+    invoice_id BIGINT UNSIGNED NULL,
+    source_snapshot LONGTEXT NOT NULL,
+    KEY idx_upgrade_components_header (upgrade_id, id),
+    KEY idx_upgrade_components_requisition (requisition_id, upgrade_id),
+    KEY idx_upgrade_components_stock (source_type, source_id),
+    CONSTRAINT fk_upgrade_component_header FOREIGN KEY (upgrade_id) REFERENCES asset_upgrades(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
