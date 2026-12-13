@@ -39,7 +39,7 @@ try {
     $stmt = $pdo->prepare("
         SELECT s.*, p.category as prod_cat, p.product_name 
         FROM stock_in s 
-        JOIN products p ON s.product_id = p.id 
+        JOIN stock_catalog p ON s.product_id = p.id
         WHERE (
             s.company_code = :company 
             OR s.consignee_company = :company 

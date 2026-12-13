@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../stock_catalog_helper.php';
 if (PHP_SAPI !== 'cli') exit;
 
 $sameDayCase = in_array('--ho-lp-140', $argv, true);
@@ -29,7 +30,7 @@ if ($pdo->query('SELECT DATABASE()')->fetchColumn() !== $expectedDatabase) {
     throw new RuntimeException('Journey fixture opened an unexpected database.');
 }
 $engine = $pdo->prepare('SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=?');
-foreach (['assets', 'transfer_history', 'asset_repairs', 'stock_in', 'products'] as $table) {
+foreach (['assets', 'transfer_history', 'asset_repairs', 'stock_in', 'branch_stocks'] as $table) {
     $engine->execute([$table]);
     if ($engine->fetchColumn() !== 'InnoDB') throw new RuntimeException('Rollback requires InnoDB: ' . $table);
 }
@@ -70,9 +71,7 @@ try {
             VALUES (?, 'KTL', 'KTL', ?, ?, ?, ?, ?, '2026-10-01', 'Running', ?)";
     $fields = ['existing_user_id' => $recipient['emp_id'], 'existing_user' => $recipient['name'], 'processor' => 'QA CPU'];
     if ($registrationUserCase) {
-        $pdo->prepare('INSERT INTO products (product_name, category, current_stock) VALUES (?, ?, 0)')
-            ->execute([$tag, $category]);
-        $productId = (int)$pdo->lastInsertId();
+        $productId = stock_catalog_product($pdo, $tag, $category, 'Quantity Only');
         $stockIn = $pdo->prepare("INSERT INTO stock_in (product_id, quantity, company_code, purbani_serial_number,
             prd_serial_number, purchase_for_user, purchased_for_user_id, purchased_user_designation, purchased_user_section,
             purchased_user_dept, existing_user_company, sr_date, challan_no)

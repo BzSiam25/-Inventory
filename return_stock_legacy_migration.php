@@ -18,7 +18,7 @@ function detach_legacy_return_stock($pdo):array{
    $pdo->prepare('UPDATE assets SET custom_fields=?,updated_at=NOW() WHERE id=?')->execute([json_encode($fields,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR),$id]);
    foreach($rows as $row){
     $available=in_array(strtolower(trim($row['present_status']??'')),['in stock','available',''],true)?max(0,(int)$row['quantity']):0;
-    if($available){$pdo->prepare('UPDATE products SET current_stock=GREATEST(0,current_stock-?) WHERE id=?')->execute([$available,$row['product_id']]);$pdo->prepare('UPDATE branch_stocks SET current_stock=GREATEST(0,current_stock-?) WHERE product_id=? AND company_name=?')->execute([$available,$row['product_id'],$row['company_code']]);}
+    if($available){$pdo->prepare('UPDATE branch_stocks SET current_stock=GREATEST(0,current_stock-?) WHERE product_id=? AND company_name=?')->execute([$available,$row['product_id'],$row['company_code']]);}
     $pdo->prepare('DELETE FROM stock_in WHERE id=? AND returned_asset_id=?')->execute([$row['id'],$id]);$result['stock_rows']++;
    }
    foreach($outs as $row){$pdo->prepare('DELETE FROM stock_out WHERE id=?')->execute([$row['id']]);$result['stock_out_rows']++;}

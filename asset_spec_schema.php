@@ -50,7 +50,7 @@ function requisition_spec_category($pdo, array $item): string {
     // A legacy catalog row can have a generic/stale category; use the explicit device name first.
     $detected=resolve_category_for_requisition_item($pdo,$item['item_name'],'','');
     if($detected && !preg_match('/general|others|accessories/i',$detected))return $detected;
-    $stmt=$pdo->prepare('SELECT category FROM products WHERE LOWER(TRIM(product_name))=LOWER(TRIM(?)) LIMIT 1');
+    $stmt=$pdo->prepare('SELECT category FROM stock_catalog WHERE LOWER(TRIM(product_name))=LOWER(TRIM(?)) LIMIT 1');
     $stmt->execute([$item['item_name']]);
     return $stmt->fetchColumn() ?: ($detected ?: resolve_category_for_requisition_item($pdo,$item['item_name'],$item['specification']??''));
 }

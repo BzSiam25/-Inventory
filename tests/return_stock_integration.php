@@ -22,8 +22,8 @@ try{
     $read=function()use($pdo,$asset_id){$q=$pdo->prepare('SELECT * FROM assets WHERE id=?');$q->execute([$asset_id]);return $q->fetch(PDO::FETCH_ASSOC);};
     $today=date('Y-m-d');
     $run=function($action,$extra=[])use($pdo,$asset_id,$read,$today){process_return_stock_action($pdo,$action,$asset_id,'HO',array_merge(['version'=>internal_asset_version($read()),'date'=>$today,'state'=>'available','condition'=>'Working','location'=>'Test Store'], $extra));};
-    $balance=function()use($pdo){return (int)$pdo->query('SELECT COALESCE(SUM(current_stock),0) FROM products')->fetchColumn();};$start=$balance();
-    $regular_snapshot=function()use($pdo){$state=[];foreach(['stock_in','stock_out','products','branch_stocks'] as $table)$state[$table]=$pdo->query('SELECT * FROM '.$table.' ORDER BY 1')->fetchAll(PDO::FETCH_ASSOC);return hash('sha256',json_encode($state));};$regular_before=$regular_snapshot();
+    $balance=function()use($pdo){return (int)$pdo->query('SELECT COALESCE(SUM(current_stock),0) FROM stock_catalog')->fetchColumn();};$start=$balance();
+    $regular_snapshot=function()use($pdo){$state=[];foreach(['stock_in','stock_out','branch_stocks'] as $table)$state[$table]=$pdo->query('SELECT * FROM '.$table.' ORDER BY 1')->fetchAll(PDO::FETCH_ASSOC);return hash('sha256',json_encode($state));};$regular_before=$regular_snapshot();
     $visible=function()use($pdo,$asset_id){$q=$pdo->prepare('SELECT COUNT(*) FROM assets WHERE id=? AND '.all_data_return_stock_exclusion());$q->execute([$asset_id]);return (int)$q->fetchColumn();};
     it_check($visible()===1,'Assigned asset hidden from All Table Data');
     $pdo->prepare('UPDATE employee_info SET date_of_joining=? WHERE emp_id=?')->execute(['2020-05-16',$ids[1]]);

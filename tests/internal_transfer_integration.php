@@ -28,7 +28,7 @@ try{
     it_reject(fn()=>process_internal_asset_transfer($pdo,$asset_id,'HO',$ids[0],$version,$today,''),'Same employee accepted');
     it_reject(fn()=>process_internal_asset_transfer($pdo,$asset_id,'HO',$ids[2],$version,$today,''),'Cross-office recipient accepted');
     it_reject(fn()=>process_internal_asset_transfer($pdo,$asset_id,'HO',$ids[1],$version,'2035-01-01',''),'Future date accepted');
-    $stock_before=$pdo->query('SELECT COALESCE(SUM(current_stock),0) FROM products')->fetchColumn();
+    $stock_before=$pdo->query('SELECT COALESCE(SUM(current_stock),0) FROM stock_catalog')->fetchColumn();
     $out_before=$pdo->query('SELECT COUNT(*) FROM stock_out')->fetchColumn();
     $history_id=process_internal_asset_transfer($pdo,$asset_id,'HO',$ids[1],$version,$today,'Replacement handover');
     $after=$read();$new=json_decode($after['custom_fields'],true);
@@ -36,7 +36,7 @@ try{
     it_check($new['existing_user_joining_date']==='2020-05-16','Joining date missing from saved assignment');
     it_check($after['company_code']==='HO'&&$after['purbani_serial_number']===$token.'-TAG'&&$after['prd_serial_number']===$token.'-HW','Office/serial changed');
     it_check($new['processor']==='Test processor'&&$new['purchased_for_user']===$token.' Original purchase'&&$new['shared_assignment_fields']['sa_test']==='preserved','Unrelated metadata lost');
-    it_check($stock_before===$pdo->query('SELECT COALESCE(SUM(current_stock),0) FROM products')->fetchColumn(),'Stock quantity changed');
+    it_check($stock_before===$pdo->query('SELECT COALESCE(SUM(current_stock),0) FROM stock_catalog')->fetchColumn(),'Stock quantity changed');
     it_check($out_before===$pdo->query('SELECT COUNT(*) FROM stock_out')->fetchColumn(),'Extra stock-out created');
     it_reject(fn()=>process_internal_asset_transfer($pdo,$asset_id,'HO',$ids[0],$version,$today,''),'Stale handover accepted');
     $q=$pdo->prepare('SELECT internal_transfer_details FROM transfer_history WHERE id=?');$q->execute([$history_id]);$audit=json_decode($q->fetchColumn(),true);

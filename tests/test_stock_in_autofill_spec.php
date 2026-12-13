@@ -15,13 +15,11 @@ $pdo->beginTransaction();
 
 try {
     // 1. Resolve or insert product catalog row
-    $st_p = $pdo->prepare("SELECT id FROM products WHERE LOWER(product_name) = 'laptop' LIMIT 1");
+    $st_p = $pdo->prepare("SELECT id FROM stock_catalog WHERE LOWER(product_name) = 'laptop' LIMIT 1");
     $st_p->execute();
     $pid = $st_p->fetchColumn();
     if (!$pid) {
-        $st_ins = $pdo->prepare("INSERT INTO products (product_name, category, current_stock, tracking_type) VALUES ('Laptop', 'Laptop', 1, 'Serialized')");
-        $st_ins->execute();
-        $pid = (int)$pdo->lastInsertId();
+        $pid = stock_catalog_product($pdo, 'Laptop', 'Laptop', 'Serialized');
     }
 
     // 2. Insert stock_in record
@@ -43,7 +41,7 @@ try {
     $query = "
         SELECT s.*, p.product_name, p.category 
         FROM stock_in s
-        LEFT JOIN products p ON s.product_id = p.id
+        LEFT JOIN stock_catalog p ON s.product_id = p.id
         WHERE (s.company_code = 'HO' OR s.consignee_company = 'HO')
           AND s.present_status = 'In Stock'
           AND s.id = ?

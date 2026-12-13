@@ -16,7 +16,7 @@ if ($category_id > 0 && empty($category)) {
 }
 
 if ($product_id > 0 && empty($category)) {
-    $stmt = $pdo->prepare("SELECT category FROM products WHERE id = ?");
+    $stmt = $pdo->prepare("SELECT category FROM stock_catalog WHERE id = ?");
     $stmt->execute([$product_id]);
     $cat_db = $stmt->fetchColumn();
     if ($cat_db) {

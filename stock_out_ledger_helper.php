@@ -113,15 +113,15 @@ function stock_out_collect_ledger(PDO $pdo, array $options, array $companyNamesM
     $soSql = "
         SELECT
             s.*,
-            p.product_name,
-            p.category AS product_category,
+            COALESCE(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(s.catalog_snapshot, '$.name')), 'null'),p.product_name) AS product_name,
+            COALESCE(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(s.catalog_snapshot, '$.category')), 'null'),p.category) AS product_category,
             e.name AS receiver_name,
             e.designation AS receiver_designation,
             e.department AS receiver_department,
             e.section AS receiver_section,
             e.company AS receiver_company
         FROM stock_out s
-        LEFT JOIN products p ON s.product_id = p.id
+        LEFT JOIN stock_catalog p ON s.product_id = p.id
         LEFT JOIN employee_info e ON s.emp_id = e.emp_id
         WHERE {$soWhere}
         ORDER BY s.out_date DESC, s.id DESC
@@ -442,7 +442,7 @@ function stock_out_collect_ledger(PDO $pdo, array $options, array $companyNamesM
     $distinctProductSet = [];
     $categorySet = [];
     try {
-        foreach ($pdo->query("SELECT DISTINCT category FROM products WHERE category IS NOT NULL AND category != ''")->fetchAll(PDO::FETCH_COLUMN) as $pc) {
+        foreach ($pdo->query("SELECT DISTINCT category FROM stock_catalog WHERE category IS NOT NULL AND category != ''")->fetchAll(PDO::FETCH_COLUMN) as $pc) {
             $lbl = stock_out_format_category_label($pc);
             $categorySet[strtolower($lbl)] = $lbl;
         }

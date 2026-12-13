@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../stock_catalog_helper.php';
 // Database integration using temporary fixtures, always rolled back.
 if (PHP_SAPI !== 'cli') exit;
 session_set_save_handler(function(){return true;},function(){return true;},function(){return '';},function(){return true;},function(){return true;},function(){return 0;});
@@ -18,8 +19,7 @@ try {
     $custom_key='sa_test_'.strtolower(bin2hex(random_bytes(4)));
     $pdo->prepare('INSERT INTO custom_columns (category_slug,company_code,column_name,label,data_type,position_after) VALUES (?,?,?,?,?,?)')->execute(['shared_asset_assignment','HO',$custom_key,'Test allocation field','text','product']);
     allocation_check(apply_custom_column_positions(['select','product','details',$custom_key],[['column_name'=>$custom_key,'position_after'=>'product']])===['select','product',$custom_key,'details'],'Custom position failed');
-    $pdo->prepare("INSERT INTO products (product_name,category,current_stock,tracking_type,unit_price) VALUES (?,?,2,'Quantity Only',10)")->execute([$token,$category['name']]);
-    $product=(int)$pdo->lastInsertId();
+    $product = stock_catalog_product($pdo, $token, $category['name'], 'Quantity Only', 10);
     $pdo->prepare('INSERT INTO branch_stocks (product_id,company_name,current_stock) VALUES (?,\'HO\',2)')->execute([$product]);
     $ids=[];
     $pdo->prepare("INSERT INTO product_requisition (requisition_id,company_name) VALUES (?,'HO')")->execute([$token]);
@@ -59,7 +59,7 @@ try {
         allocation_check($cross['company_code']===$destination_company,'Cross-office company update failed');
         allocation_check(json_decode($cross['custom_fields'],true)['existing_company']===$destination_company,'Cross-office allocation metadata failed');
     }
-    $q=$pdo->prepare('SELECT current_stock FROM products WHERE id=?');$q->execute([$product]);allocation_check((int)$q->fetchColumn()===0,'Product balance wrong');
+    $q=$pdo->prepare('SELECT current_stock FROM stock_catalog WHERE id=?');$q->execute([$product]);allocation_check((int)$q->fetchColumn()===0,'Product balance wrong');
     $q=$pdo->prepare('SELECT SUM(quantity) FROM stock_in WHERE product_id=?');$q->execute([$product]);allocation_check((int)$q->fetchColumn()===0,'Available stock balance wrong');
     $q=$pdo->prepare('SELECT COUNT(*) FROM stock_out WHERE product_id=?');$q->execute([$product]);allocation_check((int)$q->fetchColumn()===2,'Stock-out history wrong');
     $q=$pdo->prepare("SELECT current_stock FROM branch_stocks WHERE product_id=? AND company_name='HO'");$q->execute([$product]);allocation_check((int)$q->fetchColumn()===0,'Branch stock balance wrong');

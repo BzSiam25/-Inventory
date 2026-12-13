@@ -38,7 +38,7 @@ try {
 try {
     $sql_in = "SELECT s.*, p.product_name, p.category AS prod_cat, p.tracking_type 
                FROM stock_in s 
-               JOIN products p ON s.product_id = p.id 
+               JOIN stock_catalog p ON s.product_id = p.id
                WHERE (
                  LOWER(REPLACE(REPLACE(REPLACE(p.category, ' ', ''), '-', ''), '_', '')) IN (:norm_cat, :norm_slug, :norm_tbl)
                  OR LOWER(REPLACE(REPLACE(REPLACE(p.product_name, ' ', ''), '-', ''), '_', '')) IN (:norm_cat, :norm_slug, :norm_tbl)

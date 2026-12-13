@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/stock_catalog_helper.php';
 // requisition_receiving_helper.php
 // Central engine for Requisition Partial Receiving, Due Management, and Automated Stock-In Hook
 
@@ -664,7 +665,6 @@ if (!function_exists('process_requisition_partial_receiving')) {
                 )
             ");
 
-            $stmt_update_product_stock = $pdo->prepare("UPDATE products SET current_stock = current_stock + ? WHERE id = ?");
             $stmt_update_branch_stock = $pdo->prepare("INSERT INTO branch_stocks (product_id, company_name, current_stock) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE current_stock = current_stock + ?");
 
             $created_stock_in_ids = [];
@@ -705,18 +705,21 @@ if (!function_exists('process_requisition_partial_receiving')) {
                 $unit_price = (float)$vendor_line['unit_price'];
                 $total_calc_cost = $unit_price * $recv_qty;
 
-                $st_prod = $pdo->prepare("SELECT id, product_name, category, tracking_type FROM products WHERE LOWER(TRIM(product_name)) = LOWER(TRIM(?)) LIMIT 1");
-                $st_prod->execute([$item_name_clean]);
-                $prod_row = $st_prod->fetch(PDO::FETCH_ASSOC);
+                $resolved_cat = resolve_category_for_requisition_item($pdo, $item_name_clean, $item['specification'] ?? '', $parent['required_type'] ?? 'General Hardware');
+                $st_prod = $pdo->prepare("SELECT id, product_name, category, tracking_type FROM stock_catalog
+                    WHERE LOWER(TRIM(product_name)) = LOWER(TRIM(?))
+                      AND LOWER(REPLACE(REPLACE(REPLACE(category, ' ', ''), '-', ''), '_', '')) = ?
+                    ORDER BY id LIMIT 2");
+                $st_prod->execute([$item_name_clean, mb_strtolower(str_replace([' ', '-', '_'], '', $resolved_cat))]);
+                $matches = $st_prod->fetchAll(PDO::FETCH_ASSOC);
+                if (count($matches) > 1) throw new RuntimeException('Multiple catalog products match this requisition item. Resolve the catalog match before receiving.');
+                $prod_row = $matches[0] ?? null;
 
                 if ($prod_row) {
                     $product_id = (int)$prod_row['id'];
                     $category_name = $prod_row['category'];
                 } else {
-                    $resolved_cat = resolve_category_for_requisition_item($pdo, $item_name_clean, $item['specification'] ?? '', $parent['required_type'] ?? 'General Hardware');
-                    $st_ins_prod = $pdo->prepare("INSERT INTO products (product_name, category, current_stock, tracking_type, unit_price) VALUES (?, ?, 0, 'Quantity Only', ?)");
-                    $st_ins_prod->execute([$item_name_clean, $resolved_cat, $unit_price]);
-                    $product_id = (int)$pdo->lastInsertId();
+                    $product_id = stock_catalog_product($pdo, $item_name_clean, $resolved_cat, 'Quantity Only', $unit_price);
                     $category_name = $resolved_cat;
                 }
 
@@ -942,8 +945,7 @@ if (!function_exists('process_requisition_partial_receiving')) {
                     $link_vendor_receipt->execute([$vendor_receipt_id, $created_id]);
                 }
 
-                // 5. Update products & respective branch inventory counts
-                $stmt_update_product_stock->execute([$recv_qty, $product_id]);
+                // 5. Update the receiving branch balance
                 $stmt_update_branch_stock->execute([$product_id, $row_company, $recv_qty, $recv_qty]);
             }
 
@@ -1158,7 +1160,7 @@ if (!function_exists('get_all_due_requisition_items')) {
 
             $products_cat_map = [];
             try {
-                $stmt_prods = $pdo->query("SELECT LOWER(TRIM(product_name)) as p_name, category FROM products WHERE category IS NOT NULL AND category != ''");
+                $stmt_prods = $pdo->query("SELECT LOWER(TRIM(product_name)) as p_name, category FROM stock_catalog WHERE category IS NOT NULL AND category != ''");
                 while ($pr = $stmt_prods->fetch(PDO::FETCH_ASSOC)) {
                     $products_cat_map[$pr['p_name']] = trim($pr['category']);
                 }

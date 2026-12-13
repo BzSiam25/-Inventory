@@ -124,10 +124,10 @@ final class InventoryCompanyScope {
             if (($t[$k]['v']??'')==='.') throw new RuntimeException('Cross-database queries are unavailable for company accounts.');
             if (($t[$k]['word']??'')==='as') $k++;
             if (isset($t[$k]) && preg_match('/^(?:`[^`]+`|[a-zA-Z_]\w*)$/',$t[$k]['v']) && !in_array($t[$k]['word'],$reserved,true)) { $alias=$t[$k]['word'];$hasAlias=true; }
-            if($table==='products' && !($dml&&$depth===0)){
+            if(self::$active && $table==='stock_catalog' && !($dml&&$depth===0)){
                 $values=self::values($pdo);
-                $replacement="(SELECT __catalog.id,__catalog.product_name,__catalog.category,__catalog.created_at,__catalog.tracking_type,COALESCE((SELECT SUM(__branch.current_stock) FROM branch_stocks __branch WHERE __branch.product_id=__catalog.id AND TRIM(__branch.company_name) IN ($values)),0) current_stock, (SELECT __stock.unit_price FROM stock_in __stock WHERE __stock.product_id=__catalog.id AND TRIM(__stock.company_code) IN ($values) ORDER BY __stock.id DESC LIMIT 1) unit_price FROM products __catalog)";
-                if(!$hasAlias)$replacement.=' AS `products`';
+                $replacement="(SELECT __catalog.id,__catalog.product_name,__catalog.category,__catalog.created_at,__catalog.tracking_type,__catalog.product_key,__catalog.category_id,COALESCE((SELECT SUM(__branch.current_stock) FROM branch_stocks __branch WHERE __branch.product_id=__catalog.id AND TRIM(__branch.company_name) IN ($values)),0) current_stock, (SELECT __stock.unit_price FROM stock_in __stock WHERE __stock.product_id=__catalog.id AND TRIM(__stock.company_code) IN ($values) ORDER BY __stock.id DESC LIMIT 1) unit_price FROM stock_catalog __catalog)";
+                if(!$hasAlias)$replacement.=' AS `stock_catalog`';
                 $patch[]=[$t[$j]['pos'],$end-$t[$j]['pos'],$replacement];continue;
             }
             $policy=self::predicate($pdo,$table,$alias);

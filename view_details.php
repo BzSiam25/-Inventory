@@ -110,7 +110,7 @@ if (isset($_GET['ajax_category_info'])) {
         $si_stmt = $pdo->prepare("
             SELECT s.unique_id, s.purbani_serial_number, s.brand_model, s.present_status, p.category as prod_category, p.product_name
             FROM stock_in s
-            LEFT JOIN products p ON s.product_id = p.id
+            LEFT JOIN stock_catalog p ON s.product_id = p.id
             WHERE (s.company_code = :cc OR s.consignee_company = :cc)
         ");
         $si_stmt->execute([':cc' => $req_company]);
@@ -553,7 +553,7 @@ try {
             p.category as prod_category,
             p.product_name as prod_name
         FROM stock_in s
-        LEFT JOIN products p ON s.product_id = p.id
+        LEFT JOIN stock_catalog p ON s.product_id = p.id
         WHERE s.company_code = :cc OR s.consignee_company = :cc
     ");
     $si_stmt->execute([':cc' => $short_code]);
@@ -604,7 +604,7 @@ try {
             p.category as prod_category,
             p.product_name as prod_name
         FROM stock_out s
-        LEFT JOIN products p ON s.product_id = p.id
+        LEFT JOIN stock_catalog p ON s.product_id = p.id
         WHERE s.company_code = :cc
     ");
     $so_stmt->execute([':cc' => $short_code]);

@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../stock_catalog_helper.php';
 if(PHP_SAPI!=='cli')exit;
 require __DIR__.'/../purchase_history_visibility_helper.php';
 $c=require __DIR__.'/../config/database.php';$pdo=new PDO('mysql:host='.$c['host'].';port='.$c['port'].';dbname='.$c['database'].';charset=utf8mb4',$c['username'],$c['password'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
@@ -12,9 +13,7 @@ $pdo->beginTransaction();try{
  $pdo->prepare("INSERT INTO assets (category_id, company_code, item_name, purbani_serial_number)
      SELECT id, 'HO', 'QA Laptop', ? FROM categories WHERE slug='laptop'")->execute([$tag]);
  $assetId=(int)$pdo->lastInsertId();
- $pdo->prepare("INSERT INTO products (product_name, category, current_stock, tracking_type, unit_price)
-     VALUES (?, 'laptop', 1, 'Serialized Asset', 100)")->execute([$tag]);
- $productId=(int)$pdo->lastInsertId();
+ $productId = stock_catalog_product($pdo, $tag, 'laptop', 'Serialized Asset', 100);
  $pdo->prepare("INSERT INTO stock_in (product_id, quantity, company_code, present_status) VALUES (?, 1, 'HO', 'In Stock')")->execute([$productId]);
  $rows=['asset'=>$assetId, 'stock_in'=>(int)$pdo->lastInsertId()];
 foreach(['asset'=>'assets','stock_in'=>'stock_in'] as $source=>$table){

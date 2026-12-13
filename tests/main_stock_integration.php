@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../stock_catalog_helper.php';
 // Main Stock In: old + new stock per device, company scope per role, no double counting. Fixtures rolled back.
 if(PHP_SAPI!=='cli')exit;
 session_set_save_handler(fn()=>true,fn()=>true,fn()=>'',fn()=>true,fn()=>true,fn()=>0);session_start();
@@ -12,7 +13,7 @@ $base=main_stock_snapshot($pdo,main_stock_scope('ALL'));$baseHo=main_stock_snaps
 $pdo->beginTransaction();
 try{
     $t='MS'.bin2hex(random_bytes(4));
-    $pdo->prepare("INSERT INTO products(product_name,category) VALUES (?,'Laptop')")->execute(['Fixture Laptop '.$t]);$product=(int)$pdo->lastInsertId();
+    $product = stock_catalog_product($pdo, 'Fixture Laptop '.$t, 'Laptop', 'Quantity Only');
     $stock=$pdo->prepare("INSERT INTO stock_in(product_id,quantity,company_code,purbani_serial_number,prd_serial_number,brand_model,present_status,details_status) VALUES (?,?,?,?,?,?,'In Stock','completed')");
     $stock->execute([$product,2,'HO','HO-LP-'.$t.'-A','SN-'.$t.'-A','Fixture Book']);
     $stock->execute([$product,1,'KTL','KTL-LP-'.$t.'-B','SN-'.$t.'-B','Fixture Book']);

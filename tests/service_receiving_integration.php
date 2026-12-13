@@ -10,7 +10,7 @@ function return_reject(callable $run,$message){try{$run();}catch(RuntimeExceptio
 function return_inventory_snapshot(PDO $pdo):array{
     return [(int)$pdo->query('SELECT COUNT(*) FROM assets')->fetchColumn(),
         $pdo->query('SELECT COUNT(*),SUM(quantity) FROM stock_in')->fetch(PDO::FETCH_NUM),
-        $pdo->query('SELECT SUM(current_stock) FROM products')->fetchColumn(),
+        $pdo->query('SELECT SUM(current_stock) FROM stock_catalog')->fetchColumn(),
         $pdo->query('SELECT SUM(current_stock) FROM branch_stocks')->fetchColumn()];
 }
 $tables=$pdo->query("SELECT table_name FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name IN ('service_requisitions','service_requisition_items','service_requisition_receipts')")->fetchAll(PDO::FETCH_COLUMN);

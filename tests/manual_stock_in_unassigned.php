@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../stock_catalog_helper.php';
 // tests/manual_stock_in_unassigned.php
 if (PHP_SAPI !== 'cli') exit;
 
@@ -10,9 +11,7 @@ try {
     $test_token = 'TEST-STK-' . bin2hex(random_bytes(4));
     $test_sn = 'SN-' . bin2hex(random_bytes(4));
 
-    $pdo->prepare("INSERT INTO products (product_name, category, current_stock, tracking_type, unit_price)
-        VALUES (?, 'laptop', 0, 'Serialized Asset', 100)")->execute([$test_token]);
-    $product_id = (int) $pdo->lastInsertId();
+    $product_id = stock_catalog_product($pdo, $test_token, 'laptop', 'Serialized Asset', 100);
 
     // Insert into stock_in simulating manual stock in with intended user
     $sql = "INSERT INTO stock_in (

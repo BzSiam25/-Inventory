@@ -76,9 +76,9 @@ function purchase_history_ledger_sql(PDO $pdo): string
         UNION ALL
         SELECT
             ('stock_in') COLLATE utf8mb4_unicode_ci AS src_type,s.id AS raw_id,s.sr_date AS purchase_date,
-            (COALESCE(p.product_name,s.brand_model,'General Product')) COLLATE utf8mb4_unicode_ci AS product_name,
+            (COALESCE(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(s.catalog_snapshot,'$.name')),'null'),p.product_name,s.brand_model,'General Product')) COLLATE utf8mb4_unicode_ci AS product_name,
             s.brand_model COLLATE utf8mb4_unicode_ci AS brand_model,
-            (COALESCE(p.category,'General')) COLLATE utf8mb4_unicode_ci AS category_name,
+            (COALESCE(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(s.catalog_snapshot,'$.category')),'null'),p.category,'General')) COLLATE utf8mb4_unicode_ci AS category_name,
             (COALESCE(s.company_code,s.consignee_company,'HO')) COLLATE utf8mb4_unicode_ci AS company_code,
             s.challan_no COLLATE utf8mb4_unicode_ci AS challan_no,
             s.purchase_from COLLATE utf8mb4_unicode_ci AS purchase_from,s.quantity,
@@ -95,7 +95,7 @@ function purchase_history_ledger_sql(PDO $pdo): string
             (SELECT COUNT(*) FROM stock_in_documents d WHERE d.stock_in_id=s.id AND d.status='active') AS doc_count,
             ((SELECT GROUP_CONCAT(CONCAT(d.id,':',COALESCE(NULLIF(d.document_type,''),'Document'),':',COALESCE(NULLIF(d.original_file_name,''),d.stored_file_name,'Attachment')) SEPARATOR '||') FROM stock_in_documents d WHERE d.stock_in_id=s.id AND d.status='active')) COLLATE utf8mb4_unicode_ci AS doc_list,
             CONVERT(NULL USING utf8mb4) COLLATE utf8mb4_unicode_ci AS recovered_documents
-        FROM stock_in s LEFT JOIN products p ON p.id=s.product_id
+        FROM stock_in s LEFT JOIN stock_catalog p ON p.id=s.product_id
         WHERE s.quantity>0{$stock_in_return_cond}
       ) ru LEFT JOIN requisition_number_aliases ral ON ral.old_id COLLATE utf8mb4_unicode_ci=ru.requisition_ref AND ru.requisition_ref<>''
         AND NOT EXISTS (SELECT 1 FROM product_requisition live_pr WHERE live_pr.requisition_id COLLATE utf8mb4_unicode_ci=ru.requisition_ref)

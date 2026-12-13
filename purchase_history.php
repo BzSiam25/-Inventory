@@ -52,7 +52,7 @@ try {
         SELECT DISTINCT cat_name FROM (
             SELECT c.name AS cat_name FROM categories c WHERE c.name IS NOT NULL AND c.name != ''
             UNION
-            SELECT DISTINCT category AS cat_name FROM products WHERE category IS NOT NULL AND category != ''
+            SELECT DISTINCT category AS cat_name FROM stock_catalog WHERE category IS NOT NULL AND category != ''
         ) t 
         ORDER BY cat_name ASC
     ");
@@ -637,6 +637,12 @@ if ($search_query !== '') $active_filters_count++;
             cursor: pointer;
         }
 
+        .purchase-branch-filter { min-width: 116px; }
+        @media (min-width: 992px) {
+            .stripe-filter-form .purchase-search-filter { flex: 1 1 160px; min-width: 160px; }
+            .stripe-filter-form .purchase-branch-filter { flex: 0 0 116px; }
+        }
+
         .stripe-pill-select:focus {
             border-color: var(--stripe-brand);
             box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
@@ -1192,7 +1198,7 @@ if ($search_query !== '') $active_filters_count++;
                 <?php endif; ?>
                 <div class="row g-2 align-items-end">
                     <!-- Keyword Search -->
-                    <div class="col-12 col-md-4 col-lg-3">
+                    <div class="col-12 col-md-4 col-lg-3 purchase-search-filter">
                         <label class="stripe-ctrl-label"><i class="fas fa-search me-1"></i>Search</label>
                         <div class="stripe-search-wrap">
                             <i class="fas fa-search stripe-search-icon"></i>
@@ -1233,10 +1239,10 @@ if ($search_query !== '') $active_filters_count++;
 
                     <!-- Branch Filter (Admin Only) -->
                     <?php if ($is_super_admin): ?>
-                    <div class="col-6 col-md-2 col-lg-1">
+                    <div class="col-6 col-md-2 col-lg-auto purchase-branch-filter">
                         <label class="stripe-ctrl-label"><i class="fas fa-building me-1"></i>Branch</label>
                         <select name="filter_company" class="stripe-pill-select" onchange="this.form.submit()">
-                            <option value="">All Branches</option>
+                            <option value="">All Branch</option>
                             <?php foreach ($all_companies as $cmp): ?>
                                 <option value="<?= $cmp ?>" <?= $filter_company === $cmp ? 'selected' : '' ?>>
                                     <?= $cmp ?>

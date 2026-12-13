@@ -31,7 +31,7 @@ function stock_in_qr_lookup(PDO $pdo, int $id): ?array
          FROM stock_in s
          JOIN requisition_items i ON i.id = s.requisition_item_id AND i.requisition_id = s.requisition_id
          JOIN product_requisition r ON r.requisition_id = i.requisition_id
-         LEFT JOIN products p ON p.id = s.product_id
+         LEFT JOIN stock_catalog p ON p.id = s.product_id
          WHERE s.id = ?"
     );
     $query->execute([$id]);

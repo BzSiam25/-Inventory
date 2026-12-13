@@ -237,7 +237,7 @@ function main_stock_snapshot(PDO $pdo, array $companies): array {
 
     // New Stock In (stock_in), using the same company rule as the New Stock In page.
     $ph = implode(',', array_fill(0, count($upper), '?'));
-    $q = $pdo->prepare("SELECT s.*, p.category, p.product_name FROM stock_in s LEFT JOIN products p ON s.product_id = p.id
+    $q = $pdo->prepare("SELECT s.*, p.category, p.product_name FROM stock_in s LEFT JOIN stock_catalog p ON s.product_id = p.id
         WHERE UPPER(TRIM(s.company_code)) IN ($ph) OR ((s.company_code IS NULL OR TRIM(s.company_code) = '') AND UPPER(TRIM(s.consignee_company)) IN ($ph))");
     $q->execute(array_merge($upper, $upper));
     $byUpper = array_combine($upper, $codes);
@@ -479,7 +479,7 @@ function main_stock_product_snapshot(PDO $pdo, string $deviceKey, array $compani
     }
 
     // 2. Fetch New Stock In items for this product (with full stock_in + product details)
-    $q = $pdo->prepare("SELECT s.*, p.category, p.product_name FROM stock_in s LEFT JOIN products p ON s.product_id = p.id
+    $q = $pdo->prepare("SELECT s.*, p.category, p.product_name FROM stock_in s LEFT JOIN stock_catalog p ON s.product_id = p.id
         WHERE UPPER(TRIM(s.company_code)) IN ($ph) OR ((s.company_code IS NULL OR TRIM(s.company_code) = '') AND UPPER(TRIM(s.consignee_company)) IN ($ph))");
     $q->execute(array_merge($upper, $upper));
     $byUpper = array_combine($upper, $codes);

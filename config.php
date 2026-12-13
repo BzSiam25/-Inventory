@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/stock_catalog_helper.php';
 if(defined('INVENTORY_CONFIG_LOADED'))return;
 define('INVENTORY_CONFIG_LOADED',true);
 require_once __DIR__.'/password_helper.php';
@@ -2053,7 +2054,7 @@ if (!function_exists('record_stock_out_assignment')) {
             $rows=$q?$q->fetchAll(PDO::FETCH_ASSOC):[];
             if(count($rows)>1)throw new RuntimeException('Select the exact Stock In unit before assigning.');
             if($stockId&&!$rows)throw new RuntimeException('Selected stock unit is unavailable for this company.');
-            if($rows){$stock=$rows[0];if((int)$stock['quantity']<1)throw new RuntimeException('This stock unit has already been assigned.');
+            if($rows){$stock=$rows[0];if((int)$stock['product_id'] !== (int)$product_id)throw new RuntimeException('The selected stock unit belongs to a different product.');if((int)$stock['quantity']<1)throw new RuntimeException('This stock unit has already been assigned.');
                 preserve_assigned_stock_purchase($pdo,$stock,$company_code,$assetTag,$hardware);
                 $remaining=max(0,(int)$stock['quantity']-1);
                 if((float)$stock['unit_price']<=0&&(float)$stock['total_cost']>0)$pdo->prepare('UPDATE stock_in SET unit_price=? WHERE id=?')->execute([(float)$stock['total_cost']/(int)$stock['quantity'],$stock['id']]);
@@ -2061,12 +2062,9 @@ if (!function_exists('record_stock_out_assignment')) {
             }
 
             // 2. Deduct from specific branch stock
-            $stmt_b = $pdo->prepare("UPDATE branch_stocks SET current_stock = GREATEST(0, current_stock - 1) WHERE product_id = ? AND company_name = ?");
+            $stmt_b = $pdo->prepare("UPDATE branch_stocks SET current_stock = current_stock - 1 WHERE product_id = ? AND company_name = ? AND current_stock > 0");
             $stmt_b->execute([$product_id, $company_code]);
-
-            // 3. Deduct from master overall stock
-            $stmt_m = $pdo->prepare("UPDATE products SET current_stock = GREATEST(0, current_stock - 1) WHERE id = ?");
-            $stmt_m->execute([$product_id]);
+            if ($rows && $stmt_b->rowCount() !== 1) throw new RuntimeException('No available units remain in this office.');
 
             // 4. Insert into stock_out history table
             $stmt_out = $pdo->prepare("INSERT INTO stock_out (product_id, quantity, out_date, emp_id, remarks, company_code) VALUES (?, 1, ?, ?, ?, ?)");
@@ -2091,16 +2089,16 @@ if (!function_exists('handle_asset_assignment_stock_out')) {
         $stock_product_id = !empty($post_data['stock_in_product_id']) ? (int)$post_data['stock_in_product_id'] : 0;
         $stock_in_id = !empty($post_data['stock_in_id']) ? (int)$post_data['stock_in_id'] : 0;
 
-        // 1. Resolve product_id dynamically from products table by product_name or category
+        // 1. Resolve product_id dynamically from stock_catalog table by product_name or category
         if (!$stock_product_id && !empty($brand_model)) {
-            $stmt_bm = $pdo->prepare("SELECT id FROM products WHERE LOWER(product_name) LIKE LOWER(?) LIMIT 1");
+            $stmt_bm = $pdo->prepare("SELECT id FROM stock_catalog WHERE LOWER(product_name) LIKE LOWER(?) LIMIT 1");
             $stmt_bm->execute(['%' . $brand_model . '%']);
             $stock_product_id = (int)$stmt_bm->fetchColumn();
         }
 
         if (!$stock_product_id) {
             $norm_cat = strtolower(preg_replace('/[^a-z0-9]/i', '', $category));
-            $stmt_pid = $pdo->prepare("SELECT id FROM products 
+            $stmt_pid = $pdo->prepare("SELECT id FROM stock_catalog
                 WHERE LOWER(REPLACE(REPLACE(REPLACE(category, ' ', ''), '-', ''), '_', '')) = :norm_cat 
                    OR LOWER(REPLACE(REPLACE(REPLACE(product_name, ' ', ''), '-', ''), '_', '')) = :norm_cat 
                 LIMIT 1");
@@ -2110,9 +2108,7 @@ if (!function_exists('handle_asset_assignment_stock_out')) {
             // Auto-create product entry if not existing in products table so stock_out assignment never fails
             if (!$stock_product_id) {
                 $cat_display = ucfirst(strtolower(str_replace(['_', '-'], ' ', $category)));
-                $stmt_ins = $pdo->prepare("INSERT INTO products (product_name, category, current_stock, tracking_type) VALUES (?, ?, 0, 'Serialized Asset')");
-                $stmt_ins->execute([$cat_display, strtoupper(str_replace(' ', '_', $cat_display))]);
-                $stock_product_id = (int)$pdo->lastInsertId();
+                $stock_product_id = stock_catalog_product($pdo, $cat_display, strtoupper(str_replace(' ', '_', $cat_display)), 'Serialized Asset');
             }
         }
 

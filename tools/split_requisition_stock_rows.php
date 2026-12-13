@@ -130,7 +130,7 @@ try {
             SUM(s.quantity) AS total_qty,
             COUNT(*) AS row_count
         FROM stock_in s
-        LEFT JOIN products p ON s.product_id = p.id
+        LEFT JOIN stock_catalog p ON s.product_id = p.id
         GROUP BY category, company
         ORDER BY category, company
     ");
@@ -157,7 +157,7 @@ try {
     $find_stmt = $pdo->query("
         SELECT s.*, p.category AS product_category
         FROM stock_in s
-        LEFT JOIN products p ON s.product_id = p.id
+        LEFT JOIN stock_catalog p ON s.product_id = p.id
         WHERE s.requisition_id IS NOT NULL
           AND s.requisition_id != ''
           AND s.quantity > 1
@@ -443,7 +443,7 @@ try {
                 SUM(s.quantity) AS total_qty,
                 COUNT(*) AS row_count
             FROM stock_in s
-            LEFT JOIN products p ON s.product_id = p.id
+            LEFT JOIN stock_catalog p ON s.product_id = p.id
             GROUP BY category, company
             ORDER BY category, company
         ");

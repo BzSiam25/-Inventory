@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../stock_catalog_helper.php';
 
 require __DIR__ . '/qa/database.php';
 inventory_qa_connection();
@@ -46,9 +47,7 @@ try {
     asset_upgrade_query($pdo, "INSERT INTO requisition_items (requisition_id, item_name, requested_qty, purpose_reason)
         VALUES (?, 'DDR4 RAM', 8, 'Workstation upgrade')", [$req]);
     $itemId = (int)$pdo->lastInsertId();
-    asset_upgrade_query($pdo, "INSERT INTO products (product_name, category, current_stock, tracking_type) VALUES (?, 'Components', 4, 'Quantity Only')",
-        ['DDR4 RAM ' . $token]);
-    $productId = (int)$pdo->lastInsertId();
+    $productId = stock_catalog_product($pdo, 'DDR4 RAM ' . $token, 'Components', 'Quantity Only');
     asset_upgrade_query($pdo, "INSERT INTO branch_stocks (product_id, company_name, current_stock) VALUES (?, 'HO', 4)", [$productId]);
 
     foreach (['Vendor A', 'Vendor B'] as $index => $vendor) {
@@ -206,9 +205,8 @@ try {
     asset_upgrade_query($pdo, 'DELETE FROM product_requisition WHERE requisition_id = ?', [$req]);
     asset_upgrade_query($pdo, 'DELETE FROM product_requisition WHERE requisition_id = ?', [$crossReq]);
     if ($productId) {
-        foreach (['stock_out', 'branch_stocks', 'products'] as $table) {
-            $column = $table === 'products' ? 'id' : 'product_id';
-            asset_upgrade_query($pdo, "DELETE FROM $table WHERE $column = ?", [$productId]);
+        foreach (['stock_out', 'branch_stocks'] as $table) {
+            asset_upgrade_query($pdo, "DELETE FROM $table WHERE product_id = ?", [$productId]);
         }
     }
 }

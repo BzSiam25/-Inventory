@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../stock_catalog_helper.php';
 if (PHP_SAPI !== 'cli') exit;
 chdir(dirname(__DIR__));
 session_set_save_handler(fn()=>true,fn()=>true,fn()=>'',fn()=>true,fn()=>true,fn()=>0);
@@ -6,7 +7,7 @@ session_start();
 $_SESSION=['logged_in'=>true,'is_super_admin'=>true,'role'=>'super_admin','emp_id'=>'stock-model-test'];
 require 'config.php';
 $mode=$argv[1]??'assets';
-foreach(['categories','products','stock_in','assets'] as $table){
+foreach(['categories','branch_stocks','stock_in','assets'] as $table){
     $query=$pdo->prepare('SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=?');$query->execute([$table]);
     if($query->fetchColumn()!=='InnoDB')throw new RuntimeException('Rollback test requires InnoDB: '.$table);
 }
@@ -15,8 +16,7 @@ $prefix='MODELTEST-'.bin2hex(random_bytes(4));
 $category=strtolower($prefix);
 $pdo->prepare("INSERT INTO categories(name,slug,icon_class) VALUES (?,?,'fas fa-box')")->execute([$prefix,$category]);
 $categoryId=(int)$pdo->lastInsertId();
-$pdo->prepare('INSERT INTO products(product_name,category) VALUES (?,?)')->execute([$prefix,$category]);
-$product=(int)$pdo->lastInsertId();
+$product = stock_catalog_product($pdo, $prefix, $category, 'Quantity Only');
 $ids=[];
 foreach(['ready','assigned','pending','custody','returned','zero','other-company'] as $case){
     $company=$case==='other-company'?'OTHER':'HO';

@@ -7,7 +7,7 @@ $_SESSION=['logged_in'=>true,'role'=>'super_admin','is_super_admin'=>true,'emp_i
 ensure_requisition_receiving_schema($pdo);ensure_requisition_invoice_schema($pdo);
 function invoice_check($ok,$text){if(!$ok)throw new RuntimeException($text);}
 function invoice_reject($run,$text){$bad=false;try{$run();}catch(Exception $e){$bad=true;}invoice_check($bad,$text);}
-$tables=['products','branch_stocks','stock_in','stock_in_documents','requisition_items','product_requisition','notifications','requisition_vendor_receipts','requisition_invoices','requisition_invoice_items'];
+$tables=['branch_stocks','stock_in','stock_in_documents','requisition_items','product_requisition','notifications','requisition_vendor_receipts','requisition_invoices','requisition_invoice_items'];
 foreach($tables as $table){$q=$pdo->prepare('SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=?');$q->execute([$table]);if($q->fetchColumn()!=='InnoDB')throw new RuntimeException('Rollback test requires InnoDB: '.$table);}
 $pdo->beginTransaction();
 try{

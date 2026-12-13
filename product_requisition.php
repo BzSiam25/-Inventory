@@ -41,7 +41,7 @@ $product_suggestions = [];
 try {
     $product_suggestions = $pdo->query("
         SELECT name FROM (
-            SELECT product_name AS name FROM products WHERE product_name IS NOT NULL AND TRIM(product_name) != ''
+            SELECT product_name AS name FROM stock_catalog WHERE product_name IS NOT NULL AND TRIM(product_name) != ''
             UNION
             SELECT name FROM categories WHERE status = 'active'
         ) t ORDER BY name ASC

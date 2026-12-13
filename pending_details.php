@@ -315,7 +315,7 @@ try {
             MIN(s.purchase_from) as purchase_from
             , MAX(ri.required_for) as allocation_target
         FROM stock_in s
-        LEFT JOIN products p ON s.product_id = p.id
+        LEFT JOIN stock_catalog p ON s.product_id = p.id
         LEFT JOIN requisition_items ri ON ri.id = s.requisition_item_id
         WHERE (s.requisition_id IS NOT NULL AND s.requisition_id != '')
           {$p_comp_filter}

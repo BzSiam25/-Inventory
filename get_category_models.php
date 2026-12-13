@@ -69,13 +69,13 @@ try {
     $c_slug = $category_info['slug'];
     $c_short = $category_info['short_name'] ?? '';
 
-    // Collect models from products and assets
+    // Collect models from stock_catalog and assets
     $models_map = [];
 
     // 1. Fetch registered models from `products` table
     $p_stmt = $pdo->prepare("
         SELECT id, product_name, current_stock, tracking_type, category 
-        FROM products 
+        FROM stock_catalog
         WHERE LOWER(TRIM(category)) = LOWER(?) 
            OR LOWER(TRIM(category)) = LOWER(?)
            OR LOWER(REPLACE(REPLACE(category, '_', ' '), '-', ' ')) = LOWER(REPLACE(REPLACE(?, '_', ' '), '-', ' '))
@@ -165,7 +165,7 @@ try {
                 COUNT(*) as total_units,
                 SUM(CASE WHEN s.details_status = 'pending' THEN 1 ELSE 0 END) as pending_units
             FROM stock_in s
-            LEFT JOIN products p ON s.product_id = p.id
+            LEFT JOIN stock_catalog p ON s.product_id = p.id
             WHERE (s.requisition_id IS NOT NULL AND s.requisition_id != '')
               AND (
                   LOWER(TRIM(p.category)) = LOWER(:c_name) 

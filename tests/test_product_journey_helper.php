@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../stock_catalog_helper.php';
 require_once __DIR__ . '/../config.php';
 require_once __DIR__ . '/../product_journey_helper.php';
 
@@ -18,9 +19,7 @@ save_product_beneficiaries($pdo, $test_req_id, [['emp_id'=>'99901','name'=>'Targ
 $pdo->prepare("INSERT INTO requisition_items (requisition_id, item_name, specification, unit, company_name, required_for, purpose_reason, requested_qty, received_qty, receiving_status) VALUES (?, 'Laptop', 'Core i7, 16GB RAM', 'P', 'HO', 'Target Alice', 'Development Work', 1, 1, 'Completed')")->execute([$test_req_id]);
 
 // 1b. Stock In
-$pdo->prepare("INSERT INTO products (product_name, category, current_stock, tracking_type, unit_price)
-    VALUES (?, 'laptop', 0, 'Serialized Asset', 85000.00)")->execute([$test_serial]);
-$product_id = (int)$pdo->lastInsertId();
+$product_id = stock_catalog_product($pdo, $test_serial, 'laptop', 'Serialized Asset', 85000);
 $pdo->prepare("INSERT INTO stock_in (
     product_id, quantity, company_code, purbani_serial_number, prd_serial_number, brand_model,
     challan_no, purchase_from, unit_price, total_cost, sr_date, present_status, requisition_id
@@ -138,7 +137,7 @@ $pdo->prepare("DELETE FROM asset_repairs WHERE asset_id = ?")->execute([$asset_i
 $pdo->prepare("DELETE FROM transfer_history WHERE purbani_serial_number = ?")->execute([$test_serial]);
 $pdo->prepare("DELETE FROM assets WHERE id = ?")->execute([$asset_id]);
 $pdo->prepare("DELETE FROM stock_in WHERE id = ?")->execute([$stock_in_id]);
-$pdo->prepare("DELETE FROM products WHERE id = ?")->execute([$product_id]);
+$pdo->prepare("DELETE FROM branch_stocks WHERE product_id = ?")->execute([$product_id]);
 $pdo->prepare("DELETE FROM requisition_items WHERE requisition_id = ?")->execute([$test_req_id]);
 $pdo->prepare("DELETE FROM product_requisition WHERE requisition_id = ?")->execute([$test_req_id]);
 $pdo->prepare("DELETE FROM employee_info WHERE emp_id = 99901")->execute();

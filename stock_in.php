@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/stock_catalog_helper.php';
 require_once __DIR__.'/stock_availability_helper.php';
 require_once __DIR__.'/main_stock_helper.php';
 require_once 'config.php';
@@ -40,7 +41,7 @@ if (isset($_GET['action']) && $_GET['action'] == 'get_tracking_info') {
     
     $product = null;
     if ($product_id > 0) {
-        $stmt = $pdo->prepare("SELECT tracking_type, category, product_name FROM products WHERE id = ?");
+        $stmt = $pdo->prepare("SELECT tracking_type, category, product_name FROM stock_catalog WHERE id = ?");
         $stmt->execute([$product_id]);
         $product = $stmt->fetch(PDO::FETCH_ASSOC);
     }
@@ -163,7 +164,7 @@ if (isset($_GET['action']) && $_GET['action'] == 'get_stock_in_category_details'
                 doc.original_file_name,
                 doc.document_type
             FROM stock_in s
-            LEFT JOIN products p ON s.product_id = p.id
+            LEFT JOIN stock_catalog p ON s.product_id = p.id
             LEFT JOIN (
                 SELECT stock_in_id, file_path, original_file_name, document_type
                 FROM stock_in_documents
@@ -369,7 +370,7 @@ if (isset($_GET['action']) && $_GET['action'] == 'get_pending_requisitions') {
                 MIN(s.challan_no) as challan_no,
                 MIN(s.purchase_from) as purchase_from
             FROM stock_in s
-            LEFT JOIN products p ON s.product_id = p.id
+            LEFT JOIN stock_catalog p ON s.product_id = p.id
             WHERE (s.requisition_id IS NOT NULL AND s.requisition_id != '')
               {$comp_filter}
             GROUP BY s.requisition_id, s.requisition_item_id, s.brand_model, s.specification, s.product_id, s.company_code, p.category
@@ -719,7 +720,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['submit_stock_in'])) {
         // Resolve Master Product information
         $product_info = null;
         if ($product_id > 0) {
-            $stmt_p = $pdo->prepare("SELECT tracking_type, category, product_name FROM products WHERE id = ?");
+            $stmt_p = $pdo->prepare("SELECT tracking_type, category, product_name FROM stock_catalog WHERE id = ?");
             $stmt_p->execute([$product_id]);
             $product_info = $stmt_p->fetch(PDO::FETCH_ASSOC);
         }
@@ -739,24 +740,10 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['submit_stock_in'])) {
             }
 
             if (!empty($brand_model)) {
-                $st_chk = $pdo->prepare("SELECT id, tracking_type, category, product_name FROM products WHERE LOWER(TRIM(product_name)) = LOWER(TRIM(?)) LIMIT 1");
-                $st_chk->execute([$brand_model]);
-                $product_info = $st_chk->fetch(PDO::FETCH_ASSOC);
-
-                if ($product_info) {
-                    $product_id = (int)$product_info['id'];
-                } else {
-                    $st_ins = $pdo->prepare("INSERT INTO products (product_name, category, current_stock, tracking_type, unit_price) VALUES (?, ?, 0, 'Serialized Asset', ?)");
-                    $st_ins->execute([$brand_model, $cat_name ?: 'General', $unit_price]);
-                    $product_id = (int)$pdo->lastInsertId();
-                    $product_info = [
-                        'id' => $product_id,
-                        'product_name' => $brand_model,
-                        'category' => $cat_name ?: 'General',
-                        'tracking_type' => 'Serialized Asset',
-                        'current_stock' => 0
-                    ];
-                }
+                $product_id = stock_catalog_product($pdo, $brand_model, $cat_name ?: 'General', 'Serialized Asset', $unit_price);
+                $stmt_p = $pdo->prepare('SELECT tracking_type, category, product_name FROM stock_catalog WHERE id = ?');
+                $stmt_p->execute([$product_id]);
+                $product_info = $stmt_p->fetch(PDO::FETCH_ASSOC);
             }
         }
 
@@ -864,10 +851,6 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['submit_stock_in'])) {
             ]);
             $stock_in_id = $pdo->lastInsertId();
         }
-
-        // Update Products Stock
-        $stmt_u = $pdo->prepare("UPDATE products SET current_stock = current_stock + ? WHERE id = ?");
-        $stmt_u->execute([$quantity, $product_id]);
 
         // Update Branch Stocks
         $stmt_branch = $pdo->prepare("INSERT INTO branch_stocks (product_id, company_name, current_stock) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE current_stock = current_stock + ?");
@@ -984,7 +967,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['submit_stock_in'])) {
     }
 }
 
-$products_result = $pdo->query("SELECT id, product_name, current_stock FROM products ORDER BY product_name ASC");
+$products_result = $pdo->query("SELECT id, product_name, current_stock FROM stock_catalog ORDER BY product_name ASC");
 
 // Define structured category metadata for bottom dashboard & drill-down modal
 $categories_meta = inventory_stock_categories();
@@ -1032,7 +1015,7 @@ try {
             p.category,
             p.product_name
         FROM stock_in s
-        LEFT JOIN products p ON s.product_id = p.id
+        LEFT JOIN stock_catalog p ON s.product_id = p.id
         WHERE 1=1
         {$dash_comp_clause}
     ";
@@ -1059,7 +1042,7 @@ try {
         $product_metrics[$id]['total_stock_in_qty']+=$historical_quantity;
         if($availability['label']==='Assigned')$product_metrics[$id]['assigned_stock_in_qty']+=$historical_quantity;
     }
-    $product_live_stock=$pdo->query('SELECT id,product_name,category,tracking_type,unit_price FROM products ORDER BY product_name,id')->fetchAll(PDO::FETCH_ASSOC);
+    $product_live_stock=$pdo->query('SELECT id,product_name,category,tracking_type,unit_price FROM stock_catalog ORDER BY product_name,id')->fetchAll(PDO::FETCH_ASSOC);
     foreach($product_live_stock as &$product)$product=array_merge($product,$product_metrics[(int)$product['id']]??['live_stock'=>0,'total_stock_in_qty'=>0,'unassigned_stock_in_qty'=>0,'assigned_stock_in_qty'=>0]);
     unset($product);
     usort($product_live_stock,fn($a,$b)=>($b['live_stock']<=>$a['live_stock'])?:strcasecmp($a['product_name'],$b['product_name']));
@@ -1561,7 +1544,7 @@ if(($_GET['action']??'')==='live_stock_overview'){
                 MIN(s.challan_no) as challan_no,
                 MIN(s.purchase_from) as purchase_from
             FROM stock_in s
-            LEFT JOIN products p ON s.product_id = p.id
+            LEFT JOIN stock_catalog p ON s.product_id = p.id
             WHERE (s.requisition_id IS NOT NULL AND s.requisition_id != '')
               {$p_comp_filter}
             GROUP BY s.requisition_id, s.requisition_item_id, s.brand_model, s.specification, s.product_id, s.company_code, p.category

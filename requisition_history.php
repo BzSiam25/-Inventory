@@ -450,7 +450,7 @@ try {
 
 $products_cat_map = [];
 try {
-    $stmt_prods = $pdo->query("SELECT LOWER(TRIM(product_name)) as p_name, category FROM products WHERE category IS NOT NULL AND category != ''");
+    $stmt_prods = $pdo->query("SELECT LOWER(TRIM(product_name)) as p_name, category FROM stock_catalog WHERE category IS NOT NULL AND category != ''");
     while ($pr = $stmt_prods->fetch(PDO::FETCH_ASSOC)) {
         $products_cat_map[$pr['p_name']] = trim($pr['category']);
     }

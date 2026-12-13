@@ -17,7 +17,7 @@ $stock_in_id = (int)($_GET['id'] ?? 0);
 $stmt = $pdo->prepare("
     SELECT s.*, p.product_name, p.category, p.tracking_type 
     FROM stock_in s 
-    LEFT JOIN products p ON s.product_id = p.id 
+    LEFT JOIN stock_catalog p ON s.product_id = p.id
     WHERE s.id = ?
 ");
 $stmt->execute([$stock_in_id]);

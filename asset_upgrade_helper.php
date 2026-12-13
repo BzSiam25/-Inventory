@@ -138,7 +138,7 @@ function asset_upgrade_sources(PDO $pdo, string $office, string $source, string 
         ? "SELECT a.*, c.slug AS product_category FROM assets a JOIN categories c ON c.id = a.category_id
             WHERE a.company_code = ? AND a.delete_flag = 0 AND a.scrap_flag = 0 AND a.transfer_flag = 0
             AND (a.item_name LIKE ? ESCAPE '!' OR a.brand_model LIKE ? ESCAPE '!' OR a.purbani_serial_number LIKE ? ESCAPE '!') ORDER BY a.id DESC"
-        : "SELECT s.*, p.product_name, p.category AS product_category, p.tracking_type FROM stock_in s JOIN products p ON p.id = s.product_id
+        : "SELECT s.*, p.product_name, p.category AS product_category, p.tracking_type FROM stock_in s JOIN stock_catalog p ON p.id = s.product_id
             WHERE s.company_code = ? AND s.quantity > 0
             AND (p.product_name LIKE ? ESCAPE '!' OR s.brand_model LIKE ? ESCAPE '!' OR s.prd_serial_number LIKE ? ESCAPE '!') ORDER BY s.id DESC";
     $rows = asset_upgrade_query($pdo, $sql, [$office, $pattern, $pattern, $pattern])->fetchAll(PDO::FETCH_ASSOC);
@@ -171,7 +171,7 @@ function asset_upgrade_source(PDO $pdo, string $office, string $source, int $id,
             WHERE a.id = ? AND a.company_code = ? AND a.delete_flag = 0 AND a.scrap_flag = 0 AND a.transfer_flag = 0';
     } else {
         $sql = 'SELECT s.*, p.product_name, p.category AS product_category, p.tracking_type
-            FROM stock_in s JOIN products p ON p.id = s.product_id WHERE s.id = ? AND s.company_code = ?';
+            FROM stock_in s JOIN stock_catalog p ON p.id = s.product_id WHERE s.id = ? AND s.company_code = ?';
     }
     $row = asset_upgrade_query($pdo, $sql . ($lock ? ' FOR UPDATE' : ''), [$id, $office])->fetch(PDO::FETCH_ASSOC);
     if ($row && $source === 'new') {
@@ -331,9 +331,9 @@ function asset_upgrade_require_innodb(PDO $pdo): void
 {
     $engines = $pdo->query("SELECT TABLE_NAME, ENGINE FROM information_schema.TABLES
         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN
-        ('assets', 'stock_in', 'stock_out', 'products', 'branch_stocks', 'asset_upgrades', 'asset_upgrade_components')")
+        ('assets', 'stock_in', 'stock_out', 'branch_stocks', 'asset_upgrades', 'asset_upgrade_components')")
         ->fetchAll(PDO::FETCH_KEY_PAIR);
-    if (count($engines) !== 7 || count(array_filter($engines, static fn($engine) => strcasecmp($engine ?? '', 'InnoDB') === 0)) !== 7) {
+    if (count($engines) !== 6 || count(array_filter($engines, static fn($engine) => strcasecmp($engine ?? '', 'InnoDB') === 0)) !== 6) {
         throw new RuntimeException('Asset upgrades require the upgrade and stock tables to use InnoDB. Contact your administrator.');
     }
 }
@@ -362,8 +362,6 @@ function asset_upgrade_consume(PDO $pdo, string $office, array $part, int $upgra
             [$remaining, $remaining ? 'In Stock' : 'Assigned', $price, $id, $office, (int)$row['quantity']]],
         ['UPDATE branch_stocks SET current_stock = current_stock - ? WHERE product_id = ? AND company_name = ? AND current_stock >= ?',
             [$quantity, $product, $office, $quantity]],
-        ['UPDATE products SET current_stock = current_stock - ? WHERE id = ? AND current_stock >= ?',
-            [$quantity, $product, $quantity]],
     ];
     foreach ($checks as [$sql, $params]) {
         if (asset_upgrade_query($pdo, $sql, $params)->rowCount() !== 1) {

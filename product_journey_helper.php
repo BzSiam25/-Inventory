@@ -129,7 +129,7 @@ if (!function_exists('find_matching_assets')) {
                     p.category AS category_name,
                     'fas fa-box-open' AS category_icon
                 FROM stock_in s
-                LEFT JOIN products p ON s.product_id = p.id
+                LEFT JOIN stock_catalog p ON s.product_id = p.id
                 WHERE $where_si
                 ORDER BY s.id DESC
                 LIMIT 25
@@ -220,7 +220,7 @@ if (!function_exists('get_product_complete_journey')) {
         $stock_in = null;
         try {
             if ($linked_stock_in_id > 0) {
-                $st_by_id = $pdo->prepare("SELECT s.*, p.product_name, p.category AS prod_category FROM stock_in s LEFT JOIN products p ON s.product_id = p.id WHERE s.id = ? LIMIT 1");
+                $st_by_id = $pdo->prepare("SELECT s.*, p.product_name, p.category AS prod_category FROM stock_in s LEFT JOIN stock_catalog p ON s.product_id = p.id WHERE s.id = ? LIMIT 1");
                 $st_by_id->execute([$linked_stock_in_id]);
                 $stock_in = $st_by_id->fetch(PDO::FETCH_ASSOC) ?: null;
             }
@@ -241,7 +241,7 @@ if (!function_exists('get_product_complete_journey')) {
                 }
                 if ($conditions) {
                     $st_stmt = $pdo->prepare("SELECT s.*, p.product_name, p.category AS prod_category
-                        FROM stock_in s LEFT JOIN products p ON s.product_id = p.id
+                        FROM stock_in s LEFT JOIN stock_catalog p ON s.product_id = p.id
                         WHERE " . implode(' OR ', $conditions) . " ORDER BY s.id DESC LIMIT 1");
                     $st_stmt->execute($parameters);
                     $stock_in = $st_stmt->fetch(PDO::FETCH_ASSOC) ?: null;

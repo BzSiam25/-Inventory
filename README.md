@@ -96,7 +96,7 @@ composer install --no-dev --optimize-autoloader
 ```
 
 1. Place the checkout in your Apache document root, or configure a virtual host pointing to it.
-2. Create an empty UTF-8 database and import `database/schema/inventory_db.sql`. This is a baseline schema, not a live production backup.
+2. Create an empty UTF-8 database, import `database/schema/inventory_db.sql`, then run `php database/migrations/stock_catalog_in_branch_stocks.php inventory_db --retire` for the imported database. The baseline contains no live production records.
 3. Configure the database using server environment variables or an ignored `config/database.local.php`. See [configuration](docs/SETUP.md).
 4. Review and apply the relevant [database setup steps](docs/DATABASE_UPDATES.md) before using new modules. Back up an existing installation first.
 5. Make `uploads/` writable by the web-server user, then open `login.php` using your installation URL.

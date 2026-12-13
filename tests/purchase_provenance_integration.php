@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../stock_catalog_helper.php';
 if (PHP_SAPI !== 'cli') exit;
 require __DIR__ . '/../config.php';
 require_once __DIR__ . '/../requisition_number_helper.php';
@@ -9,7 +10,7 @@ function purchase_assert(bool $ok, string $message): void
     if (!$ok) throw new RuntimeException($message);
 }
 
-$tables = ['assets', 'stock_in', 'stock_in_documents', 'stock_out', 'branch_stocks', 'products', 'product_requisition'];
+$tables = ['assets', 'stock_in', 'stock_in_documents', 'stock_out', 'branch_stocks', 'product_requisition'];
 $engine = $pdo->prepare('SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=?');
 foreach ($tables as $table) {
     $engine->execute([$table]);
@@ -27,8 +28,8 @@ try {
     $token = 'PURCHASE-TEST-' . bin2hex(random_bytes(5));
     $requisition = $token . '-REQ';
     $pdo->prepare("INSERT INTO product_requisition (requisition_id, company_name) VALUES (?, 'HO')")->execute([$requisition]);
-    $pdo->prepare("INSERT INTO products (product_name, category, current_stock) VALUES (?, 'Laptop', 2)")->execute([$token]);
-    $productId = (int)$pdo->lastInsertId();
+    $productId = stock_catalog_product($pdo, $token, 'Laptop', 'Quantity Only');
+    $pdo->prepare("INSERT INTO branch_stocks (product_id, company_name, current_stock) VALUES (?, 'HO', 2)")->execute([$productId]);
     $pdo->prepare("INSERT INTO stock_in (product_id, company_code, consignee_company, quantity, unit_price, total_cost, requisition_id, present_status)
                    VALUES (?, 'HO', 'HO', 2, 125, 250, ?, 'In Stock')")->execute([$productId, $requisition]);
     $stockId = (int)$pdo->lastInsertId();

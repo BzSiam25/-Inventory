@@ -19,7 +19,7 @@ function assign_stock_to_shared_target($pdo, array $ids, array $target): int {
     $own_transaction = !$pdo->inTransaction();
     if ($own_transaction) $pdo->beginTransaction();
     try {
-        $stock_query = $pdo->prepare('SELECT s.*, p.product_name, p.category FROM stock_in s JOIN products p ON p.id=s.product_id WHERE s.id=? FOR UPDATE');
+        $stock_query = $pdo->prepare('SELECT s.*, p.product_name, p.category FROM stock_in s JOIN stock_catalog p ON p.id=s.product_id WHERE s.id=? FOR UPDATE');
         foreach ($ids as $id) {
             $stock_query->execute([$id]);
             $stock = $stock_query->fetch(PDO::FETCH_ASSOC);
@@ -70,7 +70,6 @@ function assign_stock_to_shared_target($pdo, array $ids, array $target): int {
             $pdo->prepare("INSERT INTO stock_out (product_id,quantity,out_date,emp_id,remarks,company_code) VALUES (?,1,CURDATE(),'N/A',?,?)")->execute([$stock['product_id'],$remarks,$company]);
             // Keep the source unit for invoice/vendor provenance; it is no longer available stock.
             $pdo->prepare("UPDATE stock_in SET quantity=0,present_status='Assigned',purchase_for_user=?,purchased_for_user_id=NULL,assigned_employee_id=NULL,purchased_user_dept=?,purchased_user_section=? WHERE id=?")->execute([$label,$scope==='department'?$department:'',$scope==='department'?$section:'',$id]);
-            $pdo->prepare('UPDATE products SET current_stock=GREATEST(0,current_stock-1) WHERE id=?')->execute([$stock['product_id']]);
             $pdo->prepare('UPDATE branch_stocks SET current_stock=GREATEST(0,current_stock-1) WHERE product_id=? AND company_name=?')->execute([$stock['product_id'],$company]);
         }
         if ($own_transaction) $pdo->commit();

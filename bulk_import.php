@@ -40,7 +40,7 @@ try {
     $norm_cat = strtolower(preg_replace('/[^a-z0-9]/i', '', $js_category));
     $si_stmt = $pdo->prepare("SELECT COALESCE(SUM(s.quantity), 0)
         FROM stock_in s
-        JOIN products p ON s.product_id = p.id
+        JOIN stock_catalog p ON s.product_id = p.id
         WHERE (LOWER(REPLACE(REPLACE(p.category, '-', ''), '_', '')) = :norm_cat
                OR LOWER(REPLACE(REPLACE(p.product_name, '-', ''), '_', '')) = :norm_cat)
           AND s.company_code = :c
