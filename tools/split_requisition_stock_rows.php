@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../product_requisition_beneficiaries.php';
 /**
  * tools/split_requisition_stock_rows.php
  * =========================================================================
@@ -201,15 +202,7 @@ try {
         // Fetch beneficiaries for this requisition, ordered stably
         $beneficiaries = [];
         try {
-            $b_stmt = $pdo->prepare("
-                SELECT beneficiary_emp_id, beneficiary_name, beneficiary_designation,
-                       beneficiary_dept, beneficiary_section
-                FROM requisition_beneficiaries
-                WHERE requisition_id = ?
-                ORDER BY id ASC
-            ");
-            $b_stmt->execute([$req_id]);
-            $beneficiaries = $b_stmt->fetchAll(PDO::FETCH_ASSOC);
+            $beneficiaries = product_beneficiaries_for($pdo, $req_id);
         } catch (Exception $e) {}
 
         // Determine how many beneficiaries were already assigned in earlier partial

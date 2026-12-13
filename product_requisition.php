@@ -105,23 +105,6 @@ try {
         }
     } catch (Exception $ex) {}
 
-    $pdo->exec("CREATE TABLE IF NOT EXISTS requisition_beneficiaries (
-        id INT AUTO_INCREMENT PRIMARY KEY,
-        requisition_id VARCHAR(100) NOT NULL,
-        employee_status VARCHAR(50) DEFAULT 'New',
-        employee_join_date DATE NULL,
-        beneficiary_emp_id VARCHAR(50) NOT NULL,
-        beneficiary_name VARCHAR(150) NOT NULL,
-        beneficiary_designation VARCHAR(100) NULL,
-        beneficiary_dept VARCHAR(100) NULL,
-        beneficiary_section VARCHAR(100) NULL,
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        INDEX idx_req_id (requisition_id),
-        INDEX idx_beneficiary_emp_id (beneficiary_emp_id),
-        UNIQUE KEY uk_req_emp (requisition_id, beneficiary_emp_id),
-        CONSTRAINT fk_req_beneficiaries_requisition FOREIGN KEY (requisition_id)
-            REFERENCES product_requisition (requisition_id) ON DELETE CASCADE ON UPDATE CASCADE
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 } catch (PDOException $e) {}
 
 $message = '';
@@ -295,7 +278,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
             $requisition_id=next_requisition_number($pdo,$target_company,'Requisition',$req_date);
 
             // Header keeps only what is not stored elsewhere. Item and beneficiary
-            // summaries are derived from requisition_items / requisition_beneficiaries.
+            // summaries are derived from items and stored beneficiaries.
             if ($requisition_mode === 'department') {
                 $header_status = 'Existing';
                 $header_join   = null;
@@ -336,38 +319,17 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
             ]);
             save_requisition_allocations($pdo, $requisition_id, $allocations);
 
-            // 2. Insert into requisition_beneficiaries
-            $stmt_b = $pdo->prepare("INSERT INTO requisition_beneficiaries (
-                requisition_id, employee_status, employee_join_date, beneficiary_emp_id, 
-                beneficiary_name, beneficiary_designation, beneficiary_dept, beneficiary_section
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
-
-            if ($has_employees) {
-                foreach ($beneficiaries_data as $b) {
-                    $stmt_b->execute([
-                        $requisition_id,
-                        $b['status'],
-                        $b['join_date'],
-                        $b['emp_id'],
-                        $b['name'],
-                        $b['designation'],
-                        $b['dept'],
-                        $b['section']
-                    ]);
-                }
-            } else {
-                // Pure Department Mode: Insert single record for downstream ledger compatibility
-                $stmt_b->execute([
-                    $requisition_id,
-                    'Existing',
-                    null,
-                    !empty($custodian_emp_id) ? $custodian_emp_id : 'DEPT',
-                    $dept_name . (!empty($custodian_name) ? " (Shared / Custodian: {$custodian_name})" : " (Shared Asset)"),
-                    !empty($custodian_designation) ? $custodian_designation : "{$shared_kind} Shared",
-                    $dept_name,
-                    $dept_section
-                ]);
+            $storedBeneficiaries = $beneficiaries_data;
+            if (!$has_employees) {
+                $storedBeneficiaries = [[
+                    'status' => 'Existing', 'join_date' => null,
+                    'emp_id' => $custodian_emp_id ?: 'DEPT',
+                    'name' => $dept_name . ($custodian_name ? " (Shared / Custodian: {$custodian_name})" : " (Shared Asset)"),
+                    'designation' => $custodian_designation ?: "{$shared_kind} Shared",
+                    'dept' => $dept_name, 'section' => $dept_section,
+                ]];
             }
+            save_product_beneficiaries($pdo, $requisition_id, $storedBeneficiaries);
 
             // 3. Array-based insert logic for dynamic items with quantity & serial number tracking
             if (!empty($_POST['item_name']) && is_array($_POST['item_name'])) {

@@ -122,7 +122,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
         $others_type = $_POST['others_type'] ?? '';
         $required_type = trim($_POST['required_type'] ?? '');
 
-        // First beneficiary's status / join date stay on the header; the rest lives in requisition_beneficiaries
+        // First beneficiary's status / join date stay on the header; the full list lives in beneficiaries_json
         $first_b = $beneficiaries_data[0];
 
         try {
@@ -140,34 +140,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                 $dept, $section, $emp_id, $required_type, $others_type, $req_id
             ]);
 
-            // 2. Replace beneficiary records in child table
-            $keepBeneficiaries = array_column($beneficiaries_data, 'emp_id');
-            $marks = implode(',', array_fill(0, count($keepBeneficiaries), '?'));
-            $pdo->prepare("DELETE FROM requisition_beneficiaries WHERE requisition_id=? AND beneficiary_emp_id NOT IN ($marks)")->execute(array_merge([$req_id], $keepBeneficiaries));
-
-            $stmt_b = $pdo->prepare("INSERT INTO requisition_beneficiaries (
-                requisition_id, employee_status, employee_join_date, beneficiary_emp_id, 
-                beneficiary_name, beneficiary_designation, beneficiary_dept, beneficiary_section
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
-
-            foreach ($beneficiaries_data as $b) {
-                $existingB=$pdo->prepare('SELECT id FROM requisition_beneficiaries WHERE requisition_id=? AND beneficiary_emp_id=?');
-                $existingB->execute([$req_id,$b['emp_id']]);
-                if($existingBId=$existingB->fetchColumn()){
-                    $pdo->prepare('UPDATE requisition_beneficiaries SET employee_status=?,employee_join_date=?,beneficiary_name=?,beneficiary_designation=?,beneficiary_dept=?,beneficiary_section=? WHERE id=?')->execute([$b['status'],$b['join_date'],$b['name'],$b['designation'],$b['dept'],$b['section'],$existingBId]);
-                    continue;
-                }
-                $stmt_b->execute([
-                    $req_id,
-                    $b['status'],
-                    $b['join_date'],
-                    $b['emp_id'],
-                    $b['name'],
-                    $b['designation'],
-                    $b['dept'],
-                    $b['section']
-                ]);
-            }
+            save_product_beneficiaries($pdo, $req_id, $beneficiaries_data);
 
             {
                 $total_new_due = $editTotals['due'];
@@ -191,19 +164,15 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     }
 }
 
-// Fetch current header data (item / beneficiary summary fields come from the child tables)
+// Fetch current header data (item and beneficiary summary fields are derived)
 $req = fetch_product_requisition($pdo, (string)$req_id);
 
 if (!$req) {
     die("Requisition not found!");
 }
 
-// Fetch beneficiaries from requisition_beneficiaries
-$stmt_b = $pdo->prepare("SELECT * FROM requisition_beneficiaries WHERE requisition_id = ? ORDER BY id ASC");
-$stmt_b->execute([$req_id]);
-$beneficiaries = $stmt_b->fetchAll(PDO::FETCH_ASSOC);
+$beneficiaries = product_beneficiary_rows($req['beneficiaries_json']);
 
-// Legacy fallback if no rows in requisition_beneficiaries
 if (empty($beneficiaries)) {
     $beneficiaries = [
         [

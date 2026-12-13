@@ -189,10 +189,7 @@ if (!function_exists('get_product_requisition_receiving_data')) {
         $parent = fetch_product_requisition($pdo, (string)$requisition_id);
         if (!$parent) return null;
 
-        // Fetch beneficiaries
-        $stmt_b = $pdo->prepare("SELECT * FROM requisition_beneficiaries WHERE requisition_id = ? ORDER BY id ASC");
-        $stmt_b->execute([$requisition_id]);
-        $beneficiaries = $stmt_b->fetchAll(PDO::FETCH_ASSOC);
+        $beneficiaries = product_beneficiary_rows($parent['beneficiaries_json']);
 
         // Fetch items
         $stmt_i = $pdo->prepare("SELECT * FROM requisition_items WHERE requisition_id = ? ORDER BY id ASC");
@@ -1167,14 +1164,7 @@ if (!function_exists('get_all_due_requisition_items')) {
                 }
             } catch (Exception $e) {}
 
-            // Preload beneficiaries indexed by requisition_id
-            $beneficiaries_by_req = [];
-            try {
-                $stmt_b = $pdo->query("SELECT * FROM requisition_beneficiaries ORDER BY id ASC");
-                while ($b = $stmt_b->fetch(PDO::FETCH_ASSOC)) {
-                    $beneficiaries_by_req[$b['requisition_id']][] = $b;
-                }
-            } catch (Exception $e) {}
+            $beneficiaries_by_req = product_beneficiaries_by_requisition($pdo);
 
             // Query requisition_items joined with product_requisition
             $where_clauses = [];

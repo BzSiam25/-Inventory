@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/product_requisition_beneficiaries.php';
 // get_user_info.php
 header('Content-Type: application/json');
 require 'config.php';
@@ -92,9 +93,14 @@ if ($emp_id !== '') {
                     UNION SELECT existing_section as section FROM scanner WHERE existing_user_id = :emp_id AND existing_section IS NOT NULL AND existing_section != ''
                     UNION SELECT purchased_for_user_section as section FROM scanner WHERE purchased_for_user_id = :emp_id AND purchased_for_user_section IS NOT NULL AND purchased_for_user_section != ''
                     UNION SELECT section FROM email_requisition WHERE emp_id = :emp_id AND section IS NOT NULL AND section != ''
-                    UNION SELECT beneficiary_section as section FROM email_requisition WHERE beneficiary_emp_id = :emp_id AND beneficiary_section IS NOT NULL AND beneficiary_section != ''
+                    UNION SELECT beneficiary_section as section FROM email_requisition WHERE beneficiaries_json IS NULL AND beneficiary_emp_id = :emp_id AND beneficiary_section IS NOT NULL AND beneficiary_section != ''
+                    UNION SELECT eb.beneficiary_section as section FROM email_requisition er
+                    JOIN " . requisition_beneficiary_list_sql('er') . " eb ON eb.beneficiary_emp_id = :emp_id
+                    WHERE eb.beneficiary_section IS NOT NULL AND eb.beneficiary_section != ''
                     UNION SELECT section FROM product_requisition WHERE emp_id = :emp_id AND section IS NOT NULL AND section != ''
-                    UNION SELECT beneficiary_section as section FROM requisition_beneficiaries WHERE beneficiary_emp_id = :emp_id AND beneficiary_section IS NOT NULL AND beneficiary_section != ''
+                    UNION SELECT b.beneficiary_section as section FROM product_requisition pr
+                    JOIN " . requisition_beneficiary_list_sql('pr') . " b ON b.beneficiary_emp_id = :emp_id
+                    WHERE b.beneficiary_section IS NOT NULL AND b.beneficiary_section != ''
                     UNION SELECT section FROM email_info WHERE emp_id = :emp_id AND section IS NOT NULL AND section != ''
                     LIMIT 1
                 ");

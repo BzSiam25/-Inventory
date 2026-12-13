@@ -13,7 +13,7 @@ $pdo->beginTransaction();
 
 // 1a. Requisition
 $pdo->prepare("INSERT INTO product_requisition (requisition_id, company_name, req_date, requested_by, designation, dept, required_type, receiving_status) VALUES (?, 'HO', '2026-01-10', 'Requester Bob', 'Manager', 'IT', 'IT Product', 'Completed')")->execute([$test_req_id]);
-$pdo->prepare("INSERT INTO requisition_beneficiaries (requisition_id, beneficiary_emp_id, beneficiary_name) VALUES (?, '99901', 'Target Alice')")->execute([$test_req_id]);
+save_product_beneficiaries($pdo, $test_req_id, [['emp_id'=>'99901','name'=>'Target Alice','status'=>'Existing','join_date'=>null,'designation'=>'','dept'=>'','section'=>'']]);
 
 $pdo->prepare("INSERT INTO requisition_items (requisition_id, item_name, specification, unit, company_name, required_for, purpose_reason, requested_qty, received_qty, receiving_status) VALUES (?, 'Laptop', 'Core i7, 16GB RAM', 'P', 'HO', 'Target Alice', 'Development Work', 1, 1, 'Completed')")->execute([$test_req_id]);
 

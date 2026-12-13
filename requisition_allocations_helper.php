@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/product_requisition_beneficiaries.php';
 /**
  * Shared-asset allocation targets of a product requisition.
  *
@@ -42,13 +43,6 @@ if (!function_exists('ensure_requisition_allocations_schema')) {
             CONSTRAINT fk_req_allocations_requisition FOREIGN KEY (requisition_id)
                 REFERENCES product_requisition (requisition_id) ON DELETE CASCADE ON UPDATE CASCADE
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
-
-        try {
-            $hasRef = (int)$pdo->query("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'requisition_beneficiaries' AND column_name = 'employee_ref'")->fetchColumn();
-            if (!$hasRef) {
-                $pdo->exec('ALTER TABLE requisition_beneficiaries ADD COLUMN employee_ref INT NULL DEFAULT NULL AFTER beneficiary_emp_id, ADD KEY idx_req_beneficiary_employee (employee_ref)');
-            }
-        } catch (Exception $e) { error_log('requisition_beneficiaries.employee_ref: ' . $e->getMessage()); }
 
         // Requisitions saved before this table existed: copy their header allocation once.
         try { requisition_allocations_backfill_from_header($pdo); }
@@ -96,17 +90,13 @@ if (!function_exists('save_requisition_allocations')) {
 }
 
 if (!function_exists('link_requisition_employees')) {
-    /** Sets employee_ref / custodian_ref where the typed employee ID exists in employee_info. Pass null for all requisitions. */
+    /** Sets custodian_ref where the typed employee ID exists in employee_info. Pass null for all requisitions. */
     function link_requisition_employees(PDO $pdo, ?string $requisitionId = null): void
     {
         $where = $requisitionId === null ? '' : ' AND x.requisition_id = ?';
         $params = $requisitionId === null ? [] : [$requisitionId];
         // Only sets links; a user scoped to one company cannot see other companies' employees,
         // so a missing match must not clear an existing link.
-        $pdo->prepare("UPDATE requisition_beneficiaries x
-            JOIN employee_info e ON e.emp_id = CAST(x.beneficiary_emp_id AS UNSIGNED)
-            SET x.employee_ref = e.emp_id
-            WHERE x.beneficiary_emp_id REGEXP '^[0-9]{1,9}$' AND NOT (x.employee_ref <=> e.emp_id)$where")->execute($params);
         $pdo->prepare("UPDATE requisition_allocations x
             JOIN employee_info e ON e.emp_id = CAST(x.custodian_emp_id AS UNSIGNED)
             SET x.custodian_ref = e.emp_id
@@ -136,17 +126,19 @@ if (!function_exists('requisition_allocations_backfill_from_header')) {
 
         // Department-mode requisitions saved one beneficiary row standing for the department
         // (emp ID "DEPT", or the custodian's ID). Hybrid rows are employees, so only DEPT/SHARED count there.
-        $deptRow = $pdo->prepare("SELECT beneficiary_dept, beneficiary_section FROM requisition_beneficiaries
-            WHERE requisition_id = ? AND (? = 'department' OR UPPER(beneficiary_emp_id) IN ('DEPT','SHARED'))
-            ORDER BY UPPER(beneficiary_emp_id) IN ('DEPT','SHARED') DESC, id LIMIT 1");
         $unresolved = [];
         foreach ($rows as $r) {
             $scope = ($r['allocation_scope'] ?? '') === 'office' ? 'office' : 'department';
             $department = $r['allocation_department'] ?? null;
             $section = $r['allocation_section'] ?? null;
             if (!$department) {
-                $deptRow->execute([$r['requisition_id'], $r['requisition_mode']]);
-                if ($d = $deptRow->fetch(PDO::FETCH_ASSOC)) { $department = $d['beneficiary_dept']; $section = $section ?: $d['beneficiary_section']; }
+                $people = product_beneficiaries_for($pdo, $r['requisition_id']);
+                $shared = array_filter($people, fn(array $person): bool => in_array(strtoupper($person['beneficiary_emp_id']), ['DEPT', 'SHARED'], true));
+                $person = reset($shared) ?: ($r['requisition_mode'] === 'department' ? reset($people) : false);
+                if ($person) {
+                    $department = $person['beneficiary_dept'];
+                    $section = $section ?: $person['beneficiary_section'];
+                }
             }
             if (!$department && $r['requisition_mode'] === 'department' && !empty($r['beneficiary_dept'])) {
                 $department = trim(explode(',', $r['beneficiary_dept'])[0]);

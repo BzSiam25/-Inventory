@@ -494,7 +494,7 @@ In addition to the detailed tables above, `inventory_db` includes the following 
 | `companies` | Master Data | Corporate offices and factory branches (`company_code`, `company_name`, `is_active`). |
 | `employee_info` | Directory | Master employee directory (`emp_id` PK, `name`, `designation`, `department`, `section`, `company`). |
 | `asset_system_info` | Master Assets | 1:1 protected system-info JSON payload keyed to `assets.id` (FK). |
-| `requisition_beneficiaries` | Requisitions | Named employee beneficiaries linked to `product_requisition` and `employee_info`. |
+| `product_requisition.beneficiaries_json` | Requisitions | Ordered employee beneficiary details and employee IDs on the requisition. |
 | `requisition_allocations` | Requisitions | Department/office/location allocation targets and custodian snapshots. |
 | `requisition_invoices` | Requisitions | Shared or split vendor shop invoices (`documents` JSON, `invoice_no`, `invoice_date`). |
 | `requisition_invoice_items` | Requisitions | Join table mapping `requisition_invoices` to `requisition_items` with quantities. |

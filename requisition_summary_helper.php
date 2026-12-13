@@ -1,10 +1,10 @@
 <?php
 /**
- * Product requisition summary fields, derived from the child tables.
+ * Product requisition summary fields, derived from product rows and saved beneficiaries.
  *
  * product_requisition used to keep comma-joined copies of its items and beneficiaries
  * (item_name, quantity, beneficiary_name ...). Those copies drifted from the real rows,
- * so pages now read them from requisition_items / requisition_beneficiaries instead.
+ * so pages now read them from requisition_items and beneficiaries_json instead.
  * The aliases keep the old column names, so `$row['item_name']` keeps working.
  *
  * Use after `pr.*` so the derived values win while the old columns still exist:
@@ -12,6 +12,7 @@
  */
 
 require_once __DIR__ . '/requisition_allocations_helper.php';
+require_once __DIR__ . '/product_requisition_beneficiaries.php';
 
 if (!function_exists('product_requisition_summary_sql')) {
     function product_requisition_summary_sql(string $alias = 'pr'): string
@@ -21,8 +22,8 @@ if (!function_exists('product_requisition_summary_sql')) {
                 . " FROM requisition_items __ri WHERE __ri.requisition_id = $alias.requisition_id)";
         };
         $beneficiaries = function (string $column) use ($alias): string {
-            return "(SELECT GROUP_CONCAT(DISTINCT NULLIF(__rb.$column, '') ORDER BY __rb.id SEPARATOR ', ')"
-                . " FROM requisition_beneficiaries __rb WHERE __rb.requisition_id = $alias.requisition_id)";
+            return "(SELECT GROUP_CONCAT(DISTINCT NULLIF(__rb.$column, '') ORDER BY __rb.position SEPARATOR ', ')"
+                . " FROM " . requisition_beneficiary_list_sql($alias) . " __rb)";
         };
 
         return ",\n " . implode(",\n ", [
@@ -46,7 +47,7 @@ if (!function_exists('product_requisition_first_beneficiary_sql')) {
     /** First beneficiary row's column, for list queries that show one person per requisition. */
     function product_requisition_first_beneficiary_sql(string $column, string $alias = 'pr'): string
     {
-        return "(SELECT __rb1.$column FROM requisition_beneficiaries __rb1 WHERE __rb1.requisition_id = $alias.requisition_id ORDER BY __rb1.id LIMIT 1)";
+        return "JSON_UNQUOTE(JSON_EXTRACT($alias.beneficiaries_json, '$[0].$column'))";
     }
 }
 

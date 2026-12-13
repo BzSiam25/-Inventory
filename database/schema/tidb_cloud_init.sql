@@ -420,6 +420,7 @@ DROP TABLE IF EXISTS `product_requisition`;
 /*!40101 SET character_set_client = utf8 */;
 CREATE TABLE `product_requisition` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
+  `beneficiaries_json` JSON DEFAULT NULL,
   `requisition_id` varchar(50) NOT NULL,
   `req_date` date DEFAULT NULL,
   `emp_join_date` date DEFAULT NULL,
@@ -567,40 +568,6 @@ CREATE TABLE `recycle_bin` (
 -- Runtime data omitted from the repository baseline.
 
 /*!40000 ALTER TABLE `recycle_bin` ENABLE KEYS */;
-
---
--- Table structure for table `requisition_beneficiaries`
---
-
-DROP TABLE IF EXISTS `requisition_beneficiaries`;
-/*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!40101 SET character_set_client = utf8 */;
-CREATE TABLE `requisition_beneficiaries` (
-  `id` int(11) NOT NULL AUTO_INCREMENT,
-  `requisition_id` varchar(50) NOT NULL,
-  `employee_status` varchar(50) DEFAULT 'New',
-  `employee_join_date` date DEFAULT NULL,
-  `beneficiary_emp_id` varchar(50) NOT NULL,
-  `beneficiary_name` varchar(150) NOT NULL,
-  `beneficiary_designation` varchar(100) DEFAULT NULL,
-  `beneficiary_dept` varchar(100) DEFAULT NULL,
-  `beneficiary_section` varchar(100) DEFAULT NULL,
-  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_req_emp` (`requisition_id`,`beneficiary_emp_id`),
-  KEY `idx_req_id` (`requisition_id`),
-  KEY `idx_beneficiary_emp_id` (`beneficiary_emp_id`)
-) ENGINE=InnoDB AUTO_INCREMENT=109 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-/*!40101 SET character_set_client = @saved_cs_client */;
-
---
--- Dumping data for table `requisition_beneficiaries`
---
-
-/*!40000 ALTER TABLE `requisition_beneficiaries` DISABLE KEYS */;
--- Runtime data omitted from the repository baseline.
-
-/*!40000 ALTER TABLE `requisition_beneficiaries` ENABLE KEYS */;
 
 --
 -- Table structure for table `requisition_items`

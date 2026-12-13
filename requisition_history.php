@@ -124,7 +124,6 @@ if (isset($_GET['delete_all']) && $_GET['delete_all'] === '1') {
         $pdo->exec("DELETE FROM requisition_items");
 
         // 2. Delete child beneficiaries
-        $pdo->exec("DELETE FROM requisition_beneficiaries");
 
         // 3. Delete parent requisition records
         $pdo->exec("DELETE FROM product_requisition");
@@ -207,7 +206,6 @@ if (isset($_GET['delete_req_id'])) {
                 // 1. Delete child items
                 $pdo->prepare("DELETE FROM requisition_items WHERE requisition_id = ?")->execute([$del_id]);
                 // 2. Delete child beneficiaries
-                $pdo->prepare("DELETE FROM requisition_beneficiaries WHERE requisition_id = ?")->execute([$del_id]);
                 // 3. Delete parent product requisition
                 $pdo->prepare("DELETE FROM product_requisition WHERE requisition_id = ?")->execute([$del_id]);
             }
@@ -467,13 +465,7 @@ try {
     }
 } catch (Exception $e) {}
 
-$all_beneficiaries_by_req = [];
-try {
-    $stmt_rb = $pdo->query("SELECT * FROM requisition_beneficiaries ORDER BY id ASC");
-    while ($rb = $stmt_rb->fetch(PDO::FETCH_ASSOC)) {
-        $all_beneficiaries_by_req[$rb['requisition_id']][] = $rb;
-    }
-} catch (Exception $e) {}
+$all_beneficiaries_by_req = product_beneficiaries_by_requisition($pdo);
 
 $all_email_beneficiaries_by_req = [];
 try {
@@ -496,11 +488,8 @@ try {
                    FROM requisition_items ri WHERE ri.requisition_id = pr.requisition_id) as items_summary
                   FROM product_requisition pr 
                   WHERE (
-                     EXISTS (
-                        SELECT 1 FROM requisition_beneficiaries rb 
-                        WHERE rb.requisition_id = pr.requisition_id AND rb.beneficiary_emp_id = :id
-                     ) 
-                     OR (NOT EXISTS (SELECT 1 FROM requisition_beneficiaries rb0 WHERE rb0.requisition_id = pr.requisition_id) AND pr.emp_id = :id)
+                     EXISTS (SELECT 1 FROM " . requisition_beneficiary_list_sql('pr') . " rb WHERE rb.beneficiary_emp_id = :id)
+                     OR (COALESCE(JSON_LENGTH(pr.beneficiaries_json), 0) = 0 AND pr.emp_id = :id)
                   )
                   {$comp_sql_filter}
                   ORDER BY pr.id DESC";
@@ -534,7 +523,7 @@ try {
     if ($is_search_mode) {
         $sql_e = "SELECT er.* FROM email_requisition er 
                   WHERE (
-                     JSON_SEARCH(er.beneficiaries_json,'one',:id,NULL,'$[*].beneficiary_emp_id') IS NOT NULL
+                     EXISTS (SELECT 1 FROM " . requisition_beneficiary_list_sql('er') . " eb WHERE eb.beneficiary_emp_id = :id)
                      OR er.beneficiary_emp_id = :id 
                      OR (COALESCE(er.beneficiary_emp_id, '') = '' AND er.emp_id = :id)
                   )

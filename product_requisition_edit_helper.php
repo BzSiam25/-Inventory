@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/product_requisition_beneficiaries.php';
 // Called inside the edit transaction. Item IDs are also referenced by invoices and stock.
 function update_product_requisition_items(PDO $pdo, string $req, array $post, bool $super, string $company): array
 {
@@ -15,10 +16,9 @@ function update_product_requisition_items(PDO $pdo, string $req, array $post, bo
         $protected[$id]=(int)$qStock->fetchColumn()>0 || (int)$row['received_qty']>0 || $linked>0 || (int)$q->fetchColumn()>0;
     }
     if(in_array(true,$protected,true)){
-        $q=$pdo->prepare('SELECT beneficiary_emp_id FROM requisition_beneficiaries WHERE requisition_id=?');$q->execute([$req]);
-        $before=$q->fetchAll(PDO::FETCH_COLUMN);
-        $q=$pdo->prepare('SELECT beneficiary_name,beneficiary_emp_id FROM requisition_beneficiaries WHERE requisition_id=? ORDER BY id');$q->execute([$req]);
-        $originalTargets=array_map(fn($b)=>$b['beneficiary_name'].' ('.$b['beneficiary_emp_id'].')',$q->fetchAll(PDO::FETCH_ASSOC));
+        $people = product_beneficiaries_for($pdo, $req);
+        $before = array_column($people, 'beneficiary_emp_id');
+        $originalTargets = array_map(fn($b) => $b['beneficiary_name'].' ('.$b['beneficiary_emp_id'].')', $people);
         if(array_diff($before,array_map('trim',$post['beneficiary_emp_id']??[])))
             throw new InvalidArgumentException('Keep existing beneficiaries for purchased products. You can add another beneficiary.');
     }

@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../../product_requisition_beneficiaries.php';
 // migrate_legacy_requisition_stock_in.php
 // Standalone migration tool to split legacy multi-unit stock_in rows into 1-unit rows
 // and populate requisition tracking columns (requisition_id, requisition_item_id, details_status).
@@ -133,9 +134,7 @@ try {
         $beneficiaries = [];
         $matched_item_id = (int)($old_row['requisition_item_id'] ?? 0);
         if (!empty($req_id)) {
-            $st_b = $pdo->prepare("SELECT * FROM requisition_beneficiaries WHERE requisition_id = ? ORDER BY id ASC");
-            $st_b->execute([$req_id]);
-            $beneficiaries = $st_b->fetchAll(PDO::FETCH_ASSOC);
+            $beneficiaries = product_beneficiaries_for($pdo, $req_id);
 
             if ($matched_item_id <= 0) {
                 // Try matching item by name / specification

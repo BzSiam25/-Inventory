@@ -22,6 +22,6 @@ assert(await p.getByRole('link', { name: 'IT Clearance', exact: true }).isVisibl
 await admin.click();
 assert.equal(await operations.getAttribute('aria-expanded'), 'false');
 assert(await p.getByRole('link', { name: 'Password Reset', exact: true }).isVisible());
-assert(await p.getByRole('link', { name: 'Logout', exact: true }).isVisible());
+assert(await p.locator('#mainSidebar').getByRole('link', { name: 'Logout', exact: true }).isVisible());
 console.log('PASS: section navigation, keyboard toggles, and aligned transfer links.');
 }finally{await b.close();}})().catch(e=>{console.error(e);process.exit(1)});

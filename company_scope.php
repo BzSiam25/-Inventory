@@ -74,7 +74,7 @@ final class InventoryCompanyScope {
             'asset_upgrade_components' => "{$a}upgrade_id IN (SELECT __upgrade.id FROM asset_upgrades __upgrade
                 WHERE TRIM(__upgrade.company_code) IN ($values) OR __upgrade.target_asset_id IN ($assetIds))",
             'admin' => '0=1',
-            'requisition_items','requisition_invoices','requisition_beneficiaries','requisition_allocations' => "CONVERT({$a}requisition_id USING utf8mb4) COLLATE utf8mb4_unicode_ci IN ($reqIds)",
+            'requisition_items','requisition_invoices','requisition_allocations' => "CONVERT({$a}requisition_id USING utf8mb4) COLLATE utf8mb4_unicode_ci IN ($reqIds)",
             'requisition_invoice_items' => "{$a}invoice_id IN (SELECT __invoice.id FROM requisition_invoices __invoice WHERE CONVERT(__invoice.requisition_id USING utf8mb4) COLLATE utf8mb4_unicode_ci IN ($reqIds)) AND {$a}requisition_item_id IN (SELECT __item.id FROM requisition_items __item WHERE CONVERT(__item.requisition_id USING utf8mb4) COLLATE utf8mb4_unicode_ci IN ($reqIds))",
             'requisition_number_aliases' => "CONVERT({$a}new_id USING utf8mb4) COLLATE utf8mb4_unicode_ci IN ($allReqIds)",
             'stock_in_documents' => "{$a}stock_in_id IN (SELECT __stock.id FROM stock_in __stock WHERE TRIM(__stock.company_code) IN ($values))",

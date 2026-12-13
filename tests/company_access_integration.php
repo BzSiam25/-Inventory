@@ -5,6 +5,7 @@ require __DIR__.'/../config.php';require __DIR__.'/../account_access_helper.php'
 require_once __DIR__.'/../requisition_vendor_helper.php';
 require_once __DIR__.'/../requisition_invoice_helper.php';
 require_once __DIR__.'/../service_requisition_helper.php';
+require_once __DIR__.'/../product_requisition_beneficiaries.php';
 ensure_requisition_invoice_schema($pdo);
 ensure_service_requisition_schema($pdo);
 function tenant_check($ok,$message){if(!$ok)throw new RuntimeException($message);}
@@ -29,7 +30,7 @@ try{
         $pdo->prepare('INSERT INTO requisition_items(requisition_id,item_name) VALUES (?,?)')->execute([$req,$token]);$items[$company]=(int)$pdo->lastInsertId();
         $pdo->prepare('INSERT INTO requisition_invoices(requisition_id,vendor_name,invoice_no,invoice_date,documents) VALUES (?,?,?,CURRENT_DATE,?)')->execute([$req,$token,$req,json_encode([['payment_slip_path'=>$paths[$company]]])]);$invoices[$company]=(int)$pdo->lastInsertId();
         $pdo->prepare('INSERT INTO requisition_invoice_items(invoice_id,requisition_item_id,quantity) VALUES (?,?,1)')->execute([$invoices[$company],$items[$company]]);
-        $pdo->prepare('INSERT INTO requisition_beneficiaries(requisition_id,beneficiary_emp_id,beneficiary_name) VALUES (?,?,?)')->execute([$req,$employee,$token]);
+        save_product_beneficiaries($pdo, $req, [['emp_id'=>$employee,'name'=>$token,'status'=>'Existing','join_date'=>null,'designation'=>'Officer','dept'=>'IT','section'=>'Support']]);
         $pdo->prepare('INSERT INTO stock_in_documents(stock_in_id,original_file_name,stored_file_name,file_path,status) VALUES (?,?,?,?,\'active\')')->execute([$stocks[$company],$req.'.pdf',$req.'.pdf',$paths[$company]]);$docs[$company]=(int)$pdo->lastInsertId();
     }
     InventoryCompanyScope::$active=true;InventoryCompanyScope::$aliases=['HO','Head Office'];InventoryCompanyScope::$employee=(string)$employees['HO'];
@@ -43,7 +44,8 @@ try{
         "SELECT id,company_code FROM assets WHERE id IN (?,?) AND 'FROM assets WHERE 1=1'<>'' /* JOIN users */",
     ] as $sql){$q=$pdo->prepare($sql);$q->execute(array_values($assets));$rows=$q->fetchAll(PDO::FETCH_ASSOC);tenant_check(count($rows)===1&&$rows[0]['company_code']==='HO','Cross-company SELECT exposed: '.$sql);}
     $q=$pdo->prepare('SELECT company FROM employee_info WHERE emp_id IN (?,?)');$q->execute(array_values($employees));tenant_check($q->fetchAll(PDO::FETCH_COLUMN)===['HO'],'Employee lookup exposed another office.');
-    foreach(['requisition_invoices','requisition_items','requisition_beneficiaries'] as $table){$q=$pdo->prepare("SELECT requisition_id FROM $table WHERE requisition_id IN (?,?)");$q->execute(array_values($requests));tenant_check($q->fetchAll(PDO::FETCH_COLUMN)===[$requests['HO']],'Requisition child exposed: '.$table);}
+    foreach(['requisition_invoices','requisition_items','product_requisition'] as $table){$q=$pdo->prepare("SELECT requisition_id FROM $table WHERE requisition_id IN (?,?)");$q->execute(array_values($requests));tenant_check($q->fetchAll(PDO::FETCH_COLUMN)===[$requests['HO']],'Requisition child exposed: '.$table);}
+    tenant_check(count(product_beneficiaries_for($pdo, $requests['HO'])) === 1 && product_beneficiaries_for($pdo, $requests['KTL']) === [], 'Beneficiary JSON exposed another company.');
     $q=$pdo->prepare('SELECT invoice_id FROM requisition_invoice_items WHERE invoice_id IN (?,?)');$q->execute(array_values($invoices));tenant_check(array_map('intval',$q->fetchAll(PDO::FETCH_COLUMN))===[$invoices['HO']],'Invoice coverage leaked.');
     tenant_check(inventory_find_company_document($pdo,$paths['HO'])!==null,'Own invoice denied.');tenant_check(inventory_find_company_document($pdo,$paths['KTL'])===null,'Foreign invoice exposed.');
     tenant_reject(fn()=>$pdo->prepare('INSERT INTO requisition_invoice_items(invoice_id,requisition_item_id,quantity) VALUES (?,?,1)')->execute([$invoices['HO'],$items['KTL']]),'Foreign invoice product link accepted.');

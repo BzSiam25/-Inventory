@@ -31,12 +31,8 @@ if (function_exists('check_company_access') && !check_company_access($req_compan
     </div>");
 }
 
-// Fetch Beneficiaries from requisition_beneficiaries
-$b_sql = "SELECT * FROM requisition_beneficiaries WHERE requisition_id = " . $pdo->quote($req_id) . " ORDER BY id ASC";
-$b_result = $pdo->query($b_sql);
-$beneficiaries = $b_result ? $b_result->fetchAll(PDO::FETCH_ASSOC) : [];
+$beneficiaries = product_beneficiary_rows($row['beneficiaries_json']);
 
-// Legacy fallback if no rows in child table
 if (empty($beneficiaries)) {
     $beneficiaries = [
         [
