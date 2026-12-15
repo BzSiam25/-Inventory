@@ -10,7 +10,7 @@ if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 require __DIR__ . '/../config.php';
 
 $dry = in_array('--dry-run', $argv, true);
-foreach (['admin', 'users'] as $table) {
+foreach (['admin'] as $table) {
     $len = $pdo->query("SELECT CHARACTER_MAXIMUM_LENGTH FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = '$table' AND COLUMN_NAME = 'password'")->fetchColumn();
     if ($len !== false && (int)$len < 255) {
         echo "$table.password is VARCHAR($len); widening to 255\n";

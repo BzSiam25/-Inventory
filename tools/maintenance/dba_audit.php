@@ -24,7 +24,6 @@ echo "\n";
 
 echo "=== INVENTORY CORE TABLES ===\n";
 getTableDetails($pdo, 'laptop');
-getTableDetails($pdo, 'users');
 getTableDetails($pdo, 'email_info');
 
 // Check for registration database/table

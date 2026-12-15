@@ -14,9 +14,28 @@ category tables but lacks the current `assets`, `categories`, and `companies`
 tables. Both servers can listen on port 3306 on different loopback addresses.
 Do not select a server based only on its port or database name.
 
-The application now checks the central tables and `users.role` before loading
+The application checks the central tables and `admin.role` before loading
 pages. An incompatible database returns HTTP 503 with a schema mismatch message
 instead of showing partial/empty inventory and running page-level migrations.
+
+## Upgrade existing account storage
+
+The `admin` table stores Super Admin (`super_admin`), Company Admin (`admin`),
+and Moderator (`moderator`) accounts. Company accounts use `factory_name` and
+`module_permissions`. If an Employee ID already has both a Super Admin login
+and a company login, each keeps its own password and access.
+
+Back up the existing database outside the web root and pause application and
+database writes during the migration. Run this command against the same server
+the application uses.
+
+```powershell
+C:\xampp\php\php.exe database/migrations/unify_admin_accounts.php inventory_db C:\backups\inventory_db-before-admin-merge.sql
+```
+
+The migration verifies the copied account rows and retires the legacy `users`
+table. Super Admin record IDs are preserved. Company account record IDs are
+assigned above the old Super Admin IDs so both sets of accounts fit in one table.
 
 ## Verify the connection
 

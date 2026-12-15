@@ -81,23 +81,6 @@ function render_asset_system_info_fields(PDO $pdo, string $category, string $com
     }
 }
 
-function ensure_asset_system_info_schema(PDO $pdo): void {
-    static $ready = null;
-    $ready ??= new WeakMap();
-    if (isset($ready[$pdo])) {
-        return;
-    }
-    if ($pdo->inTransaction()) {
-        throw new LogicException('Prepare the System Info schema before opening a transaction.');
-    }
-    $pdo->exec("CREATE TABLE IF NOT EXISTS asset_system_info (
-        asset_id INT NOT NULL PRIMARY KEY,
-        details JSON NOT NULL,
-        CONSTRAINT fk_asset_system_info_asset FOREIGN KEY (asset_id) REFERENCES assets(id) ON DELETE CASCADE
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
-    $ready[$pdo] = true;
-}
-
 function collect_asset_system_info(PDO $pdo, string $category, string $company, array $posted): array {
     $details = [];
     $hidden = asset_entry_hidden_columns($pdo, $category, $company);
@@ -130,7 +113,6 @@ function save_asset_entry(PDO $pdo, $statement, string $category, string $compan
     $startedTransaction = false;
     $savepoint = false;
     try {
-        ensure_asset_system_info_schema($pdo);
         if ($pdo->inTransaction()) {
             $pdo->exec('SAVEPOINT add_asset_system_info');
             $savepoint = true;
@@ -150,7 +132,7 @@ function save_asset_entry(PDO $pdo, $statement, string $category, string $compan
         }
 
         if (is_string($_POST['stock_in_ref_serial'] ?? null) && trim($_POST['stock_in_ref_serial']) !== '') {
-            $read = $pdo->prepare('SELECT details FROM asset_system_info WHERE asset_id = ? FOR UPDATE');
+            $read = $pdo->prepare('SELECT system_info_details FROM assets WHERE id = ? FOR UPDATE');
             $read->execute([$assetId]);
             $stored = json_decode((string) $read->fetchColumn(), true) ?: [];
             $defaults = asset_system_info_entry_defaults($pdo, $category, $company);
@@ -162,9 +144,9 @@ function save_asset_entry(PDO $pdo, $statement, string $category, string $compan
         }
 
         $json = json_encode((object) $details, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
-        $save = $pdo->prepare('INSERT INTO asset_system_info (asset_id, details) VALUES (?, ?)
-            ON DUPLICATE KEY UPDATE details = JSON_MERGE_PATCH(details, VALUES(details))');
-        $save->execute([$assetId, $json]);
+        $save = $pdo->prepare("UPDATE assets SET system_info_details = JSON_MERGE_PATCH(COALESCE(system_info_details, '{}'), ?),
+            updated_at = updated_at WHERE id = ?");
+        $save->execute([$json, $assetId]);
         if ($startedTransaction) {
             $pdo->commit();
         } else {
@@ -184,44 +166,13 @@ function save_asset_entry(PDO $pdo, $statement, string $category, string $compan
     }
 }
 
-function asset_system_info_legacy_columns(PDO $pdo): array {
-    $identity = array_flip(['id', 'company', 'unique_code', 'device_type', 'brand_model', 'purbani_serial_number',
-        'sn', 'source', 'system_info_id', 'created_at', 'updated_at']);
-    return array_values(array_filter($pdo->query('SHOW COLUMNS FROM system_info')->fetchAll(PDO::FETCH_COLUMN),
-        fn(string $column): bool => !isset($identity[strtolower($column)]) && preg_match('/^[a-z0-9_]+$/iD', $column)));
-}
-
 function asset_system_info_directory(PDO $pdo, array $filters, int $page, ?int $pageSize = 50, bool $includeSystemInfo = true): array {
-    if ($includeSystemInfo) {
-        ensure_asset_system_info_schema($pdo);
-    }
-    $match = static fn(string $legacy, string $asset): string =>
-        "TRIM($legacy.company) COLLATE utf8mb4_unicode_ci = TRIM($asset.company_code) COLLATE utf8mb4_unicode_ci
-        AND $legacy.purbani_serial_number COLLATE utf8mb4_unicode_ci = $asset.purbani_serial_number COLLATE utf8mb4_unicode_ci
-        AND LOWER(TRIM($legacy.purbani_serial_number)) NOT IN ('', 'n/a', 'na', 'none', 'null', '-', '0')";
-    $candidateMatch = $match('candidate', 'a');
-    $legacyMatch = $match('legacy', 'owner');
-    $legacyId = $includeSystemInfo ? 'legacy.id' : 'NULL';
-    $legacyJoin = $includeSystemInfo ? "LEFT JOIN system_info legacy ON legacy.id = (
-        SELECT MAX(candidate.id) FROM system_info candidate WHERE $candidateMatch
-    )" : '';
-    $directory = "
-        SELECT a.id AS asset_id, $legacyId AS legacy_id,
-            TRIM(a.company_code) COLLATE utf8mb4_unicode_ci AS company,
-            (CASE WHEN a.unique_code = 'RFLP' THEN 'RF Laptop'
-                ELSE COALESCE(NULLIF(c.name, ''), a.item_name) END) COLLATE utf8mb4_unicode_ci AS category,
-            a.purbani_serial_number COLLATE utf8mb4_unicode_ci AS asset_tag,
-            a.brand_model COLLATE utf8mb4_unicode_ci AS model
-        FROM assets a
-        LEFT JOIN categories c ON c.id = a.category_id
-        $legacyJoin
-        WHERE COALESCE(a.delete_flag, 0) = 0 AND COALESCE(a.scrap_flag, 0) = 0
-        UNION ALL
-        SELECT NULL, legacy.id, TRIM(legacy.company) COLLATE utf8mb4_unicode_ci,
-            legacy.device_type COLLATE utf8mb4_unicode_ci, legacy.purbani_serial_number COLLATE utf8mb4_unicode_ci,
-            legacy.brand_model COLLATE utf8mb4_unicode_ci
-        FROM system_info legacy
-        WHERE NOT EXISTS (SELECT 1 FROM assets owner WHERE $legacyMatch)";
+    $directory = "SELECT a.id AS asset_id, TRIM(a.company_code) AS company,
+            CASE WHEN a.unique_code = 'RFLP' THEN 'RF Laptop'
+                ELSE COALESCE(NULLIF(c.name, ''), a.item_name) END AS category,
+            a.purbani_serial_number AS asset_tag, a.brand_model AS model
+        FROM assets a LEFT JOIN categories c ON c.id = a.category_id
+        WHERE COALESCE(a.delete_flag, 0) = 0 AND COALESCE(a.scrap_flag, 0) = 0";
 
     $conditions = [];
     $params = [];
@@ -256,39 +207,30 @@ function asset_system_info_directory(PDO $pdo, array $filters, int $page, ?int $
         $offset = ($page - 1) * $pageSize;
         $limit = "LIMIT $pageSize OFFSET $offset";
     }
-    $query = $pdo->prepare("SELECT * $from ORDER BY asset_id IS NULL, asset_id DESC, legacy_id DESC $limit");
+    $query = $pdo->prepare("SELECT * $from ORDER BY asset_id DESC $limit");
     $query->execute($params);
     $rows = $query->fetchAll(PDO::FETCH_ASSOC);
     $total ??= count($rows);
 
     $details = [];
-    $legacyDetails = [];
     $assetFields = [];
     $assetIds = array_filter(array_column($rows, 'asset_id'));
     foreach (array_chunk($assetIds, 500) as $assetIds) {
         $marks = implode(',', array_fill(0, count($assetIds), '?'));
-        $assets = $pdo->prepare("SELECT a.*, CASE WHEN a.unique_code = 'RFLP' THEN 'rf_laptop' ELSE c.slug END AS entry_slug
+        $systemField = $includeSystemInfo ? 'a.system_info_details,' : '';
+        $assets = $pdo->prepare("SELECT a.*, $systemField CASE WHEN a.unique_code = 'RFLP' THEN 'rf_laptop' ELSE c.slug END AS entry_slug
             FROM assets a LEFT JOIN categories c ON c.id = a.category_id
             WHERE a.id IN ($marks) AND COALESCE(a.delete_flag, 0) = 0 AND COALESCE(a.scrap_flag, 0) = 0");
         $assets->execute($assetIds);
-        $assetFields += array_column($assets->fetchAll(PDO::FETCH_ASSOC), null, 'id');
-        if ($includeSystemInfo) {
-            $lookup = $pdo->prepare("SELECT asset_id, details FROM asset_system_info WHERE asset_id IN ($marks)");
-            $lookup->execute($assetIds);
-            foreach ($lookup->fetchAll(PDO::FETCH_ASSOC) as $row) {
-                $details[$row['asset_id']] = json_decode($row['details'], true) ?: [];
+        while ($asset = $assets->fetch(PDO::FETCH_ASSOC)) {
+            if ($includeSystemInfo && $asset['system_info_details'] !== null) {
+                $details[$asset['id']] = json_decode($asset['system_info_details'], true) ?: [];
             }
+            unset($asset['system_info_details']);
+            $assetFields[$asset['id']] = $asset;
         }
     }
-    $legacyIds = $includeSystemInfo ? array_unique(array_filter(array_column($rows, 'legacy_id'))) : [];
-    foreach (array_chunk($legacyIds, 500) as $legacyIds) {
-        $marks = implode(',', array_fill(0, count($legacyIds), '?'));
-        $lookup = $pdo->prepare("SELECT * FROM system_info WHERE id IN ($marks)");
-        $lookup->execute($legacyIds);
-        $legacyDetails += array_column($lookup->fetchAll(PDO::FETCH_ASSOC), null, 'id');
-    }
-    $legacyColumns = $includeSystemInfo ? asset_system_info_legacy_columns($pdo) : [];
-    return compact('rows', 'assetFields', 'details', 'legacyDetails', 'legacyColumns', 'total', 'page', 'pages');
+    return compact('rows', 'assetFields', 'details', 'total', 'page', 'pages');
 }
 
 function asset_system_info_legacy_values(array $legacy): array {
@@ -447,7 +389,7 @@ function asset_system_info_cell_is_secret(string $key, string $label): bool {
     return (bool)preg_match('/password|passwd|passphrase|credential|secret|(?:^|[\W_])(?:pass|token|api[ _-]*key)(?:[\W_]|$)/i', $key . ' ' . $label);
 }
 
-function asset_system_info_row_values(array $row, array $directory, array $columns, array $legacyLabels): array {
+function asset_system_info_row_values(array $row, array $directory, array $columns): array {
     $values = array_intersect_key($row, $columns);
     $asset = $directory['assetFields'][$row['asset_id']] ?? null;
     if ($asset !== null) {
@@ -458,7 +400,7 @@ function asset_system_info_row_values(array $row, array $directory, array $colum
     }
 
     $stored = $directory['details'][$row['asset_id']] ?? [];
-    $legacy = asset_system_info_legacy_values($directory['legacyDetails'][$row['legacy_id']] ?? []);
+    $legacy = asset_system_info_legacy_values($stored['legacy'] ?? []);
     $knownSystemFields = asset_system_info_fields() + asset_ledger_all_system_fields();
     $values += array_intersect_key(asset_system_info_display_values($stored, $legacy), $knownSystemFields);
     if ($asset !== null) {
@@ -477,25 +419,26 @@ function asset_system_info_row_values(array $row, array $directory, array $colum
         }
     }
     $handled = array_merge(array_keys($knownSystemFields), ['host_name']);
-    foreach ($directory['legacyColumns'] as $column) {
-        $key = strtolower($column);
-        if (in_array($key, $handled, true) || !isset($legacy[$key])) {
+    $identity = ['id', 'company', 'unique_code', 'device_type', 'brand_model', 'purbani_serial_number',
+        'sn', 'source', 'system_info_id', 'created_at', 'updated_at'];
+    foreach ($legacy as $key => $value) {
+        if (in_array($key, $handled, true) || in_array($key, $identity, true)) {
             continue;
         }
         if (isset($columns['custom:' . $key])) {
-            $values['custom:' . $key] ??= $legacy[$key];
+            $values['custom:' . $key] ??= $value;
         } else {
-            $extra[$key] ??= ['label' => $legacyLabels[$key] ?? ucwords(str_replace('_', ' ', $key)), 'value' => $legacy[$key]];
+            $extra[$key] ??= ['label' => $stored['legacy_labels'][$key] ?? ucwords(str_replace('_', ' ', $key)), 'value' => $value];
         }
     }
     $values['additional_info'] = $extra;
     return $values;
 }
 
-function asset_system_info_export_rows(array $directory, array $columns, array $legacyLabels): array {
+function asset_system_info_export_rows(array $directory, array $columns): array {
     $export = [];
     foreach ($directory['rows'] as $row) {
-        $values = asset_system_info_row_values($row, $directory, $columns, $legacyLabels);
+        $values = asset_system_info_row_values($row, $directory, $columns);
         $cells = [];
         foreach ($columns as $key => $label) {
             $value = $values[$key] ?? '';

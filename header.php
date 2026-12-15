@@ -27,7 +27,7 @@ if (!empty($session_factory) && isset($all_factories[$session_factory])) {
 if (isset($pdo) && !empty($emp_id)) {
     try {
         if ($is_super_admin) {
-            $stmt_u = $pdo->prepare("SELECT name FROM admin WHERE emp_id = ?");
+            $stmt_u = $pdo->prepare("SELECT name FROM admin WHERE super_identity=1 AND emp_id = ?");
             $stmt_u->execute([$emp_id]);
             if ($row_u = $stmt_u->fetch(PDO::FETCH_ASSOC)) {
                 if (!empty($row_u['name'])) {
@@ -36,8 +36,8 @@ if (isset($pdo) && !empty($emp_id)) {
             }
             $current_user_role = "Super Admin";
         } else {
-            // Check users table first
-            $stmt_u = $pdo->prepare("SELECT name, designation, department, factory_name, role FROM users WHERE emp_id = ?");
+            // Check account table first
+            $stmt_u = $pdo->prepare("SELECT name, designation, department, factory_name, role FROM admin WHERE super_identity=0 AND emp_id = ?");
             $stmt_u->execute([$emp_id]);
             if ($row_u = $stmt_u->fetch(PDO::FETCH_ASSOC)) {
                 if (!empty($row_u['name'])) $current_user_name = $row_u['name'];

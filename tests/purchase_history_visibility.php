@@ -21,7 +21,7 @@ foreach(['asset'=>'assets','stock_in'=>'stock_in'] as $source=>$table){
  $fixture->execute([$rows[$source]]);$row=$fixture->fetch(PDO::FETCH_ASSOC);if(!$row)throw new RuntimeException('Missing receipt fixture');
  $id=(int)$row['id'];$before=hash('sha256',json_encode($row));
  change_purchase_history_visibility($pdo,$source,$id,false);
- $q=$pdo->prepare('SELECT COUNT(*) FROM purchase_history_hidden WHERE source_type=? AND source_id=?');$q->execute([$source,$id]);if((int)$q->fetchColumn()!==1)throw new RuntimeException('History not hidden');
+ $q=$pdo->prepare('SELECT COUNT(*) FROM purchase_history_delete WHERE source_type=? AND source_id=?');$q->execute([$source,$id]);if((int)$q->fetchColumn()!==1)throw new RuntimeException('History not hidden');
  change_purchase_history_visibility($pdo,$source,$id,false);$q->execute([$source,$id]);if((int)$q->fetchColumn()!==1)throw new RuntimeException('Duplicate delete marker');
  $allowed='OTHER';try{change_purchase_history_visibility($pdo,$source,$id,true);throw new LogicException('Cross-company restore accepted');}catch(RuntimeException $e){}$allowed='HO';
  $role='viewer';try{change_purchase_history_visibility($pdo,$source,$id,true);throw new LogicException('Viewer restore accepted');}catch(RuntimeException $e){}$role='admin';

@@ -1,6 +1,7 @@
 <dl class="upgrade-details">
     <?php foreach ([
-        'Component' => $details['name'] ?? '', 'Model' => $details['model'] ?? '', 'Component serial' => $details['serial'] ?? '',
+        'Component' => $details['name'] ?? '', 'Stock specification' => $details['stock_specification'] ?? '',
+        'Model' => $details['model'] ?? '', 'Component serial' => $details['serial'] ?? '',
         'Original requisition' => $details['requisition_id'] ?? 'Original requisition not recorded',
         'Requisition item' => $details['requisition']['item_name'] ?? '', 'Requisition date' => $details['requisition']['req_date'] ?? '',
         'Requested by' => $details['requisition']['requested_by'] ?? '', 'Requisition department' => $details['requisition']['dept'] ?? '',

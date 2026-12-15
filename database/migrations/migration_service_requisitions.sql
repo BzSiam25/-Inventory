@@ -21,6 +21,7 @@ CREATE TABLE IF NOT EXISTS service_requisitions (
     version INT UNSIGNED NOT NULL DEFAULT 1,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    archived_at TIMESTAMP NULL DEFAULT NULL,
     UNIQUE KEY service_requisition_number (requisition_id),
     UNIQUE KEY service_submission_token (submission_token),
     KEY service_company_date (company_code,req_date)

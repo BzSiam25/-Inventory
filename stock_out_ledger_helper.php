@@ -42,7 +42,7 @@ function stock_out_format_category_label(?string $raw): string {
 
 function stock_out_operator_map(PDO $pdo): array {
     $map = [];
-    foreach (['admin', 'users', 'employee_info'] as $table) {
+    foreach (['admin', 'employee_info'] as $table) {
         try {
             $rows = $pdo->query("SELECT emp_id, name FROM `$table`")->fetchAll(PDO::FETCH_ASSOC);
             foreach ($rows as $r) {

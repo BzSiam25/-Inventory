@@ -4,7 +4,7 @@ function valid_admin_registration_secret(PDO $pdo,string $candidate):bool {
     foreach(['ADMIN_SECRET_KEY','ADMIN_BACKUP_SECRET_KEY'] as $key){$configured=defined($key)?(string)constant($key):'';if(admin_registration_secret_is_strong($configured)&&hash_equals($configured,$candidate))return true;}
     // Preserve the existing administrator-password recovery path.
     if(!admin_registration_secret_is_strong($candidate))return false;
-    foreach($pdo->query('SELECT password FROM admin')->fetchAll(PDO::FETCH_COLUMN) as $stored)if(inventory_password_verify($candidate,(string)$stored))return true;
+    foreach($pdo->query('SELECT password FROM admin WHERE super_identity=1')->fetchAll(PDO::FETCH_COLUMN) as $stored)if(inventory_password_verify($candidate,(string)$stored))return true;
     return false;
 }
 

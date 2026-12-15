@@ -21,12 +21,10 @@ $admin_user   = null;
 // Use the central role helpers; never rewrite the session role or company from this page.
 $is_super_admin = is_super_admin();
 $is_admin       = $is_super_admin || is_company_admin();
-// The signed-in account: Super Admin from `admin`, Company Admin from `users` (company-scoped).
-$own_account_table = $is_super_admin ? 'admin' : 'users';
 if ($is_admin && !empty($emp_id) && isset($pdo)) {
     try {
-        $stmt_admin = $pdo->prepare($is_super_admin ? "SELECT * FROM admin WHERE emp_id = ? LIMIT 1" : "SELECT * FROM users WHERE emp_id = ? AND role = 'admin' LIMIT 1");
-        $stmt_admin->execute([$emp_id]);
+        $stmt_admin = $pdo->prepare("SELECT * FROM admin WHERE emp_id = ? AND role = ? LIMIT 1");
+        $stmt_admin->execute([$emp_id, $_SESSION['role']]);
         $admin_user = $stmt_admin->fetch(PDO::FETCH_ASSOC) ?: null;
     } catch (Exception $e) {}
 }
@@ -107,7 +105,7 @@ if (isset($_POST['ajax_action'])) {
 
     try {
       // Update only the signed-in administrator's own account.
-      $upd_admin = $pdo->prepare("UPDATE `$own_account_table` SET password = ? WHERE id = ?");
+      $upd_admin = $pdo->prepare("UPDATE admin SET password = ? WHERE id = ?");
       $upd_admin->execute([inventory_password_hash($new_password), $admin_user['id']]);
 
       // 3. Store the new master password in session and grant unlocked status

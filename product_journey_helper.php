@@ -508,7 +508,11 @@ if (!function_exists('get_product_complete_journey')) {
         }
 
         if ($asset) {
-            $timeline_events = array_merge($timeline_events, journey_asset_upgrades($pdo, (int)$asset['id']));
+            $timeline_events = array_merge(
+                $timeline_events,
+                journey_asset_upgrades($pdo, (int)$asset['id']),
+                journey_component_exchanges($pdo, (int)$asset['id'])
+            );
         }
         // Sort timeline chronologically (earliest to latest)
         usort($timeline_events, static fn(array $a, array $b): int => journey_timeline_order($a) <=> journey_timeline_order($b));
@@ -803,12 +807,104 @@ function journey_asset_upgrades(PDO $pdo, int $assetId): array
     return array_values($events);
 }
 
+function journey_component_exchanges(PDO $pdo, int $assetId): array
+{
+    try {
+        $query = $pdo->prepare("SELECT e.*, c.component_code, c.spec_label
+            FROM asset_component_events e
+            JOIN asset_components c ON c.id = e.component_id
+            WHERE e.event_type IN ('transfer_to_device', 'old_stock_in', 'scrap')
+              AND (e.from_asset_id = ? OR e.to_asset_id = ?)
+            ORDER BY e.performed_at ASC, e.id ASC");
+        $query->execute([$assetId, $assetId]);
+    } catch (PDOException $error) {
+        if ((int)($error->errorInfo[1] ?? 0) === 1146) {
+            return [];
+        }
+        throw $error;
+    }
+
+    $events = [];
+    foreach ($query->fetchAll(PDO::FETCH_ASSOC) as $row) {
+        $id = (int)$row['id'];
+        $performed = journey_recorded_datetime($row['performed_at']);
+        $isOutgoing = (int)$row['from_asset_id'] === $assetId;
+        $typeLabel = strtoupper((string)$row['component_type']);
+        $code = (string)$row['component_code'];
+        $canOpen = inventory_can_module($pdo, 'asset_upgrades') && check_company_access($row['company_code']);
+
+        if ($row['event_type'] === 'transfer_to_device') {
+            $title = $isOutgoing ? 'Component Transferred Out' : 'Component Transferred In';
+            $badge = $isOutgoing ? 'Component Out' : 'Component In';
+            $badgeClass = $isOutgoing
+                ? 'bg-warning-subtle text-warning-emphasis border border-warning-subtle'
+                : 'bg-info-subtle text-info-emphasis border border-info-subtle';
+            $summary = $isOutgoing
+                ? "{$typeLabel} ({$code}) transferred to {$row['to_asset_tag']} in {$row['company_code']}"
+                : "{$typeLabel} ({$code}) transferred from {$row['from_asset_tag']} in {$row['company_code']}";
+            $specChange = $isOutgoing
+                ? (($row['from_before_spec'] ?: 'Not recorded') . ' → ' . $row['from_after_spec'])
+                : (($row['to_before_spec'] ?: 'Not recorded') . ' → ' . $row['to_after_spec']);
+            $details = [
+                'Component ID' => $code,
+                'Component Spec' => $row['spec_label'],
+                $isOutgoing ? 'Destination Device' : 'Source Device' => $isOutgoing ? $row['to_asset_tag'] : $row['from_asset_tag'],
+                $typeLabel => $specChange,
+            ];
+        } elseif ($row['event_type'] === 'old_stock_in') {
+            $title = 'Component Sent to Old Stock In';
+            $badge = 'Old Stock In';
+            $badgeClass = 'bg-warning-subtle text-warning-emphasis border border-warning-subtle';
+            $summary = "{$typeLabel} ({$code}) extracted to Old Stock In ({$row['condition_label']}) in {$row['company_code']}";
+            $details = [
+                'Component ID' => $code,
+                'Component Spec' => $row['spec_label'],
+                $typeLabel => ($row['from_before_spec'] ?: 'Not recorded') . ' → ' . $row['from_after_spec'],
+            ];
+        } else {
+            $title = 'Component Scrapped';
+            $badge = 'Component Scrap';
+            $badgeClass = 'bg-danger-subtle text-danger border border-danger-subtle';
+            $summary = "{$typeLabel} ({$code}) extracted to Scrap (Ref: {$row['scrap_serial_number']}) in {$row['company_code']}";
+            $details = [
+                'Component ID' => $code,
+                'Component Spec' => $row['spec_label'],
+                'Scrap Ref' => $row['scrap_serial_number'],
+                $typeLabel => ($row['from_before_spec'] ?: 'Not recorded') . ' → ' . $row['from_after_spec'],
+            ];
+        }
+        if ($row['reason'] !== '') {
+            $details['Reason'] = $row['reason'];
+        }
+
+        $events[] = [
+            'type' => 'component_exchange',
+            'title' => $title,
+            'date' => $row['performed_at'],
+            'timestamp' => $performed?->getTimestamp() ?? 0,
+            'source_id' => $id,
+            'recorded_timestamp' => $performed?->getTimestamp(),
+            'recorded_time' => $performed?->format('H:i:s') ?? '',
+            'icon' => 'fas fa-right-left',
+            'badge' => $badge,
+            'badge_class' => $badgeClass,
+            'summary' => $summary,
+            'details' => $details,
+            'action_label' => 'Component History',
+            'action_url' => $canOpen
+                ? 'asset_upgrades.php?' . http_build_query(['component' => (int)$row['component_id'], 'company' => $row['company_code']])
+                : '',
+        ];
+    }
+    return $events;
+}
+
 function journey_timeline_order(array $event): array {
     // A repair or transfer with only a date has no known position within that day.
     $type = $event['type'];
     $time = $event['recorded_timestamp'] ?? (in_array($type, ['repair', 'transfer'], true) ? PHP_INT_MAX : $event['timestamp']);
-    $displayOrder = ['requisition' => 0, 'stock_in' => 1, 'registration' => 2, 'transfer' => 3, 'repair' => 4, 'upgrade' => 5];
-    return [substr((string)$event['date'], 0, 10), $time, $displayOrder[$type], $event['source_id'] ?? 0];
+    $displayOrder = ['requisition' => 0, 'stock_in' => 1, 'registration' => 2, 'transfer' => 3, 'repair' => 4, 'upgrade' => 5, 'component_exchange' => 6];
+    return [substr((string)$event['date'], 0, 10), $time, $displayOrder[$type] ?? 7, $event['source_id'] ?? 0];
 }
 
 function journey_transfer_events(array $transfers, int $assetId, array $officeCodes): array {

@@ -7,46 +7,8 @@ if (!isset($pdo)) {
     require_once 'config.php';
 }
 
-$is_super_admin = !empty($_SESSION['is_super_admin']) || (isset($_SESSION['role']) && $_SESSION['role'] === 'super_admin');
-$is_admin       = !empty($_SESSION['is_admin']) || (isset($_SESSION['role']) && $_SESSION['role'] === 'admin') || $is_super_admin;
-
-if (!empty($_SESSION['emp_id']) && isset($pdo)) {
-    if (!$is_super_admin) {
-        try {
-            $chk_sa = $pdo->prepare("SELECT id FROM admin WHERE emp_id = ?");
-            $chk_sa->execute([$_SESSION['emp_id']]);
-            if ($chk_sa->fetch()) {
-                $is_super_admin            = true;
-                $is_admin                  = true;
-                $_SESSION['is_super_admin'] = 1;
-                $_SESSION['is_admin']      = 1;
-                $_SESSION['role']          = 'super_admin';
-                if (empty($_SESSION['factory_name'])) $_SESSION['factory_name'] = 'HO';
-            }
-        } catch (Exception $e) {}
-    }
-    if (!$is_super_admin && isset($pdo)) {
-        try {
-            $chk_u = $pdo->prepare("SELECT role, factory_name FROM users WHERE emp_id = ?");
-            $chk_u->execute([$_SESSION['emp_id']]);
-            $u_row = $chk_u->fetch(PDO::FETCH_ASSOC);
-            if ($u_row) {
-                if (!empty($u_row['factory_name'])) {
-                    $_SESSION['factory_name'] = function_exists('employee_company_code')?employee_company_code($u_row['factory_name']):$u_row['factory_name'];
-                }
-                if (($u_row['role'] ?? '') === 'admin') {
-                    $is_admin             = true;
-                    $_SESSION['is_admin'] = 1;
-                    $_SESSION['role']     = 'admin';
-                } else {
-                    $is_admin             = false;
-                    $_SESSION['is_admin'] = 0;
-                    $_SESSION['role']     = 'moderator';
-                }
-            }
-        } catch (Exception $e) {}
-    }
-}
+$is_super_admin = is_super_admin();
+$is_admin = $is_super_admin || is_company_admin();
 
 $sidebar_due_count = 0;
 if (isset($pdo)) {

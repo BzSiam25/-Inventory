@@ -20,18 +20,12 @@ $session_company = $_SESSION['factory_name'] ?? 'HO';
 $factory_names = function_exists('get_factory_names') ? get_factory_names() : [];
 $company_full_name = $factory_names[$session_company] ?? $session_company;
 
-// 1. Fetch user record from admin or users table
+// 1. Fetch user record from the account table
 $user_account = null;
 try {
-    if ($is_super_admin) {
-        $stmt_u = $pdo->prepare("SELECT * FROM admin WHERE emp_id = ? LIMIT 1");
-        $stmt_u->execute([$emp_id]);
-        $user_account = $stmt_u->fetch(PDO::FETCH_ASSOC);
-    } else {
-        $stmt_u = $pdo->prepare("SELECT * FROM users WHERE emp_id = ? LIMIT 1");
-        $stmt_u->execute([$emp_id]);
-        $user_account = $stmt_u->fetch(PDO::FETCH_ASSOC);
-    }
+    $stmt_u = $pdo->prepare("SELECT * FROM admin WHERE emp_id = ? AND role = ? LIMIT 1");
+    $stmt_u->execute([$emp_id, $session_role]);
+    $user_account = $stmt_u->fetch(PDO::FETCH_ASSOC);
 } catch (Exception $e) {}
 
 // 2. Fetch employee details from employee_info
@@ -78,13 +72,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['action']) && 
             $pw_status = 'danger';
         } else {
             try {
-                if ($is_super_admin) {
-                    $upd = $pdo->prepare("UPDATE admin SET password = ? WHERE id = ?");
-                    $upd->execute([inventory_password_hash($new_pw), $user_account['id']]);
-                } else {
-                    $upd = $pdo->prepare("UPDATE users SET password = ? WHERE id = ?");
-                    $upd->execute([inventory_password_hash($new_pw), $user_account['id']]);
-                }
+                $upd = $pdo->prepare("UPDATE admin SET password = ? WHERE id = ?");
+                $upd->execute([inventory_password_hash($new_pw), $user_account['id']]);
 
                 // Log activity in user_logs
                 try {
@@ -95,15 +84,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['action']) && 
                 } catch (Exception $e) {}
 
                 // Refresh user_account cache
-                if ($is_super_admin) {
-                    $stmt_u = $pdo->prepare("SELECT * FROM admin WHERE emp_id = ? LIMIT 1");
-                    $stmt_u->execute([$emp_id]);
-                    $user_account = $stmt_u->fetch(PDO::FETCH_ASSOC);
-                } else {
-                    $stmt_u = $pdo->prepare("SELECT * FROM users WHERE emp_id = ? LIMIT 1");
-                    $stmt_u->execute([$emp_id]);
-                    $user_account = $stmt_u->fetch(PDO::FETCH_ASSOC);
-                }
+                $stmt_u = $pdo->prepare("SELECT * FROM admin WHERE emp_id = ? AND role = ? LIMIT 1");
+                $stmt_u->execute([$emp_id, $session_role]);
+                $user_account = $stmt_u->fetch(PDO::FETCH_ASSOC);
 
                 $pw_message = 'Your password has been changed successfully.';
                 $pw_status = 'success';

@@ -66,9 +66,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $pdo->beginTransaction();
             $saved = get_service_requisition($pdo, trim((string) ($_POST['requisition_id'] ?? '')), true);
             if (!can_edit_service_requisition($saved)) throw new RuntimeException('You cannot delete this request.');
-            $pdo->prepare('DELETE FROM service_requisitions WHERE id=?')->execute([$saved['id']]);
+            $pdo->prepare('UPDATE service_requisitions SET archived_at=CURRENT_TIMESTAMP WHERE id=? AND archived_at IS NULL')->execute([$saved['id']]);
             $pdo->commit();
-            $_SESSION['flash_success'] = 'Service requisition deleted.';
+            $_SESSION['flash_success'] = 'Service requisition archived.';
             header('Location: requisition_history.php?category=service'); exit;
         }
         $number = save_service_requisition($pdo, $_POST);

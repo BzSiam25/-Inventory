@@ -617,6 +617,9 @@ if (!function_exists('process_requisition_partial_receiving')) {
         $receiptCommitted=false;
 
         try {
+            $lockParent = $pdo->prepare('SELECT id FROM product_requisition WHERE requisition_id = ? AND archived_at IS NULL FOR UPDATE');
+            $lockParent->execute([$requisition_id]);
+            if ($lockParent->fetchColumn() === false) throw new RuntimeException('Product requisition unavailable or archived.');
             // Lock all affected items and recheck quantities to prevent concurrent over-receiving.
             $locked_received = [];
             $locked_requested = [];

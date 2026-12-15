@@ -1,6 +1,6 @@
 <?php
 include 'config.php';
-$tables = ['system_info', 'users', 'attendance_device'];
+$tables = ['system_info', 'admin', 'attendance_device'];
 foreach ($tables as $table) {
     echo "Table: $table\n";
     try {

@@ -20,7 +20,7 @@ try{
     foreach(['HO','KTL'] as $company){
         $employee=random_int(80000000,89999999);$employees[$company]=$employee;
         $pdo->prepare('INSERT INTO employee_info(emp_id,name,company,designation,department,section) VALUES (?,?,?,\'Officer\',\'IT\',\'Support\')')->execute([$employee,$token.' '.$company,$company]);
-        $pdo->prepare('INSERT INTO users(emp_id,name,password,role,factory_name,module_permissions) VALUES (?,?,?,\'moderator\',?,?)')->execute([$employee,$token,'fixture-not-used',$company,'["assets","employees","transfers","stock_in"]']);$users[$company]=(int)$pdo->lastInsertId();
+        $pdo->prepare('INSERT INTO admin(emp_id,name,password,role,factory_name,module_permissions) VALUES (?,?,?,\'moderator\',?,?)')->execute([$employee,$token,'fixture-not-used',$company,'["assets","employees","transfers","stock_in"]']);$users[$company]=(int)$pdo->lastInsertId();
         $fields=['existing_user'=>$token.' '.$company,'existing_user_id'=>(string)$employee,'existing_company'=>$company,'purchased_for_user'=>'Original beneficiary','purchased_for_user_id'=>(string)$employee,'purchased_for_user_company'=>$company,'allocation_scope'=>'employee'];
         $pdo->prepare('INSERT INTO assets(category_id,company_code,unique_code,serial_no,purbani_serial_number,prd_serial_number,item_name,brand_model,custom_fields,present_condition) VALUES (?,?,?,1,?,?,\'Laptop\',?,?,\'Running\')')->execute([$category,$company,$token,$company.'-'.$token,$company.'-'.$token.'-HW',$token,json_encode($fields)]);$assets[$company]=(int)$pdo->lastInsertId();
         $pdo->prepare('INSERT INTO stock_in(product_id,quantity,company_code,brand_model) VALUES (?,1,?,?)')->execute([$product,$company,$token]);$stocks[$company]=(int)$pdo->lastInsertId();
@@ -40,7 +40,7 @@ try{
         'SELECT id,company_code FROM assets WHERE id IN (?,?) UNION ALL SELECT id,company_code FROM assets WHERE id IN (0,0)',
         'SELECT id,company_code FROM assets WHERE id IN (SELECT id FROM assets WHERE id IN (?,?))',
         'SELECT a.id,a.company_code FROM assets a, categories c WHERE a.category_id=c.id AND a.id IN (?,?)',
-        "SELECT id,company_code FROM assets WHERE id IN (?,?) AND 'FROM assets WHERE 1=1'<>'' /* JOIN users */",
+        "SELECT id,company_code FROM assets WHERE id IN (?,?) AND 'FROM assets WHERE 1=1'<>'' /* JOIN admin */",
     ] as $sql){$q=$pdo->prepare($sql);$q->execute(array_values($assets));$rows=$q->fetchAll(PDO::FETCH_ASSOC);tenant_check(count($rows)===1&&$rows[0]['company_code']==='HO','Cross-company SELECT exposed: '.$sql);}
     $q=$pdo->prepare('SELECT company FROM employee_info WHERE emp_id IN (?,?)');$q->execute(array_values($employees));tenant_check($q->fetchAll(PDO::FETCH_COLUMN)===['HO'],'Employee lookup exposed another office.');
     foreach(['requisition_invoices','requisition_items','product_requisition'] as $table){$q=$pdo->prepare("SELECT requisition_id FROM $table WHERE requisition_id IN (?,?)");$q->execute(array_values($requests));tenant_check($q->fetchAll(PDO::FETCH_COLUMN)===[$requests['HO']],'Requisition child exposed: '.$table);}
@@ -58,10 +58,10 @@ try{
     tenant_reject(fn()=>inventory_assert_moderator_target($pdo,(string)$employees['KTL'],'HO','moderator','',['receiving']),'Unavailable module delegated.');
     $target=random_int(80000000,89999999);$pdo->prepare('INSERT INTO employee_info(emp_id,name,company) VALUES (?,?,?)')->execute([$target,$token.' New','HO']);
     tenant_check(inventory_assert_moderator_target($pdo,(string)$target,'HO','moderator','',['assets'])['name']===$token.' New','Valid own-company moderator rejected.');
-    $pdo->prepare('INSERT INTO users(emp_id,name,password,role,factory_name,module_permissions) VALUES (?,?,?,\'moderator\',\'HO\',?)')->execute([$target,$token.' New','unused','["assets"]']);
+    $pdo->prepare('INSERT INTO admin(emp_id,name,password,role,factory_name,module_permissions) VALUES (?,?,?,\'moderator\',\'HO\',?)')->execute([$target,$token.' New','unused','["assets"]']);
     $oldEmployee=$_SESSION['emp_id'];$_SESSION['emp_id']=(string)$target;
     tenant_check(inventory_can_module($pdo,'assets')&&!inventory_can_module($pdo,'stock_in'),'Selected modules were not applied.');
-    $pdo->prepare('UPDATE users SET module_permissions=? WHERE emp_id=?')->execute(['[]',$target]);tenant_check(!inventory_can_module($pdo,'assets'),'Revoked module remained available.');$_SESSION['emp_id']=$oldEmployee;
+    $pdo->prepare('UPDATE admin SET module_permissions=? WHERE emp_id=?')->execute(['[]',$target]);tenant_check(!inventory_can_module($pdo,'assets'),'Revoked module remained available.');$_SESSION['emp_id']=$oldEmployee;
     $_SESSION['role']='moderator';$_SESSION['is_admin']=0;
     tenant_reject(fn()=>inventory_assert_moderator_target($pdo,(string)$target,'HO','moderator','',[]),'Moderator can manage accounts.');
     $_SESSION['role']='admin';$_SESSION['is_admin']=1;

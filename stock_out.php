@@ -12,56 +12,8 @@ require_once 'config.php';
 // --------------------------------------------------------------------
 // 1. Strict RBAC & Company Branch Resolution from Database
 // --------------------------------------------------------------------
-$is_super_admin = false;
-$is_admin = false;
-$user_branch = 'HO';
-
-// Synchronize identity against admin table (Super Admin)
-if (!empty($_SESSION['emp_id'])) {
-    try {
-        $chk_sa = $pdo->prepare("SELECT id, name FROM admin WHERE emp_id = ? LIMIT 1");
-        $chk_sa->execute([$_SESSION['emp_id']]);
-        if ($chk_sa->fetch()) {
-            $is_super_admin = true;
-            $is_admin = true;
-            $_SESSION['is_super_admin'] = 1;
-            $_SESSION['role'] = 'super_admin';
-            if (empty($_SESSION['factory_name'])) $_SESSION['factory_name'] = 'HO';
-        }
-    } catch (Exception $e) {}
-}
-
-if (!$is_super_admin) {
-    if (!empty($_SESSION['is_super_admin']) || (isset($_SESSION['role']) && $_SESSION['role'] === 'super_admin')) {
-        $is_super_admin = true;
-        $is_admin = true;
-    }
-}
-
-// Synchronize against users table for company branch and role
-if (!$is_super_admin && !empty($_SESSION['emp_id'])) {
-    try {
-        $chk_u = $pdo->prepare("SELECT id, role, factory_name FROM users WHERE emp_id = ? LIMIT 1");
-        $chk_u->execute([$_SESSION['emp_id']]);
-        $u_row = $chk_u->fetch(PDO::FETCH_ASSOC);
-        if ($u_row) {
-            if (!empty($u_row['factory_name'])) {
-                $_SESSION['factory_name'] = trim($u_row['factory_name']);
-                $_SESSION['branch'] = trim($u_row['factory_name']);
-            }
-            if (($u_row['role'] ?? '') === 'admin') {
-                $is_admin = true;
-                $_SESSION['is_admin'] = 1;
-                $_SESSION['role'] = 'admin';
-            } else {
-                $is_admin = false;
-                $_SESSION['is_admin'] = 0;
-                $_SESSION['role'] = 'moderator';
-            }
-        }
-    } catch (Exception $e) {}
-}
-
+$is_super_admin = is_super_admin();
+$is_admin = $is_super_admin || is_company_admin();
 $user_branch = get_user_company();
 if (empty($user_branch)) {
     $user_branch = 'HO';

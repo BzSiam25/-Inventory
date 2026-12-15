@@ -1,7 +1,7 @@
 <?php
 // custom_columns_helper.php
 // Dynamic custom column/field support.
-// - system_info table: uses physical ALTER TABLE columns exclusively (isolated from assets).
+// - System Info fields use the same registry, with values in assets.system_info_details.
 // - All other categories: uses assets.custom_fields JSON for dynamic field discovery.
 
 require_once __DIR__ . '/asset_system_info_helper.php';
@@ -184,7 +184,6 @@ if (!function_exists('get_custom_columns')) {
     /**
      * Return custom columns for a given table/category, optionally scoped to a company.
      *
-     * For system_info: discovers exclusively from physical table columns via SHOW COLUMNS.
      *                  Fully isolated from the assets master table.
      * For other categories: retrieves strictly from the explicit custom_columns registry table.
      *                       Returns empty array [] if no columns have been manually added.
@@ -200,52 +199,6 @@ if (!function_exists('get_custom_columns')) {
 
         $discovered = [];
         try {
-            // ── SYSTEM INFO: physical column discovery only ──────────────────────
-            if ($table === 'system_info') {
-                try {
-                    $stmt_cols = $pdo->query("SHOW COLUMNS FROM system_info");
-                    if ($stmt_cols) {
-                        $db_cols = $stmt_cols->fetchAll(PDO::FETCH_ASSOC);
-                        // Also fetch registered label and placement/section from custom_columns table if recorded
-                        $reg = [];
-                        try {
-                            $reg_stmt = $pdo->query("SELECT column_name, label, position_after FROM custom_columns WHERE category_slug = 'system_info'");
-                            if ($reg_stmt) {
-                                while ($r = $reg_stmt->fetch(PDO::FETCH_ASSOC)) {
-                                    $reg[strtolower($r['column_name'])] = $r;
-                                }
-                            }
-                        } catch (Exception $e) {}
-
-                        foreach ($db_cols as $c) {
-                            $f = strtolower(trim($c['Field']));
-                            if (!isset($built_in[$f])) {
-                                $dt       = 'text';
-                                $type_str = strtolower($c['Type'] ?? '');
-                                if (strpos($type_str, 'int') !== false
-                                    || strpos($type_str, 'decimal') !== false
-                                    || strpos($type_str, 'float') !== false) {
-                                    $dt = 'number';
-                                } elseif (strpos($type_str, 'date') !== false) {
-                                    $dt = 'date';
-                                }
-                                $discovered[$f] = [
-                                    'id'          => $f,
-                                    'table_name'  => 'system_info',
-                                    'column_name' => $f,
-                                    'label'       => !empty($reg[$f]['label']) ? $reg[$f]['label'] : ucwords(str_replace(['_', '-'], ' ', $f)),
-                                    'data_type'   => $dt,
-                                    'company_code'=> null,
-                                    'position_after' => !empty($reg[$f]['position_after']) ? $reg[$f]['position_after'] : 'additional'
-                                ];
-                            }
-                        }
-                    }
-                } catch (Exception $e) {}
-
-                return array_values($discovered);
-            }
-
             // ── ALL OTHER CATEGORIES: explicit registry from custom_columns table only ──
             // Do NOT scan or guess from assets.custom_fields JSON
             ensure_custom_columns_table($pdo);
@@ -294,7 +247,6 @@ if (!function_exists('get_custom_columns')) {
     /**
      * Add a new custom field dynamically, optionally scoped to a specific company.
      *
-     * For system_info: ALTER TABLE system_info ADD COLUMN (no assets table interaction).
      * For other categories: INSERT into custom_columns table & JSON_SET on assets.custom_fields.
      *
      * @return array [success(bool), message(string)]
@@ -318,7 +270,7 @@ if (!function_exists('get_custom_columns')) {
         $table = strtolower(trim(str_replace(['-', ' '], '_', $table_name)));
         $slug  = strtolower(trim(str_replace('_', '-', $table_name)));
         $company_code = !empty($company_code) ? trim($company_code) : 'HO';
-        if (!preg_match('/^[a-z][a-z0-9_]*$/D',$table)) return [false,'Select a valid category before adding a field.'];
+        if ($table === 'system_info' || !preg_match('/^[a-z][a-z0-9_]*$/D',$table)) return [false,'Select a valid category before adding a field.'];
         if (!is_string($entrySection) || ($entrySection !== '' && !isset(asset_entry_sections()[$entrySection]))) {
             return [false, 'Select a valid section.'];
         }
@@ -332,34 +284,6 @@ if (!function_exists('get_custom_columns')) {
         }
 
         try {
-            // ── SYSTEM INFO: physical column only ───────────────────────────────
-            if ($table === 'system_info') {
-                $check = $pdo->prepare("SHOW COLUMNS FROM system_info LIKE ?");
-                $check->execute([$base]);
-                if (!$check->fetch()) {
-                    $sql_type = 'VARCHAR(255) NULL';
-                    if ($data_type === 'number') {
-                        $sql_type = 'DECIMAL(12,2) NULL';
-                    } elseif ($data_type === 'date') {
-                        $sql_type = 'DATE NULL';
-                    }
-                    $pdo->exec("ALTER TABLE system_info ADD COLUMN `$base` $sql_type");
-                }
-                // Also record in custom_columns for label and section metadata
-                try {
-                    ensure_custom_columns_table($pdo);
-                    $sec = !empty($position_after) ? $position_after : 'additional';
-                    $stmt_ins = $pdo->prepare("
-                        INSERT INTO custom_columns (category_slug, company_code, column_name, label, data_type, position_after)
-                        VALUES ('system_info', NULL, ?, ?, ?, ?)
-                        ON DUPLICATE KEY UPDATE label = VALUES(label), data_type = VALUES(data_type), position_after = VALUES(position_after)
-                    ");
-                    $stmt_ins->execute([$base, $label, $data_type, $sec]);
-                } catch (Exception $e) {}
-
-                return [true, "Custom field '{$label}' added to system_info table."];
-            }
-
             // ── OTHER CATEGORIES: explicit registry in custom_columns table ────────
             ensure_custom_columns_table($pdo);
             $isSystemInfo = $entrySection === 'system_info';

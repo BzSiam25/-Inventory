@@ -1,7 +1,7 @@
 <?php
 include 'config.php';
 try {
-    $stmt = $pdo->prepare("SELECT * FROM users WHERE emp_id = :emp_id");
+    $stmt = $pdo->prepare("SELECT * FROM admin WHERE emp_id = :emp_id");
     $stmt->execute(['emp_id' => '18003835']);
     $user = $stmt->fetch(PDO::FETCH_ASSOC);
     if ($user) {

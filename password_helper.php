@@ -1,6 +1,6 @@
 <?php
 /**
- * Account passwords (admin, users) are stored as password_hash() values.
+ * Account passwords (admin) are stored as password_hash() values.
  * Legacy plaintext values still verify once and are upgraded to a hash on that success,
  * so existing accounts keep working without a forced reset.
  */
@@ -23,7 +23,7 @@ if (!function_exists('inventory_password_hash')) {
 
     /** Re-hash after a successful check when the value is legacy plaintext or uses old parameters. */
     function inventory_password_upgrade(PDO $pdo, string $table, $id, string $plain, ?string $stored): void {
-        if (!in_array($table, ['admin', 'users'], true) || $id === null || $id === '') return;
+        if ($table !== 'admin' || $id === null || $id === '') return;
         if (inventory_password_is_hashed($stored) && !password_needs_rehash((string)$stored, PASSWORD_DEFAULT)) return;
         try {
             $pdo->prepare("UPDATE `$table` SET password = ? WHERE id = ?")->execute([inventory_password_hash($plain), $id]);

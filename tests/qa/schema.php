@@ -25,8 +25,6 @@ if ($mode === 'initialize') {
     passthru(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg('database/migrations/stock_catalog_in_branch_stocks.php')
         . ' ' . escapeshellarg(getenv('DB_DATABASE')) . ' --retire', $status);
     if ($status !== 0) exit($status);
-    require dirname(__DIR__, 2) . '/module_access.php';
-    inventory_permission_schema($connection);
     $connection->exec("INSERT IGNORE INTO companies (company_code, company_name) VALUES ('PLSL', 'Life Style')");
     $connection->exec("INSERT IGNORE INTO categories (name, slug, icon_class, short_name, status) VALUES ('Barcode Scanner', 'bar-code-scanner', 'fas fa-barcode', 'BCS', 'active')");
 } elseif ($mode === 'legacy-add') {

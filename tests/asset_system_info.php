@@ -10,7 +10,6 @@ function system_info_check(bool $condition, string $message): void {
 }
 
 ensure_custom_columns_table($pdo);
-ensure_asset_system_info_schema($pdo);
 $token = 'SYSIT-' . bin2hex(random_bytes(5));
 $category = 'printer';
 $categoryId = (int)$pdo->query("SELECT id FROM categories WHERE slug = 'printer'")->fetchColumn();
@@ -81,9 +80,8 @@ try {
 
     $legacyTag = 'HO-' . $token . '-G';
     $legacyAsset = $save('HO', $legacyTag, []);
-    $insert = $pdo->prepare("INSERT INTO system_info (company, device_type, purbani_serial_number, Host_name) VALUES (?, 'Printer', ?, ?)");
-    $insert->execute(['HO', $legacyTag, 'Legacy fixture PC']);
-    $insert->execute(['HO', 'HO-' . $token . '-Unlinked', 'Unlinked fixture PC']);
+    $pdo->prepare('UPDATE assets SET system_info_details = ? WHERE id = ?')
+        ->execute([json_encode(['legacy' => ['Host_name' => 'Legacy fixture PC']]), $legacyAsset]);
 
     $with = $list(true);
     $without = $list(false);
@@ -91,8 +89,8 @@ try {
     foreach ([$ho, $customOnly, $stock, $legacyAsset, $secondCompany, $blank] as $id) {
         system_info_check(in_array($id, $withIds), 'An asset was missing from the With view.');
     }
-    system_info_check($withIds === array_column($without['rows'], 'asset_id') && $with['total'] === 7
-        && $without['total'] === $with['total'] && $without['details'] === [] && $without['legacyDetails'] === [],
+    system_info_check($withIds === array_column($without['rows'], 'asset_id') && $with['total'] === 6
+        && $without['total'] === $with['total'] && $without['details'] === [],
         'With and Without must show the same records, and Without must skip System Info data.');
     $columns = asset_system_info_columns($pdo, $filters, true);
     $summaryColumns = asset_system_info_columns($pdo, $filters, false);
@@ -111,13 +109,12 @@ try {
         'The category views did not follow their Add Asset forms.');
     $singlePage = asset_system_info_directory($pdo, $filters, 2, 2, true);
     $allPages = asset_system_info_directory($pdo, $filters, 2, null, true);
-    system_info_check(count($singlePage['rows']) === 2 && count($allPages['rows']) === 7, 'An export only included the current page.');
+    system_info_check(count($singlePage['rows']) === 2 && count($allPages['rows']) === 6, 'An export only included the current page.');
     $renderDirectory = static function (array $directory, array $columns): string {
         $h = static fn($value): string => htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8');
         $exportLink = static fn(string $format): string => '?' . http_build_query(['export' => $format]);
         $firstRecord = 1;
         $lastRecord = count($directory['rows']);
-        $legacyLabels = [];
         ob_start();
         require __DIR__ . '/../partials/system_info_results.php';
         return ob_get_clean();
@@ -129,8 +126,8 @@ try {
         && str_contains($withHtml, 'class="directory-system-cell">' . htmlspecialchars($label, ENT_QUOTES, 'UTF-8'))
         && !str_contains($withoutHtml, 'directory-system-cell'),
         'System Info highlighting must cover only System Info headers and cells, including custom columns.');
-    $cells = asset_system_info_export_rows($allPages, $columns, []);
-    $summary = asset_system_info_export_rows($without, $summaryColumns, []);
+    $cells = asset_system_info_export_rows($allPages, $columns);
+    $summary = asset_system_info_export_rows($without, $summaryColumns);
     $tagPosition = array_search('asset_tag', array_keys($columns), true);
     $byTag = array_column($cells, null, $tagPosition);
     $tag = 'HO-' . $token . '-A';
@@ -158,12 +155,19 @@ try {
     $query = $pdo->prepare('SELECT custom_fields FROM assets WHERE id = ?');
     $query->execute([$ho]);
     $json = (string)$query->fetchColumn();
+    $query = $pdo->prepare('SELECT * FROM assets WHERE id = ?');
+    $query->execute([$ho]);
+    system_info_check(!array_key_exists('system_info_details', $query->fetch(PDO::FETCH_ASSOC))
+        && !array_key_exists('system_info_details', $without['assetFields'][$ho]), 'Private fields leaked into a wildcard or Without view.');
+    $legacyRow = array_column($with['rows'], null, 'asset_id')[$legacyAsset];
+    system_info_check(asset_system_info_row_values($legacyRow, $with, $columns)['pc_name'] === 'Legacy fixture PC',
+        'The migrated legacy host name was not displayed.');
     system_info_check(!str_contains($json, 'fixture/fixture') && !str_contains($json, $customKey), 'System Info was saved into public asset JSON.');
 
     InventoryCompanyScope::$active = true;
     InventoryCompanyScope::$aliases = ['HO', 'Head Office'];
     $scoped = $list(true);
-    system_info_check($scoped['total'] === 6 && !isset($scoped['details'][$secondCompany]), 'Another company was visible in the directory.');
+    system_info_check($scoped['total'] === 5 && !isset($scoped['details'][$secondCompany]), 'Another company was visible in the directory.');
     $scopedCompany = asset_system_info_directory($pdo, $filters + ['companies' => ['KTL']], 1, null, true);
     system_info_check($scopedCompany['total'] === 0, 'An export could select another company.');
     InventoryCompanyScope::$active = false;

@@ -27,7 +27,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !isset($_POST['cc_action']) && ($_P
             $company = get_user_company() ?: 'HO';
 
             // Try to get info from admin table
-            $get_admin = $pdo->prepare("SELECT name FROM admin WHERE emp_id = ?");
+            $get_admin = $pdo->prepare("SELECT name FROM admin WHERE super_identity=1 AND emp_id = ?");
             $get_admin->execute([$emp_id]);
             $admin_row = $get_admin->fetch(PDO::FETCH_ASSOC);
             if ($admin_row) {
@@ -35,8 +35,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !isset($_POST['cc_action']) && ($_P
                 $designation = 'Admin';
                 $department = 'IT';
             } else {
-                // Try to get info from users table
-                $get_user = $pdo->prepare("SELECT name, department, factory_name FROM users WHERE emp_id = ?");
+                // Try to get info from account table
+                $get_user = $pdo->prepare("SELECT name, department, factory_name FROM admin WHERE super_identity=0 AND emp_id = ?");
                 $get_user->execute([$emp_id]);
                 $user_row = $get_user->fetch(PDO::FETCH_ASSOC);
                 if ($user_row) {

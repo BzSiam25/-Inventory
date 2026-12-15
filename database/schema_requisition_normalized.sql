@@ -21,9 +21,6 @@ ALTER TABLE `requisition_number_aliases`
     MODIFY `old_id` VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
     MODIFY `new_id` VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL;
 
-ALTER TABLE `requisition_number_sequences` 
-    MODIFY `company_code` VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL;
-
 -- 2. Add relational indexes and unique keys for fast joins & data integrity
 ALTER TABLE `product_requisition` 
     ADD UNIQUE KEY IF NOT EXISTS `uq_product_req_id` (`requisition_id`);
@@ -55,9 +52,6 @@ ALTER TABLE `requisition_invoice_items`
 ALTER TABLE `requisition_vendor_receipts` 
     COMMENT = 'Item Receiving Receipts: Unit cost, received date, and stock-in link per item';
 
-ALTER TABLE `requisition_number_sequences` 
-    COMMENT = 'Requisition Auto-numbering: Tracks latest sequence number per company and year';
-
 ALTER TABLE `requisition_number_aliases` 
     COMMENT = 'Requisition Aliases: Maps renamed/migrated requisition IDs for backward compatibility';
 
@@ -85,4 +79,4 @@ SELECT
        position FOR ORDINALITY, beneficiary_name VARCHAR(150) PATH '$.beneficiary_name'
      )) rb) AS beneficiaries_list,
     (SELECT GROUP_CONCAT(DISTINCT CONCAT(ri.item_name, ' (Qty: ', ri.quantity, ')') SEPARATOR ', ') FROM requisition_items ri WHERE ri.requisition_id = pr.requisition_id) AS items_list
-FROM product_requisition pr;
+FROM product_requisition pr WHERE pr.archived_at IS NULL;

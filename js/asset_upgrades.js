@@ -83,15 +83,7 @@
         });
     }
 
-    function detailsNode(details) {
-        const fields = [
-            ['Component', details.name], ['Model', details.model], ['Serial', details.serial],
-            ['Original requisition', details.requisition_id || 'Original requisition not recorded'],
-            ['Requisition item', details.requisition?.item_name], ['Requested by', details.requisition?.requested_by],
-            ['Purpose', details.requisition?.purpose_reason], ['Original receipt', details.original_stock_in_id],
-            ['Vendor', details.vendor], ['Invoice', details.invoice_no], ['Invoice date', details.invoice_date],
-            ['Stock unit price', details.unit_price == null ? '' : '৳ ' + details.unit_price],
-        ];
+    function detailList(fields) {
         const list = document.createElement('dl');
         list.className = 'upgrade-details';
         for (const [label, value] of fields) {
@@ -104,8 +96,44 @@
             item.append(dt, dd);
             list.append(item);
         }
+        return list;
+    }
+
+    function detailsNode(details, grouped = false) {
+        const sections = [
+            ['Stock record', 'stock', [
+                ['Component', details.name], ['Stock specification', details.stock_specification || 'Not recorded'],
+                ['Model', details.model], ['Serial', details.serial],
+                ['Original receipt', details.original_stock_in_id],
+            ]],
+            ['Requisition', 'requisition', [
+                ['Original requisition', details.requisition_id || 'Original requisition not recorded'],
+                ['Requisition item', details.requisition?.item_name], ['Requested by', details.requisition?.requested_by],
+                ['Purpose', details.requisition?.purpose_reason],
+            ]],
+            ['Supplier and invoice', 'invoice', [
+                ['Vendor', details.vendor], ['Invoice', details.invoice_no], ['Invoice date', details.invoice_date],
+                ['Stock unit price', details.unit_price == null ? '' : '৳ ' + details.unit_price],
+            ]],
+        ];
         const group = document.createElement('div');
-        group.append(list);
+        if (grouped) {
+            group.className = 'upgrade-review-groups';
+            for (const [label, kind, fields] of sections) {
+                const list = detailList(fields);
+                if (!list.children.length) continue;
+                const section = document.createElement('section');
+                section.dataset.reviewGroup = kind;
+                const heading = document.createElement('h5');
+                heading.textContent = label;
+                section.append(heading, list);
+                group.append(section);
+            }
+        } else {
+            group.append(detailList(sections.flatMap(([, , fields]) => fields)));
+        }
+        const documents = document.createElement('ul');
+        documents.className = 'upgrade-review-documents';
         for (const doc of details.documents || []) {
             if (!doc.url.startsWith('download.php?')) continue;
             const link = document.createElement('a');
@@ -114,7 +142,21 @@
             link.rel = 'noopener';
             link.textContent = doc.scope + ' · ' + doc.name;
             link.className = 'd-block small';
-            group.append(link);
+            if (grouped) {
+                const item = document.createElement('li');
+                item.append(link);
+                documents.append(item);
+            } else {
+                group.append(link);
+            }
+        }
+        if (documents.children.length) {
+            const section = document.createElement('section');
+            const heading = document.createElement('h5');
+            heading.textContent = 'Documents';
+            section.className = 'upgrade-review-attachments';
+            section.append(heading, documents);
+            group.append(section);
         }
         return group;
     }
@@ -245,10 +287,89 @@
     }
     const targetSearch = byId('upgradeTargetSearch');
     const findButton = byId('upgradeFind');
+    const targetClear = byId('upgradeTargetClear');
+    const targetSuggestions = byId('upgradeTargetSuggestions');
     const targetResults = byId('upgradeTargetResults');
     const targetStatus = byId('upgradeTargetStatus');
     let searchTimer;
-    searchOnEnter(targetSearch, findButton);
+    let activeSuggestion = -1;
+
+    function closeTargetSuggestions() {
+        if (!targetSuggestions) return;
+        targetSuggestions.hidden = true;
+        targetSuggestions.replaceChildren();
+        activeSuggestion = -1;
+        targetSearch.setAttribute('aria-expanded', 'false');
+        targetSearch.removeAttribute('aria-activedescendant');
+    }
+
+    function setActiveSuggestion(index) {
+        if (!targetSuggestions) return;
+        const options = [...targetSuggestions.children];
+        if (!options.length) return;
+        activeSuggestion = (index + options.length) % options.length;
+        options.forEach((opt, i) => {
+            const selected = i === activeSuggestion;
+            opt.setAttribute('aria-selected', String(selected));
+            if (selected) {
+                targetSearch.setAttribute('aria-activedescendant', opt.id);
+                opt.scrollIntoView({ block: 'nearest' });
+            }
+        });
+    }
+
+    function chooseTargetSuggestion(option) {
+        const id = option.dataset.assetId;
+        const label = option.dataset.label || '';
+        targetSearch.value = label;
+        if (targetClear) targetClear.hidden = label === '';
+        closeTargetSuggestions();
+        targetSelect.replaceChildren(new Option(label, id));
+        targetSelect.value = id;
+        targetResults.hidden = true;
+        targetStatus.textContent = 'Device selected.';
+        selectTarget();
+    }
+
+    function showTargetSuggestions(matches) {
+        closeTargetSuggestions();
+        if (!targetSuggestions) return;
+        const shown = matches.slice(0, 15);
+        shown.forEach((row, index) => {
+            const option = document.createElement('li');
+            option.id = `${targetSuggestions.id}-${index}`;
+            option.dataset.assetId = String(row.id);
+            option.dataset.label = row.tag || row.serial || row.model || String(row.id);
+            option.setAttribute('role', 'option');
+            option.setAttribute('aria-selected', 'false');
+
+            const title = document.createElement('strong');
+            title.textContent = option.dataset.label;
+            option.append(title);
+
+            if (row.user) {
+                const owner = document.createElement('span');
+                owner.className = 'asset-search-user';
+                owner.textContent = row.user;
+                option.append(owner);
+            }
+
+            const detail = document.createElement('span');
+            detail.textContent = [row.category, row.serial, row.model]
+                .filter(value => value && value !== title.textContent)
+                .join(' · ');
+            if (detail.textContent) option.append(detail);
+
+            targetSuggestions.append(option);
+        });
+        targetSuggestions.hidden = shown.length === 0;
+        targetSearch.setAttribute('aria-expanded', String(!targetSuggestions.hidden));
+        targetStatus.textContent = shown.length === 0
+            ? 'No matching devices in this office.'
+            : matches.length > shown.length
+                ? `Showing ${shown.length} of ${matches.length} matches. Type more to narrow results.`
+                : `${matches.length} matching ${matches.length === 1 ? 'device' : 'devices'}.`;
+    }
 
     function resetTargetSearch() {
         clearTimeout(searchTimer);
@@ -256,6 +377,7 @@
         invalidate();
         message('');
         showTarget(null);
+        closeTargetSuggestions();
         targetSelect.replaceChildren();
         targetSelect.removeAttribute('size');
         targetResults.hidden = true;
@@ -264,30 +386,34 @@
         return stamp;
     }
 
-    async function findTargets(term, stamp) {
+    async function findTargets(term, stamp, { autoSelectSingle = false } = {}) {
         targetStatus.textContent = 'Finding devices…';
         setBusy(findButton, true);
         try {
             const matches = await request('targets', { q: term });
             if (stamp !== targetRequest) return;
             if (!matches.length) {
-                targetStatus.textContent = 'No devices found in this office. Check the ID, tag or serial.';
+                closeTargetSuggestions();
+                targetStatus.textContent = 'No matching devices in this office. Check the tag, serial, employee name or ID.';
                 return;
             }
-            const options = matches.map(row => new Option([row.tag, row.model, row.serial].filter(Boolean).join(' · '), row.id));
-            targetSelect.replaceChildren(...options);
-            if (matches.length === 1) {
+            if (autoSelectSingle && matches.length === 1) {
+                const only = matches[0];
+                const label = only.tag || only.serial || only.model || String(only.id);
+                targetSearch.value = label;
+                if (targetClear) targetClear.hidden = false;
+                closeTargetSuggestions();
+                targetSelect.replaceChildren(new Option(label, only.id));
+                targetSelect.value = String(only.id);
                 targetStatus.textContent = 'One device found and selected.';
                 setBusy(findButton, false);
                 selectTarget();
                 return;
             }
-            targetSelect.selectedIndex = -1;
-            targetSelect.size = Math.min(matches.length, 5);
-            targetResults.hidden = false;
-            targetStatus.textContent = matches.length + ' matches shown. Choose a device below.';
+            showTargetSuggestions(matches);
         } catch (error) {
             if (stamp === targetRequest) {
+                closeTargetSuggestions();
                 targetStatus.textContent = error.status === 403 ? error.message : 'Device search unavailable. Try again.';
             }
         } finally {
@@ -298,15 +424,76 @@
     targetSearch.addEventListener('input', () => {
         const stamp = resetTargetSearch();
         const term = targetSearch.value.trim();
-        if (term.length >= 2) searchTimer = setTimeout(() => findTargets(term, stamp), 300);
+        if (targetClear) targetClear.hidden = term === '';
+        if (term.length >= 1) searchTimer = setTimeout(() => findTargets(term, stamp), 180);
     });
+
+    targetSearch.addEventListener('keydown', event => {
+        if (targetSuggestions && !targetSuggestions.hidden) {
+            if (event.key === 'ArrowDown') {
+                event.preventDefault();
+                setActiveSuggestion(activeSuggestion + 1);
+                return;
+            }
+            if (event.key === 'ArrowUp') {
+                event.preventDefault();
+                setActiveSuggestion(activeSuggestion <= 0 ? targetSuggestions.children.length - 1 : activeSuggestion - 1);
+                return;
+            }
+            if (event.key === 'Enter') {
+                event.preventDefault();
+                if (activeSuggestion >= 0 && targetSuggestions.children[activeSuggestion]) {
+                    chooseTargetSuggestion(targetSuggestions.children[activeSuggestion]);
+                } else if (targetSuggestions.children.length === 1) {
+                    chooseTargetSuggestion(targetSuggestions.children[0]);
+                } else {
+                    findButton.click();
+                }
+                return;
+            }
+            if (event.key === 'Escape') {
+                event.preventDefault();
+                closeTargetSuggestions();
+                return;
+            }
+        } else if (event.key === 'Enter') {
+            event.preventDefault();
+            findButton.click();
+        }
+    });
+
+    if (targetSuggestions) {
+        targetSuggestions.addEventListener('mousedown', event => {
+            const option = event.target.closest('li[role="option"]');
+            if (!option) return;
+            event.preventDefault();
+            chooseTargetSuggestion(option);
+        });
+    }
+
+    document.addEventListener('click', event => {
+        if (!targetSearch.closest('.exchange-search-wrap')?.contains(event.target)) {
+            closeTargetSuggestions();
+        }
+    });
+
+    if (targetClear) {
+        targetClear.addEventListener('click', () => {
+            targetSearch.value = '';
+            targetClear.hidden = true;
+            resetTargetSearch();
+            targetSearch.focus();
+        });
+    }
+
     findButton.addEventListener('click', () => {
         const stamp = resetTargetSearch();
         const term = targetSearch.value.trim();
+        if (targetClear) targetClear.hidden = term === '';
         if (term) {
-            findTargets(term, stamp);
+            findTargets(term, stamp, { autoSelectSingle: true });
         } else {
-            targetStatus.textContent = 'Enter an employee ID, asset tag or hardware serial.';
+            targetStatus.textContent = 'Enter an asset tag, product serial, employee name or ID.';
             targetSearch.focus();
         }
     });
@@ -390,16 +577,34 @@
             if (stamp !== version) return;
             selection = { ...payload, request_key: data.request_key, preview_token: data.preview_token };
             const content = byId('upgradePreviewContent');
-            const heading = document.createElement('p');
-            heading.textContent = [data.target.tag, data.target.model, data.target.employee.holder_label, data.performed_at].filter(Boolean).join(' · ');
-            content.replaceChildren(heading);
+            const summary = detailList([
+                ['Device', [data.target.tag, data.target.model].filter(Boolean).join(' · ')],
+                ['Current holder', data.target.employee.holder_label || 'Not recorded'],
+                ['Work date and time (Dhaka)', data.performed_at],
+            ]);
+            summary.classList.add('upgrade-review-summary');
+            content.replaceChildren(summary);
+            if (data.note) {
+                const note = detailList([['Notes', data.note]]);
+                note.classList.add('upgrade-review-note');
+                content.append(note);
+            }
+            const typeOptions = byId('upgradeLineTemplate').content.querySelector('[data-field="type"]').options;
+            const typeLabels = new Map(Array.from(typeOptions, option => [option.value, option.textContent]));
             for (const part of data.parts) {
                 const block = document.createElement('section');
+                block.className = 'upgrade-review-component';
                 const title = document.createElement('h4');
-                title.className = 'h6';
-                title.textContent = (part.before || 'Not recorded') + ' → ' + part.after + ' · ' +
-                    (part.source === 'new' ? 'New Stock In' : 'Old Stock In') + ' · Qty ' + part.quantity;
-                block.append(title, detailsNode(part.details));
+                title.textContent = typeLabels.get(part.type) || part.details.name || 'Component';
+                const change = detailList([
+                    ['Current specification', part.before || 'Not recorded'], ['Final specification', part.after],
+                    ['Stock source', part.source === 'new' ? 'New Stock In' : 'Old Stock In'],
+                    ['Quantity', part.quantity],
+                ]);
+                change.classList.add('upgrade-review-change');
+                const header = document.createElement('header');
+                header.append(title, change);
+                block.append(header, detailsNode(part.details, true));
                 content.append(block);
             }
             preview.hidden = false;

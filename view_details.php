@@ -15,7 +15,7 @@ $is_admin = isset($_SESSION['is_admin']) && $_SESSION['is_admin'];
 
 $is_user = false;
 try {
-    $stmt = $pdo->prepare("SELECT COUNT(*) FROM users WHERE emp_id = :emp_id");
+    $stmt = $pdo->prepare("SELECT COUNT(*) FROM admin WHERE super_identity=0 AND emp_id = :emp_id");
     $stmt->execute(['emp_id' => $emp_id]);
     $is_user = $stmt->fetchColumn() > 0;
 } catch (PDOException $e) { $is_user = false; }

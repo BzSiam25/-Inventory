@@ -162,7 +162,6 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
 
         try {
             $pdo->beginTransaction();
-            $requisition_id=next_requisition_number($pdo,$target_company,'Email',$req_date);
 
             // 1. Insert parent email requisition record (saves primary account for backward compatibility)
             $stmt = $pdo->prepare("INSERT INTO email_requisition (
@@ -172,8 +171,8 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                 suggested_email, group_access, justification
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
 
-            $stmt->execute([
-                $requisition_id, $target_company, $req_date, $first_b['join_date'], $first_b['status'], $requested_by, 
+            $requisition_id = insert_numbered_requisition($pdo, $target_company, 'Email', $req_date, $stmt, [
+                $target_company, $req_date, $first_b['join_date'], $first_b['status'], $requested_by,
                 $designation, $dept, $section, $emp_id, $first_b['name'], 
                 $first_b['emp_id'], $first_b['designation'], $first_b['dept'], $first_b['section'], 
                 $first_email['suggested_email'], $first_email['group_access'], $first_email['justification']

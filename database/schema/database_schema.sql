@@ -24,13 +24,19 @@ DROP TABLE IF EXISTS `admin`;
 /*!40101 SET character_set_client = utf8 */;
 CREATE TABLE `admin` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
-  `emp_id` varchar(50) NOT NULL,
+  `emp_id` varchar(50) DEFAULT NULL,
   `name` varchar(255) NOT NULL,
   `password` varchar(255) NOT NULL,
   `created_at` timestamp NULL DEFAULT current_timestamp(),
   `updated_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  role enum('super_admin','admin','moderator') NOT NULL DEFAULT 'moderator',
+  factory_name varchar(50) DEFAULT NULL,
+  designation varchar(100) DEFAULT NULL,
+  department varchar(100) DEFAULT NULL,
+  module_permissions longtext DEFAULT NULL,
+  super_identity tinyint AS (role = 'super_admin') STORED,
   PRIMARY KEY (`id`),
-  UNIQUE KEY `emp_id` (`emp_id`)
+  UNIQUE KEY admin_account_identity (emp_id,super_identity)
 ) ENGINE=InnoDB AUTO_INCREMENT=16 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -86,6 +92,7 @@ CREATE TABLE `assets` (
   `location` varchar(255) DEFAULT NULL,
   `date_and_time` datetime DEFAULT NULL,
   `custom_fields` longtext DEFAULT NULL CHECK (json_valid(`custom_fields`)),
+  `system_info_details` JSON INVISIBLE,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
   `unit_price` decimal(12,2) DEFAULT 0.00,
@@ -255,7 +262,9 @@ CREATE TABLE `email_requisition` (
   `beneficiaries_json` longtext DEFAULT NULL,
   `progress_history_json` longtext DEFAULT NULL,
   `next_item_id` int unsigned NOT NULL DEFAULT 1,
-  PRIMARY KEY (`id`)
+  `archived_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_yearly_requisition_id` (`requisition_id`)
 ) ENGINE=InnoDB AUTO_INCREMENT=14 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -315,8 +324,8 @@ DROP TABLE IF EXISTS `product_requisition`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8 */;
 CREATE TABLE `product_requisition` (
-  `id` int(11) NOT NULL AUTO_INCREMENT,
   `beneficiaries_json` JSON DEFAULT NULL,
+  `id` int(11) NOT NULL AUTO_INCREMENT,
   `requisition_id` varchar(50) NOT NULL,
   `req_date` date DEFAULT NULL,
   `emp_join_date` date DEFAULT NULL,
@@ -342,8 +351,10 @@ CREATE TABLE `product_requisition` (
   `product_status` varchar(50) DEFAULT NULL,
   `company_name` varchar(100) DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `archived_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
-  KEY `idx_req_id` (`requisition_id`)
+  KEY `idx_req_id` (`requisition_id`),
+  UNIQUE KEY `uq_yearly_requisition_id` (`requisition_id`)
 ) ENGINE=InnoDB AUTO_INCREMENT=36 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -620,86 +631,6 @@ CREATE TABLE `stock_out` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
--- Table structure for table `system_info`
---
-
-DROP TABLE IF EXISTS `system_info`;
-/*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!40101 SET character_set_client = utf8 */;
-CREATE TABLE `system_info` (
-  `id` int(11) NOT NULL AUTO_INCREMENT,
-  `company` varchar(10) NOT NULL,
-  `unique_code` varchar(50) DEFAULT NULL,
-  `device_type` varchar(64) DEFAULT NULL,
-  `brand_model` varchar(255) DEFAULT NULL,
-  `specification` text DEFAULT NULL,
-  `installed_services` varchar(64) DEFAULT NULL,
-  `Host_name` varchar(64) DEFAULT NULL,
-  `os_version` varchar(100) DEFAULT NULL,
-  `ip_address` varchar(64) DEFAULT NULL,
-  `mac_address` varchar(100) DEFAULT NULL,
-  `gateway` varchar(64) DEFAULT NULL,
-  `login_url` varchar(2083) DEFAULT NULL,
-  `login_port` int(11) DEFAULT NULL,
-  `ssh_port` int(11) DEFAULT NULL,
-  `other_device_port` int(11) DEFAULT NULL,
-  `login_user` varchar(64) DEFAULT NULL,
-  `login_password` varchar(64) DEFAULT NULL,
-  `vnc_password` varchar(64) DEFAULT NULL,
-  `db_user` varchar(64) DEFAULT NULL,
-  `db_password` varchar(64) DEFAULT NULL,
-  `db_version` varchar(100) DEFAULT NULL,
-  `wifi_ssid` varchar(100) DEFAULT NULL,
-  `ssid_password` varchar(64) DEFAULT NULL,
-  `wifi_ssid_5g` varchar(100) DEFAULT NULL,
-  `ssid_password_5g` varchar(64) DEFAULT NULL,
-  `wifi_mode` varchar(64) DEFAULT NULL,
-  `installed_location` varchar(100) DEFAULT NULL,
-  `present_condition` varchar(100) DEFAULT NULL,
-  `p2p` varchar(500) DEFAULT NULL,
-  `sn` varchar(500) DEFAULT NULL,
-  `purbani_serial_number` varchar(100) DEFAULT NULL,
-  `others_info` varchar(512) DEFAULT NULL,
-  `remarks` varchar(512) DEFAULT NULL,
-  `rack_number` varchar(255) DEFAULT NULL,
-  `sdv` varchar(255) DEFAULT NULL,
-  `motherboard` varchar(150) DEFAULT NULL,
-  `processor` varchar(255) DEFAULT NULL,
-  `ram` varchar(50) DEFAULT NULL,
-  `ssd` varchar(50) DEFAULT NULL,
-  `hdd` varchar(50) DEFAULT NULL,
-  `nv` varchar(50) DEFAULT NULL,
-  `display_size` varchar(50) DEFAULT NULL,
-  `existing_user` varchar(150) DEFAULT NULL,
-  `existing_user_id` varchar(100) DEFAULT NULL,
-  `existing_dept` varchar(150) DEFAULT NULL,
-  `existing_section` varchar(150) DEFAULT NULL,
-  `existing_company` varchar(100) DEFAULT NULL,
-  `existing_user_designation` varchar(150) DEFAULT NULL,
-  `assign_date` date DEFAULT NULL,
-  `installation_date` date DEFAULT NULL,
-  `antivirus` varchar(100) DEFAULT NULL,
-  `urbackup_status` varchar(50) DEFAULT NULL,
-  `local_printer` varchar(50) DEFAULT NULL,
-  `ups` varchar(50) DEFAULT NULL,
-  `pabx_no` varchar(50) DEFAULT NULL,
-  `printer_type` varchar(100) DEFAULT NULL,
-  `color_bw` varchar(50) DEFAULT NULL,
-  `toner_cartiage` varchar(100) DEFAULT NULL,
-  `last_repairing_date` date DEFAULT NULL,
-  `last_repairing_parts` varchar(255) DEFAULT NULL,
-  `new_purchase_parts` varchar(255) DEFAULT NULL,
-  `last_repairing_cost` decimal(12,2) DEFAULT NULL,
-  `total_repairing_cost` decimal(12,2) DEFAULT NULL,
-  `replacement_cost` decimal(12,2) DEFAULT NULL,
-  `h_w_replace_history` text DEFAULT NULL,
-  `repair_count` int(11) DEFAULT NULL,
-  `servicing_date` date DEFAULT NULL,
-  PRIMARY KEY (`id`)
-) ENGINE=InnoDB AUTO_INCREMENT=14 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
-/*!40101 SET character_set_client = @saved_cs_client */;
-
---
 -- Table structure for table `transfer_history`
 --
 
@@ -792,29 +723,7 @@ CREATE TABLE `user_logs` (
 ) ENGINE=InnoDB AUTO_INCREMENT=274 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
---
--- Table structure for table `users`
---
 
-DROP TABLE IF EXISTS `users`;
-/*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!40101 SET character_set_client = utf8 */;
-CREATE TABLE `users` (
-  `id` int(11) NOT NULL AUTO_INCREMENT,
-  `emp_id` int(11) DEFAULT NULL,
-  `name` varchar(100) NOT NULL,
-  `designation` varchar(100) DEFAULT NULL,
-  `department` varchar(100) DEFAULT NULL,
-  `password` varchar(255) NOT NULL,
-  `role` enum('admin','moderator') NOT NULL DEFAULT 'moderator',
-  `factory_name` varchar(50) NOT NULL,
-  `created_at` timestamp NULL DEFAULT current_timestamp(),
-  `updated_at` timestamp NOT NULL DEFAULT current_timestamp(),
-  PRIMARY KEY (`id`),
-  KEY `fk_users_emp_id` (`emp_id`),
-  CONSTRAINT `fk_users_emp_id` FOREIGN KEY (`emp_id`) REFERENCES `employee_info` (`emp_id`) ON DELETE SET NULL ON UPDATE CASCADE
-) ENGINE=InnoDB AUTO_INCREMENT=135 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
-/*!40101 SET character_set_client = @saved_cs_client */;
 /*!40103 SET TIME_ZONE=@OLD_TIME_ZONE */;
 
 /*!40101 SET SQL_MODE=@OLD_SQL_MODE */;

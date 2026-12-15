@@ -1,7 +1,6 @@
 <?php
 function ensure_requisition_number_schema(PDO $pdo):void {
     static $ready=[];$key=spl_object_id($pdo);if(isset($ready[$key]))return;
-    $pdo->exec("CREATE TABLE IF NOT EXISTS requisition_number_sequences(company_code VARCHAR(100) NOT NULL,request_type VARCHAR(20) NOT NULL,request_year SMALLINT UNSIGNED NOT NULL,last_number INT UNSIGNED NOT NULL DEFAULT 0,PRIMARY KEY(company_code,request_type,request_year)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
     $pdo->exec("CREATE TABLE IF NOT EXISTS requisition_number_aliases(old_id VARCHAR(100) NOT NULL PRIMARY KEY,new_id VARCHAR(100) NOT NULL,changed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,INDEX idx_new_req_number(new_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
     $ready[$key]=true;
 }
@@ -13,28 +12,78 @@ function format_requisition_number(string $company,string $type,int $year,int $n
     if(!preg_match('/^[A-Z0-9_]+$/D',$company)||!in_array($type,['Requisition','Email','Service'],true)||$year<1900||$year>9999||$number<1)throw new InvalidArgumentException('Invalid requisition numbering details.');
     return $company.'-'.$type.'-'.$year.'-'.str_pad((string)$number,2,'0',STR_PAD_LEFT);
 }
-function next_requisition_number(PDO $pdo,string $company,string $type,string $date):string {
-    if(!$pdo->inTransaction())throw new LogicException('Allocate a requisition number inside the save transaction.');
-    $year=requisition_number_year($date);format_requisition_number($company,$type,$year,1);
-    $pdo->prepare('INSERT IGNORE INTO requisition_number_sequences(company_code,request_type,request_year,last_number) VALUES(?,?,?,0)')->execute([$company,$type,$year]);
-    $q=$pdo->prepare('SELECT last_number FROM requisition_number_sequences WHERE company_code=? AND request_type=? AND request_year=? FOR UPDATE');$q->execute([$company,$type,$year]);$last=(int)$q->fetchColumn();
-    $tables=['Requisition'=>'product_requisition','Email'=>'email_requisition','Service'=>'service_requisitions'];
-    $table=$tables[$type];$prefix=$company.'-'.$type.'-'.$year.'-';
-    $q=$pdo->prepare("SELECT requisition_id FROM $table WHERE requisition_id LIKE ?");$q->execute([$prefix.'%']);foreach($q->fetchAll(PDO::FETCH_COLUMN) as $id)if(preg_match('/^'.preg_quote($prefix,'/').'([0-9]+)$/D',$id,$match))$last=max($last,(int)$match[1]);
-    $next=$last+1;$pdo->prepare('UPDATE requisition_number_sequences SET last_number=? WHERE company_code=? AND request_type=? AND request_year=?')->execute([$next,$company,$type,$year]);
-    $number=format_requisition_number($company,$type,$year,$next);
-    // The number now belongs to a new requisition; an old redirect for it is stale.
-    try{$pdo->prepare('DELETE FROM requisition_number_aliases WHERE old_id=?')->execute([$number]);}catch(Throwable $e){error_log('Stale requisition alias not removed: '.$e->getMessage());}
-    return $number;
+function requisition_number_tables(): array {
+    return ['Requisition' => 'product_requisition', 'Email' => 'email_requisition', 'Service' => 'service_requisitions'];
 }
-// An alias only redirects a number that no longer exists. Numbers can be issued again
-// (for example after old requisitions were removed), and a live requisition always wins.
-function requisition_number_exists(PDO $pdo,string $id):bool {
-    foreach(['product_requisition','email_requisition','service_requisitions'] as $table){
-        try{$q=$pdo->prepare("SELECT 1 FROM $table WHERE requisition_id=? LIMIT 1");$q->execute([$id]);if($q->fetchColumn())return true;}
-        catch(PDOException $e){if(($e->errorInfo[1]??0)!==1146)throw $e;}
+
+function read_reserved_requisition_numbers(callable $read): mixed {
+    if (!class_exists(InventoryCompanyScope::class, false)) return $read();
+    $previous = InventoryCompanyScope::$includeArchivedRequisitions;
+    InventoryCompanyScope::$includeArchivedRequisitions = true;
+    try {
+        return $read();
+    } finally {
+        InventoryCompanyScope::$includeArchivedRequisitions = $previous;
     }
-    return false;
+}
+
+function last_requisition_number(PDO $pdo, string $company, string $type, int $year): int {
+    format_requisition_number($company, $type, $year, 1);
+    $table = requisition_number_tables()[$type];
+    $prefix = "$company-$type-$year-";
+    return read_reserved_requisition_numbers(static function () use ($pdo, $table, $prefix): int {
+        // A requisition can move offices while keeping its original ID. Read only IDs in the original prefix.
+        $scoped = class_exists(InventoryCompanyScope::class, false) && InventoryCompanyScope::$active;
+        if ($scoped) InventoryCompanyScope::$active = false;
+        try {
+            $query = $pdo->prepare("SELECT requisition_id FROM $table WHERE requisition_id LIKE ? ESCAPE '!'");
+            $query->execute([str_replace('_', '!_', $prefix) . '%']);
+            $last = 0;
+            while (($number = $query->fetchColumn()) !== false) {
+                if (preg_match('/^' . preg_quote($prefix, '/') . '([0-9]+)$/D', $number, $match)) {
+                    $last = max($last, (int)$match[1]);
+                }
+            }
+            return $last;
+        } finally {
+            if ($scoped) InventoryCompanyScope::$active = true;
+        }
+    });
+}
+
+function insert_numbered_requisition(PDO $pdo, string $company, string $type, string $date, $statement, array $values): string {
+    if (!$pdo->inTransaction()) throw new LogicException('Allocate a requisition number inside the save transaction.');
+    if (class_exists(InventoryCompanyScope::class, false) && InventoryCompanyScope::$active && !check_company_access($company)) {
+        throw new RuntimeException('You cannot allocate a requisition number for this company.');
+    }
+    $year = requisition_number_year($date);
+    $last = last_requisition_number($pdo, $company, $type, $year);
+    for ($attempt = 1; $attempt <= 32; ++$attempt) {
+        $number = format_requisition_number($company, $type, $year, $last + $attempt);
+        try {
+            $statement->execute([$number, ...$values]);
+            return $number;
+        } catch (PDOException $error) {
+            // A competing INSERT can claim the number even if our transaction snapshot did not see it.
+            if (($error->errorInfo[1] ?? 0) !== 1062 || !str_contains($error->errorInfo[2] ?? '', "'$number'")) throw $error;
+        }
+    }
+    throw new RuntimeException('Multiple requisitions were saved at once. Please try again.');
+}
+// A reserved or live number takes precedence over a legacy redirect.
+function requisition_number_exists(PDO $pdo,string $id):bool {
+    return read_reserved_requisition_numbers(static function () use ($pdo, $id): bool {
+        foreach (requisition_number_tables() as $table) {
+            try {
+                $query = $pdo->prepare("SELECT 1 FROM $table WHERE requisition_id=? LIMIT 1");
+                $query->execute([$id]);
+                if ($query->fetchColumn()) return true;
+            } catch (PDOException $error) {
+                if (($error->errorInfo[1] ?? 0) !== 1146) throw $error;
+            }
+        }
+        return false;
+    });
 }
 function resolve_requisition_number(PDO $pdo,string $id):string {
     if($id===''||requisition_number_exists($pdo,$id))return $id;

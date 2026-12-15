@@ -40,7 +40,6 @@ function auditTable($pdo, $table) {
     echo "\n" . str_repeat("=", 70) . "\n\n";
 }
 
-auditTable($pdo, 'users');
 auditTable($pdo, 'admin');
 ?>
 

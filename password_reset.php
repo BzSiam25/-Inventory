@@ -5,7 +5,7 @@ if (empty($_SESSION['logged_in'])) { header('Location: login.php'); exit; }
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/password_reset_helper.php';
 header('Cache-Control: no-store');
-$_SESSION['password_reset_csrf'] ??= bin2hex(random_bytes(32));
+$_SESSION['unified_password_reset_csrf'] ??= bin2hex(random_bytes(32));
 
 $message = $_SESSION['password_reset_message'] ?? '';
 unset($_SESSION['password_reset_message']);
@@ -14,7 +14,7 @@ $openKey = '';
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     $openKey = (string)($_POST['account'] ?? '');
     try {
-        if (!hash_equals($_SESSION['password_reset_csrf'], (string)($_POST['csrf'] ?? ''))) throw new RuntimeException('Session expired. Refresh the page and try again.');
+        if (!hash_equals($_SESSION['unified_password_reset_csrf'], (string)($_POST['csrf'] ?? ''))) throw new RuntimeException('Session expired. Refresh the page and try again.');
         $attempts = $_SESSION['password_reset_attempts'] ?? ['start' => time(), 'count' => 0];
         if (time() - $attempts['start'] > 300) $attempts = ['start' => time(), 'count' => 0];
         if ($attempts['count'] >= 8) throw new RuntimeException('Too many attempts. Wait a few minutes and try again.');
@@ -26,7 +26,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             throw $e;
         }
         unset($_SESSION['password_reset_attempts']);
-        $_SESSION['password_reset_message'] = $target['self'] || ($target['table'] === 'admin' && $target['emp_id'] === (string)$_SESSION['emp_id'])
+        $_SESSION['password_reset_message'] = $target['self']
             ? 'Your password has been changed.'
             : "Password reset for {$target['name']} ({$target['role_label']}). Share the new password with them privately.";
         header('Location: password_reset.php');
@@ -89,13 +89,13 @@ function pr_h($v) { return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8'); }
       <table class="pr-table">
         <thead><tr><th>Name</th><th>Employee ID</th><th>Role</th><th>Company</th><th class="text-end">Action</th></tr></thead>
         <tbody>
-        <?php foreach ($accounts as $a): $mine = $a['self'] || ($a['table'] === 'admin' && $a['emp_id'] === (string)$_SESSION['emp_id']); ?>
+        <?php foreach ($accounts as $a): $mine = $a['self']; ?>
           <tr data-role="<?= pr_h($a['role']) ?>" data-search="<?= pr_h(strtolower($a['name'] . ' ' . $a['emp_id'] . ' ' . $a['company'] . ' ' . $a['role_label'])) ?>">
             <td><strong><?= pr_h($a['name']) ?></strong><?php if ($mine): ?> <span class="pr-you">You</span><?php endif; ?></td>
             <td class="pr-mono"><?= pr_h($a['emp_id']) ?></td>
             <td><span class="pr-role pr-role-<?= pr_h($a['role']) ?>"><?= pr_h($a['role_label']) ?></span></td>
             <td><?= pr_h($a['company']) ?></td>
-            <td class="text-end"><button type="button" class="btn btn-sm pr-btn" data-reset="<?= pr_h($a['key']) ?>" data-name="<?= pr_h($a['name']) ?>" data-detail="<?= pr_h($a['role_label'] . ' · ID ' . $a['emp_id'] . ($a['table'] === 'users' ? ' · ' . $a['company'] : '')) ?>" data-self="<?= $mine ? '1' : '0' ?>"><i class="fas fa-key"></i> <?= $mine ? 'Change password' : 'Reset password' ?></button></td>
+            <td class="text-end"><button type="button" class="btn btn-sm pr-btn" data-reset="<?= pr_h($a['key']) ?>" data-name="<?= pr_h($a['name']) ?>" data-detail="<?= pr_h($a['role_label'] . ' · ID ' . $a['emp_id'] . ($a['role'] !== 'super_admin' ? ' · ' . $a['company'] : '')) ?>" data-self="<?= $mine ? '1' : '0' ?>"><i class="fas fa-key"></i> <?= $mine ? 'Change password' : 'Reset password' ?></button></td>
           </tr>
         <?php endforeach; ?>
         </tbody>
@@ -110,7 +110,7 @@ function pr_h($v) { return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8'); }
   <form method="post" id="prForm" autocomplete="off">
     <header><div><p class="pr-eyebrow">PASSWORD RESET</p><h2 id="prDialogTitle">Reset password</h2><p id="prDialogDetail"></p></div><button type="button" class="pr-close" id="prClose" aria-label="Close">×</button></header>
     <div class="pr-dialog-body">
-      <input type="hidden" name="csrf" value="<?= pr_h($_SESSION['password_reset_csrf']) ?>">
+      <input type="hidden" name="csrf" value="<?= pr_h($_SESSION['unified_password_reset_csrf']) ?>">
       <input type="hidden" name="account" id="prAccount" value="<?= pr_h($openKey) ?>">
       <label class="form-label" for="prNew">New password</label>
       <div class="input-group pw-field"><input type="password" class="form-control" id="prNew" name="new_password" autocomplete="new-password" required data-password-policy><button type="button" class="btn btn-outline-secondary" data-toggle-pw="prNew" aria-label="Show password"><i class="far fa-eye"></i></button></div>

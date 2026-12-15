@@ -3,6 +3,7 @@ session_start();
 include('config.php');
 
 require_once __DIR__.'/admin_registration_helper.php';
+require_once __DIR__.'/super_admin_account_helper.php';
 if (empty($_SESSION['registration_csrf'])) {
     $_SESSION['registration_csrf'] = bin2hex(random_bytes(32));
 }
@@ -80,14 +81,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $emp_exists = (int)$stmt->fetchColumn();
 
     if ($emp_exists > 0) {
-        $_SESSION['error'] = "Employee ID ($emp_id) is already registered as a Super Admin.";
+        $_SESSION['error'] = "Employee ID ($emp_id) already has an account.";
     } else {
         try {
+            $pdo->beginTransaction();
             // 1. Ensure employee exists in employee_info for centralized records (assigned to Head Office)
             if (is_numeric($emp_id)) {
-                $chk_emp = $pdo->prepare("SELECT emp_id FROM employee_info WHERE emp_id = ?");
+                $chk_emp = $pdo->prepare("SELECT designation, department FROM employee_info WHERE emp_id = ? FOR UPDATE");
                 $chk_emp->execute([$emp_id]);
-                if ($chk_emp->fetch()) {
+                if ($employee = $chk_emp->fetch(PDO::FETCH_ASSOC)) {
+                    if ($designation === '') $designation = trim((string)$employee['designation']);
+                    if ($department === '') $department = trim((string)$employee['department']);
                     $upd_emp = $pdo->prepare("UPDATE employee_info SET name = COALESCE(NULLIF(?, ''), name), designation = COALESCE(NULLIF(?, ''), designation), department = COALESCE(NULLIF(?, ''), department), company = 'HO' WHERE emp_id = ?");
                     $upd_emp->execute([$name, $designation, $department, $emp_id]);
                 } else {
@@ -98,16 +102,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             // 2. Insert into admin table (Super Admin account)
             $hashed_password = inventory_password_hash((string)$password);
-            $ins_admin = $pdo->prepare("INSERT INTO `admin` (emp_id, name, password) VALUES (?, ?, ?)");
-
-            if ($ins_admin->execute([$emp_id, $name, $hashed_password])) {
-                $_SESSION['success'] = "Super Admin account created successfully! Redirecting to Super Admin sign in...";
-                header("Location: register.php?success=1");
-                exit;
-            } else {
-                $_SESSION['error'] = "Error: Could not register the Super Admin account.";
-            }
+            $ins_admin = $pdo->prepare("INSERT INTO admin (emp_id, name, password, role, factory_name, designation, department, module_permissions)
+                VALUES (?, ?, ?, 'super_admin', 'HO', NULLIF(?, ''), NULLIF(?, ''), ?)");
+            $ins_admin->execute([$emp_id, $name, $hashed_password, $designation, $department, INVENTORY_SUPER_ADMIN_MODULE_PERMISSIONS]);
+            $pdo->commit();
+            $_SESSION['success'] = "Super Admin account created successfully! Redirecting to Super Admin sign in...";
+            header("Location: register.php?success=1");
+            exit;
         } catch (PDOException $e) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
             $_SESSION['error'] = "Database Error during registration: " . $e->getMessage();
         }
     }

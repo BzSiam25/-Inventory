@@ -25,10 +25,6 @@ function inventory_modules(): array { return [
     'employees'=>['label'=>'Manage employees','routes'=>['manage_employees.php']],
 ]; }
 
-function inventory_permission_schema($pdo): void {
-    $cols=$pdo->query('SHOW COLUMNS FROM users')->fetchAll(PDO::FETCH_COLUMN);
-    if(!in_array('module_permissions',$cols,true))$pdo->exec('ALTER TABLE users ADD COLUMN module_permissions LONGTEXT NULL');
-}
 function inventory_validate_permissions($value): array {
     if(!is_array($value)||count($value)>count(inventory_modules()))throw new InvalidArgumentException('Select valid module access.');
     foreach($value as $key)if(!is_string($key)||!isset(inventory_modules()[$key]))throw new InvalidArgumentException('Unknown module access.');
@@ -37,8 +33,7 @@ function inventory_validate_permissions($value): array {
 function inventory_user_permissions($pdo): ?array {
     $value=null;
     if(empty($_SESSION['logged_in'])||empty($_SESSION['emp_id']))return null;
-    try{$q=$pdo->prepare('SELECT module_permissions FROM users WHERE emp_id=?');$q->execute([$_SESSION['emp_id']]);$raw=$q->fetchColumn();}
-    catch(PDOException $e){if(($e->errorInfo[1]??0)===1054)return null;throw $e;}
+    $q=$pdo->prepare('SELECT module_permissions FROM admin WHERE super_identity=0 AND emp_id=?');$q->execute([$_SESSION['emp_id']]);$raw=$q->fetchColumn();
     if($raw===false)return $value=[];
     if($raw===null)return null;
     $value=json_decode($raw,true);

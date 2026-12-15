@@ -9,7 +9,7 @@ $cleanup=function()use($pdo){
     InventoryCompanyScope::$active=false;
     foreach([89998001,89998002,89998003] as $id){
         $q=$pdo->prepare("DELETE FROM user_logs WHERE emp_id=? AND (user_name LIKE 'Access fixture %' OR description LIKE '%Access fixture %')");$q->execute([$id]);
-        $q=$pdo->prepare("DELETE FROM users WHERE emp_id=? AND name LIKE 'Access fixture %'");$q->execute([$id]);
+        $q=$pdo->prepare("DELETE FROM admin WHERE emp_id=? AND name LIKE 'Access fixture %'");$q->execute([$id]);
         $q=$pdo->prepare("DELETE FROM employee_info WHERE emp_id=? AND name LIKE 'Access fixture %'");$q->execute([$id]);
     }
 };
@@ -17,7 +17,7 @@ $cleanup();$pdo->beginTransaction();
 register_shutdown_function(function()use($pdo,$cleanup){
     InventoryCompanyScope::$active=false;
     if(($_SERVER['REQUEST_METHOD']??'')==='POST'){
-        $q=$pdo->query('SELECT emp_id,role,factory_name,module_permissions FROM users WHERE emp_id IN (89998001,89998002,89998003)');
+        $q=$pdo->query('SELECT emp_id,role,factory_name,module_permissions FROM admin WHERE emp_id IN (89998001,89998002,89998003)');
         file_put_contents(__DIR__.'/../test-results/company-access-post.json',json_encode(['users'=>$q->fetchAll(PDO::FETCH_ASSOC),'error'=>$_SESSION['error']??null,'success'=>$_SESSION['success']??null]));
     }
     if($pdo->inTransaction())$pdo->rollBack();$cleanup();
@@ -25,12 +25,12 @@ register_shutdown_function(function()use($pdo,$cleanup){
 $fixtures=['HO'=>89998001,'KTL'=>89998002];
 foreach($fixtures as $company=>$id){
     $pdo->prepare('INSERT INTO employee_info(emp_id,name,company,designation,department) VALUES (?,?,?,\'Officer\',\'IT\')')->execute([$id,'Access fixture '.$company,$company]);
-    $pdo->prepare('INSERT INTO users(emp_id,name,password,role,factory_name,module_permissions) VALUES (?,?,?,\'admin\',?,?)')->execute([$id,'Access fixture '.$company,'unused',$company,'["assets","employees","transfers","stock_in","all_data","purchases","receiving","req_history","returns"]']);
+    $pdo->prepare('INSERT INTO admin(emp_id,name,password,role,factory_name,module_permissions) VALUES (?,?,?,\'admin\',?,?)')->execute([$id,'Access fixture '.$company,'unused',$company,'["assets","employees","transfers","stock_in","all_data","purchases","receiving","req_history","returns"]']);
 }
 $pdo->prepare("INSERT INTO employee_info(emp_id,name,company) VALUES (89998003,'Access fixture New','HO')")->execute();
 $role=$_GET['_role']??'admin';$office=$_GET['_office']??'HO';
-if($role==='moderator')$pdo->prepare("UPDATE users SET role='moderator',module_permissions='[\"assets\"]' WHERE emp_id=?")->execute([$fixtures[$office]]);
-$_SESSION=['logged_in'=>true,'emp_id'=>(string)$fixtures[$office],'role'=>'super_admin','is_super_admin'=>1,'is_admin'=>1,'factory_name'=>'STML','auth_source'=>'users','admin_access_csrf'=>'fixture-csrf','asset_entry_columns_csrf'=>'fixture-column-csrf'];
+if($role==='moderator')$pdo->prepare("UPDATE admin SET role='moderator',module_permissions='[\"assets\"]' WHERE emp_id=?")->execute([$fixtures[$office]]);
+$_SESSION=['logged_in'=>true,'emp_id'=>(string)$fixtures[$office],'role'=>'super_admin','is_super_admin'=>1,'is_admin'=>1,'factory_name'=>'STML','auth_source'=>'company','unified_admin_access_csrf'=>'fixture-csrf','asset_entry_columns_csrf'=>'fixture-column-csrf'];
 $_SERVER['SCRIPT_FILENAME']=dirname(__DIR__).parse_url($_SERVER['REQUEST_URI'],PHP_URL_PATH);
 if($role==='anonymous')$_SESSION=[];
 InventoryCompanyScope::bootstrap($pdo);

@@ -96,6 +96,13 @@ try {
     $available = asset_upgrade_sources($pdo, 'HO', 'new', 'ram', $token);
     $check(count($available) === 1 && $available[0]['id'] === $stockIds[0] && $available[0]['available'] === 4,
         'The approved RAM unit did not become selectable.');
+    asset_upgrade_query($pdo, 'UPDATE stock_in SET specification = ? WHERE id = ?', ['Specification: 8GB', $stockIds[0]]);
+    $stockUnit = asset_upgrade_source($pdo, 'HO', 'new', $stockIds[0], 'ram', false);
+    $check(asset_upgrade_source_details($pdo, $stockUnit, 'new', 'ram')['stock_specification'] === 'Specification: 8GB',
+        'The selected RAM unit lost its saved stock specification.');
+    $stockUnit['specification_data'] = asset_upgrade_json(['brand_model' => 'Adata', 'specification' => '8GB']);
+    $check(asset_upgrade_source_details($pdo, $stockUnit, 'new', 'ram')['stock_specification'] === '8GB',
+        'The structured RAM specification did not take precedence.');
 
     $input = ['asset_id' => $targetId, 'performed_at' => '2026-01-02T12:00', 'lines' => [
         ['type' => 'ram', 'source' => 'new', 'id' => $stockIds[0], 'quantity' => 2, 'after' => '16 GB'],

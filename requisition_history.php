@@ -112,6 +112,7 @@ if (isset($_GET['delete_all']) && $_GET['delete_all'] === '1') {
     }
     try {
         $pdo->beginTransaction();
+        $pdo->query('SELECT id FROM product_requisition WHERE archived_at IS NULL ORDER BY id FOR UPDATE')->fetchAll(PDO::FETCH_COLUMN);
 
         // Invoices and vendor receipts are purchase history linked to stock rows;
         // the foreign keys keep them, so refuse instead of leaving them orphaned.
@@ -120,21 +121,15 @@ if (isset($_GET['delete_all']) && $_GET['delete_all'] === '1') {
             throw new RuntimeException("Product requisitions with invoices or received products cannot be bulk deleted. Their purchase history must be kept.");
         }
 
-        // 1. Delete child items
-        $pdo->exec("DELETE FROM requisition_items");
-
-        // 2. Delete child beneficiaries
-
-        // 3. Delete parent requisition records
-        $pdo->exec("DELETE FROM product_requisition");
-        $pdo->exec("DELETE FROM email_requisition");
-        $pdo->exec("DELETE FROM service_requisitions");
+        foreach (requisition_number_tables() as $table) {
+            $pdo->exec("UPDATE $table SET archived_at = CURRENT_TIMESTAMP WHERE archived_at IS NULL");
+        }
 
         // 4. Delete associated requisition notifications
         $pdo->exec("DELETE FROM notifications WHERE type LIKE '%Requisition%' OR module = 'Requisition' OR reference_no LIKE 'REQ%'");
 
         $pdo->commit();
-        $_SESSION['flash_success'] = "All requisition history (Product, Email and Service requisitions) has been permanently deleted.";
+        $_SESSION['flash_success'] = "All requisition history (Product, Email and Service requisitions) has been archived.";
     } catch (Exception $e) {
         if ($pdo->inTransaction()) {
             $pdo->rollBack();
@@ -192,29 +187,25 @@ if (isset($_GET['delete_req_id'])) {
             }
 
             if ($is_email_req) {
-                // 1. Delete child items if any
-                // 2. Delete child beneficiaries
-                // 3. Delete parent email requisition
-                $pdo->prepare("DELETE FROM email_requisition WHERE requisition_id = ?")->execute([$del_id]);
+                $pdo->prepare('UPDATE email_requisition SET archived_at = CURRENT_TIMESTAMP WHERE requisition_id = ? AND archived_at IS NULL')->execute([$del_id]);
             } else {
                 // Invoices and vendor receipts are purchase history linked to stock rows.
+                $parent = $pdo->prepare('SELECT id FROM product_requisition WHERE requisition_id = ? AND archived_at IS NULL FOR UPDATE');
+                $parent->execute([$del_id]);
+                if ($parent->fetchColumn() === false) throw new RuntimeException('Product requisition unavailable.');
                 $receiving_check = $pdo->prepare("SELECT (SELECT COUNT(*) FROM requisition_invoices WHERE requisition_id = ?) + (SELECT COUNT(*) FROM requisition_vendor_receipts WHERE requisition_id = ?)");
                 $receiving_check->execute([$del_id, $del_id]);
                 if ((int)$receiving_check->fetchColumn() > 0) {
                     throw new RuntimeException("This requisition has invoices or received products, so it cannot be deleted. Its purchase history must be kept.");
                 }
-                // 1. Delete child items
-                $pdo->prepare("DELETE FROM requisition_items WHERE requisition_id = ?")->execute([$del_id]);
-                // 2. Delete child beneficiaries
-                // 3. Delete parent product requisition
-                $pdo->prepare("DELETE FROM product_requisition WHERE requisition_id = ?")->execute([$del_id]);
+                $pdo->prepare('UPDATE product_requisition SET archived_at = CURRENT_TIMESTAMP WHERE requisition_id = ? AND archived_at IS NULL')->execute([$del_id]);
             }
 
             // 4. Delete associated notifications
             $pdo->prepare("DELETE FROM notifications WHERE reference_no = ?")->execute([$del_id]);
 
             $pdo->commit();
-            $_SESSION['flash_success'] = "Requisition <strong>" . htmlspecialchars($del_id) . "</strong> has been permanently deleted.";
+            $_SESSION['flash_success'] = "Requisition <strong>" . htmlspecialchars($del_id) . "</strong> has been archived.";
         } catch (Exception $e) {
             if ($pdo->inTransaction()) {
                 $pdo->rollBack();
@@ -1713,7 +1704,7 @@ function build_req_url($new_params = []) {
           <a href="requisition_history.php?delete_all=1" 
              class="btn btn-sm btn-outline-danger d-inline-flex align-items-center gap-1" 
              style="font-size: 0.73rem; height: 27px; padding: 0 9px; font-weight: 600; white-space: nowrap;" 
-             onclick="return confirm('⚠️ DANGER: Are you sure you want to permanently delete ALL requisition history?\n\nThis will erase all product requisitions, email requisitions, items, beneficiaries, and related requisition notifications.\n\nThis action CANNOT be undone!');" 
+             onclick="return confirm('Archive all Product, Email and Service Requisitions? Their numbers will remain reserved.');"
              title="Delete all requisition records permanently">
             <i class="fas fa-trash-alt"></i> Delete All History
           </a>
@@ -1930,7 +1921,7 @@ function build_req_url($new_params = []) {
                     <?php else: ?>
                     <a href="<?= htmlspecialchars(build_req_url(['delete_req_id' => $req['requisition_id'], 'req_type' => $req['is_email'] ? 'email' : 'product', 'page' => $page])) ?>" 
                        class="btn-act btn-act-delete" 
-                       onclick="return confirm('Are you sure you want to permanently delete requisition &quot;<?= htmlspecialchars($req['requisition_id'], ENT_QUOTES) ?>&quot;? This action cannot be undone.');" 
+                       onclick="return confirm('Archive requisition &quot;<?= htmlspecialchars($req['requisition_id'], ENT_QUOTES) ?>&quot;? Its number will remain reserved.');"
                        title="Delete Requisition">
                       <i class="fas fa-trash-alt"></i> Delete
                     </a>

@@ -21,8 +21,7 @@ if(($_GET['action']??'')==='employee_profile'){
     if(!$profile){http_response_code(404);echo json_encode(['success'=>false,'message'=>'This account has no matching record in Manage Employees.']);}
     else echo json_encode(['success'=>true,'employee'=>$profile],JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT);exit;
 }
-inventory_permission_schema($pdo);
-$_SESSION['admin_access_csrf'] ??= bin2hex(random_bytes(32));
+$_SESSION['unified_admin_access_csrf'] ??= bin2hex(random_bytes(32));
 $emp_id = $_SESSION['emp_id'] ?? '';
 $is_admin = true;
 
@@ -59,7 +58,7 @@ if (!function_exists('get_avatar_color_style')) {
 
 // Handle Dynamic Moderator Creation / Assignment
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
-    if(!hash_equals($_SESSION['admin_access_csrf'],(string)($_POST['csrf']??''))){http_response_code(403);exit('Session expired. Refresh and try again.');}
+    if(!hash_equals($_SESSION['unified_admin_access_csrf'],(string)($_POST['csrf']??''))){http_response_code(403);exit('Session expired. Refresh and try again.');}
     if ($_POST['action'] === 'assign_moderator') {
         $emp_id_post = trim($_POST['emp_id'] ?? '');
         $name_post = trim($_POST['name'] ?? '');
@@ -77,10 +76,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 $employee=inventory_assert_moderator_target($pdo,$emp_id_post,$factory_post,$role_post,$user_db_id,$permissions);
                 if($employee){$name_post=$employee['name'];$designation_post=$employee['designation'];$department_post=$employee['department'];$section_post=$employee['section'];}
                 if(!array_key_exists($factory_post,get_factory_names()))throw new RuntimeException('Select a valid company.');
-                $sa=$pdo->prepare('SELECT id FROM admin WHERE emp_id=?');$sa->execute([$emp_id_post]);if($sa->fetchColumn())throw new RuntimeException('Super Admin accounts cannot be changed here.');
-                if($user_db_id){$target=$pdo->prepare('SELECT emp_id FROM users WHERE id=?');$target->execute([$user_db_id]);$oldEmp=$target->fetchColumn();if(!$oldEmp)throw new RuntimeException('Account no longer exists.');$sa->execute([$oldEmp]);if($sa->fetchColumn())throw new RuntimeException('Super Admin accounts cannot be changed here.');}
+                $sa=$pdo->prepare('SELECT id FROM admin WHERE emp_id=? AND super_identity=1');$sa->execute([$emp_id_post]);if($sa->fetchColumn())throw new RuntimeException('Super Admin accounts cannot be changed here.');
+                if($user_db_id){$target=$pdo->prepare('SELECT emp_id FROM admin WHERE id=? AND super_identity=0');$target->execute([$user_db_id]);$oldEmp=$target->fetchColumn();if(!$oldEmp)throw new RuntimeException('Account no longer exists.');$sa->execute([$oldEmp]);if($sa->fetchColumn())throw new RuntimeException('Super Admin accounts cannot be changed here.');}
                 $pdo->beginTransaction();
-                // 1. First upsert employee_info to satisfy foreign key constraints
+                // Keep the account linked to its employee profile.
                 $chk_emp = $pdo->prepare("SELECT emp_id, name, designation, department, section, company FROM employee_info WHERE emp_id = ?");
                 $chk_emp->execute([$emp_id_post]);
                 $emp_row = $chk_emp->fetch(PDO::FETCH_ASSOC);
@@ -99,15 +98,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     $ins_emp->execute([$emp_id_post, $name_post, $designation_post, $department_post, $section_post, $factory_post]);
                 }
 
-                // 2. Check if user already exists in users table (by ID or emp_id)
+                // 2. Check if user already exists in account table (by ID or emp_id)
                 $existing_user = null;
                 if (!empty($user_db_id)) {
-                    $chk_stmt = $pdo->prepare("SELECT id FROM users WHERE id = ?");
+                    $chk_stmt = $pdo->prepare("SELECT id FROM admin WHERE id = ? AND super_identity=0");
                     $chk_stmt->execute([$user_db_id]);
                     $existing_user = $chk_stmt->fetch(PDO::FETCH_ASSOC);
                 }
                 if (!$existing_user) {
-                    $chk_stmt = $pdo->prepare("SELECT id FROM users WHERE emp_id = ?");
+                    $chk_stmt = $pdo->prepare("SELECT id FROM admin WHERE emp_id = ? AND super_identity=0");
                     $chk_stmt->execute([$emp_id_post]);
                     $existing_user = $chk_stmt->fetch(PDO::FETCH_ASSOC);
                 }
@@ -116,10 +115,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     $target_uid = $existing_user['id'];
                     if ($password_post !== '') {
                         inventory_password_assert_policy($password_post);
-                        $upd_stmt = $pdo->prepare("UPDATE users SET emp_id = ?, name = ?, designation = ?, department = ?, factory_name = ?, role = ?, password = ?, updated_at = NOW() WHERE id = ?");
+                        $upd_stmt = $pdo->prepare("UPDATE admin SET emp_id = ?, name = ?, designation = ?, department = ?, factory_name = ?, role = ?, password = ?, updated_at = NOW() WHERE id = ? AND super_identity=0");
                         $upd_stmt->execute([$emp_id_post, $name_post, $designation_post, $department_post, $factory_post, $role_post, inventory_password_hash($password_post), $target_uid]);
                     } else {
-                        $upd_stmt = $pdo->prepare("UPDATE users SET emp_id = ?, name = ?, designation = ?, department = ?, factory_name = ?, role = ?, updated_at = NOW() WHERE id = ?");
+                        $upd_stmt = $pdo->prepare("UPDATE admin SET emp_id = ?, name = ?, designation = ?, department = ?, factory_name = ?, role = ?, updated_at = NOW() WHERE id = ? AND super_identity=0");
                         $upd_stmt->execute([$emp_id_post, $name_post, $designation_post, $department_post, $factory_post, $role_post, $target_uid]);
                     }
                 } else {
@@ -127,12 +126,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     if ($password_post === '') throw new RuntimeException('Set a password for the new account.');
                     inventory_password_assert_policy($password_post);
                     $pwd_to_use = inventory_password_hash($password_post);
-                    $ins_stmt = $pdo->prepare("INSERT INTO users (emp_id, name, designation, department, password, role, factory_name) VALUES (?, ?, ?, ?, ?, ?, ?)");
+                    $ins_stmt = $pdo->prepare("INSERT INTO admin (emp_id, name, designation, department, password, role, factory_name) VALUES (?, ?, ?, ?, ?, ?, ?)");
                     $ins_stmt->execute([$emp_id_post, $name_post, $designation_post, $department_post, $pwd_to_use, $role_post, $factory_post]);
                     $target_uid=(int)$pdo->lastInsertId();
                 }
 
-                $pdo->prepare('UPDATE users SET module_permissions=? WHERE id=?')->execute([json_encode($permissions,JSON_THROW_ON_ERROR),$target_uid]);
+                $pdo->prepare('UPDATE admin SET module_permissions=? WHERE id=? AND super_identity=0')->execute([json_encode($permissions,JSON_THROW_ON_ERROR),$target_uid]);
                 // 3. Log event into user_logs
                 try {
                     $ip = $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
@@ -164,14 +163,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         $user_id = trim($_POST['user_id'] ?? '');
         if (!empty($user_id)) {
             try {
-                $stmt_u = $pdo->prepare("SELECT emp_id, name, role, factory_name FROM users WHERE id = ?");
+                $stmt_u = $pdo->prepare("SELECT emp_id, name, role, factory_name FROM admin WHERE id = ? AND super_identity=0");
                 $stmt_u->execute([$user_id]);
                 $user = $stmt_u->fetch(PDO::FETCH_ASSOC);
 
                 if ($user) {
                     inventory_assert_moderator_removal($user);
-                    $sa=$pdo->prepare('SELECT id FROM admin WHERE emp_id=?');$sa->execute([$user['emp_id']]);if($sa->fetchColumn())throw new RuntimeException('Super Admin accounts cannot be removed here.');
-                    $pdo->prepare("DELETE FROM users WHERE id = ?")->execute([$user_id]);
+                    $sa=$pdo->prepare('SELECT id FROM admin WHERE emp_id=? AND super_identity=1');$sa->execute([$user['emp_id']]);if($sa->fetchColumn())throw new RuntimeException('Super Admin accounts cannot be removed here.');
+                    $pdo->prepare("DELETE FROM admin WHERE id = ? AND super_identity=0")->execute([$user_id]);
 
                     $ip = $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
                     $log_stmt = $pdo->prepare("INSERT INTO user_logs (emp_id, user_name, role, company_code, action_type, description, ip_address) VALUES (?, ?, ?, ?, 'Remove User', ?, ?)");
@@ -199,7 +198,7 @@ if(!$access_super)$factory_names=array_intersect_key($factory_names,[employee_co
 $super_admins = [];
 try {
     if(!$access_super)throw new RuntimeException("Reserved for Super Admins.");
-    $stmt_admin = $pdo->query("SELECT a.id,a.emp_id,COALESCE(NULLIF(e.name,''),a.name) AS name,a.created_at,a.updated_at FROM admin a LEFT JOIN employee_info e ON a.emp_id=e.emp_id ORDER BY a.id ASC");
+    $stmt_admin = $pdo->query("SELECT a.id,a.emp_id,COALESCE(NULLIF(e.name,''),a.name) AS name,a.created_at,a.updated_at FROM admin a LEFT JOIN employee_info e ON a.emp_id=e.emp_id WHERE a.role='super_admin' ORDER BY a.id ASC");
     $super_admins = $stmt_admin->fetchAll(PDO::FETCH_ASSOC);
 } catch (Exception $e) {}
 
@@ -220,8 +219,9 @@ try {
     $stmt_users = $pdo->query("
         SELECT u.id, u.emp_id, u.name, u.designation, u.department, u.factory_name, u.role, u.module_permissions, u.created_at,
                e.email, e.section
-        FROM users u
+        FROM admin u
         LEFT JOIN employee_info e ON u.emp_id = e.emp_id
+        WHERE u.super_identity=0
         ORDER BY u.factory_name ASC, u.name ASC
     ");
     while ($u = $stmt_users->fetch(PDO::FETCH_ASSOC)) {
@@ -978,7 +978,7 @@ $total_companies_count = count($factory_names);
                                 data-sec="<?= htmlspecialchars($u['section'] ?? '') ?>"
                                 title="Edit User Assignment">
                                 <i class="fas fa-pen-to-square" style="font-size: 0.8rem;"></i>
-                              </button><form method="POST" onsubmit="return confirm('Are you sure you want to remove this user from the system?');" style="display:inline;"><input type="hidden" name="csrf" value="<?= htmlspecialchars($_SESSION['admin_access_csrf']) ?>">
+                              </button><form method="POST" onsubmit="return confirm('Are you sure you want to remove this user from the system?');" style="display:inline;"><input type="hidden" name="csrf" value="<?= htmlspecialchars($_SESSION['unified_admin_access_csrf']) ?>">
                                   <input type="hidden" name="action" value="remove_user">
                                   <input type="hidden" name="user_id" value="<?= $u['id'] ?>">
                                   <button type="submit" class="btn btn-link btn-sm p-0 text-danger" title="Remove User">
@@ -1148,7 +1148,7 @@ $total_companies_count = count($factory_names);
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
       </div>
 
-      <form method="POST" action="company_admins_logs.php" id="assignModeratorForm"><input type="hidden" name="csrf" value="<?= htmlspecialchars($_SESSION['admin_access_csrf']) ?>">
+      <form method="POST" action="company_admins_logs.php" id="assignModeratorForm"><input type="hidden" name="csrf" value="<?= htmlspecialchars($_SESSION['unified_admin_access_csrf']) ?>">
         <input type="hidden" name="action" value="assign_moderator">
         <input type="hidden" name="user_db_id" id="modal_user_db_id" value="">
 
@@ -1450,7 +1450,7 @@ document.addEventListener("DOMContentLoaded", () => {
                     selectCompanyOption(data.company);
                 }
 
-                // If user already has an existing role in users table
+                // If user already has an existing role in account table
                 if (data.existing_role && roleSelect) {
                     roleSelect.value = data.existing_role;
                 }

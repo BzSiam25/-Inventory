@@ -27,7 +27,7 @@ $asset = $assetByTag->fetch(PDO::FETCH_ASSOC);
 if ($mode === 'seed') {
     $pdo->beginTransaction();
     try {
-        $pdo->prepare('INSERT INTO admin (emp_id, name, password) VALUES (?, ?, ?)')
+        $pdo->prepare('INSERT INTO admin (emp_id, name, password,role) VALUES (?,?,?,\'super_admin\')')
             ->execute(['90900001', 'QA Custody Admin ' . $tag, password_hash(bin2hex(random_bytes(16)), PASSWORD_DEFAULT)]);
         $employee = $pdo->prepare("INSERT INTO employee_info (emp_id, name, company, section) VALUES (?, ?, 'HO', ?)");
         $employee->execute([90900001, 'QA Original Holder', $tag]);

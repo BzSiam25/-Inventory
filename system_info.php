@@ -53,7 +53,6 @@ $filters = [
 ];
 $directory = asset_system_info_directory($pdo, $filters, $requestedPage, $export ? null : 50, $includeSystemInfo);
 $columns = asset_system_info_columns($pdo, $filters, $includeSystemInfo);
-$legacyLabels = $includeSystemInfo ? array_column(get_custom_columns($pdo, 'system_info'), 'label', 'column_name') : [];
 
 if ($export !== '') {
     $autoload = __DIR__ . '/vendor/autoload.php';
@@ -64,7 +63,7 @@ if ($export !== '') {
     require_once $autoload;
     require_once __DIR__ . '/asset_system_info_export.php';
 
-    $rows = asset_system_info_export_rows($directory, $columns, $legacyLabels);
+    $rows = asset_system_info_export_rows($directory, $columns);
     $filename = 'system-info-' . $status . '-' . date('Y-m-d') . '.' . $export;
     session_write_close();
     if ($export === 'pdf') {
@@ -96,10 +95,7 @@ if ($tableRequest) {
     exit;
 }
 
-$categoryOptions = array_unique(array_merge(
-    $pdo->query("SELECT DISTINCT name FROM categories WHERE NULLIF(TRIM(name), '') IS NOT NULL")->fetchAll(PDO::FETCH_COLUMN),
-    $pdo->query("SELECT DISTINCT device_type FROM system_info WHERE NULLIF(TRIM(device_type), '') IS NOT NULL")->fetchAll(PDO::FETCH_COLUMN)
-));
+$categoryOptions = $pdo->query("SELECT DISTINCT name FROM categories WHERE NULLIF(TRIM(name), '') IS NOT NULL")->fetchAll(PDO::FETCH_COLUMN);
 if ($category !== '' && !in_array($category, $categoryOptions, true)) {
     $categoryOptions[] = $category;
 }

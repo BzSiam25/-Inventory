@@ -46,7 +46,7 @@ $systemCellClass = static function (string $key) use ($systemColumnKeys, $system
                 <tr><td colspan="<?= count($columns) ?>" class="text-center py-4">No assets match these filters.</td></tr>
             <?php endif; ?>
             <?php foreach ($directory['rows'] as $row):
-                $values = asset_system_info_row_values($row, $directory, $columns, $legacyLabels);
+                $values = asset_system_info_row_values($row, $directory, $columns);
                 ?>
                 <tr>
                     <?php foreach ($columns as $key => $label): ?>

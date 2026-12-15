@@ -25,7 +25,7 @@ $current_user_name = "User";
 $current_user_role = $is_admin ? "Super Admin" : "Employee";
 try {
   if ($is_admin) {
-    $stmt_user = $pdo->prepare("SELECT name FROM admin WHERE emp_id = ?");
+    $stmt_user = $pdo->prepare("SELECT name FROM admin WHERE emp_id = ? AND super_identity=1");
     $stmt_user->execute([$emp_id]);
     if ($row = $stmt_user->fetch(PDO::FETCH_ASSOC)) {
       $current_user_name = $row['name'];
@@ -69,7 +69,7 @@ foreach ($labels_tables as $category => $config) {
              t.company_code AS from_location,
              t.location AS to_location
       FROM `$table` t
-      LEFT JOIN users u ON t.emp_id = u.emp_id
+      LEFT JOIN admin u ON t.emp_id = u.emp_id
       LEFT JOIN admin a ON t.emp_id = a.emp_id
       WHERE (t.company_code = :company AND t.delete_flag = 0 AND t.scrap_flag = 0)
     ");
@@ -87,7 +87,7 @@ try {
     SELECT th.category, th.purbani_serial_number, th.transfer_date AS date_added, 'transferred' AS action,
            COALESCE(u.name, a.name) AS emp_name, th.from_company_code AS from_location, th.to_location
     FROM transfer_history th
-    LEFT JOIN users u ON th.emp_id = u.emp_id
+    LEFT JOIN admin u ON th.emp_id = u.emp_id
     LEFT JOIN admin a ON th.emp_id = a.emp_id
     WHERE th.from_company_code = :company OR th.to_location = :company 
   ");

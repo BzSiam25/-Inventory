@@ -83,8 +83,8 @@ if ($action === 'validate') {
 
     // Try to get user name
     try {
-        $stmt = $pdo->prepare("SELECT name FROM admin WHERE emp_id = ?");
-        $stmt->execute([$uploaded_by]);
+        $stmt = $pdo->prepare("SELECT name FROM admin WHERE emp_id = ? AND role = ?");
+        $stmt->execute([$uploaded_by, $_SESSION['role']]);
         $name = $stmt->fetchColumn();
         if (!$name) {
             $stmt = $pdo->prepare("SELECT name FROM employee_info WHERE emp_id = ?");

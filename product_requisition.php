@@ -275,7 +275,6 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
 
         try {
             $pdo->beginTransaction();
-            $requisition_id=next_requisition_number($pdo,$target_company,'Requisition',$req_date);
 
             // Header keeps only what is not stored elsewhere. Item and beneficiary
             // summaries are derived from items and stored beneficiaries.
@@ -311,8 +310,8 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                 requisition_mode
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Pending', ?)");
 
-            $stmt->execute([
-                $requisition_id, $target_company, $req_date, $header_join, $header_status, $requested_by, 
+            $requisition_id = insert_numbered_requisition($pdo, $target_company, 'Requisition', $req_date, $stmt, [
+                $target_company, $req_date, $header_join, $header_status, $requested_by,
                 $designation, $dept, $section, $emp_id,
                 $required_type, $others_type,
                 $requisition_mode

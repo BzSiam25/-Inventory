@@ -498,11 +498,11 @@ In addition to the detailed tables above, `inventory_db` includes the following 
 | `requisition_allocations` | Requisitions | Department/office/location allocation targets and custodian snapshots. |
 | `requisition_invoices` | Requisitions | Shared or split vendor shop invoices (`documents` JSON, `invoice_no`, `invoice_date`). |
 | `requisition_invoice_items` | Requisitions | Join table mapping `requisition_invoices` to `requisition_items` with quantities. |
-| `requisition_number_sequences` | Requisitions | Transaction-locked annual numbering counters per company, type, and year. |
+| `requisition_id` and `archived_at` on each requisition table | Requisitions | Unique numbers grouped by company and year. Archived requisitions preserve their numbers. |
 | `requisition_number_aliases` | Requisitions | Maps historical requisition IDs (`old_id`) to annual IDs (`new_id`). |
 | `service_requisitions` | Requisitions | Consolidated external repair/servicing requests (`items_json`, `receipts_json`, `version`). |
 | `it_clearance_documents` | Clearance | Uploaded IT clearance documents linked to employees and offices. |
-| `purchase_history_hidden` | Procurement | Tracks hidden purchase history rows (`source_type`, `source_id`) without deleting stock records. |
+| `purchase_history_delete` | Procurement | Tracks hidden purchase history rows (`source_type`, `source_id`) without deleting stock records. |
 | `admin` | Security | Legacy administrator credentials table retained alongside `users`. |
 | `edit_history` | Audit | Before/after field-level edit audit trail keyed by table and `purbani_serial_number`. |
 | `upload_history` | Audit | Bulk spreadsheet upload outcomes (`total_rows`, `inserted_rows`, `skipped_rows`, `failed_rows`). |

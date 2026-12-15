@@ -79,7 +79,7 @@ if ($fixture === 'server-add') {
     $cleanup[] = ["DELETE FROM custom_columns WHERE category_slug='server' AND company_code='HO' AND column_name='qa_optional_entry'", []];
 }
 if ($fixture === 'profile' || $fixture === 'company-access') {
-    $pdo->prepare('INSERT INTO admin (emp_id, name, password) VALUES (?, ?, ?)')
+    $pdo->prepare('INSERT INTO admin (emp_id,name,password,role) VALUES (?,?,?,\'super_admin\')')
         ->execute(['90901901', 'QA Page Admin', password_hash(bin2hex(random_bytes(16)), PASSWORD_DEFAULT)]);
     $cleanup[] = ['DELETE FROM admin WHERE emp_id=? AND name=?', ['90901901', 'QA Page Admin']];
     $pdo->exec("INSERT INTO employee_info (emp_id, name, email, company, designation, department, section, date_of_joining)
@@ -89,11 +89,11 @@ if ($fixture === 'profile' || $fixture === 'company-access') {
 if ($fixture === 'company-access') {
     $pdo->exec("INSERT INTO employee_info (emp_id, name, company) VALUES (90901902, 'QA Company Moderator', 'HO')");
     $cleanup[] = ['DELETE FROM employee_info WHERE emp_id=? AND name=?', [90901902, 'QA Company Moderator']];
-    $pdo->exec("INSERT INTO users (emp_id, name, password, role, factory_name, module_permissions)
+    $pdo->exec("INSERT INTO admin (emp_id, name, password, role, factory_name, module_permissions)
         VALUES (90901902, 'QA Company Moderator', 'unused-qa-account', 'moderator', 'HO', '[\"assets\"]')");
-    $cleanup[] = ['DELETE FROM users WHERE emp_id=? AND name=?', ['90901902', 'QA Company Moderator']];
+    $cleanup[] = ['DELETE FROM admin WHERE emp_id=? AND name=?', ['90901902', 'QA Company Moderator']];
     $employee = $pdo->prepare('INSERT INTO employee_info (emp_id, name, company) VALUES (?, ?, ?)');
-    $account = $pdo->prepare("INSERT INTO users (emp_id, name, password, role, factory_name, module_permissions)
+    $account = $pdo->prepare("INSERT INTO admin (emp_id, name, password, role, factory_name, module_permissions)
         VALUES (?, ?, 'unused-qa-account', ?, ?, '[\"assets\"]')");
     foreach ([
         ['90901903', 'QA Company Admin', 'admin', 'HO'],
@@ -102,7 +102,7 @@ if ($fixture === 'company-access') {
         $employee->execute([$id, $name, $company]);
         $cleanup[] = ['DELETE FROM employee_info WHERE emp_id=? AND name=?', [$id, $name]];
         $account->execute([$id, $name, $role, $company]);
-        $cleanup[] = ['DELETE FROM users WHERE emp_id=? AND name=?', [$id, $name]];
+        $cleanup[] = ['DELETE FROM admin WHERE emp_id=? AND name=?', [$id, $name]];
     }
 }
 if ($fixture === 'all-table' || $fixture === 'all-table-laptop') {

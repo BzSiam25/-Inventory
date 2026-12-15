@@ -5,10 +5,10 @@
 - `assets`: registered devices, category, company, permanent serials and JSON custom fields.
 - `asset_system_info`: sensitive/system-info JSON payload keyed 1:1 to `assets.id`.
 - `categories`, `custom_columns`: category metadata and configurable display fields.
-- `products`, `stock_in`, `stock_in_documents`, `stock_out`, `branch_stocks`, `purchase_history_hidden`: regular procurement stock, attachments, balances and hidden-history markers.
+- `products`, `stock_in`, `stock_in_documents`, `stock_out`, `branch_stocks`, `purchase_history_delete`: regular procurement stock, attachments, balances and hidden-history markers.
 - `employee_info`, `email_info`, `it_clearance_documents`: employee identity, corporate mailbox directory and IT clearance document attachments.
 - `transfer_history`, `asset_repairs`, `user_history`: recorded office movements, employee custody events, repairs and HR clearance history.
-- Requisition and receipt tables: `product_requisition`, `requisition_items`, `requisition_allocations`, `requisition_invoices`, `requisition_invoice_items`, `requisition_vendor_receipts`, `requisition_number_sequences`, `requisition_number_aliases`, `service_requisitions`, and `email_requisition`.
+- Requisition and receipt tables include `product_requisition`, `requisition_items`, `requisition_allocations`, `requisition_invoices`, `requisition_invoice_items`, `requisition_vendor_receipts`, `requisition_number_aliases`, `service_requisitions`, and `email_requisition`. Each parent requisition table reserves its own issued numbers, including archived requests.
 - Security, audit and legacy snapshots: `users`, `admin`, `user_logs`, `edit_history`, `upload_history`, `notifications`, `recycle_bin`, `scrap`, and `system_info`.
 
 For a visual diagram of all 37 tables and their enforced/logical relationships, open [Database ERD (draw.io)](ERD.drawio) in diagrams.net / draw.io.

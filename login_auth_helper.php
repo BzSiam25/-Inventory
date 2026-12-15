@@ -1,8 +1,8 @@
 <?php
 /**
  * Sign-in for the two separate login pages:
- *   super_admin_login.php -> admin table only (Super Admin)
- *   login.php             -> users table only (Company Admin / Moderator), bound to the chosen company
+ *   super_admin_login.php -> Super Admin role
+ *   login.php             -> Company Admin / Moderator roles, bound to the chosen company
  * Each successful sign-in starts a fresh session so no earlier role carries over.
  */
 require_once __DIR__ . '/login_database_helper.php';
@@ -22,7 +22,7 @@ function inventory_login_audit(PDO $pdo, string $empId, string $name, string $ro
 
 /** Super Admin sign-in. Returns true on success (session set). */
 function inventory_login_super_admin(PDO $pdo, string $empId, string $password, callable $read): bool {
-    $row = inventory_password_match($pdo, 'admin', "SELECT * FROM admin WHERE emp_id = ?", [$empId], $password, $read);
+    $row = inventory_password_match($pdo, 'admin', "SELECT * FROM admin WHERE emp_id = ? AND role = 'super_admin'", [$empId], $password, $read);
     if (!$row) return false;
     session_regenerate_id(true);
     $_SESSION = [
@@ -37,12 +37,12 @@ function inventory_login_super_admin(PDO $pdo, string $empId, string $password, 
 /** Company Admin ('admin') or Moderator ('moderator') sign-in for one company; the account must have the chosen role. */
 function inventory_login_company_user(PDO $pdo, string $empId, string $password, string $company, string $role, callable $read): bool {
     if ($company === '' || !in_array($role, ['admin', 'moderator'], true)) return false;
-    $row = inventory_password_match($pdo, 'users', "SELECT * FROM users WHERE emp_id = ? AND factory_name = ? AND role = ?", [$empId, $company, $role], $password, $read);
+    $row = inventory_password_match($pdo, 'admin', "SELECT * FROM admin WHERE emp_id = ? AND factory_name = ? AND role = ?", [$empId, $company, $role], $password, $read);
     if (!$row) return false;
     $role = $row['role'] === 'admin' ? 'admin' : 'moderator';
     session_regenerate_id(true);
     $_SESSION = [
-        'auth_source' => 'users', 'logged_in' => 1, 'emp_id' => $empId, 'user_id' => $empId,
+        'auth_source' => 'company', 'logged_in' => 1, 'emp_id' => $empId, 'user_id' => $empId,
         'is_admin' => $role === 'admin' ? 1 : 0, 'is_super_admin' => 0, 'role' => $role,
         'branch' => $company, 'factory_name' => $company, 'name' => $row['name'] ?? 'Company User',
     ];

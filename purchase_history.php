@@ -139,7 +139,7 @@ if ($search_filter['sql'] !== '') {
     $params = array_merge($params, $search_filter['params']);
 }
 
-$where_clauses[]=($show_deleted?'':'NOT ')."EXISTS (SELECT 1 FROM purchase_history_hidden h WHERE h.source_type=u.src_type AND h.source_id=u.raw_id)";
+$where_clauses[]=($show_deleted?'':'NOT ')."EXISTS (SELECT 1 FROM purchase_history_delete h WHERE h.source_type=u.src_type AND h.source_id=u.raw_id)";
 $where_sql = implode(' AND ', $where_clauses);
 
 require_once __DIR__ . '/purchase_history_ledger_helper.php';

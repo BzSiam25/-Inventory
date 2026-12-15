@@ -64,9 +64,9 @@ if ($emp_id !== '') {
                 if ($tmp_user) { $user = $tmp_user; $found_better = true; }
             }
 
-            // 6. Check users table
+            // 6. Check account table
             if (!$found_better) {
-                $sql = "SELECT name, '' as section, '' as designation, '' as department, factory_name as company FROM users WHERE emp_id = :emp_id AND name IS NOT NULL AND name != '' AND name != 'Migrated User' LIMIT 1";
+                $sql = "SELECT name, '' as section, '' as designation, '' as department, factory_name as company FROM admin WHERE super_identity=0 AND emp_id = :emp_id AND name IS NOT NULL AND name != '' AND name != 'Migrated User' LIMIT 1";
                 $stmt = $pdo->prepare($sql);
                 $stmt->execute([':emp_id' => $emp_id]);
                 $tmp_user = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -93,7 +93,7 @@ if ($emp_id !== '') {
 
         if ($user) {
             try {
-                $chk_u = $pdo->prepare("SELECT role, factory_name FROM users WHERE emp_id = ? LIMIT 1");
+                $chk_u = $pdo->prepare("SELECT role, factory_name FROM admin WHERE super_identity=0 AND emp_id = ? LIMIT 1");
                 $chk_u->execute([$emp_id]);
                 $u_info = $chk_u->fetch(PDO::FETCH_ASSOC);
                 if ($u_info) {

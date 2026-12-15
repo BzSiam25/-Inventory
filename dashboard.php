@@ -113,7 +113,7 @@ $current_user_name = "User";
 $current_user_role = $is_super_admin ? "Super Admin" : ($is_admin ? "Company Admin ({$user_factory})" : "Company Moderator ({$user_factory})");
 try {
     if ($is_super_admin) {
-        $stmt_user = $pdo->prepare("SELECT name FROM admin WHERE emp_id = ?");
+        $stmt_user = $pdo->prepare("SELECT name FROM admin WHERE super_identity=1 AND emp_id = ?");
         $stmt_user->execute([$emp_id]);
         if ($row = $stmt_user->fetch(PDO::FETCH_ASSOC)) {
             $current_user_name = $row['name'];
@@ -121,7 +121,7 @@ try {
             $current_user_name = "Admin User";
         }
     } else {
-        $stmt_user = $pdo->prepare("SELECT name, designation FROM users WHERE emp_id = ?");
+        $stmt_user = $pdo->prepare("SELECT name, designation FROM admin WHERE super_identity=0 AND emp_id = ?");
         $stmt_user->execute([$emp_id]);
         if ($row = $stmt_user->fetch(PDO::FETCH_ASSOC)) {
             $current_user_name = $row['name'];

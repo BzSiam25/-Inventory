@@ -16,10 +16,10 @@ try {
     $server['host'] = $config['host'];
     $server['port'] = $config['port'];
     $server['row_counts'] = [];
-    foreach (['admin', 'users', 'assets', 'categories', 'companies', 'employee_info', 'products', 'stock_in', 'stock_out', 'product_requisition', 'email_info'] as $table) {
+    foreach (['admin', 'assets', 'categories', 'companies', 'employee_info', 'branch_stocks', 'stock_in', 'stock_out', 'product_requisition', 'email_info'] as $table) {
         $server['row_counts'][$table] = (int)$pdo->query('SELECT COUNT(*) FROM `' . $table . '`')->fetchColumn();
     }
-    $pdo->query('SELECT role FROM users LIMIT 0');
+    $pdo->query('SELECT role FROM admin LIMIT 0');
     echo json_encode($server, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR), PHP_EOL;
 } catch (Throwable $e) {
     fwrite(STDERR, 'Database check failed: ' . $e->getMessage() . PHP_EOL);

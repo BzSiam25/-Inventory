@@ -52,7 +52,7 @@ function service_requisition_asset(PDO $pdo, int $id, string $company): array
 
 function get_service_requisition(PDO $pdo, string $number, bool $lock = false): array
 {
-    $query = $pdo->prepare('SELECT * FROM service_requisitions WHERE requisition_id=?' . ($lock ? ' FOR UPDATE' : ''));
+    $query = $pdo->prepare('SELECT * FROM service_requisitions WHERE requisition_id=? AND archived_at IS NULL' . ($lock ? ' FOR UPDATE' : ''));
     $query->execute([$number]);
     $request = $query->fetch(PDO::FETCH_ASSOC);
     if (!$request || !check_company_access($request['company_code'])) throw new RuntimeException('Service requisition unavailable or access denied.');
@@ -80,6 +80,21 @@ function can_edit_service_requisition(array $request): bool
 {
     return is_super_admin() || is_company_admin() ||
         (!empty($_SESSION['emp_id']) && $request['created_by'] === (string) $_SESSION['emp_id']);
+}
+
+function service_requisition_for_token(PDO $pdo, string $token, string $company, bool $lock = false): ?string
+{
+    $existing = read_reserved_requisition_numbers(static function () use ($pdo, $token, $lock) {
+        $query = $pdo->prepare('SELECT requisition_id,company_code,created_by,archived_at FROM service_requisitions WHERE submission_token=?' . ($lock ? ' FOR UPDATE' : ''));
+        $query->execute([$token]);
+        return $query->fetch(PDO::FETCH_ASSOC);
+    });
+    if (!$existing) return null;
+    if ($existing['company_code'] !== $company || $existing['created_by'] !== (string) ($_SESSION['emp_id'] ?? '')) {
+        throw new RuntimeException('This form token belongs to another request.');
+    }
+    if ($existing['archived_at'] !== null) throw new RuntimeException('This request was archived. Start a new form to create another request.');
+    return $existing['requisition_id'];
 }
 
 function save_service_requisition(PDO $pdo, array $input): string
@@ -126,13 +141,10 @@ function save_service_requisition(PDO $pdo, array $input): string
             if (substr($date, 0, 4) !== substr($old['req_date'], 0, 4)) throw new InvalidArgumentException('An existing requisition must keep its numbering year.');
         } else {
             // A repeated submission returns the original saved request.
-            $query = $pdo->prepare('SELECT requisition_id,company_code,created_by FROM service_requisitions WHERE submission_token=?');
-            $query->execute([$token]);
-            $existing = $query->fetch(PDO::FETCH_ASSOC);
-            if ($existing) {
-                if ($existing['company_code'] !== $company || $existing['created_by'] !== (string) ($_SESSION['emp_id'] ?? '')) throw new RuntimeException('This form token belongs to another request.');
+            $existing = service_requisition_for_token($pdo, $token, $company);
+            if ($existing !== null) {
                 if ($own) $pdo->commit();
-                return $existing['requisition_id'];
+                return $existing;
             }
         }
         $items = [];
@@ -188,18 +200,17 @@ function save_service_requisition(PDO $pdo, array $input): string
             $query = $pdo->prepare('UPDATE service_requisitions SET req_date=?,emp_join_date=?,emp_status=?,requested_by=?,emp_id=?,designation=?,department=?,section=?,required_type=?,other_type=?,version=version+1 WHERE id=?');
             $query->execute(array_merge($header, [$id]));
         } else {
-            $number = next_requisition_number($pdo, $company, 'Service', $date);
-            // The numbering lock serializes simultaneous retries of the same form.
-            $query = $pdo->prepare('SELECT requisition_id,company_code,created_by FROM service_requisitions WHERE submission_token=? FOR UPDATE');
-            $query->execute([$token]);
-            $existing = $query->fetch(PDO::FETCH_ASSOC);
-            if ($existing) {
-                if ($existing['company_code'] !== $company || $existing['created_by'] !== (string) ($_SESSION['emp_id'] ?? '')) throw new RuntimeException('This form token belongs to another request.');
-                if ($own) $pdo->commit();
-                return $existing['requisition_id'];
-            }
             $query = $pdo->prepare('INSERT INTO service_requisitions(requisition_id,company_code,req_date,emp_join_date,emp_status,requested_by,emp_id,designation,department,section,required_type,other_type,created_by,submission_token,items_json,receipts_json) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
-            $query->execute(array_merge([$number, $company], $header, [(string) ($_SESSION['emp_id'] ?? ''), $token, '[]', '[]']));
+            try {
+                $number = insert_numbered_requisition($pdo, $company, 'Service', $date, $query,
+                    array_merge([$company], $header, [(string) ($_SESSION['emp_id'] ?? ''), $token, '[]', '[]']));
+            } catch (PDOException $error) {
+                if (($error->errorInfo[1] ?? 0) !== 1062 || !str_contains($error->errorInfo[2] ?? '', 'service_submission_token')) throw $error;
+                $existing = service_requisition_for_token($pdo, $token, $company, true);
+                if ($existing === null) throw $error;
+                if ($own) $pdo->commit();
+                return $existing;
+            }
             $id = (int) $pdo->lastInsertId();
         }
         $nextId=(int)($old['next_item_id'] ?? 1);
@@ -260,8 +271,8 @@ function service_requisition_history(PDO $pdo, ?string $company, string $employe
 
 function service_requisition_rows(PDO $pdo, ?string $company=null): array
 {
-    $sql='SELECT * FROM service_requisitions'; $params=[];
-    if ($company !== null && $company !== '' && $company !== 'all') { $sql.=' WHERE company_code=?'; $params[]=$company; }
+    $sql='SELECT * FROM service_requisitions WHERE archived_at IS NULL'; $params=[];
+    if ($company !== null && $company !== '' && $company !== 'all') { $sql.=' AND company_code=?'; $params[]=$company; }
     try { $query=$pdo->prepare($sql.' ORDER BY id DESC'); $query->execute($params); }
     catch (PDOException $e) { if (($e->errorInfo[1]??0)===1146) return []; throw $e; }
     $rows=[];

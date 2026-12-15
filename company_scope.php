@@ -3,6 +3,7 @@
 final class InventoryCompanyScope {
     public static bool $active = false;
     public static bool $initialized = false;
+    public static bool $includeArchivedRequisitions = false;
     public static bool $super = false;
     public static array $aliases = [];
     public static string $employee = '';
@@ -17,18 +18,19 @@ final class InventoryCompanyScope {
         $route = basename($_SERVER['SCRIPT_FILENAME'] ?? '');
         if (in_array($route, ['process_login.php','login.php','super_admin_login.php','register.php'], true)) return;
         if (!empty($_SESSION['logged_in']) && !empty($_SESSION['emp_id'])) {
-            $q = $pdo->prepare('SELECT emp_id FROM admin WHERE emp_id=?');
-            $q->execute([$_SESSION['emp_id']]);
-            $adminIdentity=(bool)$q->fetchColumn();
-            self::$super = $adminIdentity && (($_SESSION['auth_source']??'')==='admin' || (!isset($_SESSION['auth_source']) && (($_SESSION['role']??'')==='super_admin' || !empty($_SESSION['is_super_admin']))));
+            $source = $_SESSION['auth_source'] ?? null;
+            $expectsSuper = $source === 'admin' || ($source === null && (($_SESSION['role'] ?? '') === 'super_admin' || !empty($_SESSION['is_super_admin'])));
+            $q = $pdo->prepare('SELECT emp_id, role, factory_name, name FROM admin WHERE emp_id = ? AND super_identity = ?');
+            $q->execute([$_SESSION['emp_id'], $expectsSuper ? 1 : 0]);
+            $user = $q->fetch(PDO::FETCH_ASSOC);
+            if (!$user) {
+                $_SESSION = []; http_response_code(401); exit('Your account is no longer active. Please sign in again.');
+            }
+            self::$super = $user['role'] === 'super_admin';
+            if ($source === 'users') $_SESSION['auth_source'] = 'company';
             if (self::$super) {
                 $_SESSION['is_super_admin'] = 1; $_SESSION['is_admin'] = 1; $_SESSION['role'] = 'super_admin';
             } else {
-                $q = $pdo->prepare('SELECT emp_id,role,factory_name,name FROM users WHERE emp_id=?');
-                $q->execute([$_SESSION['emp_id']]); $user = $q->fetch(PDO::FETCH_ASSOC);
-                if (!$user || !in_array($user['role'], ['admin','moderator'], true)) {
-                    $_SESSION = []; http_response_code(401); exit('Your account is no longer active. Please sign in again.');
-                }
                 require_once __DIR__.'/employee_lookup_helper.php';
                 self::$aliases = employee_company_aliases($user['factory_name']);
                 $_SESSION['factory_name'] = $_SESSION['branch'] = employee_company_code($user['factory_name']);
@@ -49,13 +51,13 @@ final class InventoryCompanyScope {
         $values = self::values($pdo);
         $direct = [
             'assets'=>'company_code','stock_in'=>'company_code','stock_out'=>'company_code',
-            'employee_info'=>'company','users'=>'factory_name','system_users'=>'factory_name',
+            'employee_info'=>'company','admin'=>'factory_name',
             'branch_stocks'=>'company_name','product_requisition'=>'company_name','email_requisition'=>'company_name',
             'service_requisitions'=>'company_code','requisition_vendor_receipts'=>'company_code',
             'recycle_bin'=>'company_code','scrap'=>'company_code','custom_columns'=>'company_code','asset_column_labels'=>'company_code',
             'asset_entry_hidden_columns'=>'company_code',
-            'edit_history'=>'company_code','user_logs'=>'company_code','email_info'=>'company','system_info'=>'company',
-            'requisition_number_sequences'=>'company_code','it_clearance_documents'=>'company_code',
+            'edit_history'=>'company_code','user_logs'=>'company_code','email_info'=>'company',
+            'it_clearance_documents'=>'company_code',
         ];
         if (isset($direct[$table])) {
             $condition="TRIM({$a}`{$direct[$table]}`) IN ($values)";
@@ -64,7 +66,7 @@ final class InventoryCompanyScope {
                 $names=implode(',',array_map(fn($v)=>$pdo->quote($v),employee_company_aliases($company)));
                 $condition='('.$condition." OR ({$a}emp_id=".$pdo->quote($employee)." AND TRIM({$a}company) IN ($names)))";
             }
-            return $condition;
+            return $table === 'admin' ? "($condition AND {$a}super_identity=0)" : $condition;
         }
         $assetIds = "SELECT __owner.id FROM assets __owner WHERE TRIM(__owner.company_code) IN ($values)";
         $reqIds = "SELECT __req.requisition_id FROM product_requisition __req WHERE TRIM(__req.company_name) IN ($values)";
@@ -73,18 +75,17 @@ final class InventoryCompanyScope {
             'asset_upgrades' => "(TRIM({$a}company_code) IN ($values) OR {$a}target_asset_id IN ($assetIds))",
             'asset_upgrade_components' => "{$a}upgrade_id IN (SELECT __upgrade.id FROM asset_upgrades __upgrade
                 WHERE TRIM(__upgrade.company_code) IN ($values) OR __upgrade.target_asset_id IN ($assetIds))",
-            'admin' => '0=1',
             'requisition_items','requisition_invoices','requisition_allocations' => "CONVERT({$a}requisition_id USING utf8mb4) COLLATE utf8mb4_unicode_ci IN ($reqIds)",
             'requisition_invoice_items' => "{$a}invoice_id IN (SELECT __invoice.id FROM requisition_invoices __invoice WHERE CONVERT(__invoice.requisition_id USING utf8mb4) COLLATE utf8mb4_unicode_ci IN ($reqIds)) AND {$a}requisition_item_id IN (SELECT __item.id FROM requisition_items __item WHERE CONVERT(__item.requisition_id USING utf8mb4) COLLATE utf8mb4_unicode_ci IN ($reqIds))",
             'requisition_number_aliases' => "CONVERT({$a}new_id USING utf8mb4) COLLATE utf8mb4_unicode_ci IN ($allReqIds)",
             'stock_in_documents' => "{$a}stock_in_id IN (SELECT __stock.id FROM stock_in __stock WHERE TRIM(__stock.company_code) IN ($values))",
-            'asset_repairs', 'asset_system_info' => "{$a}asset_id IN ($assetIds)",
+            'asset_repairs' => "{$a}asset_id IN ($assetIds)",
             'transfer_history' => "(TRIM({$a}from_company_code) IN ($values) OR TRIM({$a}to_location) IN ($values) OR (JSON_VALID({$a}internal_transfer_details) AND JSON_UNQUOTE(JSON_EXTRACT({$a}internal_transfer_details,'$.asset_id')) IN ($assetIds)))",
             'user_history','resigned_employee_history' => "({$a}emp_id IN (SELECT __emp.emp_id FROM employee_info __emp WHERE TRIM(__emp.company) IN ($values)) OR CONVERT({$a}original_prd_serial_number USING utf8mb4) COLLATE utf8mb4_unicode_ci IN (SELECT __asset.prd_serial_number FROM assets __asset WHERE TRIM(__asset.company_code) IN ($values) AND __asset.prd_serial_number<>''))",
             'upload_history' => "{$a}uploaded_by=".$pdo->quote(self::$employee),
             // Older notifications have no ownership information and must not be broadcast.
             'notifications' => "CONVERT({$a}reference_no USING utf8mb4) COLLATE utf8mb4_unicode_ci IN ($allReqIds) OR CONVERT({$a}reference_no USING utf8mb4) COLLATE utf8mb4_unicode_ci IN (SELECT __asset.purbani_serial_number FROM assets __asset WHERE TRIM(__asset.company_code) IN ($values))",
-            'purchase_history_hidden' => "({$a}source_type='stock_in' AND {$a}source_id IN (SELECT __stock.id FROM stock_in __stock WHERE TRIM(__stock.company_code) IN ($values))) OR ({$a}source_type='asset' AND {$a}source_id IN ($assetIds))",
+            'purchase_history_delete' => "({$a}source_type='stock_in' AND {$a}source_id IN (SELECT __stock.id FROM stock_in __stock WHERE TRIM(__stock.company_code) IN ($values))) OR ({$a}source_type='asset' AND {$a}source_id IN ($assetIds))",
             default => null,
         };
     }
@@ -103,13 +104,15 @@ final class InventoryCompanyScope {
     }
 
     public static function sql(PDO $pdo, string $sql): string {
-        if (!self::$active) return $sql;
+        if (!self::$active && !preg_match('/\b(?:product_requisition|email_requisition|service_requisitions|requisition_items|requisition_allocations)\b/i', $sql)) return $sql;
         $t=self::tokens($sql); if (!$t) return $sql;
-        foreach($t as $i=>$token)if($token['v']===';' && $i<count($t)-1)throw new RuntimeException('Use one company-scoped operation at a time.');
         $verb=$t[0]['word'];
+        if (!self::$active && ($verb !== 'select' || self::$includeArchivedRequisitions)) return $sql;
+        if (self::$active) foreach($t as $i=>$token)if($token['v']===';' && $i<count($t)-1)throw new RuntimeException('Use one company-scoped operation at a time.');
         if (!in_array($verb,['select','insert','update','delete','replace','with'],true)) return $sql;
         if ($verb==='with' || $verb==='replace') throw new RuntimeException('This operation requires a company-scoped statement.');
         $patch=[]; $dml=in_array($verb,['update','delete'],true); $target=null;
+        $selectSystemInfo = $verb === 'select' && in_array('system_info_details', array_column($t, 'word'), true);
         $reserved=['where','on','using','set','left','right','inner','outer','cross','join','straight_join','group','order','having','limit','union','for','lock','offset','values','use','force','ignore','partition'];
         $fromDepth=[];
         foreach ($t as $i=>$token) {
@@ -121,7 +124,10 @@ final class InventoryCompanyScope {
             $j=$i+1; if (!isset($t[$j]) || !preg_match('/^(?:`[^`]+`|[a-zA-Z_]\w*)$/',$t[$j]['v'])) continue;
             $table=$t[$j]['word']; $end=$t[$j]['end']; $k=$j+1; $alias=$table; $hasAlias=false;
             if (($t[$k]['v']??'')==='.' && $table==='information_schema')continue;
-            if (($t[$k]['v']??'')==='.') throw new RuntimeException('Cross-database queries are unavailable for company accounts.');
+            if (($t[$k]['v']??'')==='.') {
+                if (self::$active) throw new RuntimeException('Cross-database queries are unavailable for company accounts.');
+                continue;
+            }
             if (($t[$k]['word']??'')==='as') $k++;
             if (isset($t[$k]) && preg_match('/^(?:`[^`]+`|[a-zA-Z_]\w*)$/',$t[$k]['v']) && !in_array($t[$k]['word'],$reserved,true)) { $alias=$t[$k]['word'];$hasAlias=true; }
             if(self::$active && $table==='stock_catalog' && !($dml&&$depth===0)){
@@ -130,13 +136,21 @@ final class InventoryCompanyScope {
                 if(!$hasAlias)$replacement.=' AS `stock_catalog`';
                 $patch[]=[$t[$j]['pos'],$end-$t[$j]['pos'],$replacement];continue;
             }
-            $policy=self::predicate($pdo,$table,$alias);
-            if ($policy===null) continue;
+            $policy=self::$active ? self::predicate($pdo,$table,$alias) : null;
+            $archive = $verb === 'select' && !self::$includeArchivedRequisitions ? match ($table) {
+                'product_requisition', 'email_requisition', 'service_requisitions' => '__company_row.archived_at IS NULL',
+                'requisition_items', 'requisition_allocations' => 'EXISTS (SELECT 1 FROM product_requisition __active_req WHERE __active_req.requisition_id = __company_row.requisition_id AND __active_req.archived_at IS NULL)',
+                default => null,
+            } : null;
+            if ($policy===null && $archive===null) continue;
             $isTarget=$dml && $depth===0 && $target===null;
             if ($isTarget) { $target=['table'=>$table,'alias'=>$alias,'policy'=>$policy]; continue; }
             if ($dml && $depth===0) throw new RuntimeException('Use a single company-scoped table for this operation.');
-            $inner=self::predicate($pdo,$table,'__company_row');
-            $replacement='(SELECT * FROM `'.$table.'` AS __company_row WHERE ('.$inner.'))';
+            $inner=implode(' AND ', array_map(fn($condition) => '(' . $condition . ')', array_filter([
+                $policy === null ? null : self::predicate($pdo,$table,'__company_row'), $archive,
+            ])));
+            $projection = $table === 'assets' && $selectSystemInfo ? '__company_row.*, __company_row.system_info_details' : '*';
+            $replacement='(SELECT '.$projection.' FROM `'.$table.'` AS __company_row WHERE ('.$inner.'))';
             if (!$hasAlias) $replacement.=' AS `'.$table.'`';
             $patch[]=[$t[$j]['pos'],$end-$t[$j]['pos'],$replacement];
         }
@@ -164,7 +178,9 @@ final class InventoryCompanyScope {
         if (($t[1]['word']??'')==='ignore')$tableIndex++;
         $table=$t[$tableIndex]['word']??'';
         if(self::predicate($pdo,$table,'__check')===null)return;
-        if($table==='admin')throw new RuntimeException('Super Admin accounts are protected.');
+        if ($table === 'admin' && ($verb === 'replace' || ($verb === 'insert' && preg_match('/\bON\s+DUPLICATE\s+KEY\b/i', $sql)))) {
+            throw new RuntimeException('Account replacement is restricted.');
+        }
         $position=0;$bound=[];
         foreach($t as $i=>$token)if($token['v']==='?')$bound[$i]=(array_keys($params)===range(0,count($params)-1))?($params[$position++]??null):($params[++$position]??null);
         $resolve=function(int $i)use($t,$params,$bound) {
@@ -205,14 +221,14 @@ final class InventoryCompanyScope {
             }
         }
         foreach($rows as $row){
-            $companyColumns=['assets'=>'company_code','stock_in'=>'company_code','stock_out'=>'company_code','employee_info'=>'company','users'=>'factory_name','system_users'=>'factory_name','branch_stocks'=>'company_name','product_requisition'=>'company_name','email_requisition'=>'company_name','service_requisitions'=>'company_code','requisition_vendor_receipts'=>'company_code','recycle_bin'=>'company_code','scrap'=>'company_code','custom_columns'=>'company_code','edit_history'=>'company_code','user_logs'=>'company_code','email_info'=>'company','system_info'=>'company','requisition_number_sequences'=>'company_code','it_clearance_documents'=>'company_code','transfer_history'=>'from_company_code'];
+            $companyColumns=['assets'=>'company_code','stock_in'=>'company_code','stock_out'=>'company_code','employee_info'=>'company','admin'=>'factory_name','branch_stocks'=>'company_name','product_requisition'=>'company_name','email_requisition'=>'company_name','service_requisitions'=>'company_code','requisition_vendor_receipts'=>'company_code','recycle_bin'=>'company_code','scrap'=>'company_code','custom_columns'=>'company_code','edit_history'=>'company_code','user_logs'=>'company_code','email_info'=>'company','it_clearance_documents'=>'company_code','transfer_history'=>'from_company_code'];
             $companyColumn=in_array($table,['asset_column_labels','asset_upgrades'],true)?'company_code':($companyColumns[$table]??null);
             if($companyColumn && ($verb!=='update'||array_key_exists($companyColumn,$row))){
                 $company=(string)($row[$companyColumn]??'');
                 $allowed=in_array(strtolower(trim($company)),array_map(fn($v)=>strtolower(trim($v)),self::$aliases),true);
                 if(!$allowed && !($table==='assets'&&$verb==='update'&&self::$movingAsset!==null))throw new RuntimeException('You can save records in your own company only.');
             }
-            if(in_array($table,['users','system_users'],true)&&isset($row['role'])&&$row['role']!=='moderator')throw new RuntimeException('Only Super Admin can grant administrator access.');
+            if($table==='admin' && ($verb==='insert' || array_key_exists('role',$row)) && ($row['role']??null)!=='moderator')throw new RuntimeException('Only Super Admin can grant administrator access.');
             if ($table === 'asset_upgrade_components' && $verb === 'insert') {
                 $q = $raw('SELECT company_code FROM asset_upgrades WHERE id = ?');
                 $q->execute([$row['upgrade_id'] ?? 0]);
@@ -231,7 +247,7 @@ final class InventoryCompanyScope {
                 $check=$pdo->prepare("SELECT $idColumn FROM `$parent` WHERE `$idColumn`=? LIMIT 1");$check->execute([$row[$key]]);
                 if(!$check->fetchColumn())throw new RuntimeException('The related record does not belong to your company.');
             }
-            if($verb==='insert')foreach(['id','emp_id','purbani_serial_number','requisition_id'] as $key)if(isset($row[$key])&&$row[$key]!==''&&in_array($key,match($table){'users','system_users','employee_info'=>['id','emp_id'],'assets'=>['id','purbani_serial_number'],'product_requisition','email_requisition','service_requisitions'=>['id','requisition_id'],default=>['id']},true)){
+            if($verb==='insert')foreach(['id','emp_id','purbani_serial_number','requisition_id'] as $key)if(isset($row[$key])&&$row[$key]!==''&&in_array($key,match($table){'admin','employee_info'=>['id','emp_id'],'assets'=>['id','purbani_serial_number'],'product_requisition','email_requisition','service_requisitions'=>['id','requisition_id'],default=>['id']},true)){
                 $policy=self::predicate($pdo,$table,'__check');
                 $q=$raw("SELECT 1 FROM `$table` __check WHERE `$key`=? AND NOT ($policy) LIMIT 1");$q->execute([$row[$key]]);
                 if($q->fetchColumn())throw new RuntimeException('This identifier belongs to another company.');

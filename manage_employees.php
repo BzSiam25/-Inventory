@@ -136,10 +136,10 @@ if (isset($_GET['delete_id']) && $is_admin) {
             $pdo->prepare("DELETE FROM employee_info WHERE emp_id = ?")->execute([$delete_id]);
             // 2. Cascade delete from admin (Super Admin only)
             if ($is_super_admin) {
-                $pdo->prepare("DELETE FROM admin WHERE emp_id = ?")->execute([$delete_id]);
+                $pdo->prepare("DELETE FROM admin WHERE super_identity=1 AND emp_id = ?")->execute([$delete_id]);
             }
-            // 3. Cascade delete from users (Admin / Moderator)
-            $pdo->prepare("DELETE FROM users WHERE emp_id = ?")->execute([$delete_id]);
+            // 3. Remove the company account (Admin or Moderator)
+            $pdo->prepare("DELETE FROM admin WHERE super_identity=0 AND emp_id = ?")->execute([$delete_id]);
             $pdo->commit();
 
             header("Location: manage_employees.php?msg=deleted");
@@ -194,8 +194,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && in_array
             
             // If this employee is also a user or admin, keep name/designation/department/company in sync
             try {
-                $pdo->prepare("UPDATE users SET name = IF(? != '', ?, name), designation = IF(? != '', ?, designation), department = IF(? != '', ?, department), factory_name = ? WHERE emp_id = ?")->execute([$name, $name, $designation, $designation, $department, $department, $company, $emp_id]);
-                $pdo->prepare("UPDATE admin SET name = IF(? != '', ?, name) WHERE emp_id = ?")->execute([$name, $name, $emp_id]);
+                $pdo->prepare("UPDATE admin SET name = IF(? != '', ?, name), designation = IF(? != '', ?, designation), department = IF(? != '', ?, department), factory_name = ? WHERE super_identity=0 AND emp_id = ?")->execute([$name, $name, $designation, $designation, $department, $department, $company, $emp_id]);
+                if ($is_super_admin) {
+                    $pdo->prepare("UPDATE admin SET name = COALESCE(NULLIF(?, ''), name),
+                        designation = COALESCE(NULLIF(?, ''), designation), department = COALESCE(NULLIF(?, ''), department)
+                        WHERE super_identity=1 AND emp_id = ?")->execute([$name, $designation, $department, $emp_id]);
+                }
             } catch (Exception $e) {}
 
             require_once 'notification_helper.php';
@@ -413,11 +417,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $is_admi
                     $placeholders = implode(',', array_fill(0, count($emp_ids), '?'));
                     if ($is_super_admin) {
                         $pdo->prepare("DELETE FROM employee_info WHERE emp_id IN ($placeholders)")->execute($emp_ids);
-                        $pdo->prepare("DELETE FROM admin WHERE emp_id IN ($placeholders)")->execute($emp_ids);
-                        $pdo->prepare("DELETE FROM users WHERE emp_id IN ($placeholders)")->execute($emp_ids);
+                        $pdo->prepare("DELETE FROM admin WHERE super_identity=1 AND emp_id IN ($placeholders)")->execute($emp_ids);
+                        $pdo->prepare("DELETE FROM admin WHERE super_identity=0 AND emp_id IN ($placeholders)")->execute($emp_ids);
                     } else {
                         $pdo->prepare("DELETE FROM employee_info WHERE emp_id IN ($placeholders) AND TRIM(company) IN ($employee_company_placeholders)")->execute(array_merge($emp_ids, $employee_company_scope));
-                        $pdo->prepare("DELETE FROM users WHERE emp_id IN ($placeholders) AND TRIM(factory_name) IN ($employee_company_placeholders)")->execute(array_merge($emp_ids, $employee_company_scope));
+                        $pdo->prepare("DELETE FROM admin WHERE super_identity=0 AND emp_id IN ($placeholders) AND TRIM(factory_name) IN ($employee_company_placeholders)")->execute(array_merge($emp_ids, $employee_company_scope));
                     }
                     $pdo->commit();
                     $message = "<div class='alert alert-success'><i class='fa-solid fa-circle-check me-2'></i>Selected employee record(s) and any associated system roles deleted successfully.</div>";
@@ -439,12 +443,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $is_admi
             if ($is_super_admin) {
                 // Delete all except currently logged-in account
                 $pdo->prepare("DELETE FROM employee_info WHERE emp_id != ?")->execute([$emp_id_logged_in]);
-                $pdo->prepare("DELETE FROM admin WHERE emp_id != ?")->execute([$emp_id_logged_in]);
-                $pdo->prepare("DELETE FROM users WHERE emp_id != ?")->execute([$emp_id_logged_in]);
+                $pdo->prepare("DELETE FROM admin WHERE super_identity=1 AND emp_id != ?")->execute([$emp_id_logged_in]);
+                $pdo->prepare("DELETE FROM admin WHERE super_identity=0 AND emp_id != ?")->execute([$emp_id_logged_in]);
             } else {
                 // Only delete employees for their company!
                 $pdo->prepare("DELETE FROM employee_info WHERE emp_id != ? AND TRIM(company) IN ($employee_company_placeholders)")->execute(array_merge([$emp_id_logged_in],$employee_company_scope));
-                $pdo->prepare("DELETE FROM users WHERE emp_id != ? AND TRIM(factory_name) IN ($employee_company_placeholders)")->execute(array_merge([$emp_id_logged_in],$employee_company_scope));
+                $pdo->prepare("DELETE FROM admin WHERE super_identity=0 AND emp_id != ? AND TRIM(factory_name) IN ($employee_company_placeholders)")->execute(array_merge([$emp_id_logged_in],$employee_company_scope));
             }
             $pdo->commit();
             $message = "<div class='alert alert-success'><i class='fa-solid fa-circle-check me-2'></i>All employee records (excluding your logged-in account) have been deleted successfully.</div>";
@@ -460,7 +464,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $is_admi
 // Dynamic auto-sync: Ensure all Admin and User logins are dynamically registered as Employees in employee_info
 try {
     // 1. Sync from admin table
-    $stmt_adm_all = $pdo->query("SELECT emp_id, name FROM admin WHERE emp_id IS NOT NULL AND emp_id != ''");
+    $stmt_adm_all = $pdo->query("SELECT emp_id, name FROM admin WHERE super_identity=1 AND emp_id IS NOT NULL AND emp_id != ''");
     $sync_adm_stmt = $pdo->prepare("
         INSERT INTO employee_info (emp_id, name, designation, department, company)
         VALUES (?, ?, 'Super Admin', 'IT', 'HO')
@@ -475,8 +479,8 @@ try {
         }
     }
 
-    // 2. Sync from users table
-    $stmt_usr_all = $pdo->query("SELECT emp_id, name, designation, department, factory_name FROM users WHERE emp_id IS NOT NULL AND emp_id != ''");
+    // 2. Sync from account table
+    $stmt_usr_all = $pdo->query("SELECT emp_id, name, designation, department, factory_name FROM admin WHERE super_identity=0 AND emp_id IS NOT NULL AND emp_id != ''");
     $sync_usr_stmt = $pdo->prepare("
         INSERT INTO employee_info (emp_id, name, designation, department, company)
         VALUES (?, ?, ?, ?, ?)
@@ -503,7 +507,7 @@ try {
 $system_roles = [];
 try {
     // 1. Admins
-    $stmt_a = $pdo->query("SELECT emp_id, name FROM admin WHERE emp_id IS NOT NULL AND emp_id != ''");
+    $stmt_a = $pdo->query("SELECT emp_id, name FROM admin WHERE super_identity=1 AND emp_id IS NOT NULL AND emp_id != ''");
     while ($a_row = $stmt_a->fetch(PDO::FETCH_ASSOC)) {
         $aid_trim = trim((string)$a_row['emp_id']);
         if (!isset($system_roles[$aid_trim])) {
@@ -517,7 +521,7 @@ try {
     }
 
     // 2. Users (Moderators)
-    $stmt_u = $pdo->query("SELECT emp_id, name, factory_name FROM users WHERE emp_id IS NOT NULL AND emp_id != ''");
+    $stmt_u = $pdo->query("SELECT emp_id, name, role, factory_name FROM admin WHERE super_identity=0 AND emp_id IS NOT NULL AND emp_id != ''");
     while ($u_row = $stmt_u->fetch(PDO::FETCH_ASSOC)) {
         $uid_trim = trim((string)$u_row['emp_id']);
         if (!isset($system_roles[$uid_trim])) {
@@ -525,7 +529,7 @@ try {
         }
         $f_name = !empty($u_row['factory_name']) ? $u_row['factory_name'] : 'User';
         $system_roles[$uid_trim]['user'] = [
-            'label' => 'Moderator (' . $f_name . ')',
+            'label' => ($u_row['role'] === 'admin' ? 'Company Admin' : 'Moderator') . ' (' . $f_name . ')',
             'badge_class' => 'bg-primary-subtle text-primary border border-primary-subtle',
             'icon' => 'fa-user-gear'
         ];

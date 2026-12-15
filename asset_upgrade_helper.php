@@ -61,21 +61,107 @@ function asset_upgrade_allowed_target(array $asset): bool
 
 function asset_upgrade_find_targets(PDO $pdo, string $office, string $term): array
 {
+    $term = trim($term);
     if ($term === '') {
         return [];
     }
-    $pattern = asset_upgrade_like($term);
-    $ids = preg_match('/^[0-9]{1,10}$/D', $term) && (int)$term > 0
-        ? array_column(employee_device_report($pdo, ltrim($term, '0'), $office)['devices'], 'id') : [];
-    $idCondition = $ids ? ' OR a.id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')' : '';
-    $rows = asset_upgrade_query($pdo, "SELECT a.*, c.name AS category_name FROM assets a JOIN categories c ON c.id = a.category_id
-        WHERE a.company_code = ? AND a.delete_flag = 0 AND a.scrap_flag = 0 AND a.transfer_flag = 0
-        AND (a.purbani_serial_number LIKE ? ESCAPE '!' OR a.prd_serial_number LIKE ? ESCAPE '!'$idCondition)
-        ORDER BY a.id DESC LIMIT 50", [$office, $pattern, $pattern, ...$ids])->fetchAll(PDO::FETCH_ASSOC);
-    return array_values(array_map(static fn(array $row) => [
-        'id' => (int)$row['id'], 'tag' => $row['purbani_serial_number'], 'serial' => $row['prd_serial_number'],
-        'model' => $row['brand_model'] ?: $row['item_name'], 'category' => $row['category_name'],
-    ], array_filter($rows, 'asset_upgrade_allowed_target')));
+    require_once __DIR__ . '/asset_category_search.php';
+    require_once __DIR__ . '/employee_lookup_helper.php';
+
+    $pattern = asset_category_search_pattern($term);
+    $looseName = asset_employee_name_pattern($term);
+
+    $conditions = [
+        asset_search_ci("CAST(a.purbani_serial_number AS CHAR)") . " LIKE ? ESCAPE '!'",
+        asset_search_ci("CAST(a.prd_serial_number AS CHAR)") . " LIKE ? ESCAPE '!'",
+        "CAST(a.serial_no AS CHAR) LIKE ? ESCAPE '!'",
+        asset_search_ci("CAST(a.brand_model AS CHAR)") . " LIKE ? ESCAPE '!'",
+        asset_search_ci("CAST(a.item_name AS CHAR)") . " LIKE ? ESCAPE '!'",
+        asset_search_ci("CAST(a.unique_code AS CHAR)") . " LIKE ? ESCAPE '!'",
+    ];
+    $params = [$office, $pattern, $pattern, $pattern, $pattern, $pattern, $pattern];
+
+    $custom = "IF(JSON_VALID(a.custom_fields), a.custom_fields, '{}')";
+    foreach (['existing_user', 'existing_user_name', 'purchased_for_user', 'purchase_for'] as $jsonNameKey) {
+        $expr = "REPLACE(COALESCE(JSON_UNQUOTE(JSON_EXTRACT($custom, '$.{$jsonNameKey}')), ''), '.', ' ')";
+        $conditions[] = asset_search_ci($expr) . " LIKE ? ESCAPE '!'";
+        $params[] = $looseName;
+    }
+    foreach (['existing_user_id', 'purchased_for_user_id', 'user_id'] as $jsonIdKey) {
+        $expr = "COALESCE(JSON_UNQUOTE(JSON_EXTRACT($custom, '$.{$jsonIdKey}')), '')";
+        $conditions[] = "$expr LIKE ? ESCAPE '!'";
+        $params[] = $pattern;
+    }
+    $conditions[] = "CAST(COALESCE(a.emp_id, '') AS CHAR) LIKE ? ESCAPE '!'";
+    $params[] = $pattern;
+
+    // Include devices currently held by matching employees (via handover history or directory lookup).
+    $matchedEmpIds = [];
+    if (preg_match('/^[0-9]{1,10}$/D', $term) && (int)$term > 0) {
+        $matchedEmpIds[] = ltrim($term, '0');
+    } else {
+        $aliases = employee_company_aliases($office);
+        $aliasMarks = implode(', ', array_fill(0, count($aliases), '?'));
+        $empStmt = asset_upgrade_query(
+            $pdo,
+            "SELECT DISTINCT emp_id FROM employee_info
+             WHERE TRIM(company) IN ($aliasMarks)
+               AND (" . asset_search_ci("REPLACE(name, '.', ' ')") . " LIKE ? ESCAPE '!' OR CAST(emp_id AS CHAR) LIKE ? ESCAPE '!')
+             LIMIT 10",
+            [...$aliases, $looseName, $pattern]
+        );
+        foreach ($empStmt->fetchAll(PDO::FETCH_COLUMN) as $empId) {
+            $norm = ltrim(trim((string)$empId), '0');
+            if ($norm !== '') {
+                $matchedEmpIds[] = $norm;
+            }
+        }
+    }
+
+    $deviceIds = [];
+    foreach (array_unique($matchedEmpIds) as $empId) {
+        foreach (employee_device_report($pdo, $empId, $office)['devices'] as $dev) {
+            $deviceIds[(int)$dev['id']] = true;
+        }
+    }
+    if ($deviceIds) {
+        $idList = array_keys($deviceIds);
+        $conditions[] = 'a.id IN (' . implode(',', array_fill(0, count($idList), '?')) . ')';
+        $params = [...$params, ...$idList];
+    }
+
+    $sql = "SELECT a.*, c.name AS category_name
+            FROM assets a
+            JOIN categories c ON c.id = a.category_id
+            WHERE a.company_code = ? AND a.delete_flag = 0 AND a.scrap_flag = 0 AND a.transfer_flag = 0
+              AND (" . implode(' OR ', $conditions) . ")
+            ORDER BY (LOWER(TRIM(COALESCE(a.purbani_serial_number, ''))) = LOWER(?)) DESC,
+                     (LOWER(TRIM(COALESCE(a.prd_serial_number, ''))) = LOWER(?)) DESC,
+                     a.id DESC
+            LIMIT 50";
+    $rows = asset_upgrade_query($pdo, $sql, [...$params, $term, $term])->fetchAll(PDO::FETCH_ASSOC);
+    $eligible = array_values(array_filter($rows, 'asset_upgrade_allowed_target'));
+    if (!$eligible) {
+        return [];
+    }
+
+    $transfers = journey_custody_transfers($pdo, array_column($eligible, 'id'));
+    $results = [];
+    foreach ($eligible as $row) {
+        $custody = journey_current_custody($pdo, $row, null, $transfers[(int)$row['id']] ?? []);
+        $holderLabel = trim((string)($custody['holder_label'] ?? ''));
+        $holderId = trim((string)($custody['emp_id'] ?? ''));
+        $user = trim($holderLabel . ($holderId !== '' ? ' (' . $holderId . ')' : ''));
+        $results[] = [
+            'id' => (int)$row['id'],
+            'tag' => (string)($row['purbani_serial_number'] ?? ''),
+            'serial' => (string)($row['prd_serial_number'] ?? ''),
+            'model' => (string)($row['brand_model'] ?: $row['item_name'] ?: ''),
+            'category' => (string)($row['category_name'] ?? ''),
+            'user' => $user,
+        ];
+    }
+    return $results;
 }
 
 function asset_upgrade_target(PDO $pdo, string $office, int $id, bool $lock = false): array
@@ -241,15 +327,27 @@ function asset_upgrade_target_summary(PDO $pdo, array $asset): array
     ] + $current;
 }
 
-function asset_upgrade_source_details(PDO $pdo, array $row, string $source): array
+function asset_upgrade_source_details(PDO $pdo, array $row, string $source, string $type): array
 {
     $fields = $source === 'old' ? asset_upgrade_fields($row) : [];
+    $stockFields = $source === 'old' ? $fields : asset_upgrade_fields(['custom_fields' => $row['specification_data'] ?? '{}']);
+    $specs = asset_upgrade_current_configuration($row, $stockFields)['specs'];
+    // Display the received part's specification, independently of the device's configuration.
+    $stockSpecification = trim($specs[$type] ?? '');
+    foreach ([$stockFields['specification'] ?? null, $row['specification'] ?? null, $stockFields['raw_spec'] ?? null] as $candidate) {
+        if ($stockSpecification !== '') {
+            break;
+        }
+        if (is_scalar($candidate)) {
+            $stockSpecification = trim((string)$candidate);
+        }
+    }
     $receipt = $source === 'old' ? asset_upgrade_old_receipt($pdo, $row, $fields) : $row;
     $details = asset_upgrade_procurement($pdo, $receipt, $fields);
     if (!$details['requisition_id'] && $pdo instanceof CentralizedPDOWrapper) {
         $details = array_replace($details, $pdo->assetUpgradeOriginIdentifiers($row['company_code'], $source, (int)$row['id']));
     }
-    return asset_upgrade_source_display($row, $source) + $details;
+    return asset_upgrade_source_display($row, $source) + ['stock_specification' => $stockSpecification] + $details;
 }
 
 function asset_upgrade_positive_id($value): int
@@ -307,7 +405,7 @@ function asset_upgrade_plan(PDO $pdo, string $office, array $input, bool $lock =
         if ($request['quantity'] > min($limit, $display['available'])) {
             throw new InvalidArgumentException('The selected component quantity is no longer available.');
         }
-        $parts[] = $request + ['details' => asset_upgrade_source_details($pdo, $row, $request['source']), 'row' => $row];
+        $parts[] = $request + ['details' => asset_upgrade_source_details($pdo, $row, $request['source'], $request['type']), 'row' => $row];
     }
     return ['target' => $target, 'asset' => $asset, 'parts' => $parts, 'changes' => $changes, 'note' => $note,
         'performed_at' => $when->format('Y-m-d H:i:s'), 'office' => $office];
@@ -429,6 +527,13 @@ function asset_upgrade_confirm(PDO $pdo, string $office, array $input, string $e
                 [$id, $part['type'], $part['before'], $part['after'], $part['source'], $part['id'], $part['quantity'], $out,
                     $data['original_stock_in_id'], $data['requisition_id'], $data['requisition_item_id'], $data['vendor_receipt_id'],
                     $data['invoice_id'], asset_upgrade_json($data)]);
+            $upgradeComponentId = (int)$pdo->lastInsertId();
+            if (!function_exists('asset_exchange_record_upgrade_install') && is_file(__DIR__ . '/asset_exchange_helper.php')) {
+                require_once __DIR__ . '/asset_exchange_helper.php';
+            }
+            if (function_exists('asset_exchange_record_upgrade_install')) {
+                asset_exchange_record_upgrade_install($pdo, $office, $id, $upgradeComponentId, $part, $plan, $employee, $now);
+            }
         }
         asset_upgrade_save_specs($pdo, $plan['asset'], $plan['changes'], $office);
         $pdo->commit();

@@ -142,8 +142,8 @@ class CentralizedPDOWrapper extends PDO {
         // a different/legacy database with the same name. LIMIT 0 reads no data.
         try {
             parent::query("SELECT c.id, c.slug, c.short_name, a.id, a.category_id,
-                co.company_code, u.role
-                FROM categories c, assets a, companies co, users u LIMIT 0");
+                co.company_code, u.role, u.module_permissions, u.super_identity
+                FROM categories c, assets a, companies co, admin u LIMIT 0");
         } catch (PDOException $e) {
             if (in_array($e->errorInfo[0] ?? '', ['42S02', '42S22'], true)) {
                 throw new InventorySchemaException(
@@ -158,7 +158,7 @@ class CentralizedPDOWrapper extends PDO {
     }
 
     public function isSuperAdminEmployee(string $employee): bool {
-        $q=parent::prepare('SELECT 1 FROM admin WHERE emp_id=? LIMIT 1');$q->execute([$employee]);return (bool)$q->fetchColumn();
+        $q=parent::prepare('SELECT 1 FROM admin WHERE super_identity=1 AND emp_id=? LIMIT 1');$q->execute([$employee]);return (bool)$q->fetchColumn();
     }
 
     /** Return only the verified procurement identifiers for an office-owned upgrade source. */
@@ -1313,11 +1313,11 @@ if (!function_exists('is_super_admin')) {
         if (isset($_SESSION['role']) && $_SESSION['role'] === 'super_admin') {
             return true;
         }
-        if (!empty($_SESSION['emp_id'])) {
+        if (!empty($_SESSION['emp_id']) && !in_array($_SESSION['auth_source'] ?? '', ['users','company'], true)) {
             global $pdo;
             if (isset($pdo)) {
                 try {
-                    $stmt = $pdo->prepare("SELECT id FROM admin WHERE emp_id = ? LIMIT 1");
+                    $stmt = $pdo->prepare("SELECT id FROM admin WHERE super_identity=1 AND emp_id = ? LIMIT 1");
                     $stmt->execute([$_SESSION['emp_id']]);
                     if ($stmt->fetch()) {
                         $_SESSION['is_super_admin'] = 1;
@@ -1455,12 +1455,7 @@ if (!function_exists('check_sensitive_page_auth')) {
             if (!empty($emp_id) && $entered_password !== '') {
                 try {
                     // Each account re-authenticates with its own password only.
-                    if (is_super_admin()) {
-                        $authenticated = inventory_password_match($pdo, 'admin', "SELECT id, name, password FROM admin WHERE emp_id = ?", [$emp_id], $entered_password) !== null;
-                    } else {
-                        // users reads are limited to the signed-in company by the company scope.
-                        $authenticated = inventory_password_match($pdo, 'users', "SELECT id, name, password FROM users WHERE emp_id = ?", [$emp_id], $entered_password) !== null;
-                    }
+                    $authenticated = inventory_password_match($pdo, 'admin', "SELECT id, name, password FROM admin WHERE emp_id = ? AND role = ?", [$emp_id, $_SESSION['role']], $entered_password) !== null;
                 } catch (Exception $e) {}
             }
 
@@ -1483,19 +1478,9 @@ if (!function_exists('check_sensitive_page_auth')) {
         // Fetch User Name for friendly display
         $user_display_name = "User";
         try {
-            if ($is_admin) {
-                $stmt = $pdo->prepare("SELECT name FROM admin WHERE emp_id = ?");
-                $stmt->execute([$emp_id]);
-                if ($r = $stmt->fetch(PDO::FETCH_ASSOC)) {
-                    $user_display_name = $r['name'] ?: 'Admin User';
-                }
-            } else {
-                $stmt = $pdo->prepare("SELECT name FROM users WHERE emp_id = ?");
-                $stmt->execute([$emp_id]);
-                if ($r = $stmt->fetch(PDO::FETCH_ASSOC)) {
-                    $user_display_name = $r['name'] ?: 'Company User';
-                }
-            }
+            $stmt = $pdo->prepare("SELECT name FROM admin WHERE emp_id = ? AND role = ?");
+            $stmt->execute([$emp_id, $_SESSION['role']]);
+            $user_display_name = $stmt->fetchColumn() ?: 'User';
         } catch (Exception $e) {}
 
         // Render Security Lock Screen
