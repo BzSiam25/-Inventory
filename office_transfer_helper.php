@@ -70,11 +70,51 @@ function process_office_asset_transfer($pdo,int $assetId,string $destination,str
         return ['asset_id'=>$assetId,'history_id'=>$historyId,'from_company'=>$source,'company'=>$destination,'asset_tag'=>$tag];
     } catch(Throwable $e){if($pdo->inTransaction()){if($own)$pdo->rollBack();else{$pdo->exec('ROLLBACK TO SAVEPOINT office_transfer');$pdo->exec('RELEASE SAVEPOINT office_transfer');}}throw $e;}
 }
+function old_stock_classify_item(array $asset, array $fields, array $returned): array {
+    $slug = strtolower(str_replace(['-', ' '], '_', trim((string)($asset['slug'] ?? ''))));
+    $label = trim((string)($asset['item_name'] ?? '') . ' ' . (string)($asset['brand_model'] ?? '') . ' ' . $slug);
+    $isExchangePart = (($returned['source'] ?? '') === 'component_exchange') || !empty($returned['component_id']);
+    $partCategory = (bool)preg_match('/(?:accessor|component|spare|parts|^ram$|^ssd$|^hdd$|^nvme$|^processor$|^gpu$|^battery$)/', $slug);
+    $deviceCategory = (bool)preg_match('/^(?:rf_)?(?:laptops?|desktop(?:_pc)?|servers?|printers?|scanners?|cctv|dvr_nvr|switch|router_and_ap|photocopier|projector|pabx|attendance_device)$/', $slug);
+    $isPart = $isExchangePart || ($partCategory && !$deviceCategory);
+
+    $componentType = '';
+    if ($isPart) {
+        $explicit = strtolower(trim((string)($returned['component_type'] ?? '')));
+        $patterns = [
+            'ram' => '/\b(?:ram|dimm|sodimm|memory|ddr[2-6])\b/i',
+            'nv' => '/\b(?:nvme|m\.2)\b/i',
+            'ssd' => '/\b(?:ssd|solid.state)\b/i',
+            'hdd' => '/\b(?:hdd|hard (?:disk|drive))\b/i',
+            'processor' => '/\b(?:cpu|processor|ryzen|core i[3579])\b/i',
+            'gpu' => '/\b(?:gpu|graphics card|video card|geforce|radeon)\b/i',
+            'battery' => '/\bbatter(?:y|ies)\b/i',
+        ];
+        if ($explicit !== '' && ($explicit === 'other' || isset($patterns[$explicit]))) {
+            $componentType = $explicit;
+        } else {
+            $componentType = 'other';
+            foreach ($patterns as $key => $regex) {
+                if (preg_match($regex, $label)) {
+                    $componentType = $key;
+                    break;
+                }
+            }
+        }
+    }
+
+    $spec = trim((string)($returned['spec_label'] ?? $fields['specification'] ?? $fields['raw_spec'] ?? $asset['brand_model'] ?? ''));
+    return [
+        'item_kind' => $isPart ? 'part' : 'device',
+        'component_type' => $componentType,
+        'component_spec' => $spec,
+    ];
+}
 function old_stock_assets($pdo,string $company): array {
     if(!check_company_access($company))throw new RuntimeException('Company access denied.');
     $q=$pdo->prepare('SELECT a.*,c.name category_name,c.slug FROM assets a JOIN categories c ON c.id=a.category_id WHERE a.company_code=? AND a.delete_flag=0 AND a.scrap_flag=0 ORDER BY a.id DESC');$q->execute([$company]);$rows=[];
     foreach($q->fetchAll(PDO::FETCH_ASSOC) as $asset){$fields=json_decode($asset['custom_fields']??'{}',true)?:[];$office=$fields['office_transfer']??[];$returned=$fields['return_stock']??[];if($returned&&($returned['returned_from_company']??$company)!==$company)$returned=[];if(in_array($returned['state']??'',['reassigned','installed_component'],true))continue;
-        if($returned){$office=['from_company'=>$company,'to_company'=>$company,'received_on'=>$returned['returned_on']??'','source'=>($returned['source_module']??'')==='it_clearance'?'it_clearance':'internal_return'];}
+        if($returned){$src=($returned['source']??'')==='component_exchange'?'component_exchange':(($returned['source_module']??'')==='it_clearance'?'it_clearance':'internal_return');$office=['from_company'=>$company,'to_company'=>$company,'received_on'=>$returned['returned_on']??'','source'=>$src];}
         if(($office['to_company']??'')!==$company){
             // Older office transfers have no user snapshot. Match only the exact destination tag/category.
             if((int)$asset['transfer_flag']!==1)continue;
@@ -84,7 +124,8 @@ function old_stock_assets($pdo,string $company): array {
         }
         $purchased=$returned['procurement_assignment']??[];foreach(['purchased_for_user','purchased_for_user_id','purchased_for_user_designation','purchased_for_dept','purchased_for_user_section','purchased_for_user_company'] as $key)if(trim((string)($fields[$key]??''))==='')$fields[$key]=$purchased[$key]??'';
         $origin=$fields['office_transfer']['purchase_origin']??['name'=>$fields['purchased_for_user']??$purchased['purchased_for_user']??'Not recorded','emp_id'=>$fields['purchased_for_user_id']??$purchased['purchased_for_user_id']??'','designation'=>$fields['purchased_for_user_designation']??$purchased['purchased_for_user_designation']??'','department'=>$fields['purchased_for_dept']??$purchased['purchased_for_dept']??'','section'=>$fields['purchased_for_user_section']??$purchased['purchased_for_user_section']??'','company'=>$fields['purchased_for_user_company']??$purchased['purchased_for_user_company']??$company];
-        $rows[]=['id'=>(int)$asset['id'],'version'=>internal_asset_version($asset),'item'=>$asset['item_name'],'model'=>$asset['brand_model'],'category'=>$asset['category_name'],'slug'=>$asset['slug'],'tag'=>$asset['purbani_serial_number'],'hardware'=>$asset['prd_serial_number'],'office'=>$office,'return'=>$returned,'previous'=>$returned['previous_holder']??$fields['office_transfer']['previous_holder']??[],'current'=>internal_asset_holder($fields),'purchase_origin'=>$origin,'condition'=>$asset['present_condition'],'clearance'=>$fields['it_clearance']??$returned['clearance']??null];
+        $classified=old_stock_classify_item($asset,$fields,$returned);
+        $rows[]=['id'=>(int)$asset['id'],'version'=>internal_asset_version($asset),'item'=>$asset['item_name'],'model'=>$asset['brand_model'],'category'=>$asset['category_name'],'slug'=>$asset['slug'],'tag'=>$asset['purbani_serial_number'],'hardware'=>$asset['prd_serial_number'],'office'=>$office,'return'=>$returned,'previous'=>$returned['previous_holder']??$fields['office_transfer']['previous_holder']??[],'current'=>internal_asset_holder($fields),'purchase_origin'=>$origin,'condition'=>$asset['present_condition'],'clearance'=>$fields['it_clearance']??$returned['clearance']??null]+$classified;
     }
     return $rows;
 }

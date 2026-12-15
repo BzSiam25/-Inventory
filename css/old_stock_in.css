@@ -20,3 +20,40 @@
 .old-stock-current[data-state="assigned"]{background:#f0f5ff;border-color:#d5e2f6}.old-stock-current[data-state="assigned"] strong{color:#2c527e}.old-stock-current[data-state="assigned"] p,.old-stock-current[data-state="assigned"] .old-stock-history-label{color:#607b9e}.old-stock-current[data-state="assigned"] .old-stock-current-icon{background:#e0eafd;color:#3c6cb4}.old-stock-current[data-state="repair"]{background:#fff8ec;border-color:#eedfbe}.old-stock-current[data-state="repair"] strong{color:#805d26}.old-stock-current[data-state="repair"] p,.old-stock-current[data-state="repair"] .old-stock-history-label{color:#967b52}.old-stock-current[data-state="repair"] .old-stock-current-icon{background:#f9ebce;color:#aa792e}
 
 .old-stock-clearance-tag{display:inline-block;margin-top:6px;padding:3px 6px;background:#edf1ff;border:1px solid #d9e0f8;border-radius:4px;color:#4a60a0;font-size:9px;font-weight:650;line-height:1.4}.old-stock-clearance-summary{padding:13px 16px;background:#f3f5ff;border:1px solid #dce3f8;border-radius:8px;margin-bottom:16px}.old-stock-clearance-summary[hidden]{display:none}.old-stock-clearance-summary strong{display:block;font-size:12px;color:#425c91;margin-top:6px}.old-stock-clearance-summary p{font-size:11px;color:#657a9c;margin:5px 0 0}.old-stock-clearance-summary .old-stock-clearance-tag{margin-top:0}
+
+/* Two-module toggle (Devices vs Parts & Components) & Part Assignment Dialog */
+.old-stock-mode-wrap{display:flex;align-items:center;gap:14px;flex-wrap:wrap;justify-content:flex-end}
+.old-stock-mode-toggle{display:inline-flex;align-items:center;gap:4px;padding:4px;background:#eaf0fa;border:1px solid #d1def0;border-radius:10px}
+.old-stock-mode-btn{display:inline-flex;align-items:center;gap:7px;padding:7px 13px;border:1px solid transparent;border-radius:7px;background:transparent;color:#4b6789;font-size:12px;font-weight:650;cursor:pointer;white-space:nowrap;transition:background .15s,color .15s,box-shadow .15s}
+.old-stock-mode-btn span{padding:1px 6px;border-radius:999px;background:#dde6f4;color:#436086;font-size:10.5px;font-weight:700}
+.old-stock-mode-btn:hover{color:#1f4b8f;background:#f3f7fe}
+.old-stock-mode-btn.active{background:#1c3c64;color:#fff;box-shadow:0 2px 6px #193b6026}
+.old-stock-mode-btn.active span{background:#ffffff24;color:#fff}
+
+.old-stock-filter-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 14px;margin-bottom:12px}
+.old-stock-filter-row .old-stock-tabs{margin-bottom:0}
+.old-stock-part-types{display:flex;flex-wrap:wrap;align-items:center;gap:5px}
+.old-stock-part-types[hidden]{display:none}
+.old-stock-part-pill{padding:5px 9px;border:1px solid #d5e1f0;border-radius:999px;background:#f8fbff;color:#4e698a;font-size:11px;font-weight:600;cursor:pointer;white-space:nowrap}
+.old-stock-part-pill:hover{border-color:#9dbbe6;color:#214f95}
+.old-stock-part-pill.active{background:#e7f0ff;border-color:#8cb0e6;color:#1f4e99}
+
+#oldStockAssignPart{width:min(610px,94vw);max-height:90vh;padding:0;border:1px solid #cfddef;border-radius:13px;color:#193454;box-shadow:0 24px 70px #10284440}
+#oldStockAssignPart::backdrop{background:#10243d70;backdrop-filter:blur(3px)}
+#oldStockAssignPart form{display:flex;flex-direction:column;max-height:88vh}
+#oldStockAssignPart header{display:flex;justify-content:space-between;gap:15px;padding:18px 20px;background:#f0f5ff;border-bottom:1px solid #d5e2f4;flex-shrink:0}
+#oldStockAssignPart header h2{font-size:19px;margin:4px 0 8px}
+#oldStockAssignPart header p:last-child{font-size:12px;margin:0}
+#oldStockAssignPart .old-stock-view-body{overflow:auto;display:grid;gap:12px}
+#oldStockAssignPart .old-stock-origin{margin-bottom:0}
+#oldStockAssignPart .old-stock-origin small{display:block;font-size:11px;color:#5a7393;margin-top:4px}
+#oldStockAssignPart label{display:grid;gap:5px;font-size:11px;font-weight:600;color:#425c7b}
+#oldStockAssignPart input,#oldStockAssignPart select{min-width:0;width:100%;padding:9px 10px;border:1px solid #cbd9ed;border-radius:6px;background:#fff;color:#24415e;font-size:12px}
+#oldStockAssignPart input[readonly]{background:#f3f7fc}
+#oldStockAssignPart .input-group{flex-wrap:nowrap;gap:6px}
+#oldStockAssignPart .input-group input{flex:1}
+#oldStockAssignPart .input-group .btn{flex-shrink:0;border-radius:6px;font-size:11px;font-weight:600}
+#oldStockAssignPart footer{display:flex;justify-content:flex-end;gap:8px;padding:14px 18px;background:#f7f9fd;border-top:1px solid #e1e9f4;flex-shrink:0}
+.old-stock-device-search-wrap{position:relative}
+.old-stock-device-search-wrap .asset-search-suggestions{z-index:50}
+#oldStockTargetDeviceStatus{font-size:11px;color:#58739b;margin:6px 0 0}
