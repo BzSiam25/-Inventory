@@ -167,6 +167,9 @@
     margin-top: .75rem;
 }
 .exchange-row-meta, .exchange-row-reason { margin-top: .75rem; }
+.exchange-other-type { margin-top: .75rem; }
+.exchange-other-type[hidden] { display: none; }
+.exchange-other-type input { margin-top: .28rem; }
 .exchange-panel-transfer, .exchange-panel-old-stock, .exchange-panel-scrap {
     margin-top: .8rem;
     padding: .75rem;

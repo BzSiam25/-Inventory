@@ -4,6 +4,7 @@ CREATE TABLE IF NOT EXISTS asset_components (
     component_code VARCHAR(100) NOT NULL,
     id_source VARCHAR(32) NOT NULL DEFAULT 'parent_generated',
     component_type VARCHAR(32) NOT NULL,
+    component_type_name VARCHAR(100) NULL,
     brand_model VARCHAR(255) NOT NULL DEFAULT '',
     spec_label VARCHAR(255) NOT NULL DEFAULT '',
     serial_number VARCHAR(191) NOT NULL DEFAULT '',
@@ -44,6 +45,8 @@ CREATE TABLE IF NOT EXISTS asset_exchange_batches (
     KEY idx_asset_exchange_source (source_asset_id, performed_at, id),
     KEY idx_asset_exchange_office (company_code, performed_at, id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+ALTER TABLE asset_components ADD COLUMN IF NOT EXISTS component_type_name VARCHAR(100) NULL AFTER component_type;
 
 CREATE TABLE IF NOT EXISTS asset_component_events (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,

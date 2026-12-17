@@ -62,7 +62,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         }
         process_return_stock_action($pdo, $action, (int)($_POST['asset_id'] ?? 0), $company, $_POST);
         $_SESSION['old_stock_message'] = $action === 'reassign'
-            ? 'Device assigned from Old Stock In. New user and the full return/reassignment history have been saved.'
+            ? 'Item assigned from Old Stock In. New user and the full return/reassignment history have been saved.'
             : 'Repair completed. Item is now available for assignment.';
         header('Location: old_stock_in.php?' . http_build_query(['company' => $company, 'mode' => $initialMode]));
         exit;
@@ -163,7 +163,7 @@ $todayDhaka = (new DateTimeImmutable('now', new DateTimeZone('Asia/Dhaka')))->fo
             <div>
                 <p class="old-stock-eyebrow"><?= os_h($companies[$company]) ?> <span>/ Device &amp; parts lifecycle</span></p>
                 <h1>Old Stock In <span class="old-stock-office"><?= os_h($company) ?></span></h1>
-                <p>Switch between Devices (assign to employee) and Parts &amp; Components (assign RAM, SSD, HDD &amp; spares to a device).</p>
+                <p>Assign devices to employees, install parts in devices, or issue Other components directly to employees.</p>
             </div>
         </div>
         <div class="old-stock-heading-actions">
@@ -326,7 +326,7 @@ $todayDhaka = (new DateTimeImmutable('now', new DateTimeZone('Asia/Dhaka')))->fo
 </main>
 </div></div>
 <script>window.oldStockConfig=<?= json_encode($data, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;</script>
-<script src="js/old_stock_in.js?v=20261215-1"></script>
+<script src="js/old_stock_in.js?v=20261217-1"></script>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 </body>
 </html>

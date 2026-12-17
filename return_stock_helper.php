@@ -41,7 +41,11 @@ function process_return_stock_action($pdo,string $action,int $id,string $company
             $purchase_keys=['purchased_for_user','purchased_for_user_id','purchased_for_user_designation','purchased_for_dept','purchased_for_user_section','purchased_for_user_company'];
             $procurement=$return['procurement_assignment']??array_intersect_key($fields,array_flip($purchase_keys));
             $legacy_archive=$return['legacy_regular_stock_archive']??null;
+            $componentDetails = array_intersect_key($return, array_flip([
+                'component_id','component_code','component_type','component_type_name','extracted_from_asset_id','extracted_from_tag','spec_label',
+            ]));
             $return=['state'=>$state,'condition'=>$condition,'location'=>$location,'returned_on'=>$date,'previous_holder'=>$before,'cycle'=>(int)($return['cycle']??0)+1,'note'=>$note,'procurement_assignment'=>$procurement,'asset_emp_id'=>$asset['emp_id'],'previous_condition'=>$asset['present_condition'],'source_module'=>$source,'returned_from_company'=>$company];
+            $return += $componentDetails;
             if($source==='it_clearance'){$return['clearance']=$context['clearance'];$fields['it_clearance']=$context['clearance'];unset($fields['clearance_pending']);}
             if($legacy_archive!==null)$return['legacy_regular_stock_archive']=$legacy_archive;
             $after=return_stock_identity($return);
@@ -64,6 +68,17 @@ function process_return_stock_action($pdo,string $action,int $id,string $company
                 $fields=array_merge($fields,$return['procurement_assignment']??[],['existing_user'=>$after['name'],'existing_user_name'=>$after['name'],'existing_user_id'=>$after['emp_id'],'existing_user_designation'=>$after['designation'],'existing_dept'=>$after['department'],'existing_section'=>$after['section'],'existing_company'=>$company,'existing_user_email'=>$after['email'],'existing_user_joining_date'=>$after['date_of_joining'],'purchase_for'=>$after['name'],'allocation_scope'=>'employee','old_user'=>$return['previous_holder']['name']??($fields['old_user']??''),'assign_date'=>$date]);
                 $return['state']='reassigned';$return['reassigned_on']=$date;$return['assigned_to']=$after;$return['reassigned_from']='old_stock_in';$fields['old_stock_assignment']=['source'=>'old_stock_in','assigned_on'=>$date,'company'=>$company,'employee'=>$after];$condition_value='Running';$asset_emp_id=$return['asset_emp_id']??null;
 
+            }
+        }
+        $componentId = (int)($return['component_id'] ?? 0);
+        if ($componentId && $action !== 'release') {
+            [$expected, $next] = $action === 'reassign'
+                ? ['old_stock', 'assigned_employee'] : ['assigned_employee', 'old_stock'];
+            $component = $pdo->prepare('UPDATE asset_components SET current_status=?, updated_at=NOW()
+                WHERE id=? AND old_stock_asset_id=? AND company_code=? AND current_status=?');
+            $component->execute([$next, $componentId, $id, $company, $expected]);
+            if ($component->rowCount() !== 1) {
+                throw new RuntimeException('The tracked component status changed. Refresh and try again.');
             }
         }
         $fields['return_stock']=$return;

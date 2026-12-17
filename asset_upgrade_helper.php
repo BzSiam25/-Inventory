@@ -292,6 +292,11 @@ function asset_upgrade_current_configuration(array $asset, array $fields): array
     foreach (asset_upgrade_types() as $key => [$label]) {
         $specs[$key] = $read($key);
     }
+    foreach ($fields as $key => $value) {
+        if (str_starts_with((string)$key, 'other_component:') && is_string($value)) {
+            $specs[$key] = $value;
+        }
+    }
     $labels = [
         'processor' => 'Processor', 'ram' => 'RAM', 'nv' => 'NVMe', 'ssd' => 'SSD', 'hdd' => 'HDD',
         'motherboard' => 'Motherboard', 'gpu' => 'Graphics card', 'display_size' => 'Display size',

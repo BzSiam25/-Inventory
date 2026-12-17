@@ -39,6 +39,20 @@ function asset_exchange_event_types(): array
     ];
 }
 
+function asset_exchange_has_custom_type_names(PDO $pdo): bool
+{
+    static $checked;
+    $checked ??= new WeakMap();
+    return $checked[$pdo] ??= (bool)$pdo->query("SELECT 1 FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='asset_components' AND COLUMN_NAME='component_type_name'")->fetchColumn();
+}
+
+function asset_exchange_component_type_label(array $row): string
+{
+    $type = (string)$row['component_type'];
+    return ($type === 'other' ? ($row['component_type_name'] ?? '') : '') ?: (asset_upgrade_types()[$type][0] ?? strtoupper($type));
+}
+
 function asset_exchange_type_short_code(string $type): string
 {
     return match ($type) {
@@ -193,15 +207,15 @@ function asset_exchange_installed_components(PDO $pdo, string $office, int $asse
         [$office, $assetId]
     )->fetchAll(PDO::FETCH_ASSOC);
 
-    $types = asset_upgrade_types();
-    return array_map(static function (array $row) use ($types): array {
+    return array_map(static function (array $row): array {
         $type = (string)$row['component_type'];
         return [
             'id' => (int)$row['id'],
             'component_code' => (string)$row['component_code'],
             'id_source' => (string)$row['id_source'],
             'component_type' => $type,
-            'component_type_label' => $types[$type][0] ?? strtoupper($type),
+            'component_type_name' => (string)($row['component_type_name'] ?? ''),
+            'component_type_label' => asset_exchange_component_type_label($row),
             'brand_model' => (string)$row['brand_model'],
             'spec_label' => (string)$row['spec_label'],
             'serial_number' => (string)$row['serial_number'],
@@ -400,15 +414,28 @@ function asset_exchange_plan(PDO $pdo, string $office, array $input, bool $lock 
             throw new InvalidArgumentException('Component specification, brand/model, or serial number exceeds maximum length.');
         }
 
-        $fromBefore = trim((string)($sourceSummary['specs'][$compType] ?? ''));
+        $typeName = '';
+        if ($compType === 'other') {
+            $name = $existingComp['component_type_name'] ?? '';
+            if ($name === '') $name = $raw['component_type_name'] ?? '';
+            $typeName = is_string($name) ? trim($name) : '';
+            if ($typeName === '' || mb_strlen($typeName) > 100 || preg_match('/[[:cntrl:]]/u', $typeName)) {
+                throw new InvalidArgumentException('Enter an Other component type name of up to 100 characters.');
+            }
+            if (!asset_exchange_has_custom_type_names($pdo)) {
+                throw new RuntimeException('Apply the Component Exchange schema update before saving a custom component type.');
+            }
+        }
+        $specKey = $typeName !== '' ? 'other_component:' . mb_strtolower($typeName) : $compType;
+        $fromBefore = trim((string)($sourceSummary['specs'][$specKey] ?? ''));
         $fromAfter = trim((string)($raw['from_after_spec'] ?? ''));
         if ($fromAfter === '' || mb_strlen($fromAfter) > 255) {
             throw new InvalidArgumentException('Enter the updated final specification for the source device.');
         }
-        if (isset($specChangesByAsset[$sourceId][$compType]) && $specChangesByAsset[$sourceId][$compType] !== $fromAfter) {
+        if (isset($specChangesByAsset[$sourceId][$specKey]) && $specChangesByAsset[$sourceId][$specKey] !== $fromAfter) {
             throw new InvalidArgumentException('Use one consistent final specification per component type on the source device.');
         }
-        $specChangesByAsset[$sourceId][$compType] = $fromAfter;
+        $specChangesByAsset[$sourceId][$specKey] = $fromAfter;
 
         $toTarget = null;
         $toAsset = null;
@@ -428,15 +455,15 @@ function asset_exchange_plan(PDO $pdo, string $office, array $input, bool $lock 
             }
             $toAsset = $loadedAssets[$toId];
             $toTarget = $loadedSummaries[$toId];
-            $toBefore = trim((string)($toTarget['specs'][$compType] ?? ''));
+            $toBefore = trim((string)($toTarget['specs'][$specKey] ?? ''));
             $toAfter = trim((string)($raw['to_after_spec'] ?? ''));
             if ($toAfter === '' || mb_strlen($toAfter) > 255) {
                 throw new InvalidArgumentException('Enter the updated final specification for the destination device.');
             }
-            if (isset($specChangesByAsset[$toId][$compType]) && $specChangesByAsset[$toId][$compType] !== $toAfter) {
+            if (isset($specChangesByAsset[$toId][$specKey]) && $specChangesByAsset[$toId][$specKey] !== $toAfter) {
                 throw new InvalidArgumentException('Use one consistent final specification per component type on the destination device.');
             }
-            $specChangesByAsset[$toId][$compType] = $toAfter;
+            $specChangesByAsset[$toId][$specKey] = $toAfter;
             $conditionLabel = 'Working';
         } elseif ($eventType === 'old_stock_in') {
             $conditionLabel = trim((string)($raw['condition'] ?? 'Working'));
@@ -463,7 +490,8 @@ function asset_exchange_plan(PDO $pdo, string $office, array $input, bool $lock 
             'component_code_preview' => $componentCodePreview,
             'id_source' => $idSource,
             'component_type' => $compType,
-            'component_type_label' => $componentTypes[$compType][0],
+            'component_type_name' => $typeName,
+            'component_type_label' => $typeName ?: $componentTypes[$compType][0],
             'spec_label' => $specLabel,
             'brand_model' => $brandModel,
             'serial_number' => $serialNumber,
@@ -504,7 +532,7 @@ function asset_exchange_upsert_old_stock_asset(
     $state = $event['condition_label'] === 'Working' ? 'available' : 'repair';
     $type = $event['component_type'];
     $typeLabel = $event['component_type_label'];
-    $itemName = trim($typeLabel . ' - ' . $event['spec_label']);
+    $itemName = mb_substr($typeLabel . ' - ' . $event['spec_label'], 0, 255);
     $returnDate = substr($performedAt, 0, 10);
     $returnPayload = [
         'state' => $state,
@@ -524,6 +552,9 @@ function asset_exchange_upsert_old_stock_asset(
         'returned_from_company' => $office,
         'component_id' => (int)$component['id'],
         'component_code' => (string)$component['component_code'],
+        'component_type' => $type,
+        'component_type_name' => $event['component_type_name'],
+        'spec_label' => $event['spec_label'],
         'extracted_from_asset_id' => (int)$sourceSummary['id'],
         'extracted_from_tag' => (string)$sourceSummary['tag'],
     ];
@@ -613,7 +644,7 @@ function asset_exchange_insert_scrap(
     }
 
     $typeLabel = $event['component_type_label'];
-    $itemName = trim($typeLabel . ' - ' . $event['spec_label']);
+    $itemName = mb_substr($typeLabel . ' - ' . $event['spec_label'], 0, 255);
     $comment = trim(
         'Component Exchange Scrap | Component: ' . $component['component_code']
         . ' | From: ' . ($sourceSummary['tag'] ?: ('Asset #' . $sourceSummary['id']))
@@ -741,6 +772,11 @@ function asset_exchange_confirm(PDO $pdo, string $office, array $input, string $
                     'component_code' => $componentCode,
                     'old_stock_asset_id' => null,
                 ];
+            }
+
+            if ($event['component_type_name'] !== '' && empty($comp['component_type_name'])) {
+                asset_upgrade_query($pdo, 'UPDATE asset_components SET component_type_name=? WHERE id=? AND company_code=?',
+                    [$event['component_type_name'], $compId, $office]);
             }
 
             $oldStockAssetId = null;
@@ -1008,7 +1044,7 @@ function asset_exchange_component_list(PDO $pdo, string $office, array $filters)
         $params[] = $type;
     }
     $status = is_string($filters['status'] ?? null) ? trim($filters['status']) : '';
-    if (in_array($status, ['installed', 'old_stock', 'scrapped'], true)) {
+    if (in_array($status, ['installed', 'old_stock', 'scrapped', 'assigned_employee'], true)) {
         $where .= ' AND c.current_status = ?';
         $params[] = $status;
     }
@@ -1075,13 +1111,14 @@ function asset_exchange_batch_detail(PDO $pdo, string $office, int $batchId): ?a
         return null;
     }
 
+    $typeNameField = asset_exchange_has_custom_type_names($pdo) ? ', c.component_type_name' : '';
     $events = asset_upgrade_query(
         $pdo,
-        'SELECT e.*, c.component_code, c.id_source, c.spec_label, c.brand_model, c.serial_number
+        "SELECT e.*, c.component_code, c.id_source, c.spec_label, c.brand_model, c.serial_number$typeNameField
          FROM asset_component_events e
          JOIN asset_components c ON c.id = e.component_id
          WHERE e.batch_id = ?
-         ORDER BY e.id ASC',
+         ORDER BY e.id ASC",
         [$batchId]
     )->fetchAll(PDO::FETCH_ASSOC);
 

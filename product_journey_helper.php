@@ -809,8 +809,10 @@ function journey_asset_upgrades(PDO $pdo, int $assetId): array
 
 function journey_component_exchanges(PDO $pdo, int $assetId): array
 {
+    require_once __DIR__ . '/asset_exchange_helper.php';
+    $typeNameField = asset_exchange_has_custom_type_names($pdo) ? ', c.component_type_name' : '';
     try {
-        $query = $pdo->prepare("SELECT e.*, c.component_code, c.spec_label
+        $query = $pdo->prepare("SELECT e.*, c.component_code, c.spec_label$typeNameField
             FROM asset_component_events e
             JOIN asset_components c ON c.id = e.component_id
             WHERE e.event_type IN ('transfer_to_device', 'old_stock_in', 'scrap')
@@ -829,7 +831,7 @@ function journey_component_exchanges(PDO $pdo, int $assetId): array
         $id = (int)$row['id'];
         $performed = journey_recorded_datetime($row['performed_at']);
         $isOutgoing = (int)$row['from_asset_id'] === $assetId;
-        $typeLabel = strtoupper((string)$row['component_type']);
+        $typeLabel = ($row['component_type_name'] ?? '') ?: strtoupper((string)$row['component_type']);
         $code = (string)$row['component_code'];
         $canOpen = inventory_can_module($pdo, 'asset_upgrades') && check_company_access($row['company_code']);
 

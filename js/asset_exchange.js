@@ -130,7 +130,9 @@
 
     function refreshRowSpecs(row, forceAutoSpec = false) {
         const field = name => row.querySelector(`[data-field="${name}"]`);
-        const compType = field('component_type').value;
+        const type = field('component_type').value;
+        const typeName = field('component_type_name').value.trim();
+        const compType = type === 'other' ? 'other_component:' + typeName.toLowerCase() : type;
         const rawSpec = sourceDevice ? (sourceDevice.specs[compType] || '') : '';
         field('from_before').value = sourceDevice ? (rawSpec || 'Not recorded') : '';
 
@@ -147,6 +149,16 @@
         const toAssetId = Number(field('to_asset_id').value || 0);
         const target = targetCache.get(toAssetId);
         field('to_before').value = target ? (target.specs[compType] || 'Not recorded') : '';
+    }
+
+    function updateCustomType(row, trackedName = '') {
+        const isOther = row.querySelector('[data-field="component_type"]').value === 'other';
+        const name = row.querySelector('[data-field="component_type_name"]');
+        row.querySelector('[data-field="component_type_name_wrap"]').hidden = !isOther;
+        name.disabled = !isOther;
+        name.required = isOther;
+        name.readOnly = !!trackedName;
+        name.value = trackedName;
     }
 
     function applyEventPanelVisibility(row) {
@@ -170,6 +182,7 @@
 
         populateComponentSelect(row, false);
         applyEventPanelVisibility(row);
+        updateCustomType(row);
 
         field('event_type').addEventListener('change', () => {
             invalidate();
@@ -187,17 +200,21 @@
                 field('spec_label').dataset.autoSpec = '';
                 field('brand_model').value = comp.brand_model || '';
                 field('serial_number').value = comp.serial_number || '';
+                updateCustomType(row, comp.component_type_name || '');
                 refreshRowSpecs(row);
             } else {
                 field('component_type').disabled = false;
+                updateCustomType(row);
                 refreshRowSpecs(row, true);
             }
         });
 
         field('component_type').addEventListener('change', () => {
             invalidate();
+            updateCustomType(row);
             refreshRowSpecs(row);
         });
+        field('component_type_name').addEventListener('input', () => refreshRowSpecs(row));
 
         const targetCategory = field('to_category_id');
         const targetSearch = field('to_device_search');
@@ -360,6 +377,7 @@
         for (const row of lines.children) {
             populateComponentSelect(row, false);
             row.querySelector('[data-field="component_type"]').disabled = false;
+            updateCustomType(row);
             refreshRowSpecs(row, true);
         }
     }
@@ -374,6 +392,7 @@
         for (const row of lines.children) {
             populateComponentSelect(row, false);
             row.querySelector('[data-field="component_type"]').disabled = false;
+            updateCustomType(row);
             refreshRowSpecs(row, true);
         }
     }
@@ -606,6 +625,7 @@
                 event_type: eventType,
                 component_id: cid || null,
                 component_type: field('component_type').value,
+                component_type_name: field('component_type_name').value.trim(),
                 spec_label: field('spec_label').value.trim(),
                 brand_model: field('brand_model').value.trim(),
                 serial_number: field('serial_number').value.trim(),

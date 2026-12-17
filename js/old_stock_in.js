@@ -214,6 +214,14 @@
                     assignPartBtn.textContent = 'Assign to device';
                     assignPartBtn.addEventListener('click', () => openPartAssignment(a));
                     buttons.append(assignPartBtn);
+                    if (a.component_type === 'other') {
+                        const assignEmployeeBtn = document.createElement('button');
+                        assignEmployeeBtn.type = 'button';
+                        assignEmployeeBtn.className = 'btn btn-sm btn-outline-primary';
+                        assignEmployeeBtn.textContent = 'Assign to employee';
+                        assignEmployeeBtn.addEventListener('click', () => openAssignment(a, 'reassign'));
+                        buttons.append(assignEmployeeBtn);
+                    }
                 } else {
                     const assignBtn = document.createElement('button');
                     assignBtn.type = 'button';
@@ -504,7 +512,8 @@
         $('oldStockAssignId').value = a.id;
         $('oldStockAssignVersion').value = a.version;
         $('oldStockAssignAction').value = action;
-        $('oldStockAssignTitle').textContent = action === 'release' ? 'Complete repair' : 'Assign device from Old Stock';
+        $('oldStockAssignTitle').textContent = action === 'release' ? 'Complete repair'
+            : (isPart(a) ? 'Assign component to employee' : 'Assign device from Old Stock');
         $('oldStockAssignAsset').textContent = a.item + ' · ' + a.tag;
         $('oldStockAssignOrigin').textContent = [a.purchase_origin.name, a.purchase_origin.emp_id].filter(Boolean).join(' · ') || 'Not recorded';
         $('oldStockAssignPrevious').textContent = [a.previous?.name, a.previous?.emp_id].filter(Boolean).join(' · ') || 'Not recorded';

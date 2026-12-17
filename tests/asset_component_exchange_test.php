@@ -7,6 +7,8 @@ inventory_qa_connection();
 require_once __DIR__ . '/../config.php';
 require_once __DIR__ . '/../asset_exchange_helper.php';
 require_once __DIR__ . '/../product_journey_helper.php';
+require_once __DIR__ . '/../return_stock_helper.php';
+require_once __DIR__ . '/../stock_out_ledger_helper.php';
 
 asset_upgrade_install_schema($pdo);
 asset_exchange_install_schema($pdo);
@@ -30,6 +32,7 @@ $createdAssetIds = [];
 $createdBatchIds = [];
 $createdComponentIds = [];
 $createdScrapSerials = [];
+$receiverId = null;
 
 try {
     // Seed 3 test Desktop PCs
@@ -192,6 +195,60 @@ try {
     assert_true(count($j2) === 2, 'PC2 Product Journey should have 2 component exchange events (RAM in from PC1, RAM out to PC3)');
     assert_true(count($j3) === 1, 'PC3 Product Journey should have 1 component exchange event (RAM in from PC2)');
 
+    $other = $mixedInput;
+    $other['events'] = [array_replace($mixedInput['events'][0], [
+        'component_type' => 'other', 'spec_label' => 'Intel AX200', 'brand_model' => 'Intel',
+    ])];
+    try {
+        asset_exchange_plan($pdo, $office, $other);
+        throw new RuntimeException('Other component accepted a blank type name');
+    } catch (InvalidArgumentException $error) {
+        assert_true(str_contains($error->getMessage(), 'type name'), 'Other component failed for the wrong reason');
+    }
+    $other['events'][0]['component_type_name'] = 'Wi-Fi card';
+    $plan = asset_exchange_plan($pdo, $office, $other);
+    assert_true($plan['events'][0]['component_type_label'] === 'Wi-Fi card', 'Preview omitted the custom type name');
+    $result = asset_exchange_confirm($pdo, $office, $other + [
+        'preview_token' => asset_exchange_preview_token($plan, $secret), 'request_key' => bin2hex(random_bytes(20)),
+    ], $operator, $secret);
+    $createdBatchIds[] = (int)$result['batch_id'];
+    $componentId = (int)$result['components'][0]['id'];
+    $createdComponentIds[] = $componentId;
+    $component = asset_exchange_component_detail($pdo, $office, $componentId)['component'];
+    $partId = (int)$component['old_stock_asset_id'];
+    $createdAssetIds[] = $partId;
+    assert_true($component['component_type_name'] === 'Wi-Fi card', 'Custom type name was not saved');
+
+    $receiver = random_int(80000000, 89999999);
+    $pdo->prepare("INSERT INTO employee_info (emp_id, name, company) VALUES (?, 'QA Component Receiver', 'HO')")->execute([$receiver]);
+    $receiverId = $receiver;
+    $_SESSION = ['logged_in'=>true, 'role'=>'super_admin', 'is_super_admin'=>true, 'factory_name'=>$office, 'emp_id'=>'0'];
+    $query = $pdo->prepare('SELECT * FROM assets WHERE id=?');
+    $query->execute([$partId]);
+    $asset = $query->fetch(PDO::FETCH_ASSOC);
+    assert_true($asset['item_name'] === 'Wi-Fi card - Intel AX200', 'Old Stock In asset lost its custom type');
+    $date = substr($nowDhaka, 0, 10);
+    process_return_stock_action($pdo, 'reassign', $partId, $office, [
+        'date'=>$date, 'version'=>internal_asset_version($asset), 'employee_id'=>(string)$receiver,
+    ]);
+    $query->execute([$partId]);
+    $asset = $query->fetch(PDO::FETCH_ASSOC);
+    assert_true(asset_upgrade_fields($asset)['existing_user_id'] === (string)$receiver, 'Employee assignment did not update the asset');
+    $issue = $pdo->prepare('SELECT s.emp_id, s.source_type, o.status FROM stock_out s JOIN old_stock_in o ON o.id=s.old_stock_in_id WHERE s.asset_id=?');
+    $issue->execute([$partId]);
+    $issued = $issue->fetch(PDO::FETCH_ASSOC);
+    assert_true($issued === ['emp_id'=>(string)$receiver,'source_type'=>'old_stock_in','status'=>'assigned'], 'Missing linked stock issue');
+    $stockOut = stock_out_collect_ledger($pdo, ['company'=>$office,'source'=>'old_stock','search'=>$asset['purbani_serial_number']])['records'];
+    assert_true(count($stockOut) === 1 && $stockOut[0]['source_label'] === 'From Old Stock In', 'Missing Stock Out tag');
+    assert_true(asset_exchange_component_detail($pdo, $office, $componentId)['component']['current_status'] === 'assigned_employee',
+        'Tracked part still appears in stock after employee assignment');
+    process_return_stock_action($pdo, 'return', $partId, $office, [
+        'date'=>$date, 'version'=>internal_asset_version($asset), 'state'=>'available', 'condition'=>'Working', 'location'=>'IT Store',
+    ]);
+    assert_true(asset_exchange_component_detail($pdo, $office, $componentId)['component']['current_status'] === 'old_stock',
+        'A subsequent employee return did not restore tracked stock');
+    echo "- Named Other component, employee issue, Stock Out tag and subsequent return: OK\n";
+
     echo "ALL COMPONENT EXCHANGE INTEGRATION TESTS PASSED!\n";
     echo "- Multi-hop PC1 -> PC2 -> PC3 RAM transfer: OK ({$ramCompCode})\n";
     echo "- Mixed batch (Old Stock In + Scrap) on PC1: OK (TEST-EXCH-PC1-SSD-01, TEST-EXCH-PC1-HDD-01)\n";
@@ -212,7 +269,13 @@ try {
     }
     if ($createdAssetIds) {
         $in = implode(',', array_fill(0, count($createdAssetIds), '?'));
+        $pdo->prepare("DELETE FROM transfer_history WHERE JSON_VALID(internal_transfer_details)
+            AND CAST(JSON_UNQUOTE(JSON_EXTRACT(internal_transfer_details,'$.asset_id')) AS UNSIGNED) IN ($in)")->execute($createdAssetIds);
+        $pdo->prepare("DELETE FROM stock_out WHERE asset_id IN ($in) AND source_type='old_stock_in'")->execute($createdAssetIds);
         $pdo->prepare("DELETE FROM old_stock_in WHERE asset_id IN ($in)")->execute($createdAssetIds);
         $pdo->prepare("DELETE FROM assets WHERE id IN ($in)")->execute($createdAssetIds);
+    }
+    if ($receiverId !== null) {
+        $pdo->prepare('DELETE FROM employee_info WHERE emp_id=?')->execute([$receiverId]);
     }
 }

@@ -195,7 +195,7 @@ $eventTypes = asset_exchange_event_types();
     <title>Asset Upgrades | Purbani IT Inventory</title>
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/css/bootstrap.min.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
-    <link rel="stylesheet" href="css/asset_upgrades.css?v=15">
+    <link rel="stylesheet" href="css/asset_upgrades.css?v=16">
     <link rel="stylesheet" href="css/asset_live_search.css">
 </head>
 <body><div class="container-fluid p-0"><div class="row g-0">
@@ -297,7 +297,7 @@ $eventTypes = asset_exchange_event_types();
                 <section class="upgrade-card">
                     <div class="upgrade-card-heading exchange-event-heading">
                         <div>
-                            <h3><?= $h($types[$ev['component_type']][0] ?? strtoupper($ev['component_type'])) ?> · <code><?= $h($ev['component_code']) ?></code></h3>
+                            <h3><?= $h(asset_exchange_component_type_label($ev)) ?> · <code><?= $h($ev['component_code']) ?></code></h3>
                             <p><?= $h($ev['spec_label']) ?><?= $ev['brand_model'] !== '' ? ' · ' . $h($ev['brand_model']) : '' ?><?= $ev['serial_number'] !== '' ? ' · S/N: ' . $h($ev['serial_number']) : '' ?></p>
                         </div>
                         <div class="exchange-event-actions">
@@ -331,7 +331,7 @@ $eventTypes = asset_exchange_event_types();
             <section class="upgrade-card">
                 <div class="upgrade-card-heading exchange-event-heading">
                     <div>
-                        <h2><code><?= $h($comp['component_code']) ?></code> · <?= $h($types[$comp['component_type']][0] ?? strtoupper($comp['component_type'])) ?></h2>
+                        <h2><code><?= $h($comp['component_code']) ?></code> · <?= $h(asset_exchange_component_type_label($comp)) ?></h2>
                         <p><?= $h($comp['spec_label']) ?><?= $comp['brand_model'] !== '' ? ' · ' . $h($comp['brand_model']) : '' ?><?= $comp['serial_number'] !== '' ? ' · Hardware S/N: ' . $h($comp['serial_number']) : '' ?></p>
                     </div>
                     <span class="exchange-badge exchange-status-<?= $h($comp['current_status']) ?>"><?= $h(ucwords(str_replace('_', ' ', $comp['current_status']))) ?></span>
@@ -345,6 +345,8 @@ $eventTypes = asset_exchange_event_types();
                                 <?= $h($comp['current_asset_tag']) ?><?= $comp['current_asset_model'] ? ' (' . $h($comp['current_asset_model']) . ')' : '' ?>
                             <?php elseif ($comp['current_status'] === 'old_stock'): ?>
                                 Old Stock In (Asset #<?= $h($comp['old_stock_asset_id']) ?>)
+                            <?php elseif ($comp['current_status'] === 'assigned_employee'): ?>
+                                With employee (Asset #<?= $h($comp['old_stock_asset_id']) ?>)
                             <?php else: ?>
                                 Scrapped (Ref: <?= $h($comp['scrap_serial_number']) ?>)
                             <?php endif; ?>
@@ -465,6 +467,9 @@ $eventTypes = asset_exchange_event_types();
                                             </select>
                                         </label>
                                     </div>
+                                    <label class="exchange-other-type" data-field="component_type_name_wrap" hidden>Component type name
+                                        <input class="form-control" data-field="component_type_name" maxlength="100" placeholder="e.g. Wi-Fi card" disabled>
+                                    </label>
                                     <div class="upgrade-fields exchange-row-meta">
                                         <label>Component specification<input class="form-control" data-field="spec_label" maxlength="255" required></label>
                                         <label>Brand / model <span>(optional)</span><input class="form-control" data-field="brand_model" maxlength="255"></label>
@@ -568,6 +573,7 @@ $eventTypes = asset_exchange_event_types();
                             <option value="installed" <?= ($componentFilters['status'] ?? '') === 'installed' ? 'selected' : '' ?>>Installed</option>
                             <option value="old_stock" <?= ($componentFilters['status'] ?? '') === 'old_stock' ? 'selected' : '' ?>>Old Stock In</option>
                             <option value="scrapped" <?= ($componentFilters['status'] ?? '') === 'scrapped' ? 'selected' : '' ?>>Scrapped</option>
+                            <option value="assigned_employee" <?= ($componentFilters['status'] ?? '') === 'assigned_employee' ? 'selected' : '' ?>>Assigned to employee</option>
                         </select>
                     </label>
                     <div class="upgrade-toolbar"><button class="btn btn-outline-primary">Filter</button><a href="<?= $h($componentHistoryUrl()) ?>">Clear</a></div>
@@ -579,7 +585,7 @@ $eventTypes = asset_exchange_event_types();
                         <?php foreach (array_slice($componentRecords, 0, 30) as $row): ?>
                             <tr>
                                 <td><code><?= $h($row['component_code']) ?></code><?php if ($row['serial_number'] !== ''): ?><div class="small text-muted">S/N: <?= $h($row['serial_number']) ?></div><?php endif; ?></td>
-                                <td><strong><?= $h($types[$row['component_type']][0] ?? strtoupper($row['component_type'])) ?></strong> · <?= $h($row['spec_label']) ?></td>
+                                <td><strong><?= $h(asset_exchange_component_type_label($row)) ?></strong> · <?= $h($row['spec_label']) ?></td>
                                 <td>
                                     <span class="exchange-badge exchange-status-<?= $h($row['current_status']) ?>"><?= $h(ucwords(str_replace('_', ' ', $row['current_status']))) ?></span>
                                     <?php if ($row['current_status'] === 'installed' && $row['current_asset_tag']): ?>
@@ -709,5 +715,5 @@ $eventTypes = asset_exchange_event_types();
     </div>
 </main></div></div>
 <script src="js/asset_upgrades.js?v=11" defer></script>
-<script src="js/asset_exchange.js?v=6" defer></script>
+<script src="js/asset_exchange.js?v=7" defer></script>
 </body></html>
