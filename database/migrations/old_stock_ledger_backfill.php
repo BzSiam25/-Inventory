@@ -9,7 +9,7 @@ function migrate_old_stock_ledger(PDO $db): array
     try {
         $assets = $db->query('SELECT id, company_code, category_id, custom_fields FROM assets')
             ->fetchAll(PDO::FETCH_UNIQUE | PDO::FETCH_ASSOC);
-        $events = $db->query("SELECT id, transfer_date, from_company_code, emp_id, internal_transfer_details,
+        $events = $db->query("SELECT id, transfer_date, from_company_code, emp_id, purbani_serial_number, internal_transfer_details,
             (SELECT id FROM categories WHERE slug=CONVERT(transfer_history.category USING utf8mb4) COLLATE utf8mb4_unicode_ci LIMIT 1) AS category_id
             FROM transfer_history WHERE JSON_VALID(internal_transfer_details)
             AND JSON_UNQUOTE(JSON_EXTRACT(internal_transfer_details,'$.event')) IN
@@ -31,7 +31,8 @@ function migrate_old_stock_ledger(PDO $db): array
             $date = (string)(($event['handover_date'] ?? '') ?: substr($history['transfer_date'], 0, 10));
             if (!isset($cycles[$key])) {
                 $cycles[$key] = ['asset' => $id, 'category' => $categoryId, 'company' => $company, 'operator' => null,
-                    'details' => ['cycle' => $cycle, 'returned_from_company' => $company]];
+                    'details' => ['cycle' => $cycle, 'returned_from_company' => $company, 'device_name' => $event['item_name'] ?? null,
+                        'asset_tag' => $history['purbani_serial_number']]];
             }
             $details = &$cycles[$key]['details'];
             $details['condition'] = $event['condition'] ?? null;
@@ -81,6 +82,12 @@ function migrate_old_stock_ledger(PDO $db): array
                 }
             }
         }
+        $db->exec("UPDATE old_stock_in o
+            JOIN assets a ON a.id = o.asset_id
+            LEFT JOIN categories c ON c.id = a.category_id
+            SET o.device_name = COALESCE(NULLIF(o.device_name, ''), NULLIF(a.item_name, ''), c.name),
+                o.asset_tag = COALESCE(NULLIF(o.asset_tag, ''), NULLIF(a.purbani_serial_number, ''))
+            WHERE (o.device_name IS NULL OR o.device_name = '' OR o.asset_tag IS NULL OR o.asset_tag = '')");
         $db->commit();
         return ['return_cycles' => $inserted, 'stock_out_rows' => $issued, 'unlinked_history_events' => $missingAssets];
     } catch (Throwable $error) {

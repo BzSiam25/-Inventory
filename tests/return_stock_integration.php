@@ -51,12 +51,14 @@ try{
     $pdo->prepare('UPDATE assets SET custom_fields=? WHERE id=?')->execute([json_encode($f),$asset_id]);
     $run('return');$usage=get_internal_asset_usage($pdo,$asset_id,'HO');it_check($usage['timeline'][count($usage['timeline'])-2]['employee']['kind']==='department','Shared asset return source missing');
     $run('reassign',['employee_id'=>$ids[1]]);it_check($balance()===$start,'Shared return/reassign count incorrect');
-    $issues = $pdo->prepare("SELECT os.asset_id, os.category_id, os.return_cycle, os.status, s.emp_id, s.source_type
+    $issues = $pdo->prepare("SELECT os.asset_id, os.category_id, os.device_name, os.asset_tag, os.return_cycle, os.status, s.emp_id, s.source_type
         FROM old_stock_in os JOIN stock_out s ON s.old_stock_in_id=os.id WHERE os.asset_id=? ORDER BY os.return_cycle");
     $issues->execute([$asset_id]);
     $stored = $issues->fetchAll(PDO::FETCH_ASSOC);
     it_check(array_map('intval', array_column($stored, 'return_cycle')) === [1, 2, 3], 'Return cycles were lost or duplicated');
     it_check(array_map('intval', array_column($stored, 'category_id')) === array_fill(0, 3, (int)$category), 'Category ID was not preserved');
+    it_check(array_column($stored, 'device_name') === array_fill(0, 3, $token), 'Device name was not recorded');
+    it_check(array_column($stored, 'asset_tag') === array_fill(0, 3, $token.'-TAG'), 'Asset Tag was not recorded');
     it_check(array_column($stored, 'emp_id') === [$ids[1], $ids[0], $ids[1]], 'Stock Out recipients were not recorded');
     it_check(array_column($stored, 'source_type') === array_fill(0, 3, 'old_stock_in'), 'Stock Out source was not recorded');
     it_check(array_column($stored, 'status') === array_fill(0, 3, 'assigned'), 'An issued return cycle is still available');

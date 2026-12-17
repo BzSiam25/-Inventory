@@ -798,6 +798,8 @@ CREATE TABLE IF NOT EXISTS old_stock_in (
     id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
     asset_id INT NOT NULL,
     category_id INT NOT NULL,
+    device_name VARCHAR(255) NULL,
+    asset_tag VARCHAR(100) NULL,
     company_code VARCHAR(100) NOT NULL,
     return_cycle INT NOT NULL,
     status ENUM('available','repair','assigned','installed') NOT NULL,

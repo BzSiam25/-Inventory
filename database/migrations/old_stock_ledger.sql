@@ -2,6 +2,8 @@ CREATE TABLE IF NOT EXISTS old_stock_in (
     id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
     asset_id INT NOT NULL,
     category_id INT NOT NULL,
+    device_name VARCHAR(255) NULL,
+    asset_tag VARCHAR(100) NULL,
     company_code VARCHAR(100) NOT NULL,
     return_cycle INT NOT NULL,
     status ENUM('available','repair','assigned','installed') NOT NULL,
@@ -17,6 +19,10 @@ CREATE TABLE IF NOT EXISTS old_stock_in (
     UNIQUE KEY old_stock_asset_cycle (asset_id, company_code, return_cycle),
     KEY old_stock_company_status (company_code, status)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+ALTER TABLE old_stock_in
+    ADD COLUMN IF NOT EXISTS device_name VARCHAR(255) NULL AFTER category_id,
+    ADD COLUMN IF NOT EXISTS asset_tag VARCHAR(100) NULL AFTER device_name;
 
 ALTER TABLE stock_out
     MODIFY COLUMN product_id INT NULL,

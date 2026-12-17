@@ -41,10 +41,16 @@ function old_stock_ledger_save(PDO $pdo, int $assetId, int $categoryId, string $
         $query->execute([...$values, $existing['id']]);
         return (int)$existing['id'];
     }
-    $query = $pdo->prepare('INSERT INTO old_stock_in (asset_id,category_id,company_code,return_cycle,status,
+    $assetLookup = $pdo->prepare("SELECT COALESCE(NULLIF(a.item_name, ''), c.name) AS device_name, a.purbani_serial_number AS asset_tag
+        FROM assets a LEFT JOIN categories c ON c.id=a.category_id WHERE a.id=?");
+    $assetLookup->execute([$assetId]);
+    $asset = $assetLookup->fetch(PDO::FETCH_ASSOC) ?: [];
+    $deviceName = ($details['device_name'] ?? '') ?: ($asset['device_name'] ?? null);
+    $assetTag = ($details['asset_tag'] ?? '') ?: ($asset['asset_tag'] ?? null);
+    $query = $pdo->prepare('INSERT INTO old_stock_in (asset_id,category_id,device_name,asset_tag,company_code,return_cycle,status,
         item_condition,stock_location,previous_employee_id,previous_employee_name,received_on,received_by,
-        return_source,remarks,return_details) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
-    $query->execute([$assetId, $categoryId, $company, $cycle, ...$values]);
+        return_source,remarks,return_details) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
+    $query->execute([$assetId, $categoryId, $deviceName, $assetTag, $company, $cycle, ...$values]);
     return (int)$pdo->lastInsertId();
 }
 
