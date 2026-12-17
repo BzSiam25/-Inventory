@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__.'/internal_transfer_helper.php';
+require_once __DIR__.'/old_stock_ledger_helper.php';
 function ensure_return_stock_schema($pdo): void {
     ensure_internal_transfer_schema($pdo);
 
@@ -19,6 +20,11 @@ function process_return_stock_action($pdo,string $action,int $id,string $company
         $q=$pdo->prepare('SELECT a.*,c.name category_name,c.slug FROM assets a JOIN categories c ON c.id=a.category_id WHERE a.id=? AND a.company_code=? AND a.delete_flag=0 AND a.scrap_flag=0 AND a.transfer_flag=0 FOR UPDATE');$q->execute([$id,$company]);$asset=$q->fetch(PDO::FETCH_ASSOC);
         if(!$asset||!hash_equals(internal_asset_version($asset),$input['version']??''))throw new RuntimeException('Asset changed or is unavailable. Refresh and try again.');
         $fields=json_decode($asset['custom_fields']??'{}',true)?:[];$return=$fields['return_stock']??[];
+        $ledgerInstalled = old_stock_ledger_installed($pdo);
+        if ($ledgerInstalled && $action !== 'return' && $return) {
+            $savedReturn = old_stock_ledger_cycle($pdo, $id, $company, max(1, (int)($return['cycle'] ?? 1)));
+            if ($savedReturn) $return = json_decode($savedReturn['return_details'], true, 512, JSON_THROW_ON_ERROR);
+        }
         if(empty($fields['old_stock_assignment'])&&($return['reassigned_from']??'')==='old_stock_in')$fields['old_stock_assignment']=['source'=>'old_stock_in','assigned_on'=>$return['reassigned_on']??'','company'=>$return['returned_from_company']??$company,'employee'=>$return['assigned_to']??[]];
         $source=($context['source_module']??'')==='it_clearance'?'it_clearance':'internal_transfer';
         $active=in_array($return['state']??'',['available','repair'],true);
@@ -65,7 +71,16 @@ function process_return_stock_action($pdo,string $action,int $id,string $company
 
         $event=['event'=>$action==='return'&&$source==='it_clearance'?'it_clearance_return':'return_stock_'.$action,'asset_id'=>$id,'item_name'=>$asset['item_name'],'brand_model'=>$asset['brand_model'],'hardware_serial'=>$asset['prd_serial_number'],'from'=>$before,'to'=>$after,'previous_holder'=>$return['previous_holder']??null,'handover_date'=>$date,'note'=>$note,'condition'=>$return['condition'],'location'=>$return['location'],'source_module'=>$action==='return'?$source:'old_stock_in','destination_module'=>$action==='reassign'?'employee':'old_stock_in','cycle'=>$return['cycle']??1];
         if($action==='return'&&$source==='it_clearance')$event['clearance']=$context['clearance'];
+        $event['category_id'] = (int)$asset['category_id'];
         $pdo->prepare('INSERT INTO transfer_history (transfer_date,transfer_datetime,from_company_code,to_location,category,purbani_serial_number,serial_no,emp_id,internal_transfer_details) VALUES (NOW(),NOW(),?,?,?,?,?,?,?)')->execute([$company,$company,$asset['slug'],$asset['purbani_serial_number'],(int)($asset['serial_no']??0),$_SESSION['emp_id']??'0',json_encode($event,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR)]);
+        $historyId = (int)$pdo->lastInsertId();
+        if ($ledgerInstalled) {
+            $returnId = old_stock_ledger_save($pdo, $id, (int)$asset['category_id'], $company, $return,
+                $action === 'return' ? (string)($_SESSION['emp_id'] ?? '') : null);
+            if ($action === 'reassign') {
+                old_stock_ledger_issue($pdo, $returnId, $id, (int)$asset['category_id'], $company, $event, $historyId);
+            }
+        }
         if($own)$pdo->commit();else $pdo->exec('RELEASE SAVEPOINT old_stock_action');
     }catch(Throwable $e){if($pdo->inTransaction()){if($own)$pdo->rollBack();else{$pdo->exec('ROLLBACK TO SAVEPOINT old_stock_action');$pdo->exec('RELEASE SAVEPOINT old_stock_action');}}throw $e;}
 }

@@ -207,6 +207,7 @@ try {
         asset_upgrade_query($pdo, 'DELETE FROM asset_upgrades WHERE target_asset_id = ?', [$targetId]);
     }
     foreach ([$targetId, $partId, $crossPartId] as $assetId) {
+        asset_upgrade_query($pdo, 'DELETE FROM old_stock_in WHERE asset_id = ?', [$assetId]);
         asset_upgrade_query($pdo, 'DELETE FROM assets WHERE id = ?', [$assetId]);
     }
     foreach ($stockIds as $stockId) {

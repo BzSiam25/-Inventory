@@ -36,7 +36,7 @@ try {
         $missing = (int)$db->query("SELECT COUNT(*) FROM (
             SELECT product_id FROM stock_in UNION SELECT product_id FROM stock_out
             UNION SELECT product_id FROM branch_stocks WHERE company_name <> ''
-        ) refs LEFT JOIN products p ON p.id=refs.product_id WHERE p.id IS NULL")->fetchColumn();
+        ) refs LEFT JOIN products p ON p.id=refs.product_id WHERE refs.product_id IS NOT NULL AND p.id IS NULL")->fetchColumn();
         if ($missing) throw new RuntimeException('Some stock rows reference missing products. Legacy storage was retained.');
         $unbalanced = $db->query("SELECT COUNT(*) FROM products p WHERE NOT (p.current_stock <=>
             COALESCE((SELECT SUM(b.current_stock) FROM branch_stocks b WHERE b.product_id=p.id AND b.company_name<>''),0))")->fetchColumn();
@@ -55,7 +55,7 @@ try {
             foreach (['stock_in', 'stock_out'] as $table) {
                 $db->exec("UPDATE $table s JOIN branch_stocks c ON c.product_id=s.product_id AND c.company_name=''
                     SET s.catalog_snapshot=$snapshotSql WHERE s.catalog_snapshot IS NULL");
-                if ($db->query("SELECT COUNT(*) FROM $table WHERE catalog_snapshot IS NULL")->fetchColumn()) {
+                if ($db->query("SELECT COUNT(*) FROM $table WHERE product_id IS NOT NULL AND catalog_snapshot IS NULL")->fetchColumn()) {
                     throw new RuntimeException('Stock snapshot verification failed. Legacy storage was retained.');
                 }
             }
@@ -92,7 +92,7 @@ try {
                 OR NOT (p.current_stock <=> COALESCE((SELECT SUM(b.current_stock) FROM branch_stocks b
                     WHERE b.product_id=p.id AND b.company_name<>''),0))")->fetchColumn();
             foreach (['stock_in', 'stock_out'] as $table) {
-                $changed += (int)$db->query("SELECT COUNT(*) FROM $table WHERE catalog_snapshot IS NULL")->fetchColumn();
+                $changed += (int)$db->query("SELECT COUNT(*) FROM $table WHERE product_id IS NOT NULL AND catalog_snapshot IS NULL")->fetchColumn();
             }
             if ($changed) throw new RuntimeException('Stock changed during migration. Legacy storage was retained.');
             $db->exec('DROP TABLE products');

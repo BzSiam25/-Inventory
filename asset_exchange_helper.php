@@ -497,8 +497,10 @@ function asset_exchange_upsert_old_stock_asset(
     array $component,
     array $event,
     array $sourceSummary,
-    string $performedAt
+    string $performedAt,
+    string $operator
 ): int {
+    require_once __DIR__ . '/old_stock_ledger_helper.php';
     $state = $event['condition_label'] === 'Working' ? 'available' : 'repair';
     $type = $event['component_type'];
     $typeLabel = $event['component_type_label'];
@@ -553,6 +555,9 @@ function asset_exchange_upsert_old_stock_asset(
                     $office,
                 ]
             );
+            if (old_stock_ledger_installed($pdo)) {
+                old_stock_ledger_save($pdo, $existingOldStockId, (int)$existing['category_id'], $office, $returnPayload, $operator);
+            }
             return $existingOldStockId;
         }
     }
@@ -584,7 +589,11 @@ function asset_exchange_upsert_old_stock_asset(
             asset_upgrade_json($fields),
         ]
     );
-    return (int)$pdo->lastInsertId();
+    $assetId = (int)$pdo->lastInsertId();
+    if (old_stock_ledger_installed($pdo)) {
+        old_stock_ledger_save($pdo, $assetId, $catId, $office, $returnPayload, $operator);
+    }
+    return $assetId;
 }
 
 function asset_exchange_insert_scrap(
@@ -753,7 +762,7 @@ function asset_exchange_confirm(PDO $pdo, string $office, array $input, string $
                     [$toAssetId, $now, $compId]
                 );
             } elseif ($event['event_type'] === 'old_stock_in') {
-                $oldStockAssetId = asset_exchange_upsert_old_stock_asset($pdo, $office, $comp, $event, $source, $plan['performed_at']);
+                $oldStockAssetId = asset_exchange_upsert_old_stock_asset($pdo, $office, $comp, $event, $source, $plan['performed_at'], $operator);
                 asset_upgrade_query(
                     $pdo,
                     "UPDATE asset_components SET current_status = 'old_stock', current_asset_id = NULL, old_stock_asset_id = ?, updated_at = ? WHERE id = ?",

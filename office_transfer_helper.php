@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__.'/internal_transfer_helper.php';
 require_once __DIR__.'/stock_purchase_provenance.php';
+require_once __DIR__.'/old_stock_ledger_helper.php';
 
 require_once __DIR__.'/employee_lookup_helper.php';
 function office_employee_companies(string $company): array {return employee_company_aliases($company);}
@@ -112,8 +113,16 @@ function old_stock_classify_item(array $asset, array $fields, array $returned): 
 }
 function old_stock_assets($pdo,string $company): array {
     if(!check_company_access($company))throw new RuntimeException('Company access denied.');
+    $returns = [];
+    if (old_stock_ledger_installed($pdo)) {
+        $ledger = $pdo->prepare('SELECT asset_id, return_details FROM old_stock_in WHERE company_code=? ORDER BY return_cycle DESC');
+        $ledger->execute([$company]);
+        foreach ($ledger->fetchAll(PDO::FETCH_ASSOC) as $entry) {
+            $returns[(int)$entry['asset_id']] ??= json_decode($entry['return_details'], true, 512, JSON_THROW_ON_ERROR);
+        }
+    }
     $q=$pdo->prepare('SELECT a.*,c.name category_name,c.slug FROM assets a JOIN categories c ON c.id=a.category_id WHERE a.company_code=? AND a.delete_flag=0 AND a.scrap_flag=0 ORDER BY a.id DESC');$q->execute([$company]);$rows=[];
-    foreach($q->fetchAll(PDO::FETCH_ASSOC) as $asset){$fields=json_decode($asset['custom_fields']??'{}',true)?:[];$office=$fields['office_transfer']??[];$returned=$fields['return_stock']??[];if($returned&&($returned['returned_from_company']??$company)!==$company)$returned=[];if(in_array($returned['state']??'',['reassigned','installed_component'],true))continue;
+    foreach($q->fetchAll(PDO::FETCH_ASSOC) as $asset){$fields=json_decode($asset['custom_fields']??'{}',true)?:[];$office=$fields['office_transfer']??[];$returned=$returns[(int)$asset['id']]??$fields['return_stock']??[];if($returned&&($returned['returned_from_company']??$company)!==$company)$returned=[];if(in_array($returned['state']??'',['reassigned','installed_component'],true))continue;
         if($returned){$src=($returned['source']??'')==='component_exchange'?'component_exchange':(($returned['source_module']??'')==='it_clearance'?'it_clearance':'internal_return');$office=['from_company'=>$company,'to_company'=>$company,'received_on'=>$returned['returned_on']??'','source'=>$src];}
         if(($office['to_company']??'')!==$company){
             // Older office transfers have no user snapshot. Match only the exact destination tag/category.

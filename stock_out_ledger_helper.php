@@ -1,4 +1,6 @@
 <?php
+
+require_once __DIR__ . '/old_stock_ledger_helper.php';
 /**
  * Unified Stock Out Ledger Helper
  * Combines dispatches from BOTH:
@@ -100,14 +102,15 @@ function stock_out_collect_ledger(PDO $pdo, array $options, array $companyNamesM
     } catch (Throwable $e) {}
 
     $allRecords = [];
+    $hasOldStockLedger = old_stock_ledger_installed($pdo);
 
     // ------------------------------------------------------------------
     // 1. NEW STOCK IN -> STOCK OUT (`stock_out` table)
     // ------------------------------------------------------------------
     $soParams = [];
-    $soWhere = '1=1';
+    $soWhere = $hasOldStockLedger ? "s.source_type <> 'old_stock_in'" : '1=1';
     if ($selectedCompany !== 'ALL') {
-        $soWhere = 'UPPER(TRIM(COALESCE(NULLIF(s.company_code, ""), "HO"))) = :comp';
+        $soWhere .= ' AND UPPER(TRIM(COALESCE(NULLIF(s.company_code, ""), "HO"))) = :comp';
         $soParams[':comp'] = $selectedCompany;
     }
     $soSql = "
@@ -263,6 +266,10 @@ function stock_out_collect_ledger(PDO $pdo, array $options, array $companyNamesM
         $thWhere .= " AND UPPER(TRIM(th.from_company_code)) = :comp";
         $thParams[':comp'] = $selectedCompany;
     }
+    $ledgerFields = $hasOldStockLedger ? 's.id AS stock_out_id, os.return_details AS ledger_return_details,' : '';
+    $ledgerJoins = $hasOldStockLedger ? "LEFT JOIN stock_out s ON s.transfer_history_id = th.id AND s.source_type = 'old_stock_in'
+        LEFT JOIN old_stock_in os ON os.id = s.old_stock_in_id" : '';
+    $categoryId = $hasOldStockLedger ? 'COALESCE(s.category_id, a.category_id)' : 'a.category_id';
     $thSql = "
         SELECT
             th.id,
@@ -274,6 +281,7 @@ function stock_out_collect_ledger(PDO $pdo, array $options, array $companyNamesM
             th.purbani_serial_number AS th_psn,
             th.emp_id AS recorded_by_emp_id,
             th.internal_transfer_details,
+            {$ledgerFields}
             a.id AS asset_id,
             a.item_name AS asset_item_name,
             a.brand_model AS asset_brand_model,
@@ -285,9 +293,10 @@ function stock_out_collect_ledger(PDO $pdo, array $options, array $companyNamesM
             a.custom_fields AS asset_custom_fields,
             c.name AS category_display
         FROM transfer_history th
+        {$ledgerJoins}
         LEFT JOIN assets a
             ON a.id = CAST(JSON_UNQUOTE(JSON_EXTRACT(IF(JSON_VALID(th.internal_transfer_details), th.internal_transfer_details, '{}'), '$.asset_id')) AS UNSIGNED)
-        LEFT JOIN categories c ON c.id = a.category_id
+        LEFT JOIN categories c ON c.id = {$categoryId}
         WHERE {$thWhere}
         ORDER BY th.transfer_datetime DESC, th.id DESC
     ";
@@ -303,7 +312,8 @@ function stock_out_collect_ledger(PDO $pdo, array $options, array $companyNamesM
     foreach ($thRows as $tr) {
         $details = json_decode((string)($tr['internal_transfer_details'] ?? '{}'), true) ?: [];
         $assetFields = json_decode((string)($tr['asset_custom_fields'] ?? '{}'), true) ?: [];
-        $returnMeta = is_array($assetFields['return_stock'] ?? null) ? $assetFields['return_stock'] : [];
+        $ledgerMeta = json_decode((string)($tr['ledger_return_details'] ?? ''), true);
+        $returnMeta = is_array($ledgerMeta) ? $ledgerMeta : ($assetFields['return_stock'] ?? []);
 
         $co = strtoupper(trim((string)($tr['from_company_code'] ?: ($tr['to_location'] ?: 'HO'))));
         $to = is_array($details['to'] ?? null) ? $details['to'] : [];
@@ -376,9 +386,9 @@ function stock_out_collect_ledger(PDO $pdo, array $options, array $companyNamesM
 
         $allRecords[] = [
             'record_key' => 'OLD-' . (int)$tr['id'],
-            'raw_id' => (int)$tr['id'],
+            'raw_id' => (int)($tr['stock_out_id'] ?? $tr['id']),
             'source_type' => 'old_stock',
-            'source_label' => 'Old Stock In',
+            'source_label' => 'From Old Stock In',
             'source_origin' => 'Old Stock In · ' . $returnSourceLabel . ($returnedOn !== '' ? (' (Returned ' . $returnedOn . ')') : ''),
             'out_date' => $outDate,
             'created_at' => $createdAt,

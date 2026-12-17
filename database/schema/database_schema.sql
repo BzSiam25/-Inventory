@@ -614,18 +614,46 @@ CREATE TABLE `stock_in_documents` (
 -- Table structure for table `stock_out`
 --
 
+DROP TABLE IF EXISTS old_stock_in;
+CREATE TABLE IF NOT EXISTS old_stock_in (
+    id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    asset_id INT NOT NULL,
+    category_id INT NOT NULL,
+    company_code VARCHAR(100) NOT NULL,
+    return_cycle INT NOT NULL,
+    status ENUM('available','repair','assigned','installed') NOT NULL,
+    item_condition VARCHAR(64) NULL,
+    stock_location VARCHAR(150) NULL,
+    previous_employee_id VARCHAR(100) NULL,
+    previous_employee_name VARCHAR(255) NULL,
+    received_on DATE NULL,
+    received_by VARCHAR(100) NULL,
+    return_source VARCHAR(32) NULL,
+    remarks TEXT NULL,
+    return_details LONGTEXT NOT NULL,
+    UNIQUE KEY old_stock_asset_cycle (asset_id, company_code, return_cycle),
+    KEY old_stock_company_status (company_code, status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 DROP TABLE IF EXISTS `stock_out`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8 */;
 CREATE TABLE `stock_out` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
-  `product_id` int(11) NOT NULL,
+  `product_id` int(11) DEFAULT NULL,
   `quantity` int(11) NOT NULL,
   `out_date` date NOT NULL,
   `emp_id` varchar(100) NOT NULL,
   `remarks` text DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT current_timestamp(),
   `company_code` varchar(100) DEFAULT NULL,
+  source_type varchar(20) NOT NULL DEFAULT 'new_stock_in',
+  asset_id int(11) DEFAULT NULL,
+  category_id int(11) DEFAULT NULL,
+  old_stock_in_id int(11) DEFAULT NULL,
+  transfer_history_id int(11) DEFAULT NULL,
+  UNIQUE KEY stock_out_old_stock_issue (old_stock_in_id),
+  UNIQUE KEY stock_out_old_stock_history (transfer_history_id),
   PRIMARY KEY (`id`)
 ) ENGINE=MyISAM AUTO_INCREMENT=37 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;

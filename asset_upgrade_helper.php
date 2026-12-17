@@ -442,6 +442,7 @@ function asset_upgrade_consume(PDO $pdo, string $office, array $part, int $upgra
     $id = $part['id'];
     $quantity = $part['quantity'];
     if ($part['source'] === 'old') {
+        require_once __DIR__ . '/old_stock_ledger_helper.php';
         $fields = asset_upgrade_fields($row);
         $fields['return_stock']['state'] = 'installed_component';
         $fields['return_stock']['upgrade_id'] = $upgradeId;
@@ -449,6 +450,9 @@ function asset_upgrade_consume(PDO $pdo, string $office, array $part, int $upgra
         $fields['allocation_scope'] = 'stock';
         asset_upgrade_query($pdo, "UPDATE assets SET custom_fields = ?, present_condition = 'Installed Component', updated_at = NOW()
             WHERE id = ? AND company_code = ?", [asset_upgrade_json($fields), $id, $office]);
+        if (old_stock_ledger_installed($pdo)) {
+            old_stock_ledger_save($pdo, $id, (int)$row['category_id'], $office, $fields['return_stock']);
+        }
         return null;
     }
 

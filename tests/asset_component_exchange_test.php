@@ -212,6 +212,7 @@ try {
     }
     if ($createdAssetIds) {
         $in = implode(',', array_fill(0, count($createdAssetIds), '?'));
+        $pdo->prepare("DELETE FROM old_stock_in WHERE asset_id IN ($in)")->execute($createdAssetIds);
         $pdo->prepare("DELETE FROM assets WHERE id IN ($in)")->execute($createdAssetIds);
     }
 }
