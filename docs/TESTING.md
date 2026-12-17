@@ -170,6 +170,20 @@ The isolated migration rehearsal verified that both fields are populated for exi
 
 Commit `b7e57d8` passed **4/4 GitHub Actions checks** across PHP 8.1, PHP 8.2, Docker build and Full QA. The isolated MariaDB and Chromium job finished with **127 passed, 0 failed**. [CI run](https://github.com/BzSiam25/-Inventory/actions/runs/49992407248) · [Full QA log](https://github.com/BzSiam25/-Inventory/actions/runs/49992407248/job/154098994147)
 
+### Other component names and employee assignment
+
+**Exchange & Transfer** requires a **Component type name** for **Other component**. The name and specification are saved separately. An available Other component in **Old Stock In → Parts & Components** can be issued directly to an employee. This updates custody in `assets`, marks the return cycle as assigned, and creates a linked `stock_out` entry with **From Old Stock In**. Returning the part restores its tracked stock status.
+
+For a migration rehearsal, point the `DB_*` configuration at a disposable schema with the Old Stock In migration applied. Run the setup command to add the nullable `component_type_name` column to `asset_components`:
+
+```sh
+php tools/maintenance/setup_asset_upgrades.php
+```
+
+The Component Exchange integration test rejects blank names, verifies the name in Preview and storage, then issues a named part to an employee. It checks the asset holder, the linked Stock Out row and tag, and the part's return to Old Stock In. The GitHub Actions job uses isolated MariaDB and Chromium. [Migration SQL](../database/migrations/asset_component_exchange.sql) · [Component Exchange integration test](../tests/asset_component_exchange_test.php)
+
+Commit `4803b5b` passed **4/4 checks** across PHP 8.1, PHP 8.2, Docker build and Full QA. Full QA finished with **127 passed, 0 failed**. [CI run](https://github.com/BzSiam25/-Inventory/actions/runs/49997805637) · [Full QA log](https://github.com/BzSiam25/-Inventory/actions/runs/49997805637/job/154116536908)
+
 ### Employee Devices report
 
 Search **Product Tracking → Employee Devices** by Employee ID to see current assignments, category counts and device details. The report refreshes every 10 seconds while visible. The mobile table scrolls horizontally and preserves its scroll position on refresh. **Print report** refreshes the information before opening the print dialog. In Chromium, printed pages show the report's **As of** time and omit the browser-added date, page title, URL and page numbers.

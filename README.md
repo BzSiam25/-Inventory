@@ -85,6 +85,12 @@ Deleting a category directly from the database can still delete its linked asset
 - Assigning the device to an employee updates the holder in `assets` and closes the return cycle in the same transaction that records the issue in `stock_out`. The `old_stock_in_id` column links the issue to its return cycle, and the Stock Out page displays **From Old Stock In**.
 - For an existing database, back it up and run the [Old Stock In migration](docs/TESTING.md#old-stock-in-ledger-migration) against the intended database. The migration copies available return and reassignment history into the new structure.
 
+### Name and assign other components
+
+- In **Asset Upgrades → Exchange & Transfer**, choose **Other component** and enter a **Component type name**, such as `Wi-Fi card`. Enter details such as `Intel AX200` in **Component specification**. The saved name appears in component history and Product Journey.
+- To issue the part to an employee, send it to **Old Stock In**, then open **Parts & Components → Assign to employee**. The assignment updates employee custody in `assets`, removes the part from the available list, and records the issue in Stock Out with **From Old Stock In**.
+- Existing installations need the [Component Exchange schema update](docs/TESTING.md#other-component-names-and-employee-assignment) to add `asset_components.component_type_name` before saving custom names.
+
 ## Requirements
 
 - Apache with PHP and PDO MySQL support; PHP 8.1+ is required by the locked spreadsheet dependencies. CI checks PHP 8.1 and 8.2.
@@ -136,6 +142,8 @@ CI validates Composer metadata, lints PHP, runs database-free checks and verifie
 The Old Stock In ledger update (`1a39eb8`) passed **4/4 GitHub Actions checks**. Full QA finished with **127 passed, 0 failed**. [CI run](https://github.com/BzSiam25/-Inventory/actions/runs/49977617218) · [Migration and QA coverage](docs/TESTING.md#old-stock-in-ledger-migration)
 
 The Old Stock In device name and Asset Tag update (`b7e57d8`) passed **4/4 GitHub Actions checks**. Full QA finished with **127 passed, 0 failed**. [CI run](https://github.com/BzSiam25/-Inventory/actions/runs/49992407248) · [Migration and QA coverage](docs/TESTING.md#old-stock-in-device-names-and-asset-tags)
+
+The Other component name and employee assignment update (`4803b5b`) passed **4/4 GitHub Actions checks**. Full QA finished with **127 passed, 0 failed**. [CI run](https://github.com/BzSiam25/-Inventory/actions/runs/49997805637) · [Migration and QA coverage](docs/TESTING.md#other-component-names-and-employee-assignment)
 
 Full QA reruns for `0a78a47` and `4eec9b7` failed because the test schema lacked `asset_components`. The `4eec9b7` rerun also found zero devices in the Old Stock Assignment browser fixture, which expected two. Commit `0827e9e` added QA schema setup and fixture cleanup and restored compatibility with the browser fixture. Documentation commit `5fd5775` passed **4/4 GitHub Actions checks**, with **127 passed, 0 failed** in Full QA. [Rerun and fix details](docs/TESTING.md#component-exchange-and-old-stock-ci-reruns) · [CI run for 5fd5775](https://github.com/BzSiam25/-Inventory/actions/runs/49978616991)
 
