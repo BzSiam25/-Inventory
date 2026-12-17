@@ -195,6 +195,14 @@ try {
     }
 } finally {
     if ($targetId) {
+        try {
+            asset_upgrade_query($pdo, 'DELETE FROM asset_component_events WHERE to_asset_id = ? OR from_asset_id = ?', [$targetId, $targetId]);
+            asset_upgrade_query($pdo, 'DELETE FROM asset_components WHERE current_asset_id = ? OR origin_asset_id = ?', [$targetId, $targetId]);
+        } catch (PDOException $ignored) {
+            if ((int)($ignored->errorInfo[1] ?? 0) !== 1146) {
+                throw $ignored;
+            }
+        }
         asset_upgrade_query($pdo, 'DELETE FROM asset_upgrade_components WHERE upgrade_id IN (SELECT id FROM asset_upgrades WHERE target_asset_id = ?)', [$targetId]);
         asset_upgrade_query($pdo, 'DELETE FROM asset_upgrades WHERE target_asset_id = ?', [$targetId]);
     }

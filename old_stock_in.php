@@ -325,7 +325,7 @@ $todayDhaka = (new DateTimeImmutable('now', new DateTimeZone('Asia/Dhaka')))->fo
     </dialog>
 </main>
 </div></div>
-<script>window.oldStockConfig = <?= json_encode($data, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;</script>
+<script>window.oldStockConfig=<?= json_encode($data, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;</script>
 <script src="js/old_stock_in.js?v=20261215-1"></script>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 </body>

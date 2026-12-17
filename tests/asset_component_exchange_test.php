@@ -2,9 +2,14 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/qa/database.php';
+inventory_qa_connection();
 require_once __DIR__ . '/../config.php';
 require_once __DIR__ . '/../asset_exchange_helper.php';
 require_once __DIR__ . '/../product_journey_helper.php';
+
+asset_upgrade_install_schema($pdo);
+asset_exchange_install_schema($pdo);
 
 function assert_true(bool $condition, string $message): void
 {
