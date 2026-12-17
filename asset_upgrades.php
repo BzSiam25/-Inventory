@@ -195,7 +195,7 @@ $eventTypes = asset_exchange_event_types();
     <title>Asset Upgrades | Purbani IT Inventory</title>
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/css/bootstrap.min.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
-    <link rel="stylesheet" href="css/asset_upgrades.css?v=14">
+    <link rel="stylesheet" href="css/asset_upgrades.css?v=15">
     <link rel="stylesheet" href="css/asset_live_search.css">
 </head>
 <body><div class="container-fluid p-0"><div class="row g-0">
@@ -484,11 +484,18 @@ $eventTypes = asset_exchange_event_types();
                                                     <?php endforeach; ?>
                                                 </select>
                                             </label>
-                                            <label>Destination device
-                                                <select class="form-select" data-field="to_asset_id" disabled>
-                                                    <option value="">Select destination category first…</option>
-                                                </select>
-                                            </label>
+                                            <div class="exchange-destination-picker">
+                                                <label>Search destination devices
+                                                    <input type="search" class="form-control" data-field="to_device_search"
+                                                        placeholder="Employee name, ID, asset tag or serial" maxlength="150" autocomplete="off" disabled>
+                                                </label>
+                                                <label>Destination device
+                                                    <select class="form-select" data-field="to_asset_id" disabled>
+                                                        <option value="">Select destination category first…</option>
+                                                    </select>
+                                                </label>
+                                                <p class="text-muted mb-0" data-field="to_device_status" role="status" hidden></p>
+                                            </div>
                                         </div>
                                         <div class="upgrade-fields exchange-row-target-spec">
                                             <label>Destination current spec<input class="form-control" data-field="to_before" readonly></label>
@@ -702,5 +709,5 @@ $eventTypes = asset_exchange_event_types();
     </div>
 </main></div></div>
 <script src="js/asset_upgrades.js?v=11" defer></script>
-<script src="js/asset_exchange.js?v=5" defer></script>
+<script src="js/asset_exchange.js?v=6" defer></script>
 </body></html>

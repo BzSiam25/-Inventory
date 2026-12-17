@@ -199,42 +199,65 @@
             refreshRowSpecs(row);
         });
 
+        const targetCategory = field('to_category_id');
+        const targetSearch = field('to_device_search');
+        const targetSelect = field('to_asset_id');
+        const targetStatus = field('to_device_status');
+        let targetSearchTimer;
         let targetListRequest = 0;
-        field('to_category_id').addEventListener('change', async () => {
+
+        function scheduleTargetSearch(delay = 0) {
             invalidate();
-            const catId = field('to_category_id').value;
-            const toSelect = field('to_asset_id');
+            clearTimeout(targetSearchTimer);
+            const stamp = ++targetListRequest;
+            const catId = targetCategory.value;
+            const term = targetSearch.value.trim();
+            const excludeId = sourceSelect.value;
             field('to_before').value = '';
+            targetSearch.disabled = !catId;
+            targetSelect.disabled = true;
+            targetStatus.hidden = true;
+            targetStatus.textContent = '';
             if (!catId) {
-                fillSelect(toSelect, [], 'Select destination category first…', formatDeviceLabel);
-                toSelect.disabled = true;
+                fillSelect(targetSelect, [], 'Select destination category first…', formatDeviceLabel);
                 return;
             }
-            toSelect.disabled = true;
-            fillSelect(toSelect, [], 'Loading devices…', formatDeviceLabel);
-            const stamp = ++targetListRequest;
-            try {
-                const params = { category_id: catId };
-                if (sourceDevice?.id) params.exclude_id = String(sourceDevice.id);
-                const devices = await request('exchange_devices', params);
-                if (stamp !== targetListRequest || !row.isConnected) return;
-                fillSelect(
-                    toSelect,
-                    devices,
-                    devices.length ? 'Select destination device…' : 'No eligible devices in this category',
-                    formatDeviceLabel
-                );
-                toSelect.disabled = !devices.length;
-            } catch (err) {
-                if (stamp !== targetListRequest || !row.isConnected) return;
-                fillSelect(toSelect, [], 'Failed to load devices', formatDeviceLabel);
-                message(err.message);
+            fillSelect(targetSelect, [], term ? 'Searching…' : 'Loading devices…', formatDeviceLabel);
+            targetSearchTimer = setTimeout(async () => {
+                try {
+                    const params = { category_id: catId, q: term };
+                    if (excludeId) params.exclude_id = excludeId;
+                    const devices = await request('exchange_devices', params);
+                    if (stamp !== targetListRequest || !row.isConnected) return;
+                    const emptyLabel = term ? 'No matching devices' : 'No eligible devices in this category';
+                    fillSelect(targetSelect, devices, devices.length ? 'Select destination device…' : emptyLabel, formatDeviceLabel);
+                    targetSelect.disabled = !devices.length;
+                    targetStatus.textContent = devices.length ? `${devices.length} matching device${devices.length === 1 ? '' : 's'}` : emptyLabel;
+                    targetStatus.hidden = !term && devices.length > 0;
+                } catch (err) {
+                    if (stamp !== targetListRequest || !row.isConnected) return;
+                    fillSelect(targetSelect, [], 'Failed to load devices', formatDeviceLabel);
+                    targetStatus.hidden = false;
+                    targetStatus.textContent = err.message;
+                }
+            }, delay);
+        }
+
+        targetCategory.addEventListener('change', () => {
+            targetSearch.value = '';
+            scheduleTargetSearch();
+        });
+        targetSearch.addEventListener('input', () => scheduleTargetSearch(200));
+        targetSearch.addEventListener('keydown', event => {
+            if (event.key === 'Enter' && !event.isComposing) {
+                event.preventDefault();
+                if (!targetSelect.disabled) targetSelect.focus();
             }
         });
 
-        field('to_asset_id').addEventListener('change', async () => {
+        targetSelect.addEventListener('change', async () => {
             invalidate();
-            const id = Number(field('to_asset_id').value || 0);
+            const id = Number(targetSelect.value || 0);
             if (!id) {
                 field('to_before').value = '';
                 return;
@@ -247,10 +270,11 @@
             try {
                 const detail = await request('exchange_device', { id: String(id) });
                 targetCache.set(id, detail);
-                if (row.isConnected && Number(field('to_asset_id').value || 0) === id) {
+                if (row.isConnected && Number(targetSelect.value || 0) === id) {
                     refreshRowSpecs(row);
                 }
             } catch (err) {
+                if (!row.isConnected || Number(targetSelect.value || 0) !== id) return;
                 field('to_before').value = '';
                 message(err.message);
             }
@@ -258,6 +282,7 @@
 
         row.querySelector('[data-action="remove"]').addEventListener('click', () => {
             if (lines.children.length === 1) return;
+            clearTimeout(targetSearchTimer);
             row.remove();
             invalidate();
             updateLineControls();
@@ -805,6 +830,13 @@
             return;
         }
         const payload = collectPayload();
+        const missingDestination = Array.from(lines.children).find((row, index) =>
+            payload.events[index].event_type === 'transfer_to_device' && !payload.events[index].to_asset_id);
+        if (missingDestination) {
+            message('Select a destination device for each transfer.');
+            missingDestination.querySelector('[data-field="to_device_search"]').focus();
+            return;
+        }
         setBusy(previewButton, true);
         try {
             const data = await request('exchange_preview', {}, payload);
