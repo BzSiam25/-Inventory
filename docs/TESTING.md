@@ -132,6 +132,19 @@ The first CI attempt for commit `f3685de` ended with the Docker build cancelled.
 
 ## Recorded QA run
 
+### Component exchange and Old Stock CI reruns
+
+Both historical reruns passed the PHP 8.1, PHP 8.2 and Docker build checks. Full QA ran against each original commit. [GitHub rerun behavior](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs)
+
+| Commit and rerun | Full QA result | Failure |
+| --- | --- | --- |
+| [`0a78a47`, attempt 2](https://github.com/BzSiam25/-Inventory/actions/runs/49527322906/attempts/2) | 126 passed, 1 failed | `asset_component_exchange_test.php` queried `asset_components` before that table existed in the isolated QA database. |
+| [`4eec9b7`, attempt 3](https://github.com/BzSiam25/-Inventory/actions/runs/49530265847/attempts/3) | 125 passed, 2 failed | The Component Exchange test hit the same missing table. `old_stock_assignment_ui.cjs` found a device count of zero where its fixture expected two. |
+
+Commit `0827e9e` makes the Component Exchange test verify the isolated QA connection and initialize the asset upgrade and exchange schemas. The asset upgrade test now cleans up its component records and events. The Old Stock page also restores the configuration assignment format expected by the browser fixture. The fix passed **4/4 checks**, with **127 passed, 0 failed** in Full QA. [Fix commit](https://github.com/BzSiam25/-Inventory/commit/0827e9e) · [CI run](https://github.com/BzSiam25/-Inventory/actions/runs/49969994847)
+
+Documentation commit `5fd5775` passed **4/4 checks** across PHP 8.1, PHP 8.2, Docker build and Full QA. The isolated MariaDB and Chromium job finished with **127 passed, 0 failed**. [CI run](https://github.com/BzSiam25/-Inventory/actions/runs/49978616991) · [Full QA log](https://github.com/BzSiam25/-Inventory/actions/runs/49978616991/job/154054028760)
+
 ### Old Stock In ledger migration
 
 The dedicated `old_stock_in` table stores each return cycle with the original `asset_id` and `category_id`, office, previous holder and stock status. Employee reassignment writes a `stock_out` row linked by `old_stock_in_id` and marks the cycle as assigned in the same transaction that updates the holder in `assets`. Stock Out displays **From Old Stock In** for those issues.

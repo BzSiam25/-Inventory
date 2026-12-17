@@ -134,6 +134,8 @@ CI validates Composer metadata, lints PHP, runs database-free checks and verifie
 
 The Old Stock In ledger update (`1a39eb8`) passed **4/4 GitHub Actions checks**. Full QA finished with **127 passed, 0 failed**. [CI run](https://github.com/BzSiam25/-Inventory/actions/runs/49977617218) · [Migration and QA coverage](docs/TESTING.md#old-stock-in-ledger-migration)
 
+Full QA reruns for `0a78a47` and `4eec9b7` failed because the test schema lacked `asset_components`. The `4eec9b7` rerun also found zero devices in the Old Stock Assignment browser fixture, which expected two. Commit `0827e9e` added QA schema setup and fixture cleanup and restored compatibility with the browser fixture. Documentation commit `5fd5775` passed **4/4 GitHub Actions checks**, with **127 passed, 0 failed** in Full QA. [Rerun and fix details](docs/TESTING.md#component-exchange-and-old-stock-ci-reruns) · [CI run for 5fd5775](https://github.com/BzSiam25/-Inventory/actions/runs/49978616991)
+
 The CI rerun for the Old Stock Assignment test fix (`f3685de`) finished with **3 passed, 0 failed**. PHP 8.1 checks, PHP 8.2 checks and Docker build all passed. [GitHub Actions attempt 2](https://github.com/BzSiam25/-Inventory/actions/runs/46841011888/attempts/2)
 
 For the Add Asset update in `b7e3fd3`, GitHub Actions passed PHP 8.1, PHP 8.2, Docker build and Full QA on the first attempt. Full QA finished with **112 passed, 0 failed**, including the Add Asset required-field test. [CI run](https://github.com/BzSiam25/-Inventory/actions/runs/47494926193) · [QA run details](docs/TESTING.md#recorded-qa-run)
