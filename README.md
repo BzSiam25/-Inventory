@@ -81,6 +81,7 @@ Deleting a category directly from the database can still delete its linked asset
 ### Return and reassign a device
 
 - Each return creates an `old_stock_in` record with the original `asset_id`, `category_id`, office, condition, location and return cycle.
+- Each return also saves `device_name` and `asset_tag` so the item can be identified directly in the Old Stock In database table. For an existing ledger, the migration fills blank values from the linked `assets` record.
 - Assigning the device to an employee updates the holder in `assets` and closes the return cycle in the same transaction that records the issue in `stock_out`. The `old_stock_in_id` column links the issue to its return cycle, and the Stock Out page displays **From Old Stock In**.
 - For an existing database, back it up and run the [Old Stock In migration](docs/TESTING.md#old-stock-in-ledger-migration) against the intended database. The migration copies available return and reassignment history into the new structure.
 
@@ -133,6 +134,8 @@ Database and browser checks have additional prerequisites. See [testing](docs/TE
 CI validates Composer metadata, lints PHP, runs database-free checks and verifies the Docker build. The Full QA job runs the integration and browser checks on a freshly initialized MariaDB service with synthetic fixtures. [Full QA from a fresh clone](docs/TESTING.md#full-qa-from-a-fresh-clone)
 
 The Old Stock In ledger update (`1a39eb8`) passed **4/4 GitHub Actions checks**. Full QA finished with **127 passed, 0 failed**. [CI run](https://github.com/BzSiam25/-Inventory/actions/runs/49977617218) · [Migration and QA coverage](docs/TESTING.md#old-stock-in-ledger-migration)
+
+The Old Stock In device name and Asset Tag update (`b7e57d8`) passed **4/4 GitHub Actions checks**. Full QA finished with **127 passed, 0 failed**. [CI run](https://github.com/BzSiam25/-Inventory/actions/runs/49992407248) · [Migration and QA coverage](docs/TESTING.md#old-stock-in-device-names-and-asset-tags)
 
 Full QA reruns for `0a78a47` and `4eec9b7` failed because the test schema lacked `asset_components`. The `4eec9b7` rerun also found zero devices in the Old Stock Assignment browser fixture, which expected two. Commit `0827e9e` added QA schema setup and fixture cleanup and restored compatibility with the browser fixture. Documentation commit `5fd5775` passed **4/4 GitHub Actions checks**, with **127 passed, 0 failed** in Full QA. [Rerun and fix details](docs/TESTING.md#component-exchange-and-old-stock-ci-reruns) · [CI run for 5fd5775](https://github.com/BzSiam25/-Inventory/actions/runs/49978616991)
 
