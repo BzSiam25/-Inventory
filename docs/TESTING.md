@@ -132,6 +132,23 @@ The first CI attempt for commit `f3685de` ended with the Docker build cancelled.
 
 ## Recorded QA run
 
+### Old Stock In ledger migration
+
+The dedicated `old_stock_in` table stores each return cycle with the original `asset_id` and `category_id`, office, previous holder and stock status. Employee reassignment writes a `stock_out` row linked by `old_stock_in_id` and marks the cycle as assigned in the same transaction that updates the holder in `assets`. Stock Out displays **From Old Stock In** for those issues.
+
+QA initialization runs the same migration command used for an existing database. To rehearse the migration, configure the `DB_*` variables above to point to a disposable schema with representative legacy return data, back it up, then run:
+
+```sh
+php tools/maintenance/setup_return_stock.php
+```
+
+The migration reads legacy return details from `assets.custom_fields.return_stock` and return, repair and reassignment events from `transfer_history`. It reports the number of return cycles and Stock Out rows added, along with any history events it could not link. In the isolated migration rehearsal, two return cycles and one linked Stock Out issue were recovered. A second run added zero rows, and the original asset JSON matched its pre-migration checksum. [Schema changes](../database/migrations/old_stock_ledger.sql) · [Backfill code](../database/migrations/old_stock_ledger_backfill.php)
+
+- The return stock integration test checks multiple cycles, category ID preservation, Stock Out recipients, the **From Old Stock In** tag, duplicate assignment rejection and regular stock balances. [Return Stock integration test](../tests/return_stock_integration.php)
+- The IT Clearance integration test checks returns and reassignment through clearance. The Old Stock Assignment browser test verifies that an assigned device leaves the available list while a device under repair stays visible. [IT Clearance test](../tests/it_clearance_integration.php) · [Old Stock Assignment browser test](../tests/old_stock_assignment_ui.cjs)
+
+Commit `1a39eb8` passed **4/4 checks** on GitHub Actions. PHP 8.1, PHP 8.2, Docker build and Full QA all passed. Full QA used isolated MariaDB and Chromium and finished with **127 passed, 0 failed**. [CI run](https://github.com/BzSiam25/-Inventory/actions/runs/49977617218) · [Full QA log](https://github.com/BzSiam25/-Inventory/actions/runs/49977617218/job/154050790552)
+
 ### Employee Devices report
 
 Search **Product Tracking → Employee Devices** by Employee ID to see current assignments, category counts and device details. The report refreshes every 10 seconds while visible. The mobile table scrolls horizontally and preserves its scroll position on refresh. **Print report** refreshes the information before opening the print dialog. In Chromium, printed pages show the report's **As of** time and omit the browser-added date, page title, URL and page numbers.

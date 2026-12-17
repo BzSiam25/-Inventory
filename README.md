@@ -20,7 +20,7 @@ A PHP application for tracking IT devices, procurement and employee custody acro
 - Dedicated service requisitions (`service_requisition.php`) for equipment maintenance and vendor servicing.
 - Regular Stock In and Stock Out, purchase records and stock reports.
 - Person-to-person device transfers within an office, with recorded user history.
-- A **separate Return Transfer Stock In** store for returned devices, repair completion and reassignment.
+- **Old Stock In** tracks each return, repair release and reassignment in a dedicated `old_stock_in` table. Employee issues appear in Stock Out with a **From Old Stock In** tag.
 - Office transfers, recycle-bin recovery, employee directories and administrative logs.
 - Live refresh for stock availability, office counts and transfer lists (normally every 10 seconds).
 - **Bulk upload employee verification** (`bulk_employee_verification.php`) checks uploaded employee columns against `employee_info` and offers a per-sheet **Download Failed Rows** Excel export with row numbers and failure reasons.
@@ -36,11 +36,11 @@ A PHP application for tracking IT devices, procurement and employee custody acro
 | All Table Data | Browse and export company and category records | No for browsing and export |
 | Purchase History | Find purchases, requisitions and documents | No for browsing and export |
 | Stock In | Receive newly purchased devices and shipments | Yes |
-| Stock Out | Issue regular stock | Yes |
+| Stock Out | View regular stock issues and employee assignments from Old Stock In | Yes for regular stock issues |
 | Requisition Due Items | Track partial arrivals, split shop invoices, and record per-unit serials | Yes (creates stock on receiving) |
 | Service Requisition | Request, track and verify external equipment repair and servicing | No (service tracking) |
 | Internal Device Transfer | Hand a device from one employee to another in the same office | No |
-| Return Transfer Stock In | Hold a returned device, track repair and assign it again | No |
+| Old Stock In | Hold a returned device, track repair and assign it again | No |
 | Office Transfer | Move assets between offices | Uses the office-transfer workflow |
 
 Returned devices retain their original asset ID, serials and recorded user history. Regular stock cards and their detail popups exclude returned devices, assigned units and incomplete pending details. Shared department/office assignment screens have been retired; existing assignment records remain stored.
@@ -77,6 +77,12 @@ Deleting a category directly from the database can still delete its linked asset
 - Open **Product Tracking → Employee Devices** and search by Employee ID. The report shows employee details, total devices, category counts and an asset table with horizontal scrolling on mobile. It refreshes every 10 seconds while visible. **Print report** fetches the latest data and prints the report with its **As of** time. Browser-added print date, page title, URL and page numbers are suppressed in Chromium.
 - Use **All Table Data** to reopen recent categories or search the current table. Export selected, filtered or all rows from the open table and choose the columns to include.
 - **Email Info** provides the searchable account directory, CSV export and XLSX import with file selection and drag-and-drop.
+
+### Return and reassign a device
+
+- Each return creates an `old_stock_in` record with the original `asset_id`, `category_id`, office, condition, location and return cycle.
+- Assigning the device to an employee updates the holder in `assets` and closes the return cycle in the same transaction that records the issue in `stock_out`. The `old_stock_in_id` column links the issue to its return cycle, and the Stock Out page displays **From Old Stock In**.
+- For an existing database, back it up and run the [Old Stock In migration](docs/TESTING.md#old-stock-in-ledger-migration) against the intended database. The migration copies available return and reassignment history into the new structure.
 
 ## Requirements
 
@@ -125,6 +131,8 @@ php tests/requisition_vendor_lines.php
 Database and browser checks have additional prerequisites. See [testing](docs/TESTING.md). Integration fixtures use transactions and roll back, but should still run against a disposable test database. Maintenance scripts can modify real data and are not a general test suite.
 
 CI validates Composer metadata, lints PHP, runs database-free checks and verifies the Docker build. The Full QA job runs the integration and browser checks on a freshly initialized MariaDB service with synthetic fixtures. [Full QA from a fresh clone](docs/TESTING.md#full-qa-from-a-fresh-clone)
+
+The Old Stock In ledger update (`1a39eb8`) passed **4/4 GitHub Actions checks**. Full QA finished with **127 passed, 0 failed**. [CI run](https://github.com/BzSiam25/-Inventory/actions/runs/49977617218) · [Migration and QA coverage](docs/TESTING.md#old-stock-in-ledger-migration)
 
 The CI rerun for the Old Stock Assignment test fix (`f3685de`) finished with **3 passed, 0 failed**. PHP 8.1 checks, PHP 8.2 checks and Docker build all passed. [GitHub Actions attempt 2](https://github.com/BzSiam25/-Inventory/actions/runs/46841011888/attempts/2)
 
