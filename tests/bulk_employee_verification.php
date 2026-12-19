@@ -153,6 +153,35 @@ try {
     $asset = $saved->fetch(PDO::FETCH_ASSOC);
     bulk_check($fields['allocation_scope'] === 'employee' && (string) $asset['existing_user_id'] === $second,
         'The employee asset has an incorrect holder.');
+
+    $fromLedger = ['type' => 'ledger_department'];
+    $serverRows = [
+        $row(18, ['Department' => ' it ', 'Section' => 'infrastructure']),
+        $row(19, ['Department' => 'Accounts', 'Section' => 'Payables']),
+        $row(20, ['Department' => 'Accounts', 'Section' => '']),
+        $row(21, ['Department' => 'IT', 'Section' => 'Payables']),
+        $row(22, ['Department' => "Office Only $token", 'Section' => 'Internal']),
+        $row(23, ['Department' => '', 'Section' => 'Infrastructure']),
+        $row(24, ['Department' => 'Accountz', 'Section' => 'Payablez']),
+    ];
+    $serverChoices = array_fill(0, count($serverRows), $fromLedger);
+    $serverChoices[6] = ['type' => 'department', 'department' => 'Accounts', 'section' => 'Payables', 'override' => true];
+    $preview = bulk_import('server', $serverRows, $serverChoices, 'assignment_preview')['results'];
+    bulk_check(array_keys(array_filter($preview, fn($result) => $result['errors'])) === [3, 4, 5], 'Ledger department-and-section preview failed the wrong rows.');
+    bulk_check($preview[0]['department'] === 'IT' && $preview[0]['section'] === 'Infrastructure'
+        && $preview[2]['section'] === '', 'Preview did not resolve each server’s department and section.');
+    $result = bulk_import('server', $serverRows, $serverChoices);
+    bulk_check($result['imported'] === 4 && $result['failed'] === 3, 'Ledger section verification differed at import: ' . json_encode($result));
+    foreach ([18 => ['IT', 'Infrastructure'], 19 => ['Accounts', 'Payables'], 20 => ['Accounts', ''], 24 => ['Accounts', 'Payables']] as $index => [$dept, $section]) {
+        $assetFields->execute([$tags[$index]]);
+        $fields = json_decode($assetFields->fetchColumn(), true);
+        bulk_check($fields['allocation_scope'] === 'department' && $fields['allocation_department'] === $dept
+            && $fields['allocation_section'] === $section && $fields['existing_section'] === $section, 'The wrong department or section was saved.');
+    }
+    foreach ([21, 22, 23] as $index) {
+        $assetFields->execute([$tags[$index]]);
+        bulk_check($assetFields->fetchColumn() === false, 'A failed department or section row was saved.');
+    }
     bulk_check($snapshot() === $directoryBefore, 'The upload changed Manage Employees.');
 } finally {
     if ($tags) {

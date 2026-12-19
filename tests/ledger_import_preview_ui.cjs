@@ -47,12 +47,17 @@ async function main() {
                 const { category, company } = payload;
                 if (payload.mode === 'assignment_options') {
                     assert.equal(company, 'HO');
-                    return route.fulfill({ json: { status: 'success', departments: ['IT', 'Accounts'] } });
+                    return route.fulfill({ json: { status: 'success', departments: ['IT', 'Accounts'], sections: {IT: ['Infrastructure']} } });
                 }
                 if (payload.mode === 'assignment_preview') {
-                    assert.ok(['department', 'employee'].includes(payload.assignments[0]?.type));
+                    assert.ok(['ledger_department', 'employee'].includes(payload.assignments[0]?.type));
                     assert.equal(category, 'laptop');
-                    return route.fulfill({ json: { status: 'success', results: [{errors: [], destination: null}] } });
+                    if (payload.assignments[0].type === 'ledger_department') {
+                        assert.equal(payload.rows[0].department ?? payload.rows[0].existing_dept, 'IT');
+                        assert.equal(payload.rows[0].section ?? payload.rows[0].existing_section, 'Infrastructure');
+                    }
+                    return route.fulfill({ json: { status: 'success', results: [{errors: [], destination: null,
+                        department: payload.assignments[0].type === 'ledger_department' ? 'IT' : '', section: 'Infrastructure'}] } });
                 }
                 assignments.push(...payload.assignments);
                 requests.push(['import', category, company]);
@@ -67,8 +72,8 @@ async function main() {
         const book = XLSX.utils.book_new();
         for (const name of ['Laptop', 'QA Meter', 'Summary']) {
             XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([
-                ['Company Code', 'Brand / Model', 'PRD Serial Number', 'Existing User'],
-                ['HO', 'Fixture Model', `FIXTURE-${name}`, 'Fixture Employee'],
+                ['Company Code', 'Brand / Model', 'PRD Serial Number', 'Existing User', 'Department', 'Section'],
+                ['HO', 'Fixture Model', `FIXTURE-${name}`, 'Fixture Employee', 'IT', 'Infrastructure'],
             ]), name);
         }
 
@@ -94,15 +99,23 @@ async function main() {
         await panel.getByLabel('Product category').selectOption('laptop');
         assert.equal(await panel.getByRole('checkbox', { name: 'Select QA Meter / 2' }).count(), 0);
         assert.equal(await panel.getByRole('cell', { name: 'Laptop', exact: true }).count(), 1);
-        await panel.getByRole('button', { name: 'Check all in category' }).click();
-        await panel.getByLabel('Office department').selectOption('IT');
-        await panel.getByRole('button', { name: 'Apply Department' }).click();
-        await panel.getByRole('button', { name: 'Verify assignments' }).click();
-        await panel.getByRole('cell', { name: 'Verified', exact: true }).waitFor();
+        await panel.getByRole('button', { name: 'Select all in category' }).click();
+        await panel.getByRole('button', { name: 'Use department from Excel' }).click();
+        await panel.getByRole('cell', { name: 'Ready', exact: true }).waitFor();
+        await panel.getByRole('cell', { name: 'IT / Infrastructure', exact: true }).waitFor();
         await panel.getByLabel('Product category').selectOption('qa-meter');
         assert.equal(await panel.getByRole('checkbox', { name: 'Select Laptop / 2' }).count(), 0);
-        await panel.getByRole('button', { name: 'Check all in category' }).click();
-        await panel.getByRole('button', { name: 'Apply Employee' }).click();
+        await panel.getByRole('button', { name: 'Select all in category' }).click();
+        await panel.getByText('Choose one department for selected rows', { exact: true }).click();
+        await panel.getByLabel('Department', { exact: true }).selectOption('IT');
+        await panel.getByLabel('Section (optional)', { exact: true }).selectOption('Infrastructure');
+        await panel.getByRole('button', { name: 'Assign to this department' }).click();
+        await panel.getByRole('cell', { name: 'IT / Infrastructure', exact: true }).waitFor();
+        await panel.getByRole('button', { name: 'Select all in category' }).click();
+        await panel.getByRole('button', { name: 'Reset selected rows' }).click();
+        await panel.getByRole('cell', { name: 'Original Excel values', exact: true }).waitFor();
+        await panel.getByRole('button', { name: 'Select all in category' }).click();
+        await panel.getByRole('button', { name: 'Use employee from Excel' }).click();
         assert.deepEqual(requests.splice(0), [], 'Assignment preview must not write or create categories');
         await start.click();
         await page.locator('#ledgerResultSection').waitFor({ state: 'visible' });
@@ -110,7 +123,7 @@ async function main() {
             ['create', 'laptop', 'LP', true], ['columns', 'laptop'], ['import', 'laptop', 'HO'],
             ['create', 'qa-meter', 'QMET', true], ['columns', 'qa-meter'], ['import', 'qa-meter', 'HO'],
         ]);
-        assert.deepEqual(assignments, [{type: 'department', department: 'IT'}, {type: 'employee'}]);
+        assert.deepEqual(assignments, [{type: 'ledger_department'}, {type: 'employee'}]);
         await page.reload();
         await page.locator('#selCompany').selectOption('HO');
         await page.locator('#selCategory').selectOption('laptop');
@@ -121,12 +134,11 @@ async function main() {
         const single = page.getByRole('region', {name: 'Single Category asset assignments'});
         assert.equal(await single.getByLabel('Product category').inputValue(), 'laptop');
         await single.getByRole('checkbox', {name: 'Select all rows on this page'}).check();
-        await single.getByRole('button', {name: 'Apply Employee'}).click();
-        await single.getByRole('button', {name: 'Verify assignments'}).click();
-        await single.getByRole('cell', {name: 'Verified', exact: true}).waitFor();
+        await single.getByRole('button', {name: 'Use department from Excel'}).click();
+        await single.getByRole('cell', {name: 'Ready', exact: true}).waitFor();
         await page.locator('#btnImport').click();
         await page.locator('#importResult').waitFor({state: 'visible'});
-        assert.deepEqual(assignments.at(-1), {type: 'employee'});
+        assert.deepEqual(assignments.at(-1), {type: 'ledger_department'});
         assert.deepEqual(errors, []);
         console.log('PASS: Single Category and Ledger assignment previews, verification, import payloads, and missing categories.');
     } finally {

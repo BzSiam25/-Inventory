@@ -1,28 +1,51 @@
 function createUploadAssignmentPreview(root, describeRow, prepareRows) {
     root.innerHTML = `
-        <h6 class="fw-bold mb-1">Asset assignments</h6>
-        <p class="small text-secondary mb-2">Check rows and apply an assignment. Unchanged rows use the ledger values.</p>
-        <div class="d-flex flex-wrap align-items-end gap-2 mb-3">
+        <h6 class="fw-bold mb-2">Assign assets</h6>
+        <div class="d-flex flex-wrap align-items-end gap-2 mb-2">
             <label class="small">Product category
                 <select class="form-select form-select-sm" data-role="category"></select>
             </label>
-            <button type="button" class="btn btn-sm btn-outline-secondary" data-role="select-category">Check all in category</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary" data-role="select-category">Select all in category</button>
         </div>
-        <div class="d-flex flex-wrap align-items-end gap-2 mb-2">
-            <button type="button" class="btn btn-sm btn-outline-primary" data-role="employee">Apply Employee</button>
-            <label class="small">Office department
-                <select class="form-select form-select-sm" data-role="department"><option value="">Select department</option></select>
-            </label>
-            <button type="button" class="btn btn-sm btn-outline-primary" data-role="apply">Apply Department</button>
-            <button type="button" class="btn btn-sm btn-outline-secondary" data-role="reset">Use ledger values</button>
-            <button type="button" class="btn btn-sm btn-outline-primary ms-sm-auto" data-role="verify">Verify assignments</button>
+        <p class="small text-secondary mb-3">Select rows in the table below, then choose how to assign them.</p>
+        <div class="row g-2 mb-3">
+            <div class="col-xl-7">
+                <div class="border rounded bg-light p-3 h-100">
+                    <h6 class="fw-bold mb-1">Use each Excel row</h6>
+                    <p class="small text-secondary mb-2">Uses the employee name or ID, or the department and section, from each selected row.</p>
+                    <div class="d-flex flex-wrap gap-2">
+                        <button type="button" class="btn btn-sm btn-outline-primary" data-role="employee">Use employee from Excel</button>
+                        <button type="button" class="btn btn-sm btn-primary" data-role="ledger-department">Use department from Excel</button>
+                    </div>
+                </div>
+            </div>
+            <div class="col-xl-5">
+                <details class="border rounded p-3 h-100">
+                    <summary class="fw-bold">Choose one department for selected rows</summary>
+                    <div class="d-flex flex-wrap align-items-end gap-2 mt-3">
+                        <label class="small">Department
+                            <select class="form-select form-select-sm" data-role="department" aria-label="Department"><option value="">Select department</option></select>
+                        </label>
+                        <label class="small">Section (optional)
+                            <select class="form-select form-select-sm" data-role="section" aria-label="Section (optional)" disabled><option value="">Department only</option></select>
+                        </label>
+                        <button type="button" class="btn btn-sm btn-outline-primary" data-role="apply">Assign to this department</button>
+                    </div>
+                </details>
+            </div>
         </div>
-        <div class="small mb-2" data-role="status" role="status"></div>
+        <div class="d-flex flex-wrap align-items-center gap-2 justify-content-between mb-2">
+            <div class="small" data-role="status" role="status"></div>
+            <div class="d-flex flex-wrap gap-2">
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-role="reset">Reset selected rows</button>
+                <button type="button" class="btn btn-sm btn-outline-primary" data-role="verify">Check for errors</button>
+            </div>
+        </div>
         <div class="table-responsive">
             <table class="table table-sm align-middle mb-2">
                 <thead><tr><th scope="col"><input type="checkbox" data-role="page" aria-label="Select all rows on this page"></th>
-                <th scope="col">Product category</th><th scope="col">Sheet / row</th><th scope="col">Asset</th><th scope="col">Ledger holder</th>
-                <th scope="col">Assignment</th><th scope="col">Verification</th></tr></thead>
+                <th scope="col">Product category</th><th scope="col">Sheet / row</th><th scope="col">Asset</th><th scope="col">Holder in Excel</th>
+                <th scope="col">Assign to</th><th scope="col">Check result</th></tr></thead>
                 <tbody data-role="rows"></tbody>
             </table>
         </div>
@@ -44,6 +67,7 @@ function createUploadAssignmentPreview(root, describeRow, prepareRows) {
     let company = '';
     let loadingCompany = '';
     let loadedCompany = '';
+    let officeSections = {};
     let message = '';
     let busy = false;
     let revision = 0;
@@ -66,8 +90,10 @@ function createUploadAssignmentPreview(root, describeRow, prepareRows) {
             if (company !== office) return;
             get('department').replaceChildren(new Option('Select department', ''),
                 ...data.departments.map(department => new Option(department, department)));
+            officeSections = data.sections ?? {};
+            updateSections();
             loadedCompany = office;
-            message = data.departments.length ? '' : 'No departments are recorded for this office.';
+            if (!data.departments.length && !message) message = 'No departments are recorded for this office.';
         } catch (error) {
             if (company === office) message = `Could not load office departments. ${error.message}`;
         } finally {
@@ -76,16 +102,25 @@ function createUploadAssignmentPreview(root, describeRow, prepareRows) {
         }
     }
 
+    function updateSections() {
+        const sections = officeSections[get('department').value];
+        get('section').replaceChildren(new Option('Department only', ''),
+            ...(Array.isArray(sections) ? sections.map(section => new Option(section, section)) : []));
+        get('section').disabled = !Array.isArray(sections) || sections.length === 0;
+    }
+
     function updateControls() {
         const selectedOnPage = pageRows.filter(entry => checked.has(entry.row)).length;
         get('page').checked = Boolean(pageRows.length && selectedOnPage === pageRows.length);
         get('page').indeterminate = selectedOnPage > 0 && selectedOnPage < pageRows.length;
         get('page').disabled = !pageRows.length;
         get('select-category').disabled = !get('category').value || !visibleEntries.length;
-        get('employee').disabled = get('reset').disabled = checked.size === 0;
+        get('employee').disabled = checked.size === 0;
+        get('reset').disabled = !Array.from(checked).some(row => state.has(row));
+        get('ledger-department').disabled = busy || checked.size === 0;
         get('apply').disabled = checked.size === 0 || !get('department').value;
         get('verify').disabled = busy || !entries.some(entry => state.has(entry.row));
-        get('status').textContent = [checked.size ? `${checked.size} checked` : '', message].filter(Boolean).join(' · ');
+        get('status').textContent = [`${checked.size} selected`, message].filter(Boolean).join(' · ');
     }
 
     function render() {
@@ -108,15 +143,20 @@ function createUploadAssignmentPreview(root, describeRow, prepareRows) {
             const details = describeRow(entry.row);
             const choice = state.get(entry.row);
             const result = results.get(entry.row);
+            const target = result?.department ? [result.department, result.section].filter(Boolean).join(' / ') :
+                choice?.type === 'ledger_department' ? details.departmentSection || 'Ledger Department / Section' :
+                    choice?.type === 'department' ? [choice.department, choice.section].filter(Boolean).join(' / ') :
+                        choice ? 'Employee from Excel' : 'Original Excel values';
             const verification = result?.errors.length ? result.errors.join(' ') :
                 result?.destination === 'old_stock_in' ? 'Routes to Old Stock In' :
-                result?.destination === 'scrap' ? 'Routes to Scrap' : result ? 'Verified' : '—';
+                result?.destination === 'scrap' ? 'Routes to Scrap' : result ? 'Ready' : choice ? 'Not checked' : '—';
             for (const value of [entry.group.categoryLabel, rowLabel, details.asset, details.holder,
-                choice?.type === 'department' ? choice.department : choice ? 'Employee' : 'Ledger values', verification]) {
+                target, verification]) {
                 // Spreadsheet cells and server validation messages are plain text.
                 tr.insertCell().textContent = value || '—';
             }
             tr.lastElementChild.classList.toggle('text-danger', Boolean(result?.errors.length));
+            tr.lastElementChild.classList.toggle('text-success', Boolean(result && !result.errors.length));
             return tr;
         }));
         get('range').textContent = visibleEntries.length ? `${start + 1}–${start + pageRows.length} of ${visibleEntries.length}` : 'No rows selected for import';
@@ -147,7 +187,7 @@ function createUploadAssignmentPreview(root, describeRow, prepareRows) {
         render();
         get('page').focus();
     });
-    get('department').addEventListener('change', updateControls);
+    get('department').addEventListener('change', () => { updateSections(); updateControls(); });
     get('category').addEventListener('change', () => {
         const category = get('category').value;
         visibleEntries = category ? entries.filter(entry => entry.group.category === category) : entries;
@@ -162,11 +202,17 @@ function createUploadAssignmentPreview(root, describeRow, prepareRows) {
         render();
     });
     get('employee').addEventListener('click', () => apply({type: 'employee'}));
-    get('apply').addEventListener('click', () => apply({type: 'department', department: get('department').value}));
+    get('ledger-department').addEventListener('click', () => {
+        apply({type: 'ledger_department'});
+        verify();
+    });
+    get('apply').addEventListener('click', () => apply({type: 'department', department: get('department').value,
+        section: get('section').value, override: true}));
     get('reset').addEventListener('click', () => apply(null));
     get('prev').addEventListener('click', () => { page--; render(); });
     get('next').addEventListener('click', () => { page++; render(); });
-    get('verify').addEventListener('click', async () => {
+    get('verify').addEventListener('click', verify);
+    async function verify() {
         busy = true;
         const currentRevision = revision;
         const office = company;
@@ -201,13 +247,15 @@ function createUploadAssignmentPreview(root, describeRow, prepareRows) {
             busy = false;
             render();
         }
-    });
+    }
 
     return {
         setGroups(office, groups) {
             if (company !== office) {
                 company = office;
                 get('department').replaceChildren(new Option('Select department', ''));
+                officeSections = {};
+                updateSections();
                 loadedCompany = '';
                 message = '';
             }

@@ -732,7 +732,7 @@ try {
   </div>
 </div>
 
-<script src="js/upload_assignment_preview.js"></script>
+<script src="js/upload_assignment_preview.js?v=3"></script>
 <script>
 document.addEventListener('DOMContentLoaded', () => {
     const $ = id => document.getElementById(id);
@@ -1029,9 +1029,11 @@ document.addEventListener('DOMContentLoaded', () => {
             'existingusersdept': 'existingdept',
             'existinguserdepartment': 'existingdept',
             'existingdept': 'existingdept',
+            'userdept': 'existingdept',
             'department': 'existingdept',
             'dept': 'existingdept',
             'assigneddepartment': 'existingdept',
+            'assigneddept': 'existingdept',
             'existingusercompany': 'existingcompany',
             'existinguserscompany': 'existingcompany',
             'existingcompany': 'existingcompany',
@@ -1041,6 +1043,7 @@ document.addEventListener('DOMContentLoaded', () => {
             'existinguserssection': 'existingsection',
             'section': 'existingsection',
             'usersection': 'existingsection',
+            'assignedsection': 'existingsection',
             'purchaseforuser': 'purchasedforuser',
             'purchasedforuser': 'purchasedforuser',
             'purchasefor': 'purchasedforuser',
@@ -1156,17 +1159,33 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function describeAssignmentRow(row) {
         const cells = Object.fromEntries(Object.entries(row).map(([header, value]) => [normalize(header), value]));
+        const department = cells[normalize('existing_dept')];
+        const section = cells[normalize('existing_section')];
         return {
             asset: [cells[normalize('purbani_serial_number')] || cells[normalize('prd_serial_number')],
                 cells[normalize('item_name')] || cells[normalize('brand_model')]].filter(Boolean).join(' · '),
             holder: [cells[normalize('existing_user')], cells[normalize('existing_user_id')],
-                cells[normalize('existing_dept')] || cells.department].filter(Boolean).join(' · ')
+                department, section].filter(Boolean).join(' · '),
+            departmentSection: [department, section].filter(Boolean).join(' / ')
         };
     }
 
     function prepareAssignmentRows(rows, columns) {
         const sendable = columns.filter(column => column.db && column.type !== 'protected');
         return rows.map(row => Object.fromEntries(sendable.map(column => [column.db, row[column.excel] ?? ''])));
+    }
+
+    function prepareSingleAssignmentRows(rows, choices) {
+        return prepareAssignmentRows(rows, mappedCols).map((row, index) => {
+            if (choices[index]?.type !== 'ledger_department') return row;
+            for (const column of mappedCols.filter(mapping => !mapping.db)) {
+                const field = normalize(column.excel);
+                if (!['existingdept', 'existingsection'].includes(field)) continue;
+                const alreadyMapped = Object.keys(row).some(key => normalize(key) === field);
+                if (!alreadyMapped) row[field === 'existingdept' ? 'existing_dept' : 'existing_section'] = rows[index][column.excel] ?? '';
+            }
+            return row;
+        });
     }
 
     function mapLedgerColumns(headers, columns) {
@@ -1184,7 +1203,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     const singleAssignments = createUploadAssignmentPreview($('singleAssignments'), describeAssignmentRow,
-        (group, rows) => prepareAssignmentRows(rows, mappedCols));
+        (group, rows) => prepareSingleAssignmentRows(rows, singleAssignments.assignments(rows)));
     const ledgerAssignments = createUploadAssignmentPreview($('ledgerAssignments'), describeAssignmentRow, async (group, rows) => {
         const response = group.missing ? null : await fetch(`upload.php?action=get_columns&category=${encodeURIComponent(group.category)}`);
         const data = response ? await response.json() : null;
@@ -1381,8 +1400,8 @@ document.addEventListener('DOMContentLoaded', () => {
         $('importProgress').classList.remove('d-none');
         $('importResult').classList.add('d-none');
 
-        const chunkRows = prepareAssignmentRows(parsedRows, mappedCols).map((row, index) => ({...row, _origIndex: index}));
         const assignments = singleAssignments.assignments(parsedRows);
+        const chunkRows = prepareSingleAssignmentRows(parsedRows, assignments).map((row, index) => ({...row, _origIndex: index}));
 
         const total = chunkRows.length; const chunkSize = 25; const totalChunks = Math.ceil(total / chunkSize);
         let success = 0, fail = 0, skippedDups = 0, autoRecov = 0; const allErrors = []; failedRowsExportData = [];

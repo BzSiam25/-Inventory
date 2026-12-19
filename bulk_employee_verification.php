@@ -52,6 +52,7 @@ final class BulkEmployeeDirectory
     private array $byId = [];
     private array $byName = [];
     private array $departments = [];
+    private array $sections = [];
     private array $offices;
 
     public function __construct(PDO $pdo, string $company)
@@ -67,7 +68,12 @@ final class BulkEmployeeDirectory
             }
             $department = trim((string) $employee['department']);
             if ($this->belongsToOffice($employee) && !bulk_employee_is_blank($department)) {
-                $this->departments[bulk_employee_normalize($department)] ??= $department;
+                $departmentKey = bulk_employee_normalize($department);
+                $this->departments[$departmentKey] ??= $department;
+                $section = trim((string) $employee['section']);
+                if (!bulk_employee_is_blank($section)) {
+                    $this->sections[$departmentKey][bulk_employee_normalize($section)] ??= $section;
+                }
             }
         }
         ksort($this->departments, SORT_NATURAL);
@@ -86,6 +92,22 @@ final class BulkEmployeeDirectory
     public function department(string $name): ?string
     {
         return $this->departments[bulk_employee_normalize($name)] ?? null;
+    }
+
+    public function departmentSections(): array
+    {
+        $result = [];
+        foreach ($this->departments as $key => $department) {
+            $sections = array_values($this->sections[$key] ?? []);
+            natcasesort($sections);
+            $result[$department] = array_values($sections);
+        }
+        return $result;
+    }
+
+    public function section(string $department, string $name): ?string
+    {
+        return $this->sections[bulk_employee_normalize($department)][bulk_employee_normalize($name)] ?? null;
     }
 
     public function find(string $id): ?array
@@ -214,7 +236,7 @@ function bulk_verify_assignment_row(BulkEmployeeDirectory $directory, array $val
         return bulk_verify_employee_row($directory, $values, $columns);
     }
     $type = is_array($assignment) ? ($assignment['type'] ?? null) : null;
-    if (!in_array($type, ['employee', 'department'], true)) {
+    if (!in_array($type, ['employee', 'department', 'ledger_department'], true)) {
         return [['Select Employee or Department.'], []];
     }
     $rowCompany = $values['company_code'] ?? '';
@@ -225,31 +247,57 @@ function bulk_verify_assignment_row(BulkEmployeeDirectory $directory, array $val
         return bulk_verify_employee_row($directory, $values, $columns, 'stock');
     }
 
-    [$errors, $fills] = bulk_verify_employee_row($directory, $values, $columns, $type);
+    $fromLedger = $type === 'ledger_department';
+    $scope = $fromLedger ? 'department' : $type;
+    [$errors, $fills] = bulk_verify_employee_row($directory, $values, $columns, $scope);
     if ($errors) return [$errors, []];
     $department = '';
-    if ($type === 'department') {
+    $section = '';
+    if ($scope === 'department') {
+        $departmentFields = ['existing_dept', 'user_dept', 'assigned_department'];
         $selection = $assignment['department'] ?? '';
+        $sectionSelection = $assignment['section'] ?? '';
+        if ($fromLedger) {
+            $selection = '';
+            foreach ($departmentFields as $key) {
+                if (!bulk_employee_is_blank($values[$key] ?? null)) {
+                    $selection = $values[$key];
+                    break;
+                }
+            }
+            if ($selection === '') return [['Department is missing from this ledger row.'], []];
+            $sectionSelection = $values['existing_section'] ?? '';
+        }
         $department = is_string($selection) ? $directory->department($selection) : null;
         if ($department === null) {
-            return [['Select a department from the selected office.'], []];
+            return [[$fromLedger ? "Department \"$selection\" was not found in Manage Employees for the selected office."
+                : 'Select a department from the selected office.'], []];
         }
-        foreach (['existing_dept', 'user_dept', 'assigned_department'] as $key) {
-            $ledgerDepartment = $values[$key] ?? '';
-            if (!bulk_employee_is_blank($ledgerDepartment) && $directory->department($ledgerDepartment) !== $department) {
-                return [['The ledger department does not match the selected department.'], []];
+        if (($assignment['override'] ?? false) !== true || $fromLedger) {
+            foreach ($departmentFields as $key) {
+                $ledgerDepartment = $values[$key] ?? '';
+                if (!bulk_employee_is_blank($ledgerDepartment) && $directory->department($ledgerDepartment) !== $department) {
+                    return [['The ledger department does not match the selected department.'], []];
+                }
+            }
+        }
+        if (!is_string($sectionSelection)) return [['Select a valid section.'], []];
+        if (!bulk_employee_is_blank($sectionSelection)) {
+            $section = $directory->section($department, $sectionSelection);
+            if ($section === null) {
+                return [["Section \"$sectionSelection\" was not found under \"$department\" in the selected office."], []];
             }
         }
         $fills += [
             'existing_user' => $department, 'existing_user_name' => $department,
             'existing_user_id' => '', 'user_id' => '', 'existing_user_designation' => '', 'user_designation' => '',
-            'existing_dept' => $department, 'user_dept' => $department, 'existing_section' => '',
+            'existing_dept' => $department, 'user_dept' => $department, 'existing_section' => $section,
             'existing_user_email' => '', 'existing_user_joining_date' => '',
         ];
     }
     return [[], $fills + [
-        'existing_company' => $company, 'allocation_scope' => $type,
-        'allocation_department' => $department, 'allocation_section' => '', 'allocation_room' => '',
+        'existing_company' => $company, 'allocation_scope' => $scope,
+        'allocation_department' => $department, 'allocation_section' => $section, 'allocation_room' => '',
         'assigned_department' => $department,
     ]];
 }

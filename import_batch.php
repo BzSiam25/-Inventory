@@ -45,7 +45,7 @@ if (!in_array($company, $valid_companies, true) || !check_company_access($compan
 }
 if ($mode === 'assignment_options') {
     $directory = new BulkEmployeeDirectory($pdo, $company);
-    echo json_encode(['status' => 'success', 'departments' => $directory->departments()]);
+    echo json_encode(['status' => 'success', 'departments' => $directory->departments(), 'sections' => (object) $directory->departmentSections()]);
     return;
 }
 
@@ -261,6 +261,7 @@ if (!function_exists('clean_header')) {
             'existingusersdept' => 'existingdept',
             'existinguserdepartment' => 'existingdept',
             'existingdept' => 'existingdept',
+            'userdept' => 'existingdept',
             'department' => 'existingdept',
             'dept' => 'existingdept',
             'assigneddepartment' => 'existingdept',
@@ -274,6 +275,7 @@ if (!function_exists('clean_header')) {
             'existinguserssection' => 'existingsection',
             'section' => 'existingsection',
             'usersection' => 'existingsection',
+            'assignedsection' => 'existingsection',
 
             // Purchased-for Details
             'purchaseforuser' => 'purchasedforuser',
@@ -390,8 +392,9 @@ if ($mode === 'assignment_preview') {
     $results = [];
     foreach ($rows as $index => $row) {
         $values = $assignmentValues($row, true);
-        [$errors] = bulk_verify_assignment_row($employee_directory, $values, $db_col_names, $company, $assignments[$index] ?? null);
-        $results[] = ['errors' => $errors, 'destination' => asset_condition_destination($values['present_condition'] ?? null)];
+        [$errors, $fills] = bulk_verify_assignment_row($employee_directory, $values, $db_col_names, $company, $assignments[$index] ?? null);
+        $results[] = ['errors' => $errors, 'destination' => asset_condition_destination($values['present_condition'] ?? null),
+            'department' => $fills['allocation_department'] ?? '', 'section' => $fills['allocation_section'] ?? ''];
     }
     echo json_encode(['status' => 'success', 'results' => $results], JSON_INVALID_UTF8_SUBSTITUTE);
     return;
