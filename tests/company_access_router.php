@@ -32,6 +32,23 @@ $role=$_GET['_role']??'admin';$office=$_GET['_office']??'HO';
 if($role==='moderator')$pdo->prepare("UPDATE admin SET role='moderator',module_permissions='[\"assets\"]' WHERE emp_id=?")->execute([$fixtures[$office]]);
 $_SESSION=['logged_in'=>true,'emp_id'=>(string)$fixtures[$office],'role'=>'super_admin','is_super_admin'=>1,'is_admin'=>1,'factory_name'=>'STML','auth_source'=>'company','unified_admin_access_csrf'=>'fixture-csrf','asset_entry_columns_csrf'=>'fixture-column-csrf'];
 $_SERVER['SCRIPT_FILENAME']=dirname(__DIR__).parse_url($_SERVER['REQUEST_URI'],PHP_URL_PATH);
+if (basename($_SERVER['SCRIPT_FILENAME']) === 'company_stock_report.php') {
+    require_once __DIR__ . '/../stock_catalog_helper.php';
+    $product = stock_catalog_product($pdo, 'QA Report Product', 'Laptop', 'quantity');
+    $foreign = stock_catalog_product($pdo, 'QA Foreign Product', 'Printer', 'quantity');
+    $balance = $pdo->prepare('INSERT INTO branch_stocks (product_id,company_name,current_stock) VALUES (?,?,?)');
+    $balance->execute([$product, 'HO', 7]);
+    $balance->execute([$product, 'Head Office', 3]);
+    $balance->execute([$foreign, 'KTL', 31]);
+    if (($_GET['_balance'] ?? '') === 'updated') {
+        $pdo->prepare("UPDATE branch_stocks SET current_stock = 12 WHERE product_id = ? AND company_name = 'HO'")->execute([$product]);
+    }
+    if ($role === 'super') {
+        $pdo->prepare("INSERT INTO admin (emp_id,name,password,role) VALUES (89998003,'Access fixture Super','unused','super_admin')")->execute();
+        $_SESSION['emp_id'] = '89998003';
+        $_SESSION['auth_source'] = 'admin';
+    }
+}
 if($role==='anonymous')$_SESSION=[];
 InventoryCompanyScope::bootstrap($pdo);
 inventory_enforce_route($pdo);

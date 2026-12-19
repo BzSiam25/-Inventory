@@ -1,4 +1,6 @@
 const {spawn}=require('child_process'),assert=require('node:assert/strict'),fs=require('fs');
+const { chromium } = require('playwright');
+const { browserExecutable } = require('./qa/runtime.cjs');
 (async()=>{
  const server=spawn(require('./qa/runtime.cjs').php,['-S','127.0.0.1:18765','tests/company_access_router.php'],{env:{...process.env,INVENTORY_ACCESS_TESTING:'1'},stdio:['ignore','pipe','pipe']});let errors='';server.stderr.on('data',v=>errors+=v);
  try{
@@ -17,6 +19,75 @@ const {spawn}=require('child_process'),assert=require('node:assert/strict'),fs=r
   }
   for(const route of ['stock_in.php','purchase_history.php','all_table_data.php?company=KTL','old_stock_in.php?company=HO']){
    const response=await fetch(base+'/'+route);const html=await response.text();assert.equal(response.status,200,route);assert.ok(!/Fatal error|<b>Warning<\/b>|Parse error/.test(html),route+' '+html.match(/.{0,100}(?:Fatal error|Warning:).{0,300}/s)?.[0]);
+  }
+  const report = await fetch(base+'/company_stock_report.php?company=KTL');
+  assert.equal(report.status, 200);
+  const reportHtml = await report.text();
+  assert.match(reportHtml, /QA Report Product/);
+  assert.doesNotMatch(reportHtml, /QA Foreign Product/);
+  const csvReport = await fetch(base+'/company_stock_report.php?company=KTL&format=csv');
+  assert.equal(csvReport.status, 200);
+  assert.match(csvReport.headers.get('content-type'), /text\/csv/);
+  const reportCsv = await csvReport.text();
+  assert.match(reportCsv, /HO,"Head Office",Laptop,"QA Report Product",10,/);
+  assert.doesNotMatch(reportCsv, /QA Foreign Product/);
+  assert.equal((await fetch(base+'/company_stock_report.php?_role=moderator&format=csv')).status, 403);
+  const allStock = await fetch(base+'/company_stock_report.php?_role=super&format=csv');
+  assert.equal(allStock.status, 200);
+  const allStockCsv = await allStock.text();
+  assert.match(allStockCsv, /HO,"Head Office",Laptop,"QA Report Product",10,/);
+  assert.match(allStockCsv, /KTL,.*Printer,"QA Foreign Product",31,/);
+  const filteredStock = await fetch(base+'/company_stock_report.php?_role=super&company=KTL&format=csv');
+  assert.equal(filteredStock.status, 200);
+  const filteredCsv = await filteredStock.text();
+  assert.match(filteredCsv, /KTL,.*Printer,"QA Foreign Product",31,/);
+  assert.doesNotMatch(filteredCsv, /QA Report Product/);
+  const live = await fetch(base+'/company_stock_report.php?company=KTL&format=live&_balance=updated');
+  assert.equal(live.status, 200);
+  assert.match(live.headers.get('cache-control'), /no-store/);
+  const liveHtml = await live.text();
+  assert.match(liveHtml, /QA Report Product/);
+  assert.match(liveHtml, /class="num company-stock-unit">15</);
+  assert.doesNotMatch(liveHtml, /QA Foreign Product|<!doctype html>/i);
+  assert.equal((await fetch(base+'/company_stock_report.php?_role=anonymous&format=live')).status, 401);
+  assert.equal((await fetch(base+'/company_stock_report.php?_role=moderator&format=live')).status, 403);
+
+  const browser = await chromium.launch({ executablePath: browserExecutable });
+  try {
+   const page = await browser.newPage();
+   await page.clock.install();
+   let balance = 'updated';
+   await page.route('**/*', async route => {
+    const requestUrl = new URL(route.request().url());
+    if (requestUrl.pathname === '/js/company_stock_report.js') {
+     await route.fulfill({ path: 'js/company_stock_report.js', contentType: 'application/javascript' });
+    } else if (requestUrl.pathname === '/css/company_stock_report.css') {
+     await route.fulfill({ path: 'css/company_stock_report.css', contentType: 'text/css' });
+    } else if (requestUrl.pathname.endsWith('/bootstrap.min.css')) {
+     await route.fulfill({ path: require.resolve('bootstrap/dist/css/bootstrap.min.css'), contentType: 'text/css' });
+    } else if (requestUrl.searchParams.get('format') === 'live') {
+     requestUrl.searchParams.set('_balance', balance);
+     await route.continue({ url: requestUrl.toString() });
+    } else if (route.request().isNavigationRequest()) {
+     await route.continue();
+    } else {
+     await route.abort();
+    }
+   });
+   await page.addInitScript(() => {
+    window.print = () => { document.body.dataset.printedUnits = document.querySelector('[data-stock-products] .company-stock-unit').textContent; };
+   });
+   await page.goto(base+'/company_stock_report.php');
+   const units = page.locator('[data-stock-products] .company-stock-unit');
+   assert.equal(await units.textContent(), '10');
+   await page.clock.fastForward(10000);
+   await units.filter({ hasText: /^15$/ }).waitFor();
+   assert.equal(await page.locator('[data-stock-totals] strong').first().textContent(), '15');
+   balance = 'initial';
+   await page.getByRole('button', { name: 'Print report' }).click();
+   await page.locator('body[data-printed-units="10"]').waitFor();
+  } finally {
+   await browser.close();
   }
   for(const [route,category] of [['server','server'],['category_template','bar-code-scanner']]){
    const url=base+'/'+route+'.php?'+new URLSearchParams({action:'entry',company:'HO',category});
