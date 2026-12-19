@@ -1,13 +1,14 @@
 <?php
 require_once __DIR__.'/stock_availability_helper.php';
 include 'config.php';
+require_once __DIR__ . '/main_stock_helper.php';
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
 if (!isset($_SESSION['emp_id'])) {
-    header("Location: login.php");
-    exit();
+    require_once __DIR__ . '/login_required.php';
+    inventory_login_required();
 }
 
 $emp_id  = $_SESSION['emp_id'];
@@ -439,11 +440,10 @@ if (!function_exists('format_realtime_activity')) {
 
 $stats = [];
 $cat_activities = [];
-$stock_in_in_stock = [];
+$registeredByCategory = [];
 
 foreach ($db_categories as $cat) {
     $cat_activities[$cat['id']] = null;
-    $stock_in_in_stock[$cat['id']] = 0;
 }
 
 $update_cat_act = function($cat_id, $ts) use (&$cat_activities) {
@@ -454,83 +454,17 @@ $update_cat_act = function($cat_id, $ts) use (&$cat_activities) {
 };
 
 try {
-    // 1. Assets metrics and activity (including any update, creation, or state change)
-    $counts_stmt = $pdo->prepare("
-        SELECT 
-            category_id, 
-            COUNT(*) as total_registered,
-            SUM(CASE WHEN LOWER(COALESCE(present_condition, '')) NOT LIKE '%in stock%' AND LOWER(COALESCE(present_condition, '')) != 'idle' AND LOWER(COALESCE(present_condition, '')) != 'available' THEN 1 ELSE 0 END) as cnt,
-            SUM(CASE WHEN LOWER(COALESCE(present_condition, '')) LIKE '%in stock%' OR LOWER(COALESCE(present_condition, '')) LIKE '%stock%' OR LOWER(COALESCE(present_condition, '')) = 'idle' OR LOWER(COALESCE(present_condition, '')) = 'available' THEN 1 ELSE 0 END) as in_stock_cnt,
-            MAX(date_and_time) as last_updated,
-            MAX(GREATEST(
-                COALESCE(updated_at, '1970-01-01 00:00:00'),
-                COALESCE(date_and_time, '1970-01-01 00:00:00'),
-                COALESCE(created_at, '1970-01-01 00:00:00')
-            )) as latest_asset_act
-        FROM assets
-        WHERE (company_code = :cc OR location = :cc)
-          AND (delete_flag = 0 OR delete_flag IS NULL)
-          AND (scrap_flag = 0 OR scrap_flag IS NULL)
-        GROUP BY category_id
-    ");
-    $counts_stmt->execute([':cc' => $short_code]);
-    $category_metrics = [];
-    while ($row = $counts_stmt->fetch(PDO::FETCH_ASSOC)) {
-        $category_metrics[$row['category_id']] = [
-            'total'        => (int)$row['total_registered'],
-            'count'        => (int)$row['cnt'],
-            'in_stock'     => (int)$row['in_stock_cnt'],
-            'last_updated' => $row['last_updated']
-        ];
-        if (!empty($row['latest_asset_act'])) {
-            $update_cat_act($row['category_id'], $row['latest_asset_act']);
-        }
-    }
-
-    // 1B. Individual category tables count
-    $table_metrics = [];
-    foreach ($db_categories as $cat) {
-        $slug = strtolower(str_replace('-', '_', $cat['slug']));
-        $c_id = $cat['id'];
-        try {
-            $cols = $pdo->query("SHOW COLUMNS FROM `$slug`")->fetchAll(PDO::FETCH_COLUMN);
-            $w = ["(delete_flag = 0 OR delete_flag IS NULL)", "(scrap_flag = 0 OR scrap_flag IS NULL)"];
-            if (in_array('company_code', $cols) && in_array('location', $cols)) {
-                $w[] = "(company_code = '$short_code' OR location = '$short_code')";
-            } elseif (in_array('company_code', $cols)) {
-                $w[] = "company_code = '$short_code'";
-            } elseif (in_array('location', $cols)) {
-                $w[] = "location = '$short_code'";
-            }
-
-            $cond_col = in_array('present_condition', $cols) ? "present_condition" : "NULL";
-            $emp_col  = in_array('emp_id', $cols) ? "emp_id" : (in_array('existing_user_id', $cols) ? "existing_user_id" : "NULL");
-            $user_col = in_array('existing_user', $cols) ? "existing_user" : (in_array('purchased_for_user', $cols) ? "purchased_for_user" : "NULL");
-            $t_sql = "
-                SELECT 
-                    COUNT(*) as total_cnt,
-                    SUM(CASE WHEN (
-                        (LOWER(COALESCE($cond_col, '')) NOT LIKE '%in stock%' AND LOWER(COALESCE($cond_col, '')) != 'idle' AND LOWER(COALESCE($cond_col, '')) != 'available' AND LOWER(COALESCE($cond_col, '')) != 'scrap' AND LOWER(COALESCE($cond_col, '')) != 'inactive')
-                        OR ($emp_col IS NOT NULL AND $emp_col != '' AND $emp_col != 'N/A' AND $emp_col != '0')
-                        OR ($user_col IS NOT NULL AND $user_col != '' AND $user_col != 'N/A')
-                    ) THEN 1 ELSE 0 END) as assigned_cnt,
-                    SUM(CASE WHEN (LOWER(COALESCE($cond_col, '')) LIKE '%in stock%' OR LOWER(COALESCE($cond_col, '')) LIKE '%stock%' OR LOWER(COALESCE($cond_col, '')) = 'idle' OR LOWER(COALESCE($cond_col, '')) = 'available') THEN 1 ELSE 0 END) as in_stock_cnt
-                FROM `$slug` WHERE " . implode(" AND ", $w);
-            $t_res = $pdo->query($t_sql)->fetch(PDO::FETCH_ASSOC);
-            if ($t_res) {
-                $table_metrics[$c_id] = [
-                    'total'    => (int)($t_res['total_cnt'] ?? 0),
-                    'assigned' => (int)($t_res['assigned_cnt'] ?? 0),
-                    'in_stock' => (int)($t_res['in_stock_cnt'] ?? 0)
-                ];
-            }
-        } catch (Exception $e) {}
-    }
+    $assignedByCategory = asset_category_office_assignment_counts($pdo, $short_code);
+    $stockSnapshot = main_stock_snapshot($pdo, [$short_code => $company_name], ensureIndexes: false);
+    $stockByCategory = array_column($stockSnapshot['devices'], 'total', 'key');
+    $stockCategories = inventory_stock_all_categories($pdo);
 
     // Also check assets for any recent activity even if moved/transferred
     $all_assets_act_stmt = $pdo->prepare("
         SELECT 
             category_id,
+            SUM(CASE WHEN COALESCE(delete_flag, 0) = 0 AND COALESCE(scrap_flag, 0) = 0
+                AND ((company_code = :cc AND COALESCE(transfer_flag, 0) = 0) OR location = :cc) THEN 1 ELSE 0 END) AS registered_here,
             MAX(GREATEST(
                 COALESCE(updated_at, '1970-01-01 00:00:00'),
                 COALESCE(date_and_time, '1970-01-01 00:00:00'),
@@ -542,12 +476,13 @@ try {
     ");
     $all_assets_act_stmt->execute([':cc' => $short_code]);
     while ($ar = $all_assets_act_stmt->fetch(PDO::FETCH_ASSOC)) {
+        $registeredByCategory[$ar['category_id']] = (int)$ar['registered_here'];
         if (!empty($ar['latest_act']) && isset($cat_activities[$ar['category_id']])) {
             $update_cat_act($ar['category_id'], $ar['latest_act']);
         }
     }
 
-    // 2. Stock_in activity & in-stock counts for this company
+    // New Stock In receipts also contribute to the category's last activity.
     $si_stmt = $pdo->prepare("
         SELECT s.*,
             p.category as prod_category,
@@ -557,18 +492,10 @@ try {
         WHERE s.company_code = :cc OR s.consignee_company = :cc
     ");
     $si_stmt->execute([':cc' => $short_code]);
-    $si_rows = stock_rows_with_custody($pdo,$si_stmt->fetchAll(PDO::FETCH_ASSOC));
+    $si_rows = $si_stmt->fetchAll(PDO::FETCH_ASSOC);
 
     foreach ($si_rows as $si) {
         $ts = !empty($si['created_at']) ? $si['created_at'] : (!empty($si['sr_date']) ? $si['sr_date'] . ' 00:00:00' : null);
-        // Same rules as stock_in.php: owned by this company (consignee only when company_code is empty)
-        // and status 'In Stock' or blank, counted by quantity.
-        $si_status = trim($si['present_status'] ?? '');
-        $si_owned = trim($si['company_code'] ?? '') === '' || strcasecmp(trim($si['company_code']), $short_code) === 0;
-        $availability=stock_unit_availability($si);
-        $is_in_stock = $si_owned && $availability['available']>0;
-        $si_qty = $availability['available'];
-
         foreach ($db_categories as $cat) {
             $matched = false;
             $cat_short = $cat['short_name'] ?? '';
@@ -590,7 +517,6 @@ try {
 
             if ($matched) {
                 if ($ts) $update_cat_act($cat['id'], $ts);
-                if ($is_in_stock) $stock_in_in_stock[$cat['id']] = ($stock_in_in_stock[$cat['id']] ?? 0) + $si_qty;
                 break;
             }
         }
@@ -724,8 +650,9 @@ try {
 } catch (PDOException $e) {
     $overview_data_error = 'Live inventory data is temporarily unavailable.';
     error_log('Inventory overview query failed: ' . $e->getMessage());
-    $category_metrics = $category_metrics ?? [];
-    $table_metrics = $table_metrics ?? [];
+    $assignedByCategory = $assignedByCategory ?? [];
+    $stockByCategory = $stockByCategory ?? [];
+    $stockCategories = $stockCategories ?? [];
     $all_category_counts = $all_category_counts ?? [];
 }
 
@@ -734,17 +661,10 @@ foreach ($db_categories as $cat) {
     $cat_id = $cat['id'];
     $meta = $category_meta[$slug] ?? ['icon' => 'package', 'color' => '#64748b'];
     
-    $m = $category_metrics[$cat_id] ?? ['total' => 0, 'count' => 0, 'in_stock' => 0, 'last_updated' => null];
-    $tm = $table_metrics[$cat_id] ?? ['total' => 0, 'in_stock' => 0];
-    $cat_stock_in = (int)($stock_in_in_stock[$cat_id] ?? 0);
-
-    // Calculate real-time dynamic assigned, registered & in-stock totals across all data sources
-    $assigned_cnt = max((int)($m['count'] ?? 0), (int)($tm['assigned'] ?? 0));
-    $registered_total = max((int)$m['total'], (int)$tm['total'], $cat_stock_in);
-    // In Stock comes only from the stock_in table (requisition receive / manual Stock In).
-    // Ledger uploads into assets/category tables are not stock, even if their condition says "In Stock".
-    $in_stock_cnt = $cat_stock_in;
-    $last_act_ts = $cat_activities[$cat_id] ?? $m['last_updated'];
+    $assigned_cnt = $assignedByCategory[$cat_id] ?? 0;
+    $stockKey = inventory_stock_slug_category($slug, $stockCategories);
+    $in_stock_cnt = $stockKey === null ? 0 : ($stockByCategory[$stockKey] ?? 0);
+    $last_act_ts = $cat_activities[$cat_id] ?? null;
 
     $stats[$cat['name']] = [
         'id'           => $cat_id,
@@ -756,7 +676,7 @@ foreach ($db_categories as $cat) {
         'icon_class'   => $cat['icon_class']??'fas fa-tags',
         'color'        => $meta['color'],
         'count'        => $assigned_cnt,
-        'registered'   => $registered_total,
+        'registered'   => $registeredByCategory[$cat_id] ?? 0,
         'in_stock'     => $in_stock_cnt,
         'last_updated' => $last_act_ts,
         'total_count'  => (int)($all_category_counts[$cat_id] ?? 0)
@@ -924,7 +844,7 @@ $user_initials     = strtoupper(substr($current_user_name, 0, 1) . (strpos($curr
                   <th class="ps-3 py-2.5" style="width: 50px;">#</th>
                   <th class="py-2.5">Category Name</th>
                   <th class="py-2.5 text-center" style="width: 170px;">Total Assigned</th>
-                  <th class="py-2.5 text-center" style="width: 160px;">In Stock</th>
+                  <th class="py-2.5 text-center" style="width: 160px;" title="Old Stock In plus New Stock In">In Stock</th>
                   <th class="py-2.5" style="width: 190px;">Last Activity</th>
                   <th class="pe-3 py-2.5 text-end" style="width: 220px;">Quick Actions</th>
                 </tr>
@@ -1097,8 +1017,8 @@ document.addEventListener('click', () => {
             <select name="category_id" id="delete_cat_select" class="form-select" style="font-size: 0.88rem; height: 40px; font-weight: 500;" required>
               <option value="">-- Choose a category to inspect live database records --</option>
               <?php foreach ($stats as $cat_label => $st): ?>
-                <option value="<?= $st['id'] ?>" data-name="<?= htmlspecialchars($cat_label) ?>" data-count="<?= (int)$st['count'] ?>" data-total-count="<?= (int)$st['total_count'] ?>">
-                  <?= htmlspecialchars($cat_label) ?> (<?= (int)$st['count'] ?> in <?= htmlspecialchars($company_name) ?> | <?= (int)$st['total_count'] ?> total in system)
+                <option value="<?= $st['id'] ?>" data-name="<?= htmlspecialchars($cat_label) ?>" data-count="<?= (int)$st['registered'] ?>" data-total-count="<?= (int)$st['total_count'] ?>">
+                  <?= htmlspecialchars($cat_label) ?> (<?= (int)$st['registered'] ?> in <?= htmlspecialchars($company_name) ?> | <?= (int)$st['total_count'] ?> total in system)
                 </option>
               <?php endforeach; ?>
             </select>

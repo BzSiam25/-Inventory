@@ -200,9 +200,9 @@ function main_stock_scope(?string $requested): array {
  * New stock: available units from stock_in (same rules as New Stock In).
  * Old stock: devices held in Old Stock In (available or under repair).
  */
-function main_stock_snapshot(PDO $pdo, array $companies): array {
+function main_stock_snapshot(PDO $pdo, array $companies, bool $ensureIndexes = true): array {
     require_once __DIR__ . '/office_transfer_helper.php';
-    ensure_main_stock_schema($pdo);
+    if ($ensureIndexes) ensure_main_stock_schema($pdo);
     $categories = inventory_stock_all_categories($pdo);
     $codes = array_keys($companies);
     $upper = array_map('strtoupper', $codes);

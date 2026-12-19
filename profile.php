@@ -7,8 +7,8 @@ if (session_status() === PHP_SESSION_NONE) {
 }
 
 if (!isset($_SESSION['emp_id']) || empty($_SESSION['logged_in'])) {
-    header("Location: login.php");
-    exit();
+    require_once __DIR__ . '/login_required.php';
+    inventory_login_required();
 }
 
 $emp_id = (string)$_SESSION['emp_id'];

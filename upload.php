@@ -6,8 +6,8 @@ header("Cache-Control: no-cache, no-store, must-revalidate");
 header("Pragma: no-cache");
 
 if (!isset($_SESSION['logged_in']) || !$_SESSION['logged_in']) {
-  header("Location: login.php");
-  exit;
+  require_once __DIR__ . '/login_required.php';
+  inventory_login_required();
 }
 
 require_once __DIR__ . '/config.php';
@@ -419,6 +419,8 @@ try {
                               </table>
                           </div>
 
+                          <section id="singleAssignments" class="p-3 border rounded mb-3" aria-label="Single Category asset assignments"></section>
+
                           <div class="stat-grid mb-3">
                               <div class="stat-card"><div class="v" id="statTotal">0</div><div class="l">Total Rows</div></div>
                               <div class="stat-card"><div class="v text-success" id="statMapped">0</div><div class="l">Import Columns</div></div>
@@ -546,6 +548,8 @@ try {
                           <div class="row g-2 mb-3" id="ledgerCardsContainer">
                               <!-- Dynamic Allocation Cards will be rendered here -->
                           </div>
+
+                          <section id="ledgerAssignments" class="p-3 border rounded mb-3" aria-label="Master Ledger asset assignments"></section>
 
                           <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 pt-2 border-top">
                               <button type="button" class="btn btn-outline-secondary btn-custom" id="btnLedgerBackTo1">
@@ -728,6 +732,7 @@ try {
   </div>
 </div>
 
+<script src="js/upload_assignment_preview.js"></script>
 <script>
 document.addEventListener('DOMContentLoaded', () => {
     const $ = id => document.getElementById(id);
@@ -1149,6 +1154,44 @@ document.addEventListener('DOMContentLoaded', () => {
     let failedRowsExportData = [];
     let singleSheetName = 'Failed Rows';
 
+    function describeAssignmentRow(row) {
+        const cells = Object.fromEntries(Object.entries(row).map(([header, value]) => [normalize(header), value]));
+        return {
+            asset: [cells[normalize('purbani_serial_number')] || cells[normalize('prd_serial_number')],
+                cells[normalize('item_name')] || cells[normalize('brand_model')]].filter(Boolean).join(' · '),
+            holder: [cells[normalize('existing_user')], cells[normalize('existing_user_id')],
+                cells[normalize('existing_dept')] || cells.department].filter(Boolean).join(' · ')
+        };
+    }
+
+    function prepareAssignmentRows(rows, columns) {
+        const sendable = columns.filter(column => column.db && column.type !== 'protected');
+        return rows.map(row => Object.fromEntries(sendable.map(column => [column.db, row[column.excel] ?? ''])));
+    }
+
+    function mapLedgerColumns(headers, columns) {
+        return headers.map(header => {
+            const normalized = normalize(header);
+            let match = columns.find(column => normalize(column.name) === normalized || normalize(column.label) === normalized);
+            const compact = header.toLowerCase().replace(/[^a-z0-9]/g, '');
+            if (!match && compact !== 'serialno' && compact.includes('serial')) {
+                match = columns.find(column => column.name === 'prd_serial_number');
+            }
+            if (match) return {excel: header, db: match.name, type: match.type};
+            const key = header.toLowerCase().replace(/[^a-z0-9_]/g, '_').replace(/^_+|_+$/g, '');
+            return {excel: header, db: key === 'id' ? null : key};
+        });
+    }
+
+    const singleAssignments = createUploadAssignmentPreview($('singleAssignments'), describeAssignmentRow,
+        (group, rows) => prepareAssignmentRows(rows, mappedCols));
+    const ledgerAssignments = createUploadAssignmentPreview($('ledgerAssignments'), describeAssignmentRow, async (group, rows) => {
+        const response = group.missing ? null : await fetch(`upload.php?action=get_columns&category=${encodeURIComponent(group.category)}`);
+        const data = response ? await response.json() : null;
+        if (response && data.status !== 'success') throw new Error(data.message || 'Could not load category fields.');
+        return prepareAssignmentRows(rows, mapLedgerColumns(group.headers, data?.columns ?? []));
+    });
+
     const selCompany = $('selCompany');
     const selCategory = $('selCategory');
     const fileInput = $('fileInput');
@@ -1308,17 +1351,19 @@ document.addEventListener('DOMContentLoaded', () => {
         $('colSysCount').textContent = sys;
 
         const sendableCols = mappedCols.filter(m => m.db && m.type !== 'protected');
-        const thead = $('dataPreviewHead'); thead.innerHTML = '<tr>' + (sendableCols.length ? sendableCols.map(m => `<th>${m.label || m.db}</th>`).join('') : '<th class="text-danger">No columns mapped</th>') + '</tr>';
+        const thead = $('dataPreviewHead'); thead.innerHTML = '<tr>' + (sendableCols.length ? sendableCols.map(m => `<th>${escapeHtml(m.label || m.db)}</th>`).join('') : '<th class="text-danger">No columns mapped</th>') + '</tr>';
         const tbody = $('dataPreviewBody'); tbody.innerHTML = '';
         parsedRows.slice(0, 8).forEach(row => {
             const tr = document.createElement('tr');
-            tr.innerHTML = sendableCols.length ? sendableCols.map(m => `<td>${row[m.excel] || ''}</td>`).join('') : '<td class="text-secondary">—</td>';
+            tr.innerHTML = sendableCols.length ? sendableCols.map(m => `<td>${escapeHtml(row[m.excel] ?? '')}</td>`).join('') : '<td class="text-secondary">—</td>';
             tbody.appendChild(tr);
         });
 
         $('statTotal').textContent = parsedRows.length;
         $('statMapped').textContent = mapped;
         $('statUnmapped').textContent = unmapped;
+        singleAssignments.setGroups(selectedCompany, [{sheetName: singleSheetName, category: selectedCategory,
+            categoryLabel: selCategory.selectedOptions[0]?.textContent.trim() || selectedCategory, rows: parsedRows}]);
         $('btnImport').disabled = (mapped === 0 || parsedRows.length === 0);
     }
 
@@ -1336,10 +1381,8 @@ document.addEventListener('DOMContentLoaded', () => {
         $('importProgress').classList.remove('d-none');
         $('importResult').classList.add('d-none');
 
-        const sendableCols = mappedCols.filter(m => m.db && m.type !== 'protected');
-        const chunkRows = parsedRows.map((row, rIndex) => {
-            const obj = {}; sendableCols.forEach(m => { obj[m.db] = row[m.excel] || ''; }); obj['_origIndex'] = rIndex; return obj;
-        });
+        const chunkRows = prepareAssignmentRows(parsedRows, mappedCols).map((row, index) => ({...row, _origIndex: index}));
+        const assignments = singleAssignments.assignments(parsedRows);
 
         const total = chunkRows.length; const chunkSize = 25; const totalChunks = Math.ceil(total / chunkSize);
         let success = 0, fail = 0, skippedDups = 0, autoRecov = 0; const allErrors = []; failedRowsExportData = [];
@@ -1351,7 +1394,8 @@ document.addEventListener('DOMContentLoaded', () => {
             try {
                 const res = await fetch('import_batch.php', {
                     method: 'POST', headers: {'Content-Type': 'application/json'},
-                    body: JSON.stringify({category: selectedCategory, company: selectedCompany, rows: chunk})
+                    body: JSON.stringify({category: selectedCategory, company: selectedCompany, rows: chunk,
+                        assignments: assignments.slice(start, end)})
                 });
                 const result = await res.json();
                 if (result.status === 'success') {
@@ -1712,6 +1756,7 @@ document.addEventListener('DOMContentLoaded', () => {
         $('ledgerTotalAssetsCount').textContent = total.toLocaleString();
         const missingPrefix = parsedLedgerSheets.some(s => s.selected && s.missing && !/^[a-z0-9]{1,12}$/i.test(s.prefix));
         $('btnStartLedgerImport').disabled = count === 0 || missingPrefix;
+        ledgerAssignments.setGroups(ledgerCompanyVal, parsedLedgerSheets.filter(sheet => sheet.selected));
     }
 
     $('btnLedgerSelectAll').addEventListener('click', () => {
@@ -1808,31 +1853,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (currentSheet.missing) categoryError = error.message;
             }
 
-            const mappedCurrent = currentSheet.headers.map(h => {
-                const n = normalize(h);
-                let match = sheetCols.find(c => normalize(c.name) === n || normalize(c.label) === n);
-                if (!match) {
-                    const hn = h.toLowerCase().replace(/[^a-z0-9]/g, '');
-                    if (hn !== 'serialno' && hn.indexOf('serial') !== -1) {
-                        match = sheetCols.find(c => c.name === 'prd_serial_number');
-                    }
-                }
-                if (match) return {excel: h, db: match.name, type: match.type};
-                const cleanKey = h.toLowerCase().replace(/[^a-z0-9_]/g, '_').replace(/^_+|_+$/g, '');
-                if (cleanKey && cleanKey !== 'id') {
-                    return {excel: h, db: cleanKey, type: 'user_editable'};
-                }
-                return {excel: h, db: null, type: 'unknown'};
-            });
-
-            const sendableCols = mappedCurrent.filter(m => m.db && m.type !== 'protected');
-
-            const transformedRows = currentSheet.rows.map((row, rIdx) => {
-                const obj = {};
-                sendableCols.forEach(m => { obj[m.db] = row[m.excel] || ''; });
-                obj['_origIndex'] = rIdx;
-                return obj;
-            });
+            const transformedRows = prepareAssignmentRows(currentSheet.rows, mapLedgerColumns(currentSheet.headers, sheetCols))
+                .map((row, index) => ({...row, _origIndex: index}));
 
             const chunkSize = 25;
             const chunksCount = Math.ceil(transformedRows.length / chunkSize);
@@ -1854,7 +1876,8 @@ document.addEventListener('DOMContentLoaded', () => {
                         body: JSON.stringify({
                             category: currentSheet.category,
                             company: ledgerCompanyVal,
-                            rows: chunk
+                            rows: chunk,
+                            assignments: ledgerAssignments.assignments(currentSheet.rows.slice(start, end))
                         })
                     });
                     const rData = await res.json();

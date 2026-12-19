@@ -176,12 +176,12 @@ function asset_upgrade_target(PDO $pdo, string $office, int $id, bool $lock = fa
     return $asset;
 }
 
-function asset_upgrade_part_matches(string $type, string $category, string $label, bool $old): bool
+function asset_upgrade_part_matches(string $type, string $category, string $label): bool
 {
     $category = strtolower(str_replace(['-', ' '], '_', trim($category)));
     $partCategory = preg_match('/(?:accessor|component|spare|parts|^ram$|^ssd$|^hdd$|^nvme$|^processor$)/', $category);
     $deviceCategory = preg_match('/^(?:rf_)?(?:laptops?|desktop(?:_pc)?|servers?|printers?|scanners?|cctv|switch|photocopier|projector)$/', $category);
-    if (($old && !$partCategory) || $deviceCategory) {
+    if ($deviceCategory) {
         return false;
     }
     $pattern = asset_upgrade_types()[$type][1];
@@ -207,13 +207,17 @@ function asset_upgrade_eligible_source(array $row, string $source, string $type)
     $old = $source === 'old';
     $display = asset_upgrade_source_display($row, $source);
     if ($old) {
-        $return = asset_upgrade_fields($row)['return_stock'] ?? [];
+        require_once __DIR__ . '/office_transfer_helper.php';
+        $fields = asset_upgrade_fields($row);
+        $return = $fields['return_stock'] ?? [];
         if (($return['state'] ?? '') !== 'available' || ($return['condition'] ?? '') !== 'Working') {
             return false;
         }
+        $classification = old_stock_classify_item($row + ['slug' => $row['product_category'] ?? ''], $fields, $return);
+        return $classification['item_kind'] === 'part' && $classification['component_type'] === $type;
     }
     return $display['available'] > 0 && asset_upgrade_part_matches($type, $row['product_category'] ?? '',
-        $display['name'] . ' ' . $display['model'], $old);
+        $display['name'] . ' ' . $display['model']);
 }
 
 function asset_upgrade_sources(PDO $pdo, string $office, string $source, string $type, string $term): array
@@ -240,7 +244,7 @@ function asset_upgrade_sources(PDO $pdo, string $office, string $source, string 
             && stock_unit_availability($row)['label'] === 'Pending Details'
             && empty($row['_has_assigned_asset'])
             && !empty($row['requisition_id'])
-            && asset_upgrade_part_matches($type, $row['product_category'] ?? '', $row['product_name'] . ' ' . ($row['brand_model'] ?? ''), false)) {
+            && asset_upgrade_part_matches($type, $row['product_category'] ?? '', $row['product_name'] . ' ' . ($row['brand_model'] ?? ''))) {
             $pending[] = asset_upgrade_source_display($row, $source) + [
                 'status' => 'pending_details',
                 'requisition' => $row['requisition_id'],

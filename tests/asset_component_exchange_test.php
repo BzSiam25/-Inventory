@@ -222,6 +222,7 @@ try {
     $receiver = random_int(80000000, 89999999);
     $pdo->prepare("INSERT INTO employee_info (emp_id, name, company) VALUES (?, 'QA Component Receiver', 'HO')")->execute([$receiver]);
     $receiverId = $receiver;
+    if (session_status() === PHP_SESSION_NONE) session_start();
     $_SESSION = ['logged_in'=>true, 'role'=>'super_admin', 'is_super_admin'=>true, 'factory_name'=>$office, 'emp_id'=>'0'];
     $query = $pdo->prepare('SELECT * FROM assets WHERE id=?');
     $query->execute([$partId]);

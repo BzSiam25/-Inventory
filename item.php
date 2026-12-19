@@ -7,8 +7,8 @@ if (session_status() === PHP_SESSION_NONE) {
 // Check if emp_id is set in the session
 if (!isset($_SESSION['emp_id'])) {
   // Redirect to login page if not logged in
-  header("Location: login.php");
-  exit();
+  require_once __DIR__ . '/login_required.php';
+  inventory_login_required();
 }
 
 $emp_id = $_SESSION['emp_id']; // Retrieve emp_id from session

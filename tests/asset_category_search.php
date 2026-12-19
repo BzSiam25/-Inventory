@@ -63,7 +63,36 @@ try {
             "Selection did not isolate the asset in $table.");
         [, $outOfScope] = asset_category_view_records($pdo, $table, 'KTL', $tag, 1, 20, '', '', $assetId);
         asset_category_check($outOfScope === 0, "Selection escaped the company in $table.");
+
+        foreach (['available', 'repair', 'installed_component'] as $state) {
+            $assets->execute([$row['id'], 'HO', "$tag-$state", 'Hidden part', json_encode([
+                'existing_user_id' => $employeeId, 'existing_user' => $employeeName,
+                'return_stock' => ['state' => $state],
+            ]), 0]);
+            $hiddenId = (string)$pdo->lastInsertId();
+            [, $hiddenCount] = asset_category_assigned_records($pdo, $table, 'HO', '', assetId: $hiddenId);
+            asset_category_check($hiddenCount === 0, "$state asset could be selected in assigned View for $table.");
+        }
+        $assets->execute([$row['id'], 'HO', "$tag-unassigned", 'Unassigned device', json_encode(['purchased_for_user' => 'Procurement only']), 0]);
+        $assets->execute([$row['id'], 'HO', "$tag-office", 'Office equipment', json_encode([
+            'existing_user_id' => $employeeId, 'allocation_scope' => 'office',
+        ]), 0]);
+        [$visible, $visibleCount, $visiblePages] = asset_category_assigned_records($pdo, $table, 'HO', $token, 1, 1, suggest: true);
+        asset_category_check($visibleCount === 2 && $visiblePages === 2 && array_column($visible, 'purbani_serial_number') === [$tag],
+            "Assigned records were not filtered before pagination in $table.");
+        [$export] = asset_category_assigned_records($pdo, $table, 'HO', $token);
+        asset_category_check(array_column($export, 'purbani_serial_number') === [$tag, $secondTag],
+            "Export included products without a current employee assignment in $table.");
     }
+
+    $entryTag = "HO-OTH-$token-ENTRY";
+    $entry = $pdo->prepare("INSERT INTO `accessories_and_others`
+        (company_code, purbani_serial_number, item_name, present_condition, purchased_for_user, user_id)
+        VALUES (?, ?, ?, ?, ?, ?)");
+    $entry->execute(['HO', $entryTag, 'Add Asset fixture', 'Running', $employeeName, $employeeId]);
+    [$entered] = asset_category_assigned_records($pdo, 'accessories_and_others', 'HO', $entryTag);
+    asset_category_check(array_column($entered, 'purbani_serial_number') === [$entryTag],
+        'An Accessories asset created with the Add Asset employee fields was missing from View.');
 } finally {
     $pdo->rollBack();
 }

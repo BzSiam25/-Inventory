@@ -9,8 +9,8 @@ header("Cache-Control: no-cache, no-store, must-revalidate");
 header("Pragma: no-cache");
 header("Expires: 0");
 if (!isset($_SESSION['emp_id'])) {
-  header("Location: login.php");
-  exit();
+  require_once __DIR__ . '/login_required.php';
+  inventory_login_required();
 }
 require_once __DIR__.'/office_transfer_helper.php';
 ensure_internal_transfer_schema($pdo);

@@ -23,7 +23,7 @@ function bulk_check(bool $condition, string $message): void
     }
 }
 
-function bulk_import(string $category, array $rows): array
+function bulk_import(string $category, array $rows, array $assignments = [], string $mode = 'import'): array
 {
     global $pdo;
     // Every uploaded row carries the same columns, like a real sheet.
@@ -32,7 +32,7 @@ function bulk_import(string $category, array $rows): array
         $row = array_merge($columns, $row, ['_origIndex' => $index]);
     }
     unset($row);
-    $cli_data = ['category' => $category, 'company' => 'HO', 'rows' => $rows];
+    $cli_data = ['category' => $category, 'company' => 'HO', 'rows' => $rows, 'assignments' => $assignments, 'mode' => $mode];
     ob_start();
     include 'import_batch.php';
     $result = json_decode(ob_get_clean(), true);
@@ -48,7 +48,7 @@ $twinB = (string) random_int(94500000, 94999999);
 $people = [
     [$first, "Md. Verify Karim $token", 'Manager', 'IT', 'Infrastructure', 'HO'],
     [$second, "Rahima Verify $token", 'Executive', 'Accounts', 'Payables', 'HO'],
-    [$twinA, "Twin Verify $token", 'Officer', 'Audit', 'Internal', 'KTL'],
+    [$twinA, "Twin Verify $token", 'Officer', "Office Only $token", 'Internal', 'KTL'],
     [$twinB, "Twin Verify $token", 'Officer', 'Audit', 'Internal', 'STML'],
 ];
 $directoryBefore = null;
@@ -120,6 +120,39 @@ try {
         'Name-only row was not linked to Manage Employees.');
     $saved->execute([$tags[1]]);
     bulk_check($saved->fetch() === false, 'A failed row was saved.');
+
+    $employee = ['type' => 'employee'];
+    $department = ['type' => 'department', 'department' => 'Accounts'];
+    $explicit = [
+        $row(11, ['existing_user' => 'Accounts', 'existing_dept' => 'accounts']),
+        $row(12, ['existing_user' => "Rahima Verify $token", 'existing_user_id' => $second]),
+        $row(13, ['existing_user' => "Twin Verify $token", 'existing_user_id' => $twinA]),
+        $row(14, ['existing_user' => 'Unknown holder']),
+        $row(15, ['existing_dept' => 'IT']),
+        $row(16, ['existing_user' => "Rahima Verify $token", 'existing_user_id' => $first]),
+        $row(17, ['company_code' => 'KTL', 'existing_dept' => 'Accounts']),
+    ];
+    $choices = [$department, $employee, $employee,
+        ['type' => 'department', 'department' => "Office Only $token"], $department, $employee, $department];
+    $options = bulk_import('laptop', [], [], 'assignment_options')['departments'];
+    bulk_check(in_array('Accounts', $options, true) && !in_array("Office Only $token", $options, true), 'Department options leaked another office.');
+    $beforePreview = $pdo->query('SELECT COUNT(*) FROM assets')->fetchColumn();
+    $preview = bulk_import('laptop', $explicit, $choices, 'assignment_preview')['results'];
+    bulk_check(array_keys(array_filter($preview, fn($result) => $result['errors'])) === [2, 3, 4, 5, 6], 'Preview accepted invalid assignments.');
+    bulk_check($beforePreview === $pdo->query('SELECT COUNT(*) FROM assets')->fetchColumn(), 'Preview wrote asset data.');
+    $result = bulk_import('laptop', $explicit, $choices);
+    bulk_check($result['imported'] === 2 && $result['failed'] === 5, 'Import did not repeat assignment verification: ' . json_encode($result));
+    $assetFields = $pdo->prepare('SELECT custom_fields FROM assets WHERE purbani_serial_number = ?');
+    $assetFields->execute([$tags[11]]);
+    $fields = json_decode($assetFields->fetchColumn(), true);
+    bulk_check($fields['allocation_scope'] === 'department' && $fields['allocation_department'] === 'Accounts'
+        && empty($fields['existing_user_id']), 'The department asset has an incorrect holder.');
+    $assetFields->execute([$tags[12]]);
+    $fields = json_decode($assetFields->fetchColumn(), true);
+    $saved->execute([$tags[12]]);
+    $asset = $saved->fetch(PDO::FETCH_ASSOC);
+    bulk_check($fields['allocation_scope'] === 'employee' && (string) $asset['existing_user_id'] === $second,
+        'The employee asset has an incorrect holder.');
     bulk_check($snapshot() === $directoryBefore, 'The upload changed Manage Employees.');
 } finally {
     if ($tags) {
@@ -129,4 +162,4 @@ try {
     $pdo->prepare('DELETE FROM employee_info WHERE emp_id IN (?, ?, ?, ?)')->execute([$first, $second, $twinA, $twinB]);
 }
 
-echo "PASS: bulk upload verifies employee name, ID, designation, department and section against Manage Employees.\n";
+echo "PASS: bulk upload verifies employee and office department assignments in preview and import.\n";

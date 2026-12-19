@@ -1,4 +1,6 @@
 <?php
+require_once __DIR__ . '/employee_lookup_helper.php';
+
 // Bulk upload employee verification.
 // Manage Employees (employee_info) is the source of truth: every employee name, ID,
 // designation, department and section in an uploaded row must match it, otherwise the
@@ -49,11 +51,13 @@ final class BulkEmployeeDirectory
 {
     private array $byId = [];
     private array $byName = [];
+    private array $departments = [];
     private array $offices;
 
     public function __construct(PDO $pdo, string $company)
     {
-        $stmt = $pdo->query('SELECT emp_id, name, designation, department, section, company FROM employee_info');
+        $this->offices = array_map('bulk_employee_normalize', employee_company_aliases($company));
+        $stmt = $pdo->query('SELECT emp_id, name, designation, department, section, company FROM employee_info ORDER BY emp_id');
         foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $employee) {
             $id = trim((string) $employee['emp_id']);
             $this->byId[$id] = $employee;
@@ -61,14 +65,27 @@ final class BulkEmployeeDirectory
             if ($name !== '') {
                 $this->byName[$name][] = $employee;
             }
-        }
-        $this->offices = [bulk_employee_normalize($company)];
-        if (function_exists('get_factory_names')) {
-            $names = get_factory_names();
-            if (isset($names[$company])) {
-                $this->offices[] = bulk_employee_normalize($names[$company]);
+            $department = trim((string) $employee['department']);
+            if ($this->belongsToOffice($employee) && !bulk_employee_is_blank($department)) {
+                $this->departments[bulk_employee_normalize($department)] ??= $department;
             }
         }
+        ksort($this->departments, SORT_NATURAL);
+    }
+
+    public function belongsToOffice(array $employee): bool
+    {
+        return in_array(bulk_employee_normalize($employee['company'] ?? ''), $this->offices, true);
+    }
+
+    public function departments(): array
+    {
+        return array_values($this->departments);
+    }
+
+    public function department(string $name): ?string
+    {
+        return $this->departments[bulk_employee_normalize($name)] ?? null;
     }
 
     public function find(string $id): ?array
@@ -76,13 +93,12 @@ final class BulkEmployeeDirectory
         return $this->byId[$id] ?? null;
     }
 
-    public function named(string $name): array
+    public function named(string $name, bool $officeOnly = false): array
     {
         $matches = $this->byName[bulk_employee_normalize($name)] ?? [];
-        if (count($matches) > 1) {
-            $local = array_values(array_filter($matches, fn(array $employee): bool =>
-                in_array(bulk_employee_normalize($employee['company'] ?? ''), $this->offices, true)));
-            if (count($local) === 1) {
+        if ($officeOnly || count($matches) > 1) {
+            $local = array_values(array_filter($matches, [$this, 'belongsToOffice']));
+            if ($officeOnly || count($local) === 1) {
                 return $local;
             }
         }
@@ -95,12 +111,16 @@ final class BulkEmployeeDirectory
  * @param array $columns Columns that exist in the target table.
  * @return array{0: string[], 1: array<string, string>} [errors, values to store]
  */
-function bulk_verify_employee_row(BulkEmployeeDirectory $directory, array $values, array $columns): array
+function bulk_verify_employee_row(BulkEmployeeDirectory $directory, array $values, array $columns, ?string $assignment = null): array
 {
     $errors = [];
     $fills = [];
     $fieldLabels = ['name' => 'Name', 'designation' => 'Designation', 'department' => 'Department', 'section' => 'Section'];
-    foreach (bulk_employee_blocks() as $block) {
+    foreach (bulk_employee_blocks() as $kind => $block) {
+        $explicitEmployee = $kind === 'existing' && $assignment === 'employee';
+        if ($kind === 'existing' && in_array($assignment, ['department', 'stock'], true)) {
+            continue;
+        }
         $given = [];
         foreach (['id', 'name', 'designation', 'department', 'section'] as $field) {
             foreach ($block[$field] as $column) {
@@ -111,6 +131,7 @@ function bulk_verify_employee_row(BulkEmployeeDirectory $directory, array $value
             }
         }
         if (!$given) {
+            if ($explicitEmployee) $errors[] = 'Enter the Existing User name or Employee ID in the ledger.';
             continue;
         }
 
@@ -123,14 +144,16 @@ function bulk_verify_employee_row(BulkEmployeeDirectory $directory, array $value
                 continue;
             }
             $employee = $directory->find($id);
-            if (!$employee) {
-                $errors[] = "$label ID \"$id\" was not found in Manage Employees.";
+            if (!$employee || ($explicitEmployee && !$directory->belongsToOffice($employee))) {
+                $location = $explicitEmployee ? ' for the selected office' : '';
+                $errors[] = "$label ID \"$id\" was not found in Manage Employees$location.";
                 continue;
             }
         } elseif (isset($given['name'])) {
-            $matches = $directory->named($given['name']['value']);
+            $matches = $directory->named($given['name']['value'], $explicitEmployee);
             if (count($matches) === 0) {
-                $errors[] = "$label \"{$given['name']['value']}\" was not found in Manage Employees. Check the spelling or add the Employee ID.";
+                $location = $explicitEmployee ? ' for the selected office' : '';
+                $errors[] = "$label \"{$given['name']['value']}\" was not found in Manage Employees$location. Check the spelling or add the Employee ID.";
                 continue;
             }
             if (count($matches) > 1) {
@@ -157,6 +180,12 @@ function bulk_verify_employee_row(BulkEmployeeDirectory $directory, array $value
         foreach (['id' => 'emp_id', 'name' => 'name', 'designation' => 'designation',
             'department' => 'department', 'section' => 'section', 'company' => 'company'] as $field => $source) {
             $value = trim((string) ($employee[$source] ?? ''));
+            if ($explicitEmployee) {
+                foreach ($block[$field] as $column) {
+                    $fills[$column] = $value;
+                }
+                continue;
+            }
             if ($value === '') {
                 continue;
             }
@@ -176,4 +205,51 @@ function bulk_verify_employee_row(BulkEmployeeDirectory $directory, array $value
         }
     }
     return [$errors, $errors ? [] : $fills];
+}
+
+function bulk_verify_assignment_row(BulkEmployeeDirectory $directory, array $values, array $columns, string $company, mixed $assignment): array
+{
+    $destination = asset_condition_destination($values['present_condition'] ?? null);
+    if ($assignment === null) {
+        return bulk_verify_employee_row($directory, $values, $columns);
+    }
+    $type = is_array($assignment) ? ($assignment['type'] ?? null) : null;
+    if (!in_array($type, ['employee', 'department'], true)) {
+        return [['Select Employee or Department.'], []];
+    }
+    $rowCompany = $values['company_code'] ?? '';
+    if (!bulk_employee_is_blank($rowCompany) && employee_company_code($rowCompany) !== $company) {
+        return [['The ledger office does not match the selected office.'], []];
+    }
+    if ($destination !== null) {
+        return bulk_verify_employee_row($directory, $values, $columns, 'stock');
+    }
+
+    [$errors, $fills] = bulk_verify_employee_row($directory, $values, $columns, $type);
+    if ($errors) return [$errors, []];
+    $department = '';
+    if ($type === 'department') {
+        $selection = $assignment['department'] ?? '';
+        $department = is_string($selection) ? $directory->department($selection) : null;
+        if ($department === null) {
+            return [['Select a department from the selected office.'], []];
+        }
+        foreach (['existing_dept', 'user_dept', 'assigned_department'] as $key) {
+            $ledgerDepartment = $values[$key] ?? '';
+            if (!bulk_employee_is_blank($ledgerDepartment) && $directory->department($ledgerDepartment) !== $department) {
+                return [['The ledger department does not match the selected department.'], []];
+            }
+        }
+        $fills += [
+            'existing_user' => $department, 'existing_user_name' => $department,
+            'existing_user_id' => '', 'user_id' => '', 'existing_user_designation' => '', 'user_designation' => '',
+            'existing_dept' => $department, 'user_dept' => $department, 'existing_section' => '',
+            'existing_user_email' => '', 'existing_user_joining_date' => '',
+        ];
+    }
+    return [[], $fills + [
+        'existing_company' => $company, 'allocation_scope' => $type,
+        'allocation_department' => $department, 'allocation_section' => '', 'allocation_room' => '',
+        'assigned_department' => $department,
+    ]];
 }

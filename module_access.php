@@ -1,4 +1,6 @@
 <?php
+require_once __DIR__ . '/login_required.php';
+
 function inventory_modules(): array { return [
     'assets'=>['label'=>'Asset management','routes'=>['item.php','view_details.php','view_details_category_rows.php','server.php','laptop.php','rf_laptop.php','desktop_pc.php','printer.php','scanner.php','router_and_ap.php','switch.php','photocopier.php','dvr_nvr.php','cctv.php','projector.php','pabx.php','attendance_device.php','accessories_and_others.php','category_template.php','list.php','shared_assets.php','shared_assignment_table.php','shared_asset_assignment.php','all_data.php','asset_profiles_view.php']],
     'upload'=>['label'=>'Upload & import','routes'=>['upload.php','process_upload.php','bulk_import.php','import_batch.php','validate_batch.php']],
@@ -76,7 +78,7 @@ function inventory_enforce_route($pdo): void {
     $route=basename($_SERVER['SCRIPT_FILENAME']??'');
     $public=['index.php','login.php','super_admin_login.php','process_login.php','register.php','forget_password.php','contact.php'];
     if(in_array($route,$public,true))return;
-    if(empty($_SESSION['logged_in'])){http_response_code(401);exit('Please sign in to access the inventory.');}
+    if (empty($_SESSION['logged_in'])) inventory_login_required();
     if(is_super_admin())return;
     if($route==='company_admins_logs.php' && is_company_admin())return;
     $route=basename($_SERVER['SCRIPT_FILENAME']??'');

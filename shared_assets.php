@@ -3,7 +3,7 @@
 require __DIR__.'/retired_shared_module.php';
 
 if(session_status()===PHP_SESSION_NONE)session_start();
-if(empty($_SESSION['logged_in'])){header('Location: login.php');exit;}
+if(empty($_SESSION['logged_in'])){require_once __DIR__ . '/login_required.php'; inventory_login_required();}
 require __DIR__.'/config.php';require __DIR__.'/shared_asset_transfer_helper.php';require_once __DIR__.'/custom_columns_helper.php';
 $company=is_super_admin()?trim($_GET['company']??($_POST['company']??'HO')):get_user_company();$companies=get_factory_names();
 if(!isset($companies[$company])||!check_company_access($company)){http_response_code(403);exit('Company access denied.');}

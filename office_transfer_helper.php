@@ -73,11 +73,17 @@ function process_office_asset_transfer($pdo,int $assetId,string $destination,str
 }
 function old_stock_classify_item(array $asset, array $fields, array $returned): array {
     $slug = strtolower(str_replace(['-', ' '], '_', trim((string)($asset['slug'] ?? ''))));
-    $label = trim((string)($asset['item_name'] ?? '') . ' ' . (string)($asset['brand_model'] ?? '') . ' ' . $slug);
-    $isExchangePart = (($returned['source'] ?? '') === 'component_exchange') || !empty($returned['component_id']);
+    $name = trim((string)($asset['item_name'] ?? ''));
+    $label = trim($name . ' ' . (string)($asset['brand_model'] ?? '') . ' ' . $slug);
+    $sourceAssetId = (int)($returned['extracted_from_asset_id'] ?? 0);
+    $sourceAssetTag = trim((string)($returned['extracted_from_tag'] ?? ''));
+    $isExchangePart = in_array('component_exchange', [$returned['source'] ?? '', $returned['source_module'] ?? ''], true)
+        || !empty($returned['component_id']) || $sourceAssetId > 0 || $sourceAssetTag !== '';
     $partCategory = (bool)preg_match('/(?:accessor|component|spare|parts|^ram$|^ssd$|^hdd$|^nvme$|^processor$|^gpu$|^battery$)/', $slug);
-    $deviceCategory = (bool)preg_match('/^(?:rf_)?(?:laptops?|desktop(?:_pc)?|servers?|printers?|scanners?|cctv|dvr_nvr|switch|router_and_ap|photocopier|projector|pabx|attendance_device)$/', $slug);
-    $isPart = $isExchangePart || ($partCategory && !$deviceCategory);
+    // Use the item name for these checks so a PC model or specification containing RAM stays a device.
+    $namedPart = (bool)preg_match('/^(?:ram|dimm|sodimm|ssd|hdd|nvme|cpu|processor|motherboard|battery|graphics card|power supply)\b/i', $name);
+    $namedDevice = (bool)preg_match('/^(?:desktop|laptop|notebook|server|printer|scanner|photocopier|projector|router|network switch|monitor|ups|cctv camera|attendance device)\b/i', $name);
+    $isPart = $isExchangePart || $namedPart || ($partCategory && !$namedDevice);
 
     $componentType = '';
     if ($isPart) {
@@ -109,6 +115,8 @@ function old_stock_classify_item(array $asset, array $fields, array $returned): 
         'item_kind' => $isPart ? 'part' : 'device',
         'component_type' => $componentType,
         'component_spec' => $spec,
+        'source_device_id' => $isPart && $sourceAssetId > 0 ? $sourceAssetId : null,
+        'source_device_tag' => $isPart ? $sourceAssetTag : '',
     ];
 }
 function old_stock_assets($pdo,string $company): array {
@@ -136,5 +144,17 @@ function old_stock_assets($pdo,string $company): array {
         $classified=old_stock_classify_item($asset,$fields,$returned);
         $rows[]=['id'=>(int)$asset['id'],'version'=>internal_asset_version($asset),'item'=>$asset['item_name'],'model'=>$asset['brand_model'],'category'=>$asset['category_name'],'slug'=>$asset['slug'],'tag'=>$asset['purbani_serial_number'],'hardware'=>$asset['prd_serial_number'],'office'=>$office,'return'=>$returned,'previous'=>$returned['previous_holder']??$fields['office_transfer']['previous_holder']??[],'current'=>internal_asset_holder($fields),'purchase_origin'=>$origin,'condition'=>$asset['present_condition'],'clearance'=>$fields['it_clearance']??$returned['clearance']??null]+$classified;
     }
-    return $rows;
+    // A device with detached parts still in stock is not a complete device for this inventory.
+    $dismantledIds = [];
+    $dismantledTags = [];
+    foreach ($rows as $row) {
+        if ($row['item_kind'] !== 'part' || !in_array($row['return']['state'] ?? '', ['available', 'repair'], true)) continue;
+        if ($row['source_device_id'] !== null) {
+            $dismantledIds[$row['source_device_id']] = true;
+        } elseif ($row['source_device_tag'] !== '') {
+            $dismantledTags[strtolower($row['source_device_tag'])] = true;
+        }
+    }
+    return array_values(array_filter($rows, static fn(array $row): bool => $row['item_kind'] === 'part'
+        || (!isset($dismantledIds[$row['id']]) && !isset($dismantledTags[strtolower(trim((string)$row['tag']))]))));
 }

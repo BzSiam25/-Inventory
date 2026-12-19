@@ -25,7 +25,7 @@ async function main() {
                 return route.fulfill({ path: require.resolve('bootstrap/dist/css/bootstrap.min.css'), contentType: 'text/css' });
             }
             if (url.origin !== origin) return route.fulfill({ body: '' });
-            if (['/js/xlsx.full.min.js', '/js/upload_history_pagination.js'].includes(url.pathname)) {
+            if (['/js/xlsx.full.min.js', '/js/upload_history_pagination.js', '/js/upload_assignment_preview.js'].includes(url.pathname)) {
                 return route.fulfill({ path: url.pathname.slice(1), contentType: 'application/javascript' });
             }
             if (url.pathname === '/upload.php' && !url.search) {

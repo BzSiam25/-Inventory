@@ -14,8 +14,8 @@ if (session_status() === PHP_SESSION_NONE) {
 }
 
 if (!isset($_SESSION['logged_in']) || !$_SESSION['logged_in']) {
-    header("Location: login.php");
-    exit;
+    require_once __DIR__ . '/login_required.php';
+    inventory_login_required();
 }
 
 if(!$dueLiveRequest)ensure_requisition_receiving_schema($pdo);

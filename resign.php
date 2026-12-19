@@ -12,8 +12,8 @@ if (!isset($_SESSION['emp_id'])) {
         echo json_encode(['success' => false, 'message' => 'Session expired. Please sign in again.']);
         exit();
     }
-    header("Location: login.php");
-    exit();
+    require_once __DIR__ . '/login_required.php';
+    inventory_login_required();
 }
 
 ensure_clearance_documents_schema($pdo);

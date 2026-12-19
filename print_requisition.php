@@ -1,8 +1,8 @@
 <?php
 session_start();
 if (!isset($_SESSION['logged_in']) || !$_SESSION['logged_in']) {
-  header("Location: login.php");
-  exit;
+  require_once __DIR__ . '/login_required.php';
+  inventory_login_required();
 }
 require 'config.php';
 

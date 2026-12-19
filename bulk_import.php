@@ -228,6 +228,9 @@ body > div {
     color: #2563eb;
     font-size: 0.82rem;
 }
+.erp-system-info-switch { margin: 0 0 0 auto; font-size: .75rem; white-space: nowrap; }
+.erp-system-info-switch .form-check-input { cursor: pointer; }
+.erp-system-info-switch + .erp-section-count { margin-left: 4px; }
 .erp-section-divider {
     height: 1px;
     background-color: #e2e8f0;
@@ -1102,6 +1105,8 @@ document.addEventListener("DOMContentLoaded", () => {
     };
     const sectionGrids = new Map();
     const sectionRuns = [];
+    let systemInfoToggle = null;
+    let systemInfoValue = null;
     if (ledgerFields.size) {
         const ranks = new Map([...ledgerFields.keys()].map((key, index) => [key, index]));
         if (ranks.has('existing_user')) {
@@ -1138,6 +1143,24 @@ document.addEventListener("DOMContentLoaded", () => {
         
         title.innerHTML = `<i class="fas ${sectionIcons[sectionKey]}" aria-hidden="true"></i> ${sectionLabels[sectionKey]}`;
         section.appendChild(title);
+        if (sectionKey === 'system_info' && !systemInfoToggle) {
+            const switchLabel = document.createElement('label');
+            switchLabel.className = 'form-check form-switch erp-system-info-switch';
+            switchLabel.textContent = 'Applicable';
+            systemInfoToggle = document.createElement('input');
+            systemInfoToggle.type = 'checkbox';
+            systemInfoToggle.className = 'form-check-input';
+            systemInfoToggle.defaultChecked = true;
+            systemInfoToggle.setAttribute('role', 'switch');
+            systemInfoToggle.setAttribute('aria-label', 'System Info applicable');
+            switchLabel.prepend(systemInfoToggle);
+            title.appendChild(switchLabel);
+            systemInfoValue = document.createElement('input');
+            systemInfoValue.type = 'hidden';
+            systemInfoValue.name = 'system_info_enabled';
+            systemInfoValue.defaultValue = '1';
+            formElement.appendChild(systemInfoValue);
+        }
 
         const divider = document.createElement('div');
         divider.className = 'erp-section-divider';
@@ -1301,10 +1324,15 @@ document.addEventListener("DOMContentLoaded", () => {
     const hiddenFields = new Set(<?= json_encode(array_keys(asset_entry_hidden_columns($pdo, $table_name, $js_company_code)), JSON_HEX_TAG) ?>);
     const assignmentFields = new Map(Object.entries(<?= json_encode(asset_entry_assignment_fields($table_name), JSON_HEX_TAG) ?>));
     const assignmentType = formElement.elements.namedItem('assignment_type');
+    const condition = formElement.elements.namedItem('present_condition');
+    const nonAssignmentConditions = new Set(['stock in hand', 'out of order']);
+    const conditionExemptFields = new Set(<?= json_encode(asset_entry_condition_exempt_fields(), JSON_HEX_TAG) ?>);
     const requiredControls = new Set();
 
     function updateRequiredFields() {
         requiredControls.clear();
+        const isDisposition = nonAssignmentConditions.has(condition?.value.trim().toLowerCase());
+        if (systemInfoValue) systemInfoValue.value = systemInfoToggle.checked ? '1' : '0';
         formControls.forEach(field => {
             if (field.displayOnly) return;
             const hiddenByOffice = hiddenFields.has(field.positionKey);
@@ -1312,12 +1340,15 @@ document.addEventListener("DOMContentLoaded", () => {
             let active = false;
             controls.forEach(control => {
                 const assignment = assignmentFields.get(control.name);
-                if (assignment) {
+                if (field.section === 'system_info') {
+                    control.disabled = hiddenByOffice || !systemInfoToggle.checked;
+                } else if (assignment) {
                     control.disabled = assignmentType?.value !== assignment;
                 }
                 const applicable = !hiddenByOffice && Boolean(control.name)
                     && !control.disabled && !control.classList.contains('d-none');
-                const required = applicable && control.dataset.entryRequired !== '0';
+                const required = applicable && control.dataset.entryRequired !== '0'
+                    && !(isDisposition && conditionExemptFields.has(control.name));
                 control.required = required;
                 active ||= applicable;
                 if (required) {
@@ -1407,7 +1438,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
         sectionCounters.forEach(({ section, badge }) => {
             const groups = statusGroups.filter((g, index) => states[index] && section.contains(g));
-            section.hidden = groups.length === 0 && !section.querySelector('output');
+            section.hidden = groups.length === 0 && !section.querySelector('output, .erp-system-info-switch');
+            badge.hidden = groups.length === 0 && section.dataset.section === 'system_info';
             const done = groups.filter(g => g.classList.contains('is-filled')).length;
             const missingReq = groups.some(g => g.classList.contains('is-required') && g.classList.contains('is-empty'));
             badge.textContent = done + '/' + groups.length + ' filled';

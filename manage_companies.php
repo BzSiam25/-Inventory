@@ -6,8 +6,8 @@ require 'config.php';
 
 // Check authentication
 if (!isset($_SESSION['emp_id'])) {
-    header("Location: login.php");
-    exit;
+    require_once __DIR__ . '/login_required.php';
+    inventory_login_required();
 }
 
 if (!is_super_admin()) {

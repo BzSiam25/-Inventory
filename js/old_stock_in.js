@@ -73,8 +73,8 @@
         }
         if ($('oldStockHeadingSubtitle')) {
             $('oldStockHeadingSubtitle').textContent = isPartsMode
-                ? 'Assign RAM, SSD, HDD, NVMe, and spare parts directly into a target device.'
-                : 'Original purchase details and previous users stay with each device.';
+                ? 'Detached parts and components with their source device when recorded.'
+                : 'Complete devices ready for assignment or repair.';
         }
         if ($('oldStockFirstCol')) {
             $('oldStockFirstCol').textContent = isPartsMode ? 'Part & specification' : 'Device & serial';
@@ -83,7 +83,7 @@
 
     function render() {
         data.rows = data.rows.filter((asset) => !['reassigned', 'installed_component'].includes(asset.return?.state));
-        const deviceRows = data.rows.filter((a) => !isPart(a));
+        const deviceRows = data.rows.filter((a) => a.item_kind === 'device');
         const partRows = data.rows.filter((a) => isPart(a));
 
         document.querySelectorAll('[data-old-stock-mode-count]').forEach((el) => {
@@ -134,6 +134,12 @@
             hardware.className = 'old-stock-hardware';
             hardware.textContent = 'S/N: ' + (a.hardware || 'Not recorded');
             device.append(title, model, tag, hardware);
+            if (isPart(a) && a.source_device_tag) {
+                const sourceDevice = document.createElement('small');
+                sourceDevice.className = 'old-stock-hardware';
+                sourceDevice.textContent = 'Source device: ' + a.source_device_tag;
+                device.append(sourceDevice);
+            }
 
             const movement = cell(row, '');
             movement.textContent = '';

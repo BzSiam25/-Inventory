@@ -26,7 +26,7 @@ function process_return_stock_action($pdo,string $action,int $id,string $company
             if ($savedReturn) $return = json_decode($savedReturn['return_details'], true, 512, JSON_THROW_ON_ERROR);
         }
         if(empty($fields['old_stock_assignment'])&&($return['reassigned_from']??'')==='old_stock_in')$fields['old_stock_assignment']=['source'=>'old_stock_in','assigned_on'=>$return['reassigned_on']??'','company'=>$return['returned_from_company']??$company,'employee'=>$return['assigned_to']??[]];
-        $source=($context['source_module']??'')==='it_clearance'?'it_clearance':'internal_transfer';
+        $source=match($context['source_module']??''){'it_clearance'=>'it_clearance','asset_condition'=>'asset_condition',default=>'internal_transfer'};
         $active=in_array($return['state']??'',['available','repair'],true);
         $employee=null;
         $latest=$pdo->prepare("SELECT JSON_UNQUOTE(JSON_EXTRACT(internal_transfer_details,'$.handover_date')) FROM transfer_history WHERE JSON_VALID(internal_transfer_details) AND JSON_UNQUOTE(JSON_EXTRACT(internal_transfer_details,'$.asset_id'))=? ORDER BY id DESC LIMIT 1");$latest->execute([(string)$id]);$last_date=$latest->fetchColumn();
@@ -34,7 +34,8 @@ function process_return_stock_action($pdo,string $action,int $id,string $company
         if($action==='return'){
             $before=$source==='it_clearance'&&!empty($context['previous_holder'])?$context['previous_holder']:internal_asset_holder($fields);
             if(!$before&&in_array($fields['allocation_scope']??'',['department','office'],true))$before=['kind'=>$fields['allocation_scope'],'emp_id'=>'','name'=>$fields['allocation_scope']==='office'?get_factory_names()[$company].' — All':($fields['allocation_department']??'Department'),'designation'=>'','department'=>$fields['allocation_department']??'','section'=>$fields['allocation_section']??''];
-            if($active||!$before||strcasecmp($asset['present_condition']??'','In Stock')===0)throw new RuntimeException('Only a currently assigned employee, department or office device can be returned.');
+            $stockInHand=$source==='asset_condition'&&strcasecmp(trim((string)$asset['present_condition']),'Stock in Hand')===0;
+            if($active||(!$stockInHand&&(!$before||strcasecmp($asset['present_condition']??'','In Stock')===0)))throw new RuntimeException('Only a currently assigned employee, department or office device can be returned.');
             $state=$input['state']??'';$condition=$input['condition']??'';$location=trim($input['location']??'');
             if(!in_array($state,['available','repair'],true)||!in_array($condition,['Working','Needs Repair','Damaged'],true)||!$location||strlen($location)>150)throw new InvalidArgumentException('Select status, condition and a stock location.');
             if($state==='available'&&$condition!=='Working')throw new InvalidArgumentException('A damaged or faulty device must stay Under Repair.');

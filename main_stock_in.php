@@ -2,7 +2,7 @@
 // Main Stock In: Old Stock In + New Stock In together, counted per device, updated live.
 // Super Admin: every company (or one chosen). Company Admin / Moderator: their own company only.
 if (session_status() === PHP_SESSION_NONE) session_start();
-if (empty($_SESSION['logged_in'])) { header('Location: login.php'); exit; }
+if (empty($_SESSION['logged_in'])) { require_once __DIR__ . '/login_required.php'; inventory_login_required(); }
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/main_stock_helper.php';
 

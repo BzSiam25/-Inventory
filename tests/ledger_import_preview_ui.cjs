@@ -9,6 +9,7 @@ async function main() {
     try {
         const page = await browser.newPage();
         const requests = [];
+        const assignments = [];
         const errors = [];
         const origin = 'http://inventory-qa.test';
         const fixture = fs.readFileSync('test-results/ui-upload.html', 'utf8')
@@ -23,7 +24,7 @@ async function main() {
                 return route.fulfill({ path: require.resolve('bootstrap/dist/css/bootstrap.min.css'), contentType: 'text/css' });
             }
             if (url.origin !== origin) return route.fulfill({ body: '' });
-            if (['/js/xlsx.full.min.js', '/js/upload_history_pagination.js'].includes(url.pathname)) {
+            if (['/js/xlsx.full.min.js', '/js/upload_history_pagination.js', '/js/upload_assignment_preview.js'].includes(url.pathname)) {
                 return route.fulfill({ path: url.pathname.slice(1), contentType: 'application/javascript' });
             }
             if (url.pathname === '/upload.php' && !url.search) {
@@ -36,10 +37,24 @@ async function main() {
             }
             if (url.searchParams.get('action') === 'get_columns') {
                 requests.push(['columns', url.searchParams.get('category')]);
-                return route.fulfill({ json: { status: 'success', columns: [] } });
+                return route.fulfill({ json: { status: 'success', columns: [
+                    {name: 'brand_model', label: 'Brand / Model', type: 'user_editable'},
+                    {name: 'existing_user', label: 'Existing User', type: 'user_editable'}
+                ] } });
             }
             if (url.pathname === '/import_batch.php') {
-                const { category, company } = route.request().postDataJSON();
+                const payload = route.request().postDataJSON();
+                const { category, company } = payload;
+                if (payload.mode === 'assignment_options') {
+                    assert.equal(company, 'HO');
+                    return route.fulfill({ json: { status: 'success', departments: ['IT', 'Accounts'] } });
+                }
+                if (payload.mode === 'assignment_preview') {
+                    assert.ok(['department', 'employee'].includes(payload.assignments[0]?.type));
+                    assert.equal(category, 'laptop');
+                    return route.fulfill({ json: { status: 'success', results: [{errors: [], destination: null}] } });
+                }
+                assignments.push(...payload.assignments);
                 requests.push(['import', category, company]);
                 return route.fulfill({ json: { status: 'success', imported: 1 } });
             }
@@ -52,8 +67,8 @@ async function main() {
         const book = XLSX.utils.book_new();
         for (const name of ['Laptop', 'QA Meter', 'Summary']) {
             XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([
-                ['Company Code', 'Brand / Model', 'PRD Serial Number'],
-                ['HO', 'Fixture Model', `FIXTURE-${name}`],
+                ['Company Code', 'Brand / Model', 'PRD Serial Number', 'Existing User'],
+                ['HO', 'Fixture Model', `FIXTURE-${name}`, 'Fixture Employee'],
             ]), name);
         }
 
@@ -75,14 +90,45 @@ async function main() {
         const start = page.locator('#btnStartLedgerImport');
         assert.equal(await start.isDisabled(), true);
         await page.getByRole('textbox', { name: 'Asset tag prefix' }).fill('QMET');
+        const panel = page.getByRole('region', { name: 'Master Ledger asset assignments' });
+        await panel.getByLabel('Product category').selectOption('laptop');
+        assert.equal(await panel.getByRole('checkbox', { name: 'Select QA Meter / 2' }).count(), 0);
+        assert.equal(await panel.getByRole('cell', { name: 'Laptop', exact: true }).count(), 1);
+        await panel.getByRole('button', { name: 'Check all in category' }).click();
+        await panel.getByLabel('Office department').selectOption('IT');
+        await panel.getByRole('button', { name: 'Apply Department' }).click();
+        await panel.getByRole('button', { name: 'Verify assignments' }).click();
+        await panel.getByRole('cell', { name: 'Verified', exact: true }).waitFor();
+        await panel.getByLabel('Product category').selectOption('qa-meter');
+        assert.equal(await panel.getByRole('checkbox', { name: 'Select Laptop / 2' }).count(), 0);
+        await panel.getByRole('button', { name: 'Check all in category' }).click();
+        await panel.getByRole('button', { name: 'Apply Employee' }).click();
+        assert.deepEqual(requests.splice(0), [], 'Assignment preview must not write or create categories');
         await start.click();
         await page.locator('#ledgerResultSection').waitFor({ state: 'visible' });
         assert.deepEqual(requests, [
             ['create', 'laptop', 'LP', true], ['columns', 'laptop'], ['import', 'laptop', 'HO'],
             ['create', 'qa-meter', 'QMET', true], ['columns', 'qa-meter'], ['import', 'qa-meter', 'HO'],
         ]);
+        assert.deepEqual(assignments, [{type: 'department', department: 'IT'}, {type: 'employee'}]);
+        await page.reload();
+        await page.locator('#selCompany').selectOption('HO');
+        await page.locator('#selCategory').selectOption('laptop');
+        await page.locator('#btnStep1Next').click();
+        await page.locator('#fileInput').setInputFiles({name: 'single.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            buffer: Buffer.from(XLSX.write(book, {type: 'array', bookType: 'xlsx'}))});
+        await page.locator('#btnStep2Next').click();
+        const single = page.getByRole('region', {name: 'Single Category asset assignments'});
+        assert.equal(await single.getByLabel('Product category').inputValue(), 'laptop');
+        await single.getByRole('checkbox', {name: 'Select all rows on this page'}).check();
+        await single.getByRole('button', {name: 'Apply Employee'}).click();
+        await single.getByRole('button', {name: 'Verify assignments'}).click();
+        await single.getByRole('cell', {name: 'Verified', exact: true}).waitFor();
+        await page.locator('#btnImport').click();
+        await page.locator('#importResult').waitFor({state: 'visible'});
+        assert.deepEqual(assignments.at(-1), {type: 'employee'});
         assert.deepEqual(errors, []);
-        console.log('PASS: Ledger Preview, missing category labels, manual prefix, and create-before-import request order.');
+        console.log('PASS: Single Category and Ledger assignment previews, verification, import payloads, and missing categories.');
     } finally {
         await browser.close();
     }

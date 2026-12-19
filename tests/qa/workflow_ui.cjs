@@ -120,6 +120,18 @@ async function main(){
    assert.equal(await optional.locator('..').evaluate(e => e.classList.contains('is-empty')), true);
    await optional.fill('QA value');
    assert.equal(await optional.locator('..').evaluate(e => e.classList.contains('is-filled')), true);
+   const applicable = form.getByRole('switch', {name: 'System Info applicable'});
+   assert.equal(await applicable.isChecked(), true);
+   await applicable.uncheck();
+   assert.equal(await login.isVisible(), false);
+   assert.equal(await login.isDisabled(), true);
+   assert.equal(await login.getAttribute('aria-required'), null);
+   assert.equal(await form.evaluate(element => new FormData(element).get('system_info_enabled')), '0');
+   assert.equal(await form.evaluate(element => new FormData(element).has('system_info[login_credentials]')), false);
+   await applicable.check();
+   assert.equal(await login.inputValue(), 'qa-edited-login');
+   assert.equal(await login.getAttribute('aria-required'), 'true');
+   assert.equal(await form.evaluate(element => new FormData(element).get('system_info_enabled')), '1');
   });
   if (mode === 'manage-fields') await check('Server Add: hide Specification, reload, restore, reload',async page=>{
    await page.goto('http://inventory-qa.test/server.php');

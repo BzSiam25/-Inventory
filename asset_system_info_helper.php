@@ -100,12 +100,15 @@ function collect_asset_system_info(PDO $pdo, string $category, string $company, 
     return $details;
 }
 
+function asset_system_info_enabled(array $input): bool {
+    return ($input['system_info_enabled'] ?? '1') !== '0';
+}
+
 function save_asset_entry(PDO $pdo, $statement, string $category, string $company, ?array $params = null): bool {
+    $enabled = asset_system_info_enabled($_POST);
     $posted = $_POST['system_info'] ?? null;
-    if (!is_array($posted) || !array_filter($posted, fn($value) => is_string($value) && trim($value) !== '')) {
-        return $statement->execute($params);
-    }
-    $details = collect_asset_system_info($pdo, $category, $company, $posted);
+    $details = $enabled && is_array($posted) && $posted ? collect_asset_system_info($pdo, $category, $company, $posted) : [];
+    if (in_array($_POST['system_info_enabled'] ?? null, ['0', '1'], true)) $details['applicable'] = $enabled;
     if (!$details) {
         return $statement->execute($params);
     }
@@ -131,7 +134,7 @@ function save_asset_entry(PDO $pdo, $statement, string $category, string $compan
             throw new RuntimeException('The saved asset belongs to another company.');
         }
 
-        if (is_string($_POST['stock_in_ref_serial'] ?? null) && trim($_POST['stock_in_ref_serial']) !== '') {
+        if ($enabled && is_string($_POST['stock_in_ref_serial'] ?? null) && trim($_POST['stock_in_ref_serial']) !== '') {
             $read = $pdo->prepare('SELECT system_info_details FROM assets WHERE id = ? FOR UPDATE');
             $read->execute([$assetId]);
             $stored = json_decode((string) $read->fetchColumn(), true) ?: [];
@@ -400,6 +403,9 @@ function asset_system_info_row_values(array $row, array $directory, array $colum
     }
 
     $stored = $directory['details'][$row['asset_id']] ?? [];
+    if (($stored['applicable'] ?? true) === false) {
+        return array_filter($values, static fn(string $key): bool => !asset_system_info_is_system_column($key), ARRAY_FILTER_USE_KEY);
+    }
     $legacy = asset_system_info_legacy_values($stored['legacy'] ?? []);
     $knownSystemFields = asset_system_info_fields() + asset_ledger_all_system_fields();
     $values += array_intersect_key(asset_system_info_display_values($stored, $legacy), $knownSystemFields);

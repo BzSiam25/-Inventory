@@ -35,6 +35,10 @@ foreach (asset_entry_column_categories($pdo) as $table => $category) {
     unset($values['system_info']['os_version']);
     $missing = asset_entry_missing_fields($pdo, $table, $slug, 'HO', $values);
     required_entry_check(isset($missing['brand_model'], $missing['system_info_os_version']), "Blank active fields accepted for $table.");
+    $values['system_info_enabled'] = '0';
+    $missing = asset_entry_missing_fields($pdo, $table, $slug, 'HO', $values);
+    required_entry_check(isset($missing['brand_model']) && !isset($missing['system_info_os_version']),
+        "Turning off System Info changed ordinary validation or still required System Info in $table.");
 }
 
 $values = $post('printer');
@@ -70,8 +74,12 @@ try {
     required_entry_check(array_keys($missing) === ['unique_code', 'qa_reference', 'system_info_qa_system'],
         'Missing or hidden custom fields were validated incorrectly.');
     $values['qa_reference'] = '0';
-    $values['system_info']['qa_system'] = 'Recorded';
     $values['unique_code'] = 'CUSTOM';
+    $values['system_info_enabled'] = '0';
+    required_entry_check(asset_entry_missing_fields($pdo, $token, 'category_template', 'HO', $values) === [],
+        'Turning off System Info did not skip a required custom System Info field.');
+    $values['system_info_enabled'] = '1';
+    $values['system_info']['qa_system'] = 'Recorded';
     required_entry_check(asset_entry_missing_fields($pdo, $token, 'category_template', 'HO', $values) === [], 'A complete Add Asset form was rejected.');
 } finally {
     $pdo->rollBack();

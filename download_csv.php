@@ -12,15 +12,10 @@ if (isset($_GET['category']) && isset($_GET['short_code'])) {
         // Check if there's a search term
         $search = isset($_GET['search']) ? htmlspecialchars($_GET['search']) : '';
 
-        if (($_GET['asset_view_filter'] ?? '') === '1' && $table_name !== 'scrap'
-            && preg_match('/^[a-z0-9_]+$/D', $table_name) && asset_ledger_fields($table_name)) {
+        if (($_GET['asset_view_filter'] ?? '') === '1' && $table_name !== 'scrap') {
             $value = is_string($_GET['search'] ?? null) ? trim($_GET['search']) : '';
-            [$where, $params] = asset_category_record_filter($table_name, $company_code, $value, '',
-                asset_category_view_visibility($table_name), asset_category_selected_id($_GET));
-            $stmt = $pdo->prepare("SELECT * FROM `$table_name`$where ORDER BY serial_no, id");
-            foreach ($params as $key => $value) {
-                $stmt->bindValue($key, $value, PDO::PARAM_STR);
-            }
+            [$items] = asset_category_assigned_records($pdo, $table_name, $company_code, $value,
+                assetId: asset_category_selected_id($_GET));
         } elseif ($table_name === 'scrap') {
             if ($search) {
                 $clean_search = urldecode(trim($search));
@@ -64,8 +59,10 @@ if (isset($_GET['category']) && isset($_GET['short_code'])) {
         }
 
         // Execute the query
-        $stmt->execute();
-        $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        if (!isset($items)) {
+            $stmt->execute();
+            $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        }
 
         // Remove unwanted columns (delete_flag, transfer_flag, location)
         foreach ($items as $key => $item) {

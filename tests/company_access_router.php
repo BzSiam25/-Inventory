@@ -32,16 +32,38 @@ $role=$_GET['_role']??'admin';$office=$_GET['_office']??'HO';
 if($role==='moderator')$pdo->prepare("UPDATE admin SET role='moderator',module_permissions='[\"assets\"]' WHERE emp_id=?")->execute([$fixtures[$office]]);
 $_SESSION=['logged_in'=>true,'emp_id'=>(string)$fixtures[$office],'role'=>'super_admin','is_super_admin'=>1,'is_admin'=>1,'factory_name'=>'STML','auth_source'=>'company','unified_admin_access_csrf'=>'fixture-csrf','asset_entry_columns_csrf'=>'fixture-column-csrf'];
 $_SERVER['SCRIPT_FILENAME']=dirname(__DIR__).parse_url($_SERVER['REQUEST_URI'],PHP_URL_PATH);
-if (basename($_SERVER['SCRIPT_FILENAME']) === 'company_stock_report.php') {
+$route = basename($_SERVER['SCRIPT_FILENAME']);
+if ($route === 'company_stock_report.php' || (in_array($route, ['dashboard.php', 'view_details.php'], true) && ($_GET['_balance'] ?? '') === 'screenshot')) {
     require_once __DIR__ . '/../stock_catalog_helper.php';
+    $screenshot = ($_GET['_balance'] ?? '') === 'screenshot';
     $product = stock_catalog_product($pdo, 'QA Report Product', 'Laptop', 'quantity');
     $foreign = stock_catalog_product($pdo, 'QA Foreign Product', 'Printer', 'quantity');
-    $balance = $pdo->prepare('INSERT INTO branch_stocks (product_id,company_name,current_stock) VALUES (?,?,?)');
-    $balance->execute([$product, 'HO', 7]);
-    $balance->execute([$product, 'Head Office', 3]);
-    $balance->execute([$foreign, 'KTL', 31]);
+    $receipt = $pdo->prepare("INSERT INTO stock_in (product_id, company_code, quantity, present_status) VALUES (?,?,?,'In Stock')");
+    $receipt->execute([$product, 'HO', $screenshot ? 0 : (($_GET['_balance'] ?? '') === 'updated' ? 14 : 9)]);
+    $receipt->execute([$foreign, 'KTL', 31]);
+    $pdo->prepare("INSERT INTO branch_stocks (product_id,company_name,current_stock) VALUES (?,'HO',99)")->execute([$product]);
+    $category = (int)$pdo->query("SELECT id FROM categories WHERE slug='laptop'")->fetchColumn();
+    $asset = $pdo->prepare("INSERT INTO assets (category_id,company_code,purbani_serial_number,item_name,present_condition,custom_fields)
+        VALUES (?,'HO',?,?,?,?)");
+    $return = ['state'=>'available', 'condition'=>'Working', 'returned_on'=>'2026-12-01'];
+    $asset->execute([$category, 'QA-REPORT-OLD', 'QA Report Product', 'In Stock', json_encode(['return_stock'=>$return])]);
+    require_once __DIR__ . '/../old_stock_ledger_helper.php';
+    old_stock_ledger_save($pdo, (int)$pdo->lastInsertId(), $category, 'HO', $return);
+    $holder = json_encode(['existing_user'=>'Access fixture HO','existing_user_id'=>'89998001']);
+    $asset->execute([$category, 'QA-REPORT-ASSIGNED', 'QA Assigned Product', 'Running', $holder]);
+    if ($screenshot) {
+        for ($index = 1; $index < 58; ++$index) {
+            $asset->execute([$category, 'QA-REPORT-DEVICE-' . $index, 'QA Assigned Product', 'Running', $index < 37 ? $holder : '{}']);
+        }
+        $asset->execute([$category, 'QA-REPORT-OLD-2', 'QA Report Product', 'In Stock', json_encode(['return_stock'=>$return])]);
+        old_stock_ledger_save($pdo, (int)$pdo->lastInsertId(), $category, 'HO', $return);
+    }
+    $duplicateReceipt = $pdo->prepare("INSERT INTO stock_in
+        (product_id, company_code, quantity, present_status, purbani_serial_number) VALUES (?,'HO',1,'In Stock',?)");
+    $duplicateReceipt->execute([$product, 'QA-REPORT-OLD']);
+    $duplicateReceipt->execute([$product, 'QA-REPORT-ASSIGNED']);
     if (($_GET['_balance'] ?? '') === 'updated') {
-        $pdo->prepare("UPDATE branch_stocks SET current_stock = 12 WHERE product_id = ? AND company_name = 'HO'")->execute([$product]);
+        $asset->execute([$category, 'QA-REPORT-ASSIGNED-2', 'QA Assigned Product', 'Running', $holder]);
     }
     if ($role === 'super') {
         $pdo->prepare("INSERT INTO admin (emp_id,name,password,role) VALUES (89998003,'Access fixture Super','unused','super_admin')")->execute();

@@ -18,8 +18,9 @@ system_info_check(asset_system_info_entry_defaults($pdo, 'desktop_pc', 'HO')['ro
     'Desktop PC did not use the PC device code.');
 system_info_check(asset_system_info_entry_defaults($pdo, 'laptop', 'KTL')['root_admin_password'] === ('pg' . 'ktl' . 'lp' . 'admin'),
     'Laptop did not use the selected office and the LP device code.');
-$save = function (string $company, string $tag, array $details, string $stockTag = '') use ($pdo, $category): int {
+$save = function (string $company, string $tag, array $details, string $stockTag = '', ?string $enabled = null) use ($pdo, $category): int {
     $_POST = ['system_info' => $details, 'stock_in_ref_serial' => $stockTag];
+    if ($enabled !== null) $_POST['system_info_enabled'] = $enabled;
     $statement = $pdo->prepare("INSERT INTO printer (company_code, purbani_serial_number, item_name, brand_model, present_condition)
         VALUES (?, ?, ?, ?, ?)");
     system_info_check(save_asset_entry($pdo, $statement, $category, $company, [$company, $tag, 'Printer', 'Fixture Model', 'Running']),
@@ -170,6 +171,25 @@ try {
     system_info_check($scoped['total'] === 5 && !isset($scoped['details'][$secondCompany]), 'Another company was visible in the directory.');
     $scopedCompany = asset_system_info_directory($pdo, $filters + ['companies' => ['KTL']], 1, null, true);
     system_info_check($scopedCompany['total'] === 0, 'An export could select another company.');
+    InventoryCompanyScope::$active = false;
+
+    $off = $save('HO', 'HO-' . $token . '-OFF', ['pc_name' => 'Do not save'], enabled: '0');
+    $offDirectory = asset_system_info_directory($pdo, ['search' => $token . '-OFF'], 1);
+    system_info_check($offDirectory['details'][$off] === ['applicable' => false], 'Disabled System Info values were saved.');
+    $before = $with['details'][$stock]['pc_name'];
+    InventoryCompanyScope::$active = true;
+    InventoryCompanyScope::$aliases = ['HO', 'Head Office'];
+    $stillStock = $save('HO', 'HO-' . $token . '-STOCK-OFF', ['pc_name' => 'Do not replace'], $stockTag, '0');
+    system_info_check($stillStock === $stock, 'Turning System Info off duplicated the stock asset.');
+    $disabled = $list(true);
+    $disabledRow = array_column($disabled['rows'], null, 'asset_id')[$stock];
+    system_info_check($disabled['details'][$stock]['pc_name'] === $before && $disabled['details'][$stock]['applicable'] === false
+        && !isset(asset_system_info_row_values($disabledRow, $disabled, $columns)['pc_name']),
+        'Turning System Info off erased stored data or revealed inactive values.');
+    $save('HO', 'HO-' . $token . '-STOCK-ON', ['pc_name' => 'New active PC name'], $stockTag, '1');
+    $enabledDirectory = $list(true);
+    system_info_check($enabledDirectory['details'][$stock]['applicable'] === true
+        && $enabledDirectory['details'][$stock]['pc_name'] === 'New active PC name', 'Re-enabling System Info did not save the values.');
     InventoryCompanyScope::$active = false;
     $pdo->rollBack();
     echo "PASS: Add Asset system fields, column modes, all-page exports, credential masking, legacy records and company scope. Fixtures rolled back.\n";

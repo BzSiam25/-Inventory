@@ -21,8 +21,12 @@ $data = isset($cli_data) ? $cli_data : json_decode(file_get_contents('php://inpu
 $category = $data['category'] ?? '';
 $company = $data['company'] ?? '';
 $rows = $data['rows'] ?? [];
+$mode = $data['mode'] ?? 'import';
+$assignments = $data['assignments'] ?? [];
 
-if (empty($category) || empty($company) || empty($rows)) {
+if (!is_string($company) || !in_array($mode, ['import', 'assignment_options', 'assignment_preview'], true)
+    || ($mode !== 'assignment_options' && (!is_string($category) || !preg_match('/^[a-z0-9_ -]+$/iD', $category)
+        || !is_array($rows) || !$rows || !is_array($assignments)))) {
     echo json_encode(['status' => 'error', 'message' => 'Missing category, company, or data rows.']);
     exit;
 }
@@ -31,6 +35,18 @@ if (empty($category) || empty($company) || empty($rows)) {
 $user_factory = get_user_company();
 if (!is_super_admin() && !empty($user_factory)) {
     $company = $user_factory;
+}
+require_once __DIR__ . '/bulk_employee_verification.php';
+$company = employee_company_code($company);
+$valid_companies = array_keys(get_factory_names());
+if (!in_array($company, $valid_companies, true) || !check_company_access($company)) {
+    echo json_encode(['status' => 'error', 'message' => 'Select an accessible office.']);
+    return;
+}
+if ($mode === 'assignment_options') {
+    $directory = new BulkEmployeeDirectory($pdo, $company);
+    echo json_encode(['status' => 'success', 'departments' => $directory->departments()]);
+    return;
 }
 
 // ── 1. Map Category to Database Table Dynamically ───────────────────────────
@@ -65,19 +81,22 @@ if (!function_exists('getTableName')) {
 }
 
 $table_name = getTableName($category);
+$categoryQuery = $pdo->prepare("SELECT id FROM categories WHERE REPLACE(slug, '-', '_') = ?
+    OR LOWER(REPLACE(REPLACE(name, ' ', '_'), '-', '_')) = ? LIMIT 1");
+$categoryQuery->execute([$table_name, $table_name]);
+$knownCategory = (bool) $categoryQuery->fetchColumn();
+if (!$knownCategory && $mode === 'import') {
+    echo json_encode(['status' => 'error', 'message' => 'Product category is not registered.']);
+    return;
+}
 
 // ── 2. Table Schema Introspection ───────────────────────────────────────────
 try {
-    $stmt = $pdo->prepare("SHOW COLUMNS FROM `$table_name`");
-    $stmt->execute();
-    $columns = $stmt->fetchAll(PDO::FETCH_ASSOC);
-    if (empty($columns)) {
-        $stmt_cat = $pdo->prepare("SELECT id FROM categories WHERE slug = ? OR slug = ?");
-        $stmt_cat->execute([$category, str_replace('_', '-', $category)]);
-        if (!$stmt_cat->fetch()) {
-            echo json_encode(['status' => 'error', 'message' => "Category/Table '$table_name' is invalid or not found."]);
-            exit;
-        }
+    $columns = [];
+    if ($knownCategory) {
+        $stmt = $pdo->prepare("SHOW COLUMNS FROM `$table_name`");
+        $stmt->execute();
+        $columns = $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 } catch (Exception $e) {
     echo json_encode(['status' => 'error', 'message' => 'Failed to fetch table schema: ' . $e->getMessage()]);
@@ -314,6 +333,7 @@ $mapped_protected = [];        // Protected mapped columns
 $unmapped_headers = [];        // Unrecognized columns
 
 foreach ($excel_headers as $header) {
+    if ($header === '_origIndex') continue;
     $clean_h = clean_header($header);
     $matched = false;
 
@@ -343,6 +363,40 @@ foreach ($excel_headers as $header) {
     }
 }
 
+$employee_directory = new BulkEmployeeDirectory($pdo, $company);
+$assignmentColumns = ['company_code', 'present_condition'];
+foreach (bulk_employee_blocks() as $block) {
+    foreach (array_intersect_key($block, array_flip(['id', 'name', 'designation', 'department', 'section'])) as $keys) {
+        $assignmentColumns = array_merge($assignmentColumns, $keys);
+    }
+}
+$assignmentAliases = [];
+foreach (array_reverse($assignmentColumns) as $column) {
+    $assignmentAliases[clean_header($column)] = $column;
+}
+$assignmentValues = static function (array $row, bool $explicit) use ($mapped_columns, $assignmentAliases): array {
+    $values = [];
+    foreach ($row as $header => $value) {
+        $column = $mapped_columns[$header] ?? '';
+        if ($column !== '') $values[$column] = sanitize_cell($value);
+        if ($explicit && isset($assignmentAliases[clean_header($header)]) && !bulk_employee_is_blank($value)) {
+            $canonical = $assignmentAliases[clean_header($header)];
+            if (bulk_employee_is_blank($values[$canonical] ?? null)) $values[$canonical] = sanitize_cell($value);
+        }
+    }
+    return $values;
+};
+if ($mode === 'assignment_preview') {
+    $results = [];
+    foreach ($rows as $index => $row) {
+        $values = $assignmentValues($row, true);
+        [$errors] = bulk_verify_assignment_row($employee_directory, $values, $db_col_names, $company, $assignments[$index] ?? null);
+        $results[] = ['errors' => $errors, 'destination' => asset_condition_destination($values['present_condition'] ?? null)];
+    }
+    echo json_encode(['status' => 'success', 'results' => $results], JSON_INVALID_UTF8_SUBSTITUTE);
+    return;
+}
+
 // ── 5. Identify Required Fields & Employee Master Lookup ────────────────────
 $auto_fill_required = [];
 foreach ($columns as $col) {
@@ -358,7 +412,6 @@ foreach ($columns as $col) {
 }
 
 // Factory companies whitelist
-$valid_companies = array_keys(get_factory_names());
 
 // Employee ID whitelist
 try {
@@ -377,8 +430,6 @@ if (!empty($_SESSION['emp_id']) && in_array((int)$_SESSION['emp_id'], $valid_emp
 }
 
 // Manage Employees is the source of truth for every employee field in the upload.
-require_once __DIR__ . '/bulk_employee_verification.php';
-$employee_directory = new BulkEmployeeDirectory($pdo, $company);
 
 // Centralized Memoized Employee Directory Lookup (Fast & Non-Blocking)
 $employee_cache_by_id = [];
@@ -494,7 +545,7 @@ foreach ($rows as $index => $row) {
     if (empty($row_company) || is_placeholder_val($row_company)) {
         $row_company = $company;
     }
-    if (empty($row_company) || !in_array($row_company, $valid_companies)) {
+    if (empty($row_company) || !in_array($row_company, $valid_companies) || !check_company_access($row_company)) {
         $row_company = $company;
     }
 
@@ -640,20 +691,15 @@ foreach ($rows as $index => $row) {
     }
 
     // ── Employee verification against Manage Employees ──
-    $employee_values = [];
-    foreach ($row as $header => $val) {
-        $db_col = $mapped_columns[$header] ?? '';
-        if ($db_col !== '') {
-            $employee_values[$db_col] = sanitize_cell($val);
-        }
-    }
-    [$employee_errors, $employee_fills] = bulk_verify_employee_row($employee_directory, $employee_values, $db_col_names);
+    $assignment = $assignments[$index] ?? null;
+    $employee_values = $assignmentValues($row, $assignment !== null);
+    [$employee_errors, $employee_fills] = bulk_verify_assignment_row($employee_directory, $employee_values, $db_col_names, $company, $assignment);
     if ($employee_errors) {
         $failed_count++;
         $errors_list[] = [
             'row' => $row_num,
             'index' => $row['_origIndex'] ?? $index,
-            'column' => 'Employee verification',
+            'column' => $assignment === null ? 'Employee verification' : 'Assignment verification',
             'reason' => implode(' ', $employee_errors)
         ];
         continue;
@@ -825,7 +871,7 @@ foreach ($rows as $index => $row) {
         $restored_fields_this_row = [];
 
         // Route A: Known Employee ID -> Restore missing allocation details from employee_info
-        if ($cur_uid > 0) {
+        if ($assignment === null && $cur_uid > 0) {
             $emp_profile = $lookup_employee_by_id($cur_uid);
             if ($emp_profile) {
                 // Restore Employee Name
@@ -866,7 +912,7 @@ foreach ($rows as $index => $row) {
             }
         }
         // Route B: Missing Employee ID, but Known Name -> Match against directory & historical records
-        elseif (!empty($cur_uname) && !is_placeholder_val($cur_uname)) {
+        elseif ($assignment === null && !empty($cur_uname) && !is_placeholder_val($cur_uname)) {
             $emp_profile = $lookup_employee_by_name($cur_uname);
             if ($emp_profile) {
                 if ($target_uid_col && empty($cur_uid) && !empty($emp_profile['emp_id'])) {

@@ -10,8 +10,8 @@ header("Cache-Control: no-cache, no-store, must-revalidate");
 header("Pragma: no-cache");
 header("Expires: 0");
 if (!isset($_SESSION['emp_id'])) {
-  header("Location: login.php");
-  exit();
+  require_once __DIR__ . '/login_required.php';
+  inventory_login_required();
 }
 $emp_id = $_SESSION['emp_id'];
 
@@ -155,7 +155,7 @@ if (empty($item_name)) {
       // Auto Stock Out & Deduct Stock if item was assigned from Stock In
       handle_asset_assignment_stock_out($pdo, $category, $company_code, $_POST);
 
-      if (!empty($purbani_serial_number)) {
+      if (!empty($purbani_serial_number) && asset_condition_destination($_POST['present_condition'] ?? null) === null) {
           try {
               $pdo->prepare("UPDATE `$table_name` SET present_condition = 'Assigned' WHERE purbani_serial_number = ? AND (present_condition = 'In Stock' OR present_condition IS NULL OR present_condition = '')")
                   ->execute([$purbani_serial_number]);
@@ -703,7 +703,7 @@ body, .main-content, .container-fluid {
       const shortCode = "<?= htmlspecialchars($short_code) ?>";
       const searchQuery = "<?= isset($_GET['search']) ? htmlspecialchars($_GET['search']) : '' ?>";
 
-      let url = `download_csv.php?category=${category}&short_code=${shortCode}`;
+      let url = `download_csv.php?category=${category}&short_code=${shortCode}&asset_view_filter=1`;
       if (searchQuery) {
         url += `&search=${encodeURIComponent(searchQuery)}`;
       }
@@ -723,22 +723,6 @@ body, .main-content, .container-fluid {
         }
 
         const deleteUrl = `category_template.php?action=edit&company=${encodeURIComponent(company)}&category=${encodeURIComponent(category)}&purbani_serial_number=${encodeURIComponent(purbaniSerialNo)}&delete=true`;
-        window.location.href = deleteUrl;
-      }
-    }
-
-    function confirmDeleteAll() {
-      if (confirm('WARNING: Are you sure you want to delete ALL items currently visible for this company? They will be moved to the Recycle Bin.')) {
-        const urlParams = new URLSearchParams(window.location.search);
-        const company = urlParams.get('company');
-        const category = urlParams.get('category');
-
-        if (!company || !category) {
-          alert("Error: Company or category is missing!");
-          return;
-        }
-
-        const deleteUrl = `category_template.php?action=edit&company=${encodeURIComponent(company)}&category=${encodeURIComponent(category)}&delete_all=true`;
         window.location.href = deleteUrl;
       }
     }
@@ -900,9 +884,8 @@ body, .main-content, .container-fluid {
       $legacySearch = is_numeric($search)
           ? "serial_no = :search OR purbani_serial_number = :search OR prd_serial_number = :search OR purchase_for LIKE :search_like"
           : "purbani_serial_number = :search OR prd_serial_number = :search OR brand_model LIKE :search_like OR purchase_for LIKE :search_like";
-      [$items, $total_items, $total_pages, $page] = asset_category_view_records(
-          $pdo, $table_name, $company_code, $search, (int) ($_GET['page'] ?? 1), 20, $legacySearch,
-          " AND (present_condition != 'In Stock' OR (purchase_for IS NOT NULL AND purchase_for != ''))"
+      [$items, $total_items, $total_pages, $page] = asset_category_page_records(
+          $pdo, $table_name, $company_code, $search, (int) ($_GET['page'] ?? 1), 20, $legacySearch
       );
       ?>
 
@@ -917,9 +900,6 @@ body, .main-content, .container-fluid {
         </form>
         <!-- Total Servers Count -->
         <h3 style="color: green;">Total <?= htmlspecialchars($category) ?> for Company <?= htmlspecialchars($company_code) ?>: <?= $total_items ?></h3>
-        <?php if ($total_items > 0): ?>
-          <button type="button" class="btn btn-danger btn-sm ms-2" onclick="confirmDeleteAll()"><i class="fa fa-trash-alt"></i> Delete All</button>
-        <?php endif; ?>
         <!-- Save as CSV Button -->
         <button type="button" class="btn btn-secondary" onclick="downloadCSV()">
           <i class="fa fa-file-csv"></i> Save as CSV

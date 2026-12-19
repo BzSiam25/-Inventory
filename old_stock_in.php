@@ -1,6 +1,6 @@
 <?php
 if (session_status() === PHP_SESSION_NONE) session_start();
-if (empty($_SESSION['logged_in'])) { header('Location: login.php'); exit; }
+if (empty($_SESSION['logged_in'])) { require_once __DIR__ . '/login_required.php'; inventory_login_required(); }
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/office_transfer_helper.php';
 require_once __DIR__ . '/return_stock_helper.php';
@@ -21,8 +21,14 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             throw new RuntimeException('Session expired. Refresh Old Stock In and try again.');
         }
         $action = $_POST['stock_action'] ?? '';
+        $stockAssetId = (int)($_POST['asset_id'] ?? 0);
+        if (!in_array($action, ['assign_part', 'reassign', 'release'], true)) {
+            throw new RuntimeException('Invalid Old Stock action.');
+        }
+        $stockItem = array_column(old_stock_assets($pdo, $company), null, 'id')[$stockAssetId] ?? null;
+        if (!$stockItem) throw new RuntimeException('This item is no longer listed in this office’s Old Stock In.');
         if ($action === 'assign_part') {
-            $partAssetId = (int)($_POST['asset_id'] ?? 0);
+            if ($stockItem['item_kind'] !== 'part') throw new RuntimeException('Select a part or component.');
             $targetAssetId = (int)($_POST['target_asset_id'] ?? 0);
             $componentType = trim((string)($_POST['component_type'] ?? ''));
             $afterSpec = trim((string)($_POST['after_spec'] ?? ''));
@@ -44,7 +50,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 'lines' => [[
                     'type' => $componentType,
                     'source' => 'old',
-                    'id' => $partAssetId,
+                    'id' => $stockAssetId,
                     'quantity' => 1,
                     'after' => $afterSpec,
                 ]],
@@ -57,10 +63,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             header('Location: old_stock_in.php?' . http_build_query(['company' => $company, 'mode' => 'parts']));
             exit;
         }
-        if (!in_array($action, ['reassign', 'release'], true)) {
-            throw new RuntimeException('Invalid Old Stock action.');
-        }
-        process_return_stock_action($pdo, $action, (int)($_POST['asset_id'] ?? 0), $company, $_POST);
+        process_return_stock_action($pdo, $action, $stockAssetId, $company, $_POST);
         $_SESSION['old_stock_message'] = $action === 'reassign'
             ? 'Item assigned from Old Stock In. New user and the full return/reassignment history have been saved.'
             : 'Repair completed. Item is now available for assignment.';
@@ -178,7 +181,7 @@ $todayDhaka = (new DateTimeImmutable('now', new DateTimeZone('Asia/Dhaka')))->fo
         <div class="old-stock-ledger-heading">
             <div>
                 <h2><span id="oldStockHeadingTitle">Device inventory</span> <span id="oldStockCount"></span></h2>
-                <p id="oldStockHeadingSubtitle">Original purchase details and previous users stay with each device.</p>
+                <p id="oldStockHeadingSubtitle">Complete devices ready for assignment or repair.</p>
             </div>
             <div class="old-stock-mode-wrap">
                 <div class="old-stock-mode-toggle" role="tablist" aria-label="Old Stock In module">
@@ -326,7 +329,7 @@ $todayDhaka = (new DateTimeImmutable('now', new DateTimeZone('Asia/Dhaka')))->fo
 </main>
 </div></div>
 <script>window.oldStockConfig=<?= json_encode($data, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;</script>
-<script src="js/old_stock_in.js?v=20261217-1"></script>
+<script src="js/old_stock_in.js?v=20261219-1"></script>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 </body>
 </html>

@@ -5,6 +5,12 @@ require_once __DIR__ . '/main_stock_helper.php';
 require_once __DIR__ . '/company_stock_report_helper.php';
 
 header('Cache-Control: private, no-store');
+$views = ['total' => 'Total products', 'assigned' => 'Assigned to employees', 'stock' => 'Stock in'];
+$requestedView = $_GET['view'] ?? '';
+$view = is_string($requestedView) && isset($views[$requestedView]) ? $requestedView : 'total';
+$assigned = $view === 'assigned';
+$totalView = $view === 'total';
+$viewLabel = $views[$view];
 $requestedCompany = is_string($_GET['company'] ?? null) ? trim($_GET['company']) : 'ALL';
 $allCompanies = get_factory_names();
 try {
@@ -13,9 +19,13 @@ try {
     http_response_code(403);
     exit('Company access denied.');
 }
+$ownsSnapshot = !$pdo->inTransaction();
 try {
-    $report = company_stock_report($pdo, $companies);
-} catch (PDOException $error) {
+    if ($ownsSnapshot) $pdo->beginTransaction();
+    $report = company_stock_report($pdo, $companies, $view);
+    if ($ownsSnapshot) $pdo->commit();
+} catch (PDOException | JsonException $error) {
+    if ($ownsSnapshot && $pdo->inTransaction()) $pdo->rollBack();
     error_log('Company stock report: ' . $error->getMessage());
     http_response_code(503);
     exit('The company stock report is temporarily unavailable.');
@@ -25,25 +35,36 @@ $generatedAt = new DateTimeImmutable('now', new DateTimeZone('Asia/Dhaka'));
 $selectedCompany = count($companies) === 1 ? array_key_first($companies) : 'ALL';
 $scopeLabel = count($companies) === 1 ? reset($companies) : 'All companies';
 $totalUnits = array_sum(array_column($report, 'units'));
-$companyCount = count(array_filter($report, static fn(array $row): bool => $row['products_in_stock'] > 0));
-$url = static fn(array $query = []): string => 'company_stock_report.php' . ($query ? '?' . http_build_query($query) : '');
+$url = static fn(array $query = []): string => 'company_stock_report.php?' . http_build_query($query + ['view' => $view]);
 $escape = static fn(string|int $value): string => htmlspecialchars((string)$value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 $time = '<time data-stock-time datetime="' . $escape($generatedAt->format(DATE_ATOM)) . '">'
     . $escape($generatedAt->format('d M Y, g:i:s A')) . ' (Dhaka)</time>';
 
 if (($_GET['format'] ?? '') === 'csv') {
     header('Content-Type: text/csv; charset=utf-8');
-    header('Content-Disposition: attachment; filename="company-stock-' . $generatedAt->format('Y-m-d') . '.csv"');
+    header('Content-Disposition: attachment; filename="company-' . $view . '-' . $generatedAt->format('Y-m-d') . '.csv"');
     $output = fopen('php://output', 'w');
     fwrite($output, "\xEF\xBB\xBF");
     // Prefix cells that spreadsheet applications could interpret as formulas.
     $safe = static fn(string $value): string => preg_match('/^(?:\s*[=+@-]|[\t\r\n])/', $value) ? "'" . $value : $value;
-    fputcsv($output, ['Company code', 'Company', 'Category', 'Product', 'Stock units', 'Report time (Dhaka)'], ',', '"', '');
+    $columns = match ($view) {
+        'total' => ['Assigned Assets', 'Old Stock In', 'New Stock In', 'Total products'],
+        'assigned' => ['Category', 'Product', 'Employee ID', 'Employee', 'Assigned units'],
+        'stock' => ['Category', 'Product', 'Old Stock In', 'New Stock In', 'Stock In total'],
+    };
+    fputcsv($output, ['Company code', 'Company', ...$columns, 'Report time (Dhaka)'], ',', '"', '');
     foreach ($report as $code => $company) {
         $prefix = [$safe($code), $safe($company['name'])];
         $timestamp = $generatedAt->format('Y-m-d H:i:s');
+        if ($totalView) {
+            fputcsv($output, [...$prefix, $company['assigned'], $company['old'], $company['new'], $company['units'], $timestamp], ',', '"', '');
+            continue;
+        }
         foreach ($company['products'] ?: [['category' => '', 'name' => '', 'quantity' => 0]] as $product) {
-            fputcsv($output, [...$prefix, $safe($product['category']), $safe($product['name']), $product['quantity'], $timestamp], ',', '"', '');
+            $values = $assigned
+                ? [$safe($product['employee_id'] ?? ''), $safe($product['employee'] ?? ''), $product['quantity']]
+                : [$product['old'] ?? 0, $product['new'] ?? 0, $product['quantity']];
+            fputcsv($output, [...$prefix, $safe($product['category']), $safe($product['name']), ...$values, $timestamp], ',', '"', '');
         }
     }
     fclose($output);
@@ -65,7 +86,7 @@ if (($_GET['format'] ?? '') === 'live') {
     <title>Company Stock Report | Purbani IT Inventory</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" rel="stylesheet">
-    <link href="css/company_stock_report.css?v=3" rel="stylesheet">
+    <link href="css/company_stock_report.css?v=5" rel="stylesheet">
 </head>
 <body>
 <div class="container-fluid p-0">
@@ -77,7 +98,7 @@ if (($_GET['format'] ?? '') === 'live') {
                     <span class="company-stock-icon" aria-hidden="true"><i class="fas fa-boxes-stacked"></i></span>
                     <div>
                         <h1>Company Stock Report</h1>
-                        <p><?= $escape($scopeLabel) ?> <span aria-hidden="true">·</span> <span>As of <?= $time ?></span></p>
+                        <p><?= $escape($scopeLabel) ?> <span aria-hidden="true">·</span> <?= $escape($viewLabel) ?> <span aria-hidden="true">·</span> <span>As of <?= $time ?></span></p>
                         <p class="company-stock-refresh" data-stock-status role="status" hidden></p>
                     </div>
                 </div>
@@ -87,8 +108,8 @@ if (($_GET['format'] ?? '') === 'live') {
                 </div>
             </header>
 
-            <?php if (is_super_admin() && count($allCompanies) > 1): ?>
-                <form method="get" class="company-stock-filter">
+            <form method="get" class="company-stock-filter">
+                <?php if (is_super_admin() && count($allCompanies) > 1): ?>
                     <div class="company-stock-filter-field">
                         <label for="reportCompany" class="form-label">Company</label>
                         <select name="company" id="reportCompany" class="form-select">
@@ -98,15 +119,23 @@ if (($_GET['format'] ?? '') === 'live') {
                             <?php endforeach; ?>
                         </select>
                     </div>
-                    <button type="submit" class="btn btn-primary">Apply filter</button>
-                </form>
-            <?php endif; ?>
+                <?php endif; ?>
+                <div class="company-stock-filter-field">
+                    <label for="reportView" class="form-label">Show</label>
+                    <select name="view" id="reportView" class="form-select">
+                        <?php foreach ($views as $key => $label): ?>
+                            <option value="<?= $escape($key) ?>" <?= $view === $key ? 'selected' : '' ?>><?= $escape($label) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <button type="submit" class="btn btn-primary">Apply filter</button>
+            </form>
 
             <?php require __DIR__ . '/partials/company_stock_report_snapshot.php'; ?>
         </main>
     </div>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-<script src="js/company_stock_report.js?v=1" defer></script>
+<script src="js/company_stock_report.js?v=2" defer></script>
 </body>
 </html>

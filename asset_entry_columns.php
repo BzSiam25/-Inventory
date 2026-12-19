@@ -89,6 +89,15 @@ function asset_entry_assignment_fields(string $table): array
     ];
 }
 
+function asset_entry_condition_exempt_fields(): array
+{
+    return ['assignment_type', 'assigned_department', 'existing_user', 'existing_user_name', 'existing_user_id',
+        'existing_user_designation', 'existing_section', 'existing_dept', 'existing_company', 'user_designation',
+        'user_dept', 'user_id', 'purchase_for', 'purchased_for_user', 'purchased_for_user_id',
+        'purchased_for_user_designation', 'purchased_for_user_section', 'purchased_for_dept',
+        'purchased_for_user_company', 'assign_date'];
+}
+
 function asset_entry_missing_fields($pdo, string $table, string $slug, string $office, array $input): array
 {
     $hidden = asset_entry_hidden_columns($pdo, $table, $office);
@@ -127,6 +136,9 @@ function asset_entry_missing_fields($pdo, string $table, string $slug, string $o
             $fields[$key] = $column['label'];
         }
     }
+    if (asset_condition_destination($input['present_condition'] ?? null) !== null) {
+        $fields = array_diff_key($fields, array_fill_keys(asset_entry_condition_exempt_fields(), true));
+    }
     $hasValue = static fn($value): bool => is_scalar($value) && trim((string) $value) !== '';
     $missing = [];
     foreach ($fields as $key => $label) {
@@ -134,10 +146,12 @@ function asset_entry_missing_fields($pdo, string $table, string $slug, string $o
             $missing[$key] = $label;
         }
     }
-    $postedSystemInfo = is_array($input['system_info'] ?? null) ? $input['system_info'] : [];
-    foreach (array_diff_key($systemInfo, $hidden) as $key => $field) {
-        if (!$hasValue($postedSystemInfo[$field['key']] ?? null)) {
-            $missing[$key] = $field['label'];
+    if (asset_system_info_enabled($input)) {
+        $postedSystemInfo = is_array($input['system_info'] ?? null) ? $input['system_info'] : [];
+        foreach (array_diff_key($systemInfo, $hidden) as $key => $field) {
+            if (!$hasValue($postedSystemInfo[$field['key']] ?? null)) {
+                $missing[$key] = $field['label'];
+            }
         }
     }
     return $missing;

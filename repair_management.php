@@ -7,8 +7,8 @@ if (session_status() === PHP_SESSION_NONE) {
 
 // Check if user is logged in
 if (!isset($_SESSION['logged_in']) || !$_SESSION['logged_in']) {
-    header("Location: login.php");
-    exit;
+    require_once __DIR__ . '/login_required.php';
+    inventory_login_required();
 }
 
 $is_admin = isset($_SESSION['is_admin']) && $_SESSION['is_admin'];

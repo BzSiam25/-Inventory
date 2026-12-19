@@ -1,4 +1,6 @@
 <?php
+require_once __DIR__ . '/login_required.php';
+
 /** Company boundaries are applied after legacy category SQL is translated to assets. */
 final class InventoryCompanyScope {
     public static bool $active = false;
@@ -24,7 +26,8 @@ final class InventoryCompanyScope {
             $q->execute([$_SESSION['emp_id'], $expectsSuper ? 1 : 0]);
             $user = $q->fetch(PDO::FETCH_ASSOC);
             if (!$user) {
-                $_SESSION = []; http_response_code(401); exit('Your account is no longer active. Please sign in again.');
+                $_SESSION = [];
+                inventory_login_required('Your account is no longer active. Please sign in again.');
             }
             self::$super = $user['role'] === 'super_admin';
             if ($source === 'users') $_SESSION['auth_source'] = 'company';

@@ -94,7 +94,7 @@
                             <button type="button" class="dropdown-item py-1.5 text-danger btn-delete-cat-trigger" 
                                     data-cat-id="<?= $s['id'] ?>" 
                                     data-cat-name="<?= htmlspecialchars($label) ?>" 
-                                    data-cat-count="<?= (int)$count ?>"
+                                    data-cat-count="<?= (int)$s['registered'] ?>"
                                     data-cat-total-count="<?= (int)$s['total_count'] ?>"
                                     data-bs-toggle="modal" 
                                     data-bs-target="#deleteCategoryModal">

@@ -87,8 +87,7 @@ function asset_employee_search(string $search, array &$params, string $company):
 
 function asset_category_record_filter(string $table, string $company, string $search, string $legacySearch = '', string $visibility = '', ?string $assetId = null, bool $suggest = false): array
 {
-    $where = " WHERE delete_flag = 0 AND scrap_flag = 0
-        AND ((company_code = :company_code AND transfer_flag = 0) OR location = :company_code)";
+    $where = asset_category_office_filter();
     $params = [':company_code' => $company];
     $where .= $visibility;
     if ($assetId !== null) {
@@ -122,6 +121,12 @@ function asset_category_record_filter(string $table, string $company, string $se
     return [$where, $params];
 }
 
+function asset_category_office_filter(): string
+{
+    return ' WHERE delete_flag = 0 AND scrap_flag = 0
+        AND ((company_code = :company_code AND transfer_flag = 0) OR location = :company_code)';
+}
+
 function asset_category_selected_id(array $query): ?string
 {
     $id = $query['search_asset'] ?? null;
@@ -131,8 +136,105 @@ function asset_category_selected_id(array $query): ?string
 function asset_category_page_records($pdo, string $table, string $company, string $search, int $page, int $limit, string $legacySearch = '', string $visibility = ''): array
 {
     $suggest = ($_GET['asset_suggest'] ?? '') === '1';
+    if (($_GET['action'] ?? '') === 'view') {
+        return asset_category_assigned_records($pdo, $table, $company, $search, $suggest ? 1 : $page, $limit,
+            $legacySearch, asset_category_selected_id($_GET), $suggest);
+    }
     return asset_category_view_records($pdo, $table, $company, $search, $suggest ? 1 : $page, $limit,
         $legacySearch, $visibility, asset_category_selected_id($_GET), $suggest);
+}
+
+function asset_category_assigned_records(PDO $pdo, string $table, string $company, string $search, int $page = 1, ?int $limit = null, string $legacySearch = '', ?string $assetId = null, bool $suggest = false): array
+{
+    if (!preg_match('/^[a-z0-9_]+$/D', $table)) return [[], 0, 0, 1];
+
+    [$where, $params] = asset_category_record_filter($table, $company, $search, $legacySearch, '', $assetId, $suggest);
+    $candidates = $pdo->prepare("SELECT id FROM `$table`$where ORDER BY serial_no, id");
+    $candidates->execute($params);
+    $ids = asset_category_employee_assignments($pdo, $company, $candidates->fetchAll(PDO::FETCH_COLUMN));
+    $total = count($ids);
+    $pages = $limit === null ? (int)($total > 0) : (int)ceil($total / $limit);
+    $page = max(1, min($page, $pages));
+    $pageIds = $limit === null ? $ids : array_slice($ids, ($page - 1) * $limit, $limit);
+    $items = [];
+    foreach (array_chunk($pageIds, 400) as $batch) {
+        $marks = implode(',', array_fill(0, count($batch), '?'));
+        $query = $pdo->prepare("SELECT * FROM `$table` WHERE id IN ($marks) ORDER BY serial_no, id");
+        $query->execute($batch);
+        array_push($items, ...$query->fetchAll(PDO::FETCH_ASSOC));
+    }
+    return [$items, $total, $pages, $page];
+}
+
+/** Determine current employee custody before paginating the category view. */
+function asset_category_employee_assignments(PDO $pdo, string $company, array $candidates): array
+{
+    if (!$candidates) return [];
+
+    require_once __DIR__ . '/product_journey_helper.php';
+    require_once __DIR__ . '/employee_lookup_helper.php';
+
+    $aliases = employee_company_aliases($company);
+    $marks = implode(',', array_fill(0, count($aliases), '?'));
+    $directory = $pdo->prepare("SELECT LOWER(TRIM(name)) FROM employee_info WHERE TRIM(company) IN ($marks)
+        GROUP BY LOWER(TRIM(name)) HAVING COUNT(DISTINCT emp_id) = 1");
+    $directory->execute($aliases);
+    $employeeNames = array_fill_keys($directory->fetchAll(PDO::FETCH_COLUMN), true);
+    $columns = $pdo->query('SHOW COLUMNS FROM assets')->fetchAll(PDO::FETCH_COLUMN);
+    $holderColumns = array_intersect(['existing_user', 'existing_user_id', 'purchased_for_user', 'purchased_for_user_id'], $columns);
+    $fields = 'a.' . implode(', a.', ['id', 'company_code', 'location', 'present_condition', 'custom_fields', ...$holderColumns]);
+
+    $assigned = [];
+    foreach (array_chunk($candidates, 400) as $batch) {
+        $marks = implode(',', array_fill(0, count($batch), '?'));
+        $query = $pdo->prepare("SELECT $fields, c.slug AS category_slug FROM assets a
+            LEFT JOIN categories c ON c.id = a.category_id WHERE a.id IN ($marks)");
+        $query->execute($batch);
+        $assets = array_column($query->fetchAll(PDO::FETCH_ASSOC), null, 'id');
+        $transfers = journey_custody_transfers($pdo, $batch);
+        foreach ($batch as $id) {
+            if (!isset($assets[$id])) continue;
+            $asset = $assets[$id];
+            $custom = json_decode($asset['custom_fields'] ?? '{}', true) ?: [];
+            $condition = strtolower(trim((string)$asset['present_condition']));
+            if (in_array($condition, ['in stock', 'stock in', 'available', 'stock in hand', 'installed component', 'pending details'], true)
+                || in_array($custom['return_stock']['state'] ?? '', ['available', 'repair', 'installed_component'], true)
+                || in_array($custom['allocation_scope'] ?? '', ['stock', 'office', 'department'], true)
+                || ($custom['assignment_type'] ?? '') === 'department') {
+                continue;
+            }
+
+            $events = $transfers[$id] ?? [];
+            $asset['company_code'] = $company;
+            $custody = journey_current_custody($pdo, $asset, null, $events);
+            $legacy = trim((string)($custom['purchase_for'] ?? ''));
+            $isAccessory = str_replace('-', '_', (string)$asset['category_slug']) === 'accessories_and_others';
+            if ($isAccessory && $legacy === '') {
+                $legacy = trim((string)($custom['purchased_for_user'] ?? $asset['purchased_for_user'] ?? ''));
+            }
+            $legacyId = $isAccessory ? trim((string)($custom['user_id'] ?? '')) : '';
+            // Some Add Asset forms use Purchase For as their only assignee field.
+            $legacyEmployee = isset($employeeNames[mb_strtolower($legacy)])
+                || ($legacy !== '' && preg_match('/^[0-9]{1,10}$/D', $legacyId) && (int)$legacyId > 0);
+            if ($custody['type'] === 'assigned' || (!$events && $legacyEmployee)) {
+                $assigned[] = $id;
+            }
+        }
+    }
+    return $assigned;
+}
+
+function asset_category_office_assignment_counts(PDO $pdo, string $company): array
+{
+    $query = $pdo->prepare('SELECT id, category_id FROM assets' . asset_category_office_filter());
+    $query->execute(['company_code' => $company]);
+    $categories = $query->fetchAll(PDO::FETCH_KEY_PAIR);
+    $counts = [];
+    foreach (asset_category_employee_assignments($pdo, $company, array_keys($categories)) as $id) {
+        $category = $categories[$id];
+        $counts[$category] = ($counts[$category] ?? 0) + 1;
+    }
+    return $counts;
 }
 
 function asset_category_view_records($pdo, string $table, string $company, string $search, int $page, int $limit, string $legacySearch = '', string $visibility = '', ?string $assetId = null, bool $suggest = false): array

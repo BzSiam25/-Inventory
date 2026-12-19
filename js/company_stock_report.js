@@ -5,7 +5,8 @@ const companyStockReport = document.querySelector('[data-stock-live-url]');
 if (companyStockReport) {
     const status = companyStockReport.querySelector('[data-stock-status]');
     const printButton = companyStockReport.querySelector('[data-stock-print]');
-    const selectors = ['[data-stock-time]', '[data-stock-totals]', '[data-stock-companies]', '[data-stock-products]'];
+    const selectors = ['[data-stock-time]', '[data-stock-totals]', '[data-stock-companies]', '[data-stock-products]']
+        .filter(selector => companyStockReport.querySelector(selector));
     let pending = null;
     let accessLost = false;
 

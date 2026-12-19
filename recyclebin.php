@@ -5,8 +5,8 @@ require_once __DIR__.'/recycle_asset_safety.php';
 
 if(session_status()===PHP_SESSION_NONE)session_start();
 if (!isset($_SESSION['emp_id'])) {
-  header("Location: login.php");
-  exit();
+  require_once __DIR__ . '/login_required.php';
+  inventory_login_required();
 }
 $emp_id = $_SESSION['emp_id'];
 $is_super_admin = is_super_admin();

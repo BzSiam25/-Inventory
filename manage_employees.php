@@ -96,8 +96,8 @@ function read_employee_spreadsheet_rows_fallback(string $filePath, string $origi
 
 // Check if user is logged in
 if (!isset($_SESSION['emp_id'])) {
-    header("Location: login.php");
-    exit;
+    require_once __DIR__ . '/login_required.php';
+    inventory_login_required();
 }
 
 $emp_id_logged_in = $_SESSION['emp_id'];

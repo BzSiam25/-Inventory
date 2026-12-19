@@ -1,6 +1,6 @@
 <?php
 if(session_status()===PHP_SESSION_NONE)session_start();
-if(empty($_SESSION['logged_in'])){header('Location: login.php');exit;}
+if(empty($_SESSION['logged_in'])){require_once __DIR__ . '/login_required.php'; inventory_login_required();}
 require __DIR__.'/config.php';require __DIR__.'/return_stock_helper.php';require_once __DIR__.'/stock_availability_helper.php';require_once __DIR__.'/requisition_allocation_helper.php';require_once __DIR__.'/custom_columns_helper.php';
 $companies=get_factory_names();$company=is_super_admin()?trim($_GET['company']??($_POST['company']??'HO')):get_user_company();
 if(!isset($companies[$company])||!check_company_access($company)){http_response_code(403);exit('Company access denied.');}

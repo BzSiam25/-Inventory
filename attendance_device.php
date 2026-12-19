@@ -10,8 +10,8 @@ header("Cache-Control: no-cache, no-store, must-revalidate");
 header("Pragma: no-cache");
 header("Expires: 0");
 if (!isset($_SESSION['emp_id'])) {
-  header("Location: login.php");
-  exit();
+  require_once __DIR__ . '/login_required.php';
+  inventory_login_required();
 }
 $emp_id = $_SESSION['emp_id'];
 
@@ -140,7 +140,7 @@ if ($action == 'entry') {
       // Auto Stock Out & Deduct Stock if item was assigned from Stock In
       handle_asset_assignment_stock_out($pdo, $category, $company_code, $_POST);
 
-      if (!empty($purbani_serial_number)) {
+      if (!empty($purbani_serial_number) && asset_condition_destination($_POST['present_condition'] ?? null) === null) {
           try {
               $pdo->prepare("UPDATE attendance_device SET present_condition = 'Assigned' WHERE purbani_serial_number = ? AND (present_condition = 'In Stock' OR present_condition IS NULL OR present_condition = '')")
                   ->execute([$purbani_serial_number]);
@@ -715,22 +715,6 @@ body, .main-content, .container-fluid {
       }
     }
 
-    function confirmDeleteAll() {
-      if (confirm('WARNING: Are you sure you want to delete ALL items currently visible for this company? They will be moved to the Recycle Bin.')) {
-        const urlParams = new URLSearchParams(window.location.search);
-        const company = urlParams.get('company');
-        const category = urlParams.get('category');
-
-        if (!company || !category) {
-          alert("Error: Company or category is missing!");
-          return;
-        }
-
-        const deleteUrl = `attendance_device.php?action=edit&company=${encodeURIComponent(company)}&category=${encodeURIComponent(category)}&delete_all=true`;
-        window.location.href = deleteUrl;
-      }
-    }
-
     function confirmScrap(purbaniSerialNo) {
       if (confirm('Are you sure you want to Scrap this item?')) {
         const urlParams = new URLSearchParams(window.location.search);
@@ -901,9 +885,6 @@ body, .main-content, .container-fluid {
         </form>
         <!-- Total Servers Count -->
         <h3 style="color: green;">Total <?= htmlspecialchars($category) ?> for Company <?= htmlspecialchars($company_code) ?>: <?= $total_items ?></h3>
-        <?php if ($total_items > 0): ?>
-          <button type="button" class="btn btn-danger btn-sm ms-2" onclick="confirmDeleteAll()"><i class="fa fa-trash-alt"></i> Delete All</button>
-        <?php endif; ?>
         <!-- Save as CSV Button -->
         <button type="button" class="btn btn-secondary" onclick="downloadCSV()">
           <i class="fa fa-file-csv"></i> Save as CSV

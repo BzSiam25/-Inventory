@@ -1,7 +1,7 @@
 <?php
 // Retired endpoints accept no reads or writes; inventory records remain intact.
 if(session_status()===PHP_SESSION_NONE)session_start();
-if(empty($_SESSION['logged_in'])){header('Location: login.php',true,303);exit;}
+if(empty($_SESSION['logged_in'])){require_once __DIR__ . '/login_required.php'; inventory_login_required();}
 require_once __DIR__.'/config.php';
 $company=is_super_admin()?trim((string)($_GET['company']??$_POST['company']??'HO')):get_user_company();
 $companies=get_factory_names();
