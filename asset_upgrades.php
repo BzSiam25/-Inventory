@@ -10,6 +10,7 @@ if (empty($_SESSION['logged_in'])) {
 require __DIR__ . '/config.php';
 require_once __DIR__ . '/asset_upgrade_helper.php';
 require_once __DIR__ . '/asset_exchange_helper.php';
+require_once __DIR__ . '/inventory_operation_approval_helper.php';
 
 header('Cache-Control: private, no-store');
 $companies = get_factory_names();
@@ -75,6 +76,9 @@ if ($api !== '') {
                     'preview_token' => asset_upgrade_preview_token($plan, $secret),
                     'request_key' => bin2hex(random_bytes(20)),
                 ];
+            } elseif (operation_approval_is_moderator() && in_array($api, ['confirm','exchange_confirm'], true)) {
+                $kind = $api === 'confirm' ? 'upgrade' : 'exchange';
+                $result = ['approval_id' => operation_approval_request_upgrade($pdo, $kind, $office, $input, $secret)];
             } elseif ($api === 'confirm') {
                 $result = ['id' => asset_upgrade_confirm($pdo, $office, $input, $operator, $secret)];
             } elseif ($api === 'exchange_preview') {
@@ -541,7 +545,7 @@ $eventTypes = asset_exchange_event_types();
                     <div id="exchangePreviewContent"></div>
                     <div class="upgrade-review-actions">
                         <button type="button" class="btn btn-outline-secondary" id="exchangeEdit">Back to editing</button>
-                        <button type="button" class="btn btn-primary" id="exchangeConfirm">Confirm exchange</button>
+                        <button type="button" class="btn btn-primary" id="exchangeConfirm"><?= operation_approval_is_moderator() ? 'Request approval' : 'Confirm exchange' ?></button>
                     </div>
                 </section>
             </section>
@@ -678,7 +682,7 @@ $eventTypes = asset_exchange_event_types();
                     <div id="upgradePreviewContent"></div>
                     <div class="upgrade-review-actions">
                         <button type="button" class="btn btn-outline-secondary" id="upgradeEdit">Back to editing</button>
-                        <button type="button" class="btn btn-primary" id="upgradeConfirm">Confirm upgrade</button>
+                        <button type="button" class="btn btn-primary" id="upgradeConfirm"><?= operation_approval_is_moderator() ? 'Request approval' : 'Confirm upgrade' ?></button>
                     </div>
                 </section>
             </section>
@@ -714,6 +718,6 @@ $eventTypes = asset_exchange_event_types();
     <?php endif; ?>
     </div>
 </main></div></div>
-<script src="js/asset_upgrades.js?v=11" defer></script>
-<script src="js/asset_exchange.js?v=7" defer></script>
+<script src="js/asset_upgrades.js?v=12" defer></script>
+<script src="js/asset_exchange.js?v=8" defer></script>
 </body></html>

@@ -573,6 +573,12 @@ if ($can_view_notifications) {
             <span>My Profile</span>
             <i class="fas fa-chevron-right user-menu-arrow" aria-hidden="true"></i>
           </a>
+          <?php if (!is_super_admin()): ?>
+          <a href="password_reset.php" class="user-menu-item">
+            <span class="user-menu-icon" aria-hidden="true"><i class="fas fa-key"></i></span>
+            <span>Password Reset</span>
+          </a>
+          <?php endif; ?>
           <a href="logout.php" class="user-menu-item logout-item">
             <span class="user-menu-icon" aria-hidden="true"><i class="fas fa-sign-out-alt"></i></span>
             <span>Logout</span>

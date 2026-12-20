@@ -61,13 +61,14 @@ $entry_category_page = file_exists(__DIR__ . '/' . $js_category . '.php')
     ? $js_category . '.php'
     : basename($_SERVER['PHP_SELF']);
 $entry_url = $entry_category_page . '?action=entry&company=' . urlencode($js_company_code) . '&category=' . urlencode($js_category);
-$draftColumnsEnabled = asset_draft_columns_installed($pdo);
+$draftColumnsEnabled = inventory_can_module($pdo, 'asset_drafts') && asset_draft_columns_installed($pdo);
 $entryDraft = null;
 $entryDraftColumns = $entryDraftValues = [];
 $entryDraftNotice = '';
 try {
     $entryDraftId = asset_draft_id($_GET, 'draft');
     if ($entryDraftId) {
+        if (!$draftColumnsEnabled) throw new DomainException('Asset Drafts is unavailable for this account.');
         $draftCategory = asset_draft_category($pdo, $js_category, $table_name);
         $entryDraft = asset_draft_owned($pdo, $entryDraftId, $js_company_code, (int)$draftCategory['id']);
         $entryDraftValues = asset_approval_open($entryDraft['form_payload']);

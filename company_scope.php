@@ -54,6 +54,7 @@ final class InventoryCompanyScope {
         $values = self::values($pdo);
         $direct = [
             'assets'=>'company_code','stock_in'=>'company_code','stock_out'=>'company_code','old_stock_in'=>'company_code',
+            'inventory_operation_approvals'=>'company_code',
             'employee_info'=>'company','admin'=>'factory_name',
             'branch_stocks'=>'company_name','product_requisition'=>'company_name','email_requisition'=>'company_name',
             'service_requisitions'=>'company_code','requisition_vendor_receipts'=>'company_code',

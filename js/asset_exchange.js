@@ -887,6 +887,10 @@
                 preview_token: previewData.token,
                 request_key: previewData.requestKey,
             });
+            if (result.approval_id) {
+                location.assign(`inventory_operation_approvals.php?id=${result.approval_id}`);
+                return;
+            }
             const dest = new URL('asset_upgrades.php', location.href);
             dest.search = new URLSearchParams({
                 company: entry.dataset.office,

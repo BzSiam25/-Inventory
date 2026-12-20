@@ -8,7 +8,7 @@ function ensure_return_stock_schema($pdo): void {
 function return_stock_identity(array $state):array{
     return ['kind'=>'stock','emp_id'=>'','name'=>($state['state']??'')==='repair'?'Old Stock In — Under Repair':'Old Stock In — Available','designation'=>'','department'=>$state['location']??'','section'=>''];
 }
-function process_return_stock_action($pdo,string $action,int $id,string $company,array $input,array $context=[]):void{
+function process_return_stock_action($pdo,string $action,int $id,string $company,array $input,array $context=[],bool $preview=false): ?array {
     if(!isset(get_factory_names()[$company])||!check_company_access($company))throw new RuntimeException('Company access denied.');
     if(!in_array($action,['return','release','reassign'],true))throw new InvalidArgumentException('Invalid return-stock action.');
     $date=$input['date']??'';$d=DateTimeImmutable::createFromFormat('!Y-m-d',$date,new DateTimeZone('Asia/Dhaka'));
@@ -71,6 +71,10 @@ function process_return_stock_action($pdo,string $action,int $id,string $company
 
             }
         }
+        if ($preview) {
+            if ($own) $pdo->commit(); else $pdo->exec('RELEASE SAVEPOINT old_stock_action');
+            return ['tag'=>$asset['purbani_serial_number'],'recipient'=>$after['name'],'employee_id'=>$after['emp_id'],'date'=>$date,'note'=>$note];
+        }
         $componentId = (int)($return['component_id'] ?? 0);
         if ($componentId && $action !== 'release') {
             [$expected, $next] = $action === 'reassign'
@@ -98,5 +102,6 @@ function process_return_stock_action($pdo,string $action,int $id,string $company
             }
         }
         if($own)$pdo->commit();else $pdo->exec('RELEASE SAVEPOINT old_stock_action');
+        return null;
     }catch(Throwable $e){if($pdo->inTransaction()){if($own)$pdo->rollBack();else{$pdo->exec('ROLLBACK TO SAVEPOINT old_stock_action');$pdo->exec('RELEASE SAVEPOINT old_stock_action');}}throw $e;}
 }

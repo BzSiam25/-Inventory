@@ -311,6 +311,9 @@ ob_start();
 <li class="nav-item"><a href="upload.php" class="nav-link <?= $currentPage == 'upload.php' ? 'active' : '' ?>"><i class="fas fa-upload"></i> <span>Upload</span></a></li>
 <li class="nav-item"><a href="all_table_data.php" class="nav-link <?= $currentPage == 'all_table_data.php' ? 'active' : '' ?>"><i class="fas fa-table"></i> <span>ALL Table Data</span></a></li>
 <li class="nav-item"><a href="recyclebin.php" class="nav-link <?= $currentPage == 'recyclebin.php' ? 'active' : '' ?>"><i class="fas fa-trash-restore"></i> <span>Recycle Item</span></a></li>
+<?php if (!$is_super_admin): ?>
+<li class="nav-item"><a href="asset_draft_columns.php?view=mine" class="nav-link <?= $currentPage === 'asset_draft_columns.php' ? 'active' : '' ?>"><i class="fas fa-file-pen"></i> <span>My Asset Drafts</span></a></li>
+<?php endif; ?>
 <?php $renderSidebarSection('inventoryDataMenu', 'Inventory Data', 'fa-database', ob_get_clean()); ?>
 <?php
 $navigation_companies=get_factory_names();
@@ -333,7 +336,8 @@ $isTransferMenuActive=in_array($currentPage,['transfer_center.php','internal_tra
 $stockInSubPages = ['main_stock_in.php', 'main_stock_product.php', 'stock_in.php', 'pending_details.php', 'stock_in_details.php', 'print_stock_in.php', 'old_stock_in.php', 'return_stock_in.php'];
 $isStockInSubActive = in_array($currentPage, $stockInSubPages, true);
 $trackingPages = array_merge(['product_journey.php', 'employee_devices.php', 'asset_upgrades.php', 'stock_out.php', 'company_stock_report.php', 'purchase_history.php'], $stockInSubPages);
-$isTrackingActive = in_array($currentPage, $trackingPages, true);
+$isTrackingActive = in_array($currentPage, $trackingPages, true)
+    || ($currentPage === 'inventory_operation_approvals.php' && !$is_super_admin && !is_company_admin());
 $canAnyStockIn = inventory_can_module($pdo, 'main_stock') || inventory_can_module($pdo, 'stock_in') || inventory_can_module($pdo, 'returns');
 ?>
 <a class="nav-link sidebar-collapse-toggle <?= $isTrackingActive ? 'active' : '' ?>" href="#trackingMenu" role="button" aria-controls="trackingMenu" aria-expanded="<?= $isTrackingActive ? 'true' : 'false' ?>">
@@ -343,7 +347,7 @@ $canAnyStockIn = inventory_can_module($pdo, 'main_stock') || inventory_can_modul
 <div class="collapse <?= $isTrackingActive ? 'show' : '' ?>" id="trackingMenu">
 <ul class="nav flex-column">
 <li class="nav-item"><a href="product_journey.php" class="nav-link <?= $currentPage == 'product_journey.php' ? 'active' : '' ?>"><i class="fas fa-route text-info"></i> <span>Product History</span></a></li>
-<?php if (inventory_can_module($pdo, 'journey')): ?>
+<?php if (inventory_can_module($pdo, 'employee_devices')): ?>
 <li class="nav-item"><a href="employee_devices.php" class="nav-link <?= $currentPage === 'employee_devices.php' ? 'active' : '' ?>"><i class="fas fa-laptop"></i> <span>Employee Devices</span></a></li>
 <?php endif; ?>
 <?php if (inventory_can_module($pdo, 'asset_upgrades')): ?>
@@ -365,10 +369,13 @@ $canAnyStockIn = inventory_can_module($pdo, 'main_stock') || inventory_can_modul
 </li>
 <?php endif; ?>
 <li class="nav-item"><a href="stock_out.php" class="nav-link <?= $currentPage == 'stock_out.php' ? 'active' : '' ?>"><i class="fas fa-box"></i> <span>Stock Out</span></a></li>
-<?php if (inventory_can_module($pdo, 'main_stock') || inventory_can_module($pdo, 'stock_in') || inventory_can_module($pdo, 'stock_out')): ?>
+<?php if (inventory_can_module($pdo, 'company_stock_report')): ?>
 <li class="nav-item"><a href="company_stock_report.php" class="nav-link <?= $currentPage === 'company_stock_report.php' ? 'active' : '' ?>"><i class="fas fa-chart-column"></i> <span>Company Stock Report</span></a></li>
 <?php endif; ?>
 <li class="nav-item"><a href="purchase_history.php" class="nav-link <?= $currentPage == 'purchase_history.php' ? 'active' : '' ?>"><i class="fas fa-chart-pie"></i> <span>Purchase History</span></a></li>
+<?php if (!$is_super_admin && !is_company_admin() && (inventory_can_module($pdo, 'transfers') || inventory_can_module($pdo, 'asset_upgrades') || inventory_can_module($pdo, 'returns'))): ?>
+<li class="nav-item"><a href="inventory_operation_approvals.php" class="nav-link <?= $currentPage === 'inventory_operation_approvals.php' ? 'active' : '' ?>"><i class="fas fa-clipboard-list"></i><span>My Operation Requests</span></a></li>
+<?php endif; ?>
 </ul>
 </div>
 </li>
@@ -411,10 +418,15 @@ $isRequisitionActive = in_array($currentPage, $requisitionPages);
 <li class="nav-item"><a href="asset_draft_columns.php" class="nav-link <?= $currentPage === 'asset_draft_columns.php' ? 'active' : '' ?>"><i class="fas fa-columns"></i><span>Column Requests</span></a></li>
 <li class="nav-item"><a href="manage_categories.php" class="nav-link <?= $currentPage == 'manage_categories.php' ? 'active' : '' ?>"><i class="fas fa-tags"></i> <span>Manage Categories</span></a></li>
 <li class="nav-item"><a href="manage_companies.php" class="nav-link <?= $currentPage == 'manage_companies.php' ? 'active' : '' ?>"><i class="fas fa-building"></i> <span>Manage Companies</span></a></li>
-<li class="nav-item"><a href="company_admins_logs.php" class="nav-link <?= $currentPage == 'company_admins_logs.php' ? 'active' : '' ?>"><i class="fas fa-user-shield"></i> <span>Company Admins & Logs</span></a></li>
 <?php endif; ?>
-<?php if (!$is_super_admin && is_company_admin()): ?><li class="nav-item"><a href="company_admins_logs.php" class="nav-link <?= $currentPage === 'company_admins_logs.php' ? 'active' : '' ?>"><i class="fas fa-user-shield"></i><span>Manage Moderators</span></a></li><?php endif; ?>
+<?php if ($is_super_admin || is_company_admin()): ?>
+<?php require_once __DIR__ . '/inventory_operation_approval_helper.php'; ?>
+<li class="nav-item"><a href="inventory_operation_approvals.php" class="nav-link <?= $currentPage === 'inventory_operation_approvals.php' ? 'active' : '' ?>"><i class="fas fa-clipboard-list"></i><span>Operation Approvals <strong class="badge bg-primary"><?= operation_approval_pending_count($pdo) ?></strong></span></a></li>
+<li class="nav-item"><a href="company_admins_logs.php" class="nav-link <?= $currentPage == 'company_admins_logs.php' ? 'active' : '' ?>"><i class="fas fa-user-shield"></i> <span>Company Admins &amp; Logs</span></a></li>
+<?php endif; ?>
+<?php if ($is_super_admin): ?>
 <li class="nav-item"><a href="password_reset.php" class="nav-link <?= $currentPage === 'password_reset.php' ? 'active' : '' ?>"><i class="fas fa-key"></i> <span>Password Reset</span></a></li>
+<?php endif; ?>
 <?php $renderSidebarSection('administrationMenu', 'Administration', 'fa-user-shield', ob_get_clean()); ?>
 </ul>
 <?= $filterSidebarLinks(ob_get_clean()) ?>

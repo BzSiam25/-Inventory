@@ -3,8 +3,11 @@ require_once __DIR__ . '/../stock_catalog_helper.php';
 
 require __DIR__ . '/qa/database.php';
 inventory_qa_connection();
+session_set_save_handler(fn()=>true,fn()=>true,fn()=>'',fn()=>true,fn()=>true,fn()=>0);
+session_start();
 require __DIR__ . '/../config.php';
 require __DIR__ . '/../asset_upgrade_helper.php';
+require_once __DIR__ . '/../inventory_operation_approval_helper.php';
 require __DIR__ . '/../requisition_vendor_helper.php';
 require __DIR__ . '/../requisition_invoice_helper.php';
 
@@ -20,6 +23,7 @@ $targetId = $partId = $crossPartId = $productId = $itemId = 0;
 $receiptIds = [];
 $invoiceIds = [];
 $stockIds = [];
+$approvalId = 0;
 $tag = 'QA-UPGRADE-' . $token;
 $check = static function (bool $condition, string $message): void {
     if (!$condition) {
@@ -131,7 +135,21 @@ try {
 
     $input['performed_at'] = '2026-01-02T14:00';
     $input['lines'] = [['type' => 'ram', 'source' => 'old', 'id' => $partId, 'quantity' => 1, 'after' => '24 GB']];
-    $oldUpgrade = asset_upgrade_confirm($pdo, 'HO', $submit($input), $operator, $secret);
+    $_SESSION = ['logged_in'=>true, 'role'=>'moderator', 'factory_name'=>'HO', 'auth_source'=>'company', 'emp_id'=>$operator];
+    $approvalId = operation_approval_request_upgrade($pdo, 'upgrade', 'HO', $submit($input), $secret);
+    $check(in_array($partId, array_column(asset_upgrade_sources($pdo, 'HO', 'old', 'ram', ''), 'id'), true), 'Pending approval consumed the component.');
+    $check(asset_upgrade_target_summary($pdo, asset_upgrade_target($pdo, 'HO', $targetId))['specs']['ram'] === '16 GB', 'Pending approval changed RAM.');
+    $_SESSION['role'] = 'admin';
+    $_SESSION['factory_name'] = 'KTL';
+    try {
+        operation_approval_decide($pdo, $approvalId, 'approved', '');
+        throw new LogicException('Different office approved the upgrade.');
+    } catch (DomainException $expected) {}
+    $_SESSION['factory_name'] = 'HO';
+    $_SESSION['emp_id'] = '90984623';
+    operation_approval_decide($pdo, $approvalId, 'approved', 'QA approved');
+    $oldUpgrade = (int)asset_upgrade_query($pdo, 'SELECT id FROM asset_upgrades WHERE target_asset_id=? AND recorded_by=? ORDER BY id DESC LIMIT 1', [$targetId,$operator])->fetchColumn();
+    $_SESSION = [];
     $oldLine = asset_upgrade_query($pdo, 'SELECT * FROM asset_upgrade_components WHERE upgrade_id = ?', [$oldUpgrade])->fetch(PDO::FETCH_ASSOC);
     $check((int)$oldLine['invoice_id'] === $invoiceIds[1] && $oldLine['requisition_id'] === $req && $oldLine['stock_out_id'] === null,
         'Old Stock lost original procurement or changed regular stock.');
@@ -194,6 +212,7 @@ try {
         $_SESSION = $oldSession;
     }
 } finally {
+    if ($approvalId) asset_upgrade_query($pdo, 'DELETE FROM inventory_operation_approvals WHERE id=?', [$approvalId]);
     if ($targetId) {
         try {
             asset_upgrade_query($pdo, 'DELETE FROM asset_component_events WHERE to_asset_id = ? OR from_asset_id = ?', [$targetId, $targetId]);

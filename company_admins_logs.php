@@ -73,12 +73,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         if (!empty($emp_id_post) && !empty($name_post) && !empty($factory_post)) {
             try {
                 $permissions=inventory_validate_permissions($_POST['modules']??[]);
+                $pdo->beginTransaction();
                 $employee=inventory_assert_moderator_target($pdo,$emp_id_post,$factory_post,$role_post,$user_db_id,$permissions);
                 if($employee){$name_post=$employee['name'];$designation_post=$employee['designation'];$department_post=$employee['department'];$section_post=$employee['section'];}
                 if(!array_key_exists($factory_post,get_factory_names()))throw new RuntimeException('Select a valid company.');
                 $sa=$pdo->prepare('SELECT id FROM admin WHERE emp_id=? AND super_identity=1');$sa->execute([$emp_id_post]);if($sa->fetchColumn())throw new RuntimeException('Super Admin accounts cannot be changed here.');
                 if($user_db_id){$target=$pdo->prepare('SELECT emp_id FROM admin WHERE id=? AND super_identity=0');$target->execute([$user_db_id]);$oldEmp=$target->fetchColumn();if(!$oldEmp)throw new RuntimeException('Account no longer exists.');$sa->execute([$oldEmp]);if($sa->fetchColumn())throw new RuntimeException('Super Admin accounts cannot be changed here.');}
-                $pdo->beginTransaction();
                 // Keep the account linked to its employee profile.
                 $chk_emp = $pdo->prepare("SELECT emp_id, name, designation, department, section, company FROM employee_info WHERE emp_id = ?");
                 $chk_emp->execute([$emp_id_post]);
@@ -101,18 +101,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 // 2. Check if user already exists in account table (by ID or emp_id)
                 $existing_user = null;
                 if (!empty($user_db_id)) {
-                    $chk_stmt = $pdo->prepare("SELECT id FROM admin WHERE id = ? AND super_identity=0");
+                    $chk_stmt = $pdo->prepare("SELECT id, module_permissions FROM admin WHERE id = ? AND super_identity=0 FOR UPDATE");
                     $chk_stmt->execute([$user_db_id]);
                     $existing_user = $chk_stmt->fetch(PDO::FETCH_ASSOC);
                 }
                 if (!$existing_user) {
-                    $chk_stmt = $pdo->prepare("SELECT id FROM admin WHERE emp_id = ? AND super_identity=0");
+                    $chk_stmt = $pdo->prepare("SELECT id, module_permissions FROM admin WHERE emp_id = ? AND super_identity=0 FOR UPDATE");
                     $chk_stmt->execute([$emp_id_post]);
                     $existing_user = $chk_stmt->fetch(PDO::FETCH_ASSOC);
                 }
 
                 if ($existing_user) {
                     $target_uid = $existing_user['id'];
+                    if (!$access_super) {
+                        foreach (inventory_decode_permissions($existing_user['module_permissions']) ?? [] as $module) {
+                            if (!inventory_can_module($pdo, $module)) $permissions[] = $module;
+                        }
+                    }
                     if ($password_post !== '') {
                         inventory_password_assert_policy($password_post);
                         $upd_stmt = $pdo->prepare("UPDATE admin SET emp_id = ?, name = ?, designation = ?, department = ?, factory_name = ?, role = ?, password = ?, updated_at = NOW() WHERE id = ? AND super_identity=0");
@@ -131,7 +136,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     $target_uid=(int)$pdo->lastInsertId();
                 }
 
-                $pdo->prepare('UPDATE admin SET module_permissions=? WHERE id=? AND super_identity=0')->execute([json_encode($permissions,JSON_THROW_ON_ERROR),$target_uid]);
+                if (in_array('asset_drafts', $permissions, true) && !in_array('assets', $permissions, true)) {
+                    throw new RuntimeException('My Asset Drafts requires Asset Management access.');
+                }
+                $pdo->prepare('UPDATE admin SET module_permissions=? WHERE id=? AND super_identity=0')->execute([inventory_encode_permissions($permissions),$target_uid]);
                 // 3. Log event into user_logs
                 try {
                     $ip = $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
@@ -965,14 +973,14 @@ $total_companies_count = count($factory_names);
                 <header class="company-panel-heading"><div><h2><?= htmlspecialchars($data['info']['name']) ?><span><?= htmlspecialchars($code) ?></span></h2><p><span class="company-account-count" role="status"><?= count($users) ?> <?= count($users) === 1 ? 'account' : 'accounts' ?></span><span aria-hidden="true">&middot;</span> <?= number_format($data['asset_count']) ?> assets</p></div><button type="button" class="btn-primary-action open-assign-modal-btn" data-bs-toggle="modal" data-bs-target="#assignModeratorModal" data-company="<?= htmlspecialchars($code) ?>"><i class="fas fa-plus" aria-hidden="true"></i> Add account</button></header>
                 <div class="company-access-table-wrap"><table class="company-access-table"><thead><tr><th>Account</th><th>Role</th><th>Module access</th><th>Actions</th></tr></thead><tbody>
                 <?php foreach($users as $u): ?>
-                <tr data-account-role="<?= htmlspecialchars($u['role']) ?>" data-account-search="<?= htmlspecialchars($u['name'].' '.$u['emp_id']) ?>"><td><button type="button" class="account-profile-trigger" data-employee-profile="<?= htmlspecialchars($u['emp_id']) ?>"><span class="compact-avatar"><?= htmlspecialchars(get_user_initials($u['name'])) ?></span><span><strong><?= htmlspecialchars($u['name']) ?></strong><small><?= htmlspecialchars($u['emp_id']) ?> - <?= htmlspecialchars($u['designation']?:'Designation not recorded') ?></small></span></button></td><td><span class="account-role"><?= $u['role']==='admin'?'Admin':'Moderator' ?></span></td><td><span class="access-count"><?= $u['module_permissions']===null?'Role defaults':count(json_decode($u['module_permissions'],true)??[]).' modules' ?></span></td><td><div class="account-row-actions"><button type="button" class="btn btn-link btn-sm p-0 text-primary edit-user-btn"
+                <tr data-account-role="<?= htmlspecialchars($u['role']) ?>" data-account-search="<?= htmlspecialchars($u['name'].' '.$u['emp_id']) ?>"><td><button type="button" class="account-profile-trigger" data-employee-profile="<?= htmlspecialchars($u['emp_id']) ?>"><span class="compact-avatar"><?= htmlspecialchars(get_user_initials($u['name'])) ?></span><span><strong><?= htmlspecialchars($u['name']) ?></strong><small><?= htmlspecialchars($u['emp_id']) ?> - <?= htmlspecialchars($u['designation']?:'Designation not recorded') ?></small></span></button></td><td><span class="account-role"><?= $u['role']==='admin'?'Admin':'Moderator' ?></span></td><td><span class="access-count"><?= $u['module_permissions']===null?'Role defaults':count(inventory_role_modules($u['module_permissions'], $u['role'])).' modules' ?></span></td><td><div class="account-row-actions"><button type="button" class="btn btn-link btn-sm p-0 text-primary edit-user-btn"
                                 data-bs-toggle="modal"
                                 data-bs-target="#assignModeratorModal"
                                 data-id="<?= $u['id'] ?>"
                                 data-company="<?= htmlspecialchars($code) ?>"
                                 data-empid="<?= htmlspecialchars($u['emp_id'] ?? '') ?>"
                                 data-name="<?= htmlspecialchars($u['name'] ?? '') ?>"
-                                data-role="<?= htmlspecialchars($u['role'] ?? 'moderator') ?>" data-modules="<?= htmlspecialchars($u['module_permissions'] ?? 'null',ENT_QUOTES) ?>"
+                                data-role="<?= htmlspecialchars($u['role'] ?? 'moderator') ?>" data-modules="<?= htmlspecialchars(json_encode(inventory_role_modules($u['module_permissions'], $u['role']), JSON_THROW_ON_ERROR), ENT_QUOTES) ?>"
                                 data-desig="<?= htmlspecialchars($u['designation'] ?? '') ?>"
                                 data-dept="<?= htmlspecialchars($u['department'] ?? '') ?>"
                                 data-sec="<?= htmlspecialchars($u['section'] ?? '') ?>"
@@ -1221,8 +1229,22 @@ $total_companies_count = count($factory_names);
           <section class="account-modules"><div class="access-section-heading"><span>02</span><div><h3>Module access</h3><p>Select the modules this account can open.</p></div></div>
           <div class="access-toolbar"><span id="moduleSelectionCount" role="status"></span><div class="access-selection-actions"><button type="button" data-access-select="all"><i class="far fa-check-square" aria-hidden="true"></i> Select all</button><button type="button" data-access-select="none"><i class="fas fa-minus" aria-hidden="true"></i> Clear</button></div></div>
           <div class="access-dashboard">Dashboard <span>Always available</span></div>
-          <div class="account-panel-scroll" tabindex="0" aria-label="Available modules"><div class="access-module-grid"><?php foreach(inventory_modules() as $key=>$module): if(!$access_super && !inventory_can_module($pdo,$key))continue; ?><label class="access-module"><input type="checkbox" name="modules[]" value="<?= htmlspecialchars($key) ?>"><span><?= htmlspecialchars($module['label']) ?></span></label><?php endforeach; ?></div>
-          <p class="access-footnote">Company restrictions still apply. Super Admin controls are reserved for Super Admins.</p></div></section>
+          <div class="access-dashboard" id="companyAdminModuleDefaults" hidden>Manage Employees and Company Admins &amp; Logs <span>Company Admin access</span></div>
+          <div class="account-panel-scroll" tabindex="0" aria-label="Available modules">
+          <?php $moduleCatalog = inventory_modules(); ?>
+          <?php foreach (inventory_module_groups() as $group => $keys): ?>
+            <?php $available = array_filter($keys, static fn($key) => $access_super || inventory_can_module($pdo, $key)); ?>
+            <?php if (!$available) continue; ?>
+            <fieldset class="access-module-group" <?= $group === 'Administration' ? 'data-moderator-modules' : '' ?>>
+              <legend><?= htmlspecialchars($group) ?></legend>
+              <div class="access-module-grid">
+                <?php foreach ($available as $key): ?>
+                  <label class="access-module"><input type="checkbox" name="modules[]" value="<?= htmlspecialchars($key) ?>"><span><?= htmlspecialchars($moduleCatalog[$key]['label']) ?><?= $key === 'asset_drafts' ? ' (requires Asset Management)' : '' ?></span></label>
+                <?php endforeach; ?>
+              </div>
+            </fieldset>
+          <?php endforeach; ?>
+          <p class="access-footnote"><?= $access_super ? 'Selected modules apply within the account’s company.' : 'Choose from the modules your account can open. Moderator access applies within your company.' ?></p></div></section>
         </div>
 
         <div class="modal-footer py-2 px-3 bg-light border-top">
@@ -1357,8 +1379,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const comp = btn.getAttribute('data-company') || '';
         if (companySelect) selectCompanyOption(comp);
         if (roleSelect) roleSelect.value = btn.getAttribute('data-role') || 'moderator';
-        let granted=JSON.parse(btn.dataset.modules||'null');
-        if(granted===null)granted=Array.from(document.querySelectorAll('[name="modules[]"]')).map(e=>e.value).filter(key=>roleSelect.value==='admin'||!['email','system'].includes(key));
+        const granted = JSON.parse(btn.dataset.modules || '[]');
         window.setAccountModules?.(granted);
         if (empInput) empInput.value = btn.getAttribute('data-empid') || '';
         if (nameInput) nameInput.value = btn.getAttribute('data-name') || '';
@@ -1537,7 +1558,7 @@ document.addEventListener("DOMContentLoaded", () => {
 </script>
 
 <div class="modal fade employee-profile-modal" id="employeeAccountProfile" tabindex="-1" aria-labelledby="employeeAccountProfileTitle" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content"><div class="modal-header"><div><span class="access-eyebrow">MANAGE EMPLOYEES</span><h2 id="employeeAccountProfileTitle">Employee information</h2></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div><div class="modal-body"><p id="employeeAccountProfileStatus" role="status"></p><dl id="employeeAccountProfileFields"></dl></div></div></div></div>
-<script src="js/company_access.js?v=20261119-3"></script>
+<script src="js/company_access.js?v=<?= filemtime(__DIR__ . '/js/company_access.js') ?>"></script>
 <script src="js/password_strength.js?v=20261122-1"></script>
 </body>
 </html>

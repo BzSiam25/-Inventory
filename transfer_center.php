@@ -13,6 +13,7 @@ if (!isset($_SESSION['emp_id'])) {
   inventory_login_required();
 }
 require_once __DIR__.'/office_transfer_helper.php';
+require_once __DIR__.'/inventory_operation_approval_helper.php';
 ensure_internal_transfer_schema($pdo);
 $_SESSION['office_transfer_csrf']??=bin2hex(random_bytes(32));
 $emp_id = $_SESSION['emp_id'];
@@ -61,12 +62,11 @@ if(($_GET['action']??'')==='employee_lookup'){
 if($_SERVER['REQUEST_METHOD']==='POST'){
     try{
         if(!hash_equals($_SESSION['office_transfer_csrf'],(string)($_POST['csrf']??'')))throw new RuntimeException('Session expired. Refresh the transfer page and try again.');
-        $result=process_office_asset_transfer($pdo,(int)($_POST['asset_id']??0),trim($_POST['new_location']??''),trim($_POST['employee_id']??''),$_POST['version']??'',$_POST['handover_date']??'',$_POST['note']??'');
-        try{
-            require_once __DIR__.'/notification_helper.php';
-            create_notification($pdo,'Transfer','Asset Transferred','Transferred '.$result['asset_tag'].' from '.$result['from_company'].' to '.$result['company'].' with a verified receiving employee.',$result['asset_tag'],'Transfer',null,$emp_id,'transfer_history.php');
-        }catch(Throwable $notificationError){error_log('Office transfer notification: '.$notificationError->getMessage());}
-        $_SESSION['message']='Transferred to '.$result['company'].'. The device and its user history are now in that office’s Old Stock In.';$_SESSION['alert_type']='success';
+        $input = ['destination'=>trim($_POST['new_location']??''), 'employee_id'=>trim($_POST['employee_id']??''),
+            'version'=>$_POST['version']??'', 'date'=>$_POST['handover_date']??'', 'note'=>$_POST['note']??''];
+        $id = operation_approval_request_transfer($pdo, 'office', (string)$user_company, (int)($_POST['asset_id']??0), $input);
+        header('Location: inventory_operation_approvals.php?id=' . $id, true, 303);
+        exit;
     }catch(Throwable $e){$_SESSION['message']='Transfer failed: '.$e->getMessage();$_SESSION['alert_type']='danger';}
     $query=[];if($company_code!=='')$query['company']=$company_code;if($category!=='')$query['category']=$category;
     header('Location: transfer_center.php'.($query?'?'.http_build_query($query):''));exit;
@@ -316,7 +316,7 @@ unset($_SESSION['message'], $_SESSION['alert_type']);
         </div>
         <div class="modal-footer modal-footer-modern">
           <button type="button" class="btn btn-light border btn-sm px-3" data-bs-dismiss="modal">Cancel</button>
-          <button type="submit" id="officeTransferSubmit" disabled class="btn btn-primary btn-sm px-4 fw-semibold"><i class="fas fa-check me-1"></i> Confirm Transfer</button>
+          <button type="submit" id="officeTransferSubmit" disabled class="btn btn-primary btn-sm px-4 fw-semibold"><i class="fas fa-check me-1"></i> Request Approval</button>
         </div>
       </form>
     </div>

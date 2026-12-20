@@ -1,9 +1,36 @@
 (() => {
- const inputs=[...document.querySelectorAll('[name="modules[]"]')],counter=document.getElementById('moduleSelectionCount');
- function refresh(){if(counter)counter.textContent=inputs.filter(input=>input.checked).length+' of '+inputs.length+' selected';}
- window.setAccountModules=keys=>{for(const input of inputs)input.checked=keys.includes(input.value);refresh();};
- for(const input of inputs)input.addEventListener('change',refresh);
- for(const button of document.querySelectorAll('[data-access-select]'))button.addEventListener('click',()=>window.setAccountModules(button.dataset.accessSelect==='all'?inputs.map(e=>e.value):[]));
+ const inputs = [...document.querySelectorAll('[name="modules[]"]')];
+ const counter = document.getElementById('moduleSelectionCount');
+ const role = document.getElementById('modal_role');
+ const companyAdminDefaults = document.getElementById('companyAdminModuleDefaults');
+ const moderatorModules = document.querySelector('[data-moderator-modules]');
+ const assets = inputs.find(input => input.value === 'assets');
+ const drafts = inputs.find(input => input.value === 'asset_drafts');
+ function refresh() {
+  const isCompanyAdmin = role?.value === 'admin';
+  if (companyAdminDefaults) companyAdminDefaults.hidden = !isCompanyAdmin;
+  if (moderatorModules) {
+   moderatorModules.hidden = isCompanyAdmin;
+   moderatorModules.disabled = isCompanyAdmin;
+  }
+  const available = inputs.filter(input => !input.matches(':disabled'));
+  if (counter) counter.textContent = `${available.filter(input => input.checked).length} of ${available.length} selected`;
+ }
+ window.setAccountModules = keys => {
+  for (const input of inputs) input.checked = keys.includes(input.value);
+  refresh();
+ };
+ role?.addEventListener('change', refresh);
+ for (const input of inputs) input.addEventListener('change', () => {
+  if (input === drafts && drafts.checked && assets) assets.checked = true;
+  if (input === assets && !assets.checked && drafts) drafts.checked = false;
+  refresh();
+ });
+ for (const button of document.querySelectorAll('[data-access-select]')) button.addEventListener('click', () => {
+  const select = button.dataset.accessSelect === 'all';
+  for (const input of inputs) if (!input.matches(':disabled')) input.checked = select;
+  refresh();
+ });
  document.getElementById('assignModeratorModal')?.addEventListener('shown.bs.modal',()=>{for(const pane of document.querySelectorAll('#assignModeratorModal .account-panel-scroll'))pane.scrollTop=0;});
  const profile=document.getElementById('employeeAccountProfile'),status=document.getElementById('employeeAccountProfileStatus'),fields=document.getElementById('employeeAccountProfileFields');
  let profileRequest=null;

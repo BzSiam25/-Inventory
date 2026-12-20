@@ -331,6 +331,9 @@ body.premium-admin-page{height:auto!important;overflow:visible!important;backgro
   border-radius:4px;
 }
 
+.access-module-group + .access-module-group{margin-top:.75rem}
+.access-module-group legend{float:none;margin-bottom:.35rem;font-size:.75rem;font-weight:700}
+.access-dashboard[hidden]{display:none}
 .access-module-grid{
   display:grid;
   grid-template-columns:minmax(0,1fr) minmax(0,1fr);

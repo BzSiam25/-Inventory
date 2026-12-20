@@ -2,13 +2,22 @@
 if(session_status()===PHP_SESSION_NONE)session_start();
 if(empty($_SESSION['logged_in'])){require_once __DIR__ . '/login_required.php'; inventory_login_required();}
 require __DIR__.'/config.php';require __DIR__.'/return_stock_helper.php';
+require_once __DIR__.'/inventory_operation_approval_helper.php';
 $companies=get_factory_names();$company=is_super_admin()?trim($_GET['company']??$_POST['company']??'HO'):get_user_company();
 if(!isset($companies[$company])||!check_company_access($company)){http_response_code(403);exit('Company access denied.');}
 header('Cache-Control: no-store');ensure_return_stock_schema($pdo);
 $_SESSION['return_stock_csrf']??=bin2hex(random_bytes(32));$error='';
 if($_SERVER['REQUEST_METHOD']==='POST')try{
  if(!hash_equals($_SESSION['return_stock_csrf'],$_POST['csrf']??''))throw new RuntimeException('Session expired. Refresh and try again.');
- process_return_stock_action($pdo,$_POST['action']??'',(int)($_POST['asset_id']??0),$company,$_POST);
+ $action = $_POST['action'] ?? '';
+ if (operation_approval_is_moderator() && in_array($action, ['return','reassign'], true)) {
+     $input = ['mode'=>$action] + array_intersect_key($_POST, array_flip(['employee_id','version','date','note','state','condition','location']));
+     $input['note'] ??= '';
+     $id = operation_approval_request_transfer($pdo, 'internal', $company, (int)($_POST['asset_id']??0), $input);
+     header('Location: inventory_operation_approvals.php?id=' . $id, true, 303);
+     exit;
+ }
+ process_return_stock_action($pdo,$action,(int)($_POST['asset_id']??0),$company,$_POST);
  $_SESSION['return_stock_message']='Device updated. Return stock and user history are updated. Regular Stock In is unchanged.';
  header('Location: employee_returns.php?company='.urlencode($company));exit;
 }catch(Throwable $e){$error=$e->getMessage();}

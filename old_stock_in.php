@@ -5,6 +5,7 @@ require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/office_transfer_helper.php';
 require_once __DIR__ . '/return_stock_helper.php';
 require_once __DIR__ . '/asset_upgrade_helper.php';
+require_once __DIR__ . '/inventory_operation_approval_helper.php';
 
 $companies = get_factory_names();
 $company = is_super_admin() ? trim($_GET['company'] ?? $_POST['company'] ?? 'HO') : get_user_company();
@@ -58,9 +59,21 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             $plan = asset_upgrade_plan($pdo, $company, $upgradeInput, false);
             $upgradeInput['preview_token'] = asset_upgrade_preview_token($plan, $_SESSION['old_stock_csrf']);
             $upgradeInput['request_key'] = bin2hex(random_bytes(20));
+            if (operation_approval_is_moderator()) {
+                $id = operation_approval_request_upgrade($pdo, 'upgrade', $company, $upgradeInput, $_SESSION['old_stock_csrf']);
+                header('Location: inventory_operation_approvals.php?id=' . $id, true, 303);
+                exit;
+            }
             $upgradeId = asset_upgrade_confirm($pdo, $company, $upgradeInput, (string)$_SESSION['emp_id'], $_SESSION['old_stock_csrf']);
             $_SESSION['old_stock_message'] = "Part assigned to device (Upgrade #$upgradeId). Device specifications and component history have been updated.";
             header('Location: old_stock_in.php?' . http_build_query(['company' => $company, 'mode' => 'parts']));
+            exit;
+        }
+        if ($action === 'reassign' && operation_approval_is_moderator()) {
+            $input = ['mode'=>'reassign'] + array_intersect_key($_POST, array_flip(['employee_id','version','date','note']));
+            $input['note'] ??= '';
+            $id = operation_approval_request_transfer($pdo, 'internal', $company, $stockAssetId, $input);
+            header('Location: inventory_operation_approvals.php?id=' . $id, true, 303);
             exit;
         }
         process_return_stock_action($pdo, $action, $stockAssetId, $company, $_POST);

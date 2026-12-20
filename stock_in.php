@@ -1504,7 +1504,7 @@ if(($_GET['action']??'')==='live_stock_overview'){
                 <span class="page-title-icon"><i class="fas fa-dolly-flatbed"></i></span>
                 New Stock In
             </h4>
-            <p class="page-subtitle">New products received from requisitions: configure hardware specifications, allocate tags and upload procurement files. <a href="main_stock_in.php">See Main Stock In</a> for old and new stock together.</p>
+            <p class="page-subtitle">New products received from requisitions: configure hardware specifications, allocate tags and upload procurement files. <?php if (inventory_can_module($pdo, 'main_stock')): ?><a href="main_stock_in.php">See Main Stock In</a> for old and new stock together.<?php endif; ?></p>
         </div>
         <div class="d-flex align-items-center gap-2">
             <a href="purchase_history.php" class="btn btn-secondary-outline">

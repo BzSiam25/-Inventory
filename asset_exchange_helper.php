@@ -678,11 +678,11 @@ function asset_exchange_insert_scrap(
     return $candidate;
 }
 
-function asset_exchange_confirm(PDO $pdo, string $office, array $input, string $operator, string $secret): array
+function asset_exchange_confirm(PDO $pdo, string $office, array $input, string $operator, string $secret, ?string $approvedSnapshot = null): array
 {
     $requestKey = $input['request_key'] ?? '';
     $token = $input['preview_token'] ?? '';
-    if (!is_string($requestKey) || !preg_match('/^[a-f0-9]{40}$/D', $requestKey) || !is_string($token) || $token === '') {
+    if (!is_string($requestKey) || !preg_match('/^[a-f0-9]{40}$/D', $requestKey) || ($approvedSnapshot === null && (!is_string($token) || $token === ''))) {
         throw new InvalidArgumentException('Preview the exchange before confirming.');
     }
     asset_exchange_require_innodb($pdo);
@@ -697,10 +697,13 @@ function asset_exchange_confirm(PDO $pdo, string $office, array $input, string $
         return ['batch_id' => (int)$batchId];
     }
 
-    $pdo->beginTransaction();
+    $own = !$pdo->inTransaction();
+    if ($own) $pdo->beginTransaction();
     try {
         $plan = asset_exchange_plan($pdo, $office, $input, true);
-        if (!hash_equals(asset_exchange_preview_token($plan, $secret), $token)) {
+        $valid = $approvedSnapshot === null ? hash_equals(asset_exchange_preview_token($plan, $secret), $token)
+            : hash_equals($approvedSnapshot, hash('sha256', asset_upgrade_json(asset_exchange_preview_data($plan))));
+        if (!$valid) {
             throw new InvalidArgumentException('Device details or components changed. Review a fresh preview before confirming.');
         }
 
@@ -860,9 +863,10 @@ function asset_exchange_confirm(PDO $pdo, string $office, array $input, string $
             asset_upgrade_save_specs($pdo, $plan['assets'][$assetId], $changes, $office);
         }
 
-        $pdo->commit();
+        if ($own) $pdo->commit();
         return ['batch_id' => $batchId, 'components' => $createdComponents];
     } catch (Throwable $error) {
+        if (!$own) throw $error;
         if ($pdo->inTransaction()) {
             $pdo->rollBack();
         }

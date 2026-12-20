@@ -108,6 +108,7 @@ $is_admin = is_company_admin() || $is_super_admin;
 $factory_name_user = employee_company_code((string)(get_user_company() ?? ''));
 try{$employee_company_scope=employee_company_aliases($factory_name_user);}catch(InvalidArgumentException $e){$employee_company_scope=[$factory_name_user];}
 $employee_company_placeholders=implode(',',array_fill(0,count($employee_company_scope),'?'));
+$companyAdminEmployeeExclusion = " AND emp_id NOT IN (SELECT emp_id FROM admin WHERE role='admin' AND emp_id IS NOT NULL)";
 
 $all_companies = function_exists('get_factory_names') ? get_factory_names() : [];
 
@@ -124,6 +125,11 @@ if (isset($_GET['delete_id']) && $is_admin) {
         try {
             // Verify employee belongs to company if not super admin
             if (!$is_super_admin) {
+                $account = $pdo->prepare("SELECT 1 FROM admin WHERE emp_id=? AND role='admin'");
+                $account->execute([$delete_id]);
+                if ($account->fetchColumn() || $pdo->isSuperAdminEmployee($delete_id)) {
+                    throw new RuntimeException('Only Super Admin can delete an administrator’s employee record.');
+                }
                 $chk_c = $pdo->prepare("SELECT company FROM employee_info WHERE emp_id = ?");
                 $chk_c->execute([$delete_id]);
                 $emp_c = $chk_c->fetchColumn();
@@ -133,13 +139,13 @@ if (isset($_GET['delete_id']) && $is_admin) {
             }
             $pdo->beginTransaction();
             // 1. Delete from employee_info
-            $pdo->prepare("DELETE FROM employee_info WHERE emp_id = ?")->execute([$delete_id]);
+            $pdo->prepare("DELETE FROM employee_info WHERE emp_id = ?" . ($is_super_admin ? '' : $companyAdminEmployeeExclusion))->execute([$delete_id]);
             // 2. Cascade delete from admin (Super Admin only)
             if ($is_super_admin) {
                 $pdo->prepare("DELETE FROM admin WHERE super_identity=1 AND emp_id = ?")->execute([$delete_id]);
             }
             // 3. Remove the company account (Admin or Moderator)
-            $pdo->prepare("DELETE FROM admin WHERE super_identity=0 AND emp_id = ?")->execute([$delete_id]);
+            $pdo->prepare("DELETE FROM admin WHERE super_identity=0 AND emp_id = ?" . ($is_super_admin ? '' : " AND role='moderator'"))->execute([$delete_id]);
             $pdo->commit();
 
             header("Location: manage_employees.php?msg=deleted");
@@ -420,8 +426,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $is_admi
                         $pdo->prepare("DELETE FROM admin WHERE super_identity=1 AND emp_id IN ($placeholders)")->execute($emp_ids);
                         $pdo->prepare("DELETE FROM admin WHERE super_identity=0 AND emp_id IN ($placeholders)")->execute($emp_ids);
                     } else {
-                        $pdo->prepare("DELETE FROM employee_info WHERE emp_id IN ($placeholders) AND TRIM(company) IN ($employee_company_placeholders)")->execute(array_merge($emp_ids, $employee_company_scope));
-                        $pdo->prepare("DELETE FROM admin WHERE super_identity=0 AND emp_id IN ($placeholders) AND TRIM(factory_name) IN ($employee_company_placeholders)")->execute(array_merge($emp_ids, $employee_company_scope));
+                        $pdo->prepare("DELETE FROM employee_info WHERE emp_id IN ($placeholders) AND TRIM(company) IN ($employee_company_placeholders)" . $companyAdminEmployeeExclusion)->execute(array_merge($emp_ids, $employee_company_scope));
+                        $pdo->prepare("DELETE FROM admin WHERE super_identity=0 AND role='moderator' AND emp_id IN ($placeholders) AND TRIM(factory_name) IN ($employee_company_placeholders)")->execute(array_merge($emp_ids, $employee_company_scope));
                     }
                     $pdo->commit();
                     $message = "<div class='alert alert-success'><i class='fa-solid fa-circle-check me-2'></i>Selected employee record(s) and any associated system roles deleted successfully.</div>";
@@ -447,8 +453,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $is_admi
                 $pdo->prepare("DELETE FROM admin WHERE super_identity=0 AND emp_id != ?")->execute([$emp_id_logged_in]);
             } else {
                 // Only delete employees for their company!
-                $pdo->prepare("DELETE FROM employee_info WHERE emp_id != ? AND TRIM(company) IN ($employee_company_placeholders)")->execute(array_merge([$emp_id_logged_in],$employee_company_scope));
-                $pdo->prepare("DELETE FROM admin WHERE super_identity=0 AND emp_id != ? AND TRIM(factory_name) IN ($employee_company_placeholders)")->execute(array_merge([$emp_id_logged_in],$employee_company_scope));
+                $pdo->prepare("DELETE FROM employee_info WHERE emp_id != ? AND TRIM(company) IN ($employee_company_placeholders)" . $companyAdminEmployeeExclusion)->execute(array_merge([$emp_id_logged_in],$employee_company_scope));
+                $pdo->prepare("DELETE FROM admin WHERE super_identity=0 AND role='moderator' AND emp_id != ? AND TRIM(factory_name) IN ($employee_company_placeholders)")->execute(array_merge([$emp_id_logged_in],$employee_company_scope));
             }
             $pdo->commit();
             $message = "<div class='alert alert-success'><i class='fa-solid fa-circle-check me-2'></i>All employee records (excluding your logged-in account) have been deleted successfully.</div>";
@@ -530,6 +536,7 @@ try {
         $f_name = !empty($u_row['factory_name']) ? $u_row['factory_name'] : 'User';
         $system_roles[$uid_trim]['user'] = [
             'label' => ($u_row['role'] === 'admin' ? 'Company Admin' : 'Moderator') . ' (' . $f_name . ')',
+            'role' => $u_row['role'],
             'badge_class' => 'bg-primary-subtle text-primary border border-primary-subtle',
             'icon' => 'fa-user-gear'
         ];
@@ -1013,8 +1020,8 @@ foreach ($distinct_companies as $dc) {
                                             <?php endif; ?>
                                             <?php if(!$can_manage_employee): ?><span class="text-muted" style="font-size:11px;">View only</span><?php endif; ?>
                                             <?php if ($is_admin&&$can_manage_employee): ?>
-                                                <?php if ((string)$emp['emp_id'] === (string)$emp_id_logged_in): ?>
-                                                    <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1.5 rounded-1 opacity-50" style="font-size: 0.72rem; height: 26px;" disabled title="Cannot delete currently logged-in account">
+                                                <?php if ((string)$emp['emp_id'] === (string)$emp_id_logged_in || (!$is_super_admin && ($system_roles[$emp['emp_id']]['user']['role'] ?? '') === 'admin')): ?>
+                                                    <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1.5 rounded-1 opacity-50" style="font-size: 0.72rem; height: 26px;" disabled title="Administrator record is protected">
                                                         <i class="fa-solid fa-lock"></i>
                                                     </button>
                                                 <?php else: 

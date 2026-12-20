@@ -26,7 +26,7 @@ function office_purchase_origin(array $fields,array $asset): array {
     if(empty($origin['name'])&&empty($origin['emp_id']))throw new RuntimeException('Purchased For User is missing. Complete the original purchase beneficiary before transferring this device.');
     return $origin;
 }
-function process_office_asset_transfer($pdo,int $assetId,string $destination,string $employeeId,string $version,string $date,string $note=''): array {
+function process_office_asset_transfer($pdo,int $assetId,string $destination,string $employeeId,string $version,string $date,string $note='',bool $preview=false): array {
     $names=get_factory_names();
     if(!isset($names[$destination]))throw new InvalidArgumentException('Select a valid destination office.');
     $parsed=DateTimeImmutable::createFromFormat('!Y-m-d',$date,new DateTimeZone('Asia/Dhaka'));
@@ -48,6 +48,11 @@ function process_office_asset_transfer($pdo,int $assetId,string $destination,str
         $origin=office_purchase_origin($fields,$asset);
         $last=$pdo->prepare("SELECT JSON_UNQUOTE(JSON_EXTRACT(internal_transfer_details,'$.handover_date')) FROM transfer_history WHERE JSON_VALID(internal_transfer_details) AND JSON_UNQUOTE(JSON_EXTRACT(internal_transfer_details,'$.asset_id'))=? ORDER BY id DESC LIMIT 1");$last->execute([(string)$assetId]);$lastDate=$last->fetchColumn();
         if($lastDate&&$date<$lastDate)throw new InvalidArgumentException('Transfer date cannot precede the last recorded handover.');
+        if ($preview) {
+            if ($own) $pdo->commit(); else $pdo->exec('RELEASE SAVEPOINT office_transfer');
+            return ['tag'=>$asset['purbani_serial_number'],'source'=>$source,'destination'=>$destination,
+                'recipient'=>$after['name'],'employee_id'=>$after['emp_id'],'date'=>$date,'note'=>$note];
+        }
         // Serialize target-office tag allocation using the destination office's latest serial + 1.
         $q=$pdo->prepare('SELECT company_code FROM companies WHERE company_code=? FOR UPDATE');$q->execute([$destination]);$q->fetchColumn();
         $code=trim((string)($asset['unique_code']??''))?:(trim((string)($asset['short_name']??''))?:'ASSET');

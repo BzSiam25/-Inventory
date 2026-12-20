@@ -12,7 +12,7 @@ function inventory_assert_moderator_target($pdo, string $employee, string $compa
     if ($pdo->isSuperAdminEmployee($employee))throw new RuntimeException('Super Admin identities cannot be assigned a company account.');
     if ($employee===(string)($_SESSION['emp_id']??'')) throw new RuntimeException('You cannot change your own administrator account here.');
     // Check both submitted identifiers; changing an employee ID must not overwrite an administrator.
-    $q=$pdo->prepare('SELECT id,emp_id,role,factory_name FROM admin WHERE super_identity=0 AND (emp_id=? OR id=?)');
+    $q=$pdo->prepare('SELECT id,emp_id,role,factory_name FROM admin WHERE super_identity=0 AND (emp_id=? OR id=?) FOR UPDATE');
     $q->execute([$employee,$userId?:0]);
     $foundId=false;
     foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $target) {

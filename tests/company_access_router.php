@@ -32,6 +32,13 @@ foreach($fixtures as $company=>$id){
 $pdo->prepare("INSERT INTO employee_info(emp_id,name,company) VALUES (89998003,'Access fixture New','HO')")->execute();
 $role=$_GET['_role']??'admin';$office=$_GET['_office']??'HO';
 if($role==='moderator')$pdo->prepare("UPDATE admin SET role='moderator',module_permissions='[\"assets\"]' WHERE emp_id=?")->execute([$fixtures[$office]]);
+$policy = match ($_GET['_policy'] ?? '') {
+    'empty' => [],
+    'report' => ['company_stock_report'],
+    'devices' => ['employee_devices'],
+    default => null,
+};
+if ($policy !== null) $pdo->prepare('UPDATE admin SET module_permissions=? WHERE emp_id=?')->execute([inventory_encode_permissions($policy), $fixtures[$office]]);
 $_SESSION=['logged_in'=>true,'emp_id'=>(string)$fixtures[$office],'role'=>'super_admin','is_super_admin'=>1,'is_admin'=>1,'factory_name'=>'STML','auth_source'=>'company','unified_admin_access_csrf'=>'fixture-csrf','asset_entry_columns_csrf'=>'fixture-column-csrf'];
 $_SERVER['SCRIPT_FILENAME']=dirname(__DIR__).parse_url($_SERVER['REQUEST_URI'],PHP_URL_PATH);
 $route = basename($_SERVER['SCRIPT_FILENAME']);
@@ -91,6 +98,11 @@ if ($route === 'asset_assignment_approvals.php' && $role === 'super') {
         hardware_serial,stock_reference,assignee,requested_by,requester_name) VALUES
         ('HO',1,'Server','QA Approval Server','QA Fixture','QA-HO-APP','','IT','89998001','Access fixture HO'),
         ('KTL',2,'Laptop','QA Approval Laptop','QA Fixture','QA-KTL-APP','','Accounts','89998002','Access fixture KTL')");
+}
+if ($role === 'super' && $route === 'company_admins_logs.php') {
+    $pdo->exec("INSERT INTO admin (emp_id,name,password,role) VALUES (89998003,'Access fixture Super','unused','super_admin')");
+    $_SESSION['emp_id'] = '89998003';
+    $_SESSION['auth_source'] = 'admin';
 }
 if($role==='anonymous')$_SESSION=[];
 InventoryCompanyScope::bootstrap($pdo);

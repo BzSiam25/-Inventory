@@ -2,6 +2,7 @@
 if(session_status()===PHP_SESSION_NONE)session_start();
 if(empty($_SESSION['logged_in'])){require_once __DIR__ . '/login_required.php'; inventory_login_required();}
 require __DIR__.'/config.php';require __DIR__.'/return_stock_helper.php';require_once __DIR__.'/stock_availability_helper.php';require_once __DIR__.'/requisition_allocation_helper.php';require_once __DIR__.'/custom_columns_helper.php';
+require_once __DIR__.'/inventory_operation_approval_helper.php';
 $companies=get_factory_names();$company=is_super_admin()?trim($_GET['company']??($_POST['company']??'HO')):get_user_company();
 if(!isset($companies[$company])||!check_company_access($company)){http_response_code(403);exit('Company access denied.');}
 header('Cache-Control: no-store');ensure_return_stock_schema($pdo);
@@ -24,14 +25,18 @@ if($_SERVER['REQUEST_METHOD']==='POST')try{
     if(!in_array($mode,['employee','return','returned'],true))throw new RuntimeException('This page supports employee transfers only.');
     $scope_check=$pdo->prepare('SELECT custom_fields FROM assets WHERE id=? AND company_code=?');$scope_check->execute([(int)($_POST['asset_id']??0),$company]);$scope_fields=json_decode($scope_check->fetchColumn()?:'{}',true)?:[];
     if(in_array($scope_fields['allocation_scope']??'',['department','office'],true))throw new RuntimeException('This module only supports employee devices.');
-    if($mode==='return'){
-        process_return_stock_action($pdo,'return',(int)($_POST['asset_id']??0),$company,$_POST);
-    }elseif($mode==='returned'){
-        process_return_stock_action($pdo,'reassign',(int)($_POST['asset_id']??0),$company,['employee_id'=>$_POST['employee_id']??'','version'=>$_POST['version']??'','date'=>$_POST['handover_date']??'','note'=>$_POST['note']??'']);
-    }else{
-        process_internal_asset_transfer($pdo,(int)($_POST['asset_id']??0),$company,$_POST['employee_id']??'',$_POST['version']??'',$_POST['handover_date']??'',$_POST['note']??'');
+    $input = ['mode'=>$mode==='returned'?'reassign':$mode, 'employee_id'=>$_POST['employee_id']??'', 'version'=>$_POST['version']??'',
+        'date'=>$mode==='return'?($_POST['date']??''):($_POST['handover_date']??''), 'note'=>$_POST['note']??'']
+        + array_intersect_key($_POST, array_flip(['state','condition','location']));
+    $assetId = (int)($_POST['asset_id']??0);
+    if (operation_approval_is_moderator()) {
+        $id = operation_approval_request_transfer($pdo, 'internal', $company, $assetId, $input);
+        header('Location: inventory_operation_approvals.php?id=' . $id, true, 303);
+        exit;
+    } else {
+        operation_approval_transfer($pdo, 'internal', $company, $assetId, $input, false);
+        $_SESSION['internal_transfer_message']=$mode==='return'?'Device returned to Old Stock In with its original purchaser and previous user history.':'Transfer completed. Current assignment and movement history have been updated.';
     }
-    $_SESSION['internal_transfer_message']=$mode==='return'?'Device returned to Old Stock In with its original purchaser and previous user history.':'Transfer completed. Current assignment and movement history have been updated.';
     header('Location: internal_transfers.php?company='.urlencode($company));exit;
 }catch(Throwable $e){$error=$e->getMessage();}
 function it_h($v){return htmlspecialchars((string)$v,ENT_QUOTES,'UTF-8');}

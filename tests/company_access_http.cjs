@@ -7,6 +7,23 @@ const { browserExecutable } = require('./qa/runtime.cjs');
   await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Test server did not start: '+errors)),4000);server.stderr.on('data',v=>{if(v.toString().includes('Development Server')){clearTimeout(timer);resolve();}});server.on('error',reject)});
   const base='http://127.0.0.1:18765';
   const probe=await fetch(base+'/dashboard.php?_probe=principal');assert.deepEqual(await probe.json(),{super:false,company:'HO',role:'admin'});
+  const limited = await fetch(base+'/company_admins_logs.php?_policy=empty');
+  assert.equal(limited.status, 200);
+  const limitedHtml = await limited.text();
+  const administration = limitedHtml.match(/id="administrationMenu"[^>]*>\s*<ul[^>]*>([\s\S]*?)<\/ul>/)?.[1] || '';
+  assert.deepEqual([...administration.matchAll(/href="([^"?]+)"/g)].map(match => match[1]), ['manage_employees.php', 'inventory_operation_approvals.php', 'company_admins_logs.php']);
+  assert.equal((await fetch(base+'/manage_employees.php?_policy=empty')).status, 200);
+  assert.equal((await fetch(base+'/manage_employees.php?_role=moderator&_policy=empty')).status, 403);
+  assert.equal((await fetch(base+'/company_stock_report.php?_role=moderator&_policy=report')).status, 200);
+  assert.equal((await fetch(base+'/main_stock_in.php?_role=moderator&_policy=report')).status, 403);
+  assert.equal((await fetch(base+'/employee_devices.php?_role=moderator&_policy=devices')).status, 200);
+  assert.equal((await fetch(base+'/product_journey.php?_role=moderator&_policy=devices')).status, 403);
+  const superAccess = await fetch(base+'/company_admins_logs.php?_role=super');
+  assert.equal(superAccess.status, 200);
+  const superAccessHtml = await superAccess.text();
+  for (const key of ['employee_devices', 'company_stock_report', 'asset_drafts', 'main_stock', 'employees']) {
+   assert.ok(superAccessHtml.includes(`name="modules[]" value="${key}"`), `${key} missing from Module Access`);
+  }
   for(const route of ['/company_admins_logs.php?_role=moderator','/manage_companies.php','/manage_categories.php','/unknown.php']){const response=await fetch(base+route);assert.equal(response.status,403,route);}
   for (const role of ['admin', 'moderator']) {
    assert.equal((await fetch(base+'/asset_assignment_approvals.php?_role='+role)).status, 403);
@@ -112,6 +129,10 @@ const { browserExecutable } = require('./qa/runtime.cjs');
      await route.fulfill({ path: 'js/company_stock_report.js', contentType: 'application/javascript' });
     } else if (requestUrl.pathname === '/css/company_stock_report.css') {
      await route.fulfill({ path: 'css/company_stock_report.css', contentType: 'text/css' });
+    } else if (requestUrl.pathname === '/js/company_access.js') {
+     await route.fulfill({ path: 'js/company_access.js', contentType: 'application/javascript' });
+    } else if (requestUrl.pathname.endsWith('/bootstrap.bundle.min.js')) {
+     await route.fulfill({ path: require.resolve('bootstrap/dist/js/bootstrap.bundle.min.js'), contentType: 'application/javascript' });
     } else if (requestUrl.pathname.endsWith('/bootstrap.min.css')) {
      await route.fulfill({ path: require.resolve('bootstrap/dist/css/bootstrap.min.css'), contentType: 'text/css' });
     } else if (requestUrl.searchParams.get('format') === 'live') {
@@ -163,6 +184,19 @@ const { browserExecutable } = require('./qa/runtime.cjs');
    assert.equal(await page.locator('input[name="asset_draft_id"]').inputValue(),'89998101');
    await page.getByText('Request an extra field for this asset',{exact:true}).click();
    await page.getByRole('button',{name:'Send field request'}).waitFor({state:'visible'});
+   await page.goto(base+'/company_admins_logs.php?_role=super');
+   await page.getByRole('button', {name:'Add Admin / Moderator'}).click();
+   const picker = page.locator('#assignModeratorModal');
+   await picker.locator('#modal_role').selectOption('admin');
+   await picker.locator('#companyAdminModuleDefaults').waitFor({state:'visible'});
+   assert.ok(await picker.locator('input[value="employees"]').isDisabled());
+   await picker.getByRole('button', {name:'Clear', exact:true}).click();
+   await picker.getByRole('checkbox', {name:'Company Stock Report'}).check();
+   assert.match(await picker.locator('#moduleSelectionCount').textContent(), /^1 of 25 selected$/);
+   await picker.locator('#modal_role').selectOption('moderator');
+   assert.ok(await picker.locator('input[value="employees"]').isEnabled());
+   await picker.locator('input[value="asset_drafts"]').check();
+   assert.ok(await picker.locator('input[value="assets"]').isChecked());
   } finally {
    await browser.close();
   }
@@ -177,12 +211,14 @@ const { browserExecutable } = require('./qa/runtime.cjs');
   }
   const anonymous=await fetch(base+'/stock_in.php?_role=anonymous');assert.equal(anonymous.status,401);
   const reset=await fetch(base+'/forget_password.php?_role=anonymous',{method:'POST',body:new URLSearchParams({emp_id:'89998001',new_password:'not-applied'})});assert.equal(reset.status,403,'Anonymous password reset bypass');
-  const post=async(overrides)=>{
-   const body=new URLSearchParams({action:'assign_moderator',csrf:'fixture-csrf',emp_id:'89998003',name:'Access fixture New',password:'Fixture-Pass-1',factory_name:'HO',role:'moderator',...overrides});body.append('modules[]','assets');
+  const post=async(overrides, modules=['assets'])=>{
+   const body=new URLSearchParams({action:'assign_moderator',csrf:'fixture-csrf',emp_id:'89998003',name:'Access fixture New',password:'Fixture-Pass-1',factory_name:'HO',role:'moderator',...overrides});
+   for (const module of modules) body.append('modules[]', module);
    const response=await fetch(base+'/company_admins_logs.php',{method:'POST',redirect:'manual',headers:{'Content-Type':'application/x-www-form-urlencoded'},body});assert.equal(response.status,302);
    return JSON.parse(fs.readFileSync('test-results/company-access-post.json','utf8'));
   };
-  let result=await post({});assert.ok(result.success,result.error);let created=result.users.find(u=>String(u.emp_id)==='89998003');assert.equal(created.role,'moderator');assert.equal(created.factory_name,'HO');assert.deepEqual(JSON.parse(created.module_permissions),['assets']);
+  let result=await post({}, ['employees','assets']);assert.ok(result.success,result.error);let created=result.users.find(u=>String(u.emp_id)==='89998003');assert.equal(created.role,'moderator');assert.equal(created.factory_name,'HO');assert.deepEqual(JSON.parse(created.module_permissions),{version:2,modules:['employees','assets']});
+  result=await post({}, ['employee_devices']);assert.match(result.error,/cannot grant a module/i);
   for(const attack of [{role:'admin'},{factory_name:'KTL',emp_id:'89998002'},{emp_id:'89998001'}]){result=await post(attack);assert.ok(result.error,'Forged account request was accepted');assert.ok(!result.users.some(u=>String(u.emp_id)==='89998003'),'An unauthorized account was saved');assert.equal(result.users.find(u=>String(u.emp_id)==='89998002').factory_name,'KTL');}
   assert.ok(!/Fatal error|Uncaught/.test(errors),errors);
   console.log('PASS: database identity replaces stale super flags; own-company admin UI, non-delegable modules, cross-company employee lookup, protected routes and representative inventory pages. Test accounts and logs cleaned.');

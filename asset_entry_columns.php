@@ -164,6 +164,9 @@ function validate_asset_entry_post($pdo, string $table, string $category, string
     $draftId = 0;
     try {
         $draftId = asset_draft_id($_POST, 'asset_draft_id');
+        if (($draftId || ($_POST['asset_draft_action'] ?? '') === 'request_column') && !inventory_can_module($pdo, 'asset_drafts')) {
+            throw new DomainException('Asset Drafts is unavailable for this account.');
+        }
         if (($_POST['asset_draft_action'] ?? '') === 'request_column') {
             $token = $_SESSION['asset_approval_csrf'] ?? '';
             if ($token === '' || !hash_equals($token, asset_draft_read($_POST, 'asset_approval_csrf'))) {

@@ -49,6 +49,7 @@ assert.deepEqual(await visibleAccounts(),['QA Company Admin']);
 await accountRole.selectOption('');
 await p.waitForTimeout(400);await p.screenshot({path:'test-results/company-access-desktop.png',fullPage:true});await openAssignDialog(p,p.locator('.open-assign-modal-btn').first());assert.deepEqual((await p.locator('[name="modules[]"]').evaluateAll(boxes=>boxes.map(box=>box.value))).sort(),expectedModules);assert.equal(await p.locator('[name="modules[]"]:checked').count(),0);await p.locator('[data-access-select="all"]').click();assert.equal(await p.locator('[name="modules[]"]:checked').count(),expectedModules.length);await p.locator('[data-access-select="none"]').click();await p.locator('[name="modules[]"][value="receiving"]').check();assert.match(await p.locator('#moduleSelectionCount').innerText(),/^1 of/);await p.setViewportSize({width:1366,height:768});
 const panes=p.locator('.account-panel-scroll');assert.equal(await panes.count(),2);
+await panes.evaluateAll(nodes=>nodes.forEach(pane=>{pane.scrollTop=0;}));
 const headingTop=await p.locator('.account-modules .access-section-heading').evaluate(e=>e.getBoundingClientRect().top);
 await panes.nth(0).evaluate(e=>e.scrollTop=e.scrollHeight);assert.ok(await panes.nth(0).evaluate(e=>e.scrollTop)>0);assert.equal(await panes.nth(1).evaluate(e=>e.scrollTop),0);
 await panes.nth(1).evaluate(e=>e.scrollTop=e.scrollHeight);assert.ok(await panes.nth(1).evaluate(e=>e.scrollTop)>0);assert.equal(await p.locator('.account-modules .access-section-heading').evaluate(e=>e.getBoundingClientRect().top),headingTop);

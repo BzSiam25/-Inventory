@@ -57,7 +57,7 @@ function get_internal_asset_usage($pdo,int $asset_id,string $company): array {
     unset($asset['custom_fields']);
     return ['success'=>true,'asset'=>$asset,'timeline'=>build_internal_usage_timeline($events,$current),'transfer_count'=>count($events)];
 }
-function process_internal_asset_transfer($pdo,int $asset_id,string $company,string $employee_id,string $expected,string $date,string $note): int {
+function process_internal_asset_transfer($pdo,int $asset_id,string $company,string $employee_id,string $expected,string $date,string $note,bool $preview=false): int|array {
     $companies=get_factory_names();
     if(!isset($companies[$company])||!check_company_access($company))throw new RuntimeException('Company access denied.');
     $employee_id=trim($employee_id);$note=trim($note);
@@ -74,6 +74,10 @@ function process_internal_asset_transfer($pdo,int $asset_id,string $company,stri
         $employee=find_company_employee($pdo,$company,$employee_id,true);
         if(($before['emp_id']!==''&&$before['emp_id']===(string)$employee['emp_id'])||($before['emp_id']===''&&strcasecmp($before['name'],$employee['name'])===0))throw new RuntimeException('This device is already assigned to the selected employee.');
         $after=['emp_id'=>(string)$employee['emp_id'],'name'=>$employee['name'],'designation'=>$employee['designation']??'','department'=>$employee['department']??'','section'=>$employee['section']??'','email'=>$employee['email']??'','date_of_joining'=>$employee['date_of_joining']??null];
+        if ($preview) {
+            if ($own) $pdo->commit();
+            return ['tag'=>$asset['purbani_serial_number'],'recipient'=>$after['name'],'employee_id'=>$after['emp_id'],'date'=>$date,'note'=>$note];
+        }
         $fields=array_merge($fields,['existing_user'=>$after['name'],'existing_user_name'=>$after['name'],'existing_user_id'=>$after['emp_id'],'existing_user_designation'=>$after['designation'],'existing_dept'=>$after['department'],'existing_section'=>$after['section'],'existing_company'=>$company,'existing_user_email'=>$after['email'],'existing_user_joining_date'=>$after['date_of_joining'],'purchase_for'=>$after['name'],'allocation_scope'=>'employee','old_user'=>$before['name'],'assign_date'=>$date]);
         // Procurement beneficiary and specifications stay intact; only current custody changes.
         $pdo->prepare('UPDATE assets SET custom_fields=?,updated_at=NOW() WHERE id=?')->execute([json_encode($fields,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR),$asset_id]);

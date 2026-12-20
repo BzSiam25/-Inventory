@@ -627,6 +627,10 @@
         edit.disabled = true;
         try {
             const result = await request('confirm', {}, selection);
+            if (result.approval_id) {
+                location.assign(`inventory_operation_approvals.php?id=${result.approval_id}`);
+                return;
+            }
             const url = new URL('asset_upgrades.php', location.href);
             url.search = new URLSearchParams({ company: entry.dataset.office, record: result.id });
             location.assign(url);

@@ -505,11 +505,11 @@ function asset_upgrade_save_specs(PDO $pdo, array $asset, array $changes, string
     asset_upgrade_query($pdo, 'UPDATE assets SET ' . implode(', ', $assignments) . ' WHERE id = ? AND company_code = ?', $params);
 }
 
-function asset_upgrade_confirm(PDO $pdo, string $office, array $input, string $employee, string $secret): int
+function asset_upgrade_confirm(PDO $pdo, string $office, array $input, string $employee, string $secret, ?string $approvedSnapshot = null): int
 {
     $requestKey = $input['request_key'] ?? '';
     $token = $input['preview_token'] ?? '';
-    if (!is_string($requestKey) || !preg_match('/^[a-f0-9]{40}$/D', $requestKey) || !is_string($token) || $token === '') {
+    if (!is_string($requestKey) || !preg_match('/^[a-f0-9]{40}$/D', $requestKey) || ($approvedSnapshot === null && (!is_string($token) || $token === ''))) {
         throw new InvalidArgumentException('Preview the upgrade before confirming.');
     }
     asset_upgrade_require_innodb($pdo);
@@ -518,10 +518,13 @@ function asset_upgrade_confirm(PDO $pdo, string $office, array $input, string $e
     if ($id = $existing()) {
         return (int)$id;
     }
-    $pdo->beginTransaction();
+    $own = !$pdo->inTransaction();
+    if ($own) $pdo->beginTransaction();
     try {
         $plan = asset_upgrade_plan($pdo, $office, $input, true);
-        if (!hash_equals(asset_upgrade_preview_token($plan, $secret), $token)) {
+        $valid = $approvedSnapshot === null ? hash_equals(asset_upgrade_preview_token($plan, $secret), $token)
+            : hash_equals($approvedSnapshot, hash('sha256', asset_upgrade_json(asset_upgrade_preview_data($plan))));
+        if (!$valid) {
             throw new InvalidArgumentException('Asset details or stock changed. Review a fresh preview before confirming.');
         }
         $target = $plan['target'];
@@ -549,9 +552,10 @@ function asset_upgrade_confirm(PDO $pdo, string $office, array $input, string $e
             }
         }
         asset_upgrade_save_specs($pdo, $plan['asset'], $plan['changes'], $office);
-        $pdo->commit();
+        if ($own) $pdo->commit();
         return $id;
     } catch (Throwable $error) {
+        if (!$own) throw $error;
         if ($pdo->inTransaction()) {
             $pdo->rollBack();
         }

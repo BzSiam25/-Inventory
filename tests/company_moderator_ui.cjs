@@ -8,9 +8,11 @@ const fs=require('fs'),path=require('path'),assert=require('node:assert/strict')
  await page.goto('http://moderator.test/');assert.equal(await page.locator('#superadmins-tab').count(),0);assert.equal(await page.locator('[data-company-panel]').count(),1);
  await page.locator('[data-bs-target="#assignModeratorModal"]').first().click();await page.locator('#assignModeratorModal').waitFor({state:'visible'});
  assert.equal(await page.locator('#modal_factory_name').inputValue(),'HO');assert.deepEqual(await page.locator('#modal_role option').evaluateAll(nodes=>nodes.map(n=>n.value)),['moderator']);
- assert.equal(await page.locator('[name="modules[]"]').count(),9);await page.locator('[data-access-select="all"]').click();assert.equal(await page.locator('[name="modules[]"]:checked').count(),9);
+ const delegable = ['assets','asset_drafts','employees','transfers','stock_in','all_data','purchases','receiving','req_history','returns','company_stock_report','main_stock'];
+ assert.deepEqual((await page.locator('[name="modules[]"]').evaluateAll(inputs=>inputs.map(input=>input.value))).sort(), delegable.sort());
+ await page.locator('[data-access-select="all"]').click();assert.equal(await page.locator('[name="modules[]"]:checked').count(),delegable.length);
  await page.locator('[data-access-select="none"]').click();assert.equal(await page.locator('[name="modules[]"]:checked').count(),0);
- await page.locator('[name="modules[]"][value="assets"]').check();assert.match(await page.locator('#moduleSelectionCount').innerText(),/^1 of 9/);
+ await page.locator('[name="modules[]"][value="assets"]').check();assert.equal(await page.locator('#moduleSelectionCount').innerText(),`1 of ${delegable.length} selected`);
  await page.screenshot({path:'test-results/company-moderator-desktop.png'});
  await page.setViewportSize({width:390,height:844});await page.screenshot({path:'test-results/company-moderator-mobile.png'});assert.ok(await page.locator('#assignModeratorModal .modal-content').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
  assert.deepEqual(errors,[]);console.log('PASS: company preselected, moderator-only role, only delegable modules, select/clear counts and responsive moderator form.');
