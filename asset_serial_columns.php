@@ -101,6 +101,17 @@ if ($installed && $mine) {
     $offset = ($page - 1) * 25;
     $params = [(string)$_SESSION['emp_id'], $company];
     $scope = 'requested_by=? AND company_code=?';
+    $statusCounts = ['pending'=>0, 'approved'=>0, 'rejected'=>0];
+    $count = $pdo->prepare("SELECT status, COUNT(*) FROM asset_serial_column_requests WHERE $scope GROUP BY status");
+    $count->execute($params);
+    $statusCounts = ['all'=>0] + array_replace($statusCounts, $count->fetchAll(PDO::FETCH_KEY_PAIR));
+    $statusCounts['all'] = array_sum($statusCounts);
+    $filter = asset_draft_read($_GET, 'status');
+    if ($reviewRequestId || !isset($statusCounts[$filter])) $filter = 'all';
+    if ($filter !== 'all') {
+        $scope .= ' AND status=?';
+        $params[] = $filter;
+    }
     if ($reviewRequestId) {
         $scope .= ' AND id=?';
         $params[] = $reviewRequestId;
@@ -156,11 +167,7 @@ if ($mine) $page_subtitle = 'Track your requests and open approved fields.';
 $types = ['text'=>'Text','number'=>'Number','date'=>'Date'];
 $csrf = $h($_SESSION['asset_serial_columns_csrf']);
 if ($installed && ($review || $mine)) {
-    if ($mine) {
-        $count = $pdo->prepare("SELECT COUNT(*) FROM asset_serial_column_requests WHERE requested_by=? AND company_code=? AND status='pending'");
-        $count->execute([(string)$_SESSION['emp_id'], $company]);
-        $pendingCount = (int)$count->fetchColumn();
-    } else $pendingCount = (int)$pdo->query("SELECT COUNT(*) FROM asset_serial_column_requests WHERE status='pending'")->fetchColumn();
+    if ($review) $pendingCount = (int)$pdo->query("SELECT COUNT(*) FROM asset_serial_column_requests WHERE status='pending'")->fetchColumn();
     if (($_GET['fragment'] ?? '') === 'queue' && $_SERVER['REQUEST_METHOD'] === 'GET') {
         header('X-Column-Queue: 1');
         require __DIR__ . '/partials/column_request_list.php';
@@ -175,7 +182,7 @@ if ($installed && ($review || $mine)) {
     <title><?= $h($page_title) ?> | Purbani IT Inventory</title>
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
-    <?php if ($review || $mine): ?><link rel="stylesheet" href="css/column_requests.css"><?php endif; ?>
+    <?php if ($review || $mine): ?><link rel="stylesheet" href="css/column_requests.css?v=<?= filemtime(__DIR__ . '/css/column_requests.css') ?>"><?php endif; ?>
 </head>
 <body class="bg-light">
 <div class="container-fluid p-0"><div class="row g-0">
@@ -192,19 +199,23 @@ if ($installed && ($review || $mine)) {
                 const queue = document.getElementById('columnQueue');
                 const url = new URL(location.href);
                 url.searchParams.set('fragment', 'queue');
+                queue.addEventListener('click', event => {
+                    const button = event.target.closest('.request-view');
+                    if (button) document.getElementById(button.getAttribute('aria-controls')).showModal();
+                });
                 let busy = false;
                 async function refreshQueue() {
-                    if (busy || document.hidden || queue.querySelector('textarea:focus') || [...queue.querySelectorAll('textarea')].some(field => field.value)) return;
+                    if (busy || document.hidden || queue.querySelector('dialog[open], textarea:focus') || [...queue.querySelectorAll('textarea')].some(field => field.value)) return;
                     busy = true;
                     try {
                         const response = await fetch(url, {cache: 'no-store'});
                         if (!response.ok || response.headers.get('X-Column-Queue') !== '1') throw new Error();
                         const template = document.createElement('template');
                         template.innerHTML = await response.text();
-                        if ([...queue.querySelectorAll('textarea')].some(field => field.value || field === document.activeElement)) return;
+                        if (queue.querySelector('dialog[open]') || [...queue.querySelectorAll('textarea')].some(field => field.value || field === document.activeElement)) return;
                         const summary = template.content.querySelector('.column-summary');
                         const current = queue.querySelector('.column-summary');
-                        current.replaceWith(summary);
+                        if (!current.contains(document.activeElement)) current.replaceWith(summary);
                         const previous = [...queue.children].slice(1);
                         const next = [...template.content.children];
                         if (previous.length !== next.length || next.some((node, i) => !node.isEqualNode(previous[i]))) {
