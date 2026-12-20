@@ -278,11 +278,13 @@
         }, true);
 
         // 6. Submit button debounce (prevents duplicate submissions)
+        // Async forms with their own submission lock must keep control of their buttons.
         var explicitSubmit = false;
         var isSubmitting = false;
 
         document.addEventListener('click', function(e) {
             var t = e.target;
+            if (t.closest('form[data-manages-submit]')) return;
             if (t && (t.type === 'submit' || (t.tagName === 'BUTTON' && t.getAttribute('type') === 'submit') || t.closest('button[type="submit"], input[type="submit"]'))) {
                 if (isSubmitting) {
                     e.preventDefault();
@@ -294,6 +296,7 @@
         }, true);
 
         document.addEventListener('submit', function(e) {
+            if (e.target.hasAttribute('data-manages-submit')) return;
             if (!explicitSubmit || isSubmitting) {
                 e.preventDefault();
                 e.stopPropagation();

@@ -8,6 +8,7 @@ $review = ($_GET['view'] ?? '') === 'review';
 if ($review && !$super) { http_response_code(403); exit('Super Admin access is required.'); }
 $assetId = max(0, (int)($_GET['asset'] ?? 0));
 $stockId = max(0, (int)($_GET['stock'] ?? 0));
+$reviewRequestId = $review ? max(0, (int)($_GET['request'] ?? 0)) : 0;
 $mode = ($_GET['mode'] ?? '') === 'delete' ? 'delete' : 'add';
 $companies = get_factory_names();
 $company = $super ? asset_draft_read($_GET, 'company') : get_user_company();
@@ -29,16 +30,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_GET['inline'] ?? '') === '1') {
         exit;
     }
     try {
-        if (!$canRequestStockColumn) throw new DomainException('Stock In column requests are unavailable.');
+        if (!$hasStockColumnAccess) {
+            http_response_code(403);
+            echo json_encode(['message'=>'You do not have permission to request an asset column.']);
+            exit;
+        }
+        if (!$canRequestStockColumn) throw new DomainException('Stock In column requests are unavailable. Contact your administrator.');
         $requestId = asset_serial_column_stock_request($pdo, $stockId, $company, $_POST);
         echo json_encode([
-            'message'=>$super ? 'Column approved for this stock unit.' : "Column request #$requestId sent to Super Admin.",
+            'success'=>true,
+            'message'=>$super ? 'Column approved for this stock unit.' : "Request successfully sent to Super Admin. Reference #$requestId.",
             'fields'=>$super ? (asset_serial_stock_fields($pdo, [$stockId], $company)[$stockId] ?? []) : null,
         ], JSON_INVALID_UTF8_SUBSTITUTE);
     } catch (Throwable $error) {
         if (!$error instanceof DomainException) error_log('Add Asset column request: ' . $error->getMessage());
         http_response_code($error instanceof DomainException ? 422 : 500);
-        echo json_encode(['message'=>$error instanceof DomainException ? $error->getMessage() : 'Could not save the column request. Try again.']);
+        echo json_encode(['message'=>$error instanceof DomainException ? $error->getMessage() : 'The column request could not be sent. Try again or contact your administrator.']);
     }
     exit;
 }
@@ -64,7 +71,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif ($stockId && !$assetId && $mode === 'add') {
             if (!$stockUnit) throw new DomainException('The selected Stock In unit is unavailable.');
             $requestId = asset_serial_column_stock_request($pdo, $stockId, $stockUnit['company_code'], $_POST);
-            $_SESSION['asset_serial_column_notice'] = ['success', $super ? 'Column approved for this stock unit.' : "Column request #$requestId sent to Super Admin."];
+            $_SESSION['asset_serial_column_notice'] = ['success', $super ? 'Column approved for this stock unit.' : "Request successfully sent to Super Admin. Reference #$requestId."];
             header('Location: asset_serial_columns.php?' . http_build_query(['mode'=>'add','stock'=>$stockId,'company'=>$stockUnit['company_code'],'category'=>$stockUnit['category_slug']]), true, 303);
             exit;
         } else {
@@ -86,10 +93,16 @@ $fields = $requests = $results = $stockResults = [];
 $hasNext = false;
 $page = max(1, min(10000, (int)($_GET['page'] ?? 1)));
 if ($installed && $review) {
-    $offset = ($page - 1) * 25;
-    $requests = $pdo->query("SELECT * FROM asset_serial_column_requests WHERE status='pending' ORDER BY id LIMIT 26 OFFSET $offset")->fetchAll(PDO::FETCH_ASSOC);
-    $hasNext = count($requests) > 25;
-    if ($hasNext) array_pop($requests);
+    if ($reviewRequestId) {
+        $query = $pdo->prepare("SELECT * FROM asset_serial_column_requests WHERE status='pending' AND id=?");
+        $query->execute([$reviewRequestId]);
+        $requests = $query->fetchAll(PDO::FETCH_ASSOC);
+    } else {
+        $offset = ($page - 1) * 25;
+        $requests = $pdo->query("SELECT * FROM asset_serial_column_requests WHERE status='pending' ORDER BY id LIMIT 26 OFFSET $offset")->fetchAll(PDO::FETCH_ASSOC);
+        $hasNext = count($requests) > 25;
+        if ($hasNext) array_pop($requests);
+    }
 } elseif ($installed && $assetId) {
     try {
         $asset = asset_serial_column_device($pdo, $assetId);
@@ -123,6 +136,14 @@ $page_icon = 'fas fa-columns';
 $page_subtitle = $review ? 'Review field changes for Stock In units and registered assets.' : 'Manage extra fields for a specific serial number.';
 $types = ['text'=>'Text','number'=>'Number','date'=>'Date'];
 $csrf = $h($_SESSION['asset_serial_columns_csrf']);
+if ($installed && $review) {
+    $pendingCount = (int)$pdo->query("SELECT COUNT(*) FROM asset_serial_column_requests WHERE status='pending'")->fetchColumn();
+    if (($_GET['fragment'] ?? '') === 'queue' && $_SERVER['REQUEST_METHOD'] === 'GET') {
+        header('X-Column-Queue: 1');
+        require __DIR__ . '/partials/column_request_list.php';
+        exit;
+    }
+}
 ?>
 <!doctype html>
 <html lang="en">
@@ -131,6 +152,7 @@ $csrf = $h($_SESSION['asset_serial_columns_csrf']);
     <title><?= $h($page_title) ?> | Purbani IT Inventory</title>
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
+    <?php if ($review): ?><link rel="stylesheet" href="css/column_requests.css"><?php endif; ?>
 </head>
 <body class="bg-light">
 <div class="container-fluid p-0"><div class="row g-0">
@@ -141,28 +163,39 @@ $csrf = $h($_SESSION['asset_serial_columns_csrf']);
         <?php if ($notice): ?><p class="alert alert-<?= $h($notice[0]) ?>" role="status"><?= $h($notice[1]) ?></p><?php endif; ?>
         <?php if (!$installed): ?><p class="alert alert-warning">The registered asset column migration is required.</p>
         <?php elseif ($review): ?>
-            <?php if (asset_draft_columns_installed($pdo)): ?><a class="btn btn-sm btn-outline-primary mb-3" href="asset_draft_columns.php">Review draft requests</a><?php endif; ?>
-            <?php if (!$requests): ?><p class="border rounded bg-white p-3">No pending asset column requests.</p><?php endif; ?>
-            <?php foreach ($requests as $request): $device = json_decode($request['asset_snapshot'], true, 512, JSON_THROW_ON_ERROR); ?>
-                <article class="border rounded bg-white p-3 mb-3">
-                    <h2 class="h6 fw-bold"><?= $request['operation'] === 'add' ? 'Add' : 'Delete' ?> column · <?= $h($request['label']) ?></h2>
-                    <div><?= $h($companies[$device['company_code']] ?? $device['company_code']) ?> · <?= $h($device['category_name']) ?> · <?= $h($device['item_name']) ?> <?= $h($device['brand_model']) ?></div>
-                    <div class="small mt-1"><strong>Purbani Serial</strong> <?= $h($device['purbani_serial_number'] ?: '—') ?> · <strong>Product Serial</strong> <?= $h($device['prd_serial_number'] ?: '—') ?></div>
-                    <p class="small my-2">Requested by <?= $h($request['requester_name']) ?> · <?= $h($types[$request['field_type']]) ?><br><strong>Reason</strong> <?= $h($request['reason']) ?>
-                    <?php if (!empty($request['position_after'])): $position = $request['position_after']; ?><br><strong>Placement</strong> <?= $h($position === '__last__' ? 'End of asset form' : 'After ' . (asset_draft_position_options($device['slug'])[$position] ?? $position)) ?><?php endif; ?></p>
-                    <form method="post" class="d-flex flex-wrap gap-2">
-                        <input type="hidden" name="csrf" value="<?= $csrf ?>"><input type="hidden" name="request" value="<?= (int)$request['id'] ?>">
-                        <button class="btn btn-primary btn-sm" name="decision" value="approved">Approve and apply</button>
-                        <button class="btn btn-outline-danger btn-sm" name="decision" value="rejected">Reject</button>
-                        <?php if ($request['asset_id']): ?><a class="btn btn-outline-secondary btn-sm" href="<?= $h($assetUrl((int)$request['asset_id'])) ?>">View asset</a>
-                        <?php elseif ($request['stock_in_id'] ?? null): ?><a class="btn btn-outline-secondary btn-sm" href="?<?= $h(http_build_query(['mode'=>'add','stock'=>$request['stock_in_id'],'company'=>$device['company_code']])) ?>">View Stock In unit</a><?php endif; ?>
-                    </form>
-                </article>
-            <?php endforeach; ?>
-            <nav aria-label="Request pages" class="d-flex gap-2">
-                <?php if ($page > 1): ?><a href="?view=review&amp;page=<?= $page - 1 ?>">Previous</a><?php endif; ?>
-                <?php if ($hasNext): ?><a href="?view=review&amp;page=<?= $page + 1 ?>">Next</a><?php endif; ?>
-            </nav>
+            <section id="columnQueue"><?php require __DIR__ . '/partials/column_request_list.php'; ?></section>
+            <script>
+            (() => {
+                const queue = document.getElementById('columnQueue');
+                const url = new URL(location.href);
+                url.searchParams.set('fragment', 'queue');
+                let busy = false;
+                async function refreshQueue() {
+                    if (busy || document.hidden) return;
+                    busy = true;
+                    try {
+                        const response = await fetch(url, {cache: 'no-store'});
+                        if (!response.ok || response.headers.get('X-Column-Queue') !== '1') throw new Error();
+                        const template = document.createElement('template');
+                        template.innerHTML = await response.text();
+                        const summary = template.content.querySelector('.column-summary');
+                        const current = queue.querySelector('.column-summary');
+                        current.replaceWith(summary);
+                        const previous = [...queue.children].slice(1);
+                        const next = [...template.content.children];
+                        if (previous.length !== next.length || next.some((node, i) => !node.isEqualNode(previous[i]))) {
+                            queue.replaceChildren(summary, ...next);
+                        }
+                    } catch {
+                        document.getElementById('columnSync').textContent = 'Refresh failed · Retrying in 10s';
+                    } finally {
+                        busy = false;
+                    }
+                }
+                setInterval(refreshQueue, 10000);
+                document.addEventListener('visibilitychange', refreshQueue);
+            })();
+            </script>
         <?php elseif ($stockUnit): ?>
             <section class="border rounded bg-white p-3 mb-3">
                 <h2 class="h5 fw-bold"><?= $h($stockUnit['purbani_serial_number']) ?></h2>

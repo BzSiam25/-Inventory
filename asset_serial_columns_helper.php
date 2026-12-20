@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/custom_columns_helper.php';
+require_once __DIR__ . '/notification_helper.php';
 
 function asset_serial_columns_installed(PDO $pdo): bool
 {
@@ -93,6 +94,14 @@ function asset_serial_column_stock_request(PDO $pdo, int $stockId, string $compa
         $query->execute([$stockId,$unit['company_code'],json_encode($snapshot,JSON_THROW_ON_ERROR),$key,$label,$type,$position,$reason,
             $actor,$_SESSION['name'] ?? $actor,$direct ? 'approved' : 'pending',$direct ? null : $key,$direct ? $actor : null,$direct ? $actor : null]);
         $id = (int)$pdo->lastInsertId();
+        if (!$direct && !create_notification(
+            $pdo, 'Asset Column Request', 'Add Column request needs approval',
+            $snapshot['company_code'] . ' · ' . $snapshot['purbani_serial_number'] . ' · ' . $label,
+            'AC-' . $id, 'Asset Column Requests', $id, $_SESSION['name'] ?? $actor,
+            'asset_serial_columns.php?view=review&request=' . $id
+        )) {
+            throw new RuntimeException('The Super Admin notification could not be saved.');
+        }
         $pdo->commit();
         return $id;
     } catch (Throwable $error) {
@@ -274,6 +283,9 @@ function asset_serial_column_decide(PDO $pdo, int $id, string $decision): void
         }
         $pdo->prepare('UPDATE asset_serial_column_requests SET status=?,pending_key=NULL,decided_at=NOW(),decided_by=? WHERE id=?')
             ->execute([$decision,$_SESSION['emp_id'],$id]);
+        if ($stockId) {
+            $pdo->prepare("UPDATE notifications SET is_read=1 WHERE module='Asset Column Requests' AND related_id=?")->execute([$id]);
+        }
         $pdo->commit();
     } catch (Throwable $error) {
         if ($pdo->inTransaction()) $pdo->rollBack();

@@ -782,6 +782,21 @@ body > div {
 }
 
 
+.service-date { position: relative; }
+.service-date .erp-input { padding-right: 42px; }
+.service-date .service-picker {
+    position: absolute;
+    bottom: 3px;
+    right: 5px;
+    width: 30px;
+    height: 28px;
+    border: 0;
+    background: transparent;
+    color: transparent;
+    cursor: pointer;
+}
+.service-picker::-webkit-calendar-picker-indicator { position: absolute; inset: 4px; cursor: pointer; }
+
 .stock-column-dialog {
     width: min(530px, calc(100% - 32px));
     padding: 0;
@@ -837,6 +852,14 @@ body > div {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
     gap: 14px;
     padding: 18px 22px;
+}
+.stock-column-body[hidden] {
+    display: none;
+}
+.stock-column-result {
+    margin: 18px 22px;
+    font-size: .85rem;
+    font-weight: 600;
 }
 .stock-column-field {
     display: grid;
@@ -987,7 +1010,7 @@ body > div {
     <p id="stockColumnRequestNotice" class="alert py-2" role="status" hidden></p>
     <dialog id="stockColumnRequestDialog" class="entry-column-dialog stock-column-dialog" aria-labelledby="stockColumnRequestTitle" aria-describedby="stockColumnRequestUnit"
         data-ready="<?= asset_serial_stock_columns_installed($pdo) ? '1' : '0' ?>">
-        <form id="stockColumnRequestForm">
+        <form id="stockColumnRequestForm" data-manages-submit>
             <header class="stock-column-header">
                 <span class="stock-column-icon" aria-hidden="true"><i class="fas fa-columns"></i></span>
                 <div>
@@ -996,7 +1019,7 @@ body > div {
                 </div>
             </header>
             <input type="hidden" name="csrf" value="<?= $draftEscape($_SESSION['asset_serial_columns_csrf'] ??= bin2hex(random_bytes(32))) ?>">
-            <div class="stock-column-body">
+            <div class="stock-column-body" id="stockColumnRequestFields">
                 <label class="stock-column-field stock-column-full">
                     <span>Column Name <span class="stock-column-required" aria-hidden="true">*</span></span>
                     <input class="form-control" name="draft_label" maxlength="100" pattern=".*\S.*" required autofocus>
@@ -1025,6 +1048,7 @@ body > div {
                 </label>
                 <p id="stockColumnRequestError" class="stock-column-full text-danger mb-0" role="alert" hidden></p>
             </div>
+            <p id="stockColumnRequestResult" class="alert alert-success stock-column-result" role="status" hidden></p>
             <footer class="stock-column-footer">
                 <button type="button" class="btn btn-outline-secondary" data-close-stock-column>Cancel</button>
                 <button type="submit" class="btn btn-primary"><?= is_super_admin() ? 'Approve column for this unit' : 'Send to Super Admin' ?></button>
@@ -1270,6 +1294,31 @@ document.addEventListener("DOMContentLoaded", () => {
         }
 
         fieldGroup.appendChild(input);
+        if (name === 'servicing_date' && input.type === 'date') {
+            input.type = 'text';
+            input.placeholder = 'YYYY-MM-DD';
+            input.maxLength = 10;
+            const picker = document.createElement('input');
+            picker.type = 'date';
+            picker.setAttribute('aria-label', 'Choose servicing date');
+            picker.className = 'service-picker';
+            fieldGroup.classList.add('service-date');
+            fieldGroup.appendChild(picker);
+            function validateDate() {
+                picker.value = input.value;
+                input.setCustomValidity(input.value && (picker.value !== input.value || input.value.length !== 10)
+                    ? 'Enter a valid date in YYYY-MM-DD format.' : '');
+            }
+            input.addEventListener('input', validateDate);
+            input.addEventListener('change', validateDate);
+            formElement.addEventListener('reset', () => setTimeout(validateDate, 0));
+            picker.addEventListener('change', () => {
+                input.value = picker.value;
+                input.dispatchEvent(new Event('input', {bubbles:true}));
+                input.dispatchEvent(new Event('change', {bubbles:true}));
+            });
+            validateDate();
+        }
         const explicitSection = input.dataset.entrySection || '';
         if (explicitSection === 'system_info' && input.type === 'password') {
             const fieldLabel = label.textContent;
@@ -1543,6 +1592,9 @@ document.addEventListener("DOMContentLoaded", () => {
         const requestForm = document.getElementById('stockColumnRequestForm');
         const notice = document.getElementById('stockColumnRequestNotice');
         const error = document.getElementById('stockColumnRequestError');
+        const fields = document.getElementById('stockColumnRequestFields');
+        const result = document.getElementById('stockColumnRequestResult');
+        const close = columnDialog.querySelector('[data-close-stock-column]');
         const send = requestForm.querySelector('button[type="submit"]');
         const stockSelector = formElement.querySelector('#stock_in_item_selector');
         let endpoint;
@@ -1550,6 +1602,7 @@ document.addEventListener("DOMContentLoaded", () => {
             notice.textContent = message;
             notice.className = `alert alert-${type} py-2`;
             notice.hidden = false;
+            notice.scrollIntoView({block:'nearest'});
         }
         columnButton.addEventListener('click', () => {
             notice.hidden = true;
@@ -1566,14 +1619,22 @@ document.addEventListener("DOMContentLoaded", () => {
             const category = <?= json_encode($js_category, JSON_HEX_TAG) ?>;
             endpoint = 'asset_serial_columns.php?' + new URLSearchParams({stock, company, category, inline:'1', mode:'add'});
             requestForm.reset();
+            fields.hidden = false;
+            send.hidden = false;
+            close.textContent = 'Cancel';
+            result.hidden = true;
+            result.textContent = '';
             error.hidden = true;
             document.getElementById('stockColumnRequestUnit').textContent = stockSelector?.selectedOptions[0]?.textContent || formElement.elements.namedItem('stock_in_ref_serial')?.value || '';
             columnDialog.showModal();
         });
-        columnDialog.querySelector('[data-close-stock-column]').addEventListener('click', () => columnDialog.close());
+        close.addEventListener('click', () => columnDialog.close());
+        columnDialog.addEventListener('cancel', event => {
+            if (send.disabled) event.preventDefault();
+        });
         requestForm.addEventListener('submit', async event => {
             event.preventDefault();
-            if (send.disabled) return;
+            if (send.disabled || send.hidden) return;
             const reason = requestForm.elements.namedItem('draft_reason');
             if (!reason.value.trim()) {
                 reason.value = '';
@@ -1581,19 +1642,35 @@ document.addEventListener("DOMContentLoaded", () => {
                 return;
             }
             send.disabled = true;
+            close.disabled = true;
+            const sendLabel = send.textContent;
+            send.textContent = 'Sending…';
             error.hidden = true;
             try {
                 const response = await fetch(endpoint, {method:'POST', body:new FormData(requestForm), credentials:'same-origin'});
-                const data = await response.json();
-                if (!response.ok) throw new Error(data.message);
+                const data = await response.json().catch(() => null);
+                if (!response.ok || data?.success !== true) {
+                    throw new Error(data?.message || (response.status === 401 || response.redirected
+                        ? 'Sign in again and reopen Add Asset.'
+                        : 'The server could not confirm the request. Refresh Add Asset before trying again.'));
+                }
                 if (Array.isArray(data.fields)) formElement.dispatchEvent(new CustomEvent('stock-asset-columns', {detail:data.fields}));
-                columnDialog.close();
-                showNotice(data.message, 'success');
+                result.hidden = false;
+                result.textContent = data.message;
+                fields.hidden = true;
+                send.hidden = true;
+                close.textContent = 'Done';
+                close.disabled = false;
+                close.focus();
             } catch (failure) {
-                error.textContent = failure instanceof SyntaxError ? 'Could not send the request. Refresh Add Asset and try again.' : failure.message;
+                error.textContent = failure instanceof TypeError
+                    ? 'The server could not be reached. Check your connection and try again.'
+                    : failure.message;
                 error.hidden = false;
             } finally {
+                send.textContent = sendLabel;
                 send.disabled = false;
+                close.disabled = false;
             }
         });
     }

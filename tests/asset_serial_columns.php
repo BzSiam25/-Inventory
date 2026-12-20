@@ -28,6 +28,7 @@ $actor('super_admin');
 $assets = [];
 $marker = 'QA-COLUMN-' . bin2hex(random_bytes(5));
 $draftId = 0;
+$stockColumnId = $pendingStockColumnId = 0;
 $stockColumnId = $pendingStockColumnId = $assignmentId = 0;
 $stockIds = [];
 $productId = 0;
@@ -119,8 +120,26 @@ try {
     $denied(fn()=>asset_serial_column_stock_request($pdo,$registrationStockId,'KTL',$requestInput), 'The same Stock In field was requested twice.');
     $denied(fn()=>asset_serial_column_stock_request($pdo,$stockIds[2],'KTL',$requestInput), 'A foreign stock unit accepted a request.');
     $check(asset_serial_stock_fields($pdo,[$registrationStockId],'KTL') === [], 'An unapproved stock column was made editable.');
+    $isVisible = static function () use ($pdo, $stockColumnId): bool {
+        return (bool)$pdo->query("SELECT 1 FROM notifications WHERE module='Asset Column Requests' AND related_id=$stockColumnId AND "
+            . notification_visibility_sql($pdo))->fetchColumn();
+    };
+    $check(!$isVisible(), 'Company Admin could see the Super Admin notification.');
+    $actor('moderator');
+    $check(!$isVisible(), 'Moderator could see the Super Admin notification.');
     $actor('super_admin');
+    $check($isVisible(), 'Super Admin did not receive the Stock In column notification.');
+    $notice = $pdo->query("SELECT id, target_url, is_read FROM notifications WHERE module='Asset Column Requests' AND related_id=$stockColumnId")->fetch(PDO::FETCH_ASSOC);
+    $check($notice['target_url'] === 'asset_serial_columns.php?view=review&request=' . $stockColumnId
+        && !(int)$notice['is_read'], 'The request link or initial unread state was incorrect.');
+    $actor('admin');
+    mark_notification_read($pdo, (int)$notice['id']);
+    $actor('super_admin');
+    $check(!(int)$pdo->query('SELECT is_read FROM notifications WHERE id=' . (int)$notice['id'])->fetchColumn(),
+        'Company Admin marked the Super Admin notification as read.');
     asset_serial_column_decide($pdo,$stockColumnId,'approved');
+    $check((int)$pdo->query('SELECT is_read FROM notifications WHERE id=' . (int)$notice['id'])->fetchColumn() === 1,
+        'The reviewed request notification stayed unread.');
     $stockFields = asset_serial_stock_fields($pdo,[$registrationStockId],'KTL')[$registrationStockId];
     $check((int)$stockFields[0]['id'] === $stockColumnId && $stockFields[0]['position_after'] === 'brand_model', 'Stock field approval or placement was lost.');
     $actor('admin');
@@ -145,6 +164,8 @@ try {
     echo "PASS: scoped asset and Stock In requests, direct edits, stale identity checks, and approved field linkage during registration.\n";
 } finally {
     $actor('super_admin');
+    $pdo->prepare("DELETE FROM notifications WHERE module='Asset Column Requests' AND related_id IN (?,?)")
+        ->execute([$stockColumnId,$pendingStockColumnId]);
     if ($productId) $pdo->prepare('DELETE FROM stock_out WHERE product_id=?')->execute([$productId]);
     foreach ($stockIds as $id) $pdo->prepare('DELETE FROM stock_in WHERE id=?')->execute([$id]);
     if ($assignmentId) {

@@ -2,7 +2,7 @@
 function notification_visibility_sql(PDO $pdo): string {
     if (function_exists('is_super_admin') && is_super_admin()) return '1=1';
     $base = function_exists('is_company_admin') && is_company_admin()
-        ? "COALESCE(module,'') NOT IN ('Asset Approvals','Asset Draft Columns')" : '1=0';
+        ? "COALESCE(module,'') NOT IN ('Asset Approvals','Asset Draft Columns','Asset Column Requests')" : '1=0';
     if (empty($_SESSION['emp_id']) || !function_exists('get_user_company')) return $base;
     require_once __DIR__ . '/asset_draft_columns_helper.php';
     if (!asset_draft_columns_installed($pdo)) return $base;

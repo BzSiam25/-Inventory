@@ -37,6 +37,23 @@ const displayMarkup=Object.entries(displayDefaults).map(([key,value])=>`<output 
   await selector.selectOption('0');await page.locator('#company_code').selectOption('KTL');await page.waitForFunction(()=>document.getElementById('stock_in_item_selector').options.length===1);assert.equal(await page.locator('#stock_in_id').inputValue(),'');assert.equal(await page.locator('#brand_model').inputValue(),'');assert.equal(await page.locator('#prd_serial_number').inputValue(),'');assert.equal(await page.locator('#company_code').inputValue(),'KTL');assert.deepEqual(errors,[]);
   await display(displayDefaults);
   assert.equal(await stockPrompt.textContent(),'Select a product from stock');
+  const submitState = await page.evaluate(() => {
+    const form = document.createElement('form');
+    form.setAttribute('data-manages-submit', '');
+    const button = document.createElement('button');
+    button.type = 'submit';
+    form.append(button);
+    document.body.append(form);
+    let state = 'blocked';
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      state = button.disabled ? 'disabled' : 'ready';
+    });
+    button.click();
+    form.remove();
+    return state;
+  });
+  assert.equal(submitState, 'ready', 'Employee autofill blocked the Add Column submit handler');
   await page.close();console.log('PASS '+category+': company/model linkage, exact per-unit fields/custom aliases, same-company refresh, unit switch cleanup, isolated form, late lookup rejection and office change.');
  }
 }finally{await browser.close();}})().catch(error=>{console.error(error);process.exitCode=1});
