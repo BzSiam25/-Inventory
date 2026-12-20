@@ -274,6 +274,14 @@ Commit `744d61f` uses the archive table schema to save blank nullable numeric an
 
 Commit `c938988` passed **4/4 checks** on its first attempt. PHP 8.1, PHP 8.2, Docker build and Full QA all passed. The isolated MariaDB and Chromium suite finished with **131 passed, 0 failed**, including draft-specific columns, Super Admin review, requester-scoped notifications and separate asset assignment approval. [GitHub Actions run](https://github.com/BzSiam25/-Inventory/actions/runs/50586632277) · [Full QA log](https://github.com/BzSiam25/-Inventory/actions/runs/50586632277/job/156091229793)
 
+### Add Column popup for a Stock In unit
+
+The Add Asset popup opens after a stock unit is selected and displays the unit in its header. The form and server require **Column Name**, **Data Type**, **Column Placement**, and **Reason**. Data Type and Column Placement start blank so users explicitly choose them. Chromium verification covered incomplete forms, whitespace-only reasons, matching Add Asset typography, mobile layout, and submission and approval in an isolated QA database.
+
+The [Stock In migration](../database/migrations/asset_serial_columns_stock_in.sql) extends `asset_serial_column_requests`. The [request regression test](../tests/asset_serial_columns.php) covers rejection of blank fields for Super Admin, pending request uniqueness, office scope, approved field placement, and linking requests from the original Stock In ID to the registered asset ID. A request still pending at registration can be approved for that same asset. The [stock selector browser test](../tests/stock_unit_dynamic_autofill_ui.cjs) checks the dropdown prompt after loading, reset, and an office change with zero available units.
+
+Commit `9658dce` passed **4/4 GitHub Actions checks**. PHP 8.1, PHP 8.2, Docker build, and Full QA passed. Full QA ran against isolated MariaDB and Chromium and finished with **133 passed, 0 failed**. [GitHub Actions run](https://github.com/BzSiam25/-Inventory/actions/runs/50605606492) · [Full QA log](https://github.com/BzSiam25/-Inventory/actions/runs/50605606492/job/156150104242)
+
 ### Asset Registration Stock In user
 
 The Product Journey browser test uses synthetic Laptop and Printer records to verify that Asset Registration shows the saved user from the original Stock In receipt after an office transfer. The Laptop fixture uses a linked receipt ID. The Printer fixture checks lookup by the original tag. The test also verifies that the current recipient and a later receipt's user stay out of the registration card, and that a missing receipt displays `Not recorded`. [Browser test](../tests/test_product_journey_ui.cjs) · [Stock In snapshot test](../tests/stock_unit_employee_snapshot.php)

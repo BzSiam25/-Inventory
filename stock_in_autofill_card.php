@@ -20,7 +20,7 @@ $card_company = $company_code ?? ($short_code ?? ($_GET['company'] ?? ''));
       </label>
       <div class="d-flex align-items-center flex-wrap gap-2">
         <select id="stock_in_item_selector" class="form-select" aria-describedby="stock_in_count_badge" style="max-width: 500px;">
-          <option value=""></option>
+          <option value="">Select a product from stock</option>
         </select>
         <span id="stock_in_count_badge" class="small text-secondary">Loading stock…</span>
         <button type="button" id="btn_clear_stock_autofill" class="btn btn-sm btn-outline-secondary" style="display: none;">
@@ -46,6 +46,7 @@ $card_company = $company_code ?? ($short_code ?? ($_GET['company'] ?? ''));
         var company = rawCompany || urlParams.get('company') || (document.getElementById('company_code') ? document.getElementById('company_code').value : '') || '';
 
         var selector = document.getElementById('stock_in_item_selector');
+        var stockPlaceholder = selector?.options[0];
         var badge = document.getElementById('stock_in_count_badge');
         var resetBtn = document.getElementById('btn_clear_stock_autofill');
         var stockForm = selector ? selector.closest('form') : null;
@@ -444,7 +445,7 @@ $card_company = $company_code ?? ($short_code ?? ($_GET['company'] ?? ''));
                 currentStockInItems = stockData.items;
 
                 if (selector) {
-                    selector.replaceChildren(new Option('', ''));
+                    selector.replaceChildren(stockPlaceholder);
                 }
                 if (brandSelect && brandSelect.tagName === 'SELECT') {
                     brandSelect.replaceChildren(new Option('', ''));
@@ -500,7 +501,7 @@ $card_company = $company_code ?? ($short_code ?? ($_GET['company'] ?? ''));
                 currentStockInItems = [];
                 clearStockSelection();
                 if (brandSelect) brandSelect.replaceChildren(new Option('', ''));
-                if (selector) selector.replaceChildren(new Option('', ''));
+                if (selector) selector.replaceChildren(stockPlaceholder);
                 if (badge) {
                     badge.textContent = 'Could not load available stock';
                     badge.className = 'small text-danger';

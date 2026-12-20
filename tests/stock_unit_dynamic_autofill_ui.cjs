@@ -19,6 +19,9 @@ const displayMarkup=Object.entries(displayDefaults).map(([key,value])=>`<output 
   await page.goto('http://stock.test/category_template.php?company=HO&category='+category+'&action=entry');await page.addScriptTag({path:path.join(__dirname,'../js/employee_autofill.js')});
   const selector=page.locator('#stock_in_item_selector');await page.waitForFunction(()=>document.querySelectorAll('#stock_in_item_selector option').length===3);
   const display=async expected=>{for(const [name,value] of Object.entries(expected))assert.equal(await page.locator(`output[data-stock-display="${name}"]`).textContent(),value,category+' '+name);};
+  const stockPrompt=selector.locator('option[value=""]');
+  assert.equal(await stockPrompt.textContent(),'Select a product from stock');
+  assert.equal(await selector.inputValue(),'');
   await display(displayDefaults);
   await selector.selectOption('0');
   await display({purbani_serial_number:'HO-BS-1',serial_no:'1',item_name:a.product_name});
@@ -28,9 +31,12 @@ const displayMarkup=Object.entries(displayDefaults).map(([key,value])=>`<output 
   await selector.selectOption('1');assert.equal(await page.locator('#stock_in_id').inputValue(),'102');for(const id of ['processor','ram','scan_rate','purchase_for','purchased_for_user_id','purchase_for_user_department','purchase_for_user_section','comments'])assert.equal(await page.locator('#'+id).inputValue(),'','Previous unit data leaked: '+id);
   await display({purbani_serial_number:'HO-BS-002',serial_no:'2',item_name:b.product_name});
   await page.locator('#btn_clear_stock_autofill').click();await display(displayDefaults);
+  assert.equal(await selector.inputValue(),'');
+  assert.equal(await stockPrompt.textContent(),'Select a product from stock');
   await selector.selectOption('0');await page.locator('#purchased_for_user_id').fill('777');await page.locator('#purchased_for_user_id').dispatchEvent('change');await page.waitForTimeout(30);await selector.selectOption('1');await page.waitForTimeout(400);assert.equal(await page.locator('#purchase_for').inputValue(),'','Late employee lookup overwrote the newly selected unit');
   await selector.selectOption('0');await page.locator('#company_code').selectOption('KTL');await page.waitForFunction(()=>document.getElementById('stock_in_item_selector').options.length===1);assert.equal(await page.locator('#stock_in_id').inputValue(),'');assert.equal(await page.locator('#brand_model').inputValue(),'');assert.equal(await page.locator('#prd_serial_number').inputValue(),'');assert.equal(await page.locator('#company_code').inputValue(),'KTL');assert.deepEqual(errors,[]);
   await display(displayDefaults);
+  assert.equal(await stockPrompt.textContent(),'Select a product from stock');
   await page.close();console.log('PASS '+category+': company/model linkage, exact per-unit fields/custom aliases, same-company refresh, unit switch cleanup, isolated form, late lookup rejection and office change.');
  }
 }finally{await browser.close();}})().catch(error=>{console.error(error);process.exitCode=1});
