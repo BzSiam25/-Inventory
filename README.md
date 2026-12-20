@@ -5,6 +5,13 @@
 
 A PHP application for tracking IT devices, procurement and employee custody across companies and offices.
 
+## Start here
+
+- [Daily workflows and approvals](docs/FULL_DOCUMENTATION.md#15-assignments-and-approvals) explains who reviews each request and how to check the device before deciding.
+- [Installation](docs/SETUP.md) and [database upgrades](docs/DATABASE_UPDATES.md#approval-setup) cover fresh and existing installations.
+- [Access by role](docs/module-access.md) and [data ownership](docs/ARCHITECTURE.md) explain which records each workflow uses.
+- [Verified QA results](docs/TESTING.md#approval-workflow-results) for `b2cadf6` cover all four CI checks and **133 passed, 0 failed** in Full QA.
+
 ## What the application does
 
 - **Asset management** supports company inventories, category-specific Add, Edit and View forms, custom fields and spreadsheet imports.
@@ -205,7 +212,7 @@ Apply [the additive approval migration](database/migrations/asset_assignment_app
 
 Add Asset sends employee and department assignments to **Administration → Asset Approvals**. The Super Admin can filter pending requests by company and category, then approve or reject them. Approval registers the asset and records the stock movement in one transaction. Pending requests store the draft in encrypted form and remove it after a decision. Existing Old Stock In and Scrap entry rules continue to apply.
 
-Apply [the asset draft column migration](database/migrations/asset_draft_columns.sql) to enable **Request an extra field for this asset** in Add Asset. Under **Administration → Column Requests**, a Super Admin can review requests by company and product category. Approved fields appear only on the requesting asset draft. The requester receives a notification and can reopen the draft from **My Drafts**. Assignment still requires a separate approval, after which saved field values appear on that device's Product Journey. Drafts use the same server-side approval encryption key.
+**Optional draft workflow.** [Draft storage](database/migrations/asset_draft_columns.sql) supports saved drafts and uses the assignment encryption key. My Asset Drafts is hidden when its tables are absent. Stock In column requests work independently through My Column Requests.
 
 Apply [the registered asset column migration](database/migrations/asset_serial_columns.sql) to enable **Add Column** and **Delete Column** for registered assets. Search by Purbani or Product Serial and choose the device. Company users submit a reason for Super Admin review under **Administration → Column Requests**. Super Admins can also add or remove fields directly. The selected asset is linked by its database ID, and the changes are visible in its Product Journey.
 
@@ -216,6 +223,8 @@ Apply [the Stock In column request migration](database/migrations/asset_serial_c
 Commit `9658dce` passed **4/4 GitHub Actions checks**. Full QA finished with **133 passed, 0 failed**. [GitHub Actions run](https://github.com/BzSiam25/-Inventory/actions/runs/50605606492) · [Full QA log](https://github.com/BzSiam25/-Inventory/actions/runs/50605606492/job/156150104242)
 
 Apply [the operation approval migration](database/migrations/inventory_operation_approvals.sql) before submitting Office Transfers or Moderator requests. **Administration → Operation Approvals** shows Office Transfers to Super Admins and Moderator Internal Transfers, Asset Upgrades, and component exchanges to the originating Company Admin. Moderators can track their own requests through **Product Tracking → My Operation Requests**. Pending and rejected requests leave asset custody, specifications, and stock unchanged.
+
+Super Admins can open **View full device history** on pending and reviewed Office Transfer cards. Product History opens in a separate tab using the requested asset ID. Company users can track column decisions under **Inventory Data → My Column Requests**. Use the eye icon for the reason, decision and **Open Asset** link on approved requests.
 
 ## Documentation
 

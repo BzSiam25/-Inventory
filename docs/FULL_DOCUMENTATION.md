@@ -1,7 +1,7 @@
 # Purbani IT Asset & Inventory Management System
 ## Comprehensive Technical & Operational Architecture Documentation
 
-> **System Version:** 2.7 (Enterprise Production)  
+> **Workflow reference:** [Assignments and approvals](#15-assignments-and-approvals) · [QA evidence](TESTING.md#approval-workflow-results)
 > **Target Enterprise:** Purbani Group (Head Office & Manufacturing Units)  
 > **Repository:** [https://github.com/BzSiam25/-Inventory](https://github.com/BzSiam25/-Inventory)  
 > **Primary Technology Stack:** PHP 8.1+, MySQL 8.0 / MariaDB 10.5+, Apache 2.4, Bootstrap 5, FontAwesome 6, Flatpickr, PhpSpreadsheet, TCPDF  
@@ -39,7 +39,7 @@ The platform operates as a multi-unit management environment supporting 10 disti
 * **Internal Custody & Transfer Management:**
   - *Internal Handover:* Intra-company asset reassignments between employees preserving asset tags and logging immutable ownership audit trails.
   - *Inter-Office Transfers:* Controlled dispatch and receiving of physical equipment across factory locations.
-* **Segregated Return Transfer Stock & Repair Pool:** Isolated holding area for returned hardware (from employee resignations, upgrades, or defects) ensuring returned items do not artificially distort active stock balances (`branch_stocks` / `products`).
+* **Segregated Return Transfer Stock & Repair Pool:** Isolated holding area for returned hardware (from employee resignations, upgrades, or defects) ensuring returned items do not artificially distort active stock balances (`branch_stocks`).
 * **Audited Procurement Financial Ledger:** Centralized purchase history with multi-keyword cross-column search, vendor expenditure metrics, unit cost averages, and CSV exports.
 * **Role-Based Access Control (RBAC):** Strict security boundaries isolating Super Administrators, Company Administrators, and Branch Users.
 
@@ -84,7 +84,7 @@ Historically, the system maintained individual, disjointed database tables for e
 
 #### How the Layer Functions:
 1. **Inheritance & Interception:** `CentralizedPDOWrapper` extends native PHP `PDO`. It intercepts every SQL call passed to `prepare()`, `query()`, and `exec()`.
-2. **Schema Validation on Connect:** During instantiation, it issues `SELECT ... LIMIT 0` on core tables (`assets`, `categories`, `companies`, `users`) to ensure the host is connected to the centralized schema rather than an obsolete database dump.
+2. **Schema Validation on Connect:** During instantiation, it issues `SELECT ... LIMIT 0` on core tables (`assets`, `categories`, `companies`, `admin`) to ensure the host is connected to the centralized schema rather than an obsolete database dump.
 3. **Regex Query Rewriter (`SQLRewriter`):**
    - Intercepts statements like `SELECT * FROM laptop WHERE ...` or `INSERT INTO desktop_pc (...)`.
    - Determines the target category from registered category slugs and aliases.
@@ -100,7 +100,7 @@ Historically, the system maintained individual, disjointed database tables for e
 | Script | Functional Domain | Purpose & Responsibility |
 | :--- | :--- | :--- |
 | `index.php` | Routing | Entry point; redirects unauthenticated visitors to `login.php` or authenticated users to `dashboard.php`. |
-| `login.php` / `process_login.php` | Authentication | Authenticates users against `users` table; sets session variables (`user_id`, `role`, `company_code`). |
+| `login.php` / `process_login.php` | Authentication | Authenticates users against `admin` table; sets session variables (`user_id`, `role`, `company_code`). |
 | `logout.php` | Authentication | Destroys current session and redirects to login screen. |
 | `dashboard.php` | Analytics | Master executive dashboard showing asset counts, company breakdown, low stock warnings, and recent activity. |
 | `assets.php` / `manage_assets.php` | Asset Management | Core view for browsing, filtering, and managing serialized assets across companies and categories. |
@@ -167,28 +167,7 @@ The application provides direct endpoints for individual hardware types that sea
 
 ## 4. Comprehensive Database Schema & Data Dictionary
 
-The `inventory_db` database contains **37 relational tables**. Open [Database ERD (draw.io)](ERD.drawio) in [draw.io / diagrams.net](https://app.diagrams.net/) for the interactive Entity-Relationship Diagram containing both **Full Schema (37 Tables)** grouped by domain (Page 1) and **Core Operational Overview** (Page 2), distinguishing enforced InnoDB foreign keys from application-level relationships. Below is the reference of enterprise tables, column data types, constraints, and business logic.
-
-```mermaid
-erDiagram
-    COMPANIES ||--o{ ASSETS : "owns"
-    CATEGORIES ||--o{ ASSETS : "classifies"
-    EMPLOYEE_INFO ||--o{ ASSETS : "holds custody of"
-    ASSETS ||--o| ASSET_SYSTEM_INFO : "system details"
-    ASSETS ||--o{ TRANSFER_HISTORY : "custody log"
-    ASSETS ||--o{ ASSET_REPAIRS : "service records"
-    PRODUCTS ||--o{ STOCK_IN : "received into"
-    STOCK_IN ||--o{ STOCK_IN_DOCUMENTS : "attached receipts"
-    PRODUCTS ||--o{ STOCK_OUT : "issued from"
-    PRODUCT_REQUISITION ||--o{ REQUISITION_ITEMS : "requests"
-    PRODUCT_REQUISITION ||--o{ REQUISITION_BENEFICIARIES : "beneficiaries"
-    PRODUCT_REQUISITION ||--o{ REQUISITION_ALLOCATIONS : "allocations"
-    PRODUCT_REQUISITION ||--o{ REQUISITION_VENDOR_RECEIPTS : "billed by"
-    PRODUCT_REQUISITION ||--o{ REQUISITION_INVOICES : "invoiced by"
-    EMPLOYEE_INFO ||--o{ EMAIL_INFO : "mailbox owner"
-    EMPLOYEE_INFO ||--o{ USERS : "account profile"
-    USERS ||--o{ USER_LOGS : "generates"
-```
+The [draw.io diagram](ERD.drawio) describes an earlier schema. Use [data ownership](ARCHITECTURE.md) and [migration notes](DATABASE_UPDATES.md) alongside this reference. Optional features change the installed table count.
 
 ### 4.1 Master Asset & Category Tables
 
@@ -249,24 +228,16 @@ Configuration table for category-specific dynamic technical attributes.
 
 ### 4.2 Inventory & Stock Movement Tables
 
-#### Table: `products`
-Material catalog for inventoried items, devices, and recurring consumables.
-| Column | Type | Nullable | Key | Default | Description |
-| :--- | :--- | :---: | :---: | :--- | :--- |
-| `id` | `INT` | NO | PRI | auto_increment | Primary key. |
-| `product_name` | `VARCHAR(255)` | NO | MUL | NULL | Product catalog name (e.g. `HP 85A Toner`, `Cat6 Cable`). |
-| `category` | `VARCHAR(100)` | NO | | NULL | Associated category name or slug. |
-| `brand_model` | `VARCHAR(255)` | YES | | NULL | Brand and model specifications. |
-| `current_stock` | `INT` | NO | | 0 | Enterprise-wide aggregate available quantity. |
-| `unit_price` | `DECIMAL(12,2)` | YES | | 0.00 | Standard or average valuation price. |
-| `alert_quantity` | `INT` | YES | | 5 | Minimum threshold for low-stock warnings. |
+#### Stock catalog
+
+After the [catalog migration](../database/migrations/README_stock_catalog_in_branch_stocks.md), the read-only `stock_catalog` view exposes product metadata from `branch_stocks`. Transaction snapshots preserve category and tracking details.
 
 #### Table: `stock_in`
 Records every procurement delivery, batch shipment, or physical arrival into inventory.
 | Column | Type | Nullable | Key | Default | Description |
 | :--- | :--- | :---: | :---: | :--- | :--- |
 | `id` | `INT` | NO | PRI | auto_increment | Primary key. |
-| `product_id` | `INT` | NO | MUL | NULL | Foreign key referencing `products.id`. |
+| `product_id` | `INT` | NO | MUL | NULL | Stable catalog identifier. |
 | `quantity` | `INT` | NO | | NULL | Number of units received in shipment. |
 | `company_code` | `VARCHAR(50)` | NO | MUL | NULL | Target corporate company/branch. |
 | `purbani_serial_number` | `VARCHAR(100)` | YES | MUL | NULL | Purbani tag assigned (if single serialized item). |
@@ -301,7 +272,7 @@ Deduction records when items or consumables are issued from stock.
 | Column | Type | Nullable | Key | Default | Description |
 | :--- | :--- | :---: | :---: | :--- | :--- |
 | `id` | `INT` | NO | PRI | auto_increment | Primary key. |
-| `product_id` | `INT` | NO | MUL | NULL | Foreign key referencing `products.id`. |
+| `product_id` | `INT` | NO | MUL | NULL | Stable catalog identifier. |
 | `quantity` | `INT` | NO | | NULL | Quantity issued out of stock. |
 | `out_date` | `DATE` | NO | | NULL | Issuance date. |
 | `emp_id` | `INT` | YES | MUL | NULL | Custodian or requester employee ID. |
@@ -313,7 +284,7 @@ Partitioned stock quantities per factory/branch.
 | Column | Type | Nullable | Key | Default | Description |
 | :--- | :--- | :---: | :---: | :--- | :--- |
 | `id` | `INT` | NO | PRI | auto_increment | Primary key. |
-| `product_id` | `INT` | NO | MUL | NULL | Foreign key referencing `products.id`. |
+| `product_id` | `INT` | NO | MUL | NULL | Stable catalog identifier. |
 | `company_name` | `VARCHAR(100)` | NO | MUL | NULL | Factory or company name/code. |
 | `current_stock` | `INT` | NO | | 0 | Quantity currently available at this specific branch. |
 
@@ -455,18 +426,9 @@ Master directory of active corporate email accounts and mailbox custodians.
 
 ### 4.5 Security, Administration & Audit Tables
 
-#### Table: `users`
-System administrative accounts and access privileges.
-| Column | Type | Nullable | Key | Default | Description |
-| :--- | :--- | :---: | :---: | :--- | :--- |
-| `id` | `INT` | NO | PRI | auto_increment | Primary key. |
-| `emp_id` | `INT` | YES | MUL | NULL | Employee ID of user. |
-| `name` | `VARCHAR(150)` | NO | | NULL | Full administrative user name. |
-| `password` | `VARCHAR(255)` | NO | | NULL | Bcrypt hashed login password. |
-| `role` | `ENUM(...)` | NO | | 'moderator' | User privilege level (`super_admin`, `admin`, `moderator`). |
-| `factory_name` | `VARCHAR(100)` | NO | | NULL | Scoped company code (e.g. `HO`, `STML`). |
-| `created_at` | `TIMESTAMP` | YES | | CURRENT_TIMESTAMP | Creation timestamp. |
-| `updated_at` | `TIMESTAMP` | NO | | CURRENT_TIMESTAMP | Last updated timestamp. |
+#### Table: `admin`
+
+The unified account table stores the login identity, password hash, role, company scope and module permissions. See [module access](module-access.md) for role defaults and explicit grants.
 
 #### Table: `user_logs`
 High-resolution security and administrative action audit trail.
@@ -485,15 +447,15 @@ High-resolution security and administrative action audit trail.
 
 ---
 
-### 4.6 Complete 37-Table Inventory Reference
+### 4.6 Additional records
 
-In addition to the detailed tables above, `inventory_db` includes the following normalized, workflow, audit, and legacy snapshot tables (all mapped in [Database ERD (draw.io)](ERD.drawio)):
+These records complement the main asset and transaction tables.
 
 | Table | Domain | Purpose |
 | :--- | :--- | :--- |
 | `companies` | Master Data | Corporate offices and factory branches (`company_code`, `company_name`, `is_active`). |
 | `employee_info` | Directory | Master employee directory (`emp_id` PK, `name`, `designation`, `department`, `section`, `company`). |
-| `asset_system_info` | Master Assets | 1:1 protected system-info JSON payload keyed to `assets.id` (FK). |
+| `assets.system_info_details` | Master Assets | System Info stored on the device. |
 | `product_requisition.beneficiaries_json` | Requisitions | Ordered employee beneficiary details and employee IDs on the requisition. |
 | `requisition_allocations` | Requisitions | Department/office/location allocation targets and custodian snapshots. |
 | `requisition_invoices` | Requisitions | Shared or split vendor shop invoices (`documents` JSON, `invoice_no`, `invoice_date`). |
@@ -503,7 +465,7 @@ In addition to the detailed tables above, `inventory_db` includes the following 
 | `service_requisitions` | Requisitions | Consolidated external repair/servicing requests (`items_json`, `receipts_json`, `version`). |
 | `it_clearance_documents` | Clearance | Uploaded IT clearance documents linked to employees and offices. |
 | `purchase_history_delete` | Procurement | Tracks hidden purchase history rows (`source_type`, `source_id`) without deleting stock records. |
-| `admin` | Security | Legacy administrator credentials table retained alongside `users`. |
+| `admin` | Security | Unified accounts, roles and permissions. |
 | `edit_history` | Audit | Before/after field-level edit audit trail keyed by table and `purbani_serial_number`. |
 | `upload_history` | Audit | Bulk spreadsheet upload outcomes (`total_rows`, `inserted_rows`, `skipped_rows`, `failed_rows`). |
 | `notifications` | System | In-app notification feed linked to modules and reference numbers. |
@@ -522,7 +484,9 @@ stateDiagram-v2
     [*] --> Procurement: Requisition Approved
     Procurement --> StockIn: Physical Arrival / Challan Checked
     StockIn --> UnassignedStock: Serialized & Tagged
-    UnassignedStock --> Assigned: Issued to Employee (internal_transfers.php)
+    UnassignedStock --> PendingAssignment: Submit Add Asset
+    PendingAssignment --> Assigned: Super Admin approves
+    PendingAssignment --> UnassignedStock: Super Admin rejects
     Assigned --> Assigned: Handover to Another Employee
     Assigned --> ReturnStock: Returned (Resignation / Defect)
     
@@ -543,15 +507,14 @@ stateDiagram-v2
    - Tag generated: `{company_code}-{unique_code}-{serial_no}` (e.g. `HO-LP-141`).
    - Manufacturer hardware serial (`prd_serial_number`) is recorded.
 2. **Assignment to Custodian:**
-   - Asset is assigned to an active employee record in `employee_info`.
-   - `assets.emp_id` is updated, and `present_condition` is set to `'Running'` or `'Assigned'`.
+   - Choose an employee or department and submit the assignment for review. Approval updates custody and records the stock movement together.
 3. **Internal Person-to-Person Handover:**
    - When handed over between employees within the branch, [`internal_transfers.php`](../internal_transfers.php) verifies optimistic concurrency versioning.
-   - Updates `assets.emp_id` and writes an audit event into `transfer_history` with complete before-and-after holder snapshots.
+   - Updates asset custody and writes an audit event into `transfer_history` with complete before-and-after holder snapshots.
 4. **Return to Isolated Pool:**
-   - If an employee leaves or a machine faults, it is moved to **Return Transfer Stock In**.
+   - If an employee leaves or a machine faults, it is moved to **Old Stock In**.
    - The device condition is marked `'In Stock'`, but flagged in `custom_fields->return_stock->state` as `'available'` or `'repair'`.
-   - **Crucial Isolation Logic:** Query filters explicitly exclude return stock devices from regular `branch_stocks` or `products` inventory counts.
+   - **Crucial Isolation Logic:** Query filters explicitly exclude return stock devices from regular `branch_stocks` inventory counts.
 5. **Redeployment or Scrapping:**
    - If repaired, it moves to `'available'` state and can be reassigned to a new user without changing its asset tag.
    - If unserviceable, it is decommissioned via [`scrap.php`](../scrap.php).
@@ -633,20 +596,7 @@ The procurement ledger at [`purchase_history.php`](../purchase_history.php) comb
 
 ### 6.1 Role Hierarchy & Permissions Matrix
 
-| Module / Operation | Super Admin (`super_admin`) | Company Admin (`admin`) | Branch User / Moderator |
-| :--- | :---: | :---: | :---: |
-| **Cross-Company Visibility** | Full (All 10 Companies) | Scoped to Assigned Branch | Scoped to Assigned Branch |
-| **Financial Procurement Ledger** | Full Group View & Spend Stats | Branch Spend Only | Hidden / Restricted |
-| **Stock-In & Serial Tagging** | Permitted | Permitted (Branch Only) | Blocked |
-| **Stock-Out & Issuance** | Permitted | Permitted (Branch Only) | Blocked |
-| **Internal Device Handover** | Permitted | Permitted (Branch Only) | Blocked |
-| **Inter-Office Transfers** | Authorize & Execute | Initiate / Acknowledge | Blocked |
-| **Return Stock & Repairs** | Full Control | Branch Control | View Only |
-| **Requisition Approval** | Group Approval Authority | Branch Approval Authority | Submission Only |
-| **Email Provisioning Progress** | Update Any Stage | Update Branch Requisitions | View Only |
-| **User & Access Management** | Create / Edit Admins | Create Branch Staff | Self Only |
-| **Recycle Bin & Permanent Scrap** | Restore / Scrap Approval | Soft-delete Only | Blocked |
-| **System Diagnostics & Audit Logs** | Full Unfiltered Access | Branch Action Logs | Blocked |
+The [reviewer matrix](#15-assignments-and-approvals) describes approval authority. [Module permissions](module-access.md) control which pages and actions a company account can access. Office scope continues to apply.
 
 ### 6.2 Defensive Programming Measures
 1. **Parameterized SQL:** 100% of runtime data queries use PDO prepared statements with bound parameters (`:param` or `?`), eliminating SQL injection vulnerabilities.
@@ -837,7 +787,7 @@ The **Asset Profiles View Engine** (`asset_profiles_view.php` / `asset_view_fiel
 
 ## 12. Asset forms, System Info and reporting
 
-- **Add Asset** marks required fields with a red asterisk. Super Admins can use **Add Column** to set a custom field's requirement, section and position and **Delete Column** to hide or restore eligible fields on the form. Both tools can target all or one configured product category and all or one office. Edit and View continue to display saved data.
+- **Add Asset** marks required fields with a red asterisk. Super Admins can use **Add Category Column** to set a custom field's requirement, section and position and **Delete Category Column** to hide or restore eligible fields on the form. Both tools can target all or one configured product category and all or one office. Edit and View continue to display saved data.
 - **System Info** is a read-only directory. Its built-in asset fields are IP Address, MAC Address (LAN & Wi-Fi), PC Name, Login User/Pass, VNC Pass and OS Version. These fields and the section's custom fields are entered from Add Asset. The directory also reads older System Info records where applicable.
 - **Column View** includes or omits system columns while keeping the matching asset records. The filters cover company, category and Asset Tag or model. Super admins can select from all companies, while other users are scoped to their company.
 - Filter changes fetch only the table while the page is unlocked. A full reload or the **Lock** action requires verification again. PDF and Excel exports use the selected columns and filters, with credential values masked.
@@ -872,5 +822,41 @@ The page follows the inventory palette with a navy header, blue primary actions 
 GitHub CI covers Composer metadata, first-party PHP syntax, database-free regression checks and the Docker build. For database and browser validation, use a disposable database such as `inventory_qa` and synthetic records. Browser tests cover asset lookup, Usage Notes and chronological transfers, along with inventory forms, permissions and workflow behavior. See the [testing guide](TESTING.md) for commands and fixture prerequisites.
 
 ---
+
+## 15. Assignments and approvals
+
+### Who reviews each request?
+
+| Task | Requester | Reviewer and page |
+| --- | --- | --- |
+| Assign an asset to an employee or department through Add Asset | User with asset access | Super Admin → Administration → Asset Approvals |
+| Add or delete a field for one device | Company Admin or Moderator with asset access | Super Admin → Administration → Column Requests |
+| Move an asset between offices | User with transfer access | Super Admin → Administration → Operation Approvals |
+| Internal transfer, asset upgrade or component exchange | Moderator with the relevant module | Company Admin of the originating office → Operation Approvals |
+
+A Super Admin can change a device field directly. Field approval and assignment approval are separate decisions. A Company Admin can perform permitted internal transfers and upgrades directly. Office transfers still require Super Admin review.
+
+### Register a stock unit and request a field
+
+1. Open Add Asset for the correct office and category. Select **Available Stock** and verify the Purbani Serial Number, Serial No., Item Name and product serial. Check the specifications against the unit.
+2. For an extra field, choose **Add Column**. Enter the name, data type, placement and reason. Select **Send to Super Admin** and check the confirmation or error. A stock unit can have a field request before it is registered.
+3. The reviewer checks the device, reason and placement under **Column Requests**. **View Stock In unit** opens the receiving details. The queue refreshes while visible.
+4. The requester can open **Inventory Data → My Column Requests** or follow the decision notification. Filter by Pending, Approved or Rejected. The eye icon opens the request details and any rejection reason. For an approved field, use **Open Asset** to continue with that unit.
+5. Complete the field, select the employee or department and send the assignment for approval. In **Asset Approvals**, filter by company and category. Compare the stock tag, hardware serial, recipient and requester before deciding. A pending assignment does not complete the stock issue.
+
+A field on a single laptop applies only to that unit. **Delete Column** on a registered asset targets its custom field. Category-wide configuration is separate. **My Asset Drafts** is optional. If draft storage is unavailable, the sidebar omits the link and older links redirect according to role and access.
+
+### Review an office transfer
+
+1. In **Transfer Center → Office Transfer**, select the device and destination. Verify the receiving employee and handover date before submitting. A successful submission opens the request.
+2. In **Operation Approvals → Pending**, compare the source, destination, requester, recipient and date. **View full device history** opens Product History in a new tab for that asset ID. Review recorded purchases, custody changes, transfers, repairs, upgrades and available documents. Missing historical records may limit the timeline.
+3. Return to the request. Add a decision note if needed, then choose **Approve and apply** or **Reject**. Approval applies the transfer after validation. Rejection preserves the current office. If the device changed while waiting, refresh and verify the latest details before proceeding.
+4. Use **Reviewed** to reopen the decision and history. Moderators can follow their own submissions under **My Operation Requests**. The sidebar count reflects requests the reviewer can decide.
+
+### Reconcile company stock
+
+In **Product Tracking → Company Stock Report**, select an office and choose **Total products**, **Assigned to employees** or **Stock in**. Use the company breakdown to compare assigned, old and new quantities. Stock in combines Old Stock In and New Stock In. A count of all rows in `assets` can include devices outside the selected view. Compare reports for the same office and timestamp, then use **Export CSV** or **Print report**.
+
+For installation errors, see [approval setup](DATABASE_UPDATES.md#approval-setup). For release checks, see [QA results](TESTING.md#approval-workflow-results).
 
 *Documentation compiled and maintained for Purbani IT Development Team. All rights reserved.*

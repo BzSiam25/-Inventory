@@ -1,5 +1,25 @@
 # Testing
 
+## Approval workflow results
+
+These results belong to the listed commits. Each run passed PHP 8.1, PHP 8.2, the Docker build and Full QA in isolated MariaDB and Chromium.
+
+| Commit and change | CI | Full QA |
+| --- | --- | --- |
+| [71d5050 · My Column Requests table and details](https://github.com/BzSiam25/-Inventory/actions/runs/50613215885) | 4/4 | 133 passed, 0 failed |
+| [3a8c109 · Asset Approvals and optional draft navigation](https://github.com/BzSiam25/-Inventory/actions/runs/50615284388) | 4/4 | 133 passed, 0 failed |
+| [b2cadf6 · Office Transfer device history](https://github.com/BzSiam25/-Inventory/actions/runs/50617708608) | 4/4 | [133 passed, 0 failed](https://github.com/BzSiam25/-Inventory/actions/runs/50617708608/job/156188122929) |
+
+### Manual regression checklist
+
+Use synthetic devices and accounts in an isolated QA schema. These steps supplement the automated suite.
+
+- Submit a field request for one of two similar stock units. Check required inputs, confirmation, reviewer visibility, decision notification, rejection reason and approved unit link. Confirm the second unit is unaffected.
+- Check that the approved field survives registration and that assignment needs a separate decision. Exercise company/category filters and empty results on narrow and wide screens.
+- Check navigation with and without optional draft tables. Verify old links resolve to an accessible page.
+- Submit an office move. Check Super Admin visibility, denied Company Admin decisions, unchanged custody while pending, rejection, stale device handling and successful transfer. See [operation tests](../tests/inventory_operation_approvals.php).
+- Open history from Pending and Reviewed. Confirm the asset ID stays the same across a tag change. An unavailable ID must never open a different device with a similar tag.
+
 ## Full QA from a fresh clone
 
 Use a clean checkout with PHP and PDO MySQL, Composer, Node.js, Python 3, and a disposable local MariaDB or MySQL schema. Create `inventory_qa` and a dedicated account with privileges on that schema only. Import [the baseline schema](../database/schema/inventory_db.sql) into the empty QA schema, then set `DB_HOST=127.0.0.1`, `DB_PORT`, `DB_DATABASE=inventory_qa`, `DB_USERNAME` and `DB_PASSWORD` in your shell. Names such as `inventory_qa_local` also work.

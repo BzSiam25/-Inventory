@@ -1,8 +1,10 @@
 # Company account module access
 
+Super Admins can grant company accounts access to specific modules. Company Admins have **Manage Employees** and **Company Admins & Logs** for their office. They can delegate permitted modules to their own moderators. See the [reviewer matrix](FULL_DOCUMENTATION.md#15-assignments-and-approvals) for decisions that require a separate role.
+
 Super Admins manage accounts in People & Access. Add or edit a company account,
 choose its role and modules, then save. Dashboard stays available. Module grants
-are stored as JSON in users.module_permissions; no additional table is required.
+are stored as JSON in `admin.module_permissions`.
 NULL preserves the existing role defaults until a Super Admin saves an explicit
 selection. An empty array grants no optional modules. Super Admins retain full
 access and their accounts cannot be changed through this company-account form.

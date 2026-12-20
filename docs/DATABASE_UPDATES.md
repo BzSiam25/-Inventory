@@ -1,5 +1,30 @@
 # Database updates
 
+## Approval setup
+
+Back up the target database outside the web root. Restore the backup to an isolated database and compare table contents before changing the original. Apply each needed script to the selected schema using the SQL client. Check existing columns and indexes before reapplying alterations. Schema changes may commit immediately.
+
+| Feature | Script | Verification |
+| --- | --- | --- |
+| Add Asset assignments | [asset_assignment_approvals.sql](../database/migrations/asset_assignment_approvals.sql) | Configure a persistent `ASSET_APPROVAL_PAYLOAD_KEY` of at least 32 characters on the server. Confirm the Super Admin can open Asset Approvals. |
+| Registered device fields | [asset_serial_columns.sql](../database/migrations/asset_serial_columns.sql) | Verify `asset_serial_column_requests` exists. |
+| Stock In fields | [asset_serial_columns_stock_in.sql](../database/migrations/asset_serial_columns_stock_in.sql) after the registered device script | Verify nullable `asset_id`, `stock_in_id`, placement and pending uniqueness on the same table. |
+| Transfers and upgrades | [inventory_operation_approvals.sql](../database/migrations/inventory_operation_approvals.sql) | Confirm the InnoDB queue exists and the reviewer can see a test request in QA. |
+| Optional saved drafts | [asset_draft_columns.sql](../database/migrations/asset_draft_columns.sql) | Enables `asset_entry_drafts` and `asset_draft_column_requests` for installations using drafts. |
+
+Keep encryption keys in protected server configuration and out of Git. Preserve the key while encrypted requests or drafts remain. Compare original table checksums during a quiet period and inspect any differences before resuming writes. If verification fails, stop writes and test recovery from the backup in isolation before restoring production.
+
+If Office Transfer reports **Approval setup is required**, check the database selected by the application. The following read-only checks confirm the connection and queue structure.
+
+```sql
+SELECT DATABASE();
+SHOW CREATE TABLE inventory_operation_approvals;
+SELECT kind, status, COUNT(*) AS requests
+FROM inventory_operation_approvals GROUP BY kind, status;
+```
+
+A submission blocked by missing setup creates no pending request. After installing the migration, check the queue before submitting again.
+
 ## Asset Upgrade Management
 
 Run `php tools/maintenance/setup_asset_upgrades.php` for the intended database before opening **Product Tracking → Asset Upgrades**. This additive migration creates the upgrade and component history tables. It does not modify existing assets or stock.
@@ -32,7 +57,7 @@ php tools/maintenance/migrate_asset_builtin_columns.php
 php tools/maintenance/migrate_asset_builtin_columns.php --apply
 ```
 
-The migration adds the listed built-in fields as nullable columns on `assets` and backfills columns whose values are `NULL`. It preserves populated physical values, the original JSON and historical update timestamps. The database synchronizes subsequent writes for those fields so existing Add, Edit and assignment workflows can keep using the same data. Fields registered through **Add Column** still use `custom_columns` and `assets.custom_fields`, or `asset_system_info.details` for the System Info section. A scoped custom field keeps its JSON storage even if its key matches a migrated built-in field.
+The migration adds the listed built-in fields as nullable columns on `assets` and backfills columns whose values are `NULL`. It preserves populated physical values, the original JSON and historical update timestamps. The database synchronizes subsequent writes for those fields so existing Add, Edit and assignment workflows can keep using the same data. Fields registered through **Add Column** still use `custom_columns` and `assets.custom_fields`, or `assets.system_info_details` for the System Info section. A scoped custom field keeps its JSON storage even if its key matches a migrated built-in field.
 
 ## Older installations with connected return stock
 

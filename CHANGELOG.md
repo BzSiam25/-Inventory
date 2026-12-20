@@ -4,6 +4,9 @@
 
 ### Added
 
+- Office Transfer reviewers can open full device history for the exact asset from pending and reviewed requests.
+- Asset Approvals now groups device, requester and recipient details on each card. Operation Approvals routes office moves to Super Admins and moderator operations to Company Admins.
+- My Column Requests includes status filters, decision details, rejection reasons and an approved asset link. Stock In requests follow their unit through registration. Unavailable draft screens redirect to an accessible queue or Dashboard.
 - **Database ERD (`docs/ERD.drawio`):** Added a multi-page draw.io Entity-Relationship Diagram covering all 37 `inventory_db` tables grouped by domain (Page 1) and a Core Operational Overview (Page 2), distinguishing enforced InnoDB foreign keys from logical relationships.
 - **Company Access role filter (`company_admins_logs.php`):** Super Admins can filter company accounts by role (`All roles`, `Company Admins`, `Moderators`) alongside workspace and search filters, with live visible-account counts and role-aware empty states.
 - **Bulk upload employee verification & category search suggestions (`bulk_employee_verification.php`, `upload.php`, `asset_category_search.php`):** Verifies uploaded employee identity blocks against `employee_info`, allows downloading failed rows per sheet with Excel row numbers and failure reasons, and suggests matching assets and employee names during category live search.

@@ -1,5 +1,9 @@
 # Setup and configuration
 
+## Before first use
+
+Import the baseline only into an empty database. For an existing installation, follow [Database updates](DATABASE_UPDATES.md#approval-setup). The baseline alone does not enable every approval feature. Configure the assignment encryption key on the server, apply the migrations for the workflows in use and check the reviewer queues with test accounts in QA. Confirm PHP and the migration client point to the same database.
+
 ## Database configuration
 
 `config/database.php` reads these environment variables:
