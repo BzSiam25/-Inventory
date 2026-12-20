@@ -849,10 +849,15 @@ body > div {
     <!-- Actions Bar -->
     <div class="erp-header-row d-flex justify-content-end align-items-center mb-2">
         <div class="entry-topbar-actions d-flex gap-2">
+            <?php $serialColumnQuery = http_build_query(['company'=>$js_company_code,'category'=>$js_category]); ?>
+            <?php if (inventory_can_module($pdo, 'assets')): ?>
+                <a class="btn btn-column" href="asset_serial_columns.php?<?= htmlspecialchars($serialColumnQuery, ENT_QUOTES) ?>&amp;mode=add" target="_top"><i class="fas fa-columns" aria-hidden="true"></i> Add Column</a>
+                <a class="btn btn-entry-fields" href="asset_serial_columns.php?<?= htmlspecialchars($serialColumnQuery, ENT_QUOTES) ?>&amp;mode=delete" target="_top"><i class="fas fa-trash-alt" aria-hidden="true"></i> Delete Column</a>
+            <?php endif; ?>
             <?php if (is_super_admin()): ?>
-                <button type="button" class="btn btn-column" onclick="document.getElementById('ccAddModal').style.display='flex'" title="Add a shared category column" aria-haspopup="dialog" aria-controls="ccAddModal"><i class="fas fa-columns" aria-hidden="true"></i> Add Column</button>
+                <button type="button" class="btn btn-entry-fields" onclick="document.getElementById('ccAddModal').style.display='flex'" title="Add a shared category column" aria-haspopup="dialog" aria-controls="ccAddModal">Add Category Column</button>
                 <button type="button" class="btn btn-entry-fields" aria-haspopup="dialog" aria-controls="deleteColumnDialog" id="deleteEntryColumn">
-                    <i class="fas fa-trash-alt" aria-hidden="true"></i> Delete Column
+                    Delete Category Column
                 </button>
             <?php endif; ?>
             <?php if ($draftColumnsEnabled): ?><a class="btn btn-entry-fields" href="asset_draft_columns.php?view=mine" target="_top">My Drafts</a><?php endif; ?>

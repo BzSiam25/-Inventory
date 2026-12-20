@@ -207,6 +207,8 @@ Add Asset sends employee and department assignments to **Administration → Asse
 
 Apply [the asset draft column migration](database/migrations/asset_draft_columns.sql) to enable **Request an extra field for this asset** in Add Asset. Under **Administration → Column Requests**, a Super Admin can review requests by company and product category. Approved fields appear only on the requesting asset draft. The requester receives a notification and can reopen the draft from **My Drafts**. Assignment still requires a separate approval, after which saved field values appear on that device's Product Journey. Drafts use the same server-side approval encryption key.
 
+Apply [the registered asset column migration](database/migrations/asset_serial_columns.sql) to enable **Add Column** and **Delete Column** for registered assets. Search by Purbani or Product Serial and choose the device. Company users submit a reason for Super Admin review under **Administration → Column Requests**. Super Admins can also add or remove fields directly. The selected asset is linked by its database ID, and the changes are visible in its Product Journey.
+
 Apply [the operation approval migration](database/migrations/inventory_operation_approvals.sql) before submitting Office Transfers or Moderator requests. **Administration → Operation Approvals** shows Office Transfers to Super Admins and Moderator Internal Transfers, Asset Upgrades, and component exchanges to the originating Company Admin. Moderators can track their own requests through **Product Tracking → My Operation Requests**. Pending and rejected requests leave asset custody, specifications, and stock unchanged.
 
 ## Documentation

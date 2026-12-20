@@ -87,7 +87,10 @@ $page_title = $mine ? 'My Asset Drafts' : 'Column Requests';
     <div class="p-3 p-lg-4">
       <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
         <h1 class="h4 fw-bold mb-0"><?= $escape($page_title) ?></h1>
-        <?php if ($super): ?><a class="btn btn-sm btn-outline-primary" href="asset_draft_columns.php<?= $mine ? '' : '?view=mine' ?>"><?= $mine ? 'Review column requests' : 'My asset drafts' ?></a><?php endif; ?>
+        <?php if ($super): ?><div class="d-flex flex-wrap gap-2">
+          <a class="btn btn-sm btn-outline-primary" href="asset_serial_columns.php?view=review">Registered asset requests</a>
+          <a class="btn btn-sm btn-outline-primary" href="asset_draft_columns.php<?= $mine ? '' : '?view=mine' ?>"><?= $mine ? 'Review draft requests' : 'My asset drafts' ?></a>
+        </div><?php endif; ?>
       </div>
       <?php if ($notice): ?><div class="alert alert-<?= $escape($notice[0]) ?>" role="status"><?= $escape($notice[1]) ?></div><?php endif; ?>
       <?php if (!$installed): ?>

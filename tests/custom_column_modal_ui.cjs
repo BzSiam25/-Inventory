@@ -8,7 +8,7 @@ const fs=require('fs'),path=require('path'),assert=require('node:assert/strict')
   const file=path.join(process.cwd(),decodeURIComponent(u.pathname));if(u.hostname==='column.test'&&fs.existsSync(file)&&fs.statSync(file).isFile())return route.fulfill({body:fs.readFileSync(file),contentType:u.pathname.endsWith('.css')?'text/css':u.pathname.endsWith('.js')?'text/javascript':'image/png'});return route.fulfill({body:''});
  });
  await page.goto('http://column.test/category_template.php?company=HO&category=bar-code-scanner&action=entry');
- const open=page.getByRole('button',{name:'Add Column',exact:true}).first(),modal=page.locator('#ccAddModal');await open.click();await page.locator('#customColumnName').waitFor({state:'visible'});await page.waitForFunction(()=>document.activeElement.id==='customColumnName');
+ const open=page.getByRole('button',{name:'Add Category Column',exact:true}).first(),modal=page.locator('#ccAddModal');await open.click();await page.locator('#customColumnName').waitFor({state:'visible'});await page.waitForFunction(()=>document.activeElement.id==='customColumnName');
  assert.equal(await modal.getAttribute('role'),'dialog');assert.equal(await modal.getAttribute('aria-hidden'),'false');assert.equal(await modal.locator('[name="cc_after"]').count(),1);assert.ok(await modal.locator('[name="cc_after"] option').count()>2);assert.match(await modal.locator('.cc-column-context').innerText(),/Bar Code Scanner.*HO/);
  assert.deepEqual(await modal.locator('[name="cc_type"] option').evaluateAll(nodes=>nodes.map(n=>n.value)),['text','number','date']);
  const requirement=modal.locator('[name="cc_required"]');assert.equal(await requirement.inputValue(),'1');

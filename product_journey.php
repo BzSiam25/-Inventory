@@ -11,6 +11,7 @@ if (!isset($_SESSION['logged_in']) || !$_SESSION['logged_in']) {
 require_once 'config.php';
 require_once __DIR__ . '/product_journey_helper.php';
 require_once __DIR__ . '/asset_draft_columns_helper.php';
+require_once __DIR__ . '/asset_serial_columns_helper.php';
 
 $is_super_admin = is_super_admin();
 $user_company   = get_user_company();
@@ -327,16 +328,25 @@ if ($search_term !== '') {
             <div class="card-custom" id="journeyCustodyCard" data-asset-id="<?= (int)$id['asset_id'] ?>">
               <?php require __DIR__ . '/partials/product_journey_custody.php'; ?>
             </div>
-            <?php $draftFieldValues = !empty($id['asset_id']) ? asset_draft_field_values($pdo,(int)$id['asset_id']) : []; ?>
-            <?php if ($draftFieldValues): ?>
+            <?php
+              $journeyAssetId = (int)($id['asset_id'] ?? 0);
+              $serialFieldsReady = $journeyAssetId && asset_serial_columns_installed($pdo);
+              $draftFieldValues = $serialFieldsReady ? asset_serial_columns($pdo, $journeyAssetId)
+                  : ($journeyAssetId ? asset_draft_field_values($pdo, $journeyAssetId) : []);
+              $canOpenSerialFields = $serialFieldsReady && inventory_can_module($pdo, 'assets');
+            ?>
+            <?php if ($draftFieldValues || $canOpenSerialFields): ?>
             <section class="card-custom" aria-labelledby="asset-extra-fields-title">
               <div class="card-custom-header" id="asset-extra-fields-title">Extra fields for this asset</div>
-              <div class="card-custom-body"><dl class="mb-0">
+              <div class="card-custom-body">
+                <?php if ($draftFieldValues): ?><dl class="mb-0">
                 <?php foreach ($draftFieldValues as $field): ?>
                   <dt><?= htmlspecialchars($field['label'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></dt>
-                  <dd><?= htmlspecialchars($field['field_value'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></dd>
+                  <dd><?= htmlspecialchars(($field['field_value'] ?? '') === '' ? '—' : $field['field_value'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></dd>
                 <?php endforeach; ?>
-              </dl></div>
+                </dl><?php endif; ?>
+                <?php if ($canOpenSerialFields): ?><a href="asset_serial_columns.php?asset=<?= $journeyAssetId ?>">Manage asset columns</a><?php endif; ?>
+              </div>
             </section>
             <?php endif; ?>
 
