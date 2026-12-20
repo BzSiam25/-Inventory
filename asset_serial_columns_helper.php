@@ -73,10 +73,11 @@ function asset_serial_column_stock_request(PDO $pdo, int $stockId, string $compa
     $key = custom_column_key($label);
     $type = asset_draft_read($input, 'draft_type');
     $reason = asset_draft_read($input, 'draft_reason');
-    $position = asset_draft_read($input, 'draft_position') ?: '__last__';
+    $position = asset_draft_read($input, 'draft_position');
     $direct = is_super_admin();
-    if ($key === '' || mb_strlen($label) > 100 || !in_array($type, ['text','number','date'], true)) throw new DomainException('Enter a column name and a valid data type.');
-    if ((!$direct && $reason === '') || mb_strlen($reason) > 500) throw new DomainException('Enter a reason of up to 500 characters.');
+    if ($label === '' || mb_strlen($label) > 100 || !in_array($type, ['text','number','date'], true)) throw new DomainException('Enter a column name and a valid data type.');
+    if ($reason === '' || mb_strlen($reason) > 500) throw new DomainException('Enter a reason of up to 500 characters.');
+    if ($position === '') throw new DomainException('Select a column placement.');
     if (asset_system_info_cell_is_secret($key, $label)) throw new DomainException('Use System Info for credentials or passwords.');
     $pdo->beginTransaction();
     try {

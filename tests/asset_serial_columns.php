@@ -108,6 +108,12 @@ try {
     $pdo->prepare("INSERT INTO employee_info(emp_id,name,company,department) VALUES (?,'QA Serial Column','KTL','IT')")->execute([$employee]);
     $actor('admin');
     $requestInput = ['draft_label'=>'Install Bay','draft_type'=>'number','draft_position'=>'brand_model','draft_reason'=>'Track the selected stock device'];
+    $actor('super_admin');
+    foreach (array_keys($requestInput) as $requiredField) {
+        $denied(fn()=>asset_serial_column_stock_request($pdo,$registrationStockId,'KTL',array_replace($requestInput,[$requiredField=>'  '])),
+            "Stock In request accepted a blank $requiredField.");
+    }
+    $actor('admin');
     $stockColumnId = asset_serial_column_stock_request($pdo,$registrationStockId,'KTL',$requestInput);
     $pendingStockColumnId = asset_serial_column_stock_request($pdo,$registrationStockId,'KTL',array_replace($requestInput,['draft_label'=>'Shelf Code']));
     $denied(fn()=>asset_serial_column_stock_request($pdo,$registrationStockId,'KTL',$requestInput), 'The same Stock In field was requested twice.');

@@ -173,13 +173,14 @@ $csrf = $h($_SESSION['asset_serial_columns_csrf']);
                 <form method="post" class="row g-3">
                     <input type="hidden" name="csrf" value="<?= $csrf ?>">
                     <label class="col-md-5">Column Name<input class="form-control" name="draft_label" maxlength="100" required></label>
-                    <label class="col-md-3">Data Type<select class="form-select" name="draft_type"><?php foreach ($types as $key=>$label): ?><option value="<?= $h($key) ?>"><?= $h($label) ?></option><?php endforeach; ?></select></label>
-                    <label class="col-md-4">Column Placement<select class="form-select" name="draft_position">
+                    <label class="col-md-3">Data Type<select class="form-select" name="draft_type" required><option value="">Select data type</option><?php foreach ($types as $key=>$label): ?><option value="<?= $h($key) ?>"><?= $h($label) ?></option><?php endforeach; ?></select></label>
+                    <label class="col-md-4">Column Placement<select class="form-select" name="draft_position" required>
+                        <option value="">Select placement</option>
                         <?php foreach (asset_draft_position_options($stockUnit['category_slug']) as $key=>$label): ?>
                             <option value="<?= $h($key) ?>"><?= $h($key === '__last__' ? $label : 'After ' . $label) ?></option>
                         <?php endforeach; ?>
                     </select></label>
-                    <label class="col-12">Reason<textarea class="form-control" name="draft_reason" rows="3" maxlength="500" <?= $super ? '' : 'required' ?>></textarea></label>
+                    <label class="col-12">Reason<textarea class="form-control" name="draft_reason" rows="3" maxlength="500" required></textarea></label>
                     <div class="col-12"><button class="btn btn-primary"><?= $super ? 'Approve column for this unit' : 'Send to Super Admin' ?></button></div>
                 </form>
             </section>

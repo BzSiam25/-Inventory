@@ -781,6 +781,122 @@ body > div {
     font-size: 13px;
 }
 
+
+.stock-column-dialog {
+    width: min(530px, calc(100% - 32px));
+    padding: 0;
+    border-radius: 14px;
+    font: inherit;
+    color: #193454;
+    box-shadow: 0 22px 65px #0f172a40;
+}
+.stock-column-dialog::backdrop {
+    background: #0f172a80;
+}
+.stock-column-dialog[open] {
+    animation: stockColumnEnter 160ms ease-out;
+}
+@keyframes stockColumnEnter {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+    .stock-column-dialog[open] { animation: none; }
+}
+.stock-column-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 18px 22px;
+    border-bottom: 1px solid #dce6f3;
+    background: #f4f7fc;
+}
+.stock-column-icon {
+    display: grid;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    flex-shrink: 0;
+    border: 1px solid #d2e1f5;
+    border-radius: 9px;
+    color: #2457b7;
+    background: #e8f0fc;
+}
+.stock-column-header h2 {
+    margin: 0;
+    font-size: 1.05rem;
+    font-weight: 700;
+}
+.stock-column-header p {
+    margin: 3px 0 0;
+    overflow-wrap: anywhere;
+    font-size: .77rem;
+}
+.stock-column-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+    gap: 14px;
+    padding: 18px 22px;
+}
+.stock-column-field {
+    display: grid;
+    gap: 5px;
+    margin: 0;
+    color: #193454;
+    font-size: .8rem;
+    font-weight: 650;
+}
+.stock-column-full {
+    grid-column: 1 / -1;
+}
+.stock-column-required {
+    color: #a1283a;
+}
+.stock-column-field :is(input, select, textarea) {
+    width: 100%;
+    min-height: 38px;
+    border-color: #c6d6eb;
+    border-radius: 7px;
+    color: #193454;
+    font-family: inherit;
+    font-size: .85rem;
+}
+.stock-column-field :is(input, select, textarea):focus {
+    border-color: #527fc7;
+    box-shadow: 0 0 0 3px #2457b721;
+}
+.stock-column-field textarea {
+    min-height: 72px;
+    resize: vertical;
+}
+.stock-column-footer {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 14px 22px;
+    border-top: 1px solid #dce6f3;
+    background: #f8fafd;
+}
+.stock-column-footer .btn {
+    min-height: 36px;
+    padding-inline: 14px;
+    font-family: inherit;
+    font-size: .8rem;
+    font-weight: 650;
+}
+.stock-column-footer .btn-primary {
+    background: #2457b7;
+    border-color: #2457b7;
+}
+.stock-column-footer .btn-primary:hover {
+    background: #1d4796;
+    border-color: #1d4796;
+}
+@media (max-width: 480px) {
+    .stock-column-body { grid-template-columns: minmax(0, 1fr); }
+}
+
 /* Compact Info Cards */
 .entry-info-cards {
     display: grid;
@@ -869,27 +985,50 @@ body > div {
 
     <?php if (inventory_can_module($pdo, 'assets')): ?>
     <p id="stockColumnRequestNotice" class="alert py-2" role="status" hidden></p>
-    <dialog id="stockColumnRequestDialog" class="entry-column-dialog" aria-labelledby="stockColumnRequestTitle"
+    <dialog id="stockColumnRequestDialog" class="entry-column-dialog stock-column-dialog" aria-labelledby="stockColumnRequestTitle" aria-describedby="stockColumnRequestUnit"
         data-ready="<?= asset_serial_stock_columns_installed($pdo) ? '1' : '0' ?>">
         <form id="stockColumnRequestForm">
-            <h2 id="stockColumnRequestTitle">Add Column</h2>
-            <p class="text-secondary" id="stockColumnRequestUnit"></p>
+            <header class="stock-column-header">
+                <span class="stock-column-icon" aria-hidden="true"><i class="fas fa-columns"></i></span>
+                <div>
+                    <h2 id="stockColumnRequestTitle">Add Column</h2>
+                    <p id="stockColumnRequestUnit"></p>
+                </div>
+            </header>
             <input type="hidden" name="csrf" value="<?= $draftEscape($_SESSION['asset_serial_columns_csrf'] ??= bin2hex(random_bytes(32))) ?>">
-            <div class="d-grid gap-2">
-                <label>Column Name<input class="form-control" name="draft_label" maxlength="100" required></label>
-                <label>Data Type<select class="form-select" name="draft_type"><option value="text">Text</option><option value="number">Number</option><option value="date">Date</option></select></label>
-                <label>Column Placement<select class="form-select" name="draft_position">
-                    <?php foreach (asset_draft_position_options($js_category) as $key=>$label): ?>
-                        <option value="<?= $draftEscape($key) ?>"><?= $draftEscape($key === '__last__' ? $label : 'After ' . $label) ?></option>
-                    <?php endforeach; ?>
-                </select></label>
-                <label>Reason<textarea class="form-control" name="draft_reason" rows="2" maxlength="500" <?= is_super_admin() ? '' : 'required' ?>></textarea></label>
+            <div class="stock-column-body">
+                <label class="stock-column-field stock-column-full">
+                    <span>Column Name <span class="stock-column-required" aria-hidden="true">*</span></span>
+                    <input class="form-control" name="draft_label" maxlength="100" pattern=".*\S.*" required autofocus>
+                </label>
+                <label class="stock-column-field">
+                    <span>Data Type <span class="stock-column-required" aria-hidden="true">*</span></span>
+                    <select class="form-select" name="draft_type" required>
+                        <option value="">Select data type</option>
+                        <option value="text">Text</option>
+                        <option value="number">Number</option>
+                        <option value="date">Date</option>
+                    </select>
+                </label>
+                <label class="stock-column-field">
+                    <span>Column Placement <span class="stock-column-required" aria-hidden="true">*</span></span>
+                    <select class="form-select" name="draft_position" required>
+                        <option value="">Select placement</option>
+                        <?php foreach (asset_draft_position_options($js_category) as $key=>$label): ?>
+                            <option value="<?= $draftEscape($key) ?>"><?= $draftEscape($key === '__last__' ? $label : 'After ' . $label) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </label>
+                <label class="stock-column-field stock-column-full">
+                    <span>Reason <span class="stock-column-required" aria-hidden="true">*</span></span>
+                    <textarea class="form-control" name="draft_reason" rows="2" maxlength="500" required></textarea>
+                </label>
+                <p id="stockColumnRequestError" class="stock-column-full text-danger mb-0" role="alert" hidden></p>
             </div>
-            <p id="stockColumnRequestError" class="text-danger small mt-2" role="alert" hidden></p>
-            <div class="d-flex justify-content-end gap-2 mt-3">
+            <footer class="stock-column-footer">
                 <button type="button" class="btn btn-outline-secondary" data-close-stock-column>Cancel</button>
                 <button type="submit" class="btn btn-primary"><?= is_super_admin() ? 'Approve column for this unit' : 'Send to Super Admin' ?></button>
-            </div>
+            </footer>
         </form>
     </dialog>
     <?php endif; ?>
@@ -1435,6 +1574,12 @@ document.addEventListener("DOMContentLoaded", () => {
         requestForm.addEventListener('submit', async event => {
             event.preventDefault();
             if (send.disabled) return;
+            const reason = requestForm.elements.namedItem('draft_reason');
+            if (!reason.value.trim()) {
+                reason.value = '';
+                reason.reportValidity();
+                return;
+            }
             send.disabled = true;
             error.hidden = true;
             try {
