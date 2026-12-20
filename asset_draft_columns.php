@@ -55,7 +55,7 @@ if ($installed) {
         $from = "FROM asset_entry_drafts d JOIN asset_draft_column_requests c ON c.draft_id=d.id WHERE c.status='pending'";
         if ($company !== '') { $from .= ' AND d.company_code=?'; $params[] = $company; }
         if ($category) { $from .= ' AND d.category_id=?'; $params[] = $category; }
-        $columns = 'c.id AS request_id,c.label,c.field_type,c.is_required,c.reason,c.requested_at,d.id,d.company_code,d.category_name,d.brand_model,d.hardware_serial,d.stock_tag,d.requester_name';
+        $columns = 'c.id AS request_id,c.field_key,c.label,c.field_type,c.is_required,c.reason,c.requested_at,d.id,d.company_code,d.category_name,d.category_slug,d.brand_model,d.hardware_serial,d.stock_tag,d.requester_name,d.form_payload';
         $order = 'c.id ASC';
     }
     $count = $pdo->prepare('SELECT COUNT(*) ' . $from);
@@ -67,6 +67,20 @@ if ($installed) {
     $query = $pdo->prepare("SELECT $columns $from ORDER BY $order LIMIT 25 OFFSET $offset");
     $query->execute($params);
     $rows = $query->fetchAll(PDO::FETCH_ASSOC);
+    if (!$mine) {
+        $draftPositions = [];
+        foreach ($rows as &$row) {
+            if (!isset($draftPositions[$row['id']])) {
+                try { $draftPositions[$row['id']] = asset_approval_open($row['form_payload'])['draft_positions'] ?? []; }
+                catch (Throwable $error) { $draftPositions[$row['id']] = []; }
+            }
+            $position = $draftPositions[$row['id']][$row['field_key']] ?? '__last__';
+            $option = asset_draft_position_options($row['category_slug'])[$position] ?? '';
+            $row['placement'] = $position === '__last__' ? 'End of asset form' : ($option ? 'After ' . $option : 'End of asset form');
+            unset($row['form_payload']);
+        }
+        unset($row);
+    }
 }
 $page_title = $mine ? 'My Asset Drafts' : 'Column Requests';
 ?>
@@ -117,13 +131,15 @@ $page_title = $mine ? 'My Asset Drafts' : 'Column Requests';
               <tr>
                 <td><strong>#<?= (int)$r['id'] ?></strong><?php if (!$mine): ?><br><small><?= $escape($r['requester_name']) ?></small><?php endif; ?></td>
                 <td><?= $escape($companies[$r['company_code']] ?? $r['company_code']) ?><br><small><?= $escape($r['category_name']) ?></small></td>
-                <td><?= $escape($r['brand_model']) ?><?php if ($r['hardware_serial'] || $r['stock_tag']): ?><br><small><?= $escape($r['hardware_serial'] ?: $r['stock_tag']) ?></small><?php endif; ?></td>
+                <td><?= $escape($r['brand_model']) ?>
+                  <?php if ($r['stock_tag']): ?><br><small>Purbani Serial <?= $escape($r['stock_tag']) ?></small><?php endif; ?>
+                  <?php if ($r['hardware_serial']): ?><br><small>Product Serial <?= $escape($r['hardware_serial']) ?></small><?php endif; ?></td>
                 <?php if ($mine): ?>
                   <td><?php foreach (asset_draft_columns($pdo,(int)$r['id']) as $field): ?><div><?= $escape($field['label']) ?> <small class="text-secondary">· <?= $escape(ucfirst($field['status'])) ?></small></div><?php endforeach; ?></td>
                   <td><?php if ($r['state'] === 'draft'): ?><a class="btn btn-sm btn-primary" href="<?= $escape(asset_draft_entry_url($r)) ?>">Open draft</a>
                   <?php else: ?><?= $r['state'] === 'assigned' ? 'Assigned' : 'Waiting for assignment approval' ?><?php endif; ?></td>
                 <?php else: ?>
-                  <td><strong><?= $escape($r['label']) ?></strong><br><small><?= $escape(ucfirst($r['field_type'])) ?> · <?= $r['is_required'] ? 'Required' : 'Optional' ?></small>
+                  <td><strong><?= $escape($r['label']) ?></strong><br><small><?= $escape(ucfirst($r['field_type'])) ?> · <?= $r['is_required'] ? 'Required' : 'Optional' ?><br><?= $escape($r['placement']) ?></small>
                     <?php if ($r['reason'] !== ''): ?><br><?= $escape($r['reason']) ?><?php endif; ?></td>
                   <td><form method="post" class="d-flex gap-2 flex-wrap">
                     <input type="hidden" name="id" value="<?= (int)$r['request_id'] ?>">

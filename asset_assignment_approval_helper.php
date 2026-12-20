@@ -122,6 +122,9 @@ function asset_approval_submit(PDO $pdo, CentralizedPDOStatementWrapper $stateme
     $stockId = (int)$postedStockId;
     $reference = asset_approval_value($post, 'stock_in_ref_serial');
     $context = ['stock_in_id' => $stockId, 'stock_in_ref_serial' => $reference];
+    if ($stockId && is_array($post['stock_asset_column_values'] ?? null)) {
+        $context['stock_asset_column_values'] = array_filter($post['stock_asset_column_values'], 'is_string');
+    }
     if (in_array($post['system_info_enabled'] ?? null, ['0', '1'], true)) $context['system_info_enabled'] = $post['system_info_enabled'];
     if (asset_system_info_enabled($post) && is_array($post['system_info'] ?? null)) {
         $info = collect_asset_system_info($pdo, $category['slug'], $company, $post['system_info']);
@@ -265,7 +268,12 @@ function asset_approval_register(PDO $pdo, array $request): int
             || !$statement->savedAssetId() || !handle_asset_assignment_stock_out($pdo, $category, $company, $_POST, true)) {
             throw new DomainException('The asset or its stock movement could not be saved. The request is still pending.');
         }
-        return $statement->savedAssetId();
+        $assetId = $statement->savedAssetId();
+        if ($stockId) {
+            require_once __DIR__ . '/asset_serial_columns_helper.php';
+            asset_serial_stock_link($pdo, $stockId, $assetId, $context['stock_asset_column_values'] ?? []);
+        }
+        return $assetId;
     } finally {
         $_POST = $originalPost;
     }

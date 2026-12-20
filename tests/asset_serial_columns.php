@@ -1,10 +1,13 @@
 <?php
 require __DIR__ . '/qa/database.php';
 inventory_qa_connection();
+putenv('ASSET_APPROVAL_PAYLOAD_KEY=' . bin2hex(random_bytes(32)));
 session_set_save_handler(fn()=>true,fn()=>true,fn()=>'',fn()=>true,fn()=>true,fn()=>0);
 session_start();
 require __DIR__ . '/../config.php';
 require __DIR__ . '/../asset_serial_columns_helper.php';
+require_once __DIR__ . '/../service_requisition_helper.php';
+ensure_service_requisition_schema($pdo);
 
 $employee = '89989561';
 $actor = static function (string $role, string $company = 'KTL') use ($employee): void {
@@ -25,6 +28,7 @@ $actor('super_admin');
 $assets = [];
 $marker = 'QA-COLUMN-' . bin2hex(random_bytes(5));
 $draftId = 0;
+$stockColumnId = $pendingStockColumnId = $assignmentId = 0;
 $stockIds = [];
 $productId = 0;
 try {
@@ -94,12 +98,60 @@ try {
     $denied(fn()=>asset_serial_column_decide($pdo,$stale,'approved'), 'An identity change did not block approval.');
     asset_serial_column_decide($pdo,$stale,'rejected');
     $check(asset_serial_columns($pdo,$selected) === [], 'Rejected request changed the asset.');
-    echo "PASS: serial selection, duplicate serial isolation, add and delete approval, direct Super Admin edits, legacy fields and stale identity checks.\n";
+
+    $tag = 'KTL-DVR-' . $marker . '-99';
+    $hardware = $marker . '-REGISTER';
+    $pdo->prepare("INSERT INTO stock_in(product_id,company_code,unique_id,purbani_serial_number,prd_serial_number,brand_model,present_status,details_status,quantity)
+        VALUES (?,'KTL','DVR',?,?,'QA New DVR','In Stock','Completed',1)")->execute([$productId,$tag,$hardware]);
+    $stockIds[] = $registrationStockId = (int)$pdo->lastInsertId();
+    $pdo->prepare("INSERT INTO branch_stocks(product_id,company_name,current_stock) VALUES (?,'KTL',1)")->execute([$productId]);
+    $pdo->prepare("INSERT INTO employee_info(emp_id,name,company,department) VALUES (?,'QA Serial Column','KTL','IT')")->execute([$employee]);
+    $actor('admin');
+    $requestInput = ['draft_label'=>'Install Bay','draft_type'=>'number','draft_position'=>'brand_model','draft_reason'=>'Track the selected stock device'];
+    $stockColumnId = asset_serial_column_stock_request($pdo,$registrationStockId,'KTL',$requestInput);
+    $pendingStockColumnId = asset_serial_column_stock_request($pdo,$registrationStockId,'KTL',array_replace($requestInput,['draft_label'=>'Shelf Code']));
+    $denied(fn()=>asset_serial_column_stock_request($pdo,$registrationStockId,'KTL',$requestInput), 'The same Stock In field was requested twice.');
+    $denied(fn()=>asset_serial_column_stock_request($pdo,$stockIds[2],'KTL',$requestInput), 'A foreign stock unit accepted a request.');
+    $check(asset_serial_stock_fields($pdo,[$registrationStockId],'KTL') === [], 'An unapproved stock column was made editable.');
+    $actor('super_admin');
+    asset_serial_column_decide($pdo,$stockColumnId,'approved');
+    $stockFields = asset_serial_stock_fields($pdo,[$registrationStockId],'KTL')[$registrationStockId];
+    $check((int)$stockFields[0]['id'] === $stockColumnId && $stockFields[0]['position_after'] === 'brand_model', 'Stock field approval or placement was lost.');
+    $actor('admin');
+    $statement = $pdo->prepare("INSERT INTO dvr_nvr(company_code,unique_code,item_name,brand_model,prd_serial_number,present_condition,emp_id)
+        VALUES (?,?,?,?,?,'Running',?)");
+    $assignmentId = asset_approval_submit($pdo,$statement,'KTL',['KTL','DVR','DVR-NVR','QA New DVR',$hardware,$employee], [
+        'stock_in_id'=>(string)$registrationStockId,'stock_in_ref_serial'=>$tag,'existing_user_id'=>$employee,'existing_user'=>'QA Serial Column',
+        'stock_asset_column_values'=>[$stockColumnId=>'17'],
+    ]);
+    $actor('super_admin');
+    asset_approval_decide($pdo,$assignmentId,'approved','');
+    $findAsset = $pdo->prepare('SELECT id FROM assets WHERE company_code=? AND purbani_serial_number=? AND prd_serial_number=?');
+    $findAsset->execute(['KTL',$tag,$hardware]);
+    $assets[] = $newAsset = (int)$findAsset->fetchColumn();
+    $linked = asset_serial_columns($pdo,$newAsset);
+    $check($newAsset && ($linked[0]['field_ref'] ?? null) === 'asset:' . $stockColumnId && $linked[0]['field_value'] === '17'
+        && asset_serial_stock_fields($pdo,[$registrationStockId],'KTL') === [], 'Registration did not link the approved Stock In field to the new asset.');
+    asset_serial_column_decide($pdo,$pendingStockColumnId,'approved');
+    $check(in_array('asset:' . $pendingStockColumnId,array_column(asset_serial_columns($pdo,$newAsset),'field_ref'),true),
+        'A request pending at registration could not be approved for the linked asset.');
+    $check(asset_serial_columns($pdo,$sibling) === [], 'Registration copied the Stock In field to a different asset.');
+    echo "PASS: scoped asset and Stock In requests, direct edits, stale identity checks, and approved field linkage during registration.\n";
 } finally {
     $actor('super_admin');
+    if ($productId) $pdo->prepare('DELETE FROM stock_out WHERE product_id=?')->execute([$productId]);
     foreach ($stockIds as $id) $pdo->prepare('DELETE FROM stock_in WHERE id=?')->execute([$id]);
-    if ($productId) $pdo->prepare("DELETE FROM branch_stocks WHERE product_id=? AND company_name=''")->execute([$productId]);
+    if ($assignmentId) {
+        $pdo->prepare("DELETE FROM notifications WHERE module='Asset Approvals' AND related_id=?")->execute([$assignmentId]);
+        $pdo->prepare('DELETE FROM asset_assignment_approvals WHERE id=?')->execute([$assignmentId]);
+    }
+    if ($stockColumnId) $pdo->prepare('DELETE FROM asset_serial_column_requests WHERE id=?')->execute([$stockColumnId]);
+    if ($pendingStockColumnId) $pdo->prepare('DELETE FROM asset_serial_column_requests WHERE id=?')->execute([$pendingStockColumnId]);
+    if ($productId) {
+        $pdo->prepare('DELETE FROM branch_stocks WHERE product_id=?')->execute([$productId]);
+    }
     if ($draftId) $pdo->prepare('DELETE FROM asset_entry_drafts WHERE id=?')->execute([$draftId]);
     foreach ($assets as $id) $pdo->prepare('DELETE FROM assets WHERE id=?')->execute([$id]);
     $pdo->prepare("DELETE FROM admin WHERE emp_id=? AND name='QA Serial Column'")->execute([$employee]);
+    $pdo->prepare("DELETE FROM employee_info WHERE emp_id=? AND name='QA Serial Column'")->execute([$employee]);
 }

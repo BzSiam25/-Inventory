@@ -2,6 +2,7 @@
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/stock_availability_helper.php';
 require_once __DIR__ . '/stock_unit_employee_snapshot.php';
+require_once __DIR__ . '/asset_serial_columns_helper.php';
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
@@ -65,6 +66,7 @@ try {
         ':norm_tbl' => $norm_tbl ?: $norm_cat
     ]);
     $stock_in_rows = stock_rows_with_custody($pdo, $stmt_in->fetchAll(PDO::FETCH_ASSOC));
+    $approvedStockFields = asset_serial_stock_fields($pdo, array_column($stock_in_rows, 'id'), $company);
 
     foreach ($stock_in_rows as $row) {
         if (stock_unit_availability($row)['available'] < 1) continue;
@@ -101,6 +103,7 @@ try {
             'consignee_company' => $row['consignee_company'] ?? '',
             'purbani_serial_number' => $psn,
             'stock_asset_tag' => trim((string)($row['purbani_serial_number'] ?? '')),
+            'asset_columns' => $approvedStockFields[(int)$row['id']] ?? [],
             'unique_code' => $row['unique_id'] ?? '',
             'unique_id' => $row['unique_id'] ?? '',
             'prd_serial_number' => $row['prd_serial_number'] ?? '',

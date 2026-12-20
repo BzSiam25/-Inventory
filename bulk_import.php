@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/asset_serial_columns_helper.php';
 // bulk_import.php
 // Reusable inline template for bulk asset importing and complete 2026 ERP Import Wizard.
 if (!isset($action) || $action !== 'entry') {
@@ -851,7 +852,7 @@ body > div {
         <div class="entry-topbar-actions d-flex gap-2">
             <?php $serialColumnQuery = http_build_query(['company'=>$js_company_code,'category'=>$js_category]); ?>
             <?php if (inventory_can_module($pdo, 'assets')): ?>
-                <a class="btn btn-column" href="asset_serial_columns.php?<?= htmlspecialchars($serialColumnQuery, ENT_QUOTES) ?>&amp;mode=add" target="_top"><i class="fas fa-columns" aria-hidden="true"></i> Add Column</a>
+                <button type="button" class="btn btn-column" id="openStockColumnRequest" aria-haspopup="dialog" aria-controls="stockColumnRequestDialog"><i class="fas fa-columns" aria-hidden="true"></i> Add Column</button>
                 <a class="btn btn-entry-fields" href="asset_serial_columns.php?<?= htmlspecialchars($serialColumnQuery, ENT_QUOTES) ?>&amp;mode=delete" target="_top"><i class="fas fa-trash-alt" aria-hidden="true"></i> Delete Column</a>
             <?php endif; ?>
             <?php if (is_super_admin()): ?>
@@ -865,6 +866,33 @@ body > div {
             <a href="<?= htmlspecialchars($entry_url) ?>" class="btn btn-add"><i class="fa fa-plus"></i> Add New Asset</a>
         </div>
     </div>
+
+    <?php if (inventory_can_module($pdo, 'assets')): ?>
+    <p id="stockColumnRequestNotice" class="alert py-2" role="status" hidden></p>
+    <dialog id="stockColumnRequestDialog" class="entry-column-dialog" aria-labelledby="stockColumnRequestTitle"
+        data-ready="<?= asset_serial_stock_columns_installed($pdo) ? '1' : '0' ?>">
+        <form id="stockColumnRequestForm">
+            <h2 id="stockColumnRequestTitle">Add Column</h2>
+            <p class="text-secondary" id="stockColumnRequestUnit"></p>
+            <input type="hidden" name="csrf" value="<?= $draftEscape($_SESSION['asset_serial_columns_csrf'] ??= bin2hex(random_bytes(32))) ?>">
+            <div class="d-grid gap-2">
+                <label>Column Name<input class="form-control" name="draft_label" maxlength="100" required></label>
+                <label>Data Type<select class="form-select" name="draft_type"><option value="text">Text</option><option value="number">Number</option><option value="date">Date</option></select></label>
+                <label>Column Placement<select class="form-select" name="draft_position">
+                    <?php foreach (asset_draft_position_options($js_category) as $key=>$label): ?>
+                        <option value="<?= $draftEscape($key) ?>"><?= $draftEscape($key === '__last__' ? $label : 'After ' . $label) ?></option>
+                    <?php endforeach; ?>
+                </select></label>
+                <label>Reason<textarea class="form-control" name="draft_reason" rows="2" maxlength="500" <?= is_super_admin() ? '' : 'required' ?>></textarea></label>
+            </div>
+            <p id="stockColumnRequestError" class="text-danger small mt-2" role="alert" hidden></p>
+            <div class="d-flex justify-content-end gap-2 mt-3">
+                <button type="button" class="btn btn-outline-secondary" data-close-stock-column>Cancel</button>
+                <button type="submit" class="btn btn-primary"><?= is_super_admin() ? 'Approve column for this unit' : 'Send to Super Admin' ?></button>
+            </div>
+        </form>
+    </dialog>
+    <?php endif; ?>
 
     <?php if (is_super_admin()) { include __DIR__ . '/partials/entry_column_dialogs.php'; } ?>
 
@@ -929,7 +957,7 @@ body > div {
               <h4 class="h6 fw-bold">Draft #<?= (int)$entryDraft['id'] ?> · Extra fields</h4>
               <div class="row g-3 mb-3">
                 <?php foreach ($entryDraftColumns as $draftColumn): ?>
-                  <div class="col-12 col-lg-6">
+                  <div class="col-12 col-lg-6"<?php if ($draftColumn['status'] === 'approved'): ?> data-draft-after="<?= $draftEscape($entryDraftValues['draft_positions'][$draftColumn['field_key']] ?? '__last__') ?>"<?php endif; ?>>
                     <?php if ($draftColumn['status'] === 'approved'): ?>
                       <label class="form-label" for="assetDraftField<?= (int)$draftColumn['id'] ?>"><?= $draftEscape($draftColumn['label']) ?><?php if ($draftColumn['is_required']): ?> <span class="text-danger" aria-hidden="true">*</span><?php endif; ?></label>
                       <input class="form-control" id="assetDraftField<?= (int)$draftColumn['id'] ?>" name="asset_draft_values[<?= (int)$draftColumn['id'] ?>]"
@@ -948,6 +976,11 @@ body > div {
               <div class="row g-2 align-items-end mt-2">
                 <label class="col-md-4">Field name<input class="form-control" name="draft_label" maxlength="100"></label>
                 <label class="col-md-3">Field type<select class="form-select" name="draft_type"><option value="text">Text</option><option value="number">Number</option><option value="date">Date</option></select></label>
+                <label class="col-md-5">Column Placement<select class="form-select" name="draft_position">
+                  <?php foreach (asset_draft_position_options($js_category) as $key=>$label): ?>
+                    <option value="<?= $draftEscape($key) ?>"><?= $draftEscape($key === '__last__' ? $label : 'After ' . $label) ?></option>
+                  <?php endforeach; ?>
+                </select></label>
                 <label class="col-md-3 mb-2"><input class="form-check-input" type="checkbox" name="draft_required" value="1"> Required when assigning</label>
                 <label class="col-12">Why is it needed? <span class="text-secondary">(optional)</span><textarea class="form-control" name="draft_reason" maxlength="500" rows="2"></textarea></label>
                 <div class="col-12"><button class="btn btn-sm btn-outline-primary" type="button" data-send-draft-request>Send field request</button></div>
@@ -1352,8 +1385,106 @@ document.addEventListener("DOMContentLoaded", () => {
     stickyFooter.appendChild(resetBtn);
     stickyFooter.appendChild(submitBtn);
     const draftFields = document.getElementById('erpAssetDraftFields');
-    if (draftFields) formElement.appendChild(draftFields.content.cloneNode(true));
+    if (draftFields) {
+        formElement.appendChild(draftFields.content.cloneNode(true));
+        const anchors = new Map(formControls.map(control => [control.fieldKey, control.element]));
+        formElement.querySelectorAll('[data-draft-after]').forEach(field => {
+            const key = field.dataset.draftAfter;
+            const anchor = anchors.get(key);
+            if (!anchor) return;
+            field.className = 'erp-field-group';
+            anchor.after(field);
+            anchors.set(key, field);
+        });
+    }
     formElement.appendChild(stickyFooter);
+    const columnButton = document.getElementById('openStockColumnRequest');
+    const columnDialog = document.getElementById('stockColumnRequestDialog');
+    if (columnButton && columnDialog) {
+        const requestForm = document.getElementById('stockColumnRequestForm');
+        const notice = document.getElementById('stockColumnRequestNotice');
+        const error = document.getElementById('stockColumnRequestError');
+        const send = requestForm.querySelector('button[type="submit"]');
+        const stockSelector = formElement.querySelector('#stock_in_item_selector');
+        let endpoint;
+        function showNotice(message, type) {
+            notice.textContent = message;
+            notice.className = `alert alert-${type} py-2`;
+            notice.hidden = false;
+        }
+        columnButton.addEventListener('click', () => {
+            notice.hidden = true;
+            if (columnDialog.dataset.ready !== '1') {
+                showNotice('The Stock In column request schema update is required.', 'warning');
+                return;
+            }
+            const stock = formElement.elements.namedItem('stock_in_id')?.value;
+            if (!stock) {
+                showNotice('Select a unit from Available Stock first.', 'warning');
+                return;
+            }
+            const company = formElement.elements.namedItem('company_code')?.value || <?= json_encode($js_company_code, JSON_HEX_TAG) ?>;
+            const category = <?= json_encode($js_category, JSON_HEX_TAG) ?>;
+            endpoint = 'asset_serial_columns.php?' + new URLSearchParams({stock, company, category, inline:'1', mode:'add'});
+            requestForm.reset();
+            error.hidden = true;
+            document.getElementById('stockColumnRequestUnit').textContent = stockSelector?.selectedOptions[0]?.textContent || formElement.elements.namedItem('stock_in_ref_serial')?.value || '';
+            columnDialog.showModal();
+        });
+        columnDialog.querySelector('[data-close-stock-column]').addEventListener('click', () => columnDialog.close());
+        requestForm.addEventListener('submit', async event => {
+            event.preventDefault();
+            if (send.disabled) return;
+            send.disabled = true;
+            error.hidden = true;
+            try {
+                const response = await fetch(endpoint, {method:'POST', body:new FormData(requestForm), credentials:'same-origin'});
+                const data = await response.json();
+                if (!response.ok) throw new Error(data.message);
+                if (Array.isArray(data.fields)) formElement.dispatchEvent(new CustomEvent('stock-asset-columns', {detail:data.fields}));
+                columnDialog.close();
+                showNotice(data.message, 'success');
+            } catch (failure) {
+                error.textContent = failure instanceof SyntaxError ? 'Could not send the request. Refresh Add Asset and try again.' : failure.message;
+                error.hidden = false;
+            } finally {
+                send.disabled = false;
+            }
+        });
+    }
+    formElement.addEventListener('stock-asset-columns', event => {
+        const previousValues = new Map([...formElement.querySelectorAll('[data-stock-asset-column] input')].map(input => [input.name, input.value]));
+        formElement.querySelectorAll('[data-stock-asset-column]').forEach(field => field.remove());
+        const anchors = new Map(formControls.map(control => [control.fieldKey, control.element]));
+        const trailing = document.createElement('div');
+        trailing.className = 'erp-input-grid mx-3 mb-3';
+        trailing.dataset.stockAssetColumn = '';
+        for (const field of event.detail) {
+            const row = document.createElement('div');
+            row.className = 'erp-field-group';
+            row.dataset.stockAssetColumn = '';
+            const label = document.createElement('label');
+            const input = document.createElement('input');
+            input.id = `stockAssetColumn${field.id}`;
+            input.name = `stock_asset_column_values[${field.id}]`;
+            input.value = previousValues.get(input.name) || '';
+            input.type = field.field_type;
+            input.className = 'erp-input';
+            if (field.field_type === 'number') input.step = 'any';
+            if (field.field_type === 'text') input.maxLength = 2000;
+            label.htmlFor = input.id;
+            label.textContent = field.label;
+            row.append(label, input);
+            const anchor = anchors.get(field.position_after);
+            if (anchor) {
+                anchor.after(row);
+                anchors.set(field.position_after, row);
+            } else {
+                trailing.append(row);
+            }
+        }
+        if (trailing.childElementCount) stickyFooter.before(trailing);
+    });
     if (draftFields) {
         const sendDraft = document.createElement('button');
         sendDraft.type = 'submit';

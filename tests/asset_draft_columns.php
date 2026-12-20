@@ -8,6 +8,7 @@ session_set_save_handler(fn()=>true,fn()=>true,fn()=>'',fn()=>true,fn()=>true,fn
 session_start();
 require __DIR__ . '/../config.php';
 require_once __DIR__ . '/../custom_columns_helper.php';
+require_once __DIR__ . '/../asset_serial_columns_helper.php';
 
 function draft_check(bool $condition, string $message): void
 {
@@ -30,6 +31,7 @@ $reviewer = (string)random_int(97600000, 97699999);
 $companyUser = ['logged_in'=>true,'emp_id'=>$requester,'name'=>$fixture,'role'=>'admin','is_admin'=>1,'factory_name'=>'KTL','auth_source'=>'company'];
 $superUser = ['logged_in'=>true,'emp_id'=>$reviewer,'role'=>'super_admin','is_super_admin'=>1,'is_admin'=>1];
 $draftIds = $requestIds = $approvalIds = [];
+$stockId = $productId = 0;
 $query = static function (string $sql,array $values=[]) use ($pdo) {
     $stmt=$pdo->prepare($sql);$stmt->execute($values);return $stmt->fetchColumn();
 };
@@ -38,6 +40,31 @@ try {
     $pdo->prepare("INSERT INTO employee_info(emp_id,name,company,department,section) VALUES (?,?,'KTL','IT','Operations')")->execute([$requester,$fixture]);
     $_SESSION = $companyUser;
     $category = asset_draft_category($pdo,'laptop','laptop');
+    $pdo->prepare("INSERT INTO admin(emp_id,name,password,role,factory_name,module_permissions) VALUES (?,?,'unused','admin','KTL',?)")
+        ->execute([$requester,$fixture,inventory_encode_permissions(['assets','asset_drafts'])]);
+    $productId = stock_catalog_product($pdo, 'QA Laptop ' . $fixture, 'Laptop', 'Serialized Asset');
+    $pdo->prepare("INSERT INTO stock_in(product_id,company_code,unique_id,purbani_serial_number,prd_serial_number,brand_model,present_status,details_status,quantity)
+        VALUES (?,'KTL','LP',?,?,'QA Laptop','In Stock','Completed',1)")->execute([$productId,"KTL-LP-$fixture","$fixture-STOCK"]);
+    $stockId = (int)$pdo->lastInsertId();
+    $unit = asset_serial_column_stock_target($pdo,$stockId,'KTL','laptop');
+    $stockInput = ['draft_label'=>'Inventory Note','draft_type'=>'text','draft_position'=>'brand_model','draft_reason'=>'Track this individual stock unit',
+        'brand_model'=>$unit['brand_model'],'stock_in_id'=>(string)$stockId,'stock_in_ref_serial'=>$unit['purbani_serial_number'],'prd_serial_number'=>$unit['prd_serial_number']];
+    $legacyStockRequest = fn(array $input) => asset_draft_request_column($pdo,'KTL',$category,'laptop.php',$input,true);
+    draft_refuse(fn()=>$legacyStockRequest(array_replace($stockInput,['draft_reason'=>''])),'reason');
+    draft_refuse(fn()=>$legacyStockRequest(array_replace($stockInput,['draft_position'=>'does_not_exist'])),'placement');
+    $stockDraft = $legacyStockRequest($stockInput);
+    $draftIds[] = (int)$stockDraft['id'];
+    $stockRequest = asset_draft_columns($pdo,(int)$stockDraft['id'])[0];
+    $requestIds[] = (int)$stockRequest['id'];
+    draft_check((int)$stockDraft['stock_id'] === $stockId && $stockDraft['hardware_serial'] === "$fixture-STOCK"
+        && asset_approval_open($stockDraft['form_payload'])['draft_positions'][$stockRequest['field_key']] === 'brand_model', 'Stock identity or placement was not preserved.');
+    draft_refuse(fn()=>$legacyStockRequest($stockInput),'already has a request');
+    $sameStockDraft = $legacyStockRequest(array_replace($stockInput,['draft_label'=>'Shelf Code','draft_position'=>'prd_serial_number']));
+    draft_check($sameStockDraft['id'] === $stockDraft['id'] && count(asset_draft_columns($pdo,(int)$stockDraft['id'])) === 2, 'Requests for one stock unit did not reuse the owner draft.');
+    $_SESSION = $superUser;
+    asset_draft_decide_column($pdo,(int)$stockRequest['id'],'approved');
+    draft_check($query('SELECT COUNT(*) FROM assets WHERE prd_serial_number=?',["$fixture-STOCK"]) == 0, 'Approving a stock field registered the asset.');
+    $_SESSION = $companyUser;
     $columnsBefore = get_custom_columns($pdo,'laptop','KTL');
     $input = ['brand_model'=>$fixture,'prd_serial_number'=>"$fixture-A",'draft_label'=>'Rack Number','draft_type'=>'number',
         'draft_required'=>'1','draft_reason'=>'To locate this particular laptop','system_info'=>['vnc_password'=>"secret-$fixture"]];
@@ -94,9 +121,12 @@ try {
     }
     foreach ($requestIds as $id) $query("DELETE FROM notifications WHERE module='Asset Draft Columns' AND related_id=?",[$id]);
     foreach ($draftIds as $id) $query('DELETE FROM asset_entry_drafts WHERE id=?',[$id]);
+    if ($stockId) $query('DELETE FROM stock_in WHERE id=?',[$stockId]);
+    if ($productId) $query("DELETE FROM branch_stocks WHERE product_id=? AND company_name=''",[$productId]);
     $query('DELETE FROM assets WHERE brand_model=?',[$fixture]);
     $query('DELETE FROM stock_out WHERE remarks LIKE ?',['%'.$fixture.'%']);
     $query('DELETE FROM employee_info WHERE emp_id=?',[$requester]);
+    $query('DELETE FROM admin WHERE emp_id=?',[$requester]);
 }
 
 echo "PASS: draft-only fields, Super Admin review, company-scoped notifications, and independent assignment approval.\n";

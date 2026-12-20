@@ -7,6 +7,7 @@ $super = is_super_admin();
 $review = ($_GET['view'] ?? '') === 'review';
 if ($review && !$super) { http_response_code(403); exit('Super Admin access is required.'); }
 $assetId = max(0, (int)($_GET['asset'] ?? 0));
+$stockId = max(0, (int)($_GET['stock'] ?? 0));
 $mode = ($_GET['mode'] ?? '') === 'delete' ? 'delete' : 'add';
 $companies = get_factory_names();
 $company = $super ? asset_draft_read($_GET, 'company') : get_user_company();
@@ -17,6 +18,38 @@ $installed = asset_serial_columns_installed($pdo);
 $_SESSION['asset_serial_columns_csrf'] ??= bin2hex(random_bytes(32));
 $notice = $_SESSION['asset_serial_column_notice'] ?? null;
 unset($_SESSION['asset_serial_column_notice']);
+$stockUnit = null;
+$hasStockColumnAccess = inventory_can_module($pdo, 'assets');
+$canRequestStockColumn = $hasStockColumnAccess && asset_serial_stock_columns_installed($pdo);
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_GET['inline'] ?? '') === '1') {
+    header('Content-Type: application/json; charset=utf-8');
+    if (!hash_equals($_SESSION['asset_serial_columns_csrf'], asset_draft_read($_POST, 'csrf'))) {
+        http_response_code(403);
+        echo json_encode(['message'=>'Refresh Add Asset before submitting.']);
+        exit;
+    }
+    try {
+        if (!$canRequestStockColumn) throw new DomainException('Stock In column requests are unavailable.');
+        $requestId = asset_serial_column_stock_request($pdo, $stockId, $company, $_POST);
+        echo json_encode([
+            'message'=>$super ? 'Column approved for this stock unit.' : "Column request #$requestId sent to Super Admin.",
+            'fields'=>$super ? (asset_serial_stock_fields($pdo, [$stockId], $company)[$stockId] ?? []) : null,
+        ], JSON_INVALID_UTF8_SUBSTITUTE);
+    } catch (Throwable $error) {
+        if (!$error instanceof DomainException) error_log('Add Asset column request: ' . $error->getMessage());
+        http_response_code($error instanceof DomainException ? 422 : 500);
+        echo json_encode(['message'=>$error instanceof DomainException ? $error->getMessage() : 'Could not save the column request. Try again.']);
+    }
+    exit;
+}
+if ($installed && !$review && !$assetId && $stockId && $mode === 'add') {
+    try {
+        $stockUnit = asset_serial_column_stock_target($pdo, $stockId, $company, $category);
+    } catch (DomainException $error) {
+        http_response_code(404);
+        $notice = ['warning', $error->getMessage()];
+    }
+}
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!hash_equals($_SESSION['asset_serial_columns_csrf'], asset_draft_read($_POST, 'csrf'))) {
@@ -28,6 +61,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($review) {
             asset_serial_column_decide($pdo, (int)($_POST['request'] ?? 0), asset_draft_read($_POST, 'decision'));
             $_SESSION['asset_serial_column_notice'] = ['success', 'Request reviewed.'];
+        } elseif ($stockId && !$assetId && $mode === 'add') {
+            if (!$stockUnit) throw new DomainException('The selected Stock In unit is unavailable.');
+            $requestId = asset_serial_column_stock_request($pdo, $stockId, $stockUnit['company_code'], $_POST);
+            $_SESSION['asset_serial_column_notice'] = ['success', $super ? 'Column approved for this stock unit.' : "Column request #$requestId sent to Super Admin."];
+            header('Location: asset_serial_columns.php?' . http_build_query(['mode'=>'add','stock'=>$stockId,'company'=>$stockUnit['company_code'],'category'=>$stockUnit['category_slug']]), true, 303);
+            exit;
         } else {
             $action = asset_draft_read($_POST, 'operation');
             asset_serial_column_submit($pdo, $assetId, $action, $_POST);
@@ -72,12 +111,16 @@ if ($installed && $review) {
     $query->execute([$match,$match,$company,$company,$category,$category]);
     $results = $query->fetchAll(PDO::FETCH_ASSOC);
     $stockResults = asset_serial_column_stock_matches($pdo, $match, $company, $category);
+    if ($mode === 'add' && $canRequestStockColumn && $stockResults) {
+        require_once __DIR__ . '/stock_availability_helper.php';
+        $stockResults = stock_rows_with_custody($pdo, $stockResults);
+    }
 }
 $h = static fn($value): string => htmlspecialchars((string)$value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 $assetUrl = static fn(int $id): string => 'asset_serial_columns.php?' . http_build_query(['asset'=>$id,'mode'=>$mode]);
-$page_title = $review ? 'Registered Asset Column Requests' : 'Asset Columns';
+$page_title = $review ? 'Column Requests' : 'Asset Columns';
 $page_icon = 'fas fa-columns';
-$page_subtitle = $review ? 'Review field changes for individual registered assets.' : 'Manage extra fields for a specific serial number.';
+$page_subtitle = $review ? 'Review field changes for Stock In units and registered assets.' : 'Manage extra fields for a specific serial number.';
 $types = ['text'=>'Text','number'=>'Number','date'=>'Date'];
 $csrf = $h($_SESSION['asset_serial_columns_csrf']);
 ?>
@@ -98,19 +141,21 @@ $csrf = $h($_SESSION['asset_serial_columns_csrf']);
         <?php if ($notice): ?><p class="alert alert-<?= $h($notice[0]) ?>" role="status"><?= $h($notice[1]) ?></p><?php endif; ?>
         <?php if (!$installed): ?><p class="alert alert-warning">The registered asset column migration is required.</p>
         <?php elseif ($review): ?>
-            <a class="btn btn-sm btn-outline-primary mb-3" href="asset_draft_columns.php">Review draft column requests</a>
-            <?php if (!$requests): ?><p class="border rounded bg-white p-3">No pending registered asset column requests.</p><?php endif; ?>
+            <?php if (asset_draft_columns_installed($pdo)): ?><a class="btn btn-sm btn-outline-primary mb-3" href="asset_draft_columns.php">Review draft requests</a><?php endif; ?>
+            <?php if (!$requests): ?><p class="border rounded bg-white p-3">No pending asset column requests.</p><?php endif; ?>
             <?php foreach ($requests as $request): $device = json_decode($request['asset_snapshot'], true, 512, JSON_THROW_ON_ERROR); ?>
                 <article class="border rounded bg-white p-3 mb-3">
                     <h2 class="h6 fw-bold"><?= $request['operation'] === 'add' ? 'Add' : 'Delete' ?> column · <?= $h($request['label']) ?></h2>
                     <div><?= $h($companies[$device['company_code']] ?? $device['company_code']) ?> · <?= $h($device['category_name']) ?> · <?= $h($device['item_name']) ?> <?= $h($device['brand_model']) ?></div>
                     <div class="small mt-1"><strong>Purbani Serial</strong> <?= $h($device['purbani_serial_number'] ?: '—') ?> · <strong>Product Serial</strong> <?= $h($device['prd_serial_number'] ?: '—') ?></div>
-                    <p class="small my-2">Requested by <?= $h($request['requester_name']) ?> · <?= $h($types[$request['field_type']]) ?><br><strong>Reason</strong> <?= $h($request['reason']) ?></p>
+                    <p class="small my-2">Requested by <?= $h($request['requester_name']) ?> · <?= $h($types[$request['field_type']]) ?><br><strong>Reason</strong> <?= $h($request['reason']) ?>
+                    <?php if (!empty($request['position_after'])): $position = $request['position_after']; ?><br><strong>Placement</strong> <?= $h($position === '__last__' ? 'End of asset form' : 'After ' . (asset_draft_position_options($device['slug'])[$position] ?? $position)) ?><?php endif; ?></p>
                     <form method="post" class="d-flex flex-wrap gap-2">
                         <input type="hidden" name="csrf" value="<?= $csrf ?>"><input type="hidden" name="request" value="<?= (int)$request['id'] ?>">
                         <button class="btn btn-primary btn-sm" name="decision" value="approved">Approve and apply</button>
                         <button class="btn btn-outline-danger btn-sm" name="decision" value="rejected">Reject</button>
-                        <a class="btn btn-outline-secondary btn-sm" href="<?= $h($assetUrl((int)$request['asset_id'])) ?>">View asset</a>
+                        <?php if ($request['asset_id']): ?><a class="btn btn-outline-secondary btn-sm" href="<?= $h($assetUrl((int)$request['asset_id'])) ?>">View asset</a>
+                        <?php elseif ($request['stock_in_id'] ?? null): ?><a class="btn btn-outline-secondary btn-sm" href="?<?= $h(http_build_query(['mode'=>'add','stock'=>$request['stock_in_id'],'company'=>$device['company_code']])) ?>">View Stock In unit</a><?php endif; ?>
                     </form>
                 </article>
             <?php endforeach; ?>
@@ -118,6 +163,26 @@ $csrf = $h($_SESSION['asset_serial_columns_csrf']);
                 <?php if ($page > 1): ?><a href="?view=review&amp;page=<?= $page - 1 ?>">Previous</a><?php endif; ?>
                 <?php if ($hasNext): ?><a href="?view=review&amp;page=<?= $page + 1 ?>">Next</a><?php endif; ?>
             </nav>
+        <?php elseif ($stockUnit): ?>
+            <section class="border rounded bg-white p-3 mb-3">
+                <h2 class="h5 fw-bold"><?= $h($stockUnit['purbani_serial_number']) ?></h2>
+                <p class="mb-0"><?= $h($stockUnit['company_code']) ?> · <?= $h($stockUnit['product_name']) ?> · <?= $h($stockUnit['brand_model']) ?> · Product Serial <?= $h($stockUnit['prd_serial_number'] ?: '—') ?></p>
+            </section>
+            <section class="border rounded bg-white p-3">
+                <h2 class="h6 fw-bold">Request Add Column</h2>
+                <form method="post" class="row g-3">
+                    <input type="hidden" name="csrf" value="<?= $csrf ?>">
+                    <label class="col-md-5">Column Name<input class="form-control" name="draft_label" maxlength="100" required></label>
+                    <label class="col-md-3">Data Type<select class="form-select" name="draft_type"><?php foreach ($types as $key=>$label): ?><option value="<?= $h($key) ?>"><?= $h($label) ?></option><?php endforeach; ?></select></label>
+                    <label class="col-md-4">Column Placement<select class="form-select" name="draft_position">
+                        <?php foreach (asset_draft_position_options($stockUnit['category_slug']) as $key=>$label): ?>
+                            <option value="<?= $h($key) ?>"><?= $h($key === '__last__' ? $label : 'After ' . $label) ?></option>
+                        <?php endforeach; ?>
+                    </select></label>
+                    <label class="col-12">Reason<textarea class="form-control" name="draft_reason" rows="3" maxlength="500" <?= $super ? '' : 'required' ?>></textarea></label>
+                    <div class="col-12"><button class="btn btn-primary"><?= $super ? 'Approve column for this unit' : 'Send to Super Admin' ?></button></div>
+                </form>
+            </section>
         <?php elseif (!$asset): ?>
             <form method="get" class="border rounded bg-white p-3 mb-3 d-flex flex-wrap align-items-end gap-2">
                 <input type="hidden" name="mode" value="<?= $h($mode) ?>">
@@ -141,11 +206,19 @@ $csrf = $h($_SESSION['asset_serial_columns_csrf']);
                 <section class="border rounded bg-white mt-3" aria-labelledby="stock-results-title">
                     <div class="border-bottom p-3">
                         <h2 id="stock-results-title" class="h6 fw-bold mb-1">Stock In results</h2>
-                        <p class="small text-secondary mb-0">Register a stock unit through Add Asset to manage its columns here.</p>
+                        <?php if ($mode === 'add'): ?>
+                            <?php if ($canRequestStockColumn): ?>
+                                <p class="small text-secondary mb-0">Request an extra field for an available stock unit before registering it.</p>
+                            <?php elseif ($hasStockColumnAccess): ?>
+                                <p class="small text-warning-emphasis mb-0">Install the Stock In column request schema update to enable requests.</p>
+                            <?php else: ?>
+                                <p class="small text-secondary mb-0">Asset management access is required to request a column for stock.</p>
+                            <?php endif; ?>
+                        <?php endif; ?>
                     </div>
                     <div class="table-responsive">
                         <table class="table align-middle mb-0">
-                            <thead class="table-light"><tr><th scope="col">Purbani Serial</th><th scope="col">Product Serial</th><th scope="col">Item / Model</th><th scope="col">Office</th><th scope="col">Status</th><th scope="col">Quantity</th></tr></thead>
+                            <thead class="table-light"><tr><th scope="col">Purbani Serial</th><th scope="col">Product Serial</th><th scope="col">Item / Model</th><th scope="col">Office</th><th scope="col">Status</th><th scope="col">Quantity</th><?php if ($mode === 'add' && $canRequestStockColumn): ?><th scope="col">Action</th><?php endif; ?></tr></thead>
                             <tbody><?php foreach ($stockResults as $unit): ?>
                                 <tr>
                                     <td class="fw-semibold"><?= $h($unit['purbani_serial_number'] ?: '—') ?></td>
@@ -154,6 +227,11 @@ $csrf = $h($_SESSION['asset_serial_columns_csrf']);
                                     <td><?= $h($unit['company_code']) ?></td>
                                     <td><?= $h($unit['present_status'] ?: '—') ?></td>
                                     <td><?= $h($unit['quantity']) ?></td>
+                                    <?php if ($mode === 'add' && $canRequestStockColumn): ?><td>
+                                        <?php if ($unit['category_slug'] && $unit['purbani_serial_number'] && stock_unit_availability($unit)['available'] > 0): ?>
+                                            <a class="btn btn-sm btn-outline-primary" href="?<?= $h(http_build_query(['mode'=>'add','stock'=>$unit['id'],'company'=>$unit['company_code'],'category'=>$unit['category_slug']])) ?>">Request Add Column</a>
+                                        <?php else: ?>—<?php endif; ?>
+                                    </td><?php endif; ?>
                                 </tr>
                             <?php endforeach; ?></tbody>
                         </table>

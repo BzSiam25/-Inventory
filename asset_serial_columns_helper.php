@@ -8,6 +8,14 @@ function asset_serial_columns_installed(PDO $pdo): bool
     return $cache[$pdo] ??= (bool)$pdo->query("SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='asset_serial_column_requests'")->fetchColumn();
 }
 
+function asset_serial_stock_columns_installed(PDO $pdo): bool
+{
+    static $cache;
+    $cache ??= new WeakMap();
+    return $cache[$pdo] ??= (int)$pdo->query("SELECT COUNT(*) FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='asset_serial_column_requests' AND COLUMN_NAME IN ('stock_in_id','position_after')")->fetchColumn() === 2;
+}
+
 function asset_serial_column_device(PDO $pdo, int $assetId, bool $lock = false): array
 {
     $query = $pdo->prepare('SELECT a.id,a.company_code,a.category_id,c.name AS category_name,c.slug,a.item_name,a.brand_model,
@@ -19,14 +27,15 @@ function asset_serial_column_device(PDO $pdo, int $assetId, bool $lock = false):
     return $asset;
 }
 
-function asset_serial_column_stock_matches(PDO $pdo, string $match, string $company, string $category): array
+function asset_serial_column_stock_matches(PDO $pdo, string $match, string $company, string $category, int $stockId = 0): array
 {
     if ((!is_super_admin() && $company === '') || ($company !== '' && !check_company_access($company))) return [];
     $categoryKey = strtolower(preg_replace('/[^a-z0-9]/i', '', $category));
-    $query = $pdo->prepare("SELECT s.company_code,s.purbani_serial_number,s.prd_serial_number,s.brand_model,
-        s.present_status,s.quantity,p.product_name,COALESCE(c.name,p.category) AS category_name
+    $identity = $stockId ? 's.id=?' : "(s.purbani_serial_number LIKE ? ESCAPE '!' OR s.prd_serial_number LIKE ? ESCAPE '!')";
+    $params = $stockId ? [$stockId] : [$match,$match];
+    $query = $pdo->prepare("SELECT s.*,p.product_name,c.id AS category_id,c.slug AS category_slug,COALESCE(c.name,p.category) AS category_name
         FROM stock_in s LEFT JOIN stock_catalog p ON p.id=s.product_id LEFT JOIN categories c ON c.id=p.category_id
-        WHERE (s.purbani_serial_number LIKE ? ESCAPE '!' OR s.prd_serial_number LIKE ? ESCAPE '!')
+        WHERE $identity
         AND (?='' OR s.company_code=?)
         AND (?='' OR ? IN (
             LOWER(REPLACE(REPLACE(REPLACE(c.slug,'-',''),'_',''),' ','')),
@@ -38,8 +47,92 @@ function asset_serial_column_stock_matches(PDO $pdo, string $match, string $comp
             AND s.purbani_serial_number<>'' AND a.purbani_serial_number=s.purbani_serial_number
         )
         ORDER BY s.purbani_serial_number,s.id DESC LIMIT 30");
-    $query->execute([$match,$match,$company,$company,$categoryKey,$categoryKey]);
+    $query->execute([...$params,$company,$company,$categoryKey,$categoryKey]);
     return $query->fetchAll(PDO::FETCH_ASSOC);
+}
+
+function asset_serial_column_stock_target(PDO $pdo, int $stockId, string $company, string $category, bool $lock = false): array
+{
+    if ($stockId < 1 || !inventory_can_module($pdo, 'assets') || !asset_serial_stock_columns_installed($pdo)) throw new DomainException('Stock In column requests are unavailable.');
+    if ($lock) {
+        $query = $pdo->prepare('SELECT id FROM stock_in WHERE id=? FOR UPDATE');
+        $query->execute([$stockId]);
+        if (!$query->fetchColumn()) throw new DomainException('The selected Stock In unit is unavailable.');
+    }
+    $unit = asset_serial_column_stock_matches($pdo, '', $company, $category, $stockId)[0] ?? null;
+    if (!$unit || !$unit['category_slug'] || trim((string)$unit['purbani_serial_number']) === '') throw new DomainException('The selected Stock In unit is unavailable.');
+    require_once __DIR__ . '/stock_availability_helper.php';
+    if (stock_unit_availability(stock_rows_with_custody($pdo, [$unit])[0])['available'] < 1) throw new DomainException('This Stock In unit is unavailable for column requests.');
+    return $unit;
+}
+
+function asset_serial_column_stock_request(PDO $pdo, int $stockId, string $company, array $input): int
+{
+    if (empty($_SESSION['emp_id'])) throw new DomainException('Sign in before requesting a column.');
+    $label = asset_draft_read($input, 'draft_label');
+    $key = custom_column_key($label);
+    $type = asset_draft_read($input, 'draft_type');
+    $reason = asset_draft_read($input, 'draft_reason');
+    $position = asset_draft_read($input, 'draft_position') ?: '__last__';
+    $direct = is_super_admin();
+    if ($key === '' || mb_strlen($label) > 100 || !in_array($type, ['text','number','date'], true)) throw new DomainException('Enter a column name and a valid data type.');
+    if ((!$direct && $reason === '') || mb_strlen($reason) > 500) throw new DomainException('Enter a reason of up to 500 characters.');
+    if (asset_system_info_cell_is_secret($key, $label)) throw new DomainException('Use System Info for credentials or passwords.');
+    $pdo->beginTransaction();
+    try {
+        $unit = asset_serial_column_stock_target($pdo, $stockId, $company, '', true);
+        $snapshot = asset_serial_column_stock_snapshot($unit);
+        if (!isset(asset_draft_position_options($snapshot['slug'])[$position])) throw new DomainException('Select a valid column placement.');
+        $active = asset_serial_stock_fields($pdo, [$stockId], $unit['company_code'])[$stockId] ?? [];
+        asset_serial_column_check_add($pdo, $snapshot, $key, $active);
+        $query = $pdo->prepare('INSERT INTO asset_serial_column_requests (stock_in_id,company_code,asset_snapshot,operation,field_key,label,field_type,
+            position_after,reason,requested_by,requester_name,status,pending_key,decided_at,decided_by)
+            VALUES (?,?,?,\'add\',?,?,?,?,?,?,?,?,?,IF(? IS NULL,NULL,NOW()),?)');
+        $actor = (string)$_SESSION['emp_id'];
+        $query->execute([$stockId,$unit['company_code'],json_encode($snapshot,JSON_THROW_ON_ERROR),$key,$label,$type,$position,$reason,
+            $actor,$_SESSION['name'] ?? $actor,$direct ? 'approved' : 'pending',$direct ? null : $key,$direct ? $actor : null,$direct ? $actor : null]);
+        $id = (int)$pdo->lastInsertId();
+        $pdo->commit();
+        return $id;
+    } catch (Throwable $error) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        if ($error instanceof PDOException && (int)($error->errorInfo[1] ?? 0) === 1062) throw new DomainException('This stock unit already has a pending request for this field.');
+        throw $error;
+    }
+}
+
+function asset_serial_column_stock_snapshot(array $unit): array
+{
+    return array_intersect_key($unit, array_flip(['company_code','category_id','category_name','brand_model','purbani_serial_number','prd_serial_number']))
+        + ['slug'=>$unit['category_slug'], 'item_name'=>$unit['product_name']];
+}
+
+function asset_serial_stock_fields(PDO $pdo, array $stockIds, string $company): array
+{
+    if (!$stockIds || !asset_serial_stock_columns_installed($pdo)) return [];
+    $marks = implode(',', array_fill(0, count($stockIds), '?'));
+    $query = $pdo->prepare("SELECT id,stock_in_id,field_key,label,field_type,position_after FROM asset_serial_column_requests
+        WHERE company_code=? AND stock_in_id IN ($marks) AND asset_id IS NULL AND operation='add' AND status='approved' ORDER BY id");
+    $query->execute([$company, ...$stockIds]);
+    $byStock = [];
+    foreach ($query->fetchAll(PDO::FETCH_ASSOC) as $row) $byStock[(int)$row['stock_in_id']][] = $row;
+    return $byStock;
+}
+
+function asset_serial_stock_link(PDO $pdo, int $stockId, int $assetId, array $values): void
+{
+    if (!$stockId || !asset_serial_stock_columns_installed($pdo)) return;
+    $asset = asset_serial_column_device($pdo, $assetId, true);
+    $query = $pdo->prepare('SELECT * FROM asset_serial_column_requests WHERE stock_in_id=? AND company_code=? AND asset_id IS NULL ORDER BY id FOR UPDATE');
+    $query->execute([$stockId,$asset['company_code']]);
+    $update = $pdo->prepare('UPDATE asset_serial_column_requests SET asset_id=?,field_value=? WHERE id=? AND asset_id IS NULL');
+    foreach ($query->fetchAll(PDO::FETCH_ASSOC) as $request) {
+        $snapshot = json_decode($request['asset_snapshot'], true, 512, JSON_THROW_ON_ERROR);
+        if ((int)$snapshot['category_id'] !== (int)$asset['category_id'] || $snapshot['purbani_serial_number'] !== $asset['purbani_serial_number']
+            || (!empty($snapshot['prd_serial_number']) && $snapshot['prd_serial_number'] !== $asset['prd_serial_number'])) continue;
+        $value = $request['status'] === 'approved' ? asset_serial_column_value($request['field_type'], asset_draft_read($values,(string)$request['id'])) : null;
+        $update->execute([$assetId,$value,$request['id']]);
+    }
 }
 
 function asset_serial_columns(PDO $pdo, int $assetId, bool $includeLegacy = true): array
@@ -146,23 +239,30 @@ function asset_serial_column_decide(PDO $pdo, int $id, string $decision): void
     if (!is_super_admin() || empty($_SESSION['emp_id']) || !in_array($decision, ['approved','rejected'], true) || !asset_serial_columns_installed($pdo)) {
         throw new DomainException('Super Admin review is required.');
     }
-    $target = $pdo->prepare('SELECT asset_id FROM asset_serial_column_requests WHERE id=?');
+    $target = $pdo->prepare('SELECT * FROM asset_serial_column_requests WHERE id=?');
     $target->execute([$id]);
-    $assetId = (int)$target->fetchColumn();
-    if (!$assetId) throw new DomainException('This request is unavailable or already reviewed.');
+    $initial = $target->fetch(PDO::FETCH_ASSOC);
+    if (!$initial) throw new DomainException('This request is unavailable or already reviewed.');
+    $assetId = (int)$initial['asset_id'];
+    $stockId = (int)($initial['stock_in_id'] ?? 0);
     $pdo->beginTransaction();
     try {
-        $asset = $decision === 'approved' ? asset_serial_column_device($pdo, $assetId, true) : null;
+        $asset = null;
+        if ($decision === 'approved') {
+            $asset = $assetId ? asset_serial_column_device($pdo, $assetId, true)
+                : asset_serial_column_stock_snapshot(asset_serial_column_stock_target($pdo, $stockId, $initial['company_code'], '', true));
+        }
         $lookup = $pdo->prepare('SELECT * FROM asset_serial_column_requests WHERE id=? FOR UPDATE');
         $lookup->execute([$id]);
         $request = $lookup->fetch(PDO::FETCH_ASSOC);
-        if (!$request || $request['status'] !== 'pending') throw new DomainException('This request is unavailable or already reviewed.');
+        if (!$request || $request['status'] !== 'pending' || (int)$request['asset_id'] !== $assetId) throw new DomainException('This request changed or was already reviewed. Refresh the page.');
         if ($decision === 'approved') {
             $snapshot = json_decode($request['asset_snapshot'], true, 512, JSON_THROW_ON_ERROR);
             foreach (['company_code','category_id','purbani_serial_number','prd_serial_number'] as $key) {
                 if ((string)$asset[$key] !== (string)$snapshot[$key]) throw new DomainException('The device identity changed. Reject this request and ask for a new one.');
             }
-            $fields = asset_serial_columns($pdo, $assetId);
+            $fields = $assetId ? asset_serial_columns($pdo, $assetId)
+                : (asset_serial_stock_fields($pdo, [$stockId], $request['company_code'])[$stockId] ?? []);
             if ($request['operation'] === 'add') {
                 asset_serial_column_check_add($pdo, $asset, $request['field_key'], $fields);
             } else {

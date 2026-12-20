@@ -125,6 +125,7 @@ $card_company = $company_code ?? ($short_code ?? ($_GET['company'] ?? ''));
         function clearStockSelection() {
             clearFilledControls();
             updateStockDisplay(null);
+            stockForm?.dispatchEvent(new CustomEvent('stock-asset-columns', {detail: []}));
             ['stock_in_id','stock_in_product_id','stock_in_ref_serial'].forEach(function(id) {
                 var input = document.getElementById(id); if (input) input.value = '';
             });
@@ -416,6 +417,7 @@ $card_company = $company_code ?? ($short_code ?? ($_GET['company'] ?? ''));
                 if (item.purbani_serial_number) setVal('stock_in_ref_serial', item.purbani_serial_number);
                 setVal('item_name', item.product_name || brand);
                 updateStockDisplay(item);
+                stockForm?.dispatchEvent(new CustomEvent('stock-asset-columns', {detail: item.asset_columns || []}));
 
             } finally {
                 if (stockForm) delete stockForm.dataset.stockAutofilling;
@@ -483,6 +485,9 @@ $card_company = $company_code ?? ($short_code ?? ($_GET['company'] ?? ''));
                 if (selectedIndex >= 0) {
                     if (selector) selector.value = String(selectedIndex);
                     updateStockDisplay(currentStockInItems[selectedIndex]);
+                    if (!stockForm?.querySelector('[data-stock-asset-column]')) {
+                        stockForm?.dispatchEvent(new CustomEvent('stock-asset-columns', {detail: currentStockInItems[selectedIndex].asset_columns || []}));
+                    }
                     if (brandSelect) {
                         var selectedOption = brandSelect.querySelector('[data-index="' + selectedIndex + '"]');
                         if (selectedOption) selectedOption.selected = true;

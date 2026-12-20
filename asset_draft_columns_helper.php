@@ -51,10 +51,16 @@ function asset_draft_owned(PDO $pdo, int $id, string $company, int $categoryId, 
     return $draft;
 }
 
-function asset_draft_form_payload(array $input): string
+function asset_draft_position_options(string $category): array
+{
+    $ledger = asset_ledger_data_fields($category);
+    return ['__last__' => 'End of asset form'] + $ledger + asset_entry_field_labels($category);
+}
+
+function asset_draft_form_payload(array $input, array $positions = []): string
 {
     $form = [];
-    $reserved = ['asset_approval_csrf','asset_draft_id','asset_draft_action','draft_label','draft_type','draft_required','draft_reason'];
+    $reserved = ['asset_approval_csrf','asset_draft_id','asset_draft_action','draft_label','draft_type','draft_required','draft_reason','draft_position','draft_positions'];
     foreach ($input as $key => $value) {
         if (!is_string($key) || in_array($key, $reserved, true) || !preg_match('/^[a-z0-9_]+$/iD', $key)) continue;
         if (is_string($value)) $form[$key] = $value;
@@ -62,6 +68,7 @@ function asset_draft_form_payload(array $input): string
             $form[$key] = array_filter($value, 'is_string');
         }
     }
+    if ($positions) $form['draft_positions'] = $positions;
     $json = json_encode($form, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
     if (strlen($json) > 256 * 1024) throw new DomainException('The asset draft is too large.');
     return asset_approval_seal($json);
@@ -81,7 +88,7 @@ function asset_draft_check_identity(array $draft, array $input): void
     }
 }
 
-function asset_draft_request_column(PDO $pdo, string $company, array $category, string $route, array $input): array
+function asset_draft_request_column(PDO $pdo, string $company, array $category, string $route, array $input, bool $fromStock = false): array
 {
     if (!asset_draft_columns_installed($pdo)) throw new DomainException('The draft column migration has not been installed.');
     if (!isset(get_factory_names()[$company]) || !check_company_access($company) || empty($_SESSION['emp_id'])
@@ -90,28 +97,51 @@ function asset_draft_request_column(PDO $pdo, string $company, array $category, 
     $label = asset_draft_read($input, 'draft_label');
     $type = asset_draft_read($input, 'draft_type');
     $reason = asset_draft_read($input, 'draft_reason');
+    $position = asset_draft_read($input, 'draft_position') ?: '__last__';
     $key = custom_column_key($label);
     if ($key === '' || mb_strlen($label) > 100 || !in_array($type, ['text','number','date'], true) || mb_strlen($reason) > 500) {
         throw new DomainException('Enter a field name and select a valid field type.');
     }
     if (asset_system_info_cell_is_secret($key, $label)) throw new DomainException('Use System Info for credentials or passwords.');
+    if (!isset(asset_draft_position_options($category['slug'])[$position])) throw new DomainException('Select a valid column placement.');
+    if ($fromStock && $reason === '') throw new DomainException('Enter a reason for this column request.');
     $brand = asset_draft_read($input, 'brand_model');
     $hardware = asset_approval_value($input, 'prd_serial_number');
     $stockId = asset_draft_id($input, 'stock_in_id');
     $tag = asset_draft_read($input, 'stock_in_ref_serial');
     if ($brand === '' && $hardware === '' && !$stockId && $tag === '') throw new DomainException('Enter the device model or serial, or select its Stock In unit first.');
-    $payload = asset_draft_form_payload($input);
     $pdo->beginTransaction();
     try {
+        if ($fromStock) {
+            $lock = $pdo->prepare('SELECT * FROM stock_in WHERE id=? AND company_code=? AND purbani_serial_number=? FOR UPDATE');
+            $lock->execute([$stockId,$company,$tag]);
+            $unit = $lock->fetch(PDO::FETCH_ASSOC);
+            require_once __DIR__ . '/stock_availability_helper.php';
+            if (!$unit || (string)$unit['prd_serial_number'] !== $hardware
+                || stock_unit_availability(stock_rows_with_custody($pdo, [$unit])[0])['available'] < 1) {
+                throw new DomainException('This Stock In unit is unavailable.');
+            }
+            $owned = $pdo->prepare("SELECT id,state FROM asset_entry_drafts WHERE stock_id=? AND company_code=? AND category_id=?
+                AND requester_id=? AND requester_super=? AND state IN ('draft','assignment_pending') ORDER BY id DESC LIMIT 1");
+            $owned->execute([$stockId,$company,$category['id'],$_SESSION['emp_id'],is_super_admin() ? 1 : 0]);
+            $existing = $owned->fetch(PDO::FETCH_ASSOC);
+            if ($existing && $existing['state'] !== 'draft') throw new DomainException('This unit already has a draft waiting for assignment approval.');
+            $draftId = (int)($existing['id'] ?? 0);
+        }
+        $positions = [];
         if ($draftId) {
             $draft = asset_draft_owned($pdo, $draftId, $company, (int)$category['id'], true);
             asset_draft_check_identity($draft, $input);
-            $pdo->prepare('UPDATE asset_entry_drafts SET form_payload=? WHERE id=?')->execute([$payload,$draftId]);
+            $previous = asset_approval_open($draft['form_payload']);
+            $positions = $previous['draft_positions'] ?? [];
+            if ($fromStock) $input = $previous + $input;
+            $positions[$key] = $position;
+            $pdo->prepare('UPDATE asset_entry_drafts SET form_payload=? WHERE id=?')->execute([asset_draft_form_payload($input,$positions),$draftId]);
         } else {
             $insert = $pdo->prepare('INSERT INTO asset_entry_drafts (company_code,category_id,category_slug,category_name,entry_route,
                 requester_id,requester_super,requester_name,brand_model,hardware_serial,stock_id,stock_tag,form_payload) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)');
             $insert->execute([$company,$category['id'],$category['slug'],$category['name'],$route,$_SESSION['emp_id'],is_super_admin() ? 1 : 0,
-                asset_draft_read($_SESSION,'name') ?: (string)$_SESSION['emp_id'],$brand,$hardware,$stockId,$tag,$payload]);
+                asset_draft_read($_SESSION,'name') ?: (string)$_SESSION['emp_id'],$brand,$hardware,$stockId,$tag,asset_draft_form_payload($input,[$key=>$position])]);
             $draftId = (int)$pdo->lastInsertId();
             $draft = asset_draft_owned($pdo, $draftId, $company, (int)$category['id']);
         }
@@ -160,7 +190,7 @@ function asset_draft_decide_column(PDO $pdo, int $id, string $decision): void
 
 function asset_draft_columns(PDO $pdo, int $draftId): array
 {
-    $query = $pdo->prepare('SELECT id,label,field_type,is_required,status,field_value FROM asset_draft_column_requests WHERE draft_id=? ORDER BY id');
+    $query = $pdo->prepare('SELECT id,field_key,label,field_type,is_required,status,field_value FROM asset_draft_column_requests WHERE draft_id=? ORDER BY id');
     $query->execute([$draftId]);
     return $query->fetchAll(PDO::FETCH_ASSOC);
 }
@@ -186,7 +216,8 @@ function asset_draft_lock_for_assignment(PDO $pdo, int $draftId, string $company
         }
         $save->execute([$value === '' ? null : $value,$field['id'],$draftId]);
     }
-    $pdo->prepare('UPDATE asset_entry_drafts SET form_payload=? WHERE id=?')->execute([asset_draft_form_payload($post),$draftId]);
+    $positions = asset_approval_open($draft['form_payload'])['draft_positions'] ?? [];
+    $pdo->prepare('UPDATE asset_entry_drafts SET form_payload=? WHERE id=?')->execute([asset_draft_form_payload($post,$positions),$draftId]);
 }
 
 function asset_draft_complete_assignment(PDO $pdo, int $approvalId, ?int $assetId): void
