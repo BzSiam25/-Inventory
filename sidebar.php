@@ -315,7 +315,10 @@ ob_start();
 <?php if (inventory_can_module($pdo, 'assets')): ?>
 <li class="nav-item"><a href="asset_serial_columns.php?view=mine" class="nav-link <?= $currentPage === 'asset_serial_columns.php' && ($_GET['view'] ?? '') === 'mine' ? 'active' : '' ?>"><i class="fas fa-columns"></i> <span>My Column Requests</span></a></li>
 <?php endif; ?>
+<?php require_once __DIR__ . '/asset_draft_columns_helper.php'; ?>
+<?php if (asset_draft_columns_installed($pdo)): ?>
 <li class="nav-item"><a href="asset_draft_columns.php?view=mine" class="nav-link <?= $currentPage === 'asset_draft_columns.php' ? 'active' : '' ?>"><i class="fas fa-file-pen"></i> <span>My Asset Drafts</span></a></li>
+<?php endif; ?>
 <?php endif; ?>
 <?php $renderSidebarSection('inventoryDataMenu', 'Inventory Data', 'fa-database', ob_get_clean()); ?>
 <?php

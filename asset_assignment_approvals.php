@@ -80,6 +80,8 @@ if ($installed) {
 }
 $escape = static fn($value): string => htmlspecialchars((string)$value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 $page_title = 'Asset Approvals';
+$page_icon = 'fas fa-clipboard-check';
+$page_subtitle = 'Review asset assignments to employees and departments.';
 ?>
 <!doctype html>
 <html lang="en">
@@ -89,21 +91,18 @@ $page_title = 'Asset Approvals';
     <title>Asset Approvals | Purbani IT Inventory</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="css/operation_approvals.css?v=<?= filemtime(__DIR__ . '/css/operation_approvals.css') ?>">
 </head>
 <body class="bg-light">
 <div class="container-fluid p-0">
   <div class="row g-0">
     <?php require __DIR__ . '/sidebar.php'; ?>
-    <main class="col-md-9 col-lg-10">
+    <main class="col-md-9 col-lg-10 operation-page assignment-page">
       <?php require __DIR__ . '/header.php'; ?>
-      <div class="p-3 p-lg-4">
-        <div class="d-flex align-items-center justify-content-between gap-3 mb-3">
-          <h1 class="h4 fw-bold mb-0">Asset Approvals</h1>
-          <span class="badge rounded-pill text-bg-primary"><span data-asset-approval-count><?= array_sum($companyCounts) ?></span> pending</span>
-        </div>
+      <div class="operation-list">
         <?php if ($notice): ?><div class="alert alert-<?= $escape($notice[0]) ?>" role="status"><?= $escape($notice[1]) ?></div><?php endif; ?>
         <?php if (!$installed): ?><p class="alert alert-warning">Install the asset approval database migration to open the queue.</p><?php else: ?>
-        <form method="get" class="bg-white border rounded p-3 mb-3 d-flex flex-wrap align-items-end gap-3">
+        <form method="get" class="operation-card operation-details assignment-filters">
           <label class="form-label mb-0">Company
             <select name="company" class="form-select">
               <option value="">All companies (<?= array_sum($companyCounts) ?>)</option>
@@ -120,12 +119,12 @@ $page_title = 'Asset Approvals';
               <?php endforeach; ?>
             </select>
           </label>
-          <button class="btn btn-primary" type="submit">Filter requests</button>
+          <button class="btn btn-primary" type="submit">Apply filters</button>
           <?php if (array_filter($filters)): ?><a class="btn btn-outline-secondary" href="asset_assignment_approvals.php">Clear filters</a><?php endif; ?>
         </form>
         <?php if ($groups && !$filters['request']): ?>
-        <details class="bg-white border rounded p-3 mb-3">
-          <summary class="fw-semibold">Pending counts by company and category</summary>
+        <details class="operation-card operation-details">
+          <summary class="fw-semibold">Pending by company and category</summary>
           <div class="table-responsive mt-2"><table class="table table-sm mb-0">
             <thead><tr><th scope="col">Company</th><th scope="col">Category</th><th scope="col">Pending</th></tr></thead>
             <tbody><?php foreach ($groups as $group): ?><tr>
@@ -136,30 +135,45 @@ $page_title = 'Asset Approvals';
           </table></div>
         </details>
         <?php endif; ?>
-        <section class="bg-white border rounded overflow-hidden" aria-labelledby="pending-heading">
-          <h2 class="h6 fw-bold p-3 mb-0" id="pending-heading">Pending requests (<?= $filteredCount ?>)</h2>
-          <?php if (!$rows): ?><p class="text-secondary px-3 mb-3">No pending requests match these filters.</p><?php else: ?>
-          <div class="table-responsive"><table class="table align-middle mb-0">
-            <thead class="table-light"><tr><th scope="col">Request</th><th scope="col">Company / category</th><th scope="col">Asset</th><th scope="col">Assign to</th><th scope="col">Requested by</th><th scope="col">Decision</th></tr></thead>
-            <tbody><?php foreach ($rows as $row): ?>
-              <tr>
-                <td><strong>AA-<?= (int)$row['id'] ?></strong><br><small class="text-secondary"><?= $escape($row['requested_at']) ?></small></td>
-                <td><?= $escape($companies[$row['company_code']] ?? $row['company_code']) ?><br><small><?= $escape($row['category_name']) ?></small></td>
-                <td><strong><?= $escape($row['item_name']) ?></strong><br><?= $escape($row['brand_model']) ?>
-                <?php if ($row['hardware_serial']): ?><br><small>Serial <?= $escape($row['hardware_serial']) ?></small><?php endif; ?>
-                <?php if ($row['stock_reference']): ?><br><small>Stock tag <?= $escape($row['stock_reference']) ?></small><?php endif; ?></td>
-                <td><?= $escape($row['assignee']) ?></td>
-                <td><?= $escape($row['requester_name']) ?><br><small><?= $escape($row['requested_by']) ?></small></td>
-                <td><form method="post" class="d-flex flex-wrap gap-2">
+        <section aria-labelledby="pending-heading">
+          <div class="d-flex align-items-center justify-content-between gap-2 mb-3 mt-4">
+            <h2 class="h6 fw-bold mb-0" id="pending-heading">Pending requests (<?= $filteredCount ?>)</h2>
+            <span class="operation-status is-pending"><span data-asset-approval-count><?= array_sum($companyCounts) ?></span> pending across all companies</span>
+          </div>
+          <?php if (!$rows): ?>
+            <div class="operation-empty"><i class="fas fa-inbox operation-icon" aria-hidden="true"></i>
+              <p><?= array_filter($filters) ? 'No pending requests match these filters.' : 'No assignments waiting for approval.' ?></p>
+            </div>
+          <?php endif; ?>
+          <?php foreach ($rows as $row): ?>
+            <article class="operation-card" aria-labelledby="assignment-<?= (int)$row['id'] ?>">
+              <header class="operation-card-header">
+                <i class="fas fa-box operation-icon" aria-hidden="true"></i>
+                <div class="operation-heading">
+                  <h3 id="assignment-<?= (int)$row['id'] ?>"><?= $escape($row['item_name']) ?> <?= $escape($row['brand_model']) ?> <span><?= $escape($row['category_name']) ?></span></h3>
+                  <div class="operation-reference">AA-<?= (int)$row['id'] ?> · <?= $escape($row['requested_at']) ?></div>
+                </div>
+                <span class="operation-status is-pending">Pending</span>
+              </header>
+              <div class="operation-details">
+                <dl class="operation-fields">
+                  <div><dt>Company</dt><dd><?= $escape($companies[$row['company_code']] ?? $row['company_code']) ?></dd></div>
+                  <div><dt>Stock tag</dt><dd><?= $escape($row['stock_reference'] ?: '—') ?></dd></div>
+                  <div><dt>Product serial</dt><dd><?= $escape($row['hardware_serial'] ?: '—') ?></dd></div>
+                  <div><dt>Assign to</dt><dd><?= $escape($row['assignee']) ?></dd></div>
+                  <div><dt>Requested by</dt><dd><?= $escape($row['requester_name']) ?><small><?= $escape($row['requested_by']) ?></small></dd></div>
+                </dl>
+              </div>
+              <form method="post" class="operation-review justify-content-end">
+                <div class="operation-actions">
                   <input type="hidden" name="csrf" value="<?= $escape($_SESSION['asset_approval_review_csrf']) ?>">
                   <input type="hidden" name="id" value="<?= (int)$row['id'] ?>">
                   <button type="submit" class="btn btn-sm btn-primary" name="decision" value="approved">Approve</button>
                   <button type="submit" class="btn btn-sm btn-outline-danger" name="decision" value="rejected">Reject</button>
-                </form></td>
-              </tr>
-            <?php endforeach; ?></tbody>
-          </table></div>
-          <?php endif; ?>
+                </div>
+              </form>
+            </article>
+          <?php endforeach; ?>
           <?php if ($pages > 1): ?><nav class="d-flex align-items-center gap-3 p-3" aria-label="Approval pages">
             <?php if ($page > 1): ?><a href="<?= $escape($url(['page' => $page - 1])) ?>">Previous</a><?php endif; ?>
             <span>Page <?= $page ?> of <?= $pages ?></span>

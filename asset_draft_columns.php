@@ -7,6 +7,12 @@ header('Cache-Control: private, no-store');
 $super = is_super_admin();
 $mine = !$super || ($_GET['view'] ?? '') === 'mine';
 $installed = asset_draft_columns_installed($pdo);
+if (!$installed && ($_SERVER['REQUEST_METHOD'] ?? '') === 'GET') {
+    $target = $super ? 'asset_serial_columns.php?view=review'
+        : (inventory_can_module($pdo, 'assets') ? 'asset_serial_columns.php?view=mine' : 'dashboard.php');
+    header('Location: ' . $target, true, 302);
+    exit;
+}
 $_SESSION['draft_column_review_csrf'] ??= bin2hex(random_bytes(32));
 $escape = static fn($value): string => htmlspecialchars((string)$value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 $company = asset_draft_read($_GET, 'company');
