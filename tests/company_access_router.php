@@ -71,6 +71,15 @@ if ($route === 'company_stock_report.php' || (in_array($route, ['dashboard.php',
         $_SESSION['auth_source'] = 'admin';
     }
 }
+if ($route === 'asset_assignment_approvals.php' && $role === 'super') {
+    $pdo->exec("INSERT INTO admin (emp_id,name,password,role) VALUES (89998003,'Access fixture Super','unused','super_admin')");
+    $_SESSION['emp_id'] = '89998003';
+    $_SESSION['auth_source'] = 'admin';
+    $pdo->exec("INSERT INTO asset_assignment_approvals (company_code,category_id,category_name,item_name,brand_model,
+        hardware_serial,stock_reference,assignee,requested_by,requester_name) VALUES
+        ('HO',1,'Server','QA Approval Server','QA Fixture','QA-HO-APP','','IT','89998001','Access fixture HO'),
+        ('KTL',2,'Laptop','QA Approval Laptop','QA Fixture','QA-KTL-APP','','Accounts','89998002','Access fixture KTL')");
+}
 if($role==='anonymous')$_SESSION=[];
 InventoryCompanyScope::bootstrap($pdo);
 inventory_enforce_route($pdo);

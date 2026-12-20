@@ -1,0 +1,22 @@
+CREATE TABLE IF NOT EXISTS asset_assignment_approvals (
+    id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    company_code VARCHAR(32) NOT NULL,
+    category_id INT NOT NULL,
+    category_name VARCHAR(255) NOT NULL,
+    item_name VARCHAR(255) NOT NULL,
+    brand_model VARCHAR(255) NOT NULL,
+    hardware_serial VARCHAR(191) NOT NULL,
+    stock_reference VARCHAR(100) NOT NULL,
+    assignee VARCHAR(255) NOT NULL,
+    requested_by VARCHAR(32) NOT NULL,
+    requester_name VARCHAR(150) NOT NULL,
+    requested_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    status ENUM('pending', 'approved', 'rejected') NOT NULL DEFAULT 'pending',
+    pending_key CHAR(64) DEFAULT NULL UNIQUE,
+    payload LONGTEXT DEFAULT NULL CHECK (JSON_VALID(payload)),
+    decided_by VARCHAR(32) DEFAULT NULL,
+    decided_at DATETIME DEFAULT NULL,
+    decision_note VARCHAR(500) DEFAULT NULL,
+    asset_id INT DEFAULT NULL,
+    INDEX idx_asset_approval_queue (status, company_code, category_id, id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

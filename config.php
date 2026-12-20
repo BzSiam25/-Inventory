@@ -19,6 +19,13 @@ $private_security=is_file($private_security_file)?require $private_security_file
 foreach(['ADMIN_SECRET_KEY','ADMIN_BACKUP_SECRET_KEY'] as $key){
     if(!defined($key))define($key,getenv($key)!==false?getenv($key):($private_security[$key]??''));
 }
+if (!defined('ASSET_APPROVAL_PAYLOAD_KEY')) {
+    $assetApprovalEnvironmentKey = getenv('ASSET_APPROVAL_PAYLOAD_KEY');
+    $assetApprovalKeyFile = __DIR__ . '/config/asset_approval.local.php';
+    define('ASSET_APPROVAL_PAYLOAD_KEY', $assetApprovalEnvironmentKey !== false ? $assetApprovalEnvironmentKey
+        : (is_file($assetApprovalKeyFile) ? require $assetApprovalKeyFile : ($private_security['ASSET_APPROVAL_PAYLOAD_KEY'] ?? '')));
+    unset($assetApprovalEnvironmentKey, $assetApprovalKeyFile);
+}
 unset($private_security,$private_security_file);
 
 /**
@@ -367,9 +374,29 @@ class CentralizedPDOStatementWrapper {
     private $last_row_count = null;
     private $last_error_info = null;
     private ?int $savedAssetId = null;
+    private bool $assetEntryReuseRestricted = false;
+    private ?int $expectedAssetEntryId = null;
+
+    public function restrictAssetEntryReuse(?int $assetId): void {
+        $this->assetEntryReuseRestricted = true;
+        $this->expectedAssetEntryId = $assetId;
+    }
 
     public function savedAssetId(): ?int {
         return $this->savedAssetId;
+    }
+
+    public function assetEntryFields(?array $params = null): array {
+        if ($this->mapping['type'] !== 'INSERT' || empty($this->mapping['category_id'])) {
+            throw new RuntimeException('This asset category is unavailable.');
+        }
+        $fields = [];
+        $columns = $this->mapping['standard_params'] + $this->mapping['custom_params'];
+        foreach ($params ?? $this->bound_params as $parameter => $value) {
+            $placeholder = is_int($parameter) ? ($this->mapping['pos_map'][$parameter] ?? '') : ':' . ltrim($parameter, ':');
+            if (isset($columns[$placeholder])) $fields[$columns[$placeholder]] = $value;
+        }
+        return [(int)$this->mapping['category_id'], $fields];
     }
 
     public function setAssetEntryError(string $message): void {
@@ -546,6 +573,10 @@ class CentralizedPDOStatementWrapper {
                 }
             }
 
+            if ($this->assetEntryReuseRestricted
+                && ($existing_asset ? (int)$existing_asset['id'] : null) !== $this->expectedAssetEntryId) {
+                throw new DomainException('The existing asset has changed. Review the stock source before approving.');
+            }
             if ($existing_asset) {
                 $return_state=json_decode($existing_asset['custom_fields']??'{}',true)['return_stock']['state']??'';
                 if(!$routingCondition && in_array($return_state,['available','repair'],true))throw new RuntimeException('Use Employee Returns in Internal Device Transfer to reassign this returned device.');
@@ -2044,7 +2075,7 @@ if (!function_exists('insert_binned_or_scrapped_record')) {
 }
 
 if (!function_exists('record_stock_out_assignment')) {
-    function record_stock_out_assignment($pdo, $product_id, $company_code, $emp_id = null, $remarks = 'Assigned via Category Entry Form', $stock_in_id = null) {
+    function record_stock_out_assignment($pdo, $product_id, $company_code, $emp_id = null, $remarks = 'Assigned via Category Entry Form', $stock_in_id = null, bool $requireLinkedStock = false) {
         if (!$product_id) return false;
         $ownsTransaction=!$pdo->inTransaction();
         try {
@@ -2072,8 +2103,10 @@ if (!function_exists('record_stock_out_assignment')) {
 
             // 2. Deduct from specific branch stock
             $stmt_b = $pdo->prepare("UPDATE branch_stocks SET current_stock = current_stock - 1 WHERE product_id = ? AND company_name = ? AND current_stock > 0");
-            $stmt_b->execute([$product_id, $company_code]);
-            if ($rows && $stmt_b->rowCount() !== 1) throw new RuntimeException('No available units remain in this office.');
+            if ($rows || !$requireLinkedStock) {
+                $stmt_b->execute([$product_id, $company_code]);
+                if ($rows && $stmt_b->rowCount() !== 1) throw new RuntimeException('No available units remain in this office.');
+            }
 
             // 4. Insert into stock_out history table
             $stmt_out = $pdo->prepare("INSERT INTO stock_out (product_id, quantity, out_date, emp_id, remarks, company_code) VALUES (?, 1, ?, ?, ?, ?)");
@@ -2090,7 +2123,7 @@ if (!function_exists('record_stock_out_assignment')) {
 }
 
 if (!function_exists('handle_asset_assignment_stock_out')) {
-    function handle_asset_assignment_stock_out($pdo, $category, $company_code, $post_data = []) {
+    function handle_asset_assignment_stock_out($pdo, $category, $company_code, $post_data = [], bool $requireLinkedStock = false) {
         if (empty($category) || asset_condition_destination($post_data['present_condition'] ?? null) !== null) return false;
         
         $brand_model = trim($post_data['brand_model'] ?? '');
@@ -2146,7 +2179,7 @@ if (!function_exists('handle_asset_assignment_stock_out')) {
         }
 
         // 4. Record stock out and deduct from stock_in
-        return record_stock_out_assignment($pdo, $stock_product_id, $company_code, $assigned_emp, $remarks, $stock_in_id);
+        return record_stock_out_assignment($pdo, $stock_product_id, $company_code, $assigned_emp, $remarks, $stock_in_id, $requireLinkedStock);
     }
 }
 if(isset($pdo)) InventoryCompanyScope::bootstrap($pdo);

@@ -8,6 +8,16 @@ const { browserExecutable } = require('./qa/runtime.cjs');
   const base='http://127.0.0.1:18765';
   const probe=await fetch(base+'/dashboard.php?_probe=principal');assert.deepEqual(await probe.json(),{super:false,company:'HO',role:'admin'});
   for(const route of ['/company_admins_logs.php?_role=moderator','/manage_companies.php','/manage_categories.php','/unknown.php']){const response=await fetch(base+route);assert.equal(response.status,403,route);}
+  for (const role of ['admin', 'moderator']) {
+   assert.equal((await fetch(base+'/asset_assignment_approvals.php?_role='+role)).status, 403);
+  }
+  const approvalQueue = await fetch(base+'/asset_assignment_approvals.php?_role=super&company=HO&category=1');
+  assert.equal(approvalQueue.status, 200);
+  const approvalHtml = await approvalQueue.text();
+  assert.match(approvalHtml, /Pending requests \(1\)/);
+  assert.match(approvalHtml, /QA Approval Server/);
+  assert.doesNotMatch(approvalHtml, /QA Approval Laptop/);
+  assert.match(approvalHtml, /data-asset-approval-count>2</);
   for(const office of ['HO','KTL']){
    const response=await fetch(base+'/company_admins_logs.php?_office='+office);const html=await response.text();assert.equal(response.status,200,html.slice(0,300));assert.ok(!/Fatal error|<b>Warning<\/b>|Parse error/.test(html),html.match(/.{0,100}(?:Fatal error|Warning:).{0,300}/s)?.[0]);
    assert.ok(!html.includes('id="superadmins-tab"'),'Super Admin tab exposed');assert.ok(!html.includes('<option value="admin">'),'Admin role is assignable');

@@ -1,4 +1,13 @@
 <?php
+function notification_visibility_sql(): string {
+    return function_exists('is_super_admin') && is_super_admin() ? '1=1' : "COALESCE(module,'') <> 'Asset Approvals'";
+}
+
+function asset_notification_pending_approvals(PDO $pdo): int {
+    require_once __DIR__ . '/asset_assignment_approval_helper.php';
+    return asset_approval_pending_count($pdo);
+}
+
 if (!function_exists('create_notification')) {
     /**
      * Central Helper to Create System Notifications
@@ -38,7 +47,7 @@ if (!function_exists('get_unread_notification_count')) {
     function get_unread_notification_count($pdo) {
         if (!$pdo) return 0;
         try {
-            $stmt = $pdo->query("SELECT COUNT(*) FROM notifications WHERE is_read = 0");
+            $stmt = $pdo->query("SELECT COUNT(*) FROM notifications WHERE is_read = 0 AND " . notification_visibility_sql());
             return (int)$stmt->fetchColumn();
         } catch (Exception $e) {
             return 0;
@@ -53,7 +62,7 @@ if (!function_exists('get_recent_notifications')) {
     function get_recent_notifications($pdo, $limit = 5) {
         if (!$pdo) return [];
         try {
-            $stmt = $pdo->prepare("SELECT * FROM notifications ORDER BY id DESC LIMIT :limit");
+            $stmt = $pdo->prepare("SELECT * FROM notifications WHERE " . notification_visibility_sql() . " ORDER BY id DESC LIMIT :limit");
             $stmt->bindValue(':limit', (int)$limit, PDO::PARAM_INT);
             $stmt->execute();
             return $stmt->fetchAll(PDO::FETCH_ASSOC);
@@ -71,9 +80,9 @@ if (!function_exists('mark_notification_read')) {
         if (!$pdo) return false;
         try {
             if ($id_or_all === 'all') {
-                return $pdo->exec("UPDATE notifications SET is_read = 1 WHERE is_read = 0");
+                return $pdo->exec("UPDATE notifications SET is_read = 1 WHERE is_read = 0 AND " . notification_visibility_sql());
             } else {
-                $stmt = $pdo->prepare("UPDATE notifications SET is_read = 1 WHERE id = ?");
+                $stmt = $pdo->prepare("UPDATE notifications SET is_read = 1 WHERE id = ? AND " . notification_visibility_sql());
                 return $stmt->execute([(int)$id_or_all]);
             }
         } catch (Exception $e) {

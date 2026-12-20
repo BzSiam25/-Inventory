@@ -197,6 +197,12 @@ The standalone CI run for the Company Access role filter commit (`4e5be1d`) pass
 
 `config.php` includes a compatibility layer that maps legacy product tables onto the central `assets` table. Changes to this layer affect many categories; test them across multiple product types.
 
+### Add Asset assignment approvals
+
+Apply [the additive approval migration](database/migrations/asset_assignment_approvals.sql) to the existing inventory database before enabling the updated Add Asset forms. Configure a persistent `ASSET_APPROVAL_PAYLOAD_KEY` of at least 32 characters through the environment or return the key as a PHP string from the ignored `config/asset_approval.local.php` file. An existing `ADMIN_SECRET_KEY` of at least 32 characters can supply the key when a dedicated one is absent. Keep the configured key available until pending requests have been resolved.
+
+Add Asset sends employee and department assignments to **Administration → Asset Approvals**. The Super Admin can filter pending requests by company and category, then approve or reject them. Approval registers the asset and records the stock movement in one transaction. Pending requests store the draft in encrypted form and remove it after a decision. Existing Old Stock In and Scrap entry rules continue to apply.
+
 ## Documentation
 
 - [Full Comprehensive Documentation](docs/FULL_DOCUMENTATION.md)

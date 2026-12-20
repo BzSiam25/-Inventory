@@ -468,6 +468,13 @@ if ($is_admin && isset($pdo)) {
         </div>
         
         <div class="notif-body" id="notifDropdownList">
+          <?php if ($is_super_admin): ?>
+          <?php $approvalCount = asset_notification_pending_approvals($pdo); ?>
+          <a class="notif-item <?= $approvalCount ? '' : 'd-none' ?>" href="asset_assignment_approvals.php" data-asset-approval-notice>
+            <div class="notif-item-icon"><i class="fas fa-clipboard-check text-primary"></i></div>
+            <div class="notif-item-title">Asset approvals pending <span class="badge bg-primary" data-asset-approval-count><?= $approvalCount ?></span></div>
+          </a>
+          <?php endif; ?>
           <?php if (!empty($recent_notifications)): ?>
             <?php foreach ($recent_notifications as $item): ?>
               <?php 
@@ -673,6 +680,14 @@ document.addEventListener("DOMContentLoaded", () => {
             .then(data => {
                 if (data && typeof data.unread_count !== 'undefined') {
                     updateNotificationBadge(data.unread_count);
+                    if (Number.isInteger(data.pending_asset_approvals)) {
+                        document.querySelectorAll('[data-asset-approval-count]').forEach(badge => {
+                            badge.textContent = data.pending_asset_approvals;
+                        });
+                        document.querySelectorAll('[data-asset-approval-notice]').forEach(notice => {
+                            notice.classList.toggle('d-none', data.pending_asset_approvals === 0);
+                        });
+                    }
                 }
             })
             .catch(err => console.error('Notif poll error:', err));

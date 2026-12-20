@@ -6,7 +6,7 @@ require_once 'config.php';
 require_once 'notification_helper.php';
 
 // Admin-Only Access Guard
-$is_admin = (isset($_SESSION['is_admin']) && $_SESSION['is_admin'] == 1) || (isset($_SESSION['role']) && $_SESSION['role'] === 'admin');
+$is_admin = is_super_admin() || is_company_admin();
 if (!isset($_SESSION['logged_in']) || !$_SESSION['logged_in'] || !$is_admin) {
     header("Location: dashboard.php");
     exit;
@@ -20,7 +20,7 @@ $limit = 20;
 $offset = ($page - 1) * $limit;
 
 // Category Counts from Database
-$count_all = (int)$pdo->query("SELECT COUNT(*) FROM notifications")->fetchColumn();
+$count_all = (int)$pdo->query("SELECT COUNT(*) FROM notifications WHERE " . notification_visibility_sql())->fetchColumn();
 $count_dispatches = (int)$pdo->query("SELECT COUNT(*) FROM notifications WHERE type LIKE '%Stock Out%' OR type LIKE '%Dispatch%'")->fetchColumn();
 $count_stock_in = (int)$pdo->query("SELECT COUNT(*) FROM notifications WHERE type LIKE '%Stock In%'")->fetchColumn();
 $count_prod_reqs = (int)$pdo->query("SELECT COUNT(*) FROM notifications WHERE type LIKE '%Product Requisition%'")->fetchColumn();
@@ -103,7 +103,7 @@ $category_items = [
 ];
 
 // Build Dynamic SQL Query
-$where_clauses = [];
+$where_clauses = [notification_visibility_sql()];
 $params = [];
 if ($status_filter !== '') {
     $where_clauses[] = 'is_read = :read_status';
@@ -133,7 +133,7 @@ $total_records = (int)$count_stmt->fetchColumn();
 $total_pages = max(1, ceil($total_records / $limit));
 $page = min($page, (int)$total_pages);
 $offset = ($page - 1) * $limit;
-$count_unread = (int)$pdo->query('SELECT COUNT(*) FROM notifications WHERE is_read = 0')->fetchColumn();
+$count_unread = get_unread_notification_count($pdo);
 
 // Fetch Paged Notifications
 $sql = "SELECT * FROM notifications" . $where_sql . " ORDER BY id DESC LIMIT :limit OFFSET :offset";

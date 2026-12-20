@@ -75,23 +75,14 @@ function asset_entry_optional_columns($pdo, string $table, string $slug, string 
 
 function asset_entry_assignment_fields(string $table): array
 {
-    if ($table !== 'printer') {
-        return [];
-    }
-    return [
-        'assigned_department' => 'department',
-        'existing_user' => 'employee',
-        'existing_user_id' => 'employee',
-        'user_designation' => 'employee',
-        'existing_section' => 'employee',
-        'existing_dept' => 'employee',
-        'existing_company' => 'employee',
-    ];
+    return ['assigned_department' => 'department', 'assigned_section' => 'department']
+        + array_fill_keys(['existing_user', 'existing_user_name', 'existing_user_id', 'existing_user_designation',
+            'user_id', 'user_designation', 'user_dept', 'existing_section', 'existing_dept', 'existing_company'], 'employee');
 }
 
 function asset_entry_condition_exempt_fields(): array
 {
-    return ['assignment_type', 'assigned_department', 'existing_user', 'existing_user_name', 'existing_user_id',
+    return ['assignment_type', 'assigned_department', 'assigned_section', 'existing_user', 'existing_user_name', 'existing_user_id',
         'existing_user_designation', 'existing_section', 'existing_dept', 'existing_company', 'user_designation',
         'user_dept', 'user_id', 'purchase_for', 'purchased_for_user', 'purchased_for_user_id',
         'purchased_for_user_designation', 'purchased_for_user_section', 'purchased_for_dept',
@@ -116,6 +107,13 @@ function asset_entry_missing_fields($pdo, string $table, string $slug, string $o
         }
         foreach ($assignmentFields as $key => $type) {
             if ($type !== $assignmentType) {
+                unset($fields[$key]);
+            }
+        }
+        if ($assignmentType === 'department' && asset_condition_destination($input['present_condition'] ?? null) === null) {
+            $fields['assigned_department'] = 'Assigned Department';
+            foreach (['purchase_for', 'purchased_for_user', 'purchased_for_user_id', 'purchased_for_user_designation',
+                'purchased_for_user_section', 'purchased_for_dept', 'purchased_for_user_company'] as $key) {
                 unset($fields[$key]);
             }
         }
@@ -164,7 +162,15 @@ function validate_asset_entry_post($pdo, string $table, string $category, string
     $actualTable = $slug === 'category_template' || ($slug === 'laptop' && $table === 'rf_laptop') ? $table : $slug;
     $office = is_super_admin() && is_string($_POST['company_code'] ?? null) ? trim($_POST['company_code']) : $company;
     $missing = asset_entry_missing_fields($pdo, $actualTable, $slug, $office, $_POST);
+    if (asset_condition_destination($_POST['present_condition'] ?? null) === null
+        && (isset($_POST['assignment_type']) || !empty($_POST['stock_in_id']) || !empty($_POST['stock_in_ref_serial']))
+        && !asset_approval_assignee($_POST)) {
+        $missing['assignment_target'] = 'Employee or Department';
+    }
     if (!$missing) {
+        if (($_POST['assignment_type'] ?? '') === 'department') {
+            $_POST += array_fill_keys(asset_entry_condition_exempt_fields(), '');
+        }
         return;
     }
     $_SESSION['alert_type'] = 'warning';

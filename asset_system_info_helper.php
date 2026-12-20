@@ -2,6 +2,7 @@
 
 require_once __DIR__ . '/employee_lookup_helper.php';
 require_once __DIR__ . '/asset_view_fields_helper.php';
+require_once __DIR__ . '/asset_assignment_approval_helper.php';
 
 function asset_system_info_fields(): array {
     return [
@@ -104,7 +105,26 @@ function asset_system_info_enabled(array $input): bool {
     return ($input['system_info_enabled'] ?? '1') !== '0';
 }
 
-function save_asset_entry(PDO $pdo, $statement, string $category, string $company, ?array $params = null): bool {
+function save_asset_entry(PDO $pdo, $statement, string $category, string $company, ?array $params = null, bool $approved = false): bool {
+    if (!$approved && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && asset_approval_assignee($_POST)) {
+        try {
+            $token = $_POST['asset_approval_csrf'] ?? null;
+            if (!is_string($token) || empty($_SESSION['asset_approval_csrf']) || !hash_equals($_SESSION['asset_approval_csrf'], $token)) {
+                throw new DomainException('Refresh the Add Asset form and submit it again.');
+            }
+            $id = asset_approval_submit($pdo, $statement, $company, $params, $_POST);
+            $_SESSION['message'] = "Request AA-$id was sent to Super Admin for approval.";
+            $_SESSION['alert_type'] = 'success';
+        } catch (Throwable $error) {
+            if (!$error instanceof DomainException) error_log('Asset approval request failed: ' . get_class($error) . ' (' . $error->getCode() . ')');
+            $_SESSION['message'] = htmlspecialchars($error instanceof DomainException ? $error->getMessage() : 'Could not send the approval request. Please try again.', ENT_QUOTES, 'UTF-8');
+            $_SESSION['alert_type'] = 'danger';
+        }
+        $route = basename($_SERVER['SCRIPT_FILENAME']);
+        $query = http_build_query(['action' => 'entry', 'company' => $company, 'category' => $category]);
+        header("Location: $route?$query", true, 303);
+        exit;
+    }
     $enabled = asset_system_info_enabled($_POST);
     $posted = $_POST['system_info'] ?? null;
     $details = $enabled && is_array($posted) && $posted ? collect_asset_system_info($pdo, $category, $company, $posted) : [];

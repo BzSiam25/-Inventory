@@ -31,6 +31,7 @@ $card_company = $company_code ?? ($short_code ?? ($_GET['company'] ?? ''));
   </div>
 </div>
 <input type="hidden" name="stock_in_id" id="stock_in_id" value="">
+<input type="hidden" name="asset_approval_csrf" value="<?= htmlspecialchars($_SESSION['asset_approval_csrf'] ??= bin2hex(random_bytes(32)), ENT_QUOTES, 'UTF-8') ?>">
 <input type="hidden" name="stock_in_product_id" id="stock_in_product_id" value="">
 <input type="hidden" name="stock_in_ref_serial" id="stock_in_ref_serial" value="">
 

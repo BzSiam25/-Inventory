@@ -898,6 +898,11 @@ body > div {
         <template id="erpSystemInfoFields">
             <?php render_asset_system_info_fields($pdo, $js_category, $js_company_code); ?>
         </template>
+        <template id="erpAssignmentFields">
+            <div class="mb-3"><label for="assignment_type">Assign to</label><select id="assignment_type" name="assignment_type"><option value="employee">Employee</option><option value="department">Department</option></select></div>
+            <div class="mb-3"><label for="assigned_department">Assigned Department</label><input type="text" id="assigned_department" name="assigned_department" maxlength="150"></div>
+            <div class="mb-3"><label for="assigned_section">Assigned Section (optional)</label><input type="text" id="assigned_section" name="assigned_section" maxlength="150" data-entry-required="0"></div>
+        </template>
     </div>
     </div>
 </div>
@@ -939,7 +944,7 @@ document.addEventListener("DOMContentLoaded", () => {
             'brand_model', 'specification', 'used_for', 'motherboard', 'processor', 'ram', 'nv', 'ssd', 'hdd', 'display_size', 'type', 'color_bw', 'toner_cartiage', 'mode', 'quantity', 'graphics_card', 'port_count'
         ],
         assignment: [
-            'assignment_type', 'assigned_department'
+            'assignment_type', 'assigned_department', 'assigned_section'
         ],
         employee: [
             'existing_user', 'existing_user_id', 'existing_user_designation', 'existing_section', 'existing_dept', 'existing_company', 'user_designation', 'user_dept', 'user_id', 'existing_user_name'
@@ -958,6 +963,9 @@ document.addEventListener("DOMContentLoaded", () => {
     };
 
     const formElement = erpFormBodyContainer.querySelector('form');
+    for (const field of document.getElementById('erpAssignmentFields').content.children) {
+        if (!formElement.elements.namedItem(field.querySelector('[name]').name)) formElement.appendChild(field.cloneNode(true));
+    }
     const ledgerFields = new Map(Object.entries(<?= json_encode(asset_ledger_fields($table_name), JSON_HEX_TAG | JSON_HEX_APOS) ?>));
     formElement.appendChild(document.getElementById('erpSystemInfoFields').content.cloneNode(true));
     const officeControl = formElement.elements.namedItem('company_code');
@@ -1272,7 +1280,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const submitBtn = document.createElement('button');
     submitBtn.type = 'submit';
     submitBtn.className = 'erp-btn erp-btn-primary';
-    submitBtn.innerHTML = '<i class="fas fa-save"></i> Save Item';
+    submitBtn.textContent = 'Send for approval';
 
     const footerStatus = document.createElement('span');
     footerStatus.className = 'erp-footer-status';
@@ -1332,6 +1340,7 @@ document.addEventListener("DOMContentLoaded", () => {
     function updateRequiredFields() {
         requiredControls.clear();
         const isDisposition = nonAssignmentConditions.has(condition?.value.trim().toLowerCase());
+        submitBtn.textContent = isDisposition ? 'Save item' : 'Send for approval';
         if (systemInfoValue) systemInfoValue.value = systemInfoToggle.checked ? '1' : '0';
         formControls.forEach(field => {
             if (field.displayOnly) return;
@@ -1348,6 +1357,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 const applicable = !hiddenByOffice && Boolean(control.name)
                     && !control.disabled && !control.classList.contains('d-none');
                 const required = applicable && control.dataset.entryRequired !== '0'
+                    && !(assignmentType?.value === 'department' && /^(?:purchase_for$|purchased_for_user|purchased_for_dept$)/.test(control.name))
                     && !(isDisposition && conditionExemptFields.has(control.name));
                 control.required = required;
                 active ||= applicable;

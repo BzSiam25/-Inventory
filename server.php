@@ -16,7 +16,8 @@ if (!isset($_SESSION['emp_id'])) {
 $emp_id = $_SESSION['emp_id'];
 
 // Ensure the logged-in user exists in the employee_info table on write actions without breaking company-scoped views
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && !isset($_POST['cc_action']) && ($_POST['rename_asset_column'] ?? '') !== '1') {
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_GET['action'] ?? 'entry') !== 'entry'
+    && !isset($_POST['cc_action']) && ($_POST['rename_asset_column'] ?? '') !== '1') {
     try {
         $check_emp = $pdo->prepare("SELECT COUNT(*) FROM employee_info WHERE emp_id = ?");
         $check_emp->execute([$emp_id]);
