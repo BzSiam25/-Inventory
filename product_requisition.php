@@ -365,7 +365,6 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                 }
             }
 
-            link_requisition_employees($pdo, $requisition_id);
             $pdo->commit();
 
             require_once 'notification_helper.php';

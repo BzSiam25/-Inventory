@@ -7,8 +7,10 @@ require_once __DIR__.'/../requisition_vendor_helper.php';
 require_once __DIR__.'/../requisition_invoice_helper.php';
 require_once __DIR__.'/../service_requisition_helper.php';
 require_once __DIR__.'/../product_requisition_beneficiaries.php';
+require_once __DIR__.'/../requisition_allocations_helper.php';
 ensure_requisition_invoice_schema($pdo);
 ensure_service_requisition_schema($pdo);
+ensure_requisition_allocations_schema($pdo);
 function tenant_check($ok,$message){if(!$ok)throw new RuntimeException($message);}
 function tenant_reject($run,$message){try{$run();}catch(RuntimeException|InvalidArgumentException $e){return;}throw new RuntimeException($message);}
 $pdo->beginTransaction();
@@ -34,6 +36,14 @@ try{
     }
     InventoryCompanyScope::$active=true;InventoryCompanyScope::$aliases=['HO','Head Office'];InventoryCompanyScope::$employee=(string)$employees['HO'];
     $_SESSION=['logged_in'=>true,'role'=>'admin','is_admin'=>1,'emp_id'=>(string)$employees['HO'],'factory_name'=>'HO'];
+    save_requisition_allocations($pdo, $requests['HO'], [
+        ['company_code'=>'HO', 'department'=>'IT', 'custodian_emp_id'=>(string)$employees['HO']],
+        ['company_code'=>'HO', 'department'=>'Finance', 'custodian_emp_id'=>(string)$employees['KTL']],
+    ]);
+    $links = $pdo->prepare('SELECT custodian_ref FROM requisition_allocations WHERE requisition_id=? ORDER BY position');
+    $links->execute([$requests['HO']]);
+    $refs = $links->fetchAll(PDO::FETCH_COLUMN);
+    tenant_check(count($refs) === 2 && (int)$refs[0] === $employees['HO'] && $refs[1] === null, 'Scoped requisition save linked the wrong custodian.');
     foreach([
         'SELECT a.id,a.company_code FROM assets a WHERE a.id IN (?,?)',
         'SELECT a.id,a.company_code FROM assets AS a JOIN categories c ON c.id=a.category_id WHERE a.id IN (?,?)',

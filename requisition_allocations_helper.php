@@ -98,9 +98,11 @@ if (!function_exists('link_requisition_employees')) {
         // Only sets links; a user scoped to one company cannot see other companies' employees,
         // so a missing match must not clear an existing link.
         $pdo->prepare("UPDATE requisition_allocations x
-            JOIN employee_info e ON e.emp_id = CAST(x.custodian_emp_id AS UNSIGNED)
-            SET x.custodian_ref = e.emp_id
-            WHERE x.custodian_emp_id REGEXP '^[0-9]{1,9}$' AND NOT (x.custodian_ref <=> e.emp_id)$where")->execute($params);
+            SET custodian_ref = COALESCE((
+                SELECT e.emp_id FROM employee_info e WHERE e.emp_id = CAST(x.custodian_emp_id AS UNSIGNED)
+            ), x.custodian_ref)
+            WHERE x.custodian_emp_id REGEXP '^[0-9]{1,9}$'
+              AND NOT (x.custodian_ref <=> CAST(x.custodian_emp_id AS UNSIGNED))$where")->execute($params);
     }
 }
 
