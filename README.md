@@ -181,6 +181,8 @@ The Employee Devices module, UI and print update (`dba9879`) passed **4/4 GitHub
 
 The standalone CI run for the Company Access role filter commit (`4e5be1d`) passed **4/4 checks**. Full QA finished with **122 passed, 0 failed**. [CI run](https://github.com/BzSiam25/-Inventory/actions/runs/48532333636) · [Historical CI details](docs/TESTING.md#historical-ci-and-commit-signatures)
 
+Full QA failed on `4d6d216`, `cc6655b` and `98369f4` because MariaDB strict mode rejected a blank Employee ID in the Scrap archive. Commit `744d61f` fixed the archive writer to preserve missing nullable values as SQL `NULL`. The draft-specific column approval update (`c938988`) passed **4/4 GitHub Actions checks**, with **131 passed, 0 failed** in Full QA. [GitHub Actions run](https://github.com/BzSiam25/-Inventory/actions/runs/50586632277) · [QA details and historical results](docs/TESTING.md#scrap-routing-in-strict-mariadb-mode)
+
 ## Project layout
 
 | Path | Contents |

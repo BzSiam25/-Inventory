@@ -260,6 +260,20 @@ GitHub Actions reruns use the original commit and can be requested within 30 day
 
 Commit `a6f8a26` passed **3/3 CI checks**. GitHub reports `unknown_key` for its SSH commit signature because the signing key is unregistered. This status is tracked separately from Actions results. [CI run](https://github.com/BzSiam25/-Inventory/actions/runs/46405948763) · [GitHub signature verification](https://docs.github.com/en/rest/commits/commits#get-a-commit)
 
+### Scrap routing in strict MariaDB mode
+
+Full QA failed in `asset_condition_routing.php` on the three commits below. When an unassigned asset moved to Scrap, the archive writer sent an empty string to the nullable integer column `scrap.existing_user_id`. MariaDB strict mode rejected that value with error `1366`. The PHP 8.1, PHP 8.2 and Docker build jobs passed in each run.
+
+| Commit | GitHub Actions | Full QA |
+| --- | --- | --- |
+| `4d6d216` | 3/4 checks passed | 129 passed, 1 failed. [Full QA log](https://github.com/BzSiam25/-Inventory/actions/runs/50583574454/job/156081856992) |
+| `cc6655b` | 3/4 checks passed | 128 passed, 1 failed. [Full QA log](https://github.com/BzSiam25/-Inventory/actions/runs/50461877139/job/155703091251) |
+| `98369f4` | 3/4 checks passed | 128 passed, 1 failed. [Full QA log](https://github.com/BzSiam25/-Inventory/actions/runs/50460187574/job/155697760292) |
+
+Commit `744d61f` uses the archive table schema to save blank nullable numeric and date/time values as SQL `NULL`. The routing test enables strict mode and verifies that an unassigned asset still has a `NULL` Employee ID after moving to Scrap. This fix passed **4/4 checks**, with **130 passed, 0 failed** in Full QA. GitHub's historical results remain attached to the commits each run tested. [Fix commit](https://github.com/BzSiam25/-Inventory/commit/744d61f) · [Full QA log](https://github.com/BzSiam25/-Inventory/actions/runs/50583998909/job/156083116584)
+
+Commit `c938988` passed **4/4 checks** on its first attempt. PHP 8.1, PHP 8.2, Docker build and Full QA all passed. The isolated MariaDB and Chromium suite finished with **131 passed, 0 failed**, including draft-specific columns, Super Admin review, requester-scoped notifications and separate asset assignment approval. [GitHub Actions run](https://github.com/BzSiam25/-Inventory/actions/runs/50586632277) · [Full QA log](https://github.com/BzSiam25/-Inventory/actions/runs/50586632277/job/156091229793)
+
 ### Asset Registration Stock In user
 
 The Product Journey browser test uses synthetic Laptop and Printer records to verify that Asset Registration shows the saved user from the original Stock In receipt after an office transfer. The Laptop fixture uses a linked receipt ID. The Printer fixture checks lookup by the original tag. The test also verifies that the current recipient and a later receipt's user stay out of the registration card, and that a missing receipt displays `Not recorded`. [Browser test](../tests/test_product_journey_ui.cjs) · [Stock In snapshot test](../tests/stock_unit_employee_snapshot.php)
