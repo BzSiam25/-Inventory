@@ -132,6 +132,23 @@ $uniq = $stock_in['unique_id'] ?? '';
 $sl = $stock_in['sl_no'] ?? '';
 $has_seq = (!empty($co) && !empty($uniq) && is_numeric($sl));
 
+require_once __DIR__ . '/stock_unit_employee_snapshot.php';
+$h = static function ($value): string {
+    $text = is_scalar($value) ? trim((string)$value) : '';
+    return htmlspecialchars($text === '' ? '—' : $text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+};
+$main_purbani_sn = $purbani_tag;
+$serialDisplay = $main_purbani_sn ?: ($has_seq ? "{$co}-{$uniq}-{$sl}" : '');
+if ($qty > 1 && $has_seq) {
+    $serialDisplay = "{$co}-{$uniq}-{$sl} – {$co}-{$uniq}-{$end_sl}";
+}
+$spec = json_decode($stock_in['specification_data'] ?? '', true);
+if (!is_array($spec)) $spec = [];
+$person = stock_unit_employee_snapshot($pdo, $stock_in, $spec, false);
+$specFields = ['processor'=>'Processor', 'ram'=>'RAM (GB)', 'display_size'=>'Display (inches)',
+    'nv'=>'SATA M.2 NVMe', 'ssd'=>'SATA SSD', 'hdd'=>'HDD', 'motherboard'=>'Motherboard', 'graphics_card'=>'Graphics card'];
+$hasStructuredSpec = array_intersect_key($spec, $specFields);
+$recordedSpec = trim((string)($stock_in['specification'] ?? ''));
 $message = '';
 if (isset($_GET['msg']) && $_GET['msg'] == 'deleted') {
     $message = "<div class='alert alert-warning alert-dismissible fade show'><i class='fas fa-trash-alt me-2'></i> Document soft deleted successfully! Files are preserved on disk.<button type='button' class='btn-close' data-bs-dismiss='alert'></button></div>";
@@ -145,194 +162,91 @@ if (isset($_GET['msg']) && $_GET['msg'] == 'deleted') {
     <title>New Stock In Entry #<?= $stock_in_id ?> Details | Inventory</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-    <style>
-        body { 
-            background-color: #f8fafc; 
-            color: #334155; 
-            font-family: 'Plus Jakarta Sans', sans-serif; 
-        }
-        .details-card { 
-            background: #ffffff; 
-            border-radius: 12px; 
-            box-shadow: 0 2px 12px rgba(0, 0, 0, 0.04); 
-            border: 1px solid #e2e8f0; 
-            margin-bottom: 24px; 
-            overflow: hidden;
-        }
-        .details-header { 
-            background-color: #ffffff; 
-            border-bottom: 1px solid #f1f5f9; 
-            padding: 16px 22px; 
-            font-weight: 700; 
-            color: #0f172a; 
-            font-size: 1.02rem; 
-        }
-        .details-body { 
-            padding: 22px; 
-        }
-        .label-title { 
-            font-weight: 700; 
-            color: #64748b; 
-            font-size: 0.72rem; 
-            text-transform: uppercase; 
-            letter-spacing: 0.5px;
-            margin-bottom: 4px; 
-        }
-        .label-value { 
-            color: #0f172a; 
-            font-size: 0.92rem; 
-            font-weight: 600; 
-        }
-        .font-mono {
-            font-family: 'JetBrains Mono', monospace;
-        }
-        .badge-type { 
-            background: #eff6ff; 
-            color: #2563eb; 
-            font-weight: 700; 
-            font-size: 0.75rem; 
-            text-transform: uppercase; 
-            padding: 5px 10px; 
-            border-radius: 6px; 
-            border: 1px solid #bfdbfe;
-        }
-        .tag-badge {
-            display: inline-flex;
-            align-items: center;
-            gap: 4px;
-            padding: 4px 10px;
-            border-radius: 6px;
-            font-size: 0.8rem;
-            font-weight: 700;
-        }
-        .tag-purbani {
-            background-color: #f0fdf4;
-            color: #166534;
-            border: 1px solid #bbf7d0;
-        }
-        .tag-mfg {
-            background-color: #eff6ff;
-            color: #1e40af;
-            border: 1px solid #bfdbfe;
-        }
-    </style>
+    <link rel="stylesheet" href="css/stock_in_details.css">
 </head>
 <body>
 <div class="container-fluid p-0">
     <div class="row g-0">
         <?php include 'sidebar.php'; ?>
-        <div class="col-md-9 col-lg-10 p-4" style="height: 100vh; overflow-y: auto;">
-            
-            <div class="d-flex justify-content-between align-items-center mb-4">
-                <div>
-                    <h4 class="fw-extrabold m-0 text-dark"><i class="fas fa-file-invoice me-2 text-primary"></i> Stock In Voucher #<?= $stock_in_id ?></h4>
-                    <span class="text-muted small">Recorded on <?= htmlspecialchars(date('F d, Y \a\t h:i A', strtotime($stock_in['created_at']))) ?></span>
-                </div>
-                <div>
-                    <a href="stock_in.php" class="btn btn-outline-secondary btn-sm me-2"><i class="fas fa-arrow-left me-1"></i> Back to New Stock In</a>
-                    <a href="print_stock_in.php?id=<?= $stock_in_id ?>" target="_blank" class="btn btn-success btn-sm me-2"><i class="fas fa-print me-1"></i> Print Voucher</a>
-                    <?php if ($qrAvailable): ?>
-                        <a href="stock_in_qr.php?id=<?= $stock_in_id ?>" class="btn btn-outline-primary btn-sm me-2"><i class="fas fa-qrcode me-1" aria-hidden="true"></i> QR label</a>
-                    <?php endif; ?>
-                    <a href="stock_in.php" class="btn btn-primary btn-sm"><i class="fas fa-plus me-1"></i> Add New Stock In</a>
-                </div>
-            </div>
-            
-            <?= $message ?>
-            
-            <div class="row">
-                <div class="col-lg-8">
-                    <!-- Main Stock In Details -->
-                    <div class="details-card">
-                        <div class="details-header d-flex justify-content-between align-items-center">
-                            <span><i class="fas fa-info-circle me-2 text-primary"></i> Transaction &amp; Product Information</span>
-                            <span class="badge bg-light text-dark border font-mono">ID: #<?= $stock_in_id ?></span>
-                        </div>
-                        <div class="details-body">
-                            <div class="row g-3">
-                                <div class="col-md-3 col-6">
-                                    <div class="label-title">Company / Branch</div>
-                                    <div class="label-value"><span class="badge bg-primary-subtle text-primary border border-primary-subtle"><?= htmlspecialchars($stock_in['company_code'] ?? '') ?></span></div>
-                                </div>
-                                <div class="col-md-3 col-6">
-                                    <div class="label-title">Product Name</div>
-                                    <div class="label-value fw-bold text-primary"><?= htmlspecialchars($stock_in['product_name'] ?? '') ?></div>
-                                </div>
-                                <div class="col-md-3 col-6">
-                                    <div class="label-title">Quantity Received</div>
-                                    <div class="label-value fw-bold text-danger"><?= htmlspecialchars($stock_in['quantity'] ?? '') ?> Units</div>
-                                </div>
-                                <div class="col-md-3 col-6">
-                                    <div class="label-title">Purchase (SR) Date</div>
-                                    <div class="label-value"><?= htmlspecialchars(fmt_date($stock_in['sr_date'] ?? '')) ?></div>
-                                </div>
-                                
-                                <div class="col-md-3 col-6">
-                                    <div class="label-title">Unique Code</div>
-                                    <div class="label-value font-mono"><?= htmlspecialchars($stock_in['unique_id'] ?? '-') ?></div>
-                                </div>
-                                <div class="col-md-3 col-6">
-                                    <div class="label-title">Starting SL No</div>
-                                    <div class="label-value font-mono"><?= htmlspecialchars($stock_in['sl_no'] ?? '-') ?></div>
-                                </div>
-                                <div class="col-md-3 col-6">
-                                    <div class="label-title">Purbani Serial Range</div>
-                                    <div class="label-value fw-bold text-success font-mono">
-                                        <?php 
-                                        $main_purbani_sn = $stock_in['purbani_serial_number'] ?? $stock_in['product_prd_serial_number'] ?? '';
-                                        if ($qty > 1 && $has_seq) {
-                                            $end_sl = (int)$sl + $qty - 1;
-                                            echo htmlspecialchars("{$co}-{$uniq}-{$sl} – {$co}-{$uniq}-{$end_sl}");
-                                        } else {
-                                            echo htmlspecialchars($main_purbani_sn ?: (!empty($co) && !empty($uniq) && !empty($sl) ? "{$co}-{$uniq}-{$sl}" : '-'));
-                                        }
-                                        ?>
-                                    </div>
-                                </div>
-                                <div class="col-md-3 col-6">
-                                    <div class="label-title">Manufacturer S/N</div>
-                                    <div class="label-value font-mono">
-                                        <?php if ($qty > 1): ?>
-                                            <span class="text-muted small">See Unit Breakdown (<?= $qty ?> Units)</span>
-                                        <?php else: ?>
-                                            <?= htmlspecialchars($stock_in['prd_serial_number'] ?? '-') ?>
-                                        <?php endif; ?>
-                                    </div>
-                                </div>
-                                
-                                <div class="col-md-4">
-                                    <div class="label-title">Brand / Model</div>
-                                    <div class="label-value"><?= htmlspecialchars($stock_in['brand_model'] ?? '-') ?></div>
-                                </div>
-                                <div class="col-md-4">
-                                    <div class="label-title">Challan / Invoice No.</div>
-                                    <div class="label-value font-mono"><?= htmlspecialchars($stock_in['challan_no'] ?? '-') ?></div>
-                                </div>
-                                <div class="col-md-4">
-                                    <div class="label-title">Purchase From</div>
-                                    <div class="label-value"><?= htmlspecialchars($stock_in['purchase_from'] ?? '-') ?></div>
-                                </div>
-                                
-                                <div class="col-12">
-                                    <div class="label-title">Specification</div>
-                                    <div class="label-value text-muted" style="font-size:0.85rem;"><?= htmlspecialchars($stock_in['specification'] ?? '-') ?></div>
-                                </div>
-                                <div class="col-12">
-                                    <div class="label-title">Comments</div>
-                                    <div class="label-value text-muted" style="font-size:0.85rem;"><?= htmlspecialchars($stock_in['comments'] ?? '-') ?></div>
-                                </div>
-                            </div>
-                        </div>
+        <main class="col-md-9 col-lg-10 voucher">
+            <div class="voucher-page">
+                <header class="voucher-toolbar">
+                    <a href="stock_in.php"><i class="fas fa-arrow-left me-2"></i>New Stock In</a>
+                    <div class="d-flex gap-2 flex-wrap">
+                        <a href="stock_in.php" class="btn btn-light border">Add New Stock In</a>
+                        <?php if ($qrAvailable): ?>
+                            <a href="stock_in_qr.php?id=<?= $stock_in_id ?>" class="btn btn-light border"><i class="fas fa-qrcode me-2"></i>QR label</a>
+                        <?php endif; ?>
+                        <a href="print_stock_in.php?id=<?= $stock_in_id ?>" target="_blank" class="btn btn-primary"><i class="fas fa-print me-2"></i>Print Voucher</a>
                     </div>
-
-                    <!-- Individual Asset Units Breakdown Table -->
-                    <div class="details-card">
+                </header>
+                <?= $message ?>
+                <section class="details-card voucher-overview">
+                    <div class="voucher-title">
+                        <div>
+                            <div>Stock In Voucher #<?= $stock_in_id ?> · <?= $h($stock_in['created_at']) ?></div>
+                            <h1><?= $h($stock_in['product_name'] ?? null) ?> · <?= $h($stock_in['brand_model'] ?? null) ?></h1>
+                        </div>
+                        <span class="voucher-status"><?= $h($stock_in['present_status']) ?></span>
+                    </div>
+                    <dl class="voucher-grid">
+                        <div><dt>Company / Branch</dt><dd><?= $h($co) ?></dd></div>
+                        <div><dt>Purbani Serial<?= $qty > 1 ? ' Range' : '' ?></dt><dd><?= $h($serialDisplay) ?></dd></div>
+                        <div><dt>Product Serial</dt><dd><?= $qty > 1 ? 'See unit breakdown' : $h($stock_in['prd_serial_number']) ?></dd></div>
+                        <div><dt>Quantity received</dt><dd><?= $qty ?> <?= $qty === 1 ? 'unit' : 'units' ?></dd></div>
+                    </dl>
+                </section>
+                <div class="voucher-columns">
+                    <section class="details-card">
+                        <h2 class="details-header"><i class="fas fa-microchip"></i>Product specifications</h2>
+                        <dl class="voucher-grid">
+                            <?php foreach ($specFields as $key => $label): ?>
+                                <?php if (isset($spec[$key]) && is_scalar($spec[$key]) && trim((string)$spec[$key]) !== ''): ?>
+                                    <div><dt><?= $label ?></dt><dd><?= $h($spec[$key]) ?></dd></div>
+                                <?php endif; ?>
+                            <?php endforeach; ?>
+                            <?php if ($hasStructuredSpec && $recordedSpec !== ''): ?>
+                                <div class="wide"><details><summary>Original specification</summary><?= $h($recordedSpec) ?></details></div>
+                            <?php elseif (!$hasStructuredSpec): ?>
+                                <div class="wide"><dt>Specification</dt><dd><?= $h($recordedSpec) ?></dd></div>
+                            <?php endif; ?>
+                            <div><dt>Unique code</dt><dd><?= $h($uniq) ?></dd></div>
+                            <div><dt>Starting serial no.</dt><dd><?= $h($sl) ?></dd></div>
+                        </dl>
+                    </section>
+                    <section class="details-card">
+                        <h2 class="details-header"><i class="fas fa-file-invoice"></i>Purchase &amp; warranty</h2>
+                        <dl class="voucher-grid">
+                            <div><dt>Supplier</dt><dd><?= $h($stock_in['purchase_from']) ?></dd></div>
+                            <div><dt>Challan / Invoice no.</dt><dd><?= $h($stock_in['challan_no']) ?></dd></div>
+                            <div><dt>Purchase date</dt><dd><?= $h(fmt_date($stock_in['sr_date'] ?? '')) ?></dd></div>
+                            <div><dt>Unit price</dt><dd><?= is_numeric($stock_in['unit_price'] ?? null) ? '৳ ' . number_format((float)$stock_in['unit_price'], 2) : '—' ?></dd></div>
+                            <?php foreach (['replacement_warranty'=>'Replacement warranty','service_warranty'=>'Service warranty'] as $key=>$label): ?>
+                                <?php $term = trim((string)($stock_in[$key] ?? '')) ?: ($spec[$key] ?? ''); ?>
+                                <div><dt><?= $label ?></dt><dd><?= $h(is_numeric($term) ? $term . ((float)$term === 1.0 ? ' year' : ' years') : $term) ?></dd></div>
+                            <?php endforeach; ?>
+                        </dl>
+                    </section>
+                    <section class="details-card">
+                        <h2 class="details-header"><i class="fas fa-user"></i>Purchased for</h2>
+                        <dl class="voucher-grid">
+                            <?php foreach (['name'=>'Employee','emp_id'=>'Employee ID','designation'=>'Designation','department'=>'Department','section'=>'Section','company'=>'Company'] as $key=>$label): ?>
+                                <div><dt><?= $label ?></dt><dd><?= $h($person[$key]) ?></dd></div>
+                            <?php endforeach; ?>
+                        </dl>
+                    </section>
+                    <section class="details-card">
+                        <h2 class="details-header"><i class="fas fa-comment-alt"></i>Comments</h2>
+                        <div class="details-body"><?= nl2br($h($stock_in['comments'])) ?></div>
+                    </section>
+                </div>
+                <!-- Individual Asset Units Breakdown Table -->
+                <div class="details-card">
                         <div class="details-header d-flex justify-content-between align-items-center">
-                            <span><i class="fas fa-boxes-stacked me-2 text-primary"></i> Stocked Asset Units &amp; Serial Breakdown (<?= max($qty, count($batch_assets)) ?> Units)</span>
-                            <?php if ($has_seq): ?>
+                            <span><i class="fas fa-boxes-stacked me-2 text-primary"></i> Unit breakdown</span>
+                            <?php if ($has_seq && $qty > 1): ?>
                             <span class="badge bg-primary-subtle text-primary border border-primary-subtle font-mono" style="font-size: 0.8rem;">
-                                <?= "{$co}-{$uniq}-{$sl}" ?> &rarr; <?= "{$co}-{$uniq}-" . ((int)$sl + $qty - 1) ?>
+                                <?= $h($serialDisplay) ?>
                             </span>
                             <?php endif; ?>
                         </div>
@@ -395,7 +309,7 @@ if (isset($_GET['msg']) && $_GET['msg'] == 'deleted') {
                                                 <td class="text-center font-mono text-muted fw-bold"><?= ($i + 1) ?></td>
                                                 <td>
                                                     <span class="tag-badge tag-purbani font-mono">
-                                                        <i class="fas fa-tag"></i> <?= $unit_purbani_sn ?>
+                                                        <i class="fas fa-tag"></i> <?= $h($unit_purbani_sn) ?>
                                                     </span>
                                                 </td>
                                                 <td>
@@ -454,57 +368,9 @@ if (isset($_GET['msg']) && $_GET['msg'] == 'deleted') {
                             </div>
                         </div>
                     </div>
-                </div>
-                
-                <div class="col-lg-4">
-                    <!-- Right side: Assignment -->
-                    <div class="details-card">
-                        <div class="details-header"><i class="fas fa-user-check me-2 text-primary"></i> Target Assignment</div>
-                        <div class="details-body">
-                            <div class="row g-3">
-                                <div class="col-12">
-                                    <div class="label-title">Purchased for User</div>
-                                    <div class="label-value">
-                                        <?= htmlspecialchars($stock_in['purchase_for_user'] ?: 'Unassigned / For Inventory') ?> 
-                                        <?php if (!empty($stock_in['purchased_for_user_id'])): ?>
-                                            <span class="badge bg-light text-dark border font-mono">ID: <?= htmlspecialchars($stock_in['purchased_for_user_id']) ?></span>
-                                        <?php endif; ?>
-                                    </div>
-                                </div>
-                                <div class="col-12">
-                                    <div class="label-title">Designation & Department</div>
-                                    <div class="label-value"><?= htmlspecialchars($stock_in['purchased_user_designation'] ?: '-') ?> | <?= htmlspecialchars($stock_in['purchased_user_dept'] ?: '-') ?></div>
-                                </div>
-                                <div class="col-12">
-                                    <div class="label-title">Present Status</div>
-                                    <div class="label-value"><span class="badge bg-success"><?= htmlspecialchars($stock_in['present_status'] ?: 'In Stock') ?></span></div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Warranty Info -->
-                    <div class="details-card">
-                        <div class="details-header"><i class="fas fa-shield-halved me-2 text-primary"></i> Warranty Information</div>
-                        <div class="details-body">
-                            <div class="row g-3">
-                                <div class="col-6">
-                                    <div class="label-title">Replacement Warranty</div>
-                                    <div class="label-value"><?= htmlspecialchars($stock_in['replacement_warranty'] ? $stock_in['replacement_warranty'] . ' Year(s)' : 'N/A') ?></div>
-                                </div>
-                                <div class="col-6">
-                                    <div class="label-title">Service Warranty</div>
-                                    <div class="label-value"><?= htmlspecialchars($stock_in['service_warranty'] ? $stock_in['service_warranty'] . ' Year(s)' : 'N/A') ?></div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-            
-            <!-- Document List Section -->
+                <!-- Document List Section -->
             <div class="details-card mt-2">
-                <div class="details-header"><i class="fas fa-paperclip me-2 text-primary"></i> Attached Procurement Documents (<?= count($documents) ?>)</div>
+                <div class="details-header"><i class="fas fa-paperclip me-2 text-primary"></i> Documents (<?= count($documents) ?>)</div>
                 <div class="details-body">
                     <?php if (count($documents) > 0): ?>
                         <div class="table-responsive">
@@ -549,7 +415,8 @@ if (isset($_GET['msg']) && $_GET['msg'] == 'deleted') {
                 </div>
             </div>
 
-        </div>
+            </div>
+        </main>
     </div>
 </div>
 <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>

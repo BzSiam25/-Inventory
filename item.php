@@ -166,7 +166,10 @@ pointer-events: auto !important;
                 }
 
                 $is_active = ($cat_slug === $active_file);
-                if ($is_active) $first_page = $target_page;
+                if ($is_active) {
+                    $first_page = $target_page;
+                    if ($action === 'entry' && !empty($_GET['stock'])) $first_page .= '&stock=' . (int)$_GET['stock'];
+                }
 
                 echo '<div class="col-12">';
                 echo '<a href="' . $target_page . '" class="card-button ' . ($is_active ? 'active' : '') . '" target="content-frame" onclick="setActive(this)" data-category="' . htmlspecialchars($cat_slug) . '" data-action="' . htmlspecialchars($action) . '" data-base-url="' . htmlspecialchars($base_file) . '">';

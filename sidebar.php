@@ -312,6 +312,9 @@ ob_start();
 <li class="nav-item"><a href="all_table_data.php" class="nav-link <?= $currentPage == 'all_table_data.php' ? 'active' : '' ?>"><i class="fas fa-table"></i> <span>ALL Table Data</span></a></li>
 <li class="nav-item"><a href="recyclebin.php" class="nav-link <?= $currentPage == 'recyclebin.php' ? 'active' : '' ?>"><i class="fas fa-trash-restore"></i> <span>Recycle Item</span></a></li>
 <?php if (!$is_super_admin): ?>
+<?php if (inventory_can_module($pdo, 'assets')): ?>
+<li class="nav-item"><a href="asset_serial_columns.php?view=mine" class="nav-link <?= $currentPage === 'asset_serial_columns.php' && ($_GET['view'] ?? '') === 'mine' ? 'active' : '' ?>"><i class="fas fa-columns"></i> <span>My Column Requests</span></a></li>
+<?php endif; ?>
 <li class="nav-item"><a href="asset_draft_columns.php?view=mine" class="nav-link <?= $currentPage === 'asset_draft_columns.php' ? 'active' : '' ?>"><i class="fas fa-file-pen"></i> <span>My Asset Drafts</span></a></li>
 <?php endif; ?>
 <?php $renderSidebarSection('inventoryDataMenu', 'Inventory Data', 'fa-database', ob_get_clean()); ?>

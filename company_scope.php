@@ -72,6 +72,16 @@ final class InventoryCompanyScope {
             }
             return $table === 'admin' ? "($condition AND {$a}super_identity=0)" : $condition;
         }
+        $columnDecision = '';
+        if ($table === 'notifications' && !empty($_SESSION['emp_id'])) {
+            require_once __DIR__ . '/asset_serial_columns_helper.php';
+            if (asset_serial_columns_installed($pdo)) {
+                $owner = $pdo->quote((string)$_SESSION['emp_id']);
+                $columnDecision = "({$a}module='Column Decisions' AND {$a}related_id IN
+                    (SELECT __col.id FROM asset_serial_column_requests __col WHERE __col.requested_by=$owner
+                    AND __col.company_code IN ($values))) OR ";
+            }
+        }
         $assetIds = "SELECT __owner.id FROM assets __owner WHERE TRIM(__owner.company_code) IN ($values)";
         $reqIds = "SELECT __req.requisition_id FROM product_requisition __req WHERE TRIM(__req.company_name) IN ($values)";
         $allReqIds=$reqIds." UNION SELECT __email.requisition_id COLLATE utf8mb4_unicode_ci FROM email_requisition __email WHERE TRIM(__email.company_name) IN ($values) UNION SELECT __service.requisition_id COLLATE utf8mb4_unicode_ci FROM service_requisitions __service WHERE TRIM(__service.company_code) IN ($values)";
@@ -88,7 +98,7 @@ final class InventoryCompanyScope {
             'user_history','resigned_employee_history' => "({$a}emp_id IN (SELECT __emp.emp_id FROM employee_info __emp WHERE TRIM(__emp.company) IN ($values)) OR CONVERT({$a}original_prd_serial_number USING utf8mb4) COLLATE utf8mb4_unicode_ci IN (SELECT __asset.prd_serial_number FROM assets __asset WHERE TRIM(__asset.company_code) IN ($values) AND __asset.prd_serial_number<>''))",
             'upload_history' => "{$a}uploaded_by=".$pdo->quote(self::$employee),
             // Older notifications have no ownership information and must not be broadcast.
-            'notifications' => "CONVERT({$a}reference_no USING utf8mb4) COLLATE utf8mb4_unicode_ci IN ($allReqIds) OR CONVERT({$a}reference_no USING utf8mb4) COLLATE utf8mb4_unicode_ci IN (SELECT __asset.purbani_serial_number FROM assets __asset WHERE TRIM(__asset.company_code) IN ($values))",
+            'notifications' => $columnDecision . "CONVERT({$a}reference_no USING utf8mb4) COLLATE utf8mb4_unicode_ci IN ($allReqIds) OR CONVERT({$a}reference_no USING utf8mb4) COLLATE utf8mb4_unicode_ci IN (SELECT __asset.purbani_serial_number FROM assets __asset WHERE TRIM(__asset.company_code) IN ($values))",
             'purchase_history_delete' => "({$a}source_type='stock_in' AND {$a}source_id IN (SELECT __stock.id FROM stock_in __stock WHERE TRIM(__stock.company_code) IN ($values))) OR ({$a}source_type='asset' AND {$a}source_id IN ($assetIds))",
             default => null,
         };

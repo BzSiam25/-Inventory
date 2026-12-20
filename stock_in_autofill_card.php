@@ -54,6 +54,7 @@ $card_company = $company_code ?? ($short_code ?? ($_GET['company'] ?? ''));
         var currentStockInItems = [];
         var isAutoFilling = false;
         var loadRequest = 0;
+        var requestedStock = urlParams.get('stock');
 
         // Setup Brand/Model select container
         var brandInput = stockForm?.querySelector('#brand_model, [name="brand_model"]');
@@ -482,6 +483,16 @@ $card_company = $company_code ?? ($short_code ?? ($_GET['company'] ?? ''));
                     }
                 }
 
+                if (requestedStock && selector) {
+                    const requestedIndex = currentStockInItems.findIndex(item => String(item.stock_in_id) === requestedStock);
+                    requestedStock = null;
+                    if (requestedIndex >= 0) {
+                        selector.value = String(requestedIndex);
+                        selector.dispatchEvent(new Event('change', {bubbles:true}));
+                        return;
+                    }
+                    if (badge) badge.textContent = 'Requested unit is no longer available in this office.';
+                }
                 var selectedIndex = currentStockInItems.findIndex(function(item) { return String(item.stock_in_id) === selectedId; });
                 if (selectedIndex >= 0) {
                     if (selector) selector.value = String(selectedIndex);

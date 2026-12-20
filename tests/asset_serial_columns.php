@@ -97,7 +97,16 @@ try {
     $actor('super_admin');
     $pdo->prepare('UPDATE assets SET prd_serial_number=? WHERE id=?')->execute([$marker . '-new',$selected]);
     $denied(fn()=>asset_serial_column_decide($pdo,$stale,'approved'), 'An identity change did not block approval.');
-    asset_serial_column_decide($pdo,$stale,'rejected');
+    $denied(fn()=>asset_serial_column_decide($pdo,$stale,'rejected'), 'Rejection without a reason succeeded.');
+    asset_serial_column_decide($pdo,$stale,'rejected','Device identity changed');
+    $actor('moderator');
+    $decisionVisible = static function () use ($pdo,$stale): bool {
+        return (bool)$pdo->query("SELECT 1 FROM notifications WHERE module='Column Decisions' AND related_id=$stale AND " . notification_visibility_sql($pdo))->fetchColumn();
+    };
+    $check($decisionVisible(), 'Requester did not receive a rejection.');
+    $_SESSION['emp_id'] = '89989562';
+    $check(!$decisionVisible(), 'Another requester saw the decision.');
+    $actor('super_admin');
     $check(asset_serial_columns($pdo,$selected) === [], 'Rejected request changed the asset.');
 
     $tag = 'KTL-DVR-' . $marker . '-99';
@@ -166,6 +175,9 @@ try {
     $actor('super_admin');
     $pdo->prepare("DELETE FROM notifications WHERE module='Asset Column Requests' AND related_id IN (?,?)")
         ->execute([$stockColumnId,$pendingStockColumnId]);
+    foreach ([$request ?? 0,$delete ?? 0,$stale ?? 0,$stockColumnId,$pendingStockColumnId] as $decisionId) {
+        if ($decisionId) $pdo->prepare("DELETE FROM notifications WHERE module='Column Decisions' AND related_id=?")->execute([$decisionId]);
+    }
     if ($productId) $pdo->prepare('DELETE FROM stock_out WHERE product_id=?')->execute([$productId]);
     foreach ($stockIds as $id) $pdo->prepare('DELETE FROM stock_in WHERE id=?')->execute([$id]);
     if ($assignmentId) {

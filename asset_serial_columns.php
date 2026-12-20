@@ -8,7 +8,12 @@ $review = ($_GET['view'] ?? '') === 'review';
 if ($review && !$super) { http_response_code(403); exit('Super Admin access is required.'); }
 $assetId = max(0, (int)($_GET['asset'] ?? 0));
 $stockId = max(0, (int)($_GET['stock'] ?? 0));
-$reviewRequestId = $review ? max(0, (int)($_GET['request'] ?? 0)) : 0;
+$mine = ($_GET['view'] ?? '') === 'mine';
+if ($mine && ($super || empty($_SESSION['emp_id']) || !inventory_can_module($pdo, 'assets') || $_SERVER['REQUEST_METHOD'] !== 'GET')) {
+    http_response_code(403);
+    exit('Company asset access is required.');
+}
+$reviewRequestId = ($review || $mine) ? max(0, (int)($_GET['request'] ?? 0)) : 0;
 $mode = ($_GET['mode'] ?? '') === 'delete' ? 'delete' : 'add';
 $companies = get_factory_names();
 $company = $super ? asset_draft_read($_GET, 'company') : get_user_company();
@@ -66,7 +71,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     try {
         if (!$installed) throw new DomainException('Asset field setup is required.');
         if ($review) {
-            asset_serial_column_decide($pdo, (int)($_POST['request'] ?? 0), asset_draft_read($_POST, 'decision'));
+            asset_serial_column_decide($pdo, (int)($_POST['request'] ?? 0), asset_draft_read($_POST, 'decision'), asset_draft_read($_POST, 'rejection_reason'));
             $_SESSION['asset_serial_column_notice'] = ['success', 'Request reviewed.'];
         } elseif ($stockId && !$assetId && $mode === 'add') {
             if (!$stockUnit) throw new DomainException('The selected Stock In unit is unavailable.');
@@ -92,7 +97,20 @@ $asset = null;
 $fields = $requests = $results = $stockResults = [];
 $hasNext = false;
 $page = max(1, min(10000, (int)($_GET['page'] ?? 1)));
-if ($installed && $review) {
+if ($installed && $mine) {
+    $offset = ($page - 1) * 25;
+    $params = [(string)$_SESSION['emp_id'], $company];
+    $scope = 'requested_by=? AND company_code=?';
+    if ($reviewRequestId) {
+        $scope .= ' AND id=?';
+        $params[] = $reviewRequestId;
+    }
+    $query = $pdo->prepare("SELECT * FROM asset_serial_column_requests WHERE $scope ORDER BY id DESC LIMIT 26 OFFSET $offset");
+    $query->execute($params);
+    $requests = $query->fetchAll(PDO::FETCH_ASSOC);
+    $hasNext = count($requests) > 25;
+    if ($hasNext) array_pop($requests);
+} elseif ($installed && $review) {
     if ($reviewRequestId) {
         $query = $pdo->prepare("SELECT * FROM asset_serial_column_requests WHERE status='pending' AND id=?");
         $query->execute([$reviewRequestId]);
@@ -131,13 +149,18 @@ if ($installed && $review) {
 }
 $h = static fn($value): string => htmlspecialchars((string)$value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 $assetUrl = static fn(int $id): string => 'asset_serial_columns.php?' . http_build_query(['asset'=>$id,'mode'=>$mode]);
-$page_title = $review ? 'Column Requests' : 'Asset Columns';
+$page_title = $mine ? 'My Column Requests' : ($review ? 'Column Requests' : 'Asset Columns');
 $page_icon = 'fas fa-columns';
 $page_subtitle = $review ? 'Review field changes for Stock In units and registered assets.' : 'Manage extra fields for a specific serial number.';
+if ($mine) $page_subtitle = 'Track your requests and open approved fields.';
 $types = ['text'=>'Text','number'=>'Number','date'=>'Date'];
 $csrf = $h($_SESSION['asset_serial_columns_csrf']);
-if ($installed && $review) {
-    $pendingCount = (int)$pdo->query("SELECT COUNT(*) FROM asset_serial_column_requests WHERE status='pending'")->fetchColumn();
+if ($installed && ($review || $mine)) {
+    if ($mine) {
+        $count = $pdo->prepare("SELECT COUNT(*) FROM asset_serial_column_requests WHERE requested_by=? AND company_code=? AND status='pending'");
+        $count->execute([(string)$_SESSION['emp_id'], $company]);
+        $pendingCount = (int)$count->fetchColumn();
+    } else $pendingCount = (int)$pdo->query("SELECT COUNT(*) FROM asset_serial_column_requests WHERE status='pending'")->fetchColumn();
     if (($_GET['fragment'] ?? '') === 'queue' && $_SERVER['REQUEST_METHOD'] === 'GET') {
         header('X-Column-Queue: 1');
         require __DIR__ . '/partials/column_request_list.php';
@@ -152,7 +175,7 @@ if ($installed && $review) {
     <title><?= $h($page_title) ?> | Purbani IT Inventory</title>
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
-    <?php if ($review): ?><link rel="stylesheet" href="css/column_requests.css"><?php endif; ?>
+    <?php if ($review || $mine): ?><link rel="stylesheet" href="css/column_requests.css"><?php endif; ?>
 </head>
 <body class="bg-light">
 <div class="container-fluid p-0"><div class="row g-0">
@@ -162,7 +185,7 @@ if ($installed && $review) {
     <div class="p-3 p-lg-4 mx-auto" style="max-width:1200px">
         <?php if ($notice): ?><p class="alert alert-<?= $h($notice[0]) ?>" role="status"><?= $h($notice[1]) ?></p><?php endif; ?>
         <?php if (!$installed): ?><p class="alert alert-warning">The registered asset column migration is required.</p>
-        <?php elseif ($review): ?>
+        <?php elseif ($review || $mine): ?>
             <section id="columnQueue"><?php require __DIR__ . '/partials/column_request_list.php'; ?></section>
             <script>
             (() => {
@@ -171,13 +194,14 @@ if ($installed && $review) {
                 url.searchParams.set('fragment', 'queue');
                 let busy = false;
                 async function refreshQueue() {
-                    if (busy || document.hidden) return;
+                    if (busy || document.hidden || queue.querySelector('textarea:focus') || [...queue.querySelectorAll('textarea')].some(field => field.value)) return;
                     busy = true;
                     try {
                         const response = await fetch(url, {cache: 'no-store'});
                         if (!response.ok || response.headers.get('X-Column-Queue') !== '1') throw new Error();
                         const template = document.createElement('template');
                         template.innerHTML = await response.text();
+                        if ([...queue.querySelectorAll('textarea')].some(field => field.value || field === document.activeElement)) return;
                         const summary = template.content.querySelector('.column-summary');
                         const current = queue.querySelector('.column-summary');
                         current.replaceWith(summary);

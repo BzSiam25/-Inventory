@@ -244,10 +244,14 @@ function asset_serial_column_submit(PDO $pdo, int $assetId, string $operation, a
     }
 }
 
-function asset_serial_column_decide(PDO $pdo, int $id, string $decision): void
+function asset_serial_column_decide(PDO $pdo, int $id, string $decision, string $reason = ''): void
 {
     if (!is_super_admin() || empty($_SESSION['emp_id']) || !in_array($decision, ['approved','rejected'], true) || !asset_serial_columns_installed($pdo)) {
         throw new DomainException('Super Admin review is required.');
+    }
+    $reason = trim($reason);
+    if ($decision === 'rejected' && ($reason === '' || mb_strlen($reason) > 500)) {
+        throw new DomainException('Enter a rejection reason of up to 500 characters.');
     }
     $target = $pdo->prepare('SELECT * FROM asset_serial_column_requests WHERE id=?');
     $target->execute([$id]);
@@ -283,6 +287,18 @@ function asset_serial_column_decide(PDO $pdo, int $id, string $decision): void
         }
         $pdo->prepare('UPDATE asset_serial_column_requests SET status=?,pending_key=NULL,decided_at=NOW(),decided_by=? WHERE id=?')
             ->execute([$decision,$_SESSION['emp_id'],$id]);
+        if ($decision === 'rejected') {
+            $pdo->prepare("UPDATE asset_serial_column_requests SET asset_snapshot=JSON_SET(asset_snapshot,'$.rejection_reason',?) WHERE id=?")
+                ->execute([$reason,$id]);
+        }
+        $identity = json_decode($request['asset_snapshot'], true, 512, JSON_THROW_ON_ERROR);
+        $message = $request['label'] . ' · ' . ($identity['purbani_serial_number'] ?: $identity['prd_serial_number']);
+        if ($decision === 'rejected') $message .= ' · ' . $reason;
+        if (!create_notification($pdo, 'Column decision', 'Column request ' . $decision, $message,
+            'ACD-' . $id, 'Column Decisions', $id, $request['requester_name'],
+            'asset_serial_columns.php?view=mine&request=' . $id)) {
+            throw new RuntimeException('Could not notify the column requester.');
+        }
         if ($stockId) {
             $pdo->prepare("UPDATE notifications SET is_read=1 WHERE module='Asset Column Requests' AND related_id=?")->execute([$id]);
         }

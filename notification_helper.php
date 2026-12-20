@@ -2,12 +2,17 @@
 function notification_visibility_sql(PDO $pdo): string {
     if (function_exists('is_super_admin') && is_super_admin()) return '1=1';
     $base = function_exists('is_company_admin') && is_company_admin()
-        ? "COALESCE(module,'') NOT IN ('Asset Approvals','Asset Draft Columns','Asset Column Requests')" : '1=0';
+        ? "COALESCE(module,'') NOT IN ('Asset Approvals','Asset Draft Columns','Asset Column Requests','Column Decisions')" : '1=0';
     if (empty($_SESSION['emp_id']) || !function_exists('get_user_company')) return $base;
     require_once __DIR__ . '/asset_draft_columns_helper.php';
-    if (!asset_draft_columns_installed($pdo)) return $base;
+    require_once __DIR__ . '/asset_serial_columns_helper.php';
     $owner = $pdo->quote((string)$_SESSION['emp_id']);
     $company = $pdo->quote(get_user_company());
+    if (asset_serial_columns_installed($pdo) && inventory_can_module($pdo, 'assets')) {
+        $base = "($base OR (module='Column Decisions' AND EXISTS (SELECT 1 FROM asset_serial_column_requests r
+            WHERE r.id=notifications.related_id AND r.requested_by=$owner AND r.company_code=$company)))";
+    }
+    if (!asset_draft_columns_installed($pdo)) return $base;
     return "($base OR (module='Asset Draft Columns' AND EXISTS (SELECT 1 FROM asset_draft_column_requests c
         JOIN asset_entry_drafts d ON d.id=c.draft_id WHERE c.id=notifications.related_id
         AND d.requester_id=$owner AND d.requester_super=0 AND d.company_code=$company)))";
