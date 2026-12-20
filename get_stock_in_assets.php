@@ -100,6 +100,7 @@ try {
             'company_code' => $row['company_code'],
             'consignee_company' => $row['consignee_company'] ?? '',
             'purbani_serial_number' => $psn,
+            'stock_asset_tag' => trim((string)($row['purbani_serial_number'] ?? '')),
             'unique_code' => $row['unique_id'] ?? '',
             'unique_id' => $row['unique_id'] ?? '',
             'prd_serial_number' => $row['prd_serial_number'] ?? '',

@@ -19,6 +19,29 @@ function asset_serial_column_device(PDO $pdo, int $assetId, bool $lock = false):
     return $asset;
 }
 
+function asset_serial_column_stock_matches(PDO $pdo, string $match, string $company, string $category): array
+{
+    if ((!is_super_admin() && $company === '') || ($company !== '' && !check_company_access($company))) return [];
+    $categoryKey = strtolower(preg_replace('/[^a-z0-9]/i', '', $category));
+    $query = $pdo->prepare("SELECT s.company_code,s.purbani_serial_number,s.prd_serial_number,s.brand_model,
+        s.present_status,s.quantity,p.product_name,COALESCE(c.name,p.category) AS category_name
+        FROM stock_in s LEFT JOIN stock_catalog p ON p.id=s.product_id LEFT JOIN categories c ON c.id=p.category_id
+        WHERE (s.purbani_serial_number LIKE ? ESCAPE '!' OR s.prd_serial_number LIKE ? ESCAPE '!')
+        AND (?='' OR s.company_code=?)
+        AND (?='' OR ? IN (
+            LOWER(REPLACE(REPLACE(REPLACE(c.slug,'-',''),'_',''),' ','')),
+            LOWER(REPLACE(REPLACE(REPLACE(p.category,'-',''),'_',''),' ','')),
+            LOWER(REPLACE(REPLACE(REPLACE(p.product_name,'-',''),'_',''),' ',''))
+        ))
+        AND NOT EXISTS (
+            SELECT 1 FROM assets a WHERE a.company_code=s.company_code AND a.delete_flag=0 AND a.scrap_flag=0
+            AND s.purbani_serial_number<>'' AND a.purbani_serial_number=s.purbani_serial_number
+        )
+        ORDER BY s.purbani_serial_number,s.id DESC LIMIT 30");
+    $query->execute([$match,$match,$company,$company,$categoryKey,$categoryKey]);
+    return $query->fetchAll(PDO::FETCH_ASSOC);
+}
+
 function asset_serial_columns(PDO $pdo, int $assetId, bool $includeLegacy = true): array
 {
     if (!asset_serial_columns_installed($pdo)) return [];

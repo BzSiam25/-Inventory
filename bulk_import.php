@@ -1134,17 +1134,19 @@ document.addEventListener("DOMContentLoaded", () => {
     });
 
     const generatedFields = <?= json_encode(asset_ledger_generated_fields(), JSON_HEX_TAG) ?>;
+    const generatedLabels = {serial_no: 'Serial No.', purbani_serial_number: 'Purbani Serial Number', item_name: 'Item Name'};
     for (const [key, value] of Object.entries(generatedFields)) {
-        if (!ledgerFields.has(key) || formControls.some(control => control.fieldKey === key)) continue;
+        if (formControls.some(control => control.fieldKey === key)) continue;
         const element = document.createElement('div');
         element.className = 'erp-field-group';
         const label = document.createElement('label');
         const output = document.createElement('output');
         output.id = 'ledger_generated_' + key;
         label.htmlFor = output.id;
-        label.textContent = ledgerFields.get(key);
+        label.textContent = ledgerFields.get(key) || generatedLabels[key];
         output.className = 'erp-input text-muted';
-        output.textContent = value;
+        output.dataset.stockDisplay = key;
+        output.defaultValue = value;
         element.append(label, output);
         formControls.push({name: key, fieldKey: key, positionKey: key, label: label.textContent,
             section: 'general', element, displayOnly: true});

@@ -48,13 +48,14 @@ $card_company = $company_code ?? ($short_code ?? ($_GET['company'] ?? ''));
         var selector = document.getElementById('stock_in_item_selector');
         var badge = document.getElementById('stock_in_count_badge');
         var resetBtn = document.getElementById('btn_clear_stock_autofill');
+        var stockForm = selector ? selector.closest('form') : null;
 
         var currentStockInItems = [];
         var isAutoFilling = false;
         var loadRequest = 0;
 
         // Setup Brand/Model select container
-        var brandInput = document.getElementById('brand_model');
+        var brandInput = stockForm?.querySelector('#brand_model, [name="brand_model"]');
         var brandSelect = null;
 
         if (brandInput && brandInput.tagName === 'INPUT') {
@@ -72,7 +73,6 @@ $card_company = $company_code ?? ($short_code ?? ($_GET['company'] ?? ''));
         }
 
         if (brandSelect) brandSelect.required = true;
-        var stockForm = selector ? selector.closest('form') : null;
         var filledControls = new Set();
         function fieldKey(value) {
             var key = String(value || '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
@@ -107,8 +107,24 @@ $card_company = $company_code ?? ($short_code ?? ($_GET['company'] ?? ''));
                 if (stockForm) { if (previous === undefined) delete stockForm.dataset.stockAutofilling; else stockForm.dataset.stockAutofilling = previous; }
             }
         }
+        function updateStockDisplay(item) {
+            if (!stockForm) return;
+            var tag = String(item?.stock_asset_tag ?? item?.purbani_serial_number ?? '').trim();
+            var suffix = tag.match(/-(\d+)$/);
+            var serial = suffix ? suffix[1].replace(/^0+(?=\d)/, '') : String(item?.serial_no || item?.sl_no || '').trim();
+            var values = {
+                purbani_serial_number: tag,
+                serial_no: serial === '0' ? '' : serial,
+                item_name: String(item?.product_name ?? '').trim()
+            };
+            stockForm.querySelectorAll('output[data-stock-display]').forEach(function(output) {
+                output.value = values[output.dataset.stockDisplay] || output.defaultValue;
+                output.classList.toggle('text-muted', !values[output.dataset.stockDisplay]);
+            });
+        }
         function clearStockSelection() {
             clearFilledControls();
+            updateStockDisplay(null);
             ['stock_in_id','stock_in_product_id','stock_in_ref_serial'].forEach(function(id) {
                 var input = document.getElementById(id); if (input) input.value = '';
             });
@@ -185,7 +201,6 @@ $card_company = $company_code ?? ($short_code ?? ($_GET['company'] ?? ''));
                     } else {
                         setVal('brand_model', brand);
                     }
-                    setVal('item_name', item.product_name || brand);
                 }
 
                 // 3. Serial Numbers & Unique Code
@@ -399,6 +414,8 @@ $card_company = $company_code ?? ($short_code ?? ($_GET['company'] ?? ''));
                 if (item.stock_in_id) setVal('stock_in_id', item.stock_in_id);
                 if (item.product_id) setVal('stock_in_product_id', item.product_id);
                 if (item.purbani_serial_number) setVal('stock_in_ref_serial', item.purbani_serial_number);
+                setVal('item_name', item.product_name || brand);
+                updateStockDisplay(item);
 
             } finally {
                 if (stockForm) delete stockForm.dataset.stockAutofilling;
@@ -437,29 +454,24 @@ $card_company = $company_code ?? ($short_code ?? ($_GET['company'] ?? ''));
                         badge.className = 'small text-secondary';
                     }
 
-                    if (brandSelect && brandSelect.tagName === 'SELECT') {
-                        var optGroupStock = document.createElement('optgroup');
+                    var optGroupStock = brandSelect ? document.createElement('optgroup') : null;
+                    if (optGroupStock) {
                         optGroupStock.label = 'Available Stocked-In Units (Auto-fill)';
-                        currentStockInItems.forEach(function(item, idx) {
-                            var tag = item.purbani_serial_number || item.prd_serial_number || ('Item #' + (idx + 1));
-                            var brand = item.brand_model || item.product_name || 'Unspecified Model';
-                            var mfgSn = item.prd_serial_number ? (' [S/N: ' + item.prd_serial_number + ']') : '';
-
-                            if (selector) {
-                                var opt = document.createElement('option');
-                                opt.value = idx;
-                                opt.textContent = tag + ' - ' + brand + mfgSn;
-                                selector.appendChild(opt);
-                            }
-
+                    }
+                    currentStockInItems.forEach(function(item, idx) {
+                        var tag = item.purbani_serial_number || item.prd_serial_number || ('Item #' + (idx + 1));
+                        var brand = item.brand_model || item.product_name || 'Unspecified Model';
+                        var mfgSn = item.prd_serial_number ? (' [S/N: ' + item.prd_serial_number + ']') : '';
+                        if (selector) selector.appendChild(new Option(tag + ' - ' + brand + mfgSn, idx));
+                        if (optGroupStock) {
                             var optBm = document.createElement('option');
                             optBm.value = brand;
                             optBm.dataset.index = idx;
                             optBm.textContent = brand + ' (' + tag + ')';
                             optGroupStock.appendChild(optBm);
-                        });
-                        brandSelect.appendChild(optGroupStock);
-                    }
+                        }
+                    });
+                    if (optGroupStock) brandSelect.appendChild(optGroupStock);
                 } else {
                     if (badge) {
                         badge.textContent = '0 Available in Stock';
@@ -470,6 +482,7 @@ $card_company = $company_code ?? ($short_code ?? ($_GET['company'] ?? ''));
                 var selectedIndex = currentStockInItems.findIndex(function(item) { return String(item.stock_in_id) === selectedId; });
                 if (selectedIndex >= 0) {
                     if (selector) selector.value = String(selectedIndex);
+                    updateStockDisplay(currentStockInItems[selectedIndex]);
                     if (brandSelect) {
                         var selectedOption = brandSelect.querySelector('[data-index="' + selectedIndex + '"]');
                         if (selectedOption) selectedOption.selected = true;

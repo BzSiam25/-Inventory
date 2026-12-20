@@ -30,13 +30,17 @@ $assetId=(int)$pdo->lastInsertId();
 $pdo->prepare('UPDATE stock_in SET returned_asset_id=? WHERE id=?')->execute([$assetId,$ids['returned']]);
 $_GET=['company'=>'HO','category'=>$category];
 ob_start();
-register_shutdown_function(static function()use($pdo,$mode,$ids){
+register_shutdown_function(static function()use($pdo,$mode,$ids,$prefix){
     $body=ob_get_clean();
     if($pdo->inTransaction())$pdo->rollBack();
     $data=json_decode($body,true);
     $rows=$mode==='assets'?($data['items']??[]):$data;
     $actual=array_map(static fn($row)=>(int)($row['stock_in_id']??$row['id']),is_array($rows)?$rows:[]);
     if($actual!==[$ids['ready']]){fwrite(STDERR,'FAIL: available model options '.$body);exit(1);}
+    if ($mode === 'assets' && ($rows[0]['stock_asset_tag'] ?? null) !== $prefix . '-ready') {
+        fwrite(STDERR, 'FAIL: available stock did not expose its recorded Purbani tag.');
+        exit(1);
+    }
     echo 'PASS: '.$mode.' API includes only ready stock for the correct company and dynamic category. Assigned, custody, pending, returned and zero units excluded. Fixtures rolled back.'.PHP_EOL;
 });
 include $mode==='assets'?'get_stock_in_assets.php':'get_stock_in_items.php';

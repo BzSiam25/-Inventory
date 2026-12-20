@@ -43,7 +43,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $asset = null;
-$fields = $requests = $results = [];
+$fields = $requests = $results = $stockResults = [];
 $hasNext = false;
 $page = max(1, min(10000, (int)($_GET['page'] ?? 1)));
 if ($installed && $review) {
@@ -71,6 +71,7 @@ if ($installed && $review) {
     $match = '%' . strtr($term,['!'=>'!!','%'=>'!%','_'=>'!_']) . '%';
     $query->execute([$match,$match,$company,$company,$category,$category]);
     $results = $query->fetchAll(PDO::FETCH_ASSOC);
+    $stockResults = asset_serial_column_stock_matches($pdo, $match, $company, $category);
 }
 $h = static fn($value): string => htmlspecialchars((string)$value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 $assetUrl = static fn(int $id): string => 'asset_serial_columns.php?' . http_build_query(['asset'=>$id,'mode'=>$mode]);
@@ -127,7 +128,7 @@ $csrf = $h($_SESSION['asset_serial_columns_csrf']);
                 <label class="flex-grow-1">Purbani Serial or Product Serial<input class="form-control" name="serial" required maxlength="150" value="<?= $h($term) ?>"></label>
                 <button class="btn btn-primary">Find asset</button>
             </form>
-            <?php if ($term !== '' && !$results): ?><p class="border rounded bg-white p-3">No assets matched this serial.</p><?php endif; ?>
+            <?php if ($term !== '' && !$results && !$stockResults): ?><p class="border rounded bg-white p-3">No assets or Stock In records matched this serial.</p><?php endif; ?>
             <?php if ($results): ?><div class="list-group">
                 <?php foreach ($results as $device): ?>
                     <a href="<?= $h($assetUrl((int)$device['id'])) ?>" class="list-group-item list-group-item-action">
@@ -136,6 +137,29 @@ $csrf = $h($_SESSION['asset_serial_columns_csrf']);
                     </a>
                 <?php endforeach; ?>
             </div><?php endif; ?>
+            <?php if ($stockResults): ?>
+                <section class="border rounded bg-white mt-3" aria-labelledby="stock-results-title">
+                    <div class="border-bottom p-3">
+                        <h2 id="stock-results-title" class="h6 fw-bold mb-1">Stock In results</h2>
+                        <p class="small text-secondary mb-0">Register a stock unit through Add Asset to manage its columns here.</p>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table align-middle mb-0">
+                            <thead class="table-light"><tr><th scope="col">Purbani Serial</th><th scope="col">Product Serial</th><th scope="col">Item / Model</th><th scope="col">Office</th><th scope="col">Status</th><th scope="col">Quantity</th></tr></thead>
+                            <tbody><?php foreach ($stockResults as $unit): ?>
+                                <tr>
+                                    <td class="fw-semibold"><?= $h($unit['purbani_serial_number'] ?: '—') ?></td>
+                                    <td><?= $h($unit['prd_serial_number'] ?: '—') ?></td>
+                                    <td><?= $h($unit['product_name'] ?: ($unit['category_name'] ?: '—')) ?><?php if ($unit['brand_model']): ?><div class="small text-secondary"><?= $h($unit['brand_model']) ?></div><?php endif; ?></td>
+                                    <td><?= $h($unit['company_code']) ?></td>
+                                    <td><?= $h($unit['present_status'] ?: '—') ?></td>
+                                    <td><?= $h($unit['quantity']) ?></td>
+                                </tr>
+                            <?php endforeach; ?></tbody>
+                        </table>
+                    </div>
+                </section>
+            <?php endif; ?>
         <?php else: ?>
             <section class="border rounded bg-white p-3 mb-3">
                 <h2 class="h5 fw-bold"><?= $h($asset['purbani_serial_number'] ?: ($asset['prd_serial_number'] ?: $asset['item_name'])) ?></h2>

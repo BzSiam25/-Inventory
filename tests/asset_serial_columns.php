@@ -25,6 +25,8 @@ $actor('super_admin');
 $assets = [];
 $marker = 'QA-COLUMN-' . bin2hex(random_bytes(5));
 $draftId = 0;
+$stockIds = [];
+$productId = 0;
 try {
     $pdo->prepare("INSERT INTO admin(emp_id,name,password,role,factory_name,module_permissions) VALUES (?,'QA Serial Column','unused','moderator','KTL',?)")
         ->execute([$employee, inventory_encode_permissions(['assets'])]);
@@ -35,7 +37,17 @@ try {
         $assets[] = (int)$pdo->lastInsertId();
     }
     [$selected, $sibling, $outside] = $assets;
+    $productId = stock_catalog_product($pdo, 'QA DVR ' . $marker, 'DVR-NVR', 'Serialized Asset');
+    $stockInsert = $pdo->prepare("INSERT INTO stock_in(product_id,company_code,purbani_serial_number,prd_serial_number,brand_model,present_status,quantity)
+        VALUES (?,?,?,?,?,'In Stock',1)");
+    foreach ([['KTL','KTL-' . $marker . '-STOCK'], ['KTL','KTL-' . $marker . '-0'], ['HO','HO-' . $marker . '-STOCK']] as [$office,$tag]) {
+        $stockInsert->execute([$productId,$office,$tag,$marker,'QA Stock DVR']);
+        $stockIds[] = (int)$pdo->lastInsertId();
+    }
     $actor('moderator');
+    $stockMatches = asset_serial_column_stock_matches($pdo, '%' . $marker . '%', 'KTL', 'dvr_nvr');
+    $check(array_column($stockMatches, 'purbani_serial_number') === ['KTL-' . $marker . '-STOCK'], 'Search missed Stock In or exposed another office or a duplicated registered asset.');
+    $check(asset_serial_column_stock_matches($pdo, $marker, 'KTL', 'laptop') === [], 'Search returned a different product category.');
     $add = ['label'=>'Rack Bay','field_type'=>'number','reason'=>'Identify this device in the rack'];
     $denied(fn()=>asset_serial_column_submit($pdo,$outside,'add',$add), 'Another office’s asset accepted a request.');
     $denied(fn()=>asset_serial_column_submit($pdo,$selected,'add',array_replace($add,['reason'=>''])), 'A request without a reason was accepted.');
@@ -85,6 +97,8 @@ try {
     echo "PASS: serial selection, duplicate serial isolation, add and delete approval, direct Super Admin edits, legacy fields and stale identity checks.\n";
 } finally {
     $actor('super_admin');
+    foreach ($stockIds as $id) $pdo->prepare('DELETE FROM stock_in WHERE id=?')->execute([$id]);
+    if ($productId) $pdo->prepare("DELETE FROM branch_stocks WHERE product_id=? AND company_name=''")->execute([$productId]);
     if ($draftId) $pdo->prepare('DELETE FROM asset_entry_drafts WHERE id=?')->execute([$draftId]);
     foreach ($assets as $id) $pdo->prepare('DELETE FROM assets WHERE id=?')->execute([$id]);
     $pdo->prepare("DELETE FROM admin WHERE emp_id=? AND name='QA Serial Column'")->execute([$employee]);
