@@ -110,6 +110,14 @@ $operationIcons = ['office'=>'fa-right-left','internal'=>'fa-people-arrows','upg
         <div><dt>Work date</dt><dd><?= $h($summary['date']) ?></dd></div>
         <?php if (isset($summary['recipient'])): ?><div><dt>Recipient</dt><dd><?= $h($summary['recipient']) ?> <?php if ($summary['employee_id'] !== ''): ?><small><?= $h($summary['employee_id']) ?></small><?php endif; ?></dd></div><?php endif; ?>
       </dl>
+      <?php if (is_super_admin() && $request['kind'] === 'office' && (int)$request['asset_id'] > 0): ?>
+        <a class="btn btn-sm btn-outline-primary mt-3" target="_blank" rel="noopener"
+           href="product_journey.php?<?= $h(http_build_query(['search' => $request['asset_tag'], 'asset' => (int)$request['asset_id']])) ?>"
+           aria-label="View full device history for <?= $h($request['asset_tag']) ?> (opens in a new tab)">
+          <i class="fas fa-clock-rotate-left me-1" aria-hidden="true"></i> View full device history
+          <i class="fas fa-arrow-up-right-from-square ms-1" aria-hidden="true"></i>
+        </a>
+      <?php endif; ?>
       <?php if (!empty($summary['note'])): ?><p class="operation-note"><strong>Request note</strong> <?= $h($summary['note']) ?></p><?php endif; ?>
       <?php if (!empty($summary['changes'])): ?>
         <h3 class="operation-changes-title">Component changes</h3>

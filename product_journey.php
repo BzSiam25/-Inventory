@@ -125,7 +125,10 @@ if ($search_term !== '') {
     }
     
     // If not exact or if user entered a partial query, check matches
-    if (!$journey && !$tag_ambiguity) {
+    // A pinned device must never fall back to another unit with a similar tag.
+    if (!$journey && $selected_asset_id !== null) {
+        $error_message = 'History is unavailable for this device.';
+    } elseif (!$journey && !$tag_ambiguity) {
         $matches = find_matching_assets($pdo, $search_term, $enforced_company);
         if (count($matches) === 1) {
             $single_serial = !empty($matches[0]['purbani_serial_number']) ? $matches[0]['purbani_serial_number'] : $matches[0]['prd_serial_number'];
