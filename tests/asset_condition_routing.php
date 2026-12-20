@@ -7,6 +7,7 @@ session_set_save_handler(fn()=>true, fn()=>true, fn()=>'', fn()=>true, fn()=>tru
 session_start();
 $_SESSION = ['emp_id'=>'0', 'role'=>'super_admin', 'is_super_admin'=>true];
 require __DIR__ . '/../config.php';
+$pdo->exec("SET SESSION sql_mode = CONCAT_WS(',', NULLIF(@@SESSION.sql_mode, ''), 'STRICT_TRANS_TABLES')");
 
 function assert_asset_disposition(bool $condition, string $message): void {
     if (!$condition) throw new RuntimeException($message);
@@ -19,6 +20,7 @@ try {
     $status = $pdo->prepare('SELECT id,present_condition,scrap_flag FROM assets WHERE purbani_serial_number=?');
     $old = $pdo->prepare('SELECT status FROM old_stock_in WHERE asset_id=? AND company_code=\'HO\'');
     $scrap = $pdo->prepare('SELECT present_condition FROM scrap WHERE purbani_serial_number=? AND company_code=\'HO\'');
+    $scrapHolder = $pdo->prepare('SELECT existing_user_id FROM scrap WHERE purbani_serial_number=? AND company_code=\'HO\'');
 
     foreach ($categories as $i => $category) {
         $table = get_table_for_category($pdo, $category['slug']);
@@ -44,6 +46,8 @@ try {
         assert_asset_disposition((int)$status->fetch(PDO::FETCH_ASSOC)['scrap_flag'] === 1, "Edited asset was not flagged in $table.");
         $scrap->execute([$tag]);
         assert_asset_disposition($scrap->fetchColumn() === 'Out of Order', "Scrap snapshot was missing after edit in $table.");
+        $scrapHolder->execute([$tag]);
+        assert_asset_disposition($scrapHolder->fetchColumn() === null, "An unassigned asset in $table acquired an employee ID in Scrap.");
         $edit->execute(['Out of Order', $tag]);
         $scrap->execute([$tag]);
         assert_asset_disposition(count($scrap->fetchAll()) === 1, "Scrap retry created a duplicate in $table.");

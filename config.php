@@ -2051,15 +2051,24 @@ if (!function_exists('insert_binned_or_scrapped_record')) {
         if ($target_table !== 'scrap') {
             unset($item_data['location']);
         }
-        $item_data = array_map(fn($value) => $value === null ? '' : $value, $item_data);
-
         static $table_columns_cache = [];
         if (!isset($table_columns_cache[$target_table])) {
             $stmt = $pdo->query("DESCRIBE `$target_table`");
-            $table_columns_cache[$target_table] = array_flip($stmt->fetchAll(PDO::FETCH_COLUMN));
+            $table_columns_cache[$target_table] = array_column($stmt->fetchAll(PDO::FETCH_ASSOC), null, 'Field');
         }
 
-        $filtered_data = array_intersect_key($item_data, $table_columns_cache[$target_table]);
+        $columns_by_name = $table_columns_cache[$target_table];
+        $filtered_data = array_intersect_key($item_data, $columns_by_name);
+        foreach ($filtered_data as $field => $value) {
+            $column = $columns_by_name[$field];
+            $nullable_typed_field = $column['Null'] === 'YES'
+                && preg_match('/^(?:tinyint|smallint|mediumint|int|bigint|decimal|float|double|date|datetime|timestamp|time|year)\b/i', $column['Type']);
+            if ($nullable_typed_field && ($value === null || (is_string($value) && trim($value) === ''))) {
+                $filtered_data[$field] = null;
+            } elseif ($value === null) {
+                $filtered_data[$field] = '';
+            }
+        }
 
         if (empty($filtered_data)) return false;
 
