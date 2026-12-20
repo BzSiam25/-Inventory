@@ -6,7 +6,7 @@ require_once 'config.php';
 require_once 'notification_helper.php';
 
 // Admin-Only Access Guard
-$is_admin = is_super_admin() || is_company_admin();
+$is_admin = inventory_can_view_notifications($pdo);
 if (!isset($_SESSION['logged_in']) || !$_SESSION['logged_in'] || !$is_admin) {
     header("Location: dashboard.php");
     exit;
@@ -20,13 +20,15 @@ $limit = 20;
 $offset = ($page - 1) * $limit;
 
 // Category Counts from Database
-$count_all = (int)$pdo->query("SELECT COUNT(*) FROM notifications WHERE " . notification_visibility_sql())->fetchColumn();
-$count_dispatches = (int)$pdo->query("SELECT COUNT(*) FROM notifications WHERE type LIKE '%Stock Out%' OR type LIKE '%Dispatch%'")->fetchColumn();
-$count_stock_in = (int)$pdo->query("SELECT COUNT(*) FROM notifications WHERE type LIKE '%Stock In%'")->fetchColumn();
-$count_prod_reqs = (int)$pdo->query("SELECT COUNT(*) FROM notifications WHERE type LIKE '%Product Requisition%'")->fetchColumn();
-$count_email_reqs = (int)$pdo->query("SELECT COUNT(*) FROM notifications WHERE type LIKE '%Email Requisition%'")->fetchColumn();
-$count_transfers = (int)$pdo->query("SELECT COUNT(*) FROM notifications WHERE type LIKE '%Transfer%'")->fetchColumn();
-$count_employees = (int)$pdo->query("SELECT COUNT(*) FROM notifications WHERE type LIKE '%Employee%'")->fetchColumn();
+$visibility = notification_visibility_sql($pdo);
+$countVisible = static fn(string $filter = '1=1'): int => (int)$pdo->query("SELECT COUNT(*) FROM notifications WHERE ($visibility) AND ($filter)")->fetchColumn();
+$count_all = $countVisible();
+$count_dispatches = $countVisible("type LIKE '%Stock Out%' OR type LIKE '%Dispatch%'");
+$count_stock_in = $countVisible("type LIKE '%Stock In%'");
+$count_prod_reqs = $countVisible("type LIKE '%Product Requisition%'");
+$count_email_reqs = $countVisible("type LIKE '%Email Requisition%'");
+$count_transfers = $countVisible("type LIKE '%Transfer%'");
+$count_employees = $countVisible("type LIKE '%Employee%'");
 
 // Interactive Category Filter Definitions
 $category_items = [
@@ -103,7 +105,7 @@ $category_items = [
 ];
 
 // Build Dynamic SQL Query
-$where_clauses = [notification_visibility_sql()];
+$where_clauses = [$visibility];
 $params = [];
 if ($status_filter !== '') {
     $where_clauses[] = 'is_read = :read_status';

@@ -79,7 +79,8 @@ if (isset($pdo) && !empty($emp_id)) {
 $unread_count = 0;
 $recent_notifications = [];
 
-if ($is_admin && isset($pdo)) {
+$can_view_notifications = isset($pdo) && inventory_can_view_notifications($pdo);
+if ($can_view_notifications) {
     $unread_count = get_unread_notification_count($pdo);
     $recent_notifications = get_recent_notifications($pdo, 5);
 }
@@ -453,7 +454,7 @@ if ($is_admin && isset($pdo)) {
     </div>
     <?php endif; ?>
 
-    <?php if ($is_admin): ?>
+    <?php if ($can_view_notifications): ?>
     <!-- Admin-Only Interactive Notification Dropdown -->
     <div class="dropdown notif-dropdown-wrapper">
       <div class="notification-btn" id="notifDropdownToggle" data-bs-toggle="dropdown" aria-expanded="false" role="button" title="System Notifications">
@@ -661,7 +662,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     // 15-Second Lightweight AJAX Notification Polling & Click-to-Mark-Read
-    <?php if ($is_admin): ?>
+    <?php if ($can_view_notifications): ?>
     function updateNotificationBadge(count) {
         const badge = document.getElementById('notifBadge');
         const headerCount = document.getElementById('notifHeaderCount');

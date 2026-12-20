@@ -61,6 +61,24 @@ $entry_category_page = file_exists(__DIR__ . '/' . $js_category . '.php')
     ? $js_category . '.php'
     : basename($_SERVER['PHP_SELF']);
 $entry_url = $entry_category_page . '?action=entry&company=' . urlencode($js_company_code) . '&category=' . urlencode($js_category);
+$draftColumnsEnabled = asset_draft_columns_installed($pdo);
+$entryDraft = null;
+$entryDraftColumns = $entryDraftValues = [];
+$entryDraftNotice = '';
+try {
+    $entryDraftId = asset_draft_id($_GET, 'draft');
+    if ($entryDraftId) {
+        $draftCategory = asset_draft_category($pdo, $js_category, $table_name);
+        $entryDraft = asset_draft_owned($pdo, $entryDraftId, $js_company_code, (int)$draftCategory['id']);
+        $entryDraftValues = asset_approval_open($entryDraft['form_payload']);
+        $entryDraftColumns = asset_draft_columns($pdo, $entryDraftId);
+    }
+} catch (Throwable $error) {
+    $entryDraft = null;
+    $entryDraftValues = [];
+    $entryDraftNotice = $error instanceof DomainException ? $error->getMessage() : 'Could not open this asset draft.';
+}
+$draftEscape = static fn($value): string => htmlspecialchars((string)$value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 ?>
 
 <!-- Load SheetJS for Excel Reading and Writing -->
@@ -831,11 +849,12 @@ body > div {
     <div class="erp-header-row d-flex justify-content-end align-items-center mb-2">
         <div class="entry-topbar-actions d-flex gap-2">
             <?php if (is_super_admin()): ?>
-                <button type="button" class="btn btn-column" onclick="document.getElementById('ccAddModal').style.display='flex'" aria-haspopup="dialog" aria-controls="ccAddModal"><i class="fas fa-columns" aria-hidden="true"></i> Add Column</button>
+                <button type="button" class="btn btn-column" onclick="document.getElementById('ccAddModal').style.display='flex'" title="Add a shared category column" aria-haspopup="dialog" aria-controls="ccAddModal"><i class="fas fa-columns" aria-hidden="true"></i> Add Column</button>
                 <button type="button" class="btn btn-entry-fields" aria-haspopup="dialog" aria-controls="deleteColumnDialog" id="deleteEntryColumn">
                     <i class="fas fa-trash-alt" aria-hidden="true"></i> Delete Column
                 </button>
             <?php endif; ?>
+            <?php if ($draftColumnsEnabled): ?><a class="btn btn-entry-fields" href="asset_draft_columns.php?view=mine" target="_top">My Drafts</a><?php endif; ?>
             <a href="download_csv.php?category=<?= urlencode($js_category) ?>&short_code=<?= urlencode($js_company_code) ?>" class="btn btn-download" target="_blank"><i class="fa fa-download"></i> Download Template</a>
             <a href="<?= htmlspecialchars($entry_url) ?>" class="btn btn-add"><i class="fa fa-plus"></i> Add New Asset</a>
         </div>
@@ -895,6 +914,42 @@ body > div {
         <div class="erp-form-body" id="erpFormBodyContainer">
             <!-- The native `<form>` will be moved here dynamically -->
         </div>
+        <?php if ($entryDraftNotice): ?><p class="alert alert-warning m-3" role="status"><?= $draftEscape($entryDraftNotice) ?></p><?php endif; ?>
+        <?php if ($draftColumnsEnabled): ?>
+        <template id="erpAssetDraftFields">
+          <section class="border rounded p-3 my-3" aria-label="Extra fields for this asset">
+            <?php if ($entryDraft): ?>
+              <input type="hidden" name="asset_draft_id" value="<?= (int)$entryDraft['id'] ?>">
+              <h4 class="h6 fw-bold">Draft #<?= (int)$entryDraft['id'] ?> · Extra fields</h4>
+              <div class="row g-3 mb-3">
+                <?php foreach ($entryDraftColumns as $draftColumn): ?>
+                  <div class="col-12 col-lg-6">
+                    <?php if ($draftColumn['status'] === 'approved'): ?>
+                      <label class="form-label" for="assetDraftField<?= (int)$draftColumn['id'] ?>"><?= $draftEscape($draftColumn['label']) ?><?php if ($draftColumn['is_required']): ?> <span class="text-danger" aria-hidden="true">*</span><?php endif; ?></label>
+                      <input class="form-control" id="assetDraftField<?= (int)$draftColumn['id'] ?>" name="asset_draft_values[<?= (int)$draftColumn['id'] ?>]"
+                        type="<?= $draftEscape($draftColumn['field_type']) ?>" value="<?= $draftEscape($draftColumn['field_value'] ?? '') ?>"
+                        <?= $draftColumn['is_required'] ? 'required' : '' ?> <?= $draftColumn['field_type'] === 'number' ? 'step="any"' : 'maxlength="2000"' ?>>
+                    <?php else: ?>
+                      <span class="fw-semibold"><?= $draftEscape($draftColumn['label']) ?></span>
+                      <span class="badge <?= $draftColumn['status'] === 'pending' ? 'text-bg-warning' : 'text-bg-secondary' ?>"><?= $draftColumn['status'] === 'pending' ? 'Waiting for Super Admin' : 'Rejected' ?></span>
+                    <?php endif; ?>
+                  </div>
+                <?php endforeach; ?>
+              </div>
+            <?php endif; ?>
+            <details>
+              <summary class="fw-semibold">Request an extra field for this asset</summary>
+              <div class="row g-2 align-items-end mt-2">
+                <label class="col-md-4">Field name<input class="form-control" name="draft_label" maxlength="100"></label>
+                <label class="col-md-3">Field type<select class="form-select" name="draft_type"><option value="text">Text</option><option value="number">Number</option><option value="date">Date</option></select></label>
+                <label class="col-md-3 mb-2"><input class="form-check-input" type="checkbox" name="draft_required" value="1"> Required when assigning</label>
+                <label class="col-12">Why is it needed? <span class="text-secondary">(optional)</span><textarea class="form-control" name="draft_reason" maxlength="500" rows="2"></textarea></label>
+                <div class="col-12"><button class="btn btn-sm btn-outline-primary" type="button" data-send-draft-request>Send field request</button></div>
+              </div>
+            </details>
+          </section>
+        </template>
+        <?php endif; ?>
         <template id="erpSystemInfoFields">
             <?php render_asset_system_info_fields($pdo, $js_category, $js_company_code); ?>
         </template>
@@ -1288,7 +1343,19 @@ document.addEventListener("DOMContentLoaded", () => {
     stickyFooter.appendChild(footerStatus);
     stickyFooter.appendChild(resetBtn);
     stickyFooter.appendChild(submitBtn);
+    const draftFields = document.getElementById('erpAssetDraftFields');
+    if (draftFields) formElement.appendChild(draftFields.content.cloneNode(true));
     formElement.appendChild(stickyFooter);
+    if (draftFields) {
+        const sendDraft = document.createElement('button');
+        sendDraft.type = 'submit';
+        sendDraft.name = 'asset_draft_action';
+        sendDraft.value = 'request_column';
+        sendDraft.formNoValidate = true;
+        sendDraft.hidden = true;
+        formElement.appendChild(sendDraft);
+        formElement.querySelector('[data-send-draft-request]').addEventListener('click', () => formElement.requestSubmit(sendDraft));
+    }
 
     // ----------------------------------------------------
     // 5. Fill status: highlight filled / empty / required-missing fields
@@ -1333,6 +1400,22 @@ document.addEventListener("DOMContentLoaded", () => {
     const assignmentFields = new Map(Object.entries(<?= json_encode(asset_entry_assignment_fields($table_name), JSON_HEX_TAG) ?>));
     const assignmentType = formElement.elements.namedItem('assignment_type');
     const condition = formElement.elements.namedItem('present_condition');
+    const draftValues = <?= json_encode((object)$entryDraftValues, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE) ?>;
+    for (const [name, value] of Object.entries(draftValues)) {
+        if (name === 'system_info_enabled' && systemInfoToggle) {
+            systemInfoToggle.checked = value !== '0';
+            continue;
+        }
+        if (name === 'system_info' || name === 'asset_draft_values') {
+            for (const [key, detail] of Object.entries(value)) {
+                const input = formElement.elements.namedItem(`${name}[${key}]`);
+                if (input instanceof HTMLInputElement && typeof detail === 'string') input.value = detail;
+            }
+            continue;
+        }
+        const input = formElement.elements.namedItem(name);
+        if (input instanceof HTMLElement && typeof value === 'string' && input.type !== 'file') input.value = value;
+    }
     const nonAssignmentConditions = new Set(['stock in hand', 'out of order']);
     const conditionExemptFields = new Set(<?= json_encode(asset_entry_condition_exempt_fields(), JSON_HEX_TAG) ?>);
     const requiredControls = new Set();
@@ -1471,6 +1554,7 @@ document.addEventListener("DOMContentLoaded", () => {
     formElement.addEventListener('input', refreshFillStatus);
     formElement.addEventListener('change', refreshFillStatus);
     formElement.addEventListener('submit', event => {
+        if (event.submitter?.name === 'asset_draft_action') return;
         refreshFillStatus();
         const missing = [...requiredControls].find(control => !groupIsFilled([control]));
         if (!missing) return;

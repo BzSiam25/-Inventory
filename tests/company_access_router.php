@@ -3,10 +3,12 @@ if(PHP_SAPI!=='cli-server'||getenv('INVENTORY_ACCESS_TESTING')!=='1') {http_resp
 define('INVENTORY_DUE_LIVE_READ',true);
 session_set_save_handler(fn()=>true,fn()=>true,fn()=>'',fn()=>true,fn()=>true,fn()=>0);session_start();
 $_SERVER['SCRIPT_FILENAME']=dirname(__DIR__).'/index.php';
+if (($_GET['_draft_fixture'] ?? '') === '1') putenv('ASSET_APPROVAL_PAYLOAD_KEY=' . str_repeat('draft-ui-fixture-', 3));
 require dirname(__DIR__).'/config.php';
 InventoryCompanyScope::$active=false;InventoryCompanyScope::$initialized=false;
 $cleanup=function()use($pdo){
     InventoryCompanyScope::$active=false;
+    $pdo->exec("DELETE FROM asset_entry_drafts WHERE id=89998101 AND requester_id='89998002' AND brand_model='QA Draft Laptop'");
     foreach([89998001,89998002,89998003] as $id){
         $q=$pdo->prepare("DELETE FROM user_logs WHERE emp_id=? AND (user_name LIKE 'Access fixture %' OR description LIKE '%Access fixture %')");$q->execute([$id]);
         $q=$pdo->prepare("DELETE FROM admin WHERE emp_id=? AND name LIKE 'Access fixture %'");$q->execute([$id]);
@@ -33,6 +35,16 @@ if($role==='moderator')$pdo->prepare("UPDATE admin SET role='moderator',module_p
 $_SESSION=['logged_in'=>true,'emp_id'=>(string)$fixtures[$office],'role'=>'super_admin','is_super_admin'=>1,'is_admin'=>1,'factory_name'=>'STML','auth_source'=>'company','unified_admin_access_csrf'=>'fixture-csrf','asset_entry_columns_csrf'=>'fixture-column-csrf'];
 $_SERVER['SCRIPT_FILENAME']=dirname(__DIR__).parse_url($_SERVER['REQUEST_URI'],PHP_URL_PATH);
 $route = basename($_SERVER['SCRIPT_FILENAME']);
+if ($route === 'laptop.php' && ($_GET['_draft_fixture'] ?? '') === '1') {
+    require_once __DIR__ . '/../asset_draft_columns_helper.php';
+    $category = (int)$pdo->query("SELECT id FROM categories WHERE slug='laptop'")->fetchColumn();
+    $pdo->prepare("INSERT INTO asset_entry_drafts (id,company_code,category_id,category_slug,category_name,entry_route,
+        requester_id,requester_name,brand_model,hardware_serial,form_payload)
+        VALUES (89998101,'KTL',?,'laptop','Laptop','laptop.php','89998002','Access fixture KTL','QA Draft Laptop','QA-DRAFT-HW',?)")
+        ->execute([$category, asset_approval_seal(json_encode(['brand_model'=>'QA Draft Laptop','prd_serial_number'=>'QA-DRAFT-HW']))]);
+    $pdo->exec("INSERT INTO asset_draft_column_requests (draft_id,field_key,label,field_type,is_required,status)
+        VALUES (89998101,'qa_draft_rack','QA Draft Rack','number',1,'approved')");
+}
 if ($route === 'company_stock_report.php' || (in_array($route, ['dashboard.php', 'view_details.php'], true) && ($_GET['_balance'] ?? '') === 'screenshot')) {
     require_once __DIR__ . '/../stock_catalog_helper.php';
     $screenshot = ($_GET['_balance'] ?? '') === 'screenshot';

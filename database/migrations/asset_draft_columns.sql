@@ -1,0 +1,40 @@
+CREATE TABLE IF NOT EXISTS asset_entry_drafts (
+    id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    company_code VARCHAR(32) NOT NULL,
+    category_id INT NOT NULL,
+    category_slug VARCHAR(120) NOT NULL,
+    category_name VARCHAR(255) NOT NULL,
+    entry_route VARCHAR(100) NOT NULL,
+    requester_id VARCHAR(32) NOT NULL,
+    requester_super TINYINT(1) NOT NULL DEFAULT 0,
+    requester_name VARCHAR(150) NOT NULL,
+    brand_model VARCHAR(255) NOT NULL DEFAULT '',
+    hardware_serial VARCHAR(191) NOT NULL DEFAULT '',
+    stock_id INT UNSIGNED NOT NULL DEFAULT 0,
+    stock_tag VARCHAR(100) NOT NULL DEFAULT '',
+    form_payload LONGTEXT DEFAULT NULL CHECK (JSON_VALID(form_payload)),
+    state ENUM('draft','assignment_pending','assigned') NOT NULL DEFAULT 'draft',
+    assignment_request_id INT UNSIGNED DEFAULT NULL UNIQUE,
+    asset_id INT DEFAULT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_asset_drafts_owner (company_code, requester_id, id),
+    INDEX idx_asset_drafts_asset (asset_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS asset_draft_column_requests (
+    id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    draft_id INT UNSIGNED NOT NULL,
+    field_key VARCHAR(100) NOT NULL,
+    label VARCHAR(100) NOT NULL,
+    field_type ENUM('text','number','date') NOT NULL DEFAULT 'text',
+    is_required TINYINT(1) NOT NULL DEFAULT 0,
+    reason VARCHAR(500) NOT NULL DEFAULT '',
+    status ENUM('pending','approved','rejected') NOT NULL DEFAULT 'pending',
+    field_value TEXT DEFAULT NULL,
+    requested_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    decided_at DATETIME DEFAULT NULL,
+    decided_by VARCHAR(32) DEFAULT NULL,
+    UNIQUE KEY uq_asset_draft_field (draft_id, field_key),
+    INDEX idx_asset_draft_column_status (status, id),
+    CONSTRAINT fk_asset_draft_column_draft FOREIGN KEY (draft_id) REFERENCES asset_entry_drafts(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

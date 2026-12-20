@@ -18,6 +18,18 @@ const { browserExecutable } = require('./qa/runtime.cjs');
   assert.match(approvalHtml, /QA Approval Server/);
   assert.doesNotMatch(approvalHtml, /QA Approval Laptop/);
   assert.match(approvalHtml, /data-asset-approval-count>2</);
+  const draftUrl = base+'/laptop.php?action=entry&company=KTL&category=laptop&_office=KTL&_draft_fixture=1';
+  const draft = await fetch(draftUrl+'&draft=89998101');
+  assert.equal(draft.status, 200);
+  const draftHtml = await draft.text();
+  assert.match(draftHtml, /Draft #89998101/);
+  assert.match(draftHtml, /QA Draft Rack/);
+  assert.match(draftHtml, /Send field request/);
+  assert.doesNotMatch(draftHtml, /aria-controls="ccAddModal"/);
+  assert.doesNotMatch(await (await fetch(draftUrl)).text(), /QA Draft Rack/);
+  const foreignDraft = await fetch(draftUrl.replace('_office=KTL','_office=HO')+'&draft=89998101');
+  const foreignDraftHtml = await foreignDraft.text();
+  assert.doesNotMatch(foreignDraftHtml, /QA Draft Rack|QA-DRAFT-HW/);
   for(const office of ['HO','KTL']){
    const response=await fetch(base+'/company_admins_logs.php?_office='+office);const html=await response.text();assert.equal(response.status,200,html.slice(0,300));assert.ok(!/Fatal error|<b>Warning<\/b>|Parse error/.test(html),html.match(/.{0,100}(?:Fatal error|Warning:).{0,300}/s)?.[0]);
    assert.ok(!html.includes('id="superadmins-tab"'),'Super Admin tab exposed');assert.ok(!html.includes('<option value="admin">'),'Admin role is assignable');
@@ -142,6 +154,15 @@ const { browserExecutable } = require('./qa/runtime.cjs');
    await page.clock.fastForward(10000);
    await units.filter({ hasText: /^2$/ }).waitFor();
    assert.equal(await page.locator('[data-stock-totals] strong').textContent(), '2');
+   await page.goto(draftUrl+'&draft=89998101');
+   const draftField = page.getByLabel('QA Draft Rack');
+   await draftField.waitFor({state:'visible'});
+   assert.equal(await draftField.getAttribute('type'),'number');
+   assert.equal(await draftField.evaluate(input=>input.required),true);
+   assert.equal(await page.locator('#prd_serial_number').inputValue(),'QA-DRAFT-HW');
+   assert.equal(await page.locator('input[name="asset_draft_id"]').inputValue(),'89998101');
+   await page.getByText('Request an extra field for this asset',{exact:true}).click();
+   await page.getByRole('button',{name:'Send field request'}).waitFor({state:'visible'});
   } finally {
    await browser.close();
   }

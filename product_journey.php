@@ -10,6 +10,7 @@ if (!isset($_SESSION['logged_in']) || !$_SESSION['logged_in']) {
 
 require_once 'config.php';
 require_once __DIR__ . '/product_journey_helper.php';
+require_once __DIR__ . '/asset_draft_columns_helper.php';
 
 $is_super_admin = is_super_admin();
 $user_company   = get_user_company();
@@ -326,6 +327,18 @@ if ($search_term !== '') {
             <div class="card-custom" id="journeyCustodyCard" data-asset-id="<?= (int)$id['asset_id'] ?>">
               <?php require __DIR__ . '/partials/product_journey_custody.php'; ?>
             </div>
+            <?php $draftFieldValues = !empty($id['asset_id']) ? asset_draft_field_values($pdo,(int)$id['asset_id']) : []; ?>
+            <?php if ($draftFieldValues): ?>
+            <section class="card-custom" aria-labelledby="asset-extra-fields-title">
+              <div class="card-custom-header" id="asset-extra-fields-title">Extra fields for this asset</div>
+              <div class="card-custom-body"><dl class="mb-0">
+                <?php foreach ($draftFieldValues as $field): ?>
+                  <dt><?= htmlspecialchars($field['label'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></dt>
+                  <dd><?= htmlspecialchars($field['field_value'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></dd>
+                <?php endforeach; ?>
+              </dl></div>
+            </section>
+            <?php endif; ?>
 
             <!-- Attached Documents Card (Always rendered so Documents tab shows auto-linked invoices + optional attach) -->
             <?php

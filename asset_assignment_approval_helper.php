@@ -97,6 +97,7 @@ function asset_approval_resolve_target(PDO $pdo, string $company, array $target)
 
 function asset_approval_submit(PDO $pdo, CentralizedPDOStatementWrapper $statement, string $company, ?array $params, array $post): int
 {
+    require_once __DIR__ . '/asset_draft_columns_helper.php';
     if (!asset_approval_installed($pdo)) throw new DomainException('Asset approvals are unavailable. Ask your administrator to install the approval migration.');
     [$categoryId, $fields] = $statement->assetEntryFields($params);
     $target = asset_approval_assignee($post);
@@ -134,8 +135,10 @@ function asset_approval_submit(PDO $pdo, CentralizedPDOStatementWrapper $stateme
     $hash = hash('sha256', $company . ':' . $categoryId . ':' . mb_strtolower($identity));
     $employeeId = (string)$_SESSION['emp_id'];
     $requester = asset_approval_value($_SESSION, 'name') ?: $employeeId;
+    $draftId = asset_draft_id($post, 'asset_draft_id');
     $pdo->beginTransaction();
     try {
+        if ($draftId) asset_draft_lock_for_assignment($pdo, $draftId, $company, $categoryId, $post);
         $insert = $pdo->prepare('INSERT INTO asset_assignment_approvals
             (company_code, category_id, category_name, item_name, brand_model, hardware_serial, stock_reference,
             assignee, requested_by, requester_name, pending_key, payload) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)');
@@ -144,6 +147,10 @@ function asset_approval_submit(PDO $pdo, CentralizedPDOStatementWrapper $stateme
             $target['name'] . ($target['id'] !== '' ? ' (' . $target['id'] . ')' : ($target['section'] !== '' ? ' / ' . $target['section'] : '')),
             $employeeId, $requester, $hash, asset_approval_seal($payload)]);
         $id = (int)$pdo->lastInsertId();
+        if ($draftId) {
+            $pdo->prepare("UPDATE asset_entry_drafts SET state='assignment_pending', assignment_request_id=? WHERE id=?")
+                ->execute([$id,$draftId]);
+        }
         if (!create_notification($pdo, 'Asset Approval', 'Asset assignment needs approval',
             $company . ' · ' . $category['name'], 'AA-' . $id, 'Asset Approvals', $id, $requester,
             'asset_assignment_approvals.php?request=' . $id)) {
@@ -162,6 +169,7 @@ function asset_approval_submit(PDO $pdo, CentralizedPDOStatementWrapper $stateme
 
 function asset_approval_decide(PDO $pdo, int $id, string $decision, string $note): void
 {
+    require_once __DIR__ . '/asset_draft_columns_helper.php';
     if (!is_super_admin() || empty($_SESSION['emp_id'])) throw new DomainException('Super Admin access is required.');
     if ($id < 1 || !in_array($decision, ['approved', 'rejected'], true) || mb_strlen($note) > 500) {
         throw new DomainException('Select a valid approval decision.');
@@ -173,6 +181,7 @@ function asset_approval_decide(PDO $pdo, int $id, string $decision, string $note
         $request = $select->fetch(PDO::FETCH_ASSOC);
         if (!$request || $request['status'] !== 'pending') throw new DomainException('This request is no longer pending.');
         $assetId = $decision === 'approved' ? asset_approval_register($pdo, $request) : null;
+        asset_draft_complete_assignment($pdo, $id, $assetId);
         $save = $pdo->prepare('UPDATE asset_assignment_approvals SET status=?, decided_by=?, decided_at=NOW(),
             decision_note=?, asset_id=?, pending_key=NULL, payload=NULL WHERE id=?');
         $save->execute([$decision, $_SESSION['emp_id'], $note, $assetId, $id]);

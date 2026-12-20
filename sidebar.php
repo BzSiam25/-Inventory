@@ -408,6 +408,7 @@ $isRequisitionActive = in_array($currentPage, $requisitionPages);
 <?php if ($is_super_admin): ?>
 <?php require_once __DIR__ . '/asset_assignment_approval_helper.php'; ?>
 <li class="nav-item"><a href="asset_assignment_approvals.php" class="nav-link <?= $currentPage === 'asset_assignment_approvals.php' ? 'active' : '' ?>"><i class="fas fa-clipboard-check"></i><span>Asset Approvals <strong class="badge bg-primary" data-asset-approval-count><?= asset_approval_pending_count($pdo) ?></strong></span></a></li>
+<li class="nav-item"><a href="asset_draft_columns.php" class="nav-link <?= $currentPage === 'asset_draft_columns.php' ? 'active' : '' ?>"><i class="fas fa-columns"></i><span>Column Requests</span></a></li>
 <li class="nav-item"><a href="manage_categories.php" class="nav-link <?= $currentPage == 'manage_categories.php' ? 'active' : '' ?>"><i class="fas fa-tags"></i> <span>Manage Categories</span></a></li>
 <li class="nav-item"><a href="manage_companies.php" class="nav-link <?= $currentPage == 'manage_companies.php' ? 'active' : '' ?>"><i class="fas fa-building"></i> <span>Manage Companies</span></a></li>
 <li class="nav-item"><a href="company_admins_logs.php" class="nav-link <?= $currentPage == 'company_admins_logs.php' ? 'active' : '' ?>"><i class="fas fa-user-shield"></i> <span>Company Admins & Logs</span></a></li>

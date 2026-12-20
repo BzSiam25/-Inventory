@@ -161,6 +161,30 @@ function validate_asset_entry_post($pdo, string $table, string $category, string
     $slug = pathinfo($route, PATHINFO_FILENAME);
     $actualTable = $slug === 'category_template' || ($slug === 'laptop' && $table === 'rf_laptop') ? $table : $slug;
     $office = is_super_admin() && is_string($_POST['company_code'] ?? null) ? trim($_POST['company_code']) : $company;
+    $draftId = 0;
+    try {
+        $draftId = asset_draft_id($_POST, 'asset_draft_id');
+        if (($_POST['asset_draft_action'] ?? '') === 'request_column') {
+            $token = $_SESSION['asset_approval_csrf'] ?? '';
+            if ($token === '' || !hash_equals($token, asset_draft_read($_POST, 'asset_approval_csrf'))) {
+                http_response_code(403);
+                exit('Refresh Add Asset and try again.');
+            }
+            $draft = asset_draft_request_column($pdo, $office, asset_draft_category($pdo,$category,$actualTable), $route, $_POST);
+            $_SESSION['message'] = 'Extra field requested for Draft #' . (int)$draft['id'] . '.';
+            $_SESSION['alert_type'] = 'success';
+            header('Location: ' . asset_draft_entry_url($draft), true, 303);
+            exit;
+        }
+        if ($draftId && !asset_approval_assignee($_POST)) throw new DomainException('Send this draft through employee or department assignment approval.');
+    } catch (Throwable $error) {
+        if (!$error instanceof DomainException) error_log('Asset draft request failed: ' . get_class($error) . ' (' . $error->getCode() . ')');
+        $_SESSION['message'] = htmlspecialchars($error instanceof DomainException ? $error->getMessage() : 'Could not save the draft request.', ENT_QUOTES, 'UTF-8');
+        $_SESSION['alert_type'] = 'warning';
+        $query = http_build_query(array_filter(['action'=>'entry','company'=>$office,'category'=>$category,'draft'=>$draftId]));
+        header("Location: $route?$query", true, 303);
+        exit;
+    }
     $missing = asset_entry_missing_fields($pdo, $actualTable, $slug, $office, $_POST);
     if (asset_condition_destination($_POST['present_condition'] ?? null) === null
         && (isset($_POST['assignment_type']) || !empty($_POST['stock_in_id']) || !empty($_POST['stock_in_ref_serial']))
@@ -175,7 +199,7 @@ function validate_asset_entry_post($pdo, string $table, string $category, string
     }
     $_SESSION['alert_type'] = 'warning';
     $_SESSION['message'] = htmlspecialchars('Complete the required fields before saving: ' . implode(', ', $missing), ENT_QUOTES, 'UTF-8');
-    $query = http_build_query(['action' => 'entry', 'company' => $company, 'category' => $category]);
+    $query = http_build_query(array_filter(['action' => 'entry', 'company' => $office, 'category' => $category, 'draft' => $draftId]));
     header("Location: $route?$query", true, 303);
     exit;
 }

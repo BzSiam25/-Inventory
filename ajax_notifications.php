@@ -9,7 +9,7 @@ require_once 'config.php';
 require_once 'notification_helper.php';
 
 // Admin-Only Permission Guard
-$is_admin = is_super_admin() || is_company_admin();
+$is_admin = inventory_can_view_notifications($pdo);
 
 if (!$is_admin) {
     echo json_encode(['error' => 'Unauthorized access', 'unread_count' => 0]);

@@ -3,6 +3,7 @@
 require_once __DIR__ . '/employee_lookup_helper.php';
 require_once __DIR__ . '/asset_view_fields_helper.php';
 require_once __DIR__ . '/asset_assignment_approval_helper.php';
+require_once __DIR__ . '/asset_draft_columns_helper.php';
 
 function asset_system_info_fields(): array {
     return [
@@ -121,7 +122,8 @@ function save_asset_entry(PDO $pdo, $statement, string $category, string $compan
             $_SESSION['alert_type'] = 'danger';
         }
         $route = basename($_SERVER['SCRIPT_FILENAME']);
-        $query = http_build_query(['action' => 'entry', 'company' => $company, 'category' => $category]);
+        $draftId = $_SESSION['alert_type'] === 'danger' ? asset_draft_read($_POST, 'asset_draft_id') : '';
+        $query = http_build_query(array_filter(['action' => 'entry', 'company' => $company, 'category' => $category, 'draft' => $draftId]));
         header("Location: $route?$query", true, 303);
         exit;
     }

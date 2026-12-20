@@ -203,6 +203,8 @@ Apply [the additive approval migration](database/migrations/asset_assignment_app
 
 Add Asset sends employee and department assignments to **Administration → Asset Approvals**. The Super Admin can filter pending requests by company and category, then approve or reject them. Approval registers the asset and records the stock movement in one transaction. Pending requests store the draft in encrypted form and remove it after a decision. Existing Old Stock In and Scrap entry rules continue to apply.
 
+Apply [the asset draft column migration](database/migrations/asset_draft_columns.sql) to enable **Request an extra field for this asset** in Add Asset. Under **Administration → Column Requests**, a Super Admin can review requests by company and product category. Approved fields appear only on the requesting asset draft. The requester receives a notification and can reopen the draft from **My Drafts**. Assignment still requires a separate approval, after which saved field values appear on that device's Product Journey. Drafts use the same server-side approval encryption key.
+
 ## Documentation
 
 - [Full Comprehensive Documentation](docs/FULL_DOCUMENTATION.md)
