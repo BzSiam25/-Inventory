@@ -60,11 +60,13 @@ async function main(){
    const ledger = page.locator('#btnModeLedger');
    const activeColor = tab => tab.evaluate(element => getComputedStyle(element).backgroundColor);
    assert.equal(await activeColor(single), 'rgb(25, 52, 84)');
-   assert.equal(await page.locator('.step-card.active .step-label').evaluate(e => getComputedStyle(e).color), 'rgb(25, 52, 84)');
+   const stepColor = () => page.locator('.step-card.active .step-label:visible').evaluate(e => getComputedStyle(e).color);
+   assert.equal(await stepColor(), 'rgb(25, 52, 84)');
    await ledger.click();
    await page.locator('#ledgerUploadContainer').waitFor({state:'visible'});
    await page.waitForFunction(() => getComputedStyle(document.getElementById('btnModeLedger')).backgroundColor === 'rgb(25, 52, 84)');
    assert.equal(await activeColor(ledger), 'rgb(25, 52, 84)');
+   assert.equal(await stepColor(), 'rgb(25, 52, 84)');
    assert.equal(await page.locator('#singleUploadContainer').isVisible(), false);
    await single.click();
    await page.locator('#singleUploadContainer').waitFor({state:'visible'});
