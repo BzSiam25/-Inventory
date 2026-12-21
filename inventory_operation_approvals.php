@@ -66,11 +66,13 @@ $operationIcons = ['office'=>'fa-right-left','internal'=>'fa-people-arrows','upg
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
   <link rel="stylesheet" href="css/operation_approvals.css?v=<?= filemtime(__DIR__ . '/css/operation_approvals.css') ?>">
+<link rel="stylesheet" href="css/admin_workspace_premium.css?v=<?= filemtime(__DIR__ . '/css/admin_workspace_premium.css') ?>">
+    <link rel="stylesheet" href="css/admin_approvals.css?v=<?= filemtime(__DIR__ . '/css/admin_approvals.css') ?>">
 </head>
 <body>
 <div class="container-fluid p-0"><div class="row g-0">
 <?php include __DIR__ . '/sidebar.php'; ?>
-<main class="col-lg-10 col-md-9 operation-page" aria-label="<?= $h($pageTitle) ?>">
+<main class="col-lg-10 col-md-9 operation-page premium-admin-page admin-approvals" aria-label="<?= $h($pageTitle) ?>">
   <?php require __DIR__ . '/header.php'; ?>
   <div class="operation-list">
     <nav class="operation-tabs" aria-label="Request status">
