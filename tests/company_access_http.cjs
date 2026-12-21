@@ -191,6 +191,8 @@ const { browserExecutable } = require('./qa/runtime.cjs');
    await page.locator('#allTime').click();
    assert.equal(await page.locator('#trend progress').count(),1);
    assert.equal(await page.locator('#metrics strong').first().textContent(),'14');
+   assert.ok(await page.locator('#category option').count() > 2);
+   assert.equal(await page.locator('#department option[value="IT"]').count(),1);
    await page.locator('#department').selectOption('Accounts');
    assert.equal(await page.locator('#metrics strong').first().textContent(),'1');
    await page.locator('#metrics button').first().click();

@@ -58,9 +58,12 @@
     function render() {
         const office = el('office').value;
         const rows = data.rows.filter(r => !office || r.office === office);
-        const choices = key => [...new Set(rows.map(r=>r[key]).filter(Boolean))].sort().map(v=>[v,v]);
-        options('category',choices('category'),'All categories');
-        options('department',choices('department'),'All departments');
+        const choices = (key, extra) => [...new Set([...rows.map(r=>r[key]), ...extra].filter(Boolean))]
+            .sort((a,b)=>a.localeCompare(b)).map(v=>[v,v]);
+        const departments = data.activity.people.filter(r => (!office || r.office === office) && r.department !== 'Unspecified')
+            .map(r => r.department);
+        options('category',choices('category',data.categories || []),'All categories');
+        options('department',choices('department',departments),'All departments');
         filtered = rows.filter(r => ['category','department'].every(k => !el(k).value || el(k).value === r[k]));
         const total = sum(filtered);
         const totals = new Map(group(filtered,'status'));

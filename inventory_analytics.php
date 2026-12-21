@@ -100,9 +100,16 @@ if (($_GET['format'] ?? '') === 'live') {
         $offices = main_stock_scope('ALL');
         if ($own) $pdo->beginTransaction();
         $rows = analytics_snapshot($pdo, $offices);
+        $catalog = inventory_stock_all_categories($pdo);
+        $categories = [];
+        foreach ($pdo->query("SELECT name, slug FROM categories WHERE status='active' OR status IS NULL") as $entry) {
+            $key = inventory_stock_slug_category((string)$entry['slug'], $catalog)
+                ?? inventory_stock_slug_category((string)$entry['name'], $catalog);
+            $categories[] = $catalog[$key]['title'] ?? trim((string)$entry['name']);
+        }
         $activity = inventory_activity($pdo, $offices);
         if ($own) $pdo->commit();
-        echo json_encode(['offices'=>$offices, 'rows'=>$rows, 'activity'=>$activity, 'updated'=>date('c')], JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
+        echo json_encode(['offices'=>$offices, 'categories'=>$categories, 'rows'=>$rows, 'activity'=>$activity, 'updated'=>date('c')], JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
     } catch (Throwable $e) {
         if ($own && $pdo->inTransaction()) $pdo->rollBack();
         error_log('Inventory analytics: '.$e->getMessage());
