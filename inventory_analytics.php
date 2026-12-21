@@ -1,5 +1,5 @@
 <?php
-require __DIR__ . '/config.php';
+require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/main_stock_helper.php';
 require_once __DIR__ . '/product_journey_helper.php';
 require_once __DIR__ . '/inventory_activity_helper.php';
@@ -117,7 +117,7 @@ if (($_GET['format'] ?? '') === 'live') {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Inventory Analytics | Purbani IT Inventory</title>
+<title>Dashboard | Purbani IT Inventory</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
 <link rel="stylesheet" href="css/inventory_analytics.css?v=<?= filemtime(__DIR__.'/css/inventory_analytics.css') ?>">
@@ -126,7 +126,7 @@ if (($_GET['format'] ?? '') === 'live') {
 <div class="container-fluid p-0"><div class="row g-0">
 <?php require __DIR__ . '/sidebar.php'; ?>
 <main class="col-md-9 col-lg-10 analytics">
-    <header><div><div class="eyebrow">Inventory Analytics</div><h1>Inventory overview</h1></div>
+    <header><div><div class="eyebrow">Inventory Analytics</div><h1>Dashboard</h1></div>
         <div class="tools"><span role="status" id="fresh">Loading inventory…</span>
         <button id="refresh" aria-label="Refresh inventory"><i class="fas fa-rotate"></i></button>
         <button id="csv" disabled>Export CSV</button><button id="print" disabled>Print / PDF</button></div>

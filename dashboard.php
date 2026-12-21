@@ -10,6 +10,12 @@ if (!isset($_SESSION['logged_in']) || !$_SESSION['logged_in']) {
   inventory_login_required();
 }
 
+if (($_GET['view'] ?? '') !== 'companies' && ($_GET['action'] ?? '') !== 'live_offices'
+    && inventory_can_module($pdo, 'company_stock_report')) {
+    require __DIR__ . '/inventory_analytics.php';
+    exit;
+}
+
 $message = "";
 // Check user roles
 $is_super_admin = is_super_admin();
@@ -147,7 +153,7 @@ try {
 <html lang="en">
 <head>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Dashboard</title>
+  <title>Company Directory</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/css/bootstrap.min.css" rel="stylesheet">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
@@ -329,7 +335,7 @@ try {
     <!-- MAIN CONTENT MUST BE SECOND -->
     <div class="col-md-9 col-lg-10 p-0 d-flex flex-column dashboard-workspace">
 
-      <?php $page_icon = 'fas fa-home'; include 'header.php'; ?>
+      <?php $page_title = 'Company Directory'; $page_icon = 'fas fa-building'; include 'header.php'; ?>
 
       <!-- MAIN GRID -->
       <div class="main-grid">
