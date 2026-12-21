@@ -1,11 +1,7 @@
 <?php
 require_once __DIR__ . '/employee_lookup_helper.php';
 
-// Bulk upload employee verification.
-// Manage Employees (employee_info) is the source of truth: every employee name, ID,
-// designation, department and section in an uploaded row must match it, otherwise the
-// row fails. Matching rows take the exact Manage Employees spelling.
-
+// Manage Employees is the office directory for current asset assignments.
 function bulk_employee_blocks(): array
 {
     return [
@@ -139,6 +135,7 @@ function bulk_verify_employee_row(BulkEmployeeDirectory $directory, array $value
     $fills = [];
     $fieldLabels = ['name' => 'Name', 'designation' => 'Designation', 'department' => 'Department', 'section' => 'Section'];
     foreach (bulk_employee_blocks() as $kind => $block) {
+        if ($assignment === 'employee' && $kind !== 'existing') continue;
         $explicitEmployee = $kind === 'existing' && $assignment === 'employee';
         if ($kind === 'existing' && in_array($assignment, ['department', 'stock'], true)) {
             continue;
@@ -193,7 +190,7 @@ function bulk_verify_employee_row(BulkEmployeeDirectory $directory, array $value
             continue;
         }
         foreach ($fieldLabels as $field => $fieldLabel) {
-            if (!isset($given[$field])) {
+            if (($explicitEmployee && $field === 'designation') || !isset($given[$field])) {
                 continue;
             }
             $expected = trim((string) ($employee[$field] ?? ''));
@@ -270,7 +267,9 @@ function bulk_verify_assignment_row(BulkEmployeeDirectory $directory, array $val
 
     $fromLedger = $type === 'ledger_department';
     $scope = $fromLedger ? 'department' : $type;
-    [$errors, $fills] = bulk_verify_employee_row($directory, $values, $columns, $scope);
+    // Department custody does not depend on any employee or purchase contact.
+    [$errors, $fills] = $scope === 'department' ? [[], []]
+        : bulk_verify_employee_row($directory, $values, $columns, $scope);
     if ($destination !== null) $fills['present_condition'] = 'Running';
     if ($errors) return [$errors, []];
     $department = '';
@@ -303,12 +302,9 @@ function bulk_verify_assignment_row(BulkEmployeeDirectory $directory, array $val
                 }
             }
         }
-        if (!is_string($sectionSelection)) return [['Select a valid section.'], []];
-        if (!bulk_employee_is_blank($sectionSelection)) {
-            $section = $directory->section($department, $sectionSelection);
-            if ($section === null) {
-                return [["Section \"$sectionSelection\" was not found under \"$department\" in the selected office."], []];
-            }
+        // Keep the ledger section as descriptive text only.
+        if (is_string($sectionSelection) && !bulk_employee_is_blank($sectionSelection)) {
+            $section = trim($sectionSelection);
         }
         $fills += [
             'existing_user' => $department, 'existing_user_name' => $department,

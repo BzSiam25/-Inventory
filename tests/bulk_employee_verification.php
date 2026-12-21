@@ -159,7 +159,7 @@ try {
         $row(18, ['Department' => ' it ', 'Section' => 'infrastructure']),
         $row(19, ['Department' => 'Accounts', 'Section' => 'Payables']),
         $row(20, ['Department' => 'Accounts', 'Section' => '']),
-        $row(21, ['Department' => 'IT', 'Section' => 'Payables']),
+        $row(21, ['existing_user_id'=>'wrong', 'existing_user'=>'Unknown', 'purchased_for_user'=>'Unknown', 'Department' => 'IT', 'Section' => 'Payables']),
         $row(22, ['Department' => "Office Only $token", 'Section' => 'Internal']),
         $row(23, ['Department' => '', 'Section' => 'Infrastructure']),
         $row(24, ['Department' => 'Accountz', 'Section' => 'Payablez']),
@@ -167,20 +167,20 @@ try {
     $serverChoices = array_fill(0, count($serverRows), $fromLedger);
     $serverChoices[6] = ['type' => 'department', 'department' => 'Accounts', 'section' => 'Payables', 'override' => true];
     $preview = bulk_import('server', $serverRows, $serverChoices, 'assignment_preview')['results'];
-    bulk_check(array_keys(array_filter($preview, fn($result) => $result['errors'])) === [3, 4, 5], 'Ledger department-and-section preview failed the wrong rows.');
-    bulk_check($preview[0]['department'] === 'IT' && $preview[0]['section'] === 'Infrastructure'
+    bulk_check(array_keys(array_filter($preview, fn($result) => $result['errors'])) === [4, 5], 'Ledger department-only preview failed the wrong rows.');
+    bulk_check($preview[0]['department'] === 'IT' && $preview[0]['section'] === 'infrastructure'
         && $preview[2]['section'] === '', 'Preview did not resolve each server’s department and section.');
     $result = bulk_import('server', $serverRows, $serverChoices);
-    bulk_check($result['imported'] === 4 && $result['failed'] === 3, 'Ledger section verification differed at import: ' . json_encode($result));
-    foreach ([18 => ['IT', 'Infrastructure'], 19 => ['Accounts', 'Payables'], 20 => ['Accounts', ''], 24 => ['Accounts', 'Payables']] as $index => [$dept, $section]) {
+    bulk_check($result['imported'] === 5 && $result['failed'] === 2, 'Ledger department verification differed at import: ' . json_encode($result));
+    foreach ([18 => ['IT', 'infrastructure'], 21 => ['IT', 'Payables'], 19 => ['Accounts', 'Payables'], 20 => ['Accounts', ''], 24 => ['Accounts', 'Payables']] as $index => [$dept, $section]) {
         $assetFields->execute([$tags[$index]]);
         $fields = json_decode($assetFields->fetchColumn(), true);
         bulk_check($fields['allocation_scope'] === 'department' && $fields['allocation_department'] === $dept
             && $fields['allocation_section'] === $section && $fields['existing_section'] === $section, 'The wrong department or section was saved.');
     }
-    foreach ([21, 22, 23] as $index) {
+    foreach ([22, 23] as $index) {
         $assetFields->execute([$tags[$index]]);
-        bulk_check($assetFields->fetchColumn() === false, 'A failed department or section row was saved.');
+        bulk_check($assetFields->fetchColumn() === false, 'A failed department row was saved.');
     }
     $automatic = [
         $row(32, ['existing_user_id' => $first]),
@@ -193,9 +193,20 @@ try {
     $auto = array_fill(0, count($automatic), ['type'=>'auto']);
     $results = bulk_import('server', $automatic, $auto, 'assignment_preview')['results'];
     bulk_check(array_column($results, 'assignmentType') === ['employee','ledger_department','ledger_department','','old_stock_in','scrap'], 'Wrong inferred assignments.');
-    bulk_check(array_keys(array_filter($results, fn($r) => $r['errors'])) === [2,3], 'Automatic validation missed a bad section or missing holder.');
+    bulk_check(array_keys(array_filter($results, fn($r) => $r['errors'])) === [3], 'Only the missing holder should fail.');
     $rerouted = bulk_import('server', [$automatic[0], $automatic[1]], [['type'=>'scrap'],['type'=>'old_stock_in']], 'assignment_preview')['results'];
     bulk_check(array_column($rerouted, 'destination') === ['scrap','old_stock_in'], 'Explicit type override ignored.');
+    $person = ['existing_user_id'=>$first, 'existing_user'=>"Md. Verify Karim $token", 'existing_dept'=>'IT',
+        'existing_section'=>'Infrastructure', 'existing_user_designation'=>'Old title'];
+    $checks = [];
+    foreach ([[], ['existing_user_id'=>$second], ['existing_user'=>'Wrong'], ['existing_dept'=>'Accounts'], ['existing_section'=>'Wrong']] as $i=>$override) {
+        $checks[] = $row(38+$i, $override + $person);
+    }
+    $types = array_fill(0, count($checks), $employee);
+    $verified = bulk_import('server', $checks, $types, 'assignment_preview')['results'];
+    bulk_check(array_keys(array_filter($verified, fn($r) => $r['errors'])) === [1,2,3,4], 'Employee assignment checks failed.');
+    $verified = bulk_import('server', $checks, $types);
+    bulk_check($verified['imported'] === 1 && $verified['failed'] === 4, 'Employee import differed from preview.');
     $validationRows = [
         $row(25, ['purchase_date'=>'2026-02-29']),
         $row(26, ['serial_no'=>'1a']),
