@@ -33,6 +33,9 @@ body > .container-fluid {
 }
 
 .sidebar-logo-container {
+    display: flex;
+    justify-content: center;
+    align-items: center;
     flex: 0 0 auto !important;
     padding: 16px 14px !important;
     border-bottom: 1px solid rgba(255, 255, 255, 0.06) !important;
@@ -41,6 +44,7 @@ body > .container-fluid {
 }
 
 .sidebar-logo-container img {
+    display: block;
     max-height: 80px !important;
     width: auto !important;
 }
