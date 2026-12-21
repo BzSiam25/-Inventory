@@ -52,7 +52,7 @@ if ($route === 'laptop.php' && ($_GET['_draft_fixture'] ?? '') === '1') {
     $pdo->exec("INSERT INTO asset_draft_column_requests (draft_id,field_key,label,field_type,is_required,status)
         VALUES (89998101,'qa_draft_rack','QA Draft Rack','number',1,'approved')");
 }
-if ($route === 'company_stock_report.php' || (in_array($route, ['dashboard.php', 'view_details.php'], true) && ($_GET['_balance'] ?? '') === 'screenshot')) {
+if (in_array($route, ['company_stock_report.php','inventory_analytics.php'], true) || (in_array($route, ['dashboard.php', 'view_details.php'], true) && ($_GET['_balance'] ?? '') === 'screenshot')) {
     require_once __DIR__ . '/../stock_catalog_helper.php';
     $screenshot = ($_GET['_balance'] ?? '') === 'screenshot';
     $product = stock_catalog_product($pdo, 'QA Report Product', 'Laptop', 'quantity');
@@ -81,6 +81,12 @@ if ($route === 'company_stock_report.php' || (in_array($route, ['dashboard.php',
         (product_id, company_code, quantity, present_status, purbani_serial_number) VALUES (?,'HO',1,'In Stock',?)");
     $duplicateReceipt->execute([$product, 'QA-REPORT-OLD']);
     $duplicateReceipt->execute([$product, 'QA-REPORT-ASSIGNED']);
+    if ($route === 'inventory_analytics.php') {
+        $asset->execute([$category, 'QA-DEPT', 'QA Laptop', 'Running', json_encode(['allocation_scope'=>'department','allocation_department'=>'Accounts'])]);
+        $asset->execute([$category, 'QA-REPAIR', 'QA Laptop', 'Under repair', json_encode(['return_stock'=>['state'=>'repair']])]);
+        $pdo->exec("INSERT INTO scrap (company_code,purbani_serial_number,item_name) VALUES ('HO','QA-SCRAP','Laptop')");
+        $duplicateReceipt->execute([$product, 'QA-SCRAP']);
+    }
     if (($_GET['_balance'] ?? '') === 'updated') {
         $asset->execute([$category, 'QA-REPORT-ASSIGNED-2', 'QA Assigned Product', 'Running', $holder]);
     }

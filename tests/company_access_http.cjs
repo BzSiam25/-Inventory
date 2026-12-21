@@ -6,6 +6,20 @@ const { browserExecutable } = require('./qa/runtime.cjs');
  try{
   await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Test server did not start: '+errors)),4000);server.stderr.on('data',v=>{if(v.toString().includes('Development Server')){clearTimeout(timer);resolve();}});server.on('error',reject)});
   const base='http://127.0.0.1:18765';
+  const analytics = '/inventory_analytics.php?format=live';
+  assert.equal((await fetch(base+analytics+'&_role=moderator')).status,403);
+  const overview = await (await fetch(base+analytics+'&company=KTL')).json();
+  assert.deepEqual(Object.keys(overview.offices),['HO']);
+  assert.ok(overview.rows.every(r=>r.office==='HO'));
+  assert.equal(overview.rows.reduce((n,r)=>n+r.qty,0),14);
+  for (const [status,count] of Object.entries({'Assigned':2,'Old stock':1,'New stock':9,'Under repair':1,'Scrap':1})) {
+   assert.equal(overview.rows.filter(r=>r.status===status).reduce((n,r)=>n+r.qty,0),count,status);
+  }
+  for (const tag of ['QA-REPORT-ASSIGNED','QA-REPORT-OLD','QA-SCRAP','QA-REPAIR']) {
+   assert.equal(overview.rows.filter(r=>r.tag===tag).length,1,tag);
+  }
+  const globalOverview = await (await fetch(base+analytics+'&_role=super')).json();
+  assert.ok(globalOverview.rows.some(r=>r.office==='KTL' && r.qty===31));
   const probe=await fetch(base+'/dashboard.php?_probe=principal');assert.deepEqual(await probe.json(),{super:false,company:'HO',role:'admin'});
   const limited = await fetch(base+'/company_admins_logs.php?_policy=empty');
   assert.equal(limited.status, 200);
@@ -125,7 +139,9 @@ const { browserExecutable } = require('./qa/runtime.cjs');
    let balance = 'updated';
    await page.route('**/*', async route => {
     const requestUrl = new URL(route.request().url());
-    if (requestUrl.pathname === '/js/company_stock_report.js') {
+    if (['/js/inventory_analytics.js','/css/inventory_analytics.css'].includes(requestUrl.pathname)) {
+     await route.fulfill({path:requestUrl.pathname.slice(1)});
+    } else if (requestUrl.pathname === '/js/company_stock_report.js') {
      await route.fulfill({ path: 'js/company_stock_report.js', contentType: 'application/javascript' });
     } else if (requestUrl.pathname === '/css/company_stock_report.css') {
      await route.fulfill({ path: 'css/company_stock_report.css', contentType: 'text/css' });
@@ -147,6 +163,35 @@ const { browserExecutable } = require('./qa/runtime.cjs');
    await page.addInitScript(() => {
     window.print = () => { document.body.dataset.printedUnits = document.querySelector('[data-stock-totals] strong').textContent; };
    });
+   balance = 'initial';
+   await page.goto(base+'/inventory_analytics.php');
+   await page.locator('#metrics strong').first().waitFor({timeout:5000});
+   assert.equal(await page.locator('#metrics strong').first().textContent(),'14');
+   await page.locator('#department').selectOption('Accounts');
+   assert.equal(await page.locator('#metrics strong').first().textContent(),'1');
+   await page.locator('#metrics button').first().click();
+   assert.match(await page.locator('#units').textContent(), /QA-DEPT/);
+   await page.locator('#closeList').click();
+   await page.locator('#resetFilters').click();
+   const exported = await page.evaluate(async () => {
+    let csv;
+    document.addEventListener('click', event => {
+     if (event.target.download) {
+      event.preventDefault();
+      csv = fetch(event.target.href).then(response=>response.text());
+     }
+    });
+    document.querySelector('#csv').click();
+    return csv;
+   });
+   assert.match(exported,/QA-DEPT/);
+   assert.doesNotMatch(exported,/KTL/);
+   await page.setViewportSize({width:390,height:844});
+   assert.ok(await page.locator('.analytics').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
+   await page.setViewportSize({width:1280,height:720});
+   balance = 'updated';
+   await page.clock.fastForward(16000);
+   await page.waitForFunction(()=>document.querySelector('#metrics strong').textContent==='20',null,{timeout:5000});
    await page.goto(base+'/company_stock_report.php');
    const reportCount = page.locator('[data-stock-totals] strong').first();
    assert.equal(await reportCount.textContent(), '11');

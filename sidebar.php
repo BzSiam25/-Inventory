@@ -307,6 +307,9 @@ ob_start();
 ?>
 <ul class="nav flex-column mb-auto">
 <li class="nav-item"><a href="dashboard.php" class="nav-link <?= $currentPage == 'dashboard.php' ? 'active' : '' ?>"><i class="fas fa-home"></i> <span>Dashboard</span></a></li>
+<?php if (inventory_can_module($pdo, 'company_stock_report')): ?>
+<li class="nav-item"><a href="inventory_analytics.php" class="nav-link <?= $currentPage === 'inventory_analytics.php' ? 'active' : '' ?>"><i class="fas fa-chart-pie"></i> <span>Inventory Analytics</span></a></li>
+<?php endif; ?>
 <?php ob_start(); ?>
 <li class="nav-item"><a href="upload.php" class="nav-link <?= $currentPage == 'upload.php' ? 'active' : '' ?>"><i class="fas fa-upload"></i> <span>Upload</span></a></li>
 <li class="nav-item"><a href="all_table_data.php" class="nav-link <?= $currentPage == 'all_table_data.php' ? 'active' : '' ?>"><i class="fas fa-table"></i> <span>ALL Table Data</span></a></li>

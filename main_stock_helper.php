@@ -229,7 +229,7 @@ function main_stock_snapshot(PDO $pdo, array $companies, bool $ensureIndexes = t
             $bucket = $state === 'repair' ? 'old_repair' : 'old_available';
             $add($key, $code, $bucket, 1);
             foreach ([$row['tag'] ?? '', $row['hardware'] ?? ''] as $id) if (trim((string)$id) !== '') $oldTags[$code . '|' . strtolower(trim((string)$id))] = true;
-            $items[] = ['source' => 'old', 'status' => $state === 'repair' ? 'Under repair' : 'Available', 'device' => $key, 'company' => $code,
+            $items[] = ['source' => 'old', 'asset_id' => (int)$row['id'], 'status' => $state === 'repair' ? 'Under repair' : 'Available', 'device' => $key, 'company' => $code,
                 'name' => (string)$row['item'], 'model' => (string)$row['model'], 'tag' => (string)$row['tag'], 'serial' => (string)$row['hardware'], 'qty' => 1,
                 'received' => (string)($row['office']['received_on'] ?? ''), 'origin' => ($row['office']['source'] ?? '') === 'it_clearance' ? 'IT clearance' : (($row['office']['source'] ?? '') === 'internal_return' ? 'Returned' : 'Office transfer')];
         }
@@ -253,7 +253,7 @@ function main_stock_snapshot(PDO $pdo, array $companies, bool $ensureIndexes = t
         }
         $key = inventory_stock_entry_category($entry, $categories) ?? 'other';
         $add($key, $company, 'new', $qty);
-        $items[] = ['source' => 'new', 'status' => 'Available', 'device' => $key, 'company' => $company,
+        $items[] = ['source' => 'new', 'stock_in_id' => (int)$entry['id'], 'status' => 'Available', 'device' => $key, 'company' => $company,
             'name' => (string)($entry['product_name'] ?? ''), 'model' => (string)($entry['brand_model'] ?? ''), 'tag' => (string)($entry['purbani_serial_number'] ?? ''), 'serial' => (string)($entry['prd_serial_number'] ?? ''), 'qty' => $qty,
             'received' => (string)($entry['sr_date'] ?: substr((string)($entry['created_at'] ?? ''), 0, 10)), 'origin' => trim((string)($entry['requisition_id'] ?? '')) !== '' ? 'Requisition ' . $entry['requisition_id'] : 'Direct stock in'];
     }
