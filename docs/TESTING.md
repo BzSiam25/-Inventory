@@ -1,5 +1,13 @@
 # Testing
 
+## Dashboard and Company Directory
+
+[GitHub Actions run 50788842205](https://github.com/BzSiam25/-Inventory/actions/runs/50788842205) verified commit [07e6578](https://github.com/BzSiam25/-Inventory/commit/07e6578). **4/4 checks passed** including PHP 8.1, PHP 8.2, Docker build and Full QA in isolated MariaDB and Chromium. **Full QA recorded 134 passed, 0 failed.**
+
+- `tests/company_access_http.cjs` opens Inventory Analytics at `dashboard.php`, checks the Company Directory link and title, and verifies category options and the IT department. Selecting Accounts reduces the fixture total from 14 units to one assigned product.
+- `tests/qa/render.php` loads `dashboard.php?view=companies` for `tests/dashboard_home_navigation_ui.cjs` so company search and responsive navigation are tested on the former Dashboard.
+- For a manual regression check, select an office with an active category and an employee department that have no matching assets. With employee access, confirm both dropdowns list those options. Select each separately and verify a zero total. Reset the filters and confirm the office total returns.
+
 ## Approval workflow results
 
 These results belong to the listed commits. Each run passed PHP 8.1, PHP 8.2, the Docker build and Full QA in isolated MariaDB and Chromium.

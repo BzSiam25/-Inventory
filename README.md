@@ -10,7 +10,13 @@ A PHP application for tracking IT devices, procurement and employee custody acro
 - [Daily workflows and approvals](docs/FULL_DOCUMENTATION.md#15-assignments-and-approvals) explains who reviews each request and how to check the device before deciding.
 - [Installation](docs/SETUP.md) and [database upgrades](docs/DATABASE_UPDATES.md#approval-setup) cover fresh and existing installations.
 - [Access by role](docs/module-access.md) and [data ownership](docs/ARCHITECTURE.md) explain which records each workflow uses.
-- [Verified QA results](docs/TESTING.md#approval-workflow-results) for `b2cadf6` cover all four CI checks and **133 passed, 0 failed** in Full QA.
+- [Dashboard QA results](docs/TESTING.md#dashboard-and-company-directory) for `07e6578` show **4/4 checks passed** and **134 passed, 0 failed** in Full QA.
+
+## Dashboard and Company Directory
+
+**Dashboard** (`dashboard.php`) now opens Inventory Analytics and refreshes every 15 seconds. Open **Company Directory** (`dashboard.php?view=companies`) for the previous Dashboard's company list, office totals and Open Inventory links. Accounts without Company Stock Report access land on Company Directory.
+
+**Product Category** includes active categories even when they have no products. **Department** includes departments from assigned assets and, for users with employee access, Manage Employees for the selected office. Selecting a department counts only assigned products. An empty match shows zero.
 
 ## What the application does
 
