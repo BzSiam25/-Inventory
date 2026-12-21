@@ -159,7 +159,7 @@ try {
         $row(18, ['Department' => ' it ', 'Section' => 'infrastructure']),
         $row(19, ['Department' => 'Accounts', 'Section' => 'Payables']),
         $row(20, ['Department' => 'Accounts', 'Section' => '']),
-        $row(21, ['existing_user_id'=>'wrong', 'existing_user'=>'Unknown', 'purchased_for_user'=>'Unknown', 'Department' => 'IT', 'Section' => 'Payables']),
+        $row(21, ['existing_user_designation'=>'Wrong', 'existing_user_id'=>'wrong', 'existing_user'=>'Unknown', 'purchased_for_user'=>'Unknown', 'Department' => 'IT', 'Section' => 'Payables']),
         $row(22, ['Department' => "Office Only $token", 'Section' => 'Internal']),
         $row(23, ['Department' => '', 'Section' => 'Infrastructure']),
         $row(24, ['Department' => 'Accountz', 'Section' => 'Payablez']),
@@ -197,16 +197,16 @@ try {
     $rerouted = bulk_import('server', [$automatic[0], $automatic[1]], [['type'=>'scrap'],['type'=>'old_stock_in']], 'assignment_preview')['results'];
     bulk_check(array_column($rerouted, 'destination') === ['scrap','old_stock_in'], 'Explicit type override ignored.');
     $person = ['existing_user_id'=>$first, 'existing_user'=>"Md. Verify Karim $token", 'existing_dept'=>'IT',
-        'existing_section'=>'Infrastructure', 'existing_user_designation'=>'Old title'];
+        'existing_section'=>'Infrastructure', 'existing_user_designation'=>'Manager'];
     $checks = [];
-    foreach ([[], ['existing_user_id'=>$second], ['existing_user'=>'Wrong'], ['existing_dept'=>'Accounts'], ['existing_section'=>'Wrong']] as $i=>$override) {
+    foreach ([[], ['existing_user_id'=>$second], ['existing_user'=>'Wrong'], ['existing_dept'=>'Accounts'], ['existing_section'=>'Wrong'], ['existing_user_designation'=>'Old title']] as $i=>$override) {
         $checks[] = $row(38+$i, $override + $person);
     }
     $types = array_fill(0, count($checks), $employee);
     $verified = bulk_import('server', $checks, $types, 'assignment_preview')['results'];
-    bulk_check(array_keys(array_filter($verified, fn($r) => $r['errors'])) === [1,2,3,4], 'Employee assignment checks failed.');
+    bulk_check(array_keys(array_filter($verified, fn($r) => $r['errors'])) === [1,2,3,4,5], 'Employee assignment checks failed.');
     $verified = bulk_import('server', $checks, $types);
-    bulk_check($verified['imported'] === 1 && $verified['failed'] === 4, 'Employee import differed from preview.');
+    bulk_check($verified['imported'] === 1 && $verified['failed'] === 5, 'Employee import differed from preview.');
     $validationRows = [
         $row(25, ['purchase_date'=>'2026-02-29']),
         $row(26, ['serial_no'=>'1a']),

@@ -190,7 +190,7 @@ function bulk_verify_employee_row(BulkEmployeeDirectory $directory, array $value
             continue;
         }
         foreach ($fieldLabels as $field => $fieldLabel) {
-            if (($explicitEmployee && $field === 'designation') || !isset($given[$field])) {
+            if (!isset($given[$field])) {
                 continue;
             }
             $expected = trim((string) ($employee[$field] ?? ''));
