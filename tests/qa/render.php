@@ -10,7 +10,7 @@ inventory_qa_connection();
 chdir(dirname(__DIR__, 2));
 
 $fixtures = [
-    'dashboard' => ['dashboard.php', []],
+    'dashboard' => ['dashboard.php', ['view' => 'companies']],
     'upload' => ['upload.php', []],
     'logged-home' => ['index.php', []],
     'guest-home' => ['index.php', []],
