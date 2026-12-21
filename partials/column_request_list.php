@@ -14,6 +14,7 @@ $queueView = 'review'; ?>
 <?php foreach ($requests as $request): $device = json_decode($request['asset_snapshot'], true, 512, JSON_THROW_ON_ERROR); ?>
     <article class="column-card">
         <div class="column-heading">
+            <i class="fas fa-columns operation-icon" aria-hidden="true"></i>
             <h2><?= $request['operation'] === 'add' ? 'Add' : 'Delete' ?> column · <?= $h($request['label']) ?></h2>
 
             <span>#<?= (int)$request['id'] ?> · <?= $h($request['requested_at']) ?></span>
@@ -36,7 +37,7 @@ $queueView = 'review'; ?>
             <label class="w-100">Rejection reason
                 <textarea class="form-control mt-1" rows="2" name="rejection_reason" maxlength="500" placeholder="Required to reject" required></textarea>
             </label>
-            <button formnovalidate class="btn btn-primary btn-sm" name="decision" value="approved">Approve and apply</button>
+            <button formnovalidate class="btn btn-primary btn-sm" name="decision" value="approved"><i class="fas fa-check me-1" aria-hidden="true"></i> Approve and apply</button>
             <button class="btn btn-outline-danger btn-sm" name="decision" value="rejected">Reject</button>
             <?php if ($request['asset_id']): ?><a class="btn btn-outline-secondary btn-sm" href="<?= $h($assetUrl((int)$request['asset_id'])) ?>">View asset</a>
             <?php elseif ($request['stock_in_id'] ?? null): ?><a class="btn btn-outline-secondary btn-sm" href="stock_in_details.php?id=<?= (int)$request['stock_in_id'] ?>">View Stock In unit</a><?php endif; ?>

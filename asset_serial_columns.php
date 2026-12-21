@@ -183,13 +183,15 @@ if ($installed && ($review || $mine)) {
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
     <?php if ($review || $mine): ?><link rel="stylesheet" href="css/column_requests.css?v=<?= filemtime(__DIR__ . '/css/column_requests.css') ?>"><?php endif; ?>
+    <?php if ($review): ?><link rel="stylesheet" href="css/admin_workspace_premium.css?v=<?= filemtime(__DIR__ . '/css/admin_workspace_premium.css') ?>">
+    <link rel="stylesheet" href="css/admin_approvals.css?v=<?= filemtime(__DIR__ . '/css/admin_approvals.css') ?>"><?php endif; ?>
 </head>
 <body class="bg-light">
 <div class="container-fluid p-0"><div class="row g-0">
 <?php require __DIR__ . '/sidebar.php'; ?>
-<main class="col-md-9 col-lg-10">
+<main class="col-md-9 col-lg-10<?= $review ? ' premium-admin-page admin-approvals' : '' ?>">
     <?php require __DIR__ . '/header.php'; ?>
-    <div class="p-3 p-lg-4 mx-auto" style="max-width:1200px">
+    <div class="<?= $review ? 'approval-queue' : 'p-3 p-lg-4 mx-auto' ?>" style="max-width:1200px">
         <?php if ($notice): ?><p class="alert alert-<?= $h($notice[0]) ?>" role="status"><?= $h($notice[1]) ?></p><?php endif; ?>
         <?php if (!$installed): ?><p class="alert alert-warning">The registered asset column migration is required.</p>
         <?php elseif ($review || $mine): ?>

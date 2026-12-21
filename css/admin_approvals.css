@@ -1,0 +1,121 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+
+/* Keep the shared notification, navigation and profile controls in the admin header. */
+.admin-approvals {
+    min-width: 0;
+    min-height: 100vh;
+    padding: 24px;
+}
+.admin-approvals .dashboard-header {
+    position: relative;
+    align-items: center;
+}
+.admin-approvals .header-title { position: relative; padding-left: 48px; }
+.admin-approvals .header-title h2 {
+    font: 700 22px/1.35 Inter, sans-serif;
+    letter-spacing: -.045em;
+    color: var(--adm-navy);
+}
+.admin-approvals .header-title p { color: var(--adm-muted); font-size: 11px; }
+.admin-approvals .header-title h2 i,
+.admin-approvals .operation-icon {
+    display: inline-grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    background: #e7effb;
+    color: var(--adm-blue);
+    border-radius: 8px;
+    border: 0;
+    font-size: 14px;
+}
+.admin-approvals .header-title h2 i {
+    position: absolute;
+    left: 0;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 36px;
+    height: 36px;
+}
+.admin-approvals .operation-list,
+.admin-approvals .approval-queue {
+    margin-inline: auto;
+    padding: 0;
+    max-width: 1200px;
+}
+.admin-approvals #columnQueue { font: inherit; color: inherit; }
+.admin-approvals :is(.operation-tabs, .column-summary) {
+    background: white;
+    border: 1px solid var(--adm-line);
+    border-radius: 10px;
+    padding: 6px;
+    margin-bottom: 16px;
+}
+.admin-approvals .operation-tabs [aria-current="page"] {
+    background: var(--adm-blue);
+    color: white;
+    border-color: var(--adm-blue);
+}
+.admin-approvals .operation-tabs span { color: var(--adm-blue); }
+.admin-approvals .column-summary { padding: 12px 16px; font-size: 11px; }
+.admin-approvals #columnQueue h2,
+.admin-approvals .operation-heading :is(h2,h3),
+.admin-approvals #pending-heading {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--adm-navy);
+    margin: 0;
+}
+.admin-approvals :is(.operation-card, .column-card, .operation-empty) {
+    border: 1px solid var(--adm-line);
+    border-radius: 10px;
+    box-shadow: 0 4px 20px #19345405;
+    margin-bottom: 16px;
+}
+.admin-approvals :is(.operation-card-header, .column-heading) {
+    background: var(--adm-navy);
+    color: #dce8fa;
+    padding: 11px 16px;
+    align-items: center;
+}
+.admin-approvals .operation-heading :is(h2,h3),
+.admin-approvals #columnQueue .column-heading h2 { color: white; }
+.admin-approvals .operation-reference { color: #c2d5ec; }
+.admin-approvals .column-heading h2 { flex: 1 1 180px; }
+.admin-approvals :is(.operation-details, .column-details) { padding: 16px; gap: 14px; }
+.admin-approvals :is(.operation-fields dt, .column-details strong, .column-reason strong) {
+    color: #526b87;
+    font-size: 11px;
+    font-weight: 600;
+}
+.admin-approvals .column-reason { margin: 0 16px 16px; }
+.admin-approvals :is(.operation-review, .column-card form, .operation-result) {
+    background: #f8fafd;
+    border-top: 1px solid var(--adm-line);
+    padding: 12px 16px;
+}
+.admin-approvals .column-card form { justify-content: flex-end; }
+.admin-approvals .column-card label { font-weight: 600; }
+.admin-approvals .operation-list .btn,
+.admin-approvals #columnQueue .btn {
+    border-radius: 7px;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 7px 12px;
+}
+.admin-approvals .btn-primary {
+    --bs-btn-bg: var(--adm-blue);
+    --bs-btn-border-color: var(--adm-blue);
+}
+.admin-approvals button[value="approved"] { order: 1; }
+@media (max-width: 900px) {
+    .admin-approvals { padding: 14px; }
+    .admin-approvals .header-actions { flex-wrap: wrap; max-width: 100%; }
+}
+@media (max-width: 575px) {
+    .admin-approvals .header-title h2 { font-size: 17px; }
+    .admin-approvals .operation-fields { grid-template-columns: 1fr 1fr; }
+    .admin-approvals .column-heading span { width: 100%; }
+    .admin-approvals #pending-heading { font-size: 12px; }
+    .admin-approvals .operation-status { white-space: normal; }
+}

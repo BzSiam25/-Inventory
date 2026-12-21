@@ -92,17 +92,19 @@ $page_subtitle = 'Review asset assignments to employees and departments.';
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" rel="stylesheet">
     <link rel="stylesheet" href="css/operation_approvals.css?v=<?= filemtime(__DIR__ . '/css/operation_approvals.css') ?>">
+<link rel="stylesheet" href="css/admin_workspace_premium.css?v=<?= filemtime(__DIR__ . '/css/admin_workspace_premium.css') ?>">
+    <link rel="stylesheet" href="css/admin_approvals.css?v=<?= filemtime(__DIR__ . '/css/admin_approvals.css') ?>">
 </head>
 <body class="bg-light">
 <div class="container-fluid p-0">
   <div class="row g-0">
     <?php require __DIR__ . '/sidebar.php'; ?>
-    <main class="col-md-9 col-lg-10 operation-page assignment-page">
+    <main class="col-md-9 col-lg-10 operation-page premium-admin-page admin-approvals assignment-page">
       <?php require __DIR__ . '/header.php'; ?>
       <div class="operation-list">
         <?php if ($notice): ?><div class="alert alert-<?= $escape($notice[0]) ?>" role="status"><?= $escape($notice[1]) ?></div><?php endif; ?>
         <?php if (!$installed): ?><p class="alert alert-warning">Install the asset approval database migration to open the queue.</p><?php else: ?>
-        <form method="get" class="operation-card operation-details assignment-filters">
+        <form method="get" class="filter-card assignment-filters">
           <label class="form-label mb-0">Company
             <select name="company" class="form-select">
               <option value="">All companies (<?= array_sum($companyCounts) ?>)</option>
@@ -119,7 +121,7 @@ $page_subtitle = 'Review asset assignments to employees and departments.';
               <?php endforeach; ?>
             </select>
           </label>
-          <button class="btn btn-primary" type="submit">Apply filters</button>
+          <button class="btn btn-primary" type="submit"><i class="fas fa-filter me-1" aria-hidden="true"></i> Apply filters</button>
           <?php if (array_filter($filters)): ?><a class="btn btn-outline-secondary" href="asset_assignment_approvals.php">Clear filters</a><?php endif; ?>
         </form>
         <?php if ($groups && !$filters['request']): ?>
@@ -168,7 +170,7 @@ $page_subtitle = 'Review asset assignments to employees and departments.';
                 <div class="operation-actions">
                   <input type="hidden" name="csrf" value="<?= $escape($_SESSION['asset_approval_review_csrf']) ?>">
                   <input type="hidden" name="id" value="<?= (int)$row['id'] ?>">
-                  <button type="submit" class="btn btn-sm btn-primary" name="decision" value="approved">Approve</button>
+                  <button type="submit" class="btn btn-sm btn-primary" name="decision" value="approved"><i class="fas fa-check me-1" aria-hidden="true"></i> Approve</button>
                   <button type="submit" class="btn btn-sm btn-outline-danger" name="decision" value="rejected">Reject</button>
                 </div>
               </form>
