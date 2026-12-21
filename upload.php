@@ -403,7 +403,7 @@ try {
 
                           <div class="d-flex gap-2">
                               <button class="btn btn-outline-secondary btn-custom" id="btnStep3Back"><i class="fas fa-arrow-left me-1"></i> Back</button>
-                              <button class="btn btn-success btn-custom" id="btnImport" disabled><i class="fas fa-upload me-1"></i> Import to Database</button>
+                              <button class="btn btn-success btn-custom" id="btnImport" disabled><i class="fas fa-upload me-1"></i> Import valid products</button>
                           </div>
 
                           <div id="importProgress" class="mt-2 d-none">
@@ -535,7 +535,7 @@ try {
                                   <i class="fas fa-arrow-left me-1"></i> Change File
                               </button>
                               <button type="button" class="btn btn-success btn-custom" id="btnStartLedgerImport">
-                                  <i class="fas fa-rocket me-1"></i> Start Master Ledger Import
+                                  <i class="fas fa-rocket me-1"></i> Import valid products
                               </button>
                           </div>
                       </div>
@@ -1160,8 +1160,7 @@ document.addEventListener('DOMContentLoaded', () => {
         return {
             asset: [cells[normalize('purbani_serial_number')] || cells[normalize('prd_serial_number')],
                 cells[normalize('item_name')] || cells[normalize('brand_model')]].filter(Boolean).join(' · '),
-            holder: [cells[normalize('existing_user')], cells[normalize('existing_user_id')],
-                department, section].filter(Boolean).join(' · '),
+            employee: [cells[normalize('existing_user')], cells[normalize('existing_user_id')]].filter(Boolean).join(' · '),
             departmentSection: [department, section].filter(Boolean).join(' / ')
         };
     }
@@ -1173,7 +1172,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function prepareSingleAssignmentRows(rows, choices) {
         return prepareAssignmentRows(rows, mappedCols).map((row, index) => {
-            if (choices[index]?.type !== 'ledger_department') return row;
+            if (!['auto', 'ledger_department'].includes(choices[index]?.type)) return row;
             for (const column of mappedCols.filter(mapping => !mapping.db)) {
                 const field = normalize(column.excel);
                 if (!['existingdept', 'existingsection'].includes(field)) continue;

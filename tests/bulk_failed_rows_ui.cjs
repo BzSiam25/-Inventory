@@ -77,8 +77,12 @@ async function main() {
         });
         await page.locator('#ledgerStep2').waitFor({ state: 'visible' });
         const preview = page.locator('#ledgerAssignments');
-        await preview.getByText('Validate all rows').click();
-        await preview.getByText('Failed (3)').click();
+        await preview.getByText('Failed (3)').waitFor();
+        await preview.getByLabel('Select all rows on this page').check();
+        await preview.getByText('Select all 30 matching rows').click();
+        await preview.getByText('30 selected', {exact:true}).waitFor();
+        await preview.getByRole('button', {name:'Cancel', exact:true}).click();
+        await preview.getByLabel('Filter by status').selectOption('Failed');
         await preview.getByRole('button', {name:'Edit Laptop / 33'}).click();
         await preview.getByLabel('PRD Serial Number').fill('SER-30');
         await preview.getByText('Save and recheck').click();

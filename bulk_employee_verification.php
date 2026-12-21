@@ -233,27 +233,45 @@ function bulk_verify_employee_row(BulkEmployeeDirectory $directory, array $value
     return [$errors, $errors ? [] : $fills];
 }
 
+function bulk_assignment_type(array $values, mixed $assignment): string
+{
+    $type = is_array($assignment) ? ($assignment['type'] ?? '') : '';
+    if ($type !== 'auto') return is_string($type) ? $type : '';
+    $destination = asset_condition_destination($values['present_condition'] ?? null);
+    if ($destination) return $destination;
+    foreach (['existing_user_id', 'user_id', 'existing_user', 'existing_user_name'] as $key) {
+        if (!bulk_employee_is_blank($values[$key] ?? null)) return 'employee';
+    }
+    foreach (['existing_dept', 'user_dept', 'assigned_department'] as $key) {
+        if (!bulk_employee_is_blank($values[$key] ?? null)) return 'ledger_department';
+    }
+    return '';
+}
+
 function bulk_verify_assignment_row(BulkEmployeeDirectory $directory, array $values, array $columns, string $company, mixed $assignment): array
 {
     $destination = asset_condition_destination($values['present_condition'] ?? null);
     if ($assignment === null) {
         return bulk_verify_employee_row($directory, $values, $columns);
     }
-    $type = is_array($assignment) ? ($assignment['type'] ?? null) : null;
-    if (!in_array($type, ['employee', 'department', 'ledger_department'], true)) {
-        return [['Select Employee or Department.'], []];
+    $type = bulk_assignment_type($values, $assignment);
+    if (!in_array($type, ['employee', 'department', 'ledger_department', 'old_stock_in', 'scrap'], true)) {
+        return [['Select an assignment type or enter an employee or department.'], []];
     }
     $rowCompany = $values['company_code'] ?? '';
     if (!bulk_employee_is_blank($rowCompany) && employee_company_code($rowCompany) !== $company) {
         return [['The ledger office does not match the selected office.'], []];
     }
-    if ($destination !== null) {
-        return bulk_verify_employee_row($directory, $values, $columns, 'stock');
+    if (in_array($type, ['old_stock_in', 'scrap'], true)) {
+        [$errors, $fills] = bulk_verify_employee_row($directory, $values, $columns, 'stock');
+        $fills['present_condition'] = $type === 'scrap' ? 'Out of Order' : 'Stock in Hand';
+        return [$errors, $fills];
     }
 
     $fromLedger = $type === 'ledger_department';
     $scope = $fromLedger ? 'department' : $type;
     [$errors, $fills] = bulk_verify_employee_row($directory, $values, $columns, $scope);
+    if ($destination !== null) $fills['present_condition'] = 'Running';
     if ($errors) return [$errors, []];
     $department = '';
     $section = '';

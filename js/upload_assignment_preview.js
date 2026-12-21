@@ -1,8 +1,8 @@
 function createUploadAssignmentPreview(root, describeRow, prepareRows, exportFailed) {
     root.innerHTML = `
-        <h6 class="fw-bold mb-2">Review and assign assets</h6>
-        <p class="small mb-2">Check all selected sheets before import. Edit errors here and recheck. Failed rows are excluded. Review warnings before continuing.</p>
-        <div class="d-flex flex-wrap gap-2 mb-3" data-role="filters" aria-label="Validation results"></div>
+        <h6 class="fw-bold mb-2">Validation summary · All selected sheets</h6>
+        <div class="review-counts" data-role="summary"></div>
+        <div class="small text-secondary" data-role="status" role="status"></div>
         <dialog data-role="editor" class="border rounded shadow p-3" style="width:min(680px,94vw);max-height:85vh">
             <h6 data-role="editor-title" class="fw-bold"></h6>
             <p data-role="issues" class="small text-danger"></p>
@@ -12,52 +12,26 @@ function createUploadAssignmentPreview(root, describeRow, prepareRows, exportFai
                 <button type="button" class="btn btn-sm btn-primary" data-role="save">Save and recheck</button>
             </div>
         </dialog>
-        <div class="d-flex flex-wrap align-items-end gap-2 mb-2">
-            <label class="small">Product category
-                <select class="form-select form-select-sm" data-role="category"></select>
-            </label>
-            <button type="button" class="btn btn-sm btn-outline-secondary" data-role="select-category">Select all in category</button>
+        <div class="review-tools">
+            <select aria-label="Product category" class="form-select" data-role="category"></select>
+            <select aria-label="Filter by status" class="form-select" data-role="filter">
+                <option value="All">All statuses</option><option>Valid</option><option>Warning</option><option>Failed</option>
+            </select>
+            <input type="search" class="form-control" data-role="search" placeholder="Search product, serial or employee" aria-label="Search products">
+            <button type="button" class="btn btn-sm btn-outline-danger" data-role="export" disabled>Download all failed rows (.xlsx)</button>
         </div>
-        <p class="small text-secondary mb-3">Select rows in the table below, then choose how to assign them.</p>
-        <div class="row g-2 mb-3">
-            <div class="col-xl-7">
-                <div class="border rounded bg-light p-3 h-100">
-                    <h6 class="fw-bold mb-1">Use each Excel row</h6>
-                    <p class="small text-secondary mb-2">Uses the employee name or ID, or the department and section, from each selected row.</p>
-                    <div class="d-flex flex-wrap gap-2">
-                        <button type="button" class="btn btn-sm btn-outline-primary" data-role="employee">Use employee from Excel</button>
-                        <button type="button" class="btn btn-sm btn-primary" data-role="ledger-department">Use department from Excel</button>
-                    </div>
-                </div>
-            </div>
-            <div class="col-xl-5">
-                <details class="border rounded p-3 h-100">
-                    <summary class="fw-bold">Choose one department for selected rows</summary>
-                    <div class="d-flex flex-wrap align-items-end gap-2 mt-3">
-                        <label class="small">Department
-                            <select class="form-select form-select-sm" data-role="department" aria-label="Department"><option value="">Select department</option></select>
-                        </label>
-                        <label class="small">Section (optional)
-                            <select class="form-select form-select-sm" data-role="section" aria-label="Section (optional)" disabled><option value="">Department only</option></select>
-                        </label>
-                        <button type="button" class="btn btn-sm btn-outline-primary" data-role="apply">Assign to this department</button>
-                    </div>
-                </details>
-            </div>
-        </div>
-        <div class="d-flex flex-wrap align-items-center gap-2 justify-content-between mb-2">
-            <div class="small" data-role="status" role="status"></div>
-            <div class="d-flex flex-wrap gap-2">
-                <button type="button" class="btn btn-sm btn-outline-danger" data-role="export" hidden>Download failed rows</button>
-                <button type="button" class="btn btn-sm btn-outline-secondary" data-role="reset">Reset selected rows</button>
-                <button type="button" class="btn btn-sm btn-outline-primary" data-role="verify">Validate all rows</button>
-            </div>
+        <div class="review-tools review-bulk" data-role="bulk" hidden>
+            <strong data-role="selected"></strong>
+            <button type="button" class="btn btn-sm btn-link" data-role="select-category"></button>
+            <select class="form-select" aria-label="Assignment type for selected rows" data-role="bulk-type"></select>
+            <button type="button" class="btn btn-sm btn-primary" data-role="bulk-apply">Apply to selected</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary" data-role="clear">Cancel</button>
         </div>
         <div class="table-responsive">
             <table class="table table-sm align-middle mb-2">
                 <thead><tr><th scope="col"><input type="checkbox" data-role="page" aria-label="Select all rows on this page"></th>
-                <th scope="col">Product category</th><th scope="col">Sheet / row</th><th scope="col">Asset</th><th scope="col">Holder in Excel</th>
-                <th scope="col">Assign to</th><th scope="col">Check result</th><th scope="col">Action</th></tr></thead>
+                <th scope="col">Product</th><th scope="col">Employee</th><th scope="col">Department</th>
+                <th scope="col">Assignment type</th><th scope="col">Status</th><th scope="col">Action</th></tr></thead>
                 <tbody data-role="rows"></tbody>
             </table>
         </div>
@@ -65,11 +39,17 @@ function createUploadAssignmentPreview(root, describeRow, prepareRows, exportFai
             <button type="button" class="btn btn-sm btn-outline-secondary" data-role="prev">Previous</button>
             <span data-role="range"></span>
             <button type="button" class="btn btn-sm btn-outline-secondary" data-role="next">Next</button>
+            <span class="ms-auto text-secondary">Filters only change the preview. Import includes warnings and skips failed rows.</span>
         </div>`;
 
     const get = role => root.querySelector(`[data-role="${role}"]`);
     const state = new WeakMap();
     let results = new WeakMap();
+    const types = {employee:'Employee', ledger_department:'Department', old_stock_in:'Stock in Hand', scrap:'Out of Order'};
+    const options = () => [new Option('Select type', ''), ...Object.entries(types).map(([key,label]) => new Option(label,key))];
+    get('bulk-type').replaceChildren(...options());
+    get('bulk-type').onchange = updateControls;
+    const assignment = row => state.get(row) ?? {type:'auto'};
     const checked = new Set();
     const pageSize = 25;
     let entries = [];
@@ -77,9 +57,6 @@ function createUploadAssignmentPreview(root, describeRow, prepareRows, exportFai
     let pageRows = [];
     let page = 0;
     let company = '';
-    let loadingCompany = '';
-    let loadedCompany = '';
-    let officeSections = {};
     let message = '';
     let busy = false;
     let revision = 0;
@@ -113,7 +90,7 @@ function createUploadAssignmentPreview(root, describeRow, prepareRows, exportFai
             editor.close();
             root.dispatchEvent(new Event('rowcorrected'));
             revision++;
-            filter = 'All';
+            filter = get('filter').value = 'All';
             results = new WeakMap();
             verify();
         };
@@ -129,62 +106,33 @@ function createUploadAssignmentPreview(root, describeRow, prepareRows, exportFai
         return data;
     }
 
-    async function loadDepartments() {
-        if (loadedCompany === company || loadingCompany === company) return;
-        const office = company;
-        loadingCompany = office;
-        try {
-            const data = await request({mode: 'assignment_options', company: office});
-            if (company !== office) return;
-            get('department').replaceChildren(new Option('Select department', ''),
-                ...data.departments.map(department => new Option(department, department)));
-            officeSections = data.sections ?? {};
-            updateSections();
-            loadedCompany = office;
-            if (!data.departments.length && !message) message = 'No departments are recorded for this office.';
-        } catch (error) {
-            if (company === office) message = `Could not load office departments. ${error.message}`;
-        } finally {
-            if (loadingCompany === office) loadingCompany = '';
-            updateControls();
-        }
-    }
-
-    function updateSections() {
-        const sections = officeSections[get('department').value];
-        get('section').replaceChildren(new Option('Department only', ''),
-            ...(Array.isArray(sections) ? sections.map(section => new Option(section, section)) : []));
-        get('section').disabled = !Array.isArray(sections) || sections.length === 0;
-    }
-
     function updateControls() {
         const selectedOnPage = pageRows.filter(entry => checked.has(entry.row)).length;
         get('page').checked = Boolean(pageRows.length && selectedOnPage === pageRows.length);
         get('page').indeterminate = selectedOnPage > 0 && selectedOnPage < pageRows.length;
         get('page').disabled = !pageRows.length;
-        get('select-category').disabled = !get('category').value || !visibleEntries.length;
-        get('select-category').textContent = filter === 'All' ? 'Select all in category' : 'Select filtered rows';
-        get('employee').disabled = busy || checked.size === 0;
-        get('reset').disabled = busy || !Array.from(checked).some(row => state.has(row));
-        get('ledger-department').disabled = busy || checked.size === 0;
-        get('apply').disabled = busy || checked.size === 0 || !get('department').value;
-        get('export').hidden = busy || !entries.some(e => status(e.row) === 'Failed');
-        get('verify').disabled = busy || !entries.length;
-        get('status').textContent = [`${checked.size} selected`, message].filter(Boolean).join(' · ');
+        get('bulk').hidden = !checked.size;
+        if (!checked.size) get('bulk-type').value = '';
+        get('selected').textContent = checked.size + ' selected';
+        get('select-category').hidden = checked.size >= visibleEntries.length;
+        get('select-category').textContent = 'Select all ' + visibleEntries.length + ' matching rows';
+        get('bulk-apply').disabled = busy || !checked.size || !get('bulk-type').value;
+        get('export').disabled = busy || !entries.some(e => status(e.row) === 'Failed');
+        get('status').textContent = message;
     }
 
     function render() {
         const category = get('category').value;
-        const scope = entries.filter(e => !category || e.group.category === category);
-        visibleEntries = scope.filter(e => filter === 'All' || status(e.row) === filter);
-        get('filters').replaceChildren(...Object.entries(colors).map(([key, color]) => {
-            const button = document.createElement('button');
-            button.type = 'button';
-            button.className = 'btn btn-sm btn-outline-' + color + (filter === key ? ' active' : '');
-            button.setAttribute('aria-pressed', String(filter === key));
-            button.textContent = key + ' (' + scope.filter(e => key === 'All' || status(e.row) === key).length + ')';
-            button.onclick = () => { filter = key; checked.clear(); page = 0; render(); };
-            return button;
+        const query = get('search').value.trim().toLowerCase();
+        visibleEntries = entries.filter(e => (!category || e.group.category === category)
+            && (filter === 'All' || status(e.row) === filter)
+            && (!query || [e.group.categoryLabel, ...Object.values(e.row)].some(v => String(v).toLowerCase().includes(query))));
+        get('summary').replaceChildren(...['All','Valid','Warning','Failed'].map(key => {
+            const tile = document.createElement('div');
+            tile.className = 'text-' + colors[key] + '-emphasis';
+            const count = key === 'All' ? entries.length : entries.filter(e => status(e.row) === key).length;
+            tile.textContent = (key === 'All' ? 'Total products' : key) + ' (' + count + ')';
+            return tile;
         }));
         page = Math.min(page, Math.max(0, Math.ceil(visibleEntries.length / pageSize) - 1));
         const start = page * pageSize;
@@ -199,28 +147,37 @@ function createUploadAssignmentPreview(root, describeRow, prepareRows, exportFai
             checkbox.addEventListener('change', () => {
                 if (checkbox.checked) checked.add(entry.row);
                 else checked.delete(entry.row);
-                if (checkbox.checked) loadDepartments();
                 updateControls();
             });
             tr.insertCell().append(checkbox);
             const details = describeRow(entry.row);
             const choice = state.get(entry.row);
             const result = results.get(entry.row);
-            const target = result?.department ? [result.department, result.section].filter(Boolean).join(' / ') :
-                choice?.type === 'ledger_department' ? details.departmentSection || 'Ledger Department / Section' :
-                    choice?.type === 'department' ? [choice.department, choice.section].filter(Boolean).join(' / ') :
-                        choice ? 'Employee from Excel' : 'Original Excel values';
+            const type = choice?.type || result?.assignmentType || '';
+            const select = document.createElement('select');
+            select.className = 'form-select form-select-sm';
+            select.style.minWidth = '145px';
+            select.setAttribute('aria-label', 'Assignment type for ' + rowLabel);
+            select.replaceChildren(...options());
+            select.options[0].disabled = true;
+            select.value = type === 'department' ? 'ledger_department' : type;
+            select.disabled = busy;
+            select.onchange = () => apply({type: select.value}, [entry.row]);
             const verification = result ? [status(entry.row), ...new Set(result.errors), ...(result.warnings || []),
                 result.destination === 'old_stock_in' ? 'Routes to Old Stock In' :
                 result.destination === 'scrap' ? 'Routes to Scrap' : ''].filter(Boolean).join(' · ') : 'Unchecked';
-            for (const value of [entry.group.categoryLabel, rowLabel, details.asset, details.holder,
-                target, verification]) {
-                // Spreadsheet cells and server validation messages are plain text.
-                tr.insertCell().textContent = value || '—';
-            }
-            tr.lastElementChild.style.whiteSpace = 'normal';
-            tr.lastElementChild.style.minWidth = '160px';
-            tr.lastElementChild.classList.add('text-' + colors[status(entry.row)] + '-emphasis');
+            const product = tr.insertCell();
+            product.textContent = details.asset || entry.group.categoryLabel;
+            const source = document.createElement('small');
+            source.className = 'd-block text-secondary';
+            source.textContent = rowLabel;
+            product.append(source);
+            tr.insertCell().textContent = details.employee || '—';
+            tr.insertCell().textContent = result?.department ? [result.department, result.section].filter(Boolean).join(' / ') : details.departmentSection || '—';
+            tr.insertCell().append(select);
+            const outcome = tr.insertCell();
+            outcome.className = 'text-' + colors[status(entry.row)] + '-emphasis';
+            outcome.textContent = verification;
             const edit = document.createElement('button');
             edit.type = 'button';
             edit.className = 'btn btn-sm btn-outline-primary';
@@ -231,17 +188,17 @@ function createUploadAssignmentPreview(root, describeRow, prepareRows, exportFai
             tr.insertCell().append(edit);
             return tr;
         }));
-        get('range').textContent = visibleEntries.length ? `${start + 1}–${start + pageRows.length} of ${visibleEntries.length}` : 'No rows selected for import';
+        get('range').textContent = visibleEntries.length ? `${start + 1}–${start + pageRows.length} of ${visibleEntries.length}` : 'No matching products';
         get('prev').disabled = page === 0;
         get('next').disabled = start + pageSize >= visibleEntries.length;
         updateControls();
     }
 
-    function apply(choice) {
+    function apply(choice, rows = checked) {
         if (busy) return;
-        const count = checked.size;
-        filter = 'All';
-        for (const row of checked) {
+        const count = rows.size ?? rows.length;
+        filter = get('filter').value = 'All';
+        for (const row of rows) {
             if (choice) state.set(row, choice);
             else state.delete(row);
             results.delete(row);
@@ -249,7 +206,7 @@ function createUploadAssignmentPreview(root, describeRow, prepareRows, exportFai
         checked.clear();
         revision++;
         message = `${count} ${count === 1 ? 'row' : 'rows'} updated`;
-        render();
+        verify();
     }
 
     get('page').addEventListener('change', event => {
@@ -257,45 +214,33 @@ function createUploadAssignmentPreview(root, describeRow, prepareRows, exportFai
             if (event.target.checked) checked.add(row);
             else checked.delete(row);
         }
-        if (event.target.checked) loadDepartments();
         render();
         get('page').focus();
     });
-    get('department').addEventListener('change', () => { updateSections(); updateControls(); });
-    get('category').addEventListener('change', () => {
-        const category = get('category').value;
-        visibleEntries = category ? entries.filter(entry => entry.group.category === category) : entries;
+    function refreshFilters() {
+        filter = get('filter').value;
         checked.clear();
-        message = '';
         page = 0;
         render();
-    });
+    }
+    get('category').onchange = get('filter').onchange = get('search').oninput = refreshFilters;
+    get('clear').onclick = () => { checked.clear(); render(); };
     get('select-category').addEventListener('click', () => {
         for (const {row} of visibleEntries) checked.add(row);
-        loadDepartments();
         render();
     });
-    get('employee').addEventListener('click', () => apply({type: 'employee'}));
-    get('ledger-department').addEventListener('click', () => {
-        apply({type: 'ledger_department'});
-        verify();
-    });
-    get('apply').addEventListener('click', () => apply({type: 'department', department: get('department').value,
-        section: get('section').value, override: true}));
-    get('reset').addEventListener('click', () => apply(null));
+    get('bulk-apply').onclick = () => apply({type: get('bulk-type').value});
     get('prev').addEventListener('click', () => { page--; render(); });
     get('next').addEventListener('click', () => { page++; render(); });
     get('export').onclick = () => exportFailed(entries.filter(e => status(e.row) === 'Failed').map(({group, row}) => ({
         sheet: group.sheetName, headers: group.headers, row, excelRow: row.__excelRow, reason: results.get(row).errors.join(' ')
     })));
-    get('verify').addEventListener('click', verify);
     async function verify() {
         if (busy || !entries.length) return false;
         busy = true;
         const seen = new Map();
         results = new WeakMap();
-        filter = 'All';
-        checked.clear();
+        filter = get('filter').value = 'All';
         const currentRevision = revision;
         const office = company;
         const groups = new Map();
@@ -316,7 +261,7 @@ function createUploadAssignmentPreview(root, describeRow, prepareRows, exportFai
                     updateControls();
                     const chunk = rows.slice(start, start + pageSize);
                     const data = await request({mode: 'assignment_preview', category: group.category, company: office,
-                        rows: prepared.slice(start, start + pageSize), assignments: chunk.map(row => state.get(row))});
+                        rows: prepared.slice(start, start + pageSize), assignments: chunk.map(assignment)});
                     if (currentRevision !== revision) return;
                     if (!Array.isArray(data.results) || data.results.length !== chunk.length) throw new Error('Incomplete validation response. Please recheck.');
                     data.results.forEach((result, index) => {
@@ -335,9 +280,7 @@ function createUploadAssignmentPreview(root, describeRow, prepareRows, exportFai
                 }
             }
             if (currentRevision !== revision) return false;
-            const failed = entries.filter(e => status(e.row) === 'Failed').length;
-            const warnings = entries.filter(e => status(e.row) === 'Warning').length;
-            message = `All sheets: ${entries.length - failed - warnings} valid · ${warnings} warnings · ${failed} failed`;
+            message = '';
             return true;
         } catch (error) {
             results = new WeakMap();
@@ -346,6 +289,7 @@ function createUploadAssignmentPreview(root, describeRow, prepareRows, exportFai
         } finally {
             busy = false;
             render();
+            if (revision !== currentRevision && entries.length) verify();
         }
     }
 
@@ -372,16 +316,11 @@ function createUploadAssignmentPreview(root, describeRow, prepareRows, exportFai
             return results.get(row)?.errors.join(' ') || '';
         },
         setGroups(office, groups) {
-            filter = 'All';
+            filter = get('filter').value = 'All';
             message = '';
-            if (company !== office) {
-                company = office;
-                get('department').replaceChildren(new Option('Select department', ''));
-                officeSections = {};
-                updateSections();
-                loadedCompany = '';
-                message = '';
-            }
+            company = office;
+            get('search').value = '';
+            checked.clear();
             const next = groups.flatMap(group => group.rows.map((row, index) => ({group, row, index})));
             const categories = new Map(groups.map(group => [group.category, group.categoryLabel]));
             const selector = get('category');
@@ -397,9 +336,10 @@ function createUploadAssignmentPreview(root, describeRow, prepareRows, exportFai
             revision++;
             page = Math.min(page, Math.max(0, Math.ceil(visibleEntries.length / pageSize) - 1));
             render();
+            if (!busy && entries.length) verify();
         },
         assignments(rows) {
-            return rows.map(row => state.get(row) ?? null);
+            return rows.map(assignment);
         }
     };
 }

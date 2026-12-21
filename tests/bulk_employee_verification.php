@@ -182,6 +182,20 @@ try {
         $assetFields->execute([$tags[$index]]);
         bulk_check($assetFields->fetchColumn() === false, 'A failed department or section row was saved.');
     }
+    $automatic = [
+        $row(32, ['existing_user_id' => $first]),
+        $row(33, ['Department' => 'IT', 'Section' => 'Infrastructure']),
+        $row(34, ['Department' => 'IT', 'Section' => 'Payables']),
+        $row(35, []),
+        ['present_condition'=>'Stock in Hand'] + $row(36, []),
+        ['present_condition'=>'Out of Order'] + $row(37, []),
+    ];
+    $auto = array_fill(0, count($automatic), ['type'=>'auto']);
+    $results = bulk_import('server', $automatic, $auto, 'assignment_preview')['results'];
+    bulk_check(array_column($results, 'assignmentType') === ['employee','ledger_department','ledger_department','','old_stock_in','scrap'], 'Wrong inferred assignments.');
+    bulk_check(array_keys(array_filter($results, fn($r) => $r['errors'])) === [2,3], 'Automatic validation missed a bad section or missing holder.');
+    $rerouted = bulk_import('server', [$automatic[0], $automatic[1]], [['type'=>'scrap'],['type'=>'old_stock_in']], 'assignment_preview')['results'];
+    bulk_check(array_column($rerouted, 'destination') === ['scrap','old_stock_in'], 'Explicit type override ignored.');
     $validationRows = [
         $row(25, ['purchase_date'=>'2026-02-29']),
         $row(26, ['serial_no'=>'1a']),
@@ -198,7 +212,7 @@ try {
     bulk_check(array_keys(array_filter($preview, fn($r) => $r['errors'])) === [0,1,2,3,4,5], 'Invalid date, serial format, duplicate or missing identity passed preview.');
     $result = bulk_import('laptop', $validationRows);
     bulk_check($result['failed'] === 6 && $result['imported'] === 1, 'Import must enforce the same asset validation as preview.');
-    $saved->execute([$tags[31]]);
+    $saved->execute([$validationRows[6]['purbani_serial_number']]);
     $new = $saved->fetch(PDO::FETCH_ASSOC);
     bulk_check($new['purchase_date'] === '2024-02-29', 'Valid leap date was not saved.');
     $update = $validationRows[6] + ['serial_no'=>$new['serial_no']];

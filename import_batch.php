@@ -411,7 +411,8 @@ if ($mode === 'assignment_preview') {
             $checks[$index]['warnings'][] = 'No current holder. Check the employee or department assignment.';
         }
         $results[] = ['errors' => array_merge($checks[$index]['errors'], $errors),
-            'warnings' => $checks[$index]['warnings'], 'keys' => $checks[$index]['keys'], 'destination' => asset_condition_destination($values['present_condition'] ?? null),
+            'assignmentType' => bulk_assignment_type($values, $assignments[$index] ?? null),
+            'warnings' => $checks[$index]['warnings'], 'keys' => $checks[$index]['keys'], 'destination' => asset_condition_destination($fills['present_condition'] ?? $values['present_condition'] ?? null),
             'department' => $fills['allocation_department'] ?? '', 'section' => $fills['allocation_section'] ?? ''];
     }
     echo json_encode(['status' => 'success', 'results' => $results], JSON_INVALID_UTF8_SUBSTITUTE);

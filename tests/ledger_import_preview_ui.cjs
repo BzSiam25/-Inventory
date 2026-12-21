@@ -51,14 +51,14 @@ async function main() {
                     return route.fulfill({ json: { status: 'success', departments: ['IT', 'Accounts'], sections: {IT: ['Infrastructure']} } });
                 }
                 if (payload.mode === 'assignment_preview') {
-                    assert.ok(['ledger_department', 'employee'].includes(payload.assignments[0]?.type ?? 'employee'));
+                    assert.ok(['auto','department','ledger_department', 'employee', 'scrap'].includes(payload.assignments[0]?.type ?? 'employee'));
                     assert.ok(['laptop','qa-meter'].includes(category));
                     if (payload.assignments[0]?.type === 'ledger_department') {
                         assert.equal(payload.rows[0].department ?? payload.rows[0].existing_dept, 'IT');
                         assert.equal(payload.rows[0].section ?? payload.rows[0].existing_section, 'Infrastructure');
                     }
-                    return route.fulfill({ json: { status: 'success', results: [{errors: [], destination: null,
-                        department: payload.assignments[0]?.type === 'ledger_department' ? 'IT' : '', section: 'Infrastructure'}] } });
+                    return route.fulfill({ json: { status: 'success', results: [{errors: [], assignmentType:'employee', destination: payload.assignments[0].type === 'scrap' ? 'scrap' : null,
+                        department: ['department','ledger_department'].includes(payload.assignments[0]?.type) ? 'IT' : '', section: 'Infrastructure'}] } });
                 }
                 assignments.push(...payload.assignments);
                 requests.push(['import', category, company]);
@@ -99,24 +99,26 @@ async function main() {
         const panel = page.getByRole('region', { name: 'Master Ledger asset assignments' });
         await panel.getByLabel('Product category').selectOption('laptop');
         assert.equal(await panel.getByRole('checkbox', { name: 'Select QA Meter / 2' }).count(), 0);
-        assert.equal(await panel.getByRole('cell', { name: 'Laptop', exact: true }).count(), 1);
-        await panel.getByRole('button', { name: 'Select all in category' }).click();
-        await panel.getByRole('button', { name: 'Use department from Excel' }).click();
+        await panel.getByText('Total products (2)').waitFor();
+        assert.equal(await panel.getByText('Apply to selected').isVisible(), false);
+        await panel.getByLabel('Search products').fill('no-such-product');
+        await panel.getByText('No matching products').waitFor();
+        await panel.getByLabel('Search products').fill('');
+        await panel.getByLabel('Select all rows on this page').check();
+        await panel.getByLabel('Assignment type for selected rows').selectOption('ledger_department');
+        await panel.getByText('Apply to selected').click();
         await panel.getByRole('cell', { name: 'Valid', exact: true }).waitFor();
-        await panel.getByRole('cell', { name: 'IT / Infrastructure', exact: true }).waitFor();
+        await panel.getByText('IT / Infrastructure', {exact:true}).waitFor();
         await panel.getByLabel('Product category').selectOption('qa-meter');
         assert.equal(await panel.getByRole('checkbox', { name: 'Select Laptop / 2' }).count(), 0);
-        await panel.getByRole('button', { name: 'Select all in category' }).click();
-        await panel.getByText('Choose one department for selected rows', { exact: true }).click();
-        await panel.getByLabel('Department', { exact: true }).selectOption('IT');
-        await panel.getByLabel('Section (optional)', { exact: true }).selectOption('Infrastructure');
-        await panel.getByRole('button', { name: 'Assign to this department' }).click();
-        await panel.getByRole('cell', { name: 'IT / Infrastructure', exact: true }).waitFor();
-        await panel.getByRole('button', { name: 'Select all in category' }).click();
-        await panel.getByRole('button', { name: 'Reset selected rows' }).click();
-        await panel.getByRole('cell', { name: 'Original Excel values', exact: true }).waitFor();
-        await panel.getByRole('button', { name: 'Select all in category' }).click();
-        await panel.getByRole('button', { name: 'Use employee from Excel' }).click();
+        await panel.getByLabel('Select all rows on this page').check();
+        await panel.getByRole('button', { name: 'Cancel', exact:true }).click();
+        assert.equal(await panel.getByText('Apply to selected').isVisible(), false);
+        await panel.getByRole('cell', {name:'Valid', exact:true}).waitFor();
+        assert.equal(await panel.getByLabel('Assignment type for QA Meter / 2').inputValue(), 'employee');
+        await panel.getByLabel('Select all rows on this page').check();
+        await panel.getByLabel('Assignment type for selected rows').selectOption('employee');
+        await panel.getByText('Apply to selected').click();
         assert.deepEqual(requests.splice(0), [], 'Assignment preview must not write or create categories');
         await start.click();
         await page.locator('#ledgerResultSection').waitFor({ state: 'visible' });
@@ -134,8 +136,12 @@ async function main() {
         await page.locator('#btnStep2Next').click();
         const single = page.getByRole('region', {name: 'Single Category asset assignments'});
         assert.equal(await single.getByLabel('Product category').inputValue(), 'laptop');
+        await single.getByRole('cell', {name:'Valid', exact:true}).waitFor();
+        await single.getByLabel('Assignment type for Laptop / 2').selectOption('scrap');
+        await single.getByText(/Routes to Scrap/).waitFor();
         await single.getByRole('checkbox', {name: 'Select all rows on this page'}).check();
-        await single.getByRole('button', {name: 'Use department from Excel'}).click();
+        await single.getByLabel('Assignment type for selected rows').selectOption('ledger_department');
+        await single.getByText('Apply to selected').click();
         await single.getByRole('cell', {name: 'Valid', exact: true}).waitFor();
         await page.locator('#btnImport').click();
         await page.locator('#importResult').waitFor({state: 'visible'});
