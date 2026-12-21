@@ -8,6 +8,7 @@ async function main() {
     const browser = await chromium.launch({ headless: true, executablePath: browserExecutable });
     try {
         const page = await browser.newPage();
+        page.on('dialog', dialog => dialog.accept());
         const requests = [];
         const assignments = [];
         const errors = [];
@@ -50,14 +51,14 @@ async function main() {
                     return route.fulfill({ json: { status: 'success', departments: ['IT', 'Accounts'], sections: {IT: ['Infrastructure']} } });
                 }
                 if (payload.mode === 'assignment_preview') {
-                    assert.ok(['ledger_department', 'employee'].includes(payload.assignments[0]?.type));
-                    assert.equal(category, 'laptop');
-                    if (payload.assignments[0].type === 'ledger_department') {
+                    assert.ok(['ledger_department', 'employee'].includes(payload.assignments[0]?.type ?? 'employee'));
+                    assert.ok(['laptop','qa-meter'].includes(category));
+                    if (payload.assignments[0]?.type === 'ledger_department') {
                         assert.equal(payload.rows[0].department ?? payload.rows[0].existing_dept, 'IT');
                         assert.equal(payload.rows[0].section ?? payload.rows[0].existing_section, 'Infrastructure');
                     }
                     return route.fulfill({ json: { status: 'success', results: [{errors: [], destination: null,
-                        department: payload.assignments[0].type === 'ledger_department' ? 'IT' : '', section: 'Infrastructure'}] } });
+                        department: payload.assignments[0]?.type === 'ledger_department' ? 'IT' : '', section: 'Infrastructure'}] } });
                 }
                 assignments.push(...payload.assignments);
                 requests.push(['import', category, company]);
@@ -101,7 +102,7 @@ async function main() {
         assert.equal(await panel.getByRole('cell', { name: 'Laptop', exact: true }).count(), 1);
         await panel.getByRole('button', { name: 'Select all in category' }).click();
         await panel.getByRole('button', { name: 'Use department from Excel' }).click();
-        await panel.getByRole('cell', { name: 'Ready', exact: true }).waitFor();
+        await panel.getByRole('cell', { name: 'Valid', exact: true }).waitFor();
         await panel.getByRole('cell', { name: 'IT / Infrastructure', exact: true }).waitFor();
         await panel.getByLabel('Product category').selectOption('qa-meter');
         assert.equal(await panel.getByRole('checkbox', { name: 'Select Laptop / 2' }).count(), 0);
@@ -135,7 +136,7 @@ async function main() {
         assert.equal(await single.getByLabel('Product category').inputValue(), 'laptop');
         await single.getByRole('checkbox', {name: 'Select all rows on this page'}).check();
         await single.getByRole('button', {name: 'Use department from Excel'}).click();
-        await single.getByRole('cell', {name: 'Ready', exact: true}).waitFor();
+        await single.getByRole('cell', {name: 'Valid', exact: true}).waitFor();
         await page.locator('#btnImport').click();
         await page.locator('#importResult').waitFor({state: 'visible'});
         assert.deepEqual(assignments.at(-1), {type: 'ledger_department'});

@@ -182,6 +182,30 @@ try {
         $assetFields->execute([$tags[$index]]);
         bulk_check($assetFields->fetchColumn() === false, 'A failed department or section row was saved.');
     }
+    $validationRows = [
+        $row(25, ['purchase_date'=>'2026-02-29']),
+        $row(26, ['serial_no'=>'1a']),
+        $row(27, []),
+        $row(28, []),
+        $row(29, []),
+        $row(30, []),
+        $row(31, ['purchase_date'=>'29/02/2024']),
+    ];
+    $validationRows[2]['prd_serial_number'] = $validationRows[3]['prd_serial_number'];
+    $validationRows[4]['prd_serial_number'] = $rows[0]['prd_serial_number'];
+    $validationRows[5]['prd_serial_number'] = $validationRows[5]['purbani_serial_number'] = '';
+    $preview = bulk_import('laptop', $validationRows, [], 'assignment_preview')['results'];
+    bulk_check(array_keys(array_filter($preview, fn($r) => $r['errors'])) === [0,1,2,3,4,5], 'Invalid date, serial format, duplicate or missing identity passed preview.');
+    $result = bulk_import('laptop', $validationRows);
+    bulk_check($result['failed'] === 6 && $result['imported'] === 1, 'Import must enforce the same asset validation as preview.');
+    $saved->execute([$tags[31]]);
+    $new = $saved->fetch(PDO::FETCH_ASSOC);
+    bulk_check($new['purchase_date'] === '2024-02-29', 'Valid leap date was not saved.');
+    $update = $validationRows[6] + ['serial_no'=>$new['serial_no']];
+    $preview = bulk_import('laptop', [$update], [], 'assignment_preview')['results'][0];
+    bulk_check(!$preview['errors'] && $preview['warnings'], 'Existing unit update must show a warning.');
+    $update['prd_serial_number'] = 'OTHER-' . $token;
+    bulk_check(bulk_import('laptop', [$update])['failed'] === 1, 'A conflicting serial overwrote an existing unit.');
     bulk_check($snapshot() === $directoryBefore, 'The upload changed Manage Employees.');
 } finally {
     if ($tags) {

@@ -188,6 +188,10 @@ function bulk_verify_employee_row(BulkEmployeeDirectory $directory, array $value
             continue;
         }
 
+        if ($kind === 'existing' && !$directory->belongsToOffice($employee)) {
+            $errors[] = 'Existing User does not belong to the selected office.';
+            continue;
+        }
         foreach ($fieldLabels as $field => $fieldLabel) {
             if (!isset($given[$field])) {
                 continue;

@@ -68,7 +68,10 @@ Returned devices retain their original asset ID, serials and recorded user histo
 
 1. In **Upload & Import → Master Ledger**, select the company and upload the Excel workbook.
 2. Review the sheet allocation **Preview**. It flags missing categories and leaves the database untouched. Built-in categories use their standard Asset Tag prefixes. For a new custom category, review the suggested prefix or enter one, then select its sheet.
-3. Select **Start Master Ledger Import**. An administrator can create the missing categories for the selected sheets in the existing `categories` table. Each category is created before its asset rows are imported. Existing category records are reused.
+3. Choose employee or department assignment for selected rows. **Validate all rows** checks every selected sheet, including unchanged rows. The category and result filters only change which rows you see.
+4. Supply a Purbani Serial or Product Serial. Check office, Serial No., dates (prefer YYYY-MM-DD), and employee or department details. Duplicate identifiers fail validation. A matching existing unit with the same Serial No. generates an update warning. Missing Brand / Model or Product Serial also produces a warning when the unit can still be identified.
+5. Use **Edit → Save and recheck** to correct a row in memory, or **Download failed rows** for Excel corrections. The original workbook stays unchanged. Single Category uses the same validation steps.
+6. Select **Start Master Ledger Import**. Review the confirmation counts. Valid and warning rows are included after confirmation, and failed rows are excluded. An administrator can create the missing categories for the selected sheets in the existing `categories` table. Each category is created before its asset rows are imported. Existing category records are reused.
 
 Deleting a category directly from the database can still delete its linked assets. Recreating a category during import creates a category record for the uploaded rows.
 

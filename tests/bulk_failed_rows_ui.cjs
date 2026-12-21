@@ -12,6 +12,8 @@ async function main() {
         const page = await browser.newPage({ acceptDownloads: true });
         const errors = [];
         const sent = [];
+        const confirmations = [];
+        page.on('dialog', dialog => { confirmations.push(dialog.message()); return dialog.accept(); });
         const origin = 'http://inventory-qa.test';
         const fixture = fs.readFileSync('test-results/ui-upload.html', 'utf8')
             .replace(/const dbCategories = .*?;\r?\n/, "const dbCategories = [{slug: 'laptop', name: 'Laptop'}];\n");
@@ -39,6 +41,13 @@ async function main() {
             }
             if (url.pathname === '/import_batch.php') {
                 const { rows } = route.request().postDataJSON();
+                if (route.request().postDataJSON().mode === 'assignment_preview') {
+                    return route.fulfill({json: {status: 'success', results: rows.map(row => ({
+                        keys: {'Product serial': row.prd_serial_number},
+                        warnings: row.prd_serial_number === 'SER-4' ? ['Missing model'] : [],
+                        errors: row.prd_serial_number === 'SER-3' ? ['Wrong Name in SER-3'] : []
+                    }))}});
+                }
                 sent.push(...rows);
                 // Fail every row whose employee is "Wrong Name".
                 const failed = rows.filter(row => row.existing_user === 'Wrong Name');
@@ -53,7 +62,7 @@ async function main() {
         });
 
         const header = ['Company Code', 'PRD Serial Number', 'Existing User', 'User Section', 'Purchased for User', 'User Section'];
-        const data = Array.from({ length: 30 }, (_, i) => ['HO', `SER-${i + 1}`,
+        const data = Array.from({ length: 30 }, (_, i) => ['HO', `SER-${i === 29 ? 1 : i + 1}`,
             i === 2 || i === 27 ? 'Wrong Name' : 'Right Name', `Own-${i + 1}`, 'Buyer', `Buyer-${i + 1}`]);
         const book = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([['LAPTOPS', 'Total Items:', 30], [], header, ...data]), 'Laptop');
@@ -67,10 +76,22 @@ async function main() {
             buffer: Buffer.from(XLSX.write(book, { type: 'array', bookType: 'xlsx' })),
         });
         await page.locator('#ledgerStep2').waitFor({ state: 'visible' });
+        const preview = page.locator('#ledgerAssignments');
+        await preview.getByText('Validate all rows').click();
+        await preview.getByText('Failed (3)').click();
+        await preview.getByRole('button', {name:'Edit Laptop / 33'}).click();
+        await preview.getByLabel('PRD Serial Number').fill('SER-30');
+        await preview.getByText('Save and recheck').click();
+        await preview.getByText('Failed (1)').waitFor();
+        await preview.getByText('Warning (1)').waitFor();
+        assert.equal(sent.length, 0);
         await page.locator('#btnStartLedgerImport').click();
         await page.locator('#ledgerResultSection').waitFor({ state: 'visible' });
 
-        assert.equal(sent.length, 30);
+        assert.equal(sent.length, 29);
+        assert.ok(!sent.some(row => row.prd_serial_number === 'SER-3'));
+        assert.equal(sent.at(-1).prd_serial_number, 'SER-30');
+        assert.match(confirmations[0], /Warnings included: 1/);
         assert.equal(sent[0].existing_section, 'Own-1', 'The first User Section was overwritten.');
         assert.equal(sent[0].purchased_for_user_section, 'Buyer-1', 'The second User Section was not kept for the purchased-for user.');
         assert.equal(await page.locator('#ledgerTotalFailed').textContent(), '2');

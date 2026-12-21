@@ -2,7 +2,7 @@
 // import_batch.php
 // Production-grade Dynamic Bulk Excel & Master Ledger Import Engine.
 // Features: Strict Dynamic Column Header Mapping, Strict Null/Blank Cell Sanitization,
-// Pre-Insert Interception & Smart Allocation Auto-Recovery, Duplicate Skip, and Import Audit Logging.
+// Pre-Insert Interception & Smart Allocation Auto-Recovery, Duplicate validation, and Import Audit Logging.
 
 require_once('config.php');
 if (session_status() === PHP_SESSION_NONE && !headers_sent()) {
@@ -84,7 +84,8 @@ $table_name = getTableName($category);
 $categoryQuery = $pdo->prepare("SELECT id FROM categories WHERE REPLACE(slug, '-', '_') = ?
     OR LOWER(REPLACE(REPLACE(name, ' ', '_'), '-', '_')) = ? LIMIT 1");
 $categoryQuery->execute([$table_name, $table_name]);
-$knownCategory = (bool) $categoryQuery->fetchColumn();
+$categoryId = (int)$categoryQuery->fetchColumn();
+$knownCategory = $categoryId > 0;
 if (!$knownCategory && $mode === 'import') {
     echo json_encode(['status' => 'error', 'message' => 'Product category is not registered.']);
     return;
@@ -328,7 +329,15 @@ if (empty($rows) || !is_array($rows[0])) {
     exit;
 }
 
-$excel_headers = array_keys($rows[0]);
+$excel_headers = [];
+foreach ($rows as $inputRow) {
+    if (!is_array($inputRow)) {
+        echo json_encode(['status'=>'error', 'message'=>'Invalid Excel row.']);
+        return;
+    }
+    $excel_headers += $inputRow;
+}
+$excel_headers = array_keys($excel_headers);
 $mapped_columns = [];          // User editable mapped columns
 $mapped_system_generated = []; // System generated mapped columns
 $mapped_protected = [];        // Protected mapped columns
@@ -388,12 +397,21 @@ $assignmentValues = static function (array $row, bool $explicit) use ($mapped_co
     }
     return $values;
 };
+require_once __DIR__ . '/bulk_asset_validation.php';
+if ($mode === 'import') $pdo->beginTransaction();
+$checks = bulk_validate_batch($pdo, $rows, $mapped_columns + $mapped_system_generated, $company, $categoryId);
 if ($mode === 'assignment_preview') {
     $results = [];
     foreach ($rows as $index => $row) {
-        $values = $assignmentValues($row, true);
+        $values = $assignmentValues($row, isset($assignments[$index]));
         [$errors, $fills] = bulk_verify_assignment_row($employee_directory, $values, $db_col_names, $company, $assignments[$index] ?? null);
-        $results[] = ['errors' => $errors, 'destination' => asset_condition_destination($values['present_condition'] ?? null),
+        if (!isset($assignments[$index]) && !asset_condition_destination($values['present_condition'] ?? null)
+            && !array_filter(['existing_user', 'existing_user_name', 'existing_user_id', 'user_id'],
+                fn($field) => !bulk_employee_is_blank($values[$field] ?? null))) {
+            $checks[$index]['warnings'][] = 'No current holder. Check the employee or department assignment.';
+        }
+        $results[] = ['errors' => array_merge($checks[$index]['errors'], $errors),
+            'warnings' => $checks[$index]['warnings'], 'keys' => $checks[$index]['keys'], 'destination' => asset_condition_destination($values['present_condition'] ?? null),
             'department' => $fills['allocation_department'] ?? '', 'section' => $fills['allocation_section'] ?? ''];
     }
     echo json_encode(['status' => 'success', 'results' => $results], JSON_INVALID_UTF8_SUBSTITUTE);
@@ -509,23 +527,24 @@ $audit_stats = [
     'user_names_restored' => 0
 ];
 
-$pdo->beginTransaction();
-
 foreach ($rows as $index => $row) {
     $row_num = $index + 2; // Row 1 is header
-    $row_errors = [];
+    if ($checks[$index]['errors']) {
+        $failed_count++;
+        $errors_list[] = ['row'=>$row_num, 'index'=>$row['_origIndex'] ?? $index, 'column'=>'Asset validation',
+            'reason'=>implode(' ', array_unique($checks[$index]['errors']))];
+        continue;
+    }
 
     // Extract core system values using dynamic dictionary
     $row_company = '';
     $row_unique = '';
-    $row_serial = '';
 
     foreach ($row as $header => $val) {
         $db_col = $mapped_columns[$header] ?? ($mapped_system_generated[$header] ?? '');
         $val_clean = sanitize_cell($val);
         if ($db_col === 'company_code') $row_company = $val_clean;
         if ($db_col === 'unique_code') $row_unique = $val_clean;
-        if ($db_col === 'prd_serial_number') $row_serial = $val_clean;
     }
 
     // Detect and skip entirely blank/empty rows
@@ -600,98 +619,13 @@ foreach ($rows as $index => $row) {
             $row[$header] = is_placeholder_val($val_clean) ? '' : $val_clean;
         }
 
-        // Date normalization
-        if (strpos($db_col, 'date') !== false && !empty($val_clean)) {
-            if (is_placeholder_val($val_clean)) {
-                $col_nullable = true;
-                foreach ($columns as $col) {
-                    if ($col['Field'] === $db_col && ($col['Null'] ?? 'YES') === 'NO') {
-                        $col_nullable = false;
-                        break;
-                    }
-                }
-                $row[$header] = $col_nullable ? null : '0000-00-00';
-            } elseif (is_numeric($val_clean)) {
-                $unix_date = ($val_clean - 25569) * 86400;
-                $row[$header] = date("Y-m-d", $unix_date);
-            } else {
-                $normalized = str_replace(['/', '.', ' '], '-', $val_clean);
-                $parsed = false;
-                $formats = ['Y-m-d', 'd-m-Y', 'm-d-Y', 'Y/m/d', 'd/m/Y', 'm/d/Y', 'Y.m.d', 'd.m.Y', 'm.d.Y', 'd-M-Y', 'd-M-y', 'Y-M-d'];
-                foreach ($formats as $fmt) {
-                    $d = DateTime::createFromFormat($fmt, $normalized);
-                    if ($d && $d->format($fmt) === $normalized) {
-                        $row[$header] = $d->format('Y-m-d');
-                        $parsed = true;
-                        break;
-                    }
-                }
-                if (!$parsed) {
-                    $ts = strtotime($val_clean);
-                    if ($ts !== false && $ts > 0) {
-                        $row[$header] = date('Y-m-d', $ts);
-                        $parsed = true;
-                    }
-                }
-                if (!$parsed) {
-                    $row[$header] = '0000-00-00';
-                }
-            }
+        // Valid dates were already normalized during the shared preview/import check.
+        if (preg_match('/(^date_|_date$)/', $db_col) && is_placeholder_val($val_clean)) {
+            $row[$header] = null;
         }
     }
 
-    // ── Check Duplicate Serial Number ──
-    $is_duplicate = false;
-    if (!empty($row_serial)) {
-        try {
-            $dup_stmt = $pdo->prepare("SELECT COUNT(*) FROM `$table_name` WHERE prd_serial_number = ?");
-            $dup_stmt->execute([$row_serial]);
-            if ($dup_stmt->fetchColumn() > 0) {
-                $is_duplicate = true;
-            }
-        } catch (Exception $e) {}
-    }
-
-    // Check duplicate purbani_serial_number if mapped from Excel
-    $row_psn = '';
-    $psn_header = array_search('purbani_serial_number', $mapped_system_generated);
-    if ($psn_header !== false && isset($row[$psn_header])) {
-        $row_psn = sanitize_cell($row[$psn_header]);
-    }
-    if (!empty($row_psn)) {
-        try {
-            $psn_stmt = $pdo->prepare("SELECT COUNT(*) FROM `$table_name` WHERE purbani_serial_number = ?");
-            $psn_stmt->execute([$row_psn]);
-            if ($psn_stmt->fetchColumn() > 0) {
-                $is_duplicate = true;
-            }
-        } catch (Exception $e) {}
-    }
-
-    // UPSERT support: if the Excel provides serial_no and a matching row exists,
-    // UPDATE that row instead of inserting a duplicate.
-    $excel_serial = null;
-    $sn_header = array_search('serial_no', $mapped_system_generated);
-    if ($sn_header !== false && isset($row[$sn_header]) && trim($row[$sn_header]) !== '') {
-        $excel_serial = intval(trim($row[$sn_header]));
-    }
-    $existing_row_id = null;
-    if ($excel_serial !== null) {
-        try {
-            $find_stmt = $pdo->prepare("SELECT id FROM `$table_name` WHERE company_code = ? AND serial_no = ? LIMIT 1");
-            $find_stmt->execute([$row_company, $excel_serial]);
-            $existing_row_id = $find_stmt->fetchColumn();
-        } catch (Exception $e) {
-            $existing_row_id = null;
-        }
-    }
-
-    // If duplicate detected and not an intentional upsert, count as duplicate skip and proceed cleanly
-    if ($is_duplicate && empty($existing_row_id)) {
-        $skipped_duplicates_count++;
-        error_log("Duplicate Skip - Row #$row_num: Serial '$row_serial' / PSN '$row_psn' already exists in '$table_name'. Row safely skipped.");
-        continue;
-    }
+    $existing_row_id = $checks[$index]['updateId'];
 
     // ── Employee verification against Manage Employees ──
     $assignment = $assignments[$index] ?? null;
