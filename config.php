@@ -2199,6 +2199,8 @@ if(isset($pdo)&&$pdo instanceof PDO){
   if(isset($_POST[$key])&&is_string($_POST[$key]))$_POST[$key]=resolve_requisition_number($pdo,trim($_POST[$key]));
  }
 }
+require_once __DIR__.'/system_pause_helper.php';
+if(isset($pdo))inventory_enforce_system_pause($pdo);
 require_once __DIR__.'/module_access.php';
 if(isset($pdo))inventory_enforce_route($pdo);
 ?>

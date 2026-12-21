@@ -69,3 +69,5 @@ desktop.ini
 /database/backups/requisition-integrity-*.json
 /database/backups/requisition-phase2-*.json
 /database/backups/requisition-phase3-*.json
+
+/config/system_pause.local.json

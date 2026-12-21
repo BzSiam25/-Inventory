@@ -431,7 +431,9 @@ $isRequisitionActive = in_array($currentPage, $requisitionPages);
 <li class="nav-item"><a href="company_admins_logs.php" class="nav-link <?= $currentPage == 'company_admins_logs.php' ? 'active' : '' ?>"><i class="fas fa-user-shield"></i> <span>Company Admins &amp; Logs</span></a></li>
 <?php endif; ?>
 <?php if ($is_super_admin): ?>
+<?php $systemPausedActive = function_exists('system_pause_get_state') && !empty(system_pause_get_state($pdo ?? null)['is_paused']); ?>
 <li class="nav-item"><a href="password_reset.php" class="nav-link <?= $currentPage === 'password_reset.php' ? 'active' : '' ?>"><i class="fas fa-key"></i> <span>Password Reset</span></a></li>
+<li class="nav-item"><a href="system_control.php" class="nav-link <?= $currentPage === 'system_control.php' ? 'active' : '' ?>"><i class="fas fa-pause-circle"></i> <span>System Pause<?php if ($systemPausedActive): ?> <strong class="badge bg-danger">PAUSED</strong><?php endif; ?></span></a></li>
 <?php endif; ?>
 <?php $renderSidebarSection('administrationMenu', 'Administration', 'fa-user-shield', ob_get_clean()); ?>
 </ul>
@@ -439,6 +441,13 @@ $isRequisitionActive = in_array($currentPage, $requisitionPages);
 <a href="logout.php" class="btn btn-danger mt-auto" style="font-size: 14px; padding: 10px; margin: 10px 15px; font-weight: bold; border-radius: 8px;"><i class="fas fa-sign-out-alt"></i> Logout</a>
 </div>
 <?php include 'toast.php'; ?>
+<?php if (!empty($systemPausedActive)): ?>
+<div id="superAdminSystemPausedBar" role="alert" style="position:fixed;bottom:14px;right:16px;z-index:1060;display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:10px;background:#b91c1c;color:#fff;font:600 12.5px/1.4 Inter,'Segoe UI',sans-serif;box-shadow:0 10px 28px rgba(185,28,28,.35);border:1px solid #f87171;">
+    <i class="fas fa-pause-circle" aria-hidden="true"></i>
+    <span>SYSTEM PAUSED — Non-Super Admin users are blocked</span>
+    <a href="system_control.php" style="padding:4px 10px;border-radius:6px;background:#fff;color:#991b1b;font-weight:700;text-decoration:none;white-space:nowrap;">Manage / Resume</a>
+</div>
+<?php endif; ?>
 <script>
 document.addEventListener('DOMContentLoaded', function() {
     var sidebar = document.getElementById('mainSidebar') || document.querySelector('.sidebar-column');
