@@ -31,14 +31,14 @@
         for (const r of rows) totals.set(r[key], (totals.get(r[key]) || 0) + r.qty);
         return [...totals].sort((a,b) => b[1] - a[1]);
     }
-    function bars(id,rows,key,color) {
+    function bars(id,rows,key,color,interactive = true) {
         const host = el(id);
         host.replaceChildren();
         const groups = group(rows,key);
         if (!groups.length) host.append(node('p','No products in this selection.'));
         for (const [value,n] of groups) {
             const label = key === 'office' ? data.offices[value] : value || 'Unspecified';
-            const btn = node('button');
+            const btn = node(interactive ? 'button' : 'div');
             btn.className = 'bar';
             const track = node('span'), fill = node('i');
             fill.style.background = color;
@@ -46,7 +46,7 @@
             track.append(fill);
             btn.append(node('span',label),track,node('b',count(n)));
             btn.title = label + ' · ' + count(n);
-            btn.onclick = () => list(label,key,value);
+            if (interactive) btn.onclick = () => list(label,key,value);
             host.append(btn);
         }
     }
@@ -102,6 +102,82 @@
             return [name,...visible.map(s=>counts.get(s)||0),sum(subset)];
         })]);
         if (el('products').open) list(...detail);
+        renderActivity();
+    }
+    const financial = ['Repairs','Upgrades','Purchases'];
+    const money = cents => '৳ ' + (cents/100).toLocaleString('en-US',{maximumFractionDigits:2});
+    const amount = rows => rows.reduce((n,r)=>n+r.amount,0);
+    let activityExport = [];
+    function renderActivity() {
+        if (!data?.activity) return;
+        const {groups, people, employees, missing} = data.activity;
+        const office = el('office').value;
+        const inOffice = r => !office || r.office === office;
+        const staff = people.filter(inOffice);
+        el('headcount').hidden = !employees;
+        el('headcount').querySelector('h2').textContent = 'Employees by department · ' + count(sum(staff));
+        bars('staffBars',staff,'department','#157d69',false);
+        el('activityPanel').hidden = !Object.keys(groups).length && !missing.length;
+        const start = el('since').value, end = el('until').value;
+        const invalid = start && end && start > end;
+        const host = el('activities'), trend = el('trend');
+        host.replaceChildren();
+        trend.replaceChildren();
+        el('activityCsv').disabled = Boolean(invalid);
+        el('activityNotice').textContent = invalid ? 'From date must be on or before To date.' :
+            (missing.length ? 'Unavailable modules · ' + missing.join(', ') : '');
+        if (invalid) return;
+        activityExport = [['Module','Office','Date','Status','Count','Amount (BDT)']];
+        for (const [name,records] of Object.entries(groups)) {
+            const rows = records.filter(r => inOffice(r) && ((!start && !end) ||
+                (r.day && (!start || r.day >= start) && (!end || r.day <= end))));
+            const priced = financial.includes(name);
+            for (const r of rows) activityExport.push([name,r.office,r.day,r.status,r.qty,priced ? r.amount/100 : '']);
+            const card = node('article'), title = node('h3',name);
+            const counts = group(rows,'status');
+            const total = sum(rows);
+            const line = node('div');
+            line.append(node('strong',count(total)));
+            if (priced) line.append(node('b',money(amount(rows))));
+            card.append(title,line);
+            const track = node('div');
+            track.className = 'status-track';
+            for (const [index,[label,n]] of counts.entries()) {
+                const fill = node('i');
+                fill.style.width = (total ? n/total*100 : 0)+'%';
+                const color = ({Completed:'#157d69',Approved:'#157d69',Pending:'#bf7309',Rejected:'#bc3948',Blocked:'#bc3948'})[label] || palette[(index+1)%palette.length];
+                fill.style.background = color;
+                track.append(fill);
+                const badge = node('span',label+' '+count(n));
+                badge.style.setProperty('--dot',color);
+                card.append(badge);
+            }
+            line.after(track);
+            if (!counts.length) card.append(node('small','No records in this period'));
+            host.append(card);
+            if (name === 'Purchases') {
+                const months = new Map();
+                for (const r of rows) {
+                    if (!r.day) continue;
+                    const month = r.day.slice(0,7);
+                    const m = months.get(month) || {qty:0,amount:0};
+                    m.qty += r.qty;
+                    m.amount += r.amount;
+                    months.set(month,m);
+                }
+                const series = [...months].sort(([a],[b])=>b.localeCompare(a)).slice(0,12);
+                if (!series.length) continue;
+                const max = Math.max(1,...series.map(([,r])=>r.amount));
+                trend.append(node('h2','Purchase spend · Latest 12 months with purchases'));
+                for (const [month,r] of series) {
+                    const line = node('div'), bar = node('progress');
+                    bar.max = max;
+                    bar.value = r.amount;
+                    line.append(node('span',month),bar,node('span',count(r.qty)+' units'),node('b',money(r.amount)));
+                    trend.append(line);
+                }
+            }
+        }
     }
     async function refresh() {
         if (pending || document.hidden) return;
@@ -127,18 +203,24 @@
             el('refresh').disabled = false;
         }
     }
-    el('csv').onclick = () => {
+    function downloadCsv(rows,filename) {
         const cell = v => '"' + String(v ?? '').replace(/^\s*[=+@-]/,"'$&").replaceAll('"','""') + '"';
-        const rows = [['Office','Category','Product','Asset tag','Status','Units','Assignment','Department'],
-            ...filtered.map(r=>[r.office,r.category,r.product,r.tag,r.status,r.qty,r.assignment,r.department])];
         const file = new Blob(['\uFEFF',rows.map(row=>row.map(cell).join(',')).join('\r\n')],{type:'text/csv'});
         const a = node('a');
         a.href = URL.createObjectURL(file);
-        a.download = 'inventory-overview.csv';
+        a.download = filename;
         document.body.append(a);
         a.click();
         a.remove();
         setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+    }
+    el('csv').onclick = () => downloadCsv([['Office','Category','Product','Asset tag','Status','Units','Assignment','Department'],
+        ...filtered.map(r=>[r.office,r.category,r.product,r.tag,r.status,r.qty,r.assignment,r.department])], 'inventory-overview.csv');
+    el('activityCsv').onclick = () => downloadCsv(activityExport,'office-activity.csv');
+    el('since').onchange = el('until').onchange = renderActivity;
+    el('allTime').onclick = () => {
+        el('since').value = el('until').value = '';
+        renderActivity();
     };
     el('print').onclick = () => window.print();
     el('refresh').onclick = refresh;
@@ -146,6 +228,7 @@
     el('resetFilters').onclick = () => {
         if (!data) return;
         for (const id of ['office','category','department']) el(id).selectedIndex = 0;
+        el('since').value = el('until').value = '';
         render();
     };
     for (const id of ['office','category','department']) el(id).onchange = render;

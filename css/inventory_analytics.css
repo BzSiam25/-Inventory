@@ -26,7 +26,23 @@
 #metrics strong {display:block;font-size:26px;line-height:1.25;margin-top:6px}
 #metrics button:first-child {background:#193658;color:white}
 .analytics .plots {grid-template-columns:1.1fr 1fr;gap:0 14px}
-#offices,#categories,#departments {max-height:246px;overflow:auto}
+#offices,#categories,#departments,#staffBars {max-height:246px;overflow:auto}
+#activityPanel .filters {padding:0;border:0;box-shadow:none}
+#activityPanel input {display:block;width:100%;min-width:0;margin-top:5px;padding:7px 10px;border-radius:7px;border:1px solid #cedbeb;color:inherit;background:white}
+#activityNotice {color:#a43336;margin-bottom:10px}
+#activities {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(225px,100%),1fr));gap:12px}
+#activities article {background:#f8fafe;border:1px solid #dae4f0;padding:14px;border-radius:10px;break-inside:avoid}
+#activities h3 {font-size:13px;font-weight:650;margin:0 0 6px}
+#activities article div {display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap}
+#activities strong {font-size:23px}
+#activities b {color:#157d69}
+#activities .status-track {border-radius:6px;height:6px;overflow:hidden;background:#e1ebf6;margin:8px 0;flex-wrap:nowrap}
+#activities i {height:100%}
+#activities span {display:inline-block;font-size:12px;margin:4px 10px 0 0}
+#activities span::before {display:inline-block;content:"";background:var(--dot);width:8px;height:8px;border-radius:50%;margin-right:4px}
+#trend h2 {margin-top:24px}
+#trend div {display:grid;grid-template-columns:auto 1fr auto auto;gap:10px;align-items:center;margin:9px 0;font-size:12px}
+#trend progress {width:100%;min-width:0;accent-color:#275bc3}
 .analytics .bar {display:grid;align-items:center;grid-template-columns:38% 1fr auto;gap:10px;text-align:left;border:0;width:100%;padding:7px 3px;font-size:12px;overflow-wrap:anywhere}
 .bar span:nth-child(2),.bar i {display:block;height:9px;border-radius:8px;background:#edf2fa}
 #distribution {justify-content:space-evenly;gap:20px}
@@ -51,6 +67,8 @@
 }
 @container (max-width:410px) {#metrics {grid-template-columns:1fr 1fr}}
 @media print {
+    #activityPanel button {display:none}
+    #staffBars {max-height:none;overflow:visible}
     body #mainSidebar,body .analytics header .tools,.analytics button#resetFilters,.inventory-sidebar-resizer {display:none!important}
     body #mainSidebar ~ .analytics {width:100%!important;margin:0!important;overflow:visible!important;height:auto!important}
     .analytics {print-color-adjust:exact;-webkit-print-color-adjust:exact}

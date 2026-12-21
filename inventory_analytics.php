@@ -2,6 +2,7 @@
 require __DIR__ . '/config.php';
 require_once __DIR__ . '/main_stock_helper.php';
 require_once __DIR__ . '/product_journey_helper.php';
+require_once __DIR__ . '/inventory_activity_helper.php';
 
 header('Cache-Control: private, no-store');
 if (!inventory_can_module($pdo, 'company_stock_report')) {
@@ -99,8 +100,9 @@ if (($_GET['format'] ?? '') === 'live') {
         $offices = main_stock_scope('ALL');
         if ($own) $pdo->beginTransaction();
         $rows = analytics_snapshot($pdo, $offices);
+        $activity = inventory_activity($pdo, $offices);
         if ($own) $pdo->commit();
-        echo json_encode(['offices'=>$offices, 'rows'=>$rows, 'updated'=>date('c')], JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
+        echo json_encode(['offices'=>$offices, 'rows'=>$rows, 'activity'=>$activity, 'updated'=>date('c')], JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
     } catch (Throwable $e) {
         if ($own && $pdo->inTransaction()) $pdo->rollBack();
         error_log('Inventory analytics: '.$e->getMessage());
@@ -118,7 +120,7 @@ if (($_GET['format'] ?? '') === 'live') {
 <title>Inventory Analytics | Purbani IT Inventory</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
-<link rel="stylesheet" href="css/inventory_analytics.css">
+<link rel="stylesheet" href="css/inventory_analytics.css?v=<?= filemtime(__DIR__.'/css/inventory_analytics.css') ?>">
 </head>
 <body>
 <div class="container-fluid p-0"><div class="row g-0">
@@ -145,9 +147,26 @@ if (($_GET['format'] ?? '') === 'live') {
         </div>
         <section><h2>Office summary</h2><div class="scroll"><table id="summary"></table></div></section>
         <p>Totals include scrap. Old stock excludes units under repair. Department filters show assigned products only.</p>
+        <section id="headcount" hidden>
+            <h2>Employees by department</h2>
+            <div id="staffBars"></div>
+        </section>
+        <section id="activityPanel" hidden>
+            <h2>Office activity</h2>
+            <p>Uses the selected office and dates. Product filters apply to the inventory above. Request status is current, grouped by submission date. Undated records appear only under All dates.</p>
+            <div class="tools filters">
+                <label>From<input type="date" id="since"></label>
+                <label>To<input type="date" id="until"></label>
+                <button id="allTime">All dates</button>
+                <button id="activityCsv">Export activity CSV</button>
+            </div>
+            <div id="activityNotice" role="status"></div>
+            <div id="activities"></div>
+            <div id="trend"></div>
+        </section>
     </div>
     <dialog id="products"><button id="closeList">Close</button><h2 id="listTitle"></h2><div class="scroll"><table id="units"></table></div></dialog>
 </main></div></div>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-<script src="js/inventory_analytics.js"></script>
+<script src="js/inventory_analytics.js?v=<?= filemtime(__DIR__.'/js/inventory_analytics.js') ?>"></script>
 </body></html>

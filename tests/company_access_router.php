@@ -84,6 +84,21 @@ if (in_array($route, ['company_stock_report.php','inventory_analytics.php'], tru
     if ($route === 'inventory_analytics.php') {
         $asset->execute([$category, 'QA-DEPT', 'QA Laptop', 'Running', json_encode(['allocation_scope'=>'department','allocation_department'=>'Accounts'])]);
         $asset->execute([$category, 'QA-REPAIR', 'QA Laptop', 'Under repair', json_encode(['return_stock'=>['state'=>'repair']])]);
+        $repairId = (int)$pdo->lastInsertId();
+        $pdo->exec("INSERT INTO asset_repairs(asset_id,serial_number,repair_date,issue_description,cost)
+            VALUES ($repairId,'QA-REPAIR','2026-02-10','QA repair',125.50)");
+        $pdo->exec("INSERT INTO stock_out(company_code,quantity,out_date,emp_id)
+            VALUES ('HO',3,'2026-01-10','89998001'),('KTL',7,'2026-02-11','89998002')");
+        $pdo->exec("INSERT INTO product_requisition(requisition_id,company_name,req_date) VALUES ('QA-ANALYTICS-P','HO','2026-01-10')");
+        $pdo->exec("INSERT INTO requisition_items(requisition_id,requested_qty,received_qty)
+            VALUES ('QA-ANALYTICS-P',3,1),('QA-ANALYTICS-P',2,2)");
+        $pdo->prepare("INSERT INTO email_requisition(requisition_id,company_name,req_date,items_json)
+            VALUES ('QA-ANALYTICS-E','HO','2026-01-10',?)")->execute([json_encode([['progress'=>['status'=>'handed_over']]])]);
+        $pdo->exec("INSERT INTO inventory_operation_approvals(kind,company_code,asset_id,asset_tag,requested_by,requester_name,status,payload)
+            VALUES ('office','HO',$repairId,'QA-REPAIR','89998001','QA','pending','{}')");
+        $pdo->exec("INSERT INTO transfer_history(from_company_code,to_location,category,purbani_serial_number,serial_no,emp_id)
+            VALUES ('HO','KTL','Laptop','QA-REPORT-OLD',1,89998001),('HO','HO','Laptop','QA-REPORT-OLD',1,89998001)");
+        $pdo->exec("UPDATE stock_in SET sr_date='2026-01-10',unit_price=500 WHERE purbani_serial_number='QA-REPORT-ASSIGNED'");
         $pdo->exec("INSERT INTO scrap (company_code,purbani_serial_number,item_name) VALUES ('HO','QA-SCRAP','Laptop')");
         $duplicateReceipt->execute([$product, 'QA-SCRAP']);
     }
