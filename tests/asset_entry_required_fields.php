@@ -27,6 +27,7 @@ $post = static function (string $slug): array {
 foreach (asset_entry_column_categories($pdo) as $table => $category) {
     $slug = $category['slug'];
     $values = $post($slug);
+    $values['servicing_date'] = '';
     if ($table === 'printer') {
         $values['assignment_type'] = 'employee';
     }

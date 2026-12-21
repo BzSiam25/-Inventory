@@ -120,7 +120,7 @@ if ($action == 'entry') {
             $purchase_condition = 'New Laptop';
         }
     }
-    $servicing_date = empty($_POST['servicing_date']) ? '0000-00-00' : $_POST['servicing_date'];
+    $servicing_date = empty($_POST['servicing_date']) ? null : $_POST['servicing_date'];
     $comments = $_POST['comments'];
     $emp_id = $_SESSION['emp_id'];
 
@@ -404,7 +404,7 @@ if ($action == 'entry') {
       }
 
       $purchase_date = empty($_POST['purchase_date']) ? '0000-00-00' : $_POST['purchase_date'];
-      $servicing_date = empty($_POST['servicing_date']) ? '0000-00-00' : $_POST['servicing_date'];
+      $servicing_date = empty($_POST['servicing_date']) ? null : $_POST['servicing_date'];
       $existing_user_id = empty($_POST['existing_user_id']) ? null : $_POST['existing_user_id'];
       $purchased_for_user_id = empty($_POST['purchased_for_user_id']) ? null : $_POST['purchased_for_user_id'];
       $purchased_for_user_designation = trim($_POST['purchased_for_user_designation'] ?? '');
@@ -1105,7 +1105,7 @@ body, .main-content, .container-fluid {
               </div>
               <div class="col-md-4">
                 <div class="form-floating">
-                  <input type="date" class="form-control" id="servicing_date" name="servicing_date" placeholder="Servicing Date">
+                  <input type="date" class="form-control" id="servicing_date" name="servicing_date" data-entry-required="0" placeholder="Servicing Date">
                   <label for="servicing_date">Servicing Date</label>
                 </div>
               </div>

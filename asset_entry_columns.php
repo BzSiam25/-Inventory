@@ -93,6 +93,7 @@ function asset_entry_missing_fields($pdo, string $table, string $slug, string $o
 {
     $hidden = asset_entry_hidden_columns($pdo, $table, $office);
     $fields = array_diff_key(asset_entry_field_labels($slug), $hidden);
+    unset($fields['servicing_date']);
     // The custom-code input submits under the same name as the normal selector.
     unset($fields['unique_code_input']);
     if (($input['unique_code'] ?? '') === 'Other') {
