@@ -5,6 +5,42 @@
         n.textContent = text;
         return n;
     };
+    const tipEl = node('div');
+    tipEl.className = 'ia-hover-tip';
+    document.body.append(tipEl);
+    function showTip(e, label, valueText, color, subText = '') {
+        tipEl.replaceChildren();
+        const row = node('div');
+        row.className = 'tip-row';
+        if (color) {
+            const dot = node('span');
+            dot.className = 'tip-dot';
+            dot.style.background = color;
+            row.append(dot);
+        }
+        row.append(node('span', label + ': ' + valueText));
+        tipEl.append(row);
+        if (subText) {
+            const sub = node('div', subText);
+            sub.className = 'tip-sub';
+            tipEl.append(sub);
+        }
+        tipEl.style.display = 'block';
+        const pad = 12;
+        const left = Math.min(e.clientX + 14, window.innerWidth - tipEl.offsetWidth - pad);
+        const top = Math.max(pad, e.clientY - tipEl.offsetHeight - 10);
+        tipEl.style.left = Math.max(pad, left) + 'px';
+        tipEl.style.top = top + 'px';
+    }
+    const hideTip = () => { tipEl.style.display = 'none'; };
+    function bindTip(target, getInfo) {
+        target.addEventListener('mousemove', e => {
+            const info = getInfo(e);
+            if (!info) { hideTip(); return; }
+            showTip(e, info.label, info.value, info.color, info.sub);
+        });
+        target.addEventListener('mouseleave', hideTip);
+    }
     const statuses = ['Assigned', 'New stock', 'Old stock', 'Under repair', 'Scrap', 'Unassigned'];
     const palette = ['#157d69','#275bc3','#7962c7','#c78016','#c94d59','#69809c'];
     const sum = rows => rows.reduce((n,r) => n + r.qty, 0);
@@ -35,6 +71,7 @@
         const host = el(id);
         host.replaceChildren();
         const groups = group(rows,key);
+        const total = sum(rows);
         if (!groups.length) host.append(node('p','No products in this selection.'));
         for (const [value,n] of groups) {
             const label = key === 'office' ? data.offices[value] : value || 'Unspecified';
@@ -45,7 +82,9 @@
             fill.style.width = 100 * n / groups[0][1] + '%';
             track.append(fill);
             btn.append(node('span',label),track,node('b',count(n)));
-            btn.title = label + ' · ' + count(n);
+            const pct = total ? (n / total * 100).toFixed(1) + '%' : '0%';
+            btn.title = label + ' · ' + count(n) + ' (' + pct + ')';
+            bindTip(btn, () => ({ label, value: count(n) + ' (' + pct + ')', color, sub: interactive ? 'Click to view items' : '' }));
             if (interactive) btn.onclick = () => list(label,key,value);
             host.append(btn);
         }
@@ -71,27 +110,56 @@
         const metrics = el('metrics'), legend = node('div'), ring = node('div',count(total));
         metrics.replaceChildren();
         const stops = [];
+        const segments = [];
         let start = 0;
         for (const [i,label] of ['Total products',...visible].entries()) {
             const color = i ? palette[i-1] : '#193658';
             const n = i ? totals.get(label) || 0 : total;
+            const pct = total ? (n / total * 100).toFixed(1) + '%' : '0%';
             const btn = node('button');
             btn.style.setProperty('--accent',color);
             btn.append(node('span',label),node('strong',count(n)));
             btn.onclick = () => list(label,i ? 'status' : '',label);
+            bindTip(btn, () => ({ label, value: count(n) + (i ? ' (' + pct + ')' : ''), color, sub: 'Click to view items' }));
             metrics.append(btn);
             if (!i) continue;
             const end = start + (total ? n / total * 100 : 0);
             stops.push(color + ' ' + start + '% ' + end + '%');
+            segments.push({ label, n, pct, color, startDeg: start * 3.6, endDeg: end * 3.6 });
             const link = node('button',label);
             link.style.setProperty('--accent',color);
             link.append(node('b',count(n)));
             link.onclick = btn.onclick;
+            bindTip(link, () => ({ label, value: count(n) + ' (' + pct + ')', color, sub: 'Click to view items' }));
             legend.append(link);
             start = end;
         }
         ring.className = 'ring';
+        ring.style.cursor = total ? 'pointer' : 'default';
         ring.style.background = total ? 'conic-gradient(' + stops.join(',') + ')' : '#e5edf6';
+        function findRingSegment(e) {
+            if (!total) return null;
+            const rect = ring.getBoundingClientRect();
+            const cx = rect.left + rect.width / 2;
+            const cy = rect.top + rect.height / 2;
+            const dx = e.clientX - cx;
+            const dy = e.clientY - cy;
+            const dist = Math.hypot(dx, dy);
+            const outer = rect.width / 2;
+            const inner = outer * 0.56;
+            if (dist < inner || dist > outer) return null;
+            const deg = (Math.atan2(dx, -dy) * 180 / Math.PI + 360) % 360;
+            return segments.find(s => s.n > 0 && deg >= s.startDeg && deg <= s.endDeg) || null;
+        }
+        bindTip(ring, e => {
+            const seg = findRingSegment(e);
+            if (!seg) return { label: 'Total products', value: count(total), color: '#193454', sub: 'Hover a colored slice for breakdown' };
+            return { label: seg.label, value: count(seg.n) + ' (' + seg.pct + ')', color: seg.color, sub: 'Click to view ' + seg.label + ' items' };
+        });
+        ring.onclick = e => {
+            const seg = findRingSegment(e);
+            if (seg) list(seg.label, 'status', seg.label);
+        };
         el('distribution').replaceChildren(ring,legend);
         bars('offices',filtered,'office','#3265c7');
         bars('categories',filtered,'category','#147d73');
@@ -213,6 +281,12 @@
             }
             line.after(track);
             if (!counts.length) container.append(node('small','No records in this period'));
+            bindTip(card, () => ({
+                label: name,
+                value: count(total) + (priced ? ' · ' + money(amount(rows)) : ''),
+                color: meta.accent,
+                sub: href ? 'Click to open module' : ''
+            }));
             host.append(card);
             if (name === 'Purchases') {
                 const months = new Map();

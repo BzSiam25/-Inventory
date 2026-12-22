@@ -2,6 +2,7 @@
 if(session_status()===PHP_SESSION_NONE)session_start();
 require_once 'config.php';
 require_once __DIR__.'/employee_lookup_helper.php';
+require_once __DIR__.'/employee_org_helper.php';
 if (is_file(__DIR__ . '/vendor/autoload.php')) {
     require_once __DIR__ . '/vendor/autoload.php'; // Optional: used for PhpSpreadsheet when installed
 }
@@ -112,7 +113,101 @@ $companyAdminEmployeeExclusion = " AND emp_id NOT IN (SELECT emp_id FROM admin W
 
 $all_companies = function_exists('get_factory_names') ? get_factory_names() : [];
 
+if (empty($_SESSION['manage_employees_csrf'])) {
+    $_SESSION['manage_employees_csrf'] = bin2hex(random_bytes(32));
+}
+employee_org_ensure_schema($pdo);
+
+if (isset($_REQUEST['org_action'])) {
+    header('Content-Type: application/json; charset=utf-8');
+    try {
+        $orgAction = trim((string)$_REQUEST['org_action']);
+        if ($orgAction === 'list') {
+            echo json_encode(['status' => 'success', 'options' => employee_org_list($pdo)]);
+            exit;
+        }
+        if (!$is_admin) {
+            http_response_code(403);
+            echo json_encode(['status' => 'error', 'message' => 'Admin access required.']);
+            exit;
+        }
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+            http_response_code(405);
+            echo json_encode(['status' => 'error', 'message' => 'Method not allowed.']);
+            exit;
+        }
+        $csrf = (string)($_POST['csrf'] ?? $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '');
+        if (!hash_equals($_SESSION['manage_employees_csrf'], $csrf)) {
+            http_response_code(403);
+            echo json_encode(['status' => 'error', 'message' => 'Session expired. Refresh and try again.']);
+            exit;
+        }
+        if ($orgAction === 'add') {
+            $options = employee_org_add($pdo, (string)($_POST['option_type'] ?? ''), (string)($_POST['option_name'] ?? ''), (string)$emp_id_logged_in);
+            echo json_encode(['status' => 'success', 'options' => $options]);
+            exit;
+        }
+        if ($orgAction === 'rename') {
+            $options = employee_org_rename($pdo, (int)($_POST['id'] ?? 0), (string)($_POST['option_name'] ?? ''), true);
+            echo json_encode(['status' => 'success', 'options' => $options]);
+            exit;
+        }
+        if ($orgAction === 'delete') {
+            $options = employee_org_delete($pdo, (int)($_POST['id'] ?? 0));
+            echo json_encode(['status' => 'success', 'options' => $options]);
+            exit;
+        }
+        http_response_code(400);
+        echo json_encode(['status' => 'error', 'message' => 'Invalid action.']);
+    } catch (Throwable $e) {
+        http_response_code(400);
+        echo json_encode(['status' => 'error', 'message' => $e->getMessage()]);
+    }
+    exit;
+}
+
+if (isset($_GET['download_failed_employees']) && $_GET['download_failed_employees'] === '1' && $is_admin) {
+    $failedPayload = $_SESSION['manage_employees_failed_rows'] ?? null;
+    if (is_array($failedPayload) && !empty($failedPayload['rows'])) {
+        require_once __DIR__ . '/vendor/autoload.php';
+        $spreadsheet = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->setTitle('Failed Employees');
+        $headers = array_merge($failedPayload['headers'] ?? [], ['Validation Reason']);
+        $sheet->fromArray($headers, null, 'A1');
+        $lastCol = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex(count($headers));
+        $sheet->getStyle('A1:' . $lastCol . '1')->applyFromArray([
+            'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF']],
+            'fill' => [
+                'fillType' => \PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID,
+                'startColor' => ['rgb' => '991B1B'],
+            ],
+        ]);
+        $rNum = 2;
+        foreach ($failedPayload['rows'] as $fRow) {
+            $sheet->fromArray($fRow, null, 'A' . $rNum);
+            $rNum++;
+        }
+        foreach (range(1, count($headers)) as $cIdx) {
+            $colLetter = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($cIdx);
+            $sheet->getColumnDimension($colLetter)->setAutoSize(true);
+        }
+        $filename = 'Failed_Employee_Rows_' . date('Ymd_His') . '.xlsx';
+        header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        header('Content-Disposition: attachment; filename="' . $filename . '"');
+        header('Cache-Control: max-age=0');
+        $writer = new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($spreadsheet);
+        $writer->save('php://output');
+        exit;
+    }
+}
+
 $message = '';
+$upload_banner = '';
+if (!empty($_SESSION['manage_employees_flash'])) {
+    $upload_banner = (string)$_SESSION['manage_employees_flash'];
+    unset($_SESSION['manage_employees_flash']);
+}
 
 // Handle Delete Action (Restricted to Admins)
 if (isset($_GET['delete_id']) && $is_admin) {
@@ -301,13 +396,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                 section = IF(VALUES(section) IS NOT NULL AND VALUES(section) != '', VALUES(section), section)
             ");
 
+            $listedOrg = employee_org_list($pdo);
+            $orgMasterSets = [
+                'designation' => array_flip(array_column($listedOrg['designation'], 'name')),
+                'department' => array_flip(array_column($listedOrg['department'], 'name')),
+                'section' => array_flip(array_column($listedOrg['section'], 'name')),
+            ];
+
             $inserted = 0;
+            $failedCount = 0;
+            $header_cells = [];
+            $failed_rows = [];
             $header_map = [];
             $rowIndex = 1;
             foreach ($extracted_rows as $cells) {
 
                 // Read header row dynamically to build column map
                 if ($rowIndex === 1) {
+                    $header_cells = $cells;
                     foreach ($cells as $idx => $header) {
                         $norm = strtolower(trim(preg_replace('/\s+/', ' ', $header)));
                         // Skip serial numbers
@@ -380,28 +486,61 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                     }
                 }
 
+                $orgErrors = employee_org_validate_row($pdo, [
+                    'designation' => $designation_val,
+                    'department' => $dept_val,
+                    'section' => $section_val,
+                ], $orgMasterSets);
+                if ($orgErrors) {
+                    $failedCount++;
+                    $padded = array_pad(array_slice($cells, 0, count($header_cells)), count($header_cells), '');
+                    $padded[] = implode(' ', $orgErrors);
+                    $failed_rows[] = $padded;
+                    continue;
+                }
+
                 try {
                     if(!$is_super_admin){$owner=$pdo->prepare('SELECT company FROM employee_info WHERE emp_id=?');$owner->execute([$emp_id_val]);$existing_company=$owner->fetchColumn();if($existing_company!==false&&employee_company_code((string)$existing_company)!==$factory_name_user)continue;}
                     $insert_stmt->execute([$emp_id_val, $name_val, $email_val, $designation_val, $dept_val, $company_val, $doj_val, $section_val]);
                     $inserted++;
                 } catch (PDOException $e) {
-                    // Skip row on error
+                    $failedCount++;
+                    $padded = array_pad(array_slice($cells, 0, count($header_cells)), count($header_cells), '');
+                    $padded[] = 'Database error: ' . $e->getMessage();
+                    $failed_rows[] = $padded;
                     continue;
                 }
+            }
+            if ($failedCount > 0) {
+                $_SESSION['manage_employees_failed_rows'] = [
+                    'headers' => $header_cells,
+                    'rows' => $failed_rows,
+                ];
+            } else {
+                unset($_SESSION['manage_employees_failed_rows']);
             }
             require_once 'notification_helper.php';
             create_notification(
                 $pdo,
                 'Employee',
                 'Bulk Employee Import',
-                "Processed and imported {$inserted} employee record(s) via Excel",
+                "Processed and imported {$inserted} employee record(s) via Excel" . ($failedCount > 0 ? " ({$failedCount} failed validation)" : ''),
                 $emp_id_logged_in,
                 'Employee',
                 null,
                 'Bulk Import',
                 'manage_employees.php'
             );
-            $message = "<div class='alert alert-success'><i class='fa-solid fa-circle-check me-2'></i>Excel uploaded successfully. $inserted employee record(s) processed and updated.</div>";
+            if ($failedCount > 0) {
+                $_SESSION['manage_employees_flash'] = "<div class='me-upload-banner mb-2 px-3 py-2 rounded-2 bg-white border d-flex align-items-center justify-content-between gap-2' style='border-left: 3px solid #d97706 !important; font-size: 0.8rem;' role='status'>"
+                    . "<div><i class='fa-solid fa-triangle-exclamation text-warning me-2'></i><strong>Upload completed:</strong> {$inserted} imported, <strong class='text-danger'>{$failedCount} failed</strong> (Designation, Department, or Section did not match the master list).</div>"
+                    . "<button type='button' class='btn-close' style='font-size: 0.65rem;' onclick='this.closest(\".me-upload-banner\").remove()' aria-label='Close'></button>"
+                    . "</div>";
+            } else {
+                $_SESSION['manage_employees_flash'] = "<div class='alert alert-success'><i class='fa-solid fa-circle-check me-2'></i>Excel uploaded successfully. $inserted employee record(s) processed and updated.</div>";
+            }
+            header('Location: manage_employees.php');
+            exit;
         } catch (Exception $e) {
             $message = "<div class='alert alert-danger'>Error reading XLSX file: " . htmlspecialchars($e->getMessage()) . "</div>";
         }
@@ -628,15 +767,25 @@ if (($_GET['export'] ?? '') === 'xlsx') {
     exit;
 }
 
-// Extract unique values for dynamic dropdown filters
-$distinct_designations = array_values(array_filter(array_unique(array_column($employees, 'designation'))));
-sort($distinct_designations);
+// Extract unique values for dynamic dropdown filters (merged with Org Master)
+$org_options = employee_org_list($pdo);
+$distinct_designations = array_values(array_unique(array_filter(array_merge(
+    array_column($org_options['designation'], 'name'),
+    array_column($employees, 'designation')
+))));
+sort($distinct_designations, SORT_NATURAL | SORT_FLAG_CASE);
 
-$distinct_sections = array_values(array_filter(array_unique(array_column($employees, 'section'))));
-sort($distinct_sections);
+$distinct_sections = array_values(array_unique(array_filter(array_merge(
+    array_column($org_options['section'], 'name'),
+    array_column($employees, 'section')
+))));
+sort($distinct_sections, SORT_NATURAL | SORT_FLAG_CASE);
 
-$distinct_departments = array_values(array_filter(array_unique(array_column($employees, 'department'))));
-sort($distinct_departments);
+$distinct_departments = array_values(array_unique(array_filter(array_merge(
+    array_column($org_options['department'], 'name'),
+    array_column($employees, 'department')
+))));
+sort($distinct_departments, SORT_NATURAL | SORT_FLAG_CASE);
 
 $distinct_companies = array_values(array_filter(array_unique(array_map(fn($c) => employee_company_code((string)($c ?? '')), array_column($employees, 'company')))));
 sort($distinct_companies);
@@ -915,6 +1064,164 @@ foreach ($distinct_companies as $dc) {
             background: #DC2626;
             color: #FFFFFF;
         }
+
+        /* Custom Searchable Org Dropdown (.org-combo) */
+        .org-combo {
+            position: relative;
+            width: 100%;
+        }
+        .org-combo-trigger {
+            width: 100%;
+            height: 32px;
+            padding: 0 28px 0 10px;
+            background: #ffffff;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+            font-size: 0.78rem;
+            color: #1e293b;
+            text-align: left;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            cursor: pointer;
+            position: relative;
+            display: flex;
+            align-items: center;
+            transition: border-color 0.15s ease, box-shadow 0.15s ease;
+        }
+        .modal .org-combo-trigger {
+            height: 34px;
+            font-size: 0.82rem;
+        }
+        .org-combo-trigger:hover {
+            border-color: #94a3b8;
+        }
+        .org-combo.open .org-combo-trigger,
+        .org-combo-trigger:focus {
+            outline: none;
+            border-color: #2459ba;
+            box-shadow: 0 0 0 3px rgba(36, 89, 186, 0.12);
+        }
+        .org-combo-caret {
+            position: absolute;
+            right: 9px;
+            top: 50%;
+            transform: translateY(-50%);
+            font-size: 10px;
+            color: #64748b;
+            pointer-events: none;
+            transition: transform 0.15s ease;
+        }
+        .org-combo.open .org-combo-caret {
+            transform: translateY(-50%) rotate(180deg);
+            color: #2459ba;
+        }
+        .org-combo-menu {
+            position: fixed;
+            background: #ffffff;
+            border: 1px solid #cbd5e1;
+            border-radius: 10px;
+            box-shadow: 0 12px 28px rgba(15, 23, 42, 0.16);
+            z-index: 2060;
+            display: none;
+            flex-direction: column;
+            max-height: 270px;
+            overflow: hidden;
+        }
+        .org-combo.open .org-combo-menu {
+            display: flex;
+        }
+        .org-combo-search-wrap {
+            padding: 7px 8px;
+            border-bottom: 1px solid #e2e8f0;
+            background: #f8fafc;
+            flex-shrink: 0;
+        }
+        .org-combo-search {
+            width: 100%;
+            height: 28px;
+            padding: 0 8px;
+            font-size: 0.76rem;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+            outline: none;
+            background: #ffffff;
+        }
+        .org-combo-search:focus {
+            border-color: #2459ba;
+        }
+        .org-combo-list {
+            flex: 1 1 auto;
+            min-height: 0;
+            max-height: 175px;
+            overflow-y: auto;
+            padding: 4px;
+            scrollbar-width: thin;
+        }
+        .org-combo-item {
+            width: 100%;
+            border: 0;
+            background: transparent;
+            text-align: left;
+            padding: 6px 9px;
+            border-radius: 6px;
+            font-size: 0.78rem;
+            color: #334155;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 6px;
+        }
+        .org-combo-item:hover {
+            background: #eef4ff;
+            color: #193454;
+        }
+        .org-combo-item.active {
+            background: #193454;
+            color: #ffffff;
+            font-weight: 600;
+        }
+        .org-combo-empty {
+            padding: 10px;
+            text-align: center;
+            font-size: 0.75rem;
+            color: #94a3b8;
+        }
+        .org-combo-footer {
+            padding: 6px;
+            border-top: 1px solid #e2e8f0;
+            background: #f8fafc;
+        }
+        .org-combo-other {
+            width: 100%;
+            border: 1px dashed #93c5fd;
+            background: #eef4ff;
+            color: #2459ba;
+            font-size: 0.76rem;
+            font-weight: 600;
+            padding: 6px 9px;
+            border-radius: 6px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .org-combo-other:hover {
+            background: #2459ba;
+            border-color: #2459ba;
+            color: #ffffff;
+        }
+        .modal-draggable .modal-header {
+            cursor: move;
+            user-select: none;
+        }
+        .modal-draggable .modal-content {
+            overflow: visible;
+        }
+        .modal-draggable .modal-lg {
+            max-width: 740px;
+        }
     </style>
     <link rel="stylesheet" href="css/admin_workspace_premium.css?v=20261028-3">
 </head>
@@ -954,6 +1261,7 @@ foreach ($distinct_companies as $dc) {
         </div>
 
         <?= $message ?>
+        <?= $upload_banner ?>
 
         <!-- FILTER / SEARCH TOOLBAR -->
         <div class="filter-card">
@@ -977,6 +1285,9 @@ foreach ($distinct_companies as $dc) {
                         <?php foreach ($distinct_designations as $desig): ?>
                             <option value="<?= htmlspecialchars($desig) ?>"><?= htmlspecialchars($desig) ?></option>
                         <?php endforeach; ?>
+                        <?php if ($is_admin): ?>
+                        <option value="__other__">Other (Add New...)</option>
+                        <?php endif; ?>
                     </select>
                 </div>
                 <div class="col-6 col-md-3 col-lg-2">
@@ -986,6 +1297,9 @@ foreach ($distinct_companies as $dc) {
                         <?php foreach ($distinct_sections as $sec): ?>
                             <option value="<?= htmlspecialchars($sec) ?>"><?= htmlspecialchars($sec) ?></option>
                         <?php endforeach; ?>
+                        <?php if ($is_admin): ?>
+                        <option value="__other__">Other (Add New...)</option>
+                        <?php endif; ?>
                     </select>
                 </div>
                 <div class="col-6 col-md-3 col-lg-2">
@@ -995,6 +1309,9 @@ foreach ($distinct_companies as $dc) {
                         <?php foreach ($distinct_departments as $dept): ?>
                             <option value="<?= htmlspecialchars($dept) ?>"><?= htmlspecialchars($dept) ?></option>
                         <?php endforeach; ?>
+                        <?php if ($is_admin): ?>
+                        <option value="__other__">Other (Add New...)</option>
+                        <?php endif; ?>
                     </select>
                 </div>
                 <div class="col-6 col-md-3 col-lg-2">
@@ -1039,7 +1356,13 @@ foreach ($distinct_companies as $dc) {
                     <div class="stat-pill"><i class="fa-solid fa-square-check text-warning"></i> Selected: <strong id="stat_selected">0</strong></div>
                 </div>
                 <?php if ($is_admin): ?>
-                <div class="d-flex gap-1.5">
+                <div class="d-flex flex-wrap gap-2 align-items-center">
+                    <?php $pendingFailedCount = !empty($_SESSION['manage_employees_failed_rows']['rows']) ? count($_SESSION['manage_employees_failed_rows']['rows']) : 0; ?>
+                    <?php if ($pendingFailedCount > 0): ?>
+                    <a href="manage_employees.php?download_failed_employees=1" class="btn btn-outline-danger btn-sm py-1 px-2.5 rounded-2" style="font-size: 0.76rem; font-weight: 600;" title="Download failed upload rows with validation reasons">
+                        <i class="fa-solid fa-file-excel me-1"></i> Failed Rows (<?= $pendingFailedCount ?>)
+                    </a>
+                    <?php endif; ?>
                     <button type="submit" name="action" value="delete_selected" class="btn btn-danger btn-sm py-1 px-2.5 rounded-2" style="font-size: 0.76rem; font-weight: 600;">
                         <i class="fa-solid fa-trash me-1"></i> Delete Selected
                     </button>
@@ -1281,10 +1604,22 @@ document.addEventListener('DOMContentLoaded', function () {
         document.getElementById('edit_emp_id').value = btn.dataset.empId || '';
         document.getElementById('edit_name').value = btn.dataset.name || '';
         document.getElementById('edit_email').value = btn.dataset.email || '';
-        document.getElementById('edit_designation').value = btn.dataset.designation || '';
-        document.getElementById('edit_section').value = btn.dataset.section || '';
-        const editDeptEl = document.getElementById('edit_department');
-        if (editDeptEl) editDeptEl.value = btn.dataset.department || '';
+        const setDynamicSelect = (selectId, val) => {
+            const sel = document.getElementById(selectId);
+            if (!sel) return;
+            const target = (val || '').trim();
+            if (target !== '' && !Array.from(sel.options).some(o => o.value === target)) {
+                const opt = document.createElement('option');
+                opt.value = target;
+                opt.textContent = target;
+                sel.appendChild(opt);
+            }
+            sel.value = target;
+        };
+        setDynamicSelect('edit_designation', btn.dataset.designation || '');
+        setDynamicSelect('edit_section', btn.dataset.section || '');
+        setDynamicSelect('edit_department', btn.dataset.department || '');
+        if (typeof refreshOrgCombos === 'function') refreshOrgCombos();
         const compVal = btn.dataset.company || 'HO';
         const compSelect = document.getElementById('edit_company');
         if (compSelect) {
@@ -1326,8 +1661,8 @@ document.addEventListener('DOMContentLoaded', function () {
 </script>
 
 <!-- EDIT EMPLOYEE MODAL -->
-<div class="modal fade" id="editEmployeeModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
+<div class="modal fade modal-draggable" id="editEmployeeModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
         <div class="modal-content" style="border-radius: 12px; border: 1px solid #E2E8F0; box-shadow: 0 10px 25px rgba(0,0,0,0.1);">
             <div class="modal-header py-2.5 px-3 bg-light border-bottom">
                 <h6 class="modal-title fw-bold text-dark mb-0" style="font-size: 0.9rem;">
@@ -1353,15 +1688,39 @@ document.addEventListener('DOMContentLoaded', function () {
                         </div>
                         <div class="col-6">
                             <label class="form-label mb-1">Designation</label>
-                            <input type="text" name="designation" id="edit_designation" class="form-control" placeholder="e.g., Officer" style="height: 34px; font-size: 0.82rem;">
+                            <select name="designation" id="edit_designation" class="form-select org-select-designation" data-org-type="designation" style="height: 34px; font-size: 0.82rem;">
+                                <option value="">-- Select Designation --</option>
+                                <?php foreach ($distinct_designations as $desig): ?>
+                                    <option value="<?= htmlspecialchars($desig) ?>"><?= htmlspecialchars($desig) ?></option>
+                                <?php endforeach; ?>
+                                <?php if ($is_admin): ?>
+                                <option value="__other__">Other (Add New...)</option>
+                                <?php endif; ?>
+                            </select>
                         </div>
                         <div class="col-6">
                             <label class="form-label mb-1">Section</label>
-                            <input type="text" name="section" id="edit_section" class="form-control" placeholder="e.g., Accounts" style="height: 34px; font-size: 0.82rem;">
+                            <select name="section" id="edit_section" class="form-select org-select-section" data-org-type="section" style="height: 34px; font-size: 0.82rem;">
+                                <option value="">-- Select Section --</option>
+                                <?php foreach ($distinct_sections as $sec): ?>
+                                    <option value="<?= htmlspecialchars($sec) ?>"><?= htmlspecialchars($sec) ?></option>
+                                <?php endforeach; ?>
+                                <?php if ($is_admin): ?>
+                                <option value="__other__">Other (Add New...)</option>
+                                <?php endif; ?>
+                            </select>
                         </div>
                         <div class="col-6">
                             <label class="form-label mb-1">Department</label>
-                            <input type="text" name="department" id="edit_department" class="form-control" placeholder="e.g., Finance & Accounts" style="height: 34px; font-size: 0.82rem;">
+                            <select name="department" id="edit_department" class="form-select org-select-department" data-org-type="department" style="height: 34px; font-size: 0.82rem;">
+                                <option value="">-- Select Department --</option>
+                                <?php foreach ($distinct_departments as $dept): ?>
+                                    <option value="<?= htmlspecialchars($dept) ?>"><?= htmlspecialchars($dept) ?></option>
+                                <?php endforeach; ?>
+                                <?php if ($is_admin): ?>
+                                <option value="__other__">Other (Add New...)</option>
+                                <?php endif; ?>
+                            </select>
                         </div>
                         <div class="col-6">
                             <label class="form-label mb-1">Company / Unit <span class="text-danger">*</span></label>
@@ -1390,8 +1749,8 @@ document.addEventListener('DOMContentLoaded', function () {
 </div>
 
 <!-- ADD EMPLOYEE MODAL -->
-<div class="modal fade" id="addEmployeeModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
+<div class="modal fade modal-draggable" id="addEmployeeModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
         <div class="modal-content" style="border-radius: 12px; border: 1px solid #E2E8F0; box-shadow: 0 10px 25px rgba(0,0,0,0.1);">
             <div class="modal-header py-2.5 px-3 bg-light border-bottom">
                 <h6 class="modal-title fw-bold text-dark mb-0" style="font-size: 0.9rem;">
@@ -1417,15 +1776,39 @@ document.addEventListener('DOMContentLoaded', function () {
                         </div>
                         <div class="col-6">
                             <label class="form-label mb-1">Designation</label>
-                            <input type="text" name="designation" class="form-control" placeholder="e.g., Officer" style="height: 34px; font-size: 0.82rem;">
+                            <select name="designation" id="add_designation" class="form-select org-select-designation" data-org-type="designation" style="height: 34px; font-size: 0.82rem;">
+                                <option value="">-- Select Designation --</option>
+                                <?php foreach ($distinct_designations as $desig): ?>
+                                    <option value="<?= htmlspecialchars($desig) ?>"><?= htmlspecialchars($desig) ?></option>
+                                <?php endforeach; ?>
+                                <?php if ($is_admin): ?>
+                                <option value="__other__">Other (Add New...)</option>
+                                <?php endif; ?>
+                            </select>
                         </div>
                         <div class="col-6">
                             <label class="form-label mb-1">Section</label>
-                            <input type="text" name="section" class="form-control" placeholder="e.g., Accounts" style="height: 34px; font-size: 0.82rem;">
+                            <select name="section" id="add_section" class="form-select org-select-section" data-org-type="section" style="height: 34px; font-size: 0.82rem;">
+                                <option value="">-- Select Section --</option>
+                                <?php foreach ($distinct_sections as $sec): ?>
+                                    <option value="<?= htmlspecialchars($sec) ?>"><?= htmlspecialchars($sec) ?></option>
+                                <?php endforeach; ?>
+                                <?php if ($is_admin): ?>
+                                <option value="__other__">Other (Add New...)</option>
+                                <?php endif; ?>
+                            </select>
                         </div>
                         <div class="col-6">
                             <label class="form-label mb-1">Department</label>
-                            <input type="text" name="department" class="form-control" placeholder="e.g., Finance & Accounts" style="height: 34px; font-size: 0.82rem;">
+                            <select name="department" id="add_department" class="form-select org-select-department" data-org-type="department" style="height: 34px; font-size: 0.82rem;">
+                                <option value="">-- Select Department --</option>
+                                <?php foreach ($distinct_departments as $dept): ?>
+                                    <option value="<?= htmlspecialchars($dept) ?>"><?= htmlspecialchars($dept) ?></option>
+                                <?php endforeach; ?>
+                                <?php if ($is_admin): ?>
+                                <option value="__other__">Other (Add New...)</option>
+                                <?php endif; ?>
+                            </select>
                         </div>
                         <div class="col-6">
                             <label class="form-label mb-1">Company / Unit <span class="text-danger">*</span></label>
@@ -1540,8 +1923,531 @@ document.addEventListener('DOMContentLoaded', function () {
     </footer>
 </article>
 
+<!-- QUICK ADD NEW ORG OPTION MODAL (triggered by "Other (Add New...)" in dropdowns) -->
+<?php if ($is_admin): ?>
+<div class="modal fade" id="quickAddOrgModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-sm">
+        <div class="modal-content" style="border-radius: 12px; border: 1px solid #E2E8F0; box-shadow: 0 10px 25px rgba(0,0,0,0.12);">
+            <div class="modal-header py-2 px-3 bg-light border-bottom">
+                <h6 class="modal-title fw-bold text-dark mb-0" id="quickAddOrgTitle" style="font-size: 0.88rem;">Add New</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form id="quickAddOrgForm">
+                <div class="modal-body p-3" style="font-size: 0.82rem;">
+                    <label class="form-label mb-1 fw-semibold" id="quickAddOrgLabel">Name</label>
+                    <input type="text" id="quickAddOrgInput" class="form-control form-control-sm" maxlength="150" required placeholder="Enter name...">
+                    <div id="quickAddOrgError" class="text-danger small mt-1 d-none"></div>
+                </div>
+                <div class="modal-footer py-2 px-3 bg-light border-top">
+                    <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-sm btn-primary fw-semibold">Save</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+<?php endif; ?>
+
+<!-- DYNAMIC ORG FIELDS MODAL (Departments, Designations, Sections) -->
+<?php if ($is_admin): ?>
+<div class="modal fade" id="orgOptionsModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content" style="border-radius: 12px; border: 1px solid #E2E8F0; box-shadow: 0 10px 25px rgba(0,0,0,0.1);">
+            <div class="modal-header py-2.5 px-3 bg-light border-bottom">
+                <h6 class="modal-title fw-bold text-dark mb-0" style="font-size: 0.9rem;">
+                    <i class="fa-solid fa-sitemap text-primary me-1.5"></i> Manage Departments, Designations &amp; Sections
+                </h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-3" style="font-size: 0.82rem;">
+                <ul class="nav nav-tabs mb-3" id="orgTabs" role="tablist">
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link active fw-semibold" data-bs-toggle="tab" data-bs-target="#orgPaneDepartment" data-org-type="department" type="button" role="tab">Departments</button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link fw-semibold" data-bs-toggle="tab" data-bs-target="#orgPaneDesignation" data-org-type="designation" type="button" role="tab">Designations</button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link fw-semibold" data-bs-toggle="tab" data-bs-target="#orgPaneSection" data-org-type="section" type="button" role="tab">Sections</button>
+                    </li>
+                </ul>
+
+                <div id="orgModalAlert" class="alert py-2 px-3 small d-none" role="alert"></div>
+
+                <div class="tab-content">
+                    <?php foreach (['department' => ['Department', 'orgPaneDepartment', true], 'designation' => ['Designation', 'orgPaneDesignation', false], 'section' => ['Section', 'orgPaneSection', false]] as $oType => [$oLabel, $paneId, $isActive]): ?>
+                    <div class="tab-pane fade <?= $isActive ? 'show active' : '' ?>" id="<?= $paneId ?>" role="tabpanel">
+                        <form class="d-flex gap-2 mb-3 org-add-form" data-type="<?= $oType ?>">
+                            <input type="text" class="form-control form-control-sm org-new-input" placeholder="Add new <?= htmlspecialchars($oLabel) ?>..." maxlength="150" required>
+                            <button type="submit" class="btn btn-primary btn-sm px-3 text-nowrap fw-semibold">
+                                <i class="fa-solid fa-plus me-1"></i> Add <?= htmlspecialchars($oLabel) ?>
+                            </button>
+                        </form>
+                        <div class="border rounded" style="max-height: 300px; overflow-y: auto;">
+                            <table class="table table-sm table-hover align-middle mb-0">
+                                <thead class="table-light" style="position: sticky; top: 0;">
+                                    <tr>
+                                        <th><?= htmlspecialchars($oLabel) ?> Name</th>
+                                        <th class="text-end" style="width: 140px;">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="orgListBody_<?= $oType ?>"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                    <?php endforeach; ?>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<?php endif; ?>
+
 <script>
 document.addEventListener('DOMContentLoaded', function() {
+    const orgCsrf = <?= json_encode($_SESSION['manage_employees_csrf'] ?? '') ?>;
+    let orgState = <?= json_encode($org_options, JSON_UNESCAPED_UNICODE) ?>;
+
+    function syncAllOrgDropdowns(optionsMap) {
+        orgState = optionsMap || orgState;
+        const types = [
+            { key: 'designation', filterId: 'filter_designation', filterAll: 'All Designations', selectClass: 'org-select-designation', emptyOpt: '-- Select Designation --' },
+            { key: 'section', filterId: 'filter_section', filterAll: 'All Sections', selectClass: 'org-select-section', emptyOpt: '-- Select Section --' },
+            { key: 'department', filterId: 'filter_department', filterAll: 'All Departments', selectClass: 'org-select-department', emptyOpt: '-- Select Department --' }
+        ];
+        types.forEach(cfg => {
+            const names = (orgState[cfg.key] || []).map(item => item.name);
+            const filterEl = document.getElementById(cfg.filterId);
+            if (filterEl) {
+                const cur = filterEl.value;
+                filterEl.innerHTML = '';
+                const allOpt = document.createElement('option');
+                allOpt.value = '';
+                allOpt.textContent = cfg.filterAll;
+                filterEl.appendChild(allOpt);
+                names.forEach(n => {
+                    const o = document.createElement('option');
+                    o.value = n;
+                    o.textContent = n;
+                    filterEl.appendChild(o);
+                });
+                if (orgCsrf) {
+                    const otherOpt = document.createElement('option');
+                    otherOpt.value = '__other__';
+                    otherOpt.textContent = 'Other (Add New...)';
+                    filterEl.appendChild(otherOpt);
+                }
+                filterEl.value = names.includes(cur) ? cur : '';
+            }
+            document.querySelectorAll('.' + cfg.selectClass).forEach(sel => {
+                const cur = sel.value;
+                sel.innerHTML = '';
+                const blank = document.createElement('option');
+                blank.value = '';
+                blank.textContent = cfg.emptyOpt;
+                sel.appendChild(blank);
+                names.forEach(n => {
+                    const o = document.createElement('option');
+                    o.value = n;
+                    o.textContent = n;
+                    sel.appendChild(o);
+                });
+                if (cur && cur !== '__other__' && !names.includes(cur)) {
+                    const extra = document.createElement('option');
+                    extra.value = cur;
+                    extra.textContent = cur;
+                    sel.appendChild(extra);
+                }
+                if (orgCsrf) {
+                    const otherOpt = document.createElement('option');
+                    otherOpt.value = '__other__';
+                    otherOpt.textContent = 'Other (Add New...)';
+                    sel.appendChild(otherOpt);
+                }
+                sel.value = (cur && cur !== '__other__') ? cur : '';
+            });
+        });
+        renderOrgLists();
+        if (typeof refreshOrgCombos === 'function') refreshOrgCombos();
+    }
+
+    function showOrgAlert(msg, type = 'success') {
+        const box = document.getElementById('orgModalAlert');
+        if (!box) return;
+        box.className = 'alert py-2 px-3 small alert-' + (type === 'error' ? 'danger' : 'success');
+        box.textContent = msg;
+        box.classList.remove('d-none');
+    }
+
+    async function callOrgApi(params) {
+        const body = new URLSearchParams({ ...params, csrf: orgCsrf });
+        const res = await fetch('manage_employees.php?org_action=' + encodeURIComponent(params.org_action), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: body.toString()
+        });
+        const data = await res.json();
+        if (!res.ok || data.status !== 'success') {
+            throw new Error(data.message || 'Operation failed.');
+        }
+        return data.options;
+    }
+
+    function renderOrgLists() {
+        ['department', 'designation', 'section'].forEach(type => {
+            const tbody = document.getElementById('orgListBody_' + type);
+            if (!tbody) return;
+            const list = orgState[type] || [];
+            tbody.innerHTML = '';
+            if (list.length === 0) {
+                const tr = document.createElement('tr');
+                tr.innerHTML = '<td colspan="2" class="text-center text-muted py-3">No items added yet.</td>';
+                tbody.appendChild(tr);
+                return;
+            }
+            list.forEach(item => {
+                const tr = document.createElement('tr');
+                const tdName = document.createElement('td');
+                tdName.className = 'fw-medium text-dark';
+                tdName.textContent = item.name;
+                const tdAct = document.createElement('td');
+                tdAct.className = 'text-end text-nowrap';
+
+                const btnEdit = document.createElement('button');
+                btnEdit.type = 'button';
+                btnEdit.className = 'btn btn-outline-primary btn-sm py-0 px-2 me-1';
+                btnEdit.style.fontSize = '0.72rem';
+                btnEdit.textContent = 'Rename';
+                btnEdit.addEventListener('click', async () => {
+                    const nextName = prompt('Rename "' + item.name + '" to:', item.name);
+                    if (!nextName || nextName.trim() === '' || nextName.trim() === item.name) return;
+                    try {
+                        const updated = await callOrgApi({ org_action: 'rename', id: String(item.id), option_name: nextName.trim() });
+                        syncAllOrgDropdowns(updated);
+                        showOrgAlert('Renamed successfully. Existing employee records synced.');
+                    } catch (err) {
+                        showOrgAlert(err.message, 'error');
+                    }
+                });
+
+                const btnDel = document.createElement('button');
+                btnDel.type = 'button';
+                btnDel.className = 'btn btn-outline-danger btn-sm py-0 px-2';
+                btnDel.style.fontSize = '0.72rem';
+                btnDel.textContent = 'Delete';
+                btnDel.addEventListener('click', async () => {
+                    if (!confirm('Remove "' + item.name + '" from the master list?')) return;
+                    try {
+                        const updated = await callOrgApi({ org_action: 'delete', id: String(item.id) });
+                        syncAllOrgDropdowns(updated);
+                        showOrgAlert('Removed from master list.');
+                    } catch (err) {
+                        showOrgAlert(err.message, 'error');
+                    }
+                });
+
+                tdAct.appendChild(btnEdit);
+                tdAct.appendChild(btnDel);
+                tr.appendChild(tdName);
+                tr.appendChild(tdAct);
+                tbody.appendChild(tr);
+            });
+        });
+    }
+
+    renderOrgLists();
+
+    // Custom Searchable Dropdown UI (.org-combo) wrapping native selects
+    const orgCombos = [];
+    function refreshOrgCombos() {
+        orgCombos.forEach(c => c.rebuild());
+    }
+
+    function initOrgCombo(selectEl) {
+        if (!selectEl || selectEl.dataset.comboInit === '1') return;
+        selectEl.dataset.comboInit = '1';
+        selectEl.style.display = 'none';
+
+        const wrap = document.createElement('div');
+        wrap.className = 'org-combo';
+        selectEl.parentNode.insertBefore(wrap, selectEl);
+        wrap.appendChild(selectEl);
+
+        const trigger = document.createElement('button');
+        trigger.type = 'button';
+        trigger.className = 'org-combo-trigger';
+        const triggerText = document.createElement('span');
+        triggerText.className = 'text-truncate';
+        const caret = document.createElement('i');
+        caret.className = 'fa-solid fa-chevron-down org-combo-caret';
+        trigger.appendChild(triggerText);
+        trigger.appendChild(caret);
+
+        const menu = document.createElement('div');
+        menu.className = 'org-combo-menu';
+        const searchWrap = document.createElement('div');
+        searchWrap.className = 'org-combo-search-wrap';
+        const searchInput = document.createElement('input');
+        searchInput.type = 'text';
+        searchInput.className = 'org-combo-search';
+        searchInput.placeholder = 'Search...';
+        searchWrap.appendChild(searchInput);
+
+        const list = document.createElement('div');
+        list.className = 'org-combo-list';
+
+        const footer = document.createElement('div');
+        footer.className = 'org-combo-footer';
+        footer.style.flexShrink = '0';
+        const otherBtn = document.createElement('button');
+        otherBtn.type = 'button';
+        otherBtn.className = 'org-combo-other';
+        otherBtn.innerHTML = '<i class="fa-solid fa-plus"></i><span>Other (Add New...)</span>';
+        footer.appendChild(otherBtn);
+
+        menu.appendChild(searchWrap);
+        menu.appendChild(list);
+        menu.appendChild(footer);
+        wrap.appendChild(trigger);
+        document.body.appendChild(menu);
+
+        function positionMenu() {
+            const rect = trigger.getBoundingClientRect();
+            const menuWidth = Math.max(rect.width, 220);
+            const left = Math.min(rect.left, window.innerWidth - menuWidth - 12);
+            const spaceBelow = window.innerHeight - rect.bottom - 12;
+            const spaceAbove = rect.top - 12;
+            menu.style.width = menuWidth + 'px';
+            menu.style.left = Math.max(8, left) + 'px';
+            if (spaceBelow >= 210 || spaceBelow >= spaceAbove) {
+                menu.style.top = (rect.bottom + 4) + 'px';
+                menu.style.bottom = 'auto';
+                menu.style.maxHeight = Math.min(270, Math.max(150, spaceBelow)) + 'px';
+            } else {
+                menu.style.top = 'auto';
+                menu.style.bottom = (window.innerHeight - rect.top + 4) + 'px';
+                menu.style.maxHeight = Math.min(270, Math.max(150, spaceAbove)) + 'px';
+            }
+        }
+
+        function updateTriggerLabel() {
+            const selected = selectEl.options[selectEl.selectedIndex];
+            triggerText.textContent = selected ? selected.textContent : '';
+        }
+
+        function renderItems(q = '') {
+            const query = q.trim().toLowerCase();
+            list.innerHTML = '';
+            let hasOther = false;
+            let count = 0;
+            Array.from(selectEl.options).forEach(opt => {
+                if (opt.value === '__other__') {
+                    hasOther = true;
+                    return;
+                }
+                const label = opt.textContent || '';
+                if (query && !label.toLowerCase().includes(query)) return;
+                count++;
+                const item = document.createElement('button');
+                item.type = 'button';
+                item.className = 'org-combo-item' + (selectEl.value === opt.value ? ' active' : '');
+                item.textContent = label;
+                item.addEventListener('click', () => {
+                    selectEl.value = opt.value;
+                    selectEl.dispatchEvent(new Event('change', { bubbles: true }));
+                    updateTriggerLabel();
+                    menu.style.display = 'none';
+                    wrap.classList.remove('open');
+                });
+                list.appendChild(item);
+            });
+            if (count === 0) {
+                const empty = document.createElement('div');
+                empty.className = 'org-combo-empty';
+                empty.textContent = 'No match found';
+                list.appendChild(empty);
+            }
+            footer.style.display = hasOther ? '' : 'none';
+        }
+
+        otherBtn.addEventListener('click', () => {
+            menu.style.display = 'none';
+            wrap.classList.remove('open');
+            selectEl.value = '__other__';
+            selectEl.dispatchEvent(new Event('change', { bubbles: true }));
+            updateTriggerLabel();
+        });
+
+        trigger.addEventListener('click', e => {
+            e.stopPropagation();
+            const willOpen = !wrap.classList.contains('open');
+            document.querySelectorAll('.org-combo.open').forEach(el => {
+                el.classList.remove('open');
+                if (el._menuEl) el._menuEl.style.display = 'none';
+            });
+            if (willOpen) {
+                searchInput.value = '';
+                renderItems('');
+                positionMenu();
+                menu.style.display = 'flex';
+                wrap.classList.add('open');
+                setTimeout(() => searchInput.focus(), 20);
+            }
+        });
+        wrap._menuEl = menu;
+
+        searchInput.addEventListener('input', () => renderItems(searchInput.value));
+        searchInput.addEventListener('click', e => e.stopPropagation());
+        menu.addEventListener('click', e => e.stopPropagation());
+        selectEl.addEventListener('change', updateTriggerLabel);
+
+        const controller = {
+            rebuild: () => {
+                updateTriggerLabel();
+                renderItems(searchInput.value);
+            }
+        };
+        orgCombos.push(controller);
+        controller.rebuild();
+    }
+
+    document.addEventListener('click', () => {
+        document.querySelectorAll('.org-combo.open').forEach(el => {
+            el.classList.remove('open');
+            if (el._menuEl) el._menuEl.style.display = 'none';
+        });
+    });
+
+    ['filter_designation', 'filter_section', 'filter_department'].forEach(id => initOrgCombo(document.getElementById(id)));
+    document.querySelectorAll('.org-select-designation, .org-select-section, .org-select-department').forEach(initOrgCombo);
+
+    document.querySelectorAll('.org-add-form').forEach(form => {
+        form.addEventListener('submit', async e => {
+            e.preventDefault();
+            const type = form.dataset.type;
+            const input = form.querySelector('.org-new-input');
+            const val = input ? input.value.trim() : '';
+            if (!val) return;
+            try {
+                const updated = await callOrgApi({ org_action: 'add', option_type: type, option_name: val });
+                syncAllOrgDropdowns(updated);
+                if (input) input.value = '';
+                showOrgAlert('Added "' + val + '" successfully.');
+            } catch (err) {
+                showOrgAlert(err.message, 'error');
+            }
+        });
+    });
+
+    const quickModalEl = document.getElementById('quickAddOrgModal');
+    const quickForm = document.getElementById('quickAddOrgForm');
+    const quickInput = document.getElementById('quickAddOrgInput');
+    const quickTitle = document.getElementById('quickAddOrgTitle');
+    const quickLabel = document.getElementById('quickAddOrgLabel');
+    const quickErr = document.getElementById('quickAddOrgError');
+    let pendingOrgSelect = null;
+    let pendingOrgType = '';
+    let pendingPrevValue = '';
+
+    function bindOtherOptionHandler(selectEl, type, isFilter) {
+        if (!selectEl) return;
+        selectEl.dataset.prevVal = selectEl.value === '__other__' ? '' : selectEl.value;
+        selectEl.addEventListener('focus', () => {
+            if (selectEl.value !== '__other__') {
+                selectEl.dataset.prevVal = selectEl.value;
+            }
+        });
+        selectEl.addEventListener('change', () => {
+            if (selectEl.value !== '__other__') {
+                selectEl.dataset.prevVal = selectEl.value;
+                return;
+            }
+            if (!quickModalEl) {
+                selectEl.value = selectEl.dataset.prevVal || '';
+                return;
+            }
+            pendingOrgSelect = selectEl;
+            pendingOrgType = type;
+            pendingPrevValue = selectEl.dataset.prevVal || '';
+            const labelMap = { department: 'Department', designation: 'Designation', section: 'Section' };
+            const pretty = labelMap[type] || type;
+            quickTitle.textContent = 'Add New ' + pretty;
+            quickLabel.textContent = pretty + ' Name';
+            quickInput.value = '';
+            quickErr.classList.add('d-none');
+            selectEl.value = pendingPrevValue;
+            const m = bootstrap.Modal.getOrCreateInstance(quickModalEl);
+            m.show();
+            setTimeout(() => quickInput.focus(), 180);
+        });
+    }
+
+    bindOtherOptionHandler(document.getElementById('filter_designation'), 'designation', true);
+    bindOtherOptionHandler(document.getElementById('filter_section'), 'section', true);
+    bindOtherOptionHandler(document.getElementById('filter_department'), 'department', true);
+    document.querySelectorAll('.org-select-designation').forEach(s => bindOtherOptionHandler(s, 'designation', false));
+    document.querySelectorAll('.org-select-section').forEach(s => bindOtherOptionHandler(s, 'section', false));
+    document.querySelectorAll('.org-select-department').forEach(s => bindOtherOptionHandler(s, 'department', false));
+
+    if (document.getElementById('btn_reset')) {
+        document.getElementById('btn_reset').addEventListener('click', () => {
+            setTimeout(() => {
+                if (typeof refreshOrgCombos === 'function') refreshOrgCombos();
+            }, 0);
+        });
+    }
+    if (quickForm) {
+        quickForm.addEventListener('submit', async e => {
+            e.preventDefault();
+            const val = quickInput.value.trim();
+            if (!val || !pendingOrgType) return;
+            quickErr.classList.add('d-none');
+            try {
+                const updated = await callOrgApi({ org_action: 'add', option_type: pendingOrgType, option_name: val });
+                syncAllOrgDropdowns(updated);
+                if (pendingOrgSelect) {
+                    pendingOrgSelect.value = val;
+                    pendingOrgSelect.dataset.prevVal = val;
+                    if (pendingOrgSelect.id.startsWith('filter_') && typeof filterEmployees === 'function') {
+                        filterEmployees();
+                    }
+                }
+                bootstrap.Modal.getInstance(quickModalEl)?.hide();
+            } catch (err) {
+                quickErr.textContent = err.message;
+                quickErr.classList.remove('d-none');
+            }
+        });
+    }
+
+    document.querySelectorAll('.modal-draggable').forEach(modalEl => {
+        const dialog = modalEl.querySelector('.modal-dialog');
+        const header = modalEl.querySelector('.modal-header');
+        if (!dialog || !header) return;
+        let dragging = false, startX = 0, startY = 0, curX = 0, curY = 0;
+
+        header.addEventListener('mousedown', e => {
+            if (e.target.closest('button, a, input, select')) return;
+            dragging = true;
+            startX = e.clientX - curX;
+            startY = e.clientY - curY;
+        });
+        document.addEventListener('mousemove', e => {
+            if (!dragging) return;
+            curX = e.clientX - startX;
+            curY = e.clientY - startY;
+            dialog.style.transform = `translate(${curX}px, ${curY}px)`;
+        });
+        document.addEventListener('mouseup', () => {
+            dragging = false;
+        });
+        modalEl.addEventListener('hidden.bs.modal', () => {
+            curX = 0;
+            curY = 0;
+            dialog.style.transform = '';
+        });
+    });
+
     function currentFilterParams() {
         const params = new URLSearchParams();
         const map = {

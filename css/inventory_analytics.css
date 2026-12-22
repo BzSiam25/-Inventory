@@ -125,6 +125,39 @@
     cursor: not-allowed;
 }
 
+.ia-hover-tip {
+    position: fixed;
+    z-index: 2050;
+    pointer-events: none;
+    background: #193454;
+    color: #ffffff;
+    border-radius: 8px;
+    padding: 7px 11px;
+    font-size: 12px;
+    line-height: 1.35;
+    box-shadow: 0 8px 22px rgba(15, 23, 42, 0.22);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    display: none;
+    white-space: nowrap;
+}
+.ia-hover-tip .tip-row {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-weight: 600;
+}
+.ia-hover-tip .tip-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    flex-shrink: 0;
+}
+.ia-hover-tip .tip-sub {
+    font-size: 10.5px;
+    color: rgba(255, 255, 255, 0.78);
+    margin-top: 2px;
+}
+
 #csv,
 #activityCsv {
     background: var(--min-primary);
