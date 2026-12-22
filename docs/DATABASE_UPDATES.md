@@ -31,6 +31,20 @@ Run `php tools/maintenance/setup_asset_upgrades.php` for the intended database b
 
 Confirming an upgrade requires InnoDB for the asset, stock and upgrade tables. Use the existing stock and receiving migrations on installations that still have non-transactional tables. Confirm works on explicit stock records and keeps the original receipt and invoice. Old Stock sources must be available standalone components with working condition.
 
+## Device Component Exchange & Tracking
+
+Apply [asset_component_exchange.sql](../database/migrations/asset_component_exchange.sql) (all `InnoDB`) to enable persistent component tracking (`asset_components`), multi-event exchange batches (`asset_exchange_batches`), and the full component transfer/removal ledger (`asset_component_events`).
+
+- Tracks physical components (RAM, NVMe, SSD, HDD, Processor, GPU, Battery, Other) across **Device → Device** transfers, **Old Stock In**, **Scrap**, and **New Upgrade** installations.
+- If the migration is not yet applied, `asset_upgrades.php?view=exchange`, `employee_devices.php`, and `product_journey.php` fail gracefully without disrupting existing asset or upgrade workflows.
+
+## System Pause / Emergency Maintenance Mode
+
+Apply [system_pause.sql](../database/migrations/system_pause.sql) (or click **Pause System** once in `system_control.php` as Super Admin, which auto-installs the schema) to create `system_pause_state` and `system_pause_logs`.
+
+- `config.php` checks `inventory_enforce_system_pause($pdo)` on every web request and fails open cleanly if the tables are not yet migrated.
+- Super Admins retain full access and `super_admin_login.php` + `logout.php` stay whitelisted at all times.
+
 Always take a verified backup and test against a copy first. Commands run against the database selected by the application's configuration. Run them from the repository root with a PHP CLI that has PDO MySQL enabled.
 
 ## Additive module setup

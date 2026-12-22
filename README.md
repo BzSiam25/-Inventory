@@ -29,7 +29,10 @@ Opening a protected page while signed out shows a centered dialog. The navy grad
 - **Asset management** supports company inventories, category-specific Add, Edit and View forms, custom fields and spreadsheet imports.
 - **System Info** is a password-protected directory of saved asset and system information, with company and category filters and PDF or Excel export.
 - **Product Journey** traces a single device across purchases, assignments, transfers and repairs. It shows saved comments as **Usage Notes** and displays custody dates confirmed by handover records.
-- **Employee Devices** lists a person's currently assigned devices by Employee ID, with category totals and a printable report.
+- **Employee Devices** (`employee_devices.php`) searches by Employee ID, employee name, asset tag, product serial, or brand/model using live View-style autocomplete suggestions, displays full public device specifications on demand, and renders currently installed components (RAM, SSD, NVMe, etc.) as separate real-time rows beneath their host device.
+- **Asset Upgrades & Component Exchange** (`asset_upgrades.php`) supports hardware upgrades from New/Old Stock In (with View-style live device search) plus multi-event **Exchange & Transfer** across devices, Old Stock In, and Scrap with a complete **Component transfer history**.
+- **Universal Report** (`universal_report.php`) provides a minimalist print-ready A4 report builder (Landscape/Portrait, presets, signature block, and multi-sheet `.xlsx` export) replacing the retired `company_stock_report.php` module.
+- **System Pause** (`system_control.php`) lets Super Admins immediately pause the application (`503 Maintenance Mode`) for all non-Super Admin users during critical bug fixes while keeping Super Admin access and `super_admin_login.php` open.
 - **All Table Data** provides per-category records, recently opened categories, table search, column visibility and Excel or CSV export.
 - **Purchase History** shows available stock and assigned asset purchases, with linked requisition numbers and documents when recorded.
 - Product and email requisitions, multiple beneficiaries and department/office purchase targets.
@@ -39,7 +42,7 @@ Opening a protected page while signed out shows a centered dialog. The navy grad
 - Dedicated service requisitions (`service_requisition.php`) for equipment maintenance and vendor servicing.
 - Regular Stock In and Stock Out, purchase records and stock reports.
 - Person-to-person device transfers within an office, with recorded user history.
-- **Old Stock In** tracks each return, repair release and reassignment in a dedicated `old_stock_in` table. Employee issues appear in Stock Out with a **From Old Stock In** tag.
+- **Old Stock In** tracks each return, repair release, and reassignment in a dedicated `old_stock_in` table, with a two-module toggle separating **Devices** (assign to employee) and **Parts & Components** (assign RAM, SSD, HDD, etc. directly to a target device). Employee issues appear in Stock Out with a **From Old Stock In** tag.
 - Office transfers, recycle-bin recovery, employee directories and administrative logs.
 - Live refresh for stock availability, office counts and transfer lists (normally every 10 seconds).
 - **Bulk upload employee verification** (`bulk_employee_verification.php`) checks uploaded employee columns against `employee_info` and offers a per-sheet **Download Failed Rows** Excel export with row numbers and failure reasons.
@@ -51,7 +54,10 @@ Opening a protected page while signed out shows a centered dialog. The navy grad
 | --- | --- | --- |
 | System Info | Browse and export saved asset and system information | No |
 | Product Journey | Follow one asset's purchase, custody, transfers and service history | No |
-| Employee Devices | Search by Employee ID and print a current assignment report | No |
+| Employee Devices | Search by employee name/ID, asset tag, or serial; view full specs & installed components | No |
+| Asset Upgrades & Exchange | Upgrade devices from stock and transfer components across devices, Old Stock In & Scrap | Yes (upgrades) / No (exchange) |
+| Universal Report | Build and print/export A4 PDF or multi-sheet Excel inventory & activity reports | No |
+| System Pause (Super Admin) | Pause/resume non-Super Admin access during emergency maintenance | No |
 | All Table Data | Browse and export company and category records | No for browsing and export |
 | Purchase History | Find purchases, requisitions and documents | No for browsing and export |
 | Stock In | Receive newly purchased devices and shipments | Yes |

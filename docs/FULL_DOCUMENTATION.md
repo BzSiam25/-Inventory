@@ -102,7 +102,11 @@ Historically, the system maintained individual, disjointed database tables for e
 | `index.php` | Routing | Entry point; redirects unauthenticated visitors to `login.php` or authenticated users to `dashboard.php`. |
 | `login.php` / `process_login.php` | Authentication | Authenticates users against `admin` table; sets session variables (`user_id`, `role`, `company_code`). |
 | `logout.php` | Authentication | Destroys current session and redirects to login screen. |
-| `dashboard.php` | Analytics | Master executive dashboard showing asset counts, company breakdown, low stock warnings, and recent activity. |
+| `dashboard.php` / `inventory_analytics.php` | Analytics | Minimalist executive dashboard showing live inventory counts, status ring, category/department bars, and hyperlinked Office Activity cards. |
+| `universal_report.php` | Reporting | Minimalist print-ready A4 Universal Report builder (presets, selectable sections, A4 Portrait/Landscape, signature block, and multi-sheet `.xlsx` export). Replaces retired `company_stock_report.php`. |
+| `employee_devices.php` | Product Tracking | View-style live search across employee name/ID, asset tag, serial, and model; shows assigned devices, expandable full public specs, and separate real-time rows for installed components. |
+| `asset_upgrades.php` | Upgrades & Exchange | Hardware upgrades from New/Old Stock In plus multi-event **Exchange & Transfer** (`asset_exchange_helper.php`) and **Component transfer history**. |
+| `system_control.php` | Administration | Super Admin-only emergency **System Pause** console (`503 Maintenance Mode` for non-Super Admins, audit log, and sticky/floating pause indicator). |
 | `assets.php` / `manage_assets.php` | Asset Management | Core view for browsing, filtering, and managing serialized assets across companies and categories. |
 | `category.php` / `manage_categories.php` | Metadata | Creates, activates, and configures hardware categories and font icons. |
 | `category_template.php` | Category View | Universal dynamic template rendering category-specific asset views. |
@@ -853,9 +857,17 @@ A field on a single laptop applies only to that unit. **Delete Column** on a reg
 3. Return to the request. Add a decision note if needed, then choose **Approve and apply** or **Reject**. Approval applies the transfer after validation. Rejection preserves the current office. If the device changed while waiting, refresh and verify the latest details before proceeding.
 4. Use **Reviewed** to reopen the decision and history. Moderators can follow their own submissions under **My Operation Requests**. The sidebar count reflects requests the reviewer can decide.
 
-### Reconcile company stock
+### Reconcile company stock & Universal Report
 
-In **Product Tracking → Company Stock Report**, select an office and choose **Total products**, **Assigned to employees** or **Stock in**. Use the company breakdown to compare assigned, old and new quantities. Stock in combines Old Stock In and New Stock In. A count of all rows in `assets` can include devices outside the selected view. Compare reports for the same office and timestamp, then use **Export CSV** or **Print report**.
+Open **Product Tracking → Universal Report** (`universal_report.php`) to combine Executive KPIs, Office-wise Inventory Summary, Category Breakdown, Office Activity & Operations, Monthly Purchase Spend, Department Breakdown, and Detailed Asset Register into one report. Choose a quick preset (*Monthly Management Report*, *Full Inventory Audit*, *Procurement & Spend*) or customize sections, select A4 Landscape/Portrait, and click **Print / Save PDF** or **Export Excel**. (`company_stock_report.php` has been retired.)
+
+### Emergency System Pause (Super Admin)
+
+Open **Administration → System Pause** (`system_control.php`) to immediately pause the application (`HTTP 503` maintenance screen for HTML requests, `503` JSON for live polling/AJAX) for all Company Admins, Moderators, and guests during critical bug fixes. Super Admins retain full access, `super_admin_login.php` and `logout.php` stay whitelisted, and all pause/resume actions are logged in `system_pause_logs`.
+
+### Single Category Upload safeguards
+
+In **Upload & Import → Single Category** (`upload.php`), changing company/category or clicking **Remove file** resets stale workbook state, multi-sheet workbooks auto-match the selected category with an explicit sheet selector, and mismatched filenames/sheets/columns display a warning before preview.
 
 For installation errors, see [approval setup](DATABASE_UPDATES.md#approval-setup). For release checks, see [QA results](TESTING.md#approval-workflow-results).
 
