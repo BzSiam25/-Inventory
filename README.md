@@ -12,6 +12,12 @@ A PHP application for tracking IT devices, procurement and employee custody acro
 - [Access by role](docs/module-access.md) and [data ownership](docs/ARCHITECTURE.md) explain which records each workflow uses.
 - [Dashboard QA results](docs/TESTING.md#dashboard-and-company-directory) for `07e6578` show **4/4 checks passed** and **134 passed, 0 failed** in Full QA.
 
+## Login Required popup
+
+Opening a protected page while signed out shows a centered dialog. The navy gradient header pairs the Purbani logo with the **IT Inventory** project name. A lock icon appears above “You have to login first.” Select **Login** to open the sign-in page.
+
+[QA results for `6d81c55`](docs/TESTING.md#login-required-popup) show **4/4 checks passed** and **134 passed, 0 failed** in Full QA.
+
 ## Dashboard and Company Directory
 
 **Dashboard** (`dashboard.php`) now opens Inventory Analytics and refreshes every 15 seconds. Open **Company Directory** (`dashboard.php?view=companies`) for the previous Dashboard's company list, office totals and Open Inventory links. Accounts without Company Stock Report access land on Company Directory.

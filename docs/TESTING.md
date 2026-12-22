@@ -1,5 +1,12 @@
 # Testing
 
+## Login Required popup
+
+[GitHub Actions run 50965509980](https://github.com/BzSiam25/-Inventory/actions/runs/50965509980) verified [commit 6d81c55](https://github.com/BzSiam25/-Inventory/commit/6d81c55). **4/4 checks passed** across PHP 8.1, PHP 8.2, Docker build and Full QA. The isolated MariaDB and Chromium suite reported **134 passed, 0 failed**.
+
+- **HTTP regression check.** `tests/module_access_http.cjs` checks that a signed-out browser receives HTTP 401 with a no-store response, the dialog message and the login link. Background requests retain their plain-text response.
+- **Visual check.** Open a protected page while signed out at 320 × 568 and 1366 × 638. Confirm the centered popup shows the Purbani logo and **IT Inventory** name together on the navy gradient header without clipping. Check the lock icon and “You have to login first.” message, then use the full-width **Login** button to reach the sign-in page.
+
 ## Dashboard and Company Directory
 
 [GitHub Actions run 50788842205](https://github.com/BzSiam25/-Inventory/actions/runs/50788842205) verified commit [07e6578](https://github.com/BzSiam25/-Inventory/commit/07e6578). **4/4 checks passed** including PHP 8.1, PHP 8.2, Docker build and Full QA in isolated MariaDB and Chromium. **Full QA recorded 134 passed, 0 failed.**
