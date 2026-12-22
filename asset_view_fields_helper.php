@@ -9,6 +9,30 @@ function asset_view_form_fields(string $source, array $records): array {
         foreach($records as $row){$value=$row[$name]??null;if(is_scalar($value)&&trim((string)$value)!=='')$exists=true;$values[]=is_scalar($value)?(string)$value:'';}
         if($exists)$fields[]=['name'=>$name,'label'=>$label,'values'=>$values];
     }
+    foreach (['assigned_by' => 'Assigned By', 'last_updated_by' => 'Last Updated By'] as $auditKey => $auditLabel) {
+        $values = [];
+        $exists = false;
+        foreach ($records as $row) {
+            $raw = $row[$auditKey] ?? null;
+            if (is_string($raw)) {
+                $decoded = json_decode($raw, true);
+                if (is_array($decoded)) $raw = $decoded;
+            }
+            $formatted = '';
+            if (is_array($raw)) {
+                $nm = trim((string)($raw['name'] ?? ''));
+                $eid = trim((string)($raw['emp_id'] ?? ''));
+                $formatted = $nm !== '' && $eid !== '' ? "$nm ($eid)" : ($nm !== '' ? $nm : $eid);
+            } elseif (is_scalar($raw)) {
+                $formatted = trim((string)$raw);
+            }
+            if ($formatted !== '') $exists = true;
+            $values[] = $formatted;
+        }
+        if ($exists) {
+            $fields[] = ['name' => $auditKey, 'label' => $auditLabel, 'values' => $values];
+        }
+    }
     return $fields;
 }
 

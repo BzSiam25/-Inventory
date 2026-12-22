@@ -452,7 +452,11 @@ if (!function_exists('get_product_complete_journey')) {
         }
 
         // Event: Asset Registration & Hardware Specs
+        // Event(s): Registration
         $reg_date = $asset['purchase_date'] ?? ($asset['created_at'] ?? ($stock_in['created_at'] ?? ''));
+        require_once __DIR__ . '/operation_audit_helper.php';
+        $regBy = inventory_format_operator($asset_custom['created_by'] ?? ($asset['emp_id'] ?? ''),
+            inventory_resolve_operator_names($pdo, [$asset_custom['created_by']['emp_id'] ?? ($asset['emp_id'] ?? '')]));
         $timeline_events[] = [
             'type' => 'registration',
             'title' => 'Asset Registration',
@@ -467,7 +471,8 @@ if (!function_exists('get_product_complete_journey')) {
                 'Hardware S/N' => $hw_serial ?: 'N/A',
                 'Brand / Model' => $brand_model,
                 'Category' => $category_name,
-                'Company' => $registration_company ?: 'Not recorded'
+                'Company' => $registration_company ?: 'Not recorded',
+                'Registered By' => $regBy ?: 'Not recorded',
             ] + journey_registration_user($pdo, $receipt),
             'specs' => $specs
         ];
@@ -476,13 +481,18 @@ if (!function_exists('get_product_complete_journey')) {
         $timeline_events = array_merge($timeline_events, journey_transfer_events(
             $transfers,
             (int)($asset['id'] ?? 0),
-            array_keys(get_factory_names())
+            array_keys(get_factory_names()),
+            $pdo
         ));
 
         // Event(s): Repairs & Maintenance
         foreach ($repairs as $r) {
             $r_date = $r['repair_date'] ?: ($r['created_at'] ?? '');
             $recorded = journey_recorded_datetime($r['created_at'] ?? '');
+            $repBy = inventory_format_operator(
+                ['emp_id' => $r['performed_by'] ?? '', 'name' => $r['performed_by_name'] ?? ''],
+                !empty($r['performed_by']) ? inventory_resolve_operator_names($pdo, [$r['performed_by']]) : []
+            );
             $timeline_events[] = [
                 'type' => 'repair',
                 'title' => 'Repair & Maintenance',
@@ -499,6 +509,7 @@ if (!function_exists('get_product_complete_journey')) {
                 'details' => [
                     'Issue Description' => $r['issue_description'] ?: 'Maintenance',
                     'Repair Cost' => !empty($r['cost']) ? '৳ ' . number_format((float)$r['cost'], 2) : 'N/A',
+                    'Recorded By' => $repBy ?: 'Not recorded',
                     'Remarks' => $r['remarks'] ?: '',
                     'Receipt File' => $r['receipt_file'] ?: ''
                 ],
@@ -776,7 +787,7 @@ function journey_same_day_time(string $eventDate, ?DateTimeImmutable $recorded):
 function journey_asset_upgrades(PDO $pdo, int $assetId): array
 {
     try {
-        $query = $pdo->prepare('SELECT u.id, u.company_code, u.performed_at, u.recorded_at, p.component_type,
+        $query = $pdo->prepare('SELECT u.id, u.company_code, u.performed_at, u.recorded_at, u.recorded_by, p.component_type,
             p.before_spec, p.after_spec FROM asset_upgrades u JOIN asset_upgrade_components p ON p.upgrade_id = u.id
             WHERE u.target_asset_id = ? ORDER BY u.performed_at, u.id, p.id');
         $query->execute([$assetId]);
@@ -786,8 +797,11 @@ function journey_asset_upgrades(PDO $pdo, int $assetId): array
         }
         throw $error;
     }
+    require_once __DIR__ . '/operation_audit_helper.php';
+    $rows = $query->fetchAll(PDO::FETCH_ASSOC);
+    $opNames = inventory_resolve_operator_names($pdo, array_column($rows, 'recorded_by'));
     $events = [];
-    foreach ($query->fetchAll(PDO::FETCH_ASSOC) as $row) {
+    foreach ($rows as $row) {
         $id = (int)$row['id'];
         $performed = journey_recorded_datetime($row['performed_at']);
         $events[$id] ??= [
@@ -797,7 +811,10 @@ function journey_asset_upgrades(PDO $pdo, int $assetId): array
             'icon' => 'fas fa-microchip', 'badge' => 'Upgraded',
             'badge_class' => 'bg-primary-subtle text-primary border border-primary-subtle',
             'summary' => 'Component upgrade recorded in ' . $row['company_code'],
-            'details' => [], 'action_label' => 'Open Upgrade Record',
+            'details' => [
+                'Upgraded By' => inventory_format_operator($row['recorded_by'] ?? '', $opNames) ?: 'Not recorded',
+            ],
+            'action_label' => 'Open Upgrade Record',
             'action_url' => inventory_can_module($pdo, 'asset_upgrades') && check_company_access($row['company_code'])
                 ? 'asset_upgrades.php?' . http_build_query(['record' => $id, 'company' => $row['company_code']]) : '',
         ];
@@ -826,8 +843,10 @@ function journey_component_exchanges(PDO $pdo, int $assetId): array
         throw $error;
     }
 
+    $rows = $query->fetchAll(PDO::FETCH_ASSOC);
+    $opNames = inventory_resolve_operator_names($pdo, array_column($rows, 'recorded_by'));
     $events = [];
-    foreach ($query->fetchAll(PDO::FETCH_ASSOC) as $row) {
+    foreach ($rows as $row) {
         $id = (int)$row['id'];
         $performed = journey_recorded_datetime($row['performed_at']);
         $isOutgoing = (int)$row['from_asset_id'] === $assetId;
@@ -878,6 +897,10 @@ function journey_component_exchanges(PDO $pdo, int $assetId): array
         if ($row['reason'] !== '') {
             $details['Reason'] = $row['reason'];
         }
+        $actorLabel = inventory_format_operator($row['recorded_by'] ?? '', $opNames);
+        if ($actorLabel !== '') {
+            $details['Performed By'] = $actorLabel;
+        }
 
         $events[] = [
             'type' => 'component_exchange',
@@ -909,7 +932,7 @@ function journey_timeline_order(array $event): array {
     return [substr((string)$event['date'], 0, 10), $time, $displayOrder[$type] ?? 7, $event['source_id'] ?? 0];
 }
 
-function journey_transfer_events(array $transfers, int $assetId, array $officeCodes): array {
+function journey_transfer_events(array $transfers, int $assetId, array $officeCodes, ?PDO $pdo = null): array {
     $knownOffices = array_map('strtoupper', $officeCodes);
     $movements = [];
     $ledgerDate = static function ($value): string {
@@ -941,6 +964,7 @@ function journey_transfer_events(array $transfers, int $assetId, array $officeCo
             'from' => is_array($details['from'] ?? null) ? $details['from'] : [],
             'to' => is_array($details['to'] ?? null) ? $details['to'] : [],
             'event' => $details['event'] ?? '',
+            'performed_by' => $details['performed_by'] ?? ($row['emp_id'] ?? ''),
             'date' => $date,
             'recorded' => $recorded,
             'recorded_timestamp' => $recorded?->getTimestamp(),
@@ -1000,6 +1024,12 @@ function journey_transfer_events(array $transfers, int $assetId, array $officeCo
                 'Received On' => $date !== '' ? date('d M Y', strtotime($date)) : '',
             ],
         ];
+        require_once __DIR__ . '/operation_audit_helper.php';
+        $actorRaw = $movement['performed_by'] ?? '';
+        $actorNames = ($pdo instanceof PDO && is_scalar($actorRaw) && $actorRaw !== '')
+            ? inventory_resolve_operator_names($pdo, [(string)$actorRaw])
+            : [];
+        $performedByLabel = inventory_format_operator($actorRaw, $actorNames);
         $events[] = [
             'type' => 'transfer',
             'title' => $title,
@@ -1012,6 +1042,7 @@ function journey_transfer_events(array $transfers, int $assetId, array $officeCo
             'badge' => 'Transferred',
             'badge_class' => 'bg-warning-subtle text-warning border border-warning-subtle',
             'summary' => $fromOffice !== '' && $destination !== '' ? "$fromOffice → $destination" : 'Transfer recorded',
+            'details' => $performedByLabel !== '' ? ['Performed By' => $performedByLabel] : [],
             'transfer_cards' => $cards,
             'recorded_at' => $movement['recorded']?->format('d M Y, H:i:s') ?? '',
         ];

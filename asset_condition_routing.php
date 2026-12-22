@@ -1,5 +1,7 @@
 <?php
 
+require_once __DIR__ . '/operation_audit_helper.php';
+
 function asset_condition_destination(mixed $condition): ?string
 {
     if (!is_string($condition)) return null;
@@ -88,12 +90,17 @@ function route_asset_condition(PDO $pdo, int $id, int $selectedStockId = 0): ?st
     if ($existingCompany !== false && employee_company_code((string)$existingCompany) !== $company) {
         throw new RuntimeException('The asset tag already has a Scrap record in another office.');
     }
+    $op = inventory_current_operator($pdo);
     if ($existingCompany === false) {
         $snapshot = array_replace($fields, array_filter($asset, static fn($value) => $value !== null && $value !== ''));
         unset($snapshot['id']);
         $snapshot['company_code'] = $company;
         $snapshot['unique_code'] = $snapshot['unique_code'] ?? $asset['short_name'] ?? 'OTH';
         $snapshot['location'] = $company;
+        if (inventory_operation_column_exists($pdo, 'scrap', 'scrapped_by')) {
+            $snapshot['scrapped_by'] = $op['emp_id'];
+            $snapshot['scrapped_by_name'] = $op['name'];
+        }
         if (!insert_binned_or_scrapped_record($pdo, 'scrap', $snapshot, false)) {
             throw new RuntimeException('Could not create the Scrap record.');
         }
@@ -104,10 +111,22 @@ function route_asset_condition(PDO $pdo, int $id, int $selectedStockId = 0): ?st
     }
     $event = ['event'=>'asset_condition_scrap', 'asset_id'=>$id, 'category_id'=>(int)$asset['category_id'],
         'handover_date'=>$date, 'source_module'=>'asset_condition', 'destination_module'=>'scrap',
-        'condition'=>$asset['present_condition'], 'from'=>internal_asset_holder($fields)];
+        'condition'=>$asset['present_condition'], 'from'=>internal_asset_holder($fields),
+        'performed_by'=>$op];
     $pdo->prepare('INSERT INTO transfer_history (transfer_date,transfer_datetime,from_company_code,to_location,category,purbani_serial_number,serial_no,emp_id,internal_transfer_details)
-        VALUES (NOW(),NOW(),?,?,?,?,?,?,?)')->execute([$company,$company,$asset['slug'],$tag,(int)$asset['serial_no'],$_SESSION['emp_id'] ?? '0',json_encode($event,JSON_THROW_ON_ERROR)]);
+        VALUES (NOW(),NOW(),?,?,?,?,?,?,?)')->execute([$company,$company,$asset['slug'],$tag,(int)$asset['serial_no'],$op['emp_id'] ?: ($_SESSION['emp_id'] ?? '0'),json_encode($event,JSON_THROW_ON_ERROR)]);
     $pdo->prepare('UPDATE assets SET scrap_flag=1,updated_at=NOW() WHERE id=?')->execute([$id]);
+    inventory_asset_audit_stamp($pdo, $id, ['last_updated_by'], $op);
+    inventory_record_operation($pdo, [
+        'company_code' => $company,
+        'module' => 'scrap',
+        'action' => 'scrap',
+        'target_type' => 'asset',
+        'target_id' => $id,
+        'target_tag' => $tag,
+        'summary' => "Moved $tag to Scrap",
+        'metadata' => ['condition' => $asset['present_condition'] ?? 'Out of Order'],
+    ]);
     return $destination;
 }
 

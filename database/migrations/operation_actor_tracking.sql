@@ -1,0 +1,21 @@
+CREATE TABLE IF NOT EXISTS operation_audit_logs (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    company_code VARCHAR(100) NOT NULL DEFAULT '',
+    module VARCHAR(64) NOT NULL,
+    action VARCHAR(64) NOT NULL,
+    target_type VARCHAR(32) NOT NULL DEFAULT 'asset',
+    target_id INT NULL,
+    target_tag VARCHAR(150) NOT NULL DEFAULT '',
+    actor_emp_id VARCHAR(100) NOT NULL DEFAULT '',
+    actor_name VARCHAR(255) NOT NULL DEFAULT '',
+    actor_role VARCHAR(64) NOT NULL DEFAULT '',
+    recipient_emp_id VARCHAR(100) NOT NULL DEFAULT '',
+    recipient_name VARCHAR(255) NOT NULL DEFAULT '',
+    summary VARCHAR(500) NOT NULL DEFAULT '',
+    metadata_json LONGTEXT NULL,
+    created_at DATETIME NOT NULL,
+    KEY idx_op_audit_target (target_type, target_id, created_at, id),
+    KEY idx_op_audit_tag (target_tag, created_at, id),
+    KEY idx_op_audit_actor (actor_emp_id, created_at, id),
+    KEY idx_op_audit_scope (company_code, module, created_at, id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

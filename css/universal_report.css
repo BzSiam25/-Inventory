@@ -263,7 +263,7 @@
 @media print {
     .sidebar-column, .sidebar-backdrop, .inventory-sidebar-resizer, .no-print, #superAdminSystemPausedBar { display: none !important; }
     .ur-body > .container-fluid > .row { display: block; }
-    .ur-page { width: 100% !important; max-width: 100% !important; padding: 0 !important; background: #fff !important; min-height: 0; }
+    .ur-page { width: 100% !important; max-width: 100% !important; padding: 10mm !important; background: #fff !important; min-height: 0; }
     .ur-workspace { max-width: none; }
     .ur-sheet { border: 0; border-radius: 0; box-shadow: none; padding: 0; }
     .ur-section { break-inside: auto; }

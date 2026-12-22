@@ -175,6 +175,38 @@ $stockHistory = ($per_page_param === 'all')
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="css/stock_out.css?v=<?= filemtime(__DIR__ . '/css/stock_out.css') ?>">
+    <link rel="stylesheet" href="css/universal_report.css?v=<?= filemtime(__DIR__ . '/css/universal_report.css') ?>">
+    <style>
+        @page { size: A4 landscape; margin: 0 !important; }
+        @media print {
+            .sidebar-column, .sidebar-backdrop, .inventory-sidebar-resizer, #superAdminSystemPausedBar, .modal, .modal-backdrop {
+                display: none !important;
+            }
+            body.stock-out-page,
+            body.stock-out-page > .container-fluid > .row {
+                display: block !important;
+                background: #fff !important;
+            }
+            #stockOutWorkspace {
+                width: 100% !important;
+                max-width: 100% !important;
+                padding: 10mm !important;
+                margin: 0 !important;
+                height: auto !important;
+                overflow: visible !important;
+            }
+            #stockOutWorkspace > :not(.so-print-sheet) {
+                display: none !important;
+            }
+            .so-print-sheet {
+                display: block !important;
+                border: 0 !important;
+                border-radius: 0 !important;
+                box-shadow: none !important;
+                padding: 0 !important;
+            }
+        }
+    </style>
 </head>
 <body class="stock-out-page">
 <div class="container-fluid p-0">
@@ -230,6 +262,9 @@ $stockHistory = ($per_page_param === 'all')
                     <a href="<?= htmlspecialchars($export_url) ?>" class="so-btn so-btn-primary" id="exportStockOut" title="Export current filtered list to CSV">
                         <i class="fas fa-file-csv"></i> Export CSV
                     </a>
+                    <button type="button" onclick="window.print()" class="so-btn" id="printStockOutBtn" title="Print Stock Out Report (A4 Universal Format)">
+                        <i class="fas fa-print text-primary"></i> Print Report
+                    </button>
                 </div>
             </header>
 
@@ -289,7 +324,7 @@ $stockHistory = ($per_page_param === 'all')
                         <div class="so-filter-item">
                             <label for="stockSource" class="so-filter-label">Stock source</label>
                             <select name="source" id="stockSource" class="form-select so-form-select" title="Filter by New Stock In or Old Stock In">
-                                <option value="all" <?= $source_filter === 'all' ? 'selected' : '' ?>>All Sources (New + Old)</option>
+                                <option value="all" <?= $source_filter === 'all' ? 'selected' : '' ?>>All Sources</option>
                                 <option value="new_stock" <?= $source_filter === 'new_stock' ? 'selected' : '' ?>>New Stock In</option>
                                 <option value="old_stock" <?= $source_filter === 'old_stock' ? 'selected' : '' ?>>Old Stock In</option>
                             </select>
@@ -581,6 +616,131 @@ $stockHistory = ($per_page_param === 'all')
                     <?php endif; ?>
                 </div>
             </div>
+
+            <!-- Printable A4 Report Sheet (Universal Report Format) -->
+            <?php
+            $printScopeLabel = $selected_company === 'ALL'
+                ? 'All Companies (' . count($all_companies) . ')'
+                : ($selected_company . ' — ' . ($company_names_map[$selected_company] ?? $selected_company));
+            $printSourceLabel = match ($source_filter) {
+                'new_stock' => 'New Stock In',
+                'old_stock' => 'Old Stock In',
+                default => 'All Sources (New + Old)',
+            };
+            $printPeriodLabel = ($start_date !== '' || $end_date !== '')
+                ? (($start_date !== '' ? $start_date : 'Start') . ' to ' . ($end_date !== '' ? $end_date : 'Present'))
+                : 'All Dates';
+            $printActor = trim((string)($_SESSION['name'] ?? $_SESSION['user_name'] ?? $_SESSION['emp_id'] ?? 'System'));
+            $printFilteredUnits = array_sum(array_map(static fn(array $r): int => (int)($r['quantity'] ?? 0), $allFilteredRows));
+            ?>
+            <article class="ur-sheet so-print-sheet d-none d-print-block" aria-label="Printable Stock Out Report">
+                <header class="ur-sheet-header">
+                    <div class="ur-brand">
+                        <img src="img/logo_purbani.png" alt="Purbani Group" class="ur-logo" onerror="this.hidden=true">
+                        <div>
+                            <p class="ur-org">PURBANI GROUP · IT ASSET MANAGEMENT</p>
+                            <h2>Stock Out Ledger Report</h2>
+                        </div>
+                    </div>
+                    <dl class="ur-sheet-meta">
+                        <div><dt>Office Scope</dt><dd><?= htmlspecialchars($printScopeLabel) ?></dd></div>
+                        <div><dt>Stock Source</dt><dd><?= htmlspecialchars($printSourceLabel) ?></dd></div>
+                        <div><dt>Activity Period</dt><dd><?= htmlspecialchars($printPeriodLabel) ?></dd></div>
+                        <?php if ($category_filter !== ''): ?>
+                        <div><dt>Category</dt><dd><?= htmlspecialchars($category_filter) ?></dd></div>
+                        <?php endif; ?>
+                        <div><dt>Generated By</dt><dd><?= htmlspecialchars($printActor) ?></dd></div>
+                        <div><dt>Generated At</dt><dd><?= htmlspecialchars(date('d M Y, h:i A')) ?></dd></div>
+                    </dl>
+                </header>
+
+                <section class="ur-section">
+                    <h3>1. Executive KPI Summary</h3>
+                    <div class="ur-kpi-grid">
+                        <div class="ur-kpi ur-kpi-total"><span>Total Stocked Out</span><strong><?= number_format($total_units_dispatched) ?></strong></div>
+                        <div class="ur-kpi"><span>From New Stock In</span><strong><?= number_format($new_stock_units) ?></strong></div>
+                        <div class="ur-kpi"><span>From Old Stock In</span><strong><?= number_format($old_stock_units) ?></strong></div>
+                        <div class="ur-kpi"><span>Issued This Month</span><strong><?= number_format($month_units_dispatched) ?></strong></div>
+                        <div class="ur-kpi ur-kpi-spend"><span>Filtered Records</span><strong><?= number_format($filtered_count) ?></strong></div>
+                    </div>
+                </section>
+
+                <section class="ur-section">
+                    <h3>2. Stock Out Dispatch Ledger <small>(<?= number_format($filtered_count) ?> records)</small></h3>
+                    <?php if (!empty($allFilteredRows)): ?>
+                    <div class="ur-table-wrap">
+                        <table class="ur-table ur-table-compact">
+                            <thead>
+                                <tr>
+                                    <th>#</th>
+                                    <th>Issue Date</th>
+                                    <th>Source</th>
+                                    <th>Product &amp; Model</th>
+                                    <th>Tag / Serial</th>
+                                    <th>Category</th>
+                                    <th>Company</th>
+                                    <th class="num">Qty</th>
+                                    <th>Received By</th>
+                                    <th>Issued By</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <?php foreach ($allFilteredRows as $idx => $pr):
+                                    $prDate = !empty($pr['out_date']) ? date('d M Y', strtotime($pr['out_date'])) : '—';
+                                    $prTag = trim((string)($pr['purbani_serial_number'] ?: $pr['current_asset_tag'] ?: ''));
+                                    $prHw = trim((string)($pr['hardware_serial'] ?: ''));
+                                    $prRec = trim((string)($pr['receiver_name'] ?: 'Unknown'));
+                                    $prEmp = trim((string)($pr['emp_id'] ?: ''));
+                                    $prDept = trim((string)($pr['receiver_department'] ?: ''));
+                                ?>
+                                <tr>
+                                    <td class="ur-mono"><?= $idx + 1 ?></td>
+                                    <td class="ur-mono"><?= htmlspecialchars($prDate) ?></td>
+                                    <td><?= htmlspecialchars($pr['source_label'] ?? '') ?></td>
+                                    <td>
+                                        <strong><?= htmlspecialchars($pr['product_name'] ?: 'Device') ?></strong>
+                                        <?php if (!empty($pr['brand_model'])): ?>
+                                            <br><small><?= htmlspecialchars($pr['brand_model']) ?></small>
+                                        <?php endif; ?>
+                                    </td>
+                                    <td class="ur-mono">
+                                        <?= $prTag !== '' ? htmlspecialchars($prTag) : '' ?>
+                                        <?= ($prTag !== '' && $prHw !== '') ? '<br>' : '' ?>
+                                        <?= $prHw !== '' ? '<small>S/N: ' . htmlspecialchars($prHw) . '</small>' : ($prTag === '' ? '—' : '') ?>
+                                    </td>
+                                    <td><?= htmlspecialchars($pr['category'] ?: 'General') ?></td>
+                                    <td><span class="ur-code"><?= htmlspecialchars($pr['company_code'] ?: 'HO') ?></span></td>
+                                    <td class="num"><?= (int)($pr['quantity'] ?? 1) ?></td>
+                                    <td>
+                                        <?= htmlspecialchars($prRec) ?>
+                                        <?php if ($prEmp !== '' || $prDept !== ''): ?>
+                                            <br><small><?= htmlspecialchars(implode(' · ', array_filter([$prEmp ? 'ID: ' . $prEmp : '', $prDept]))) ?></small>
+                                        <?php endif; ?>
+                                    </td>
+                                    <td><?= htmlspecialchars($pr['recorded_by'] ?: '—') ?></td>
+                                </tr>
+                                <?php endforeach; ?>
+                            </tbody>
+                            <tfoot>
+                                <tr>
+                                    <td colspan="7">Total Filtered Dispatches</td>
+                                    <td class="num"><?= number_format($printFilteredUnits) ?></td>
+                                    <td colspan="2"></td>
+                                </tr>
+                            </tfoot>
+                        </table>
+                    </div>
+                    <?php else: ?>
+                    <p class="ur-empty">No stock out records match the selected filters.</p>
+                    <?php endif; ?>
+                </section>
+
+                <footer class="ur-signatures">
+                    <div class="ur-sig-col"><span>Prepared By</span><small>IT Operations / Store</small></div>
+                    <div class="ur-sig-col"><span>Reviewed By</span><small>IT Manager / Admin</small></div>
+                    <div class="ur-sig-col"><span>Approved By</span><small>Head of IT / Management</small></div>
+                </footer>
+            </article>
 
         </main>
     </div>

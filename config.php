@@ -2118,8 +2118,17 @@ if (!function_exists('record_stock_out_assignment')) {
             }
 
             // 4. Insert into stock_out history table
-            $stmt_out = $pdo->prepare("INSERT INTO stock_out (product_id, quantity, out_date, emp_id, remarks, company_code) VALUES (?, 1, ?, ?, ?, ?)");
-            $stmt_out->execute([$product_id, $out_date, $emp_val, $remarks, $company_code]);
+            if (is_file(__DIR__ . '/operation_audit_helper.php')) {
+                require_once __DIR__ . '/operation_audit_helper.php';
+            }
+            if (function_exists('inventory_operation_column_exists') && inventory_operation_column_exists($pdo, 'stock_out', 'issued_by')) {
+                $op = inventory_current_operator($pdo);
+                $stmt_out = $pdo->prepare("INSERT INTO stock_out (product_id, quantity, out_date, emp_id, remarks, company_code, issued_by, issued_by_name) VALUES (?, 1, ?, ?, ?, ?, ?, ?)");
+                $stmt_out->execute([$product_id, $out_date, $emp_val, $remarks, $company_code, $op['emp_id'], $op['name']]);
+            } else {
+                $stmt_out = $pdo->prepare("INSERT INTO stock_out (product_id, quantity, out_date, emp_id, remarks, company_code) VALUES (?, 1, ?, ?, ?, ?)");
+                $stmt_out->execute([$product_id, $out_date, $emp_val, $remarks, $company_code]);
+            }
 
             if($ownsTransaction)$pdo->commit();else $pdo->exec("RELEASE SAVEPOINT assignment_stockout");
             return true;

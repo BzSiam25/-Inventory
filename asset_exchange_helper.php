@@ -651,28 +651,38 @@ function asset_exchange_insert_scrap(
         . ($event['reason'] !== '' ? ' | Reason: ' . $event['reason'] : '')
     );
 
+    require_once __DIR__ . '/operation_audit_helper.php';
+    $op = inventory_current_operator($pdo);
+    $hasScrapActor = inventory_operation_column_exists($pdo, 'scrap', 'scrapped_by');
+    $scrapCols = $hasScrapActor ? ', scrapped_by, scrapped_by_name' : '';
+    $scrapPlaceholders = $hasScrapActor ? ', ?, ?' : '';
+    $scrapParams = [
+        $office,
+        asset_exchange_type_short_code($event['component_type']),
+        $candidate,
+        $itemName,
+        $event['brand_model'],
+        $event['spec_label'],
+        $comment,
+        substr((string)$event['serial_number'], 0, 50),
+        'Extracted from ' . ($sourceSummary['tag'] ?: ('Asset #' . $sourceSummary['id'])),
+        (string)($sourceSummary['employee']['holder_label'] ?? ''),
+        (string)($sourceSummary['employee']['emp_name'] ?? ''),
+        (string)($sourceSummary['employee']['emp_dept'] ?? ''),
+        $office,
+        $performedAt,
+    ];
+    if ($hasScrapActor) {
+        $scrapParams[] = $op['emp_id'];
+        $scrapParams[] = $op['name'];
+    }
     asset_upgrade_query(
         $pdo,
         "INSERT INTO scrap (company_code, unique_code, purbani_serial_number, item_name, brand_model,
          specification, present_condition, comments, prd_serial_number, h_w_replace_history,
-         existing_user, existing_user_name, existing_dept, existing_company, date_and_time)
-         VALUES (?, ?, ?, ?, ?, ?, 'Scrap', ?, ?, ?, ?, ?, ?, ?, ?)",
-        [
-            $office,
-            asset_exchange_type_short_code($event['component_type']),
-            $candidate,
-            $itemName,
-            $event['brand_model'],
-            $event['spec_label'],
-            $comment,
-            substr((string)$event['serial_number'], 0, 50),
-            'Extracted from ' . ($sourceSummary['tag'] ?: ('Asset #' . $sourceSummary['id'])),
-            (string)($sourceSummary['employee']['holder_label'] ?? ''),
-            (string)($sourceSummary['employee']['emp_name'] ?? ''),
-            (string)($sourceSummary['employee']['emp_dept'] ?? ''),
-            $office,
-            $performedAt,
-        ]
+         existing_user, existing_user_name, existing_dept, existing_company, date_and_time$scrapCols)
+         VALUES (?, ?, ?, ?, ?, ?, 'Scrap', ?, ?, ?, ?, ?, ?, ?, ?$scrapPlaceholders)",
+        $scrapParams
     );
 
     return $candidate;

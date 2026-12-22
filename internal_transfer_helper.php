@@ -80,9 +80,33 @@ function process_internal_asset_transfer($pdo,int $asset_id,string $company,stri
         }
         $fields=array_merge($fields,['existing_user'=>$after['name'],'existing_user_name'=>$after['name'],'existing_user_id'=>$after['emp_id'],'existing_user_designation'=>$after['designation'],'existing_dept'=>$after['department'],'existing_section'=>$after['section'],'existing_company'=>$company,'existing_user_email'=>$after['email'],'existing_user_joining_date'=>$after['date_of_joining'],'purchase_for'=>$after['name'],'allocation_scope'=>'employee','old_user'=>$before['name'],'assign_date'=>$date]);
         // Procurement beneficiary and specifications stay intact; only current custody changes.
+        $op = null;
+        if (is_file(__DIR__ . '/operation_audit_helper.php')) {
+            require_once __DIR__ . '/operation_audit_helper.php';
+            $op = inventory_current_operator($pdo);
+            $fields['assigned_by'] = $op;
+            $fields['last_updated_by'] = $op;
+        }
         $pdo->prepare('UPDATE assets SET custom_fields=?,updated_at=NOW() WHERE id=?')->execute([json_encode($fields,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR),$asset_id]);
         $details=['asset_id'=>$asset_id,'item_name'=>$asset['item_name'],'brand_model'=>$asset['brand_model'],'hardware_serial'=>$asset['prd_serial_number'],'from'=>$before,'to'=>$after,'handover_date'=>$date,'note'=>$note];
+        if ($op !== null) {
+            $details['performed_by'] = $op;
+        }
         $pdo->prepare('INSERT INTO transfer_history (transfer_date,transfer_datetime,from_company_code,to_location,category,purbani_serial_number,serial_no,emp_id,internal_transfer_details) VALUES (NOW(),NOW(),?,?,?,?,?,?,?)')->execute([$company,$company,$asset['slug'],$asset['purbani_serial_number'],(int)($asset['serial_no']??0),$_SESSION['emp_id']??'0',json_encode($details,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR)]);
-        $history_id=(int)$pdo->lastInsertId();if($own)$pdo->commit();return $history_id;
+        $history_id=(int)$pdo->lastInsertId();
+        if (function_exists('inventory_record_operation')) {
+            inventory_record_operation($pdo, [
+                'company_code' => $company,
+                'module' => 'internal_transfer',
+                'action' => 'handover',
+                'target_type' => 'asset',
+                'target_id' => $asset_id,
+                'target_tag' => (string)$asset['purbani_serial_number'],
+                'recipient_emp_id' => $after['emp_id'],
+                'recipient_name' => $after['name'],
+                'summary' => "Internal handover of {$asset['purbani_serial_number']} from {$before['name']} to {$after['name']}",
+            ]);
+        }
+        if($own)$pdo->commit();return $history_id;
     }catch(Throwable $e){if($own&&$pdo->inTransaction())$pdo->rollBack();throw $e;}
 }

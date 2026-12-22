@@ -149,6 +149,26 @@ if (empty($item_name)) {
     }
 
     if (save_asset_entry($pdo, $stmt, $category, $company_code)) {
+      if (is_file(__DIR__ . '/operation_audit_helper.php')) {
+          require_once __DIR__ . '/operation_audit_helper.php';
+          $newAssetId = (int)$pdo->lastInsertId();
+          if ($newAssetId > 0) {
+              $hasAssignee = trim((string)($_POST['existing_user'] ?? $_POST['existing_user_id'] ?? $_POST['assigned_department'] ?? '')) !== '';
+              $stamps = $hasAssignee ? ['created_by', 'assigned_by', 'last_updated_by'] : ['created_by', 'last_updated_by'];
+              inventory_asset_audit_stamp($pdo, $newAssetId, $stamps);
+              inventory_record_operation($pdo, [
+                  'company_code' => $company_code,
+                  'module' => 'assets',
+                  'action' => $hasAssignee ? 'assign' : 'create',
+                  'target_type' => 'asset',
+                  'target_id' => $newAssetId,
+                  'target_tag' => (string)$purbani_serial_number,
+                  'recipient_emp_id' => trim((string)($_POST['existing_user_id'] ?? '')),
+                  'recipient_name' => trim((string)($_POST['existing_user'] ?? '')),
+                  'summary' => ($hasAssignee ? 'Assigned' : 'Registered') . " {$purbani_serial_number} ({$category})",
+              ]);
+          }
+      }
       $_SESSION['message'] = "New Record created successfully!";
       $_SESSION['alert_type'] = "success";
 
@@ -427,6 +447,23 @@ if (empty($item_name)) {
           if (!empty($changed_fields)) {
             $hist = $pdo->prepare("INSERT INTO edit_history (table_name, purbani_serial_number, company_code, old_data, new_data, changed_fields, edited_by) VALUES (:t, :p, :c, :old, :new, :ch, :e)");
             $hist->execute([':t' => $table_name, ':p' => $purbani_serial_number, ':c' => $old_record['company_code'] ?? '', ':old' => json_encode($old_record), ':new' => json_encode($_POST), ':ch' => implode(', ', $changed_fields), ':e' => $emp_id]);
+            if (is_file(__DIR__ . '/operation_audit_helper.php')) {
+                require_once __DIR__ . '/operation_audit_helper.php';
+                $editedId = (int)($id ?? $old_record['id'] ?? 0);
+                $userChanged = (bool)array_intersect($changed_fields, ['existing_user', 'existing_user_id', 'existing_user_name', 'assigned_department']);
+                inventory_asset_audit_stamp($pdo, $editedId, $userChanged ? ['assigned_by', 'last_updated_by'] : ['last_updated_by']);
+                inventory_record_operation($pdo, [
+                    'company_code' => (string)($old_record['company_code'] ?? ''),
+                    'module' => 'assets',
+                    'action' => $userChanged ? 'assign' : 'edit',
+                    'target_type' => 'asset',
+                    'target_id' => $editedId,
+                    'target_tag' => (string)$purbani_serial_number,
+                    'recipient_emp_id' => trim((string)($_POST['existing_user_id'] ?? '')),
+                    'recipient_name' => trim((string)($_POST['existing_user'] ?? '')),
+                    'summary' => "Updated {$purbani_serial_number} (" . implode(', ', array_slice($changed_fields, 0, 4)) . ')',
+                ]);
+            }
           }
         }
       }

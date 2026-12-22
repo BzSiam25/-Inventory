@@ -86,14 +86,39 @@ function process_return_stock_action($pdo,string $action,int $id,string $company
                 throw new RuntimeException('The tracked component status changed. Refresh and try again.');
             }
         }
+        $op = null;
+        if (is_file(__DIR__ . '/operation_audit_helper.php')) {
+            require_once __DIR__ . '/operation_audit_helper.php';
+            $op = inventory_current_operator($pdo);
+            $fields['last_updated_by'] = $op;
+            if ($action === 'reassign') {
+                $fields['assigned_by'] = $op;
+            }
+        }
         $fields['return_stock']=$return;
         $pdo->prepare('UPDATE assets SET custom_fields=?,present_condition=?,emp_id=?,updated_at=NOW() WHERE id=?')->execute([json_encode($fields,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR),$condition_value,$asset_emp_id,$id]);
 
         $event=['event'=>$action==='return'&&$source==='it_clearance'?'it_clearance_return':'return_stock_'.$action,'asset_id'=>$id,'item_name'=>$asset['item_name'],'brand_model'=>$asset['brand_model'],'hardware_serial'=>$asset['prd_serial_number'],'from'=>$before,'to'=>$after,'previous_holder'=>$return['previous_holder']??null,'handover_date'=>$date,'note'=>$note,'condition'=>$return['condition'],'location'=>$return['location'],'source_module'=>$action==='return'?$source:'old_stock_in','destination_module'=>$action==='reassign'?'employee':'old_stock_in','cycle'=>$return['cycle']??1];
+        if ($op !== null) {
+            $event['performed_by'] = $op;
+        }
         if($action==='return'&&$source==='it_clearance')$event['clearance']=$context['clearance'];
         $event['category_id'] = (int)$asset['category_id'];
         $pdo->prepare('INSERT INTO transfer_history (transfer_date,transfer_datetime,from_company_code,to_location,category,purbani_serial_number,serial_no,emp_id,internal_transfer_details) VALUES (NOW(),NOW(),?,?,?,?,?,?,?)')->execute([$company,$company,$asset['slug'],$asset['purbani_serial_number'],(int)($asset['serial_no']??0),$_SESSION['emp_id']??'0',json_encode($event,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR)]);
         $historyId = (int)$pdo->lastInsertId();
+        if (function_exists('inventory_record_operation')) {
+            inventory_record_operation($pdo, [
+                'company_code' => $company,
+                'module' => 'old_stock',
+                'action' => $action,
+                'target_type' => 'asset',
+                'target_id' => $id,
+                'target_tag' => (string)$asset['purbani_serial_number'],
+                'recipient_emp_id' => (string)($after['emp_id'] ?? ''),
+                'recipient_name' => (string)($after['name'] ?? ''),
+                'summary' => "Old Stock {$action} on {$asset['purbani_serial_number']}" . (!empty($after['name']) ? " ({$after['name']})" : ''),
+            ]);
+        }
         if ($ledgerInstalled) {
             $returnId = old_stock_ledger_save($pdo, $id, (int)$asset['category_id'], $company, $return,
                 $action === 'return' ? (string)($_SESSION['emp_id'] ?? '') : null);

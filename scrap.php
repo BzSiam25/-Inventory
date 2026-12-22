@@ -1,6 +1,7 @@
 <?php
 // Include the database connection
 include('config.php');
+require_once __DIR__ . '/operation_audit_helper.php';
 
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
@@ -1032,12 +1033,13 @@ if ($action == 'edit') {
               <th data-asset-field="user_designation"><?= asset_column_label_html($columnLabels, 'user_designation', 'User Designation') ?></th>
               <th data-asset-field="user_dept"><?= asset_column_label_html($columnLabels, 'user_dept', 'User Dept') ?></th>
               <th data-asset-field="emp_id"><?= asset_column_label_html($columnLabels, 'emp_id', 'Emp ID') ?></th>
+              <th data-asset-field="scrapped_by">Scrapped By</th>
             </tr>
           </thead>
           <tbody>
             <?php if (empty($items)): ?>
               <tr>
-                <td colspan="48" class="text-center py-4 text-muted">
+                <td colspan="49" class="text-center py-4 text-muted">
                   <i class="fas fa-inbox fa-2x d-block mb-2 text-secondary"></i>
                   No scrap records found for <strong><?= htmlspecialchars($active_category_name) ?></strong> in Company: <strong><?= htmlspecialchars($company_code) ?></strong>
                 </td>
@@ -1106,6 +1108,7 @@ if ($action == 'edit') {
                   <td><?= htmlspecialchars($item['user_designation'] ?? '') ?></td>
                   <td><?= htmlspecialchars($item['user_dept'] ?? '') ?></td>
                   <td><?= htmlspecialchars($item['emp_id'] ?? '') ?></td>
+                  <td><?= htmlspecialchars(inventory_format_operator(['emp_id' => $item['scrapped_by'] ?? '', 'name' => $item['scrapped_by_name'] ?? ''])) ?></td>
                 </tr>
               <?php endforeach; ?>
             <?php endif; ?>

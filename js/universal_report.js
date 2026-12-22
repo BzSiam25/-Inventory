@@ -35,7 +35,7 @@
     if (orientationSelect && pageRule) {
         orientationSelect.addEventListener('change', () => {
             const orient = orientationSelect.value === 'portrait' ? 'portrait' : 'landscape';
-            pageRule.textContent = `@page { size: A4 ${orient}; margin: 10mm; }`;
+            pageRule.textContent = `@page { size: A4 ${orient}; margin: 0 !important; }`;
         });
     }
 

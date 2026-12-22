@@ -67,11 +67,34 @@ function process_office_asset_transfer($pdo,int $assetId,string $destination,str
                 $fields['registration_stock_office'] = $receipt['company_code'];
             }
         }
+        $op = null;
+        if (is_file(__DIR__ . '/operation_audit_helper.php')) {
+            require_once __DIR__ . '/operation_audit_helper.php';
+            $op = inventory_current_operator($pdo);
+            $fields['assigned_by'] = $op;
+            $fields['last_updated_by'] = $op;
+        }
         $fields['office_transfer']=['from_company'=>$source,'to_company'=>$destination,'received_on'=>$date,'previous_holder'=>$before,'purchase_origin'=>$origin,'original_asset_tag'=>$originalTag];
         $details=['event'=>'office_transfer','asset_id'=>$assetId,'item_name'=>$asset['item_name'],'brand_model'=>$asset['brand_model'],'hardware_serial'=>$asset['prd_serial_number'],'old_asset_tag'=>$asset['purbani_serial_number'],'new_asset_tag'=>$tag,'from'=>$before,'to'=>$after,'purchase_origin'=>$origin,'handover_date'=>$date,'note'=>$note];
+        if ($op !== null) {
+            $details['performed_by'] = $op;
+        }
         $pdo->prepare('INSERT INTO transfer_history(transfer_date,transfer_datetime,from_company_code,to_location,category,purbani_serial_number,serial_no,emp_id,internal_transfer_details) VALUES (?,NOW(),?,?,?,?,?,?,?)')->execute([$date,$source,$destination,$asset['slug'],$asset['purbani_serial_number'],$serial,$_SESSION['emp_id']??'0',json_encode($details,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR)]);
         $historyId=(int)$pdo->lastInsertId();$fields['office_transfer']['history_id']=$historyId;
         try{InventoryCompanyScope::$movingAsset=$assetId;$pdo->prepare('UPDATE assets SET company_code=?,location=?,transfer_flag=0,purbani_serial_number=?,serial_no=?,custom_fields=?,updated_at=NOW() WHERE id=?')->execute([$destination,$destination,$tag,$serial,json_encode($fields,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR),$assetId]);}finally{InventoryCompanyScope::$movingAsset=null;}
+        if (function_exists('inventory_record_operation')) {
+            inventory_record_operation($pdo, [
+                'company_code' => $destination,
+                'module' => 'office_transfer',
+                'action' => 'transfer',
+                'target_type' => 'asset',
+                'target_id' => $assetId,
+                'target_tag' => $tag,
+                'recipient_emp_id' => $after['emp_id'],
+                'recipient_name' => $after['name'],
+                'summary' => "Office transfer {$asset['purbani_serial_number']} ({$source}) -> {$tag} ({$destination}) to {$after['name']}",
+            ]);
+        }
         if($own)$pdo->commit();else $pdo->exec('RELEASE SAVEPOINT office_transfer');
         return ['asset_id'=>$assetId,'history_id'=>$historyId,'from_company'=>$source,'company'=>$destination,'asset_tag'=>$tag];
     } catch(Throwable $e){if($pdo->inTransaction()){if($own)$pdo->rollBack();else{$pdo->exec('ROLLBACK TO SAVEPOINT office_transfer');$pdo->exec('RELEASE SAVEPOINT office_transfer');}}throw $e;}

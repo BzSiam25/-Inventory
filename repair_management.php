@@ -50,7 +50,9 @@ if (isset($_GET['action']) && $_GET['action'] == 'fetch_device') {
 
         if ($device) {
             // Fetch repair history for this device
-            $hist_stmt = $pdo->prepare("SELECT id, serial_number, repair_date, issue_description, cost, receipt_file, remarks FROM asset_repairs WHERE asset_id = ? ORDER BY repair_date DESC");
+            $hasActorCols = inventory_operation_column_exists($pdo, 'asset_repairs', 'performed_by');
+            $actorSelect = $hasActorCols ? ', performed_by, performed_by_name' : '';
+            $hist_stmt = $pdo->prepare("SELECT id, serial_number, repair_date, issue_description, cost, receipt_file, remarks$actorSelect FROM asset_repairs WHERE asset_id = ? ORDER BY repair_date DESC");
             $hist_stmt->execute([$device['id']]);
             $history = $hist_stmt->fetchAll(PDO::FETCH_ASSOC);
 
@@ -171,11 +173,34 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 
             if (empty($error_message)) {
                 try {
-                    $stmt = $pdo->prepare("
-                        INSERT INTO asset_repairs (asset_id, serial_number, repair_date, issue_description, cost, receipt_file, remarks)
-                        VALUES (?, ?, ?, ?, ?, ?, ?)
-                    ");
-                    $stmt->execute([$asset_id, $serial_number, $repair_date, $issue_description, $cost, $receipt_file, $remarks]);
+                    if (is_file(__DIR__ . '/operation_audit_helper.php')) {
+                        require_once __DIR__ . '/operation_audit_helper.php';
+                    }
+                    $op = function_exists('inventory_current_operator') ? inventory_current_operator($pdo) : null;
+                    if ($op && function_exists('inventory_operation_column_exists') && inventory_operation_column_exists($pdo, 'asset_repairs', 'performed_by')) {
+                        $stmt = $pdo->prepare("
+                            INSERT INTO asset_repairs (asset_id, serial_number, repair_date, issue_description, cost, receipt_file, remarks, performed_by, performed_by_name)
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        ");
+                        $stmt->execute([$asset_id, $serial_number, $repair_date, $issue_description, $cost, $receipt_file, $remarks, $op['emp_id'], $op['name']]);
+                    } else {
+                        $stmt = $pdo->prepare("
+                            INSERT INTO asset_repairs (asset_id, serial_number, repair_date, issue_description, cost, receipt_file, remarks)
+                            VALUES (?, ?, ?, ?, ?, ?, ?)
+                        ");
+                        $stmt->execute([$asset_id, $serial_number, $repair_date, $issue_description, $cost, $receipt_file, $remarks]);
+                    }
+                    if (function_exists('inventory_asset_audit_stamp')) {
+                        inventory_asset_audit_stamp($pdo, (int)$asset_id, ['last_updated_by'], $op);
+                        inventory_record_operation($pdo, [
+                            'module' => 'repair',
+                            'action' => 'repair',
+                            'target_type' => 'asset',
+                            'target_id' => (int)$asset_id,
+                            'target_tag' => (string)$serial_number,
+                            'summary' => "Repair recorded for {$serial_number}: {$issue_description}",
+                        ]);
+                    }
 
                     if ($is_ajax) {
                         header('Content-Type: application/json');
@@ -940,7 +965,8 @@ $page_subtitle = 'Manage repairs, costs, and maintenance history for assets.';
                     <th style="width: 31%;">Issue Description</th>
                     <th style="width: 14%;">Cost</th>
                     <th style="width: 14%;">Receipt</th>
-                    <th style="width: 18%;">Remarks</th>
+                    <th style="width: 16%;">Remarks</th>
+                    <th style="width: 14%;">Recorded By</th>
                     <?php if ($is_admin): ?>
                     <th style="width: 10%;" class="text-center no-print">Action</th>
                     <?php endif; ?>
@@ -952,7 +978,7 @@ $page_subtitle = 'Manage repairs, costs, and maintenance history for assets.';
                 <tfoot>
                   <tr class="table-info fw-bold" style="font-size: 0.8rem;">
                     <td colspan="2" class="text-end text-uppercase" style="letter-spacing: 0.4px;">Cumulative Cost:</td>
-                    <td id="totalCostDisplay" colspan="<?php echo $is_admin ? '4' : '3'; ?>" class="fw-bold text-primary">0.00 Tk</td>
+                    <td id="totalCostDisplay" colspan="<?php echo $is_admin ? '5' : '4'; ?>" class="fw-bold text-primary">0.00 Tk</td>
                   </tr>
                 </tfoot>
               </table>
@@ -1145,6 +1171,12 @@ document.addEventListener("DOMContentLoaded", () => {
                             const tdRemarks = document.createElement("td");
                             tdRemarks.textContent = item.remarks || '-';
                             tr.appendChild(tdRemarks);
+
+                            const tdRecordedBy = document.createElement("td");
+                            const actorName = (item.performed_by_name || '').trim();
+                            const actorId = (item.performed_by || '').trim();
+                            tdRecordedBy.textContent = actorName && actorId ? `${actorName} (${actorId})` : (actorName || actorId || '-');
+                            tr.appendChild(tdRecordedBy);
                             
                             if (isAdmin) {
                                 const tdAction = document.createElement("td");
@@ -1165,7 +1197,7 @@ document.addEventListener("DOMContentLoaded", () => {
                             tbody.appendChild(tr);
                         });
                     } else {
-                        tbody.innerHTML = `<tr><td colspan="${isAdmin ? 6 : 5}" class="text-center text-muted py-4"><i class="fas fa-wrench fa-2x mb-2 text-secondary" style="opacity: 0.3;"></i><br>No maintenance or repair record registered yet for this asset.</td></tr>`;
+                        tbody.innerHTML = `<tr><td colspan="${isAdmin ? 7 : 6}" class="text-center text-muted py-4"><i class="fas fa-wrench fa-2x mb-2 text-secondary" style="opacity: 0.3;"></i><br>No maintenance or repair record registered yet for this asset.</td></tr>`;
                     }
                     
                     document.getElementById("totalCostDisplay").textContent = totalCost.toLocaleString('en-US', { minimumFractionDigits: 2 }) + " Tk";

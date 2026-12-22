@@ -4,6 +4,7 @@ require_once __DIR__ . '/employee_lookup_helper.php';
 require_once __DIR__ . '/product_journey_helper.php';
 require_once __DIR__ . '/asset_ledger_fields.php';
 require_once __DIR__ . '/asset_category_search.php';
+require_once __DIR__ . '/operation_audit_helper.php';
 
 function employee_device_component_type_label(string $type): string
 {
@@ -81,6 +82,7 @@ function employee_device_full_details(array $asset, array $custody): array
         'transfer_flag', 'created_at', 'updated_at', 'date_and_time', 'return_stock',
         'old_stock_assignment', 'allocation_scope', 'system_info_details', 'custom_fields',
         'serial_no', 'unique_code', 'emp_id', 'company_code',
+        'assigned_by', 'created_by', 'last_updated_by',
     ]);
 
     $details = [];
@@ -123,6 +125,17 @@ function employee_device_full_details(array $asset, array $custody): array
             'label' => ucwords(str_replace('_', ' ', $key)),
             'value' => $val,
         ];
+    }
+
+    foreach (['assigned_by' => 'Assigned By', 'created_by' => 'Registered By', 'last_updated_by' => 'Last Updated By'] as $auditKey => $auditLabel) {
+        $formattedActor = inventory_format_operator($custom[$auditKey] ?? null);
+        if ($formattedActor !== '') {
+            $details[] = [
+                'key' => $auditKey,
+                'label' => $auditLabel,
+                'value' => $formattedActor,
+            ];
+        }
     }
 
     // Build concise real-time spec summary for table row display across all device categories.
@@ -399,6 +412,9 @@ function employee_device_installed_components(PDO $pdo, array $devices, ?string 
                        (SELECT e.performed_at FROM asset_component_events e
                         WHERE e.component_id = c.id AND e.to_asset_id = c.current_asset_id
                         ORDER BY e.performed_at DESC, e.id DESC LIMIT 1) AS installed_at,
+                       (SELECT e.recorded_by FROM asset_component_events e
+                        WHERE e.component_id = c.id AND e.to_asset_id = c.current_asset_id
+                        ORDER BY e.performed_at DESC, e.id DESC LIMIT 1) AS installed_by,
                        (SELECT e.from_asset_tag FROM asset_component_events e
                         WHERE e.component_id = c.id AND e.event_type = 'transfer_to_device' AND e.to_asset_id = c.current_asset_id
                         ORDER BY e.performed_at DESC, e.id DESC LIMIT 1) AS transferred_from_tag
@@ -418,6 +434,7 @@ function employee_device_installed_components(PDO $pdo, array $devices, ?string 
         throw $error;
     }
 
+    $opNames = inventory_resolve_operator_names($pdo, array_column($rows, 'installed_by'));
     $items = [];
     foreach ($rows as $row) {
         $parentId = (int)$row['current_asset_id'];
@@ -461,6 +478,10 @@ function employee_device_installed_components(PDO $pdo, array $devices, ?string 
         }
         if ($installedAt !== '') {
             $fullDetails[] = ['key' => 'installed_at', 'label' => 'Installed / Assigned On', 'value' => $installedAt];
+        }
+        $installedBy = inventory_format_operator($row['installed_by'] ?? '', $opNames);
+        if ($installedBy !== '') {
+            $fullDetails[] = ['key' => 'installed_by', 'label' => 'Installed By', 'value' => $installedBy];
         }
         if (!empty($row['upgrade_requisition_id'])) {
             $fullDetails[] = ['key' => 'requisition_id', 'label' => 'Requisition ID', 'value' => (string)$row['upgrade_requisition_id']];
