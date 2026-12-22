@@ -80,7 +80,8 @@
 }
 
 .analytics button,
-.analytics select {
+.analytics select,
+.analytics a.ia-btn-link {
     background: var(--min-surface);
     color: var(--min-navy);
     border: 1px solid #c5d4e8;
@@ -88,15 +89,20 @@
     padding: 7px 12px;
     font: inherit;
     font-size: 12.5px;
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
     transition: border-color 0.16s ease, background-color 0.16s ease, color 0.16s ease, transform 0.16s ease, box-shadow 0.16s ease;
 }
 
-.analytics button {
+.analytics button,
+.analytics a.ia-btn-link {
     font-weight: 600;
     cursor: pointer;
 }
 
-.analytics button:hover:not(:disabled) {
+.analytics button:hover:not(:disabled),
+.analytics a.ia-btn-link:hover {
     background: #edf3ff;
     border-color: var(--min-primary);
     color: var(--min-primary);

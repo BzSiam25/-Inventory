@@ -31,16 +31,17 @@ Opening a protected page while signed out shows a centered dialog. The navy grad
 - **Product Journey** traces a single device across purchases, assignments, transfers and repairs. It shows saved comments as **Usage Notes** and displays custody dates confirmed by handover records.
 - **Employee Devices** (`employee_devices.php`) searches by Employee ID, employee name, asset tag, product serial, or brand/model using live View-style autocomplete suggestions, displays full public device specifications on demand, and renders currently installed components (RAM, SSD, NVMe, etc.) as separate real-time rows beneath their host device.
 - **Asset Upgrades & Component Exchange** (`asset_upgrades.php`) supports hardware upgrades from New/Old Stock In (with View-style live device search) plus multi-event **Exchange & Transfer** across devices, Old Stock In, and Scrap with a complete **Component transfer history**.
-- **Universal Report** (`universal_report.php`) provides a minimalist print-ready A4 report builder (Landscape/Portrait, presets, signature block, and multi-sheet `.xlsx` export) replacing the retired `company_stock_report.php` module.
+- **Universal Report** (`universal_report.php`) is launched directly from the **Dashboard** header button (replacing `Print / PDF` and carrying over active Dashboard filters) and provides a minimalist print-ready A4 report builder (Landscape/Portrait, presets, signature block, and multi-sheet `.xlsx` export) replacing the retired `company_stock_report.php` module.
+- **Global Operation Actor Tracking** records the performing operator (`emp_id`, `name`, `role`, timestamp) across asset entry/edit, internal/office transfers, Old Stock In, Stock Out, repairs, upgrades, component exchange, and scrap, displaying `Assigned By`, `Performed By`, `Recorded By`, `Upgraded By`, `Installed By`, and `Scrapped By` in View and History pages.
 - **System Pause** (`system_control.php`) lets Super Admins immediately pause the application (`503 Maintenance Mode`) for all non-Super Admin users during critical bug fixes while keeping Super Admin access and `super_admin_login.php` open.
 - **All Table Data** provides per-category records, recently opened categories, table search, column visibility and Excel or CSV export.
-- **Purchase History** shows available stock and assigned asset purchases, with linked requisition numbers and documents when recorded.
+- **Purchase History** (`purchase_history.php`) uses a Minimal UI aligned with the corporate `#193454` / `#2459ba` palette, prints in the unified A4 Universal Report format (with browser print headers/footers suppressed), and shows linked requisition numbers and documents.
 - Product and email requisitions, multiple beneficiaries and department/office purchase targets.
 - Per-email fulfillment progress, actual Email Info account links and recorded creation/handover history.
 - Shipment receiving with multiple vendors, invoices, quantities and pending device details.
 - Due products tracking (`due_products.php`) with multi-shop invoice splitting and per-unit serial entries.
 - Dedicated service requisitions (`service_requisition.php`) for equipment maintenance and vendor servicing.
-- Regular Stock In and Stock Out, purchase records and stock reports.
+- **Stock Out** (`stock_out.php`) uses a Minimal UI aligned with the corporate `#193454` / `#2459ba` palette and includes an A4 **Print Report** view matching Universal Report's corporate layout.
 - Person-to-person device transfers within an office, with recorded user history.
 - **Old Stock In** tracks each return, repair release, and reassignment in a dedicated `old_stock_in` table, with a two-module toggle separating **Devices** (assign to employee) and **Parts & Components** (assign RAM, SSD, HDD, etc. directly to a target device). Employee issues appear in Stock Out with a **From Old Stock In** tag.
 - Office transfers, recycle-bin recovery, employee directories and administrative logs.

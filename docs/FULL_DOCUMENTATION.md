@@ -859,7 +859,11 @@ A field on a single laptop applies only to that unit. **Delete Column** on a reg
 
 ### Reconcile company stock & Universal Report
 
-Open **Product Tracking → Universal Report** (`universal_report.php`) to combine Executive KPIs, Office-wise Inventory Summary, Category Breakdown, Office Activity & Operations, Monthly Purchase Spend, Department Breakdown, and Detailed Asset Register into one report. Choose a quick preset (*Monthly Management Report*, *Full Inventory Audit*, *Procurement & Spend*) or customize sections, select A4 Landscape/Portrait, and click **Print / Save PDF** or **Export Excel**. (`company_stock_report.php` has been retired.)
+Open **Universal Report** from the **Dashboard** header button (`universal_report.php`, replacing the old `Print / PDF` button and passing active Dashboard filters) to combine Executive KPIs, Office-wise Inventory Summary, Category Breakdown, Office Activity & Operations, Monthly Purchase Spend, Department Breakdown, and Detailed Asset Register into one report. Choose a quick preset (*Monthly Management Report*, *Full Inventory Audit*, *Procurement & Spend*) or customize sections, select A4 Landscape/Portrait, and click **Print / Save PDF** or **Export Excel**. (`company_stock_report.php` has been retired.) Both `purchase_history.php` and `stock_out.php` also use this same A4 corporate report layout for printing, with browser-added print headers and footers suppressed (`@page { margin: 0 !important; }`).
+
+### Global Operation Actor Tracking
+
+Every write operation (Asset Entry/Edit, Internal Transfer, Office Transfer, Old Stock In, Stock Out, Repair Management, Asset Upgrades, Component Exchange, and Scrap) records who performed it (`emp_id`, `name`, `role`, timestamp) in `operation_audit_logs`, `assets.custom_fields` (`created_by`, `assigned_by`, `last_updated_by`), `transfer_history.internal_transfer_details`, and additive columns on `asset_repairs`, `stock_out`, and `scrap`. View pages (`product_journey.php`, `employee_devices.php`, category View tables, `repair_management.php`, and `scrap.php`) display the corresponding operator attribution (`Assigned By`, `Performed By`, `Recorded By`, `Upgraded By`, `Installed By`, `Scrapped By`).
 
 ### Emergency System Pause (Super Admin)
 

@@ -253,7 +253,8 @@
             render();
             status.textContent = 'Updated ' + new Date(data.updated).toLocaleTimeString('en-GB',{timeZone:'Asia/Dhaka'}) + ' Dhaka · Every 15s';
             status.className = '';
-            el('overview').hidden = el('csv').disabled = el('print').disabled = false;
+            el('overview').hidden = el('csv').disabled = false;
+            syncUniversalReportLink();
         } catch {
             status.textContent = data ? 'Refresh failed · Showing previous data' : 'Inventory unavailable · Retry';
             status.className = 'text-danger';
@@ -276,12 +277,27 @@
     el('csv').onclick = () => downloadCsv([['Office','Category','Product','Asset tag','Status','Units','Assignment','Department'],
         ...filtered.map(r=>[r.office,r.category,r.product,r.tag,r.status,r.qty,r.assignment,r.department])], 'inventory-overview.csv');
     el('activityCsv').onclick = () => downloadCsv(activityExport,'office-activity.csv');
-    el('since').onchange = el('until').onchange = renderActivity;
+    function syncUniversalReportLink() {
+        const btn = el('universalReportBtn');
+        if (!btn) return;
+        const p = new URLSearchParams();
+        if (el('office')?.value && el('office').value !== 'ALL') p.set('office', el('office').value);
+        if (el('category')?.value && el('category').value !== 'ALL') p.set('category', el('category').value);
+        if (el('department')?.value && el('department').value !== 'ALL') p.set('department', el('department').value);
+        if (el('since')?.value) p.set('since', el('since').value);
+        if (el('until')?.value) p.set('until', el('until').value);
+        const qs = p.toString();
+        btn.href = qs ? `universal_report.php?${qs}` : 'universal_report.php';
+    }
+    el('since').onchange = el('until').onchange = () => {
+        renderActivity();
+        syncUniversalReportLink();
+    };
     el('allTime').onclick = () => {
         el('since').value = el('until').value = '';
         renderActivity();
+        syncUniversalReportLink();
     };
-    el('print').onclick = () => window.print();
     el('refresh').onclick = refresh;
     el('closeList').onclick = () => el('products').close();
     el('resetFilters').onclick = () => {
@@ -289,8 +305,12 @@
         for (const id of ['office','category','department']) el(id).selectedIndex = 0;
         el('since').value = el('until').value = '';
         render();
+        syncUniversalReportLink();
     };
-    for (const id of ['office','category','department']) el(id).onchange = render;
+    for (const id of ['office','category','department']) el(id).onchange = () => {
+        render();
+        syncUniversalReportLink();
+    };
     document.addEventListener('visibilitychange',refresh);
     refresh();
     setInterval(refresh,15000);

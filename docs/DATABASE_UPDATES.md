@@ -131,3 +131,10 @@ Partial deliveries against purchase requisitions can be invoiced either through 
 - `requisition_invoices`: Stores vendor name, invoice/challan number, invoice date, document path, and total billed amount.
 - `requisition_invoice_items`: Maps specific products and authorized quantities to the saved invoice.
 - Documents uploaded for a saved shop invoice are linked by document hash and file path, eliminating duplicate physical uploads across categories or delivery batches. Existing invoice records and attachments remain fully backward compatible.
+
+## Global Operation Actor Tracking (2026-12-22)
+
+- Added [operation_actor_tracking.sql](../database/migrations/operation_actor_tracking.sql) and `operation_audit_helper.php` (`inventory_operation_install_schema()`, `inventory_record_operation()`, `inventory_asset_audit_stamp()`).
+- Created the `operation_audit_logs` table (`id`, `company_code`, `module`, `action`, `target_type`, `target_id`, `target_tag`, `actor_emp_id`, `actor_name`, `actor_role`, `recipient_emp_id`, `recipient_name`, `summary`, `metadata_json`, `created_at`) with indexes on `(target_type, target_id)`, `(target_tag)`, `(actor_emp_id, created_at)`, and `(company_code, module, created_at)`.
+- Added nullable backward-compatible actor columns to `asset_repairs` (`performed_by`, `performed_by_name`), `stock_out` (`issued_by`, `issued_by_name`), and `scrap` (`scrapped_by`, `scrapped_by_name`).
+- Asset mutations and handovers also stamp `created_by`, `assigned_by`, and `last_updated_by` inside `assets.custom_fields`, and `performed_by` inside `transfer_history.internal_transfer_details`.

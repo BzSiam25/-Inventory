@@ -136,7 +136,10 @@ if (($_GET['format'] ?? '') === 'live') {
     <header><div><div class="eyebrow">Inventory Analytics</div><h1>Dashboard</h1></div>
         <div class="tools"><span role="status" id="fresh">Loading inventory…</span>
         <button id="refresh" aria-label="Refresh inventory"><i class="fas fa-rotate"></i></button>
-        <button id="csv" disabled>Export CSV</button><button id="print" disabled>Print / PDF</button></div>
+        <button id="csv" disabled>Export CSV</button>
+        <?php if (inventory_can_module($pdo, 'company_stock_report')): ?>
+        <a href="universal_report.php" id="universalReportBtn" class="ia-btn-link"><i class="fas fa-print me-1"></i>Universal Report</a>
+        <?php endif; ?></div>
     </header>
     <div class="tools filters">
         <label>Office<select id="office"></select></label>
