@@ -10,7 +10,7 @@ A PHP application for tracking IT devices, procurement and employee custody acro
 - [Daily workflows and approvals](docs/FULL_DOCUMENTATION.md#15-assignments-and-approvals) explains who reviews each request and how to check the device before deciding.
 - [Installation](docs/SETUP.md) and [database upgrades](docs/DATABASE_UPDATES.md#approval-setup) cover fresh and existing installations.
 - [Access by role](docs/module-access.md) and [data ownership](docs/ARCHITECTURE.md) explain which records each workflow uses.
-- [Dashboard QA results](docs/TESTING.md#dashboard-and-company-directory) for `07e6578` show **4/4 checks passed** and **134 passed, 0 failed** in Full QA.
+- [Verified master results and regression history](docs/TESTING.md#dashboard-and-product-journey-regressions) for `252f96f` show **4/4 checks passed** and **136 passed, 0 failed** in Full QA.
 
 ## Login Required popup
 
@@ -19,6 +19,8 @@ Opening a protected page while signed out shows a centered dialog. The navy grad
 [QA results for `6d81c55`](docs/TESTING.md#login-required-popup) show **4/4 checks passed** and **134 passed, 0 failed** in Full QA.
 
 ## Dashboard and Company Directory
+
+The [Full QA rerun for `0f7809d`](https://github.com/BzSiam25/-Inventory/actions/runs/50785886385/attempts/3) timed out looking for company search on the new Dashboard. [Fix `999928b`](https://github.com/BzSiam25/-Inventory/commit/999928b) pointed the navigation test at Company Directory. A separate Product Journey registration issue in `7fba70d` and `254a7b6` was fixed in [`252f96f`](https://github.com/BzSiam25/-Inventory/actions/runs/51002750335).
 
 **Dashboard** (`dashboard.php`) now opens Inventory Analytics and refreshes every 15 seconds. Open **Company Directory** (`dashboard.php?view=companies`) for the previous Dashboard's company list, office totals and Open Inventory links. Accounts without Company Stock Report access land on Company Directory.
 

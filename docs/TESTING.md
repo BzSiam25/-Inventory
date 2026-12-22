@@ -1,5 +1,21 @@
 # Testing
 
+## Dashboard and Product Journey regressions
+
+The verified `master` revision before this documentation update was [`252f96f`](https://github.com/BzSiam25/-Inventory/commit/252f96f). PHP 8.1, PHP 8.2, Docker build and Full QA in isolated MariaDB and Chromium all passed.
+
+| Commit and GitHub Actions run | CI | Full QA |
+| --- | --- | --- |
+| [0f7809d · attempt 3](https://github.com/BzSiam25/-Inventory/actions/runs/50785886385/attempts/3) | 3/4 | 133 passed, 1 failed |
+| [999928b · Company Directory test fix](https://github.com/BzSiam25/-Inventory/actions/runs/50786594810) | 4/4 | 134 passed, 0 failed |
+| [7fba70d · Product Journey](https://github.com/BzSiam25/-Inventory/actions/runs/50985625345) | 3/4 | 135 passed, 1 failed |
+| [254a7b6 · Product Journey](https://github.com/BzSiam25/-Inventory/actions/runs/50987015938) | 3/4 | 135 passed, 1 failed |
+| [252f96f · registration fix](https://github.com/BzSiam25/-Inventory/actions/runs/51002750335) | 4/4 | 136 passed, 0 failed |
+
+**Dashboard navigation.** GitHub cancelled attempt 2 when another master run took priority. Attempt 3 ran the original `0f7809d` code. In `dashboard_home_navigation_ui.cjs`, Playwright waited 30 seconds for `#searchInput` on the analytics page. Company search had moved to Company Directory. Commit `999928b` updated `tests/qa/render.php` to load `dashboard.php?view=companies` for this test, preserving the search assertions.
+
+**Product Journey.** Both later failures came from the registration assertion in `test_product_journey_ui.cjs`. When the registration actor was missing, the UI included a placeholder “Registered By” field. Commit `252f96f` changed `product_journey_helper.php` to include that field only when the actor is recorded. The original runs retain their historical results.
+
 ## Login Required popup
 
 [GitHub Actions run 50965509980](https://github.com/BzSiam25/-Inventory/actions/runs/50965509980) verified [commit 6d81c55](https://github.com/BzSiam25/-Inventory/commit/6d81c55). **4/4 checks passed** across PHP 8.1, PHP 8.2, Docker build and Full QA. The isolated MariaDB and Chromium suite reported **134 passed, 0 failed**.
