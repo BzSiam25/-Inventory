@@ -353,12 +353,23 @@ try {
                               <span>or click to browse (.xlsx, .xls)</span>
                               <input type="file" id="fileInput" accept=".xlsx, .xls" class="d-none">
                           </div>
-                          <div class="card p-2 border shadow-none d-none mb-2" id="fileInfo" style="border-radius: 8px; background: #f8fafc; max-width: 420px;">
+                          <div class="card p-2 border shadow-none d-none mb-2" id="fileInfo" style="border-radius: 8px; background: #f8fafc; max-width: 520px;">
+                              <div class="d-flex justify-content-between align-items-center mb-1">
+                                  <span class="small fw-semibold text-secondary">Selected file</span>
+                                  <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2" id="btnClearSingleFile" style="font-size: .72rem;"><i class="fas fa-times me-1"></i>Remove file</button>
+                              </div>
                               <table class="table table-sm table-borderless mb-0" style="font-size: .76rem;">
                                   <tr><td class="text-secondary" style="width: 30%;">File:</td><td class="fw-bold" id="fileName">-</td></tr>
+                                  <tr id="singleSheetRow" class="d-none">
+                                      <td class="text-secondary align-middle">Sheet:</td>
+                                      <td>
+                                          <select id="singleSheetSelect" class="form-select form-select-sm" style="font-size: .75rem;"></select>
+                                      </td>
+                                  </tr>
                                   <tr><td class="text-secondary">Rows / Cols:</td><td><span id="fileRows">-</span> rows, <span id="fileCols">-</span> cols</td></tr>
                               </table>
                           </div>
+                          <div class="alert alert-warning d-none py-2 px-3 mb-2" id="singleCategoryMismatchAlert" role="alert" style="font-size: .78rem; max-width: 520px;"></div>
                           <div class="d-flex gap-2">
                               <button class="btn btn-outline-secondary btn-custom" id="btnStep2Back"><i class="fas fa-arrow-left me-1"></i> Back</button>
                               <button class="btn btn-primary btn-custom" id="btnStep2Next" disabled>Next — Preview <i class="fas fa-arrow-right ms-1"></i></button>
@@ -1253,11 +1264,173 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
+    function resetSingleFileState() {
+        workbook = null;
+        file = null;
+        parsedHeaders = [];
+        parsedRows = [];
+        mappedCols = [];
+        failedRowsExportData = [];
+        singleSheetName = 'Failed Rows';
+        fileInput.value = '';
+        $('fileName').textContent = '-';
+        $('fileRows').textContent = '-';
+        $('fileCols').textContent = '-';
+        fileInfo.classList.add('d-none');
+        $('singleSheetRow')?.classList.add('d-none');
+        if ($('singleSheetSelect')) $('singleSheetSelect').innerHTML = '';
+        const mismatchEl = $('singleCategoryMismatchAlert');
+        if (mismatchEl) { mismatchEl.classList.add('d-none'); mismatchEl.innerHTML = ''; }
+        $('btnStep2Next').disabled = true;
+        $('importProgress').classList.add('d-none');
+        $('importResult').classList.add('d-none');
+        $('importErrorDetails').classList.add('d-none');
+    }
+
+    function detectCategoryFromLabel(text) {
+        const norm = normalize(text || '');
+        if (!norm) return null;
+        const candidates = dbCategories.map(c => ({
+            slug: String(c.slug || '').toLowerCase().replace(/-/g, '_'),
+            name: String(c.name || ''),
+        }));
+        for (const c of candidates) {
+            const slugNorm = normalize(c.slug);
+            const nameNorm = normalize(c.name);
+            if ((slugNorm && norm.includes(slugNorm)) || (nameNorm && norm.includes(nameNorm))) {
+                return c;
+            }
+        }
+        return null;
+    }
+
+    function pickBestSingleSheet(sheetNames) {
+        if (!sheetNames || !sheetNames.length) return '';
+        if (sheetNames.length === 1) return sheetNames[0];
+        const targetSlugNorm = normalize(selectedCategory);
+        const targetLabelNorm = normalize(selCategory.selectedOptions[0]?.textContent || '');
+        const exact = sheetNames.find(name => {
+            const n = normalize(name);
+            return n === targetSlugNorm || (targetLabelNorm && n === targetLabelNorm);
+        });
+        if (exact) return exact;
+        const partial = sheetNames.find(name => {
+            const n = normalize(name);
+            return (targetSlugNorm && n.includes(targetSlugNorm)) || (targetLabelNorm && n.includes(targetLabelNorm));
+        });
+        return partial || sheetNames[0];
+    }
+
+    function parseSingleSheet(wb, f, sheetName) {
+        const ws = wb.Sheets[sheetName];
+        if (!ws) {
+            resetSingleFileState();
+            alert('Selected worksheet could not be read.');
+            return false;
+        }
+        const json = XLSX.utils.sheet_to_json(ws, {header: 1, raw: false});
+        if (!json || json.length < 2) {
+            parsedHeaders = [];
+            parsedRows = [];
+            mappedCols = [];
+            $('fileRows').textContent = '0';
+            $('fileCols').textContent = '0';
+            $('btnStep2Next').disabled = true;
+            alert(`Sheet "${sheetName}" has no data rows.`);
+            return false;
+        }
+
+        const parsed = detectHeaderRowAndRows(json);
+        if (parsed.rows.length === 0) {
+            parsedHeaders = [];
+            parsedRows = [];
+            mappedCols = [];
+            $('fileRows').textContent = '0';
+            $('fileCols').textContent = String(parsed.headers.length);
+            $('btnStep2Next').disabled = true;
+            alert(`No meaningful asset data rows found in sheet "${sheetName}".`);
+            return false;
+        }
+
+        const headers = parsed.headers;
+        const rows = parsed.rows;
+
+        workbook = wb; file = f; singleSheetName = sheetName; parsedHeaders = headers; parsedRows = rows;
+        let knownSchemaMatches = 0;
+        mappedCols = headers.map(h => {
+            const n = normalize(h);
+            let match = activeColumns.find(c => normalize(c.name) === n || normalize(c.label) === n);
+            if (!match) {
+                const hn = h.toLowerCase().replace(/[^a-z0-9]/g, '');
+                if (hn !== 'serialno' && hn.indexOf('serial') !== -1) {
+                    match = activeColumns.find(c => c.name === 'prd_serial_number');
+                }
+            }
+            if (match) {
+                if (match.type === 'user_editable') knownSchemaMatches++;
+                return {excel: h, db: match.name, label: match.label, type: match.type};
+            }
+            const cleanKey = h.toLowerCase().replace(/[^a-z0-9_]/g, '_').replace(/^_+|_+$/g, '');
+            if (cleanKey && cleanKey !== 'id') {
+                return {excel: h, db: cleanKey, label: h, type: 'user_editable'};
+            }
+            return {excel: h, db: null, label: null, type: 'unknown'};
+        });
+
+        $('fileName').textContent = f.name;
+        $('fileRows').textContent = rows.length;
+        $('fileCols').textContent = headers.length;
+        fileInfo.classList.remove('d-none');
+        $('btnStep2Next').disabled = false;
+
+        // Warn if the filename or sheet name appears to belong to another category, or no schema columns matched.
+        const mismatchEl = $('singleCategoryMismatchAlert');
+        if (mismatchEl) {
+            const warnings = [];
+            const selectedLabel = selCategory.selectedOptions[0]?.textContent.trim() || selectedCategory;
+            const fileDetected = detectCategoryFromLabel(f.name);
+            const sheetDetected = wb.SheetNames.length > 1 ? detectCategoryFromLabel(sheetName) : null;
+            if (fileDetected && fileDetected.slug !== selectedCategory) {
+                warnings.push(`The file name looks like <strong>${escapeHtml(fileDetected.name)}</strong>, but you selected <strong>${escapeHtml(selectedLabel)}</strong>.`);
+            }
+            if (sheetDetected && sheetDetected.slug !== selectedCategory) {
+                warnings.push(`The selected sheet (<strong>${escapeHtml(sheetName)}</strong>) looks like <strong>${escapeHtml(sheetDetected.name)}</strong>, not <strong>${escapeHtml(selectedLabel)}</strong>. Choose the right sheet above or go Back to change category.`);
+            } else if (wb.SheetNames.length > 1 && !sheetDetected) {
+                warnings.push(`This workbook has <strong>${wb.SheetNames.length} sheets</strong>. Confirm that sheet <strong>${escapeHtml(sheetName)}</strong> is the right one for <strong>${escapeHtml(selectedLabel)}</strong> (or use Master Ledger mode for multi-sheet workbooks).`);
+            }
+            if (knownSchemaMatches === 0) {
+                warnings.push(`None of the columns in this file matched the standard <strong>${escapeHtml(selectedLabel)}</strong> fields. Double-check that you uploaded the right file.`);
+            }
+            if (warnings.length) {
+                mismatchEl.innerHTML = `<i class="fas fa-exclamation-triangle me-1"></i> ${warnings.join(' ')}`;
+                mismatchEl.classList.remove('d-none');
+            } else {
+                mismatchEl.classList.add('d-none');
+                mismatchEl.innerHTML = '';
+            }
+        }
+        return true;
+    }
+
+    selCompany.addEventListener('change', resetSingleFileState);
+    selCategory.addEventListener('change', resetSingleFileState);
+    $('btnClearSingleFile')?.addEventListener('click', resetSingleFileState);
+    $('singleSheetSelect')?.addEventListener('change', e => {
+        if (workbook && file && e.target.value) {
+            parseSingleSheet(workbook, file, e.target.value);
+        }
+    });
+
     $('btnStep1Next').addEventListener('click', async () => {
-        selectedCompany = selCompany.value;
-        selectedCategory = selCategory.value;
-        if (!selectedCompany) { alert('Select a company.'); return; }
-        if (!selectedCategory) { alert('Select a category.'); return; }
+        const nextCompany = selCompany.value;
+        const nextCategory = selCategory.value;
+        if (!nextCompany) { alert('Select a company.'); return; }
+        if (!nextCategory) { alert('Select a category.'); return; }
+        if (nextCompany !== selectedCompany || nextCategory !== selectedCategory) {
+            resetSingleFileState();
+        }
+        selectedCompany = nextCompany;
+        selectedCategory = nextCategory;
         try {
             const res = await fetch(`upload.php?action=get_columns&category=${encodeURIComponent(selectedCategory)}`);
             const data = await res.json();
@@ -1267,56 +1440,61 @@ document.addEventListener('DOMContentLoaded', () => {
         } catch (err) { alert('Failed to load schema: ' + err.message); }
     });
 
-    dropzone.addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('click', e => e.stopPropagation());
+    dropzone.addEventListener('click', e => {
+        if (e.target === fileInput) return;
+        fileInput.value = '';
+        fileInput.click();
+    });
     dropzone.addEventListener('dragover', e => { e.preventDefault(); dropzone.classList.add('dragover'); });
     dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
     dropzone.addEventListener('drop', e => { e.preventDefault(); dropzone.classList.remove('dragover'); if (e.dataTransfer.files.length) processFile(e.dataTransfer.files[0]); });
-    fileInput.addEventListener('change', e => { if (e.target.files.length) processFile(e.target.files[0]); });
+    fileInput.addEventListener('change', e => {
+        const picked = e.target.files && e.target.files[0];
+        if (picked) {
+            processFile(picked);
+        }
+    });
 
     function processFile(f) {
-        if (!f.name.match(/\.(xlsx|xls)$/i)) { alert('Only .xlsx and .xls files are supported.'); return; }
+        if (!f.name.match(/\.(xlsx|xls)$/i)) {
+            resetSingleFileState();
+            alert('Only .xlsx and .xls files are supported.');
+            return;
+        }
+        resetSingleFileState();
         const reader = new FileReader();
         reader.onload = function(e) {
             try {
                 const wb = XLSX.read(new Uint8Array(e.target.result), {type: 'array', cellFormula: true, cellNF: true});
-                const ws = wb.Sheets[wb.SheetNames[0]];
-                singleSheetName = wb.SheetNames[0];
-                const json = XLSX.utils.sheet_to_json(ws, {header: 1, raw: false});
-                if (!json || json.length < 2) { alert('File has no data rows.'); return; }
-
-                const parsed = detectHeaderRowAndRows(json);
-                if (parsed.rows.length === 0) {
-                    alert('No meaningful asset data rows found in this file.');
+                if (!wb.SheetNames || !wb.SheetNames.length) {
+                    resetSingleFileState();
+                    alert('This Excel workbook contains no sheets.');
                     return;
                 }
-
-                const headers = parsed.headers;
-                const rows = parsed.rows;
-
-                workbook = wb; file = f; parsedHeaders = headers; parsedRows = rows;
-                mappedCols = headers.map(h => {
-                    const n = normalize(h);
-                    let match = activeColumns.find(c => normalize(c.name) === n || normalize(c.label) === n);
-                    if (!match) {
-                        const hn = h.toLowerCase().replace(/[^a-z0-9]/g, '');
-                        if (hn !== 'serialno' && hn.indexOf('serial') !== -1) {
-                            match = activeColumns.find(c => c.name === 'prd_serial_number');
-                        }
-                    }
-                    if (match) return {excel: h, db: match.name, label: match.label, type: match.type};
-                    const cleanKey = h.toLowerCase().replace(/[^a-z0-9_]/g, '_').replace(/^_+|_+$/g, '');
-                    if (cleanKey && cleanKey !== 'id') {
-                        return {excel: h, db: cleanKey, label: h, type: 'user_editable'};
-                    }
-                    return {excel: h, db: null, label: null, type: 'unknown'};
-                });
-
+                const bestSheet = pickBestSingleSheet(wb.SheetNames);
+                const sheetRow = $('singleSheetRow');
+                const sheetSelect = $('singleSheetSelect');
+                if (sheetSelect && sheetRow) {
+                    sheetSelect.innerHTML = '';
+                    wb.SheetNames.forEach(name => {
+                        const opt = document.createElement('option');
+                        opt.value = name;
+                        opt.textContent = name;
+                        if (name === bestSheet) opt.selected = true;
+                        sheetSelect.appendChild(opt);
+                    });
+                    sheetRow.classList.toggle('d-none', wb.SheetNames.length <= 1);
+                }
+                workbook = wb;
+                file = f;
                 $('fileName').textContent = f.name;
-                $('fileRows').textContent = rows.length;
-                $('fileCols').textContent = headers.length;
                 fileInfo.classList.remove('d-none');
-                $('btnStep2Next').disabled = false;
-            } catch (err) { alert('File parse error: ' + err.message); }
+                parseSingleSheet(wb, f, bestSheet);
+            } catch (err) {
+                resetSingleFileState();
+                alert('File parse error: ' + err.message);
+            }
         };
         reader.readAsArrayBuffer(f);
     }
@@ -1508,11 +1686,9 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     $('btnReset').addEventListener('click', () => {
-        selectedCompany = ''; selectedCategory = ''; activeColumns = []; workbook = null; file = null;
-        parsedHeaders = []; parsedRows = []; mappedCols = []; failedRowsExportData = [];
-        selCompany.value = ''; selCategory.value = ''; fileInput.value = '';
-        fileInfo.classList.add('d-none'); $('importProgress').classList.add('d-none');
-        $('importResult').classList.add('d-none'); $('importErrorDetails').classList.add('d-none');
+        selectedCompany = ''; selectedCategory = ''; activeColumns = [];
+        selCompany.value = ''; selCategory.value = '';
+        resetSingleFileState();
         showStep(1);
     });
 
@@ -1641,7 +1817,12 @@ document.addEventListener('DOMContentLoaded', () => {
         };
     }
 
-    ledgerDropzone.addEventListener('click', () => ledgerFileInput.click());
+    ledgerFileInput.addEventListener('click', e => e.stopPropagation());
+    ledgerDropzone.addEventListener('click', e => {
+        if (e.target === ledgerFileInput) return;
+        ledgerFileInput.value = '';
+        ledgerFileInput.click();
+    });
     ledgerDropzone.addEventListener('dragover', e => { e.preventDefault(); ledgerDropzone.classList.add('dragover'); });
     ledgerDropzone.addEventListener('dragleave', () => ledgerDropzone.classList.remove('dragover'));
     ledgerDropzone.addEventListener('drop', e => { e.preventDefault(); ledgerDropzone.classList.remove('dragover'); if (e.dataTransfer.files.length) processLedgerFile(e.dataTransfer.files[0]); });

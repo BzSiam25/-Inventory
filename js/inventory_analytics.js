@@ -130,19 +130,75 @@
         el('activityNotice').textContent = invalid ? 'From date must be on or before To date.' :
             (missing.length ? 'Unavailable modules · ' + missing.join(', ') : '');
         if (invalid) return;
+        const activityMeta = {
+            'Stock Out': { url: 'stock_out.php', accent: '#2459ba', tint: '#f3f7ff', companyParam: 'company' },
+            'Repairs': { url: 'repair_management.php', accent: '#c77c12', tint: '#fffaf2', companyParam: 'company' },
+            'Upgrades': { url: 'asset_upgrades.php?view=history', accent: '#6d4ec4', tint: '#f8f5ff', companyParam: 'company' },
+            'Transfers': { url: 'transfer_history.php', accent: '#0f766e', tint: '#f2fbf9', companyParam: 'company' },
+            'Product requisitions': { url: 'requisition_history.php', accent: '#2459ba', tint: '#f3f7ff', companyParam: 'company' },
+            'Email requisitions': { url: 'email_requisition.php', accent: '#0284c7', tint: '#f2faff', companyParam: 'company' },
+            'Service requisitions': { url: 'service_requisition.php', accent: '#7c3aed', tint: '#f8f5ff', companyParam: 'company' },
+            'Purchases': { url: 'purchase_history.php', accent: '#15803d', tint: '#f2fbf5', companyParam: 'company' },
+            'Old stock receipts': { url: 'old_stock_in.php', accent: '#b45309', tint: '#fff9f2', companyParam: 'company' },
+            'Vendor receipts': { url: 'due_products.php', accent: '#1d4ed8', tint: '#f2f6ff', companyParam: 'company' },
+            'Component movements': { url: 'asset_upgrades.php?view=component_history', accent: '#4f46e5', tint: '#f5f6ff', companyParam: 'company' },
+            'IT clearance': { url: 'resign.php', accent: '#be123c', tint: '#fff4f6', companyParam: 'company' },
+            'Email directory': { url: 'email_info.php?relock=1', accent: '#0369a1', tint: '#f2f9fd' },
+            'System information': { url: 'system_info.php?relock=1', accent: '#334155', tint: '#f6f8fb' },
+            'Recycled products': { url: 'recyclebin.php', accent: '#b91c1c', tint: '#fff5f5', companyParam: 'company' },
+            'Asset edits': { url: 'all_activity.php', accent: '#475569', tint: '#f6f8fb', companyParam: 'company' },
+            'User history': { url: 'user_history.php', accent: '#0f766e', tint: '#f2fbf9', companyParam: 'company' },
+            'Bulk uploads': { url: 'upload.php', accent: '#2459ba', tint: '#f3f7ff' },
+            'Account activity': { url: 'company_admins_logs.php', accent: '#193454', tint: '#f4f7fc' },
+            'Operation approvals': { url: 'inventory_operation_approvals.php', accent: '#c2410c', tint: '#fff7f2' },
+            'Draft column requests': { url: 'asset_draft_columns.php', accent: '#6d28d9', tint: '#f8f5ff' },
+            'Asset approvals': { url: 'asset_assignment_approvals.php', accent: '#15803d', tint: '#f2fbf5' },
+            'Column requests': { url: 'asset_serial_columns.php?view=review', accent: '#0369a1', tint: '#f2f9fd' },
+        };
+        const activityHref = (name) => {
+            const meta = activityMeta[name];
+            if (!meta) return '';
+            const target = new URL(meta.url, location.href);
+            if (office && meta.companyParam) target.searchParams.set(meta.companyParam, office);
+            return target.pathname.split('/').pop() + target.search;
+        };
         activityExport = [['Module','Office','Date','Status','Count','Amount (BDT)']];
+        let cardIdx = 0;
         for (const [name,records] of Object.entries(groups)) {
             const rows = records.filter(r => inOffice(r) && ((!start && !end) ||
                 (r.day && (!start || r.day >= start) && (!end || r.day <= end))));
             const priced = financial.includes(name);
             for (const r of rows) activityExport.push([name,r.office,r.day,r.status,r.qty,priced ? r.amount/100 : '']);
-            const card = node('article'), title = node('h3',name);
+            const meta = activityMeta[name] || { accent: '#2459ba', tint: '#f4f7fc' };
+            const href = activityHref(name);
+            const card = node('article');
+            card.style.setProperty('--card-accent', meta.accent);
+            card.style.setProperty('--card-tint', meta.tint);
+            card.style.setProperty('--card-delay', Math.min(cardIdx * 35, 350) + 'ms');
+            cardIdx++;
+            const container = href ? node('a') : card;
+            if (href) {
+                container.href = href;
+                container.className = 'activity-card-link';
+                container.setAttribute('aria-label', 'Open ' + name + ' data');
+                card.append(container);
+            }
+            const head = node('div');
+            head.className = 'activity-card-head';
+            const title = node('h3',name);
+            head.append(title);
+            if (href) {
+                const arrow = node('span', '→');
+                arrow.className = 'activity-card-arrow';
+                arrow.setAttribute('aria-hidden', 'true');
+                head.append(arrow);
+            }
             const counts = group(rows,'status');
             const total = sum(rows);
             const line = node('div');
             line.append(node('strong',count(total)));
             if (priced) line.append(node('b',money(amount(rows))));
-            card.append(title,line);
+            container.append(head,line);
             const track = node('div');
             track.className = 'status-track';
             for (const [index,[label,n]] of counts.entries()) {
@@ -153,10 +209,10 @@
                 track.append(fill);
                 const badge = node('span',label+' '+count(n));
                 badge.style.setProperty('--dot',color);
-                card.append(badge);
+                container.append(badge);
             }
             line.after(track);
-            if (!counts.length) card.append(node('small','No records in this period'));
+            if (!counts.length) container.append(node('small','No records in this period'));
             host.append(card);
             if (name === 'Purchases') {
                 const months = new Map();

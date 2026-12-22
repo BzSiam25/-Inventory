@@ -12,7 +12,7 @@ function inventory_modules(): array { return [
     'returns'=>['label'=>'Old Stock In','routes'=>['return_stock_in.php','old_stock_in.php']],
     'journey'=>['label'=>'Product History','routes'=>['product_journey.php']],
     'employee_devices'=>['label'=>'Employee Devices','routes'=>['employee_devices.php']],
-    'company_stock_report'=>['label'=>'Company Stock Report & Inventory Analytics','routes'=>['company_stock_report.php','inventory_analytics.php']],
+    'company_stock_report'=>['label'=>'Inventory Analytics & Universal Report','routes'=>['inventory_analytics.php','universal_report.php']],
     'asset_upgrades'=>['label'=>'Asset upgrades','routes'=>['asset_upgrades.php']],
     'stock_in'=>['label'=>'New Stock In & pending details','routes'=>['stock_in.php','pending_details.php','stock_in_details.php','print_stock_in.php','stock_in_qr.php']],
     'stock_out'=>['label'=>'Stock out','routes'=>['stock_out.php']],

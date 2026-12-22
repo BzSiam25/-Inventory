@@ -52,7 +52,7 @@ if ($route === 'laptop.php' && ($_GET['_draft_fixture'] ?? '') === '1') {
     $pdo->exec("INSERT INTO asset_draft_column_requests (draft_id,field_key,label,field_type,is_required,status)
         VALUES (89998101,'qa_draft_rack','QA Draft Rack','number',1,'approved')");
 }
-if (in_array($route, ['company_stock_report.php','inventory_analytics.php'], true) || (in_array($route, ['dashboard.php', 'view_details.php'], true) && ($_GET['_balance'] ?? '') === 'screenshot')) {
+if (in_array($route, ['inventory_analytics.php','universal_report.php'], true) || (in_array($route, ['dashboard.php', 'view_details.php'], true) && ($_GET['_balance'] ?? '') === 'screenshot')) {
     require_once __DIR__ . '/../stock_catalog_helper.php';
     $screenshot = ($_GET['_balance'] ?? '') === 'screenshot';
     $product = stock_catalog_product($pdo, 'QA Report Product', 'Laptop', 'quantity');

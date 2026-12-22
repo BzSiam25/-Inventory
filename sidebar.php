@@ -346,7 +346,7 @@ $isTransferMenuActive=in_array($currentPage,['transfer_center.php','internal_tra
 <?php
 $stockInSubPages = ['main_stock_in.php', 'main_stock_product.php', 'stock_in.php', 'pending_details.php', 'stock_in_details.php', 'print_stock_in.php', 'old_stock_in.php', 'return_stock_in.php'];
 $isStockInSubActive = in_array($currentPage, $stockInSubPages, true);
-$trackingPages = array_merge(['product_journey.php', 'employee_devices.php', 'asset_upgrades.php', 'stock_out.php', 'company_stock_report.php', 'purchase_history.php'], $stockInSubPages);
+$trackingPages = array_merge(['product_journey.php', 'employee_devices.php', 'asset_upgrades.php', 'stock_out.php', 'universal_report.php', 'purchase_history.php'], $stockInSubPages);
 $isTrackingActive = in_array($currentPage, $trackingPages, true)
     || ($currentPage === 'inventory_operation_approvals.php' && !$is_super_admin && !is_company_admin());
 $canAnyStockIn = inventory_can_module($pdo, 'main_stock') || inventory_can_module($pdo, 'stock_in') || inventory_can_module($pdo, 'returns');
@@ -381,7 +381,7 @@ $canAnyStockIn = inventory_can_module($pdo, 'main_stock') || inventory_can_modul
 <?php endif; ?>
 <li class="nav-item"><a href="stock_out.php" class="nav-link <?= $currentPage == 'stock_out.php' ? 'active' : '' ?>"><i class="fas fa-box"></i> <span>Stock Out</span></a></li>
 <?php if (inventory_can_module($pdo, 'company_stock_report')): ?>
-<li class="nav-item"><a href="company_stock_report.php" class="nav-link <?= $currentPage === 'company_stock_report.php' ? 'active' : '' ?>"><i class="fas fa-chart-column"></i> <span>Company Stock Report</span></a></li>
+<li class="nav-item"><a href="universal_report.php" class="nav-link <?= $currentPage === 'universal_report.php' ? 'active' : '' ?>"><i class="fas fa-print"></i> <span>Universal Report</span></a></li>
 <?php endif; ?>
 <li class="nav-item"><a href="purchase_history.php" class="nav-link <?= $currentPage == 'purchase_history.php' ? 'active' : '' ?>"><i class="fas fa-chart-pie"></i> <span>Purchase History</span></a></li>
 <?php if (!$is_super_admin && !is_company_admin() && (inventory_can_module($pdo, 'transfers') || inventory_can_module($pdo, 'asset_upgrades') || inventory_can_module($pdo, 'returns'))): ?>

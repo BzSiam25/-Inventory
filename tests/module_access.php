@@ -17,7 +17,7 @@ checkAccess(inventory_validate_permissions(['assets','assets'])===['assets'],'Du
 checkAccess(inventory_decode_permissions('["assets","journey","stock_in"]') === ['assets','journey','stock_in','employee_devices','asset_drafts','company_stock_report','main_stock'], 'Legacy access changed');
 checkAccess(inventory_decode_permissions(inventory_encode_permissions(['stock_in','employee_devices'])) === ['stock_in','employee_devices'], 'New selections inherited unrelated permissions');
 checkAccess(inventory_route_modules('employee_devices.php') === ['employee_devices'], 'Employee Devices is not independently protected');
-checkAccess(inventory_route_modules('company_stock_report.php') === ['company_stock_report'], 'Company Stock Report is not independently protected');
+checkAccess(inventory_route_modules('universal_report.php') === ['company_stock_report'], 'Universal Report is not independently protected');
 checkAccess(inventory_route_modules('main_stock_in.php') === ['main_stock'], 'Main Stock In is not independently protected');
 checkAccess(inventory_role_modules('[]', 'admin') === ['employees'], 'Company Admin lost Manage Employees');
 checkAccess(inventory_role_modules('[]', 'moderator') === [], 'Moderator inherited administration access');
