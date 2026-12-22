@@ -472,8 +472,7 @@ if (!function_exists('get_product_complete_journey')) {
                 'Brand / Model' => $brand_model,
                 'Category' => $category_name,
                 'Company' => $registration_company ?: 'Not recorded',
-                'Registered By' => $regBy ?: 'Not recorded',
-            ] + journey_registration_user($pdo, $receipt),
+            ] + ($regBy !== '' ? ['Registered By' => $regBy] : []) + journey_registration_user($pdo, $receipt),
             'specs' => $specs
         ];
 

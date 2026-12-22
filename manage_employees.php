@@ -553,6 +553,81 @@ try {
     $message="<div class='alert alert-danger'>Database error: ".htmlspecialchars($e->getMessage())."</div>";
 }
 
+if (($_GET['export'] ?? '') === 'xlsx') {
+    require_once __DIR__ . '/vendor/autoload.php';
+    $qEmpId = strtolower(trim((string)($_GET['emp_id'] ?? '')));
+    $qName = strtolower(trim((string)($_GET['name'] ?? '')));
+    $qEmail = strtolower(trim((string)($_GET['email'] ?? '')));
+    $qDesig = strtolower(trim((string)($_GET['designation'] ?? '')));
+    $qSec = strtolower(trim((string)($_GET['section'] ?? '')));
+    $qDept = strtolower(trim((string)($_GET['department'] ?? '')));
+    $qComp = strtolower(trim((string)($_GET['company'] ?? '')));
+    $qDojFrom = trim((string)($_GET['doj_from'] ?? ''));
+    $qDojTo = trim((string)($_GET['doj_to'] ?? ''));
+
+    $exportRows = array_values(array_filter($employees, static function (array $row) use (
+        $qEmpId, $qName, $qEmail, $qDesig, $qSec, $qDept, $qComp, $qDojFrom, $qDojTo
+    ): bool {
+        $eid = strtolower(trim((string)($row['emp_id'] ?? '')));
+        $nm = strtolower(trim((string)($row['name'] ?? '')));
+        $em = strtolower(trim((string)($row['email'] ?? '')));
+        $dg = strtolower(trim((string)($row['designation'] ?? '')));
+        $sc = strtolower(trim((string)($row['section'] ?? '')));
+        $dp = strtolower(trim((string)($row['department'] ?? '')));
+        $cp = strtolower(employee_company_code((string)($row['company'] ?? '')));
+        $dj = trim((string)($row['date_of_joining'] ?? ''));
+
+        if ($qEmpId !== '' && !str_contains($eid, $qEmpId)) return false;
+        if ($qName !== '' && !str_contains($nm, $qName)) return false;
+        if ($qEmail !== '' && !str_contains($em, $qEmail)) return false;
+        if ($qDesig !== '' && $dg !== $qDesig) return false;
+        if ($qSec !== '' && $sc !== $qSec) return false;
+        if ($qDept !== '' && $dp !== $qDept) return false;
+        if ($qComp !== '' && $cp !== $qComp) return false;
+        if ($qDojFrom !== '' && ($dj === '' || $dj < $qDojFrom)) return false;
+        if ($qDojTo !== '' && ($dj === '' || $dj > $qDojTo)) return false;
+        return true;
+    }));
+
+    $spreadsheet = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
+    $sheet = $spreadsheet->getActiveSheet();
+    $sheet->setTitle('Employees');
+    $headers = ['SL', 'Employee ID', 'Name', 'Email', 'Designation', 'Section', 'Department', 'Company', 'Date of Joining'];
+    $sheet->fromArray($headers, null, 'A1');
+    $sheet->getStyle('A1:I1')->applyFromArray([
+        'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF']],
+        'fill' => [
+            'fillType' => \PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID,
+            'startColor' => ['rgb' => '193454'],
+        ],
+    ]);
+
+    $rNum = 2;
+    foreach ($exportRows as $idx => $er) {
+        $sheet->setCellValue('A' . $rNum, $idx + 1);
+        $sheet->setCellValueExplicit('B' . $rNum, (string)($er['emp_id'] ?? ''), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+        $sheet->setCellValue('C' . $rNum, (string)($er['name'] ?? ''));
+        $sheet->setCellValue('D' . $rNum, (string)($er['email'] ?? ''));
+        $sheet->setCellValue('E' . $rNum, (string)($er['designation'] ?? ''));
+        $sheet->setCellValue('F' . $rNum, (string)($er['section'] ?? ''));
+        $sheet->setCellValue('G' . $rNum, (string)($er['department'] ?? ''));
+        $sheet->setCellValue('H' . $rNum, employee_company_code((string)($er['company'] ?? '')));
+        $sheet->setCellValue('I' . $rNum, (string)($er['date_of_joining'] ?? ''));
+        $rNum++;
+    }
+    foreach (range('A', 'I') as $colLetter) {
+        $sheet->getColumnDimension($colLetter)->setAutoSize(true);
+    }
+
+    $filename = 'Employee_Directory_' . date('Ymd_His') . '.xlsx';
+    header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    header('Content-Disposition: attachment; filename="' . $filename . '"');
+    header('Cache-Control: max-age=0');
+    $writer = new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($spreadsheet);
+    $writer->save('php://output');
+    exit;
+}
+
 // Extract unique values for dynamic dropdown filters
 $distinct_designations = array_values(array_filter(array_unique(array_column($employees, 'designation'))));
 sort($distinct_designations);
@@ -582,7 +657,30 @@ foreach ($distinct_companies as $dc) {
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet" />
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" rel="stylesheet" />
+    <link href="css/universal_report.css?v=<?= filemtime(__DIR__ . '/css/universal_report.css') ?>" rel="stylesheet" />
     <style>
+        @page { size: A4 landscape; margin: 0 !important; }
+        @media print {
+            .sidebar-column, .sidebar-backdrop, .inventory-sidebar-resizer, #superAdminSystemPausedBar, .modal, .modal-backdrop {
+                display: none !important;
+            }
+            html, body {
+                height: auto !important;
+                overflow: visible !important;
+                background: #fff !important;
+            }
+            body > .container-fluid > .row { display: block !important; }
+            body > .container-fluid > .row > :not(.me-print-sheet) { display: none !important; }
+            .me-print-sheet {
+                display: block !important;
+                width: 100% !important;
+                max-width: 100% !important;
+                padding: 10mm !important;
+                border: 0 !important;
+                border-radius: 0 !important;
+                box-shadow: none !important;
+            }
+        }
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
         
         html, body {
@@ -839,7 +937,13 @@ foreach ($distinct_companies as $dc) {
                     <p class="dashboard-subtitle">Add, filter, update or bulk import company employees and personnel</p>
                 </div>
             </div>
-            <div class="d-flex gap-2">
+            <div class="d-flex gap-2 flex-wrap">
+                <button type="button" class="btn-header-action btn-upload-excel" id="btnExportEmployeesExcel">
+                    <i class="fa-solid fa-file-excel text-success"></i> Export Excel
+                </button>
+                <button type="button" class="btn-header-action btn-upload-excel" id="btnExportEmployeesPdf">
+                    <i class="fa-solid fa-file-pdf text-danger"></i> Download PDF
+                </button>
                 <button type="button" class="btn-header-action btn-upload-excel" data-bs-toggle="modal" data-bs-target="#uploadExcelModal">
                     <i class="fa-solid fa-file-excel"></i> Bulk Import (.xlsx)
                 </button>
@@ -988,13 +1092,6 @@ foreach ($distinct_companies as $dc) {
                                         <?php endif; ?>
                                         <td>
                                             <span class="sn-chip"><?= htmlspecialchars($emp['emp_id'] ?? '') ?></span>
-                                            <?php if (!empty($system_roles[$emp['emp_id']])): ?>
-                                                <?php foreach ($system_roles[$emp['emp_id']] as $r_info): ?>
-                                                    <span class="badge <?= $r_info['badge_class'] ?> ms-1" style="font-size:0.65rem; padding: 2px 5px;" title="System Role: <?= htmlspecialchars($r_info['label']) ?>">
-                                                        <i class="fa-solid <?= $r_info['icon'] ?> me-1"></i><?= htmlspecialchars($r_info['label']) ?>
-                                                    </span>
-                                                <?php endforeach; ?>
-                                            <?php endif; ?>
                                         </td>
                                         <td class="fw-semibold text-dark"><?= htmlspecialchars($emp['name'] ?? '') ?></td>
                                         <td class="text-muted" style="font-size: 0.78rem;"><?= htmlspecialchars($emp['email'] ?? '—') ?></td>
@@ -1397,5 +1494,134 @@ document.addEventListener('DOMContentLoaded', function () {
         </div>
     </div>
 </div>
+
+<!-- Printable A4 Employee Directory Sheet (Universal Report Format) -->
+<article class="ur-sheet me-print-sheet d-none d-print-block" id="employeePrintSheet" aria-label="Printable Employee Directory Report">
+    <header class="ur-sheet-header">
+        <div class="ur-brand">
+            <img src="img/logo_purbani.png" alt="Purbani Group" class="ur-logo" onerror="this.hidden=true">
+            <div>
+                <p class="ur-org">PURBANI GROUP · HUMAN RESOURCES &amp; IT</p>
+                <h2>Employee Directory Report</h2>
+            </div>
+        </div>
+        <dl class="ur-sheet-meta">
+            <div><dt>Office Scope</dt><dd id="mePrintScope"><?= htmlspecialchars($is_super_admin ? 'All Companies' : $factory_name_user) ?></dd></div>
+            <div><dt>Total Employees</dt><dd id="mePrintCount">0</dd></div>
+            <div><dt>Generated By</dt><dd><?= htmlspecialchars(trim((string)($_SESSION['name'] ?? $_SESSION['emp_id'] ?? 'System'))) ?></dd></div>
+            <div><dt>Generated At</dt><dd id="mePrintAt"><?= htmlspecialchars(date('d M Y, h:i A')) ?></dd></div>
+        </dl>
+    </header>
+    <section class="ur-section">
+        <h3>Employee Records</h3>
+        <div class="ur-table-wrap">
+            <table class="ur-table ur-table-compact">
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>Emp ID</th>
+                        <th>Name</th>
+                        <th>Email</th>
+                        <th>Designation</th>
+                        <th>Section</th>
+                        <th>Department</th>
+                        <th>Company</th>
+                        <th>Date of Joining</th>
+                    </tr>
+                </thead>
+                <tbody id="mePrintBody"></tbody>
+            </table>
+        </div>
+    </section>
+    <footer class="ur-signatures">
+        <div class="ur-sig-col"><span>Prepared By</span><small>HR / IT Operations</small></div>
+        <div class="ur-sig-col"><span>Reviewed By</span><small>HR / IT Manager</small></div>
+        <div class="ur-sig-col"><span>Approved By</span><small>Management</small></div>
+    </footer>
+</article>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    function currentFilterParams() {
+        const params = new URLSearchParams();
+        const map = {
+            emp_id: 'filter_emp_id',
+            name: 'filter_name',
+            email: 'filter_email',
+            designation: 'filter_designation',
+            section: 'filter_section',
+            department: 'filter_department',
+            company: 'filter_company',
+            doj_from: 'filter_doj_from',
+            doj_to: 'filter_doj_to'
+        };
+        Object.entries(map).forEach(([paramKey, elId]) => {
+            const input = document.getElementById(elId);
+            if (input && input.value.trim() !== '') {
+                params.set(paramKey, input.value.trim());
+            }
+        });
+        return params;
+    }
+
+    const excelBtn = document.getElementById('btnExportEmployeesExcel');
+    if (excelBtn) {
+        excelBtn.addEventListener('click', function() {
+            const params = currentFilterParams();
+            params.set('export', 'xlsx');
+            window.location.href = 'manage_employees.php?' + params.toString();
+        });
+    }
+
+    const pdfBtn = document.getElementById('btnExportEmployeesPdf');
+    if (pdfBtn) {
+        pdfBtn.addEventListener('click', function() {
+            const body = document.getElementById('mePrintBody');
+            const rows = Array.from(document.querySelectorAll('.emp-row')).filter(r => r.style.display !== 'none');
+            body.innerHTML = '';
+            rows.forEach((row, idx) => {
+                const cells = row.querySelectorAll('td');
+                const offset = cells.length >= 9 ? 1 : 0; // admin checkbox column
+                const tr = document.createElement('tr');
+                const vals = [
+                    String(idx + 1),
+                    cells[offset]?.textContent.trim() || '',
+                    cells[offset + 1]?.textContent.trim() || '',
+                    cells[offset + 2]?.textContent.trim() || '',
+                    cells[offset + 3]?.textContent.trim() || '',
+                    cells[offset + 4]?.textContent.trim() || '',
+                    cells[offset + 5]?.textContent.trim() || '',
+                    cells[offset + 6]?.textContent.trim() || '',
+                    cells[offset + 7]?.textContent.trim() || ''
+                ];
+                vals.forEach((val, cIdx) => {
+                    const td = document.createElement('td');
+                    if (cIdx === 0 || cIdx === 1 || cIdx === 8) td.className = 'ur-mono';
+                    if (cIdx === 2) {
+                        const strong = document.createElement('strong');
+                        strong.textContent = val;
+                        td.appendChild(strong);
+                    } else if (cIdx === 7) {
+                        const span = document.createElement('span');
+                        span.className = 'ur-code';
+                        span.textContent = val;
+                        td.appendChild(span);
+                    } else {
+                        td.textContent = val;
+                    }
+                    tr.appendChild(td);
+                });
+                body.appendChild(tr);
+            });
+            document.getElementById('mePrintCount').textContent = String(rows.length);
+            const compSelect = document.getElementById('filter_company');
+            if (compSelect && compSelect.value) {
+                document.getElementById('mePrintScope').textContent = compSelect.options[compSelect.selectedIndex].text;
+            }
+            window.print();
+        });
+    }
+});
+</script>
 </body>
 </html>
