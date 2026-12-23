@@ -264,14 +264,14 @@
     text-transform: uppercase;
     color: var(--ur-muted);
 }
-.ur-step-footer {
+.ur-toolbar {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: 10px;
 }
-.ur-footer-right {
+.ur-toolbar-actions {
     display: flex;
     flex-wrap: wrap;
     align-items: center;

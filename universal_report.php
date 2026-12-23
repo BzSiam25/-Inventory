@@ -165,6 +165,37 @@ $bdt = static fn($n): string => '৳ ' . number_format((float)$n, 2);
                 <input type="hidden" name="module" value="<?= $h($activeModule) ?>">
                 <input type="hidden" name="preset" id="urPresetInput" value="<?= $h($activePreset) ?>">
 
+                <div class="ur-step ur-toolbar">
+                    <div class="ur-presets" role="group" aria-label="Report presets">
+                        <?php if ($activeModule === 'custom'): ?>
+                        <span class="ur-step-label me-1">Presets:</span>
+                        <?php foreach ($presets as $pKey => $preset): ?>
+                        <button type="button" class="ur-preset-btn <?= $activePreset === $pKey ? 'active' : '' ?>" data-preset="<?= $h($pKey) ?>" data-sections="<?= $h(implode(',', $preset['sections'])) ?>">
+                            <?= $h($preset['label']) ?>
+                        </button>
+                        <?php endforeach; ?>
+                        <?php else: ?>
+                        <span class="ur-customize-meta" id="urSectionCountMeta"><?= $h($modules[$activeModule]['label']) ?> · A4 <?= $h(ucfirst($orientation)) ?></span>
+                        <?php endif; ?>
+                    </div>
+                    <div class="ur-toolbar-actions">
+                        <label class="ur-inline-opt">
+                            <input type="text" name="title" id="urTitleInput" aria-label="Report title" class="form-control form-control-sm" maxlength="120" value="<?= $h($customTitle) ?>" placeholder="<?= $h($defaultModuleTitle) ?>" data-default-title="<?= $h($defaultModuleTitle) ?>">
+                        </label>
+                        <select name="orientation" id="urOrientation" class="form-select form-select-sm ur-orient-sel" aria-label="Page layout">
+                            <option value="landscape" <?= $orientation === 'landscape' ? 'selected' : '' ?>>A4 Landscape</option>
+                            <option value="portrait" <?= $orientation === 'portrait' ? 'selected' : '' ?>>A4 Portrait</option>
+                        </select>
+                        <label class="ur-check ur-sig-check">
+                            <input type="hidden" name="signatures" value="0">
+                            <input type="checkbox" name="signatures" id="urSignaturesToggle" value="1" <?= $showSignatures ? 'checked' : '' ?>>
+                            <span>Signatures</span>
+                        </label>
+                        <a href="<?= $h('universal_report.php?module=' . urlencode($activeModule)) ?>" class="btn btn-sm ur-btn-ghost">Reset</a>
+                        <button type="submit" class="btn btn-sm ur-btn-primary">Generate report</button>
+                    </div>
+                </div>
+
                 <!-- Single Clean Filter Bar -->
                 <div class="ur-filter-grid">
                     <label>Office
@@ -279,37 +310,6 @@ $bdt = static fn($n): string => '৳ ' . number_format((float)$n, 2);
                     ], JSON_HEX_TAG | JSON_INVALID_UTF8_SUBSTITUTE) ?></script>
                 </section>
                 <?php endif; ?>
-
-                <div class="ur-step ur-step-footer">
-                    <div class="ur-presets" role="group" aria-label="Report presets">
-                        <?php if ($activeModule === 'custom'): ?>
-                        <span class="ur-step-label me-1">Presets:</span>
-                        <?php foreach ($presets as $pKey => $preset): ?>
-                        <button type="button" class="ur-preset-btn <?= $activePreset === $pKey ? 'active' : '' ?>" data-preset="<?= $h($pKey) ?>" data-sections="<?= $h(implode(',', $preset['sections'])) ?>">
-                            <?= $h($preset['label']) ?>
-                        </button>
-                        <?php endforeach; ?>
-                        <?php else: ?>
-                        <span class="ur-customize-meta" id="urSectionCountMeta"><?= $h($modules[$activeModule]['label']) ?> · A4 <?= $h(ucfirst($orientation)) ?></span>
-                        <?php endif; ?>
-                    </div>
-                    <div class="ur-footer-right">
-                        <label class="ur-inline-opt">
-                            <input type="text" name="title" id="urTitleInput" class="form-control form-control-sm" maxlength="120" value="<?= $h($customTitle) ?>" placeholder="<?= $h($defaultModuleTitle) ?>" data-default-title="<?= $h($defaultModuleTitle) ?>">
-                        </label>
-                        <select name="orientation" id="urOrientation" class="form-select form-select-sm ur-orient-sel" aria-label="Page layout">
-                            <option value="landscape" <?= $orientation === 'landscape' ? 'selected' : '' ?>>A4 Landscape</option>
-                            <option value="portrait" <?= $orientation === 'portrait' ? 'selected' : '' ?>>A4 Portrait</option>
-                        </select>
-                        <label class="ur-check ur-sig-check">
-                            <input type="hidden" name="signatures" value="0">
-                            <input type="checkbox" name="signatures" id="urSignaturesToggle" value="1" <?= $showSignatures ? 'checked' : '' ?>>
-                            <span>Signatures</span>
-                        </label>
-                        <a href="<?= $h('universal_report.php?module=' . urlencode($activeModule)) ?>" class="btn btn-sm ur-btn-ghost">Reset</a>
-                        <button type="submit" class="btn btn-sm ur-btn-primary">Generate report</button>
-                    </div>
-                </div>
             </form>
         </section>
 
