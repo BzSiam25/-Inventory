@@ -293,7 +293,7 @@ $bdt = static fn($n): string => '৳ ' . number_format((float)$n, 2);
                         <button type="button" class="ur-link-btn" id="columnsAll">Select All</button>
                         <button type="button" class="ur-link-btn" id="columnsNone">Clear All</button>
                     </div>
-                    <p>Check the columns to include. Drag the handles to reorder, or focus a handle and use the arrow keys.</p>
+                    <p>Column changes appear immediately in the asset register below. Drag the handles to reorder, or focus a handle and use the arrow keys.</p>
                     <div class="rc-fields-grid">
                     <?php foreach ($columnOrder as $key): ?>
                         <div data-column="<?= $key ?>">
@@ -302,8 +302,6 @@ $bdt = static fn($n): string => '৳ ' . number_format((float)$n, 2);
                         </div>
                     <?php endforeach; ?>
                     </div>
-                    <div class="rc-toolbar"><strong>Live Preview</strong><span>First 3 rows of the generated report</span></div>
-                    <div id="columnPreview" class="ur-table-wrap"></div>
                     <script type="application/json" id="columnData"><?= json_encode([
                         'labels'=>$columns,
                         'extra'=>array_map(static fn($r)=>array_diff_key($r,array_flip($chosen)), $report['asset_list']),

@@ -20,7 +20,6 @@
         const panel = document.getElementById('assetColumns');
         if (!panel) return () => {};
         const grid = panel.querySelector('.rc-fields-grid');
-        const preview = document.getElementById('columnPreview');
         const section = document.querySelector('[data-section="asset_list"]');
         const table = section.querySelector('table');
         const {labels,extra} = JSON.parse(document.getElementById('columnData').textContent);
@@ -39,27 +38,15 @@
             for (const button of [excelBtn,printBtn,document.getElementById('urCsv')]) button.disabled = empty;
             if (panel.hidden) return;
             document.getElementById('columnCount').textContent = keys.length+' of '+inputs().length+' selected';
-            preview.replaceChildren();
-            if (table) table.hidden = empty;
-            if (empty) {
-                preview.textContent = 'Select at least one column to preview and export the register.';
-                return;
-            }
+            if (empty) document.getElementById('columnCount').textContent = 'Select at least one column to show the register.';
+            if (!table) return;
+            table.hidden = empty;
+            if (empty) return;
             const fill = (tr,values,tag) => tr.replaceChildren(...keys.map(key=>{
                 const cell = document.createElement(tag);
                 cell.textContent = values[key] === '' ? '—' : values[key];
                 return cell;
             }));
-            const sample = document.createElement('table');
-            sample.className = 'ur-table ur-table-compact';
-            fill(sample.createTHead().insertRow(),labels,'th');
-            const body = sample.createTBody();
-            rows.slice(0,3).forEach(row=>fill(body.insertRow(),row,'td'));
-            preview.append(sample);
-            if (!table) {
-                preview.append('No matching assets.');
-                return;
-            }
             fill(table.tHead.rows[0],labels,'th');
             [...table.tBodies[0].rows].forEach((tr,i)=>fill(tr,rows[i],'td'));
         }

@@ -220,18 +220,32 @@ const { browserExecutable } = require('./qa/runtime.cjs');
    await register.check();
    assert.ok(await panel.isVisible());
    await page.locator('#columnsAll').click();
-   assert.equal(await page.locator('#columnPreview th').count(),14);
+   assert.equal(await page.locator('#columnPreview').count(),0);
+   const mainRegister = page.locator('[data-section="asset_list"] table');
+   const departmentColumn = panel.locator('input[value="department"]');
+   await departmentColumn.uncheck();
+   assert.equal(await mainRegister.locator('th').count(),13);
+   assert.ok(!(await mainRegister.locator('th').allTextContents()).includes('Department'));
+   await departmentColumn.check();
+   assert.equal(await mainRegister.locator('th').count(),14);
+   for (const width of [320,390,768,1024,1366]) {
+    await page.setViewportSize({width,height:800});
+    const overflow = await page.evaluate(()=>['html','.ur-workspace','.ur-controls','.ur-sheet'].filter(selector=>{
+     const box=document.querySelector(selector);
+     return box.scrollWidth>box.clientWidth+1;
+    }));
+    assert.deepEqual(overflow,[], 'Report Center overflow at '+width+'px: '+overflow.join(', '));
+   }
    await page.locator('#columnsNone').click();
    assert.ok(await page.locator('#urCsv').isDisabled());
    for (const key of ['tag','product','department']) await panel.locator('input[value="'+key+'"]').check();
    await panel.locator('[data-column="product"] button').dragTo(panel.locator('[data-column="tag"]'));
    const expectedColumns=['Product / model','Purbani serial','Department'];
-   assert.deepEqual(await page.locator('#columnPreview th').allTextContents(),expectedColumns);
    assert.deepEqual(await page.locator('[data-section="asset_list"] th').allTextContents(),expectedColumns);
-   assert.equal(await page.locator('#columnPreview tbody tr').count(),3);
+   assert.ok(await mainRegister.locator('tbody tr').count()>3);
    await page.locator('#urFilterForm [type="submit"]').click();
    await page.waitForURL(/columns%5B%5D=product.*columns%5B%5D=tag/);
-   assert.deepEqual(await page.locator('#columnPreview th').allTextContents(),expectedColumns);
+   assert.deepEqual(await page.locator('[data-section="asset_list"] th').allTextContents(),expectedColumns);
    await page.emulateMedia({media:'print'});
    assert.ok(await page.locator('[data-section="asset_list"]').isVisible());
    assert.ok(await page.locator('.ur-controls').isHidden());

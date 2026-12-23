@@ -17,6 +17,17 @@
     -webkit-font-smoothing: antialiased;
 }
 .ur-workspace { max-width: 1320px; margin-inline: auto; display: grid; gap: 18px; }
+/* Keep wide registers and previews inside their own table wrappers. */
+.ur-workspace, .ur-form { grid-template-columns: minmax(0, 1fr); }
+.ur-controls, .ur-sheet, .ur-form > *, .ur-toolbar > * { min-width: 0; }
+@media screen and (max-width: 600px) {
+    .ur-page .ur-controls, .ur-page .ur-sheet { padding: 12px; }
+    .ur-page .ur-sheet-meta, .ur-page .ur-signatures { grid-template-columns: minmax(0, 1fr); }
+    .ur-page .ur-primary-actions, .ur-page .ur-step-head, .ur-page .ur-dynamic-bulk,
+    .ur-page .ur-brand { flex-wrap: wrap; }
+    .ur-page .ur-inline-opt, .ur-page .ur-inline-opt input { width: 100%; min-width: 0; }
+    .ur-page .ur-sheet-header, .ur-page .ur-controls { overflow-wrap: anywhere; }
+}
 
 /* Minimal Screen Builder Controls */
 .ur-controls {
@@ -420,9 +431,6 @@
 .rc-grip{background:none;border:0;padding:0;width:34px;height:36px;color:#58718f;font:20px/1 system-ui;cursor:grab;touch-action:none;user-select:none}
 .rc-dragging{opacity:.55}
 .rc-fields-grid .rc-drop{outline:2px solid #2465d0}
-#columnPreview{overflow:auto;max-width:100%;color:#546a84}
-#columnPreview table{white-space:nowrap;margin:0}
-#columnPreview td{max-width:240px;overflow:hidden;text-overflow:ellipsis}
 
 .ur-form .ur-filter-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr))}
 .ur-table progress{width:90px;height:8px;accent-color:#2460c2;margin-left:12px}
