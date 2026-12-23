@@ -213,6 +213,25 @@ const { browserExecutable } = require('./qa/runtime.cjs');
    assert.ok(await picker.locator('input[value="assets"]').isChecked());
    await page.goto(base+'/universal_report.php?module=custom&sections[]=asset_list&columns[]=tag&columns[]=product');
    assert.deepEqual(await page.locator('[data-section="asset_list"] th').allTextContents(),['Purbani serial','Product / model']);
+   const register = page.locator('input[value="asset_list"]');
+   const panel = page.locator('#assetColumns');
+   await register.uncheck();
+   assert.ok(await panel.isHidden());
+   await register.check();
+   assert.ok(await panel.isVisible());
+   await page.locator('#columnsAll').click();
+   assert.equal(await page.locator('#columnPreview th').count(),14);
+   await page.locator('#columnsNone').click();
+   assert.ok(await page.locator('#urCsv').isDisabled());
+   for (const key of ['tag','product','department']) await panel.locator('input[value="'+key+'"]').check();
+   await panel.locator('[data-column="product"] button').dragTo(panel.locator('[data-column="tag"]'));
+   const expectedColumns=['Product / model','Purbani serial','Department'];
+   assert.deepEqual(await page.locator('#columnPreview th').allTextContents(),expectedColumns);
+   assert.deepEqual(await page.locator('[data-section="asset_list"] th').allTextContents(),expectedColumns);
+   assert.equal(await page.locator('#columnPreview tbody tr').count(),3);
+   await page.locator('#urFilterForm [type="submit"]').click();
+   await page.waitForURL(/columns%5B%5D=product.*columns%5B%5D=tag/);
+   assert.deepEqual(await page.locator('#columnPreview th').allTextContents(),expectedColumns);
    await page.emulateMedia({media:'print'});
    assert.ok(await page.locator('[data-section="asset_list"]').isVisible());
    assert.ok(await page.locator('.ur-controls').isHidden());
@@ -223,7 +242,14 @@ const { browserExecutable } = require('./qa/runtime.cjs');
     await page.locator('#'+id).click();
     const path=await (await download).path();
     assert.ok(fs.statSync(path).size>30);
-    if(id==='urCsv') assert.match(fs.readFileSync(path,'utf8'),/QA-REPORT-ASSIGNED/);
+    if(id==='urCsv') {
+     assert.match(fs.readFileSync(path,'utf8'),/QA-REPORT-ASSIGNED/);
+     assert.match(fs.readFileSync(path,'utf8'),/"Product \/ model","Purbani serial","Department"/);
+    } else {
+     const xlsx=require('../js/xlsx.full.min.js');
+     const workbook=xlsx.read(fs.readFileSync(path),{type:'buffer'});
+     assert.deepEqual(xlsx.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]],{header:1})[0],expectedColumns);
+    }
    }
   } finally {
    await browser.close();

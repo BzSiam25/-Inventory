@@ -16,6 +16,107 @@
     const selectAllBtn = document.getElementById('urSelectAllBtn');
     const clearAllBtn = document.getElementById('urClearAllBtn');
 
+    function setupAssetColumns() {
+        const panel = document.getElementById('assetColumns');
+        if (!panel) return () => {};
+        const grid = panel.querySelector('.rc-fields-grid');
+        const preview = document.getElementById('columnPreview');
+        const section = document.querySelector('[data-section="asset_list"]');
+        const table = section.querySelector('table');
+        const {labels,extra} = JSON.parse(document.getElementById('columnData').textContent);
+        const inputs = () => [...grid.querySelectorAll('input')];
+        const selected = () => inputs().filter(box=>box.checked).map(box=>box.value);
+        const original = selected();
+        const rows = table ? [...table.tBodies[0].rows].map((tr,i)=>{
+            const values = extra[i];
+            original.forEach((key,index)=>values[key]=tr.cells[index].textContent);
+            return values;
+        }) : [];
+        function render() {
+            panel.hidden = section.hidden;
+            const keys = selected();
+            const empty = !panel.hidden && !keys.length;
+            for (const button of [excelBtn,printBtn,document.getElementById('urCsv')]) button.disabled = empty;
+            if (panel.hidden) return;
+            document.getElementById('columnCount').textContent = keys.length+' of '+inputs().length+' selected';
+            preview.replaceChildren();
+            if (table) table.hidden = empty;
+            if (empty) {
+                preview.textContent = 'Select at least one column to preview and export the register.';
+                return;
+            }
+            const fill = (tr,values,tag) => tr.replaceChildren(...keys.map(key=>{
+                const cell = document.createElement(tag);
+                cell.textContent = values[key] === '' ? '—' : values[key];
+                return cell;
+            }));
+            const sample = document.createElement('table');
+            sample.className = 'ur-table ur-table-compact';
+            fill(sample.createTHead().insertRow(),labels,'th');
+            const body = sample.createTBody();
+            rows.slice(0,3).forEach(row=>fill(body.insertRow(),row,'td'));
+            preview.append(sample);
+            if (!table) {
+                preview.append('No matching assets.');
+                return;
+            }
+            fill(table.tHead.rows[0],labels,'th');
+            [...table.tBodies[0].rows].forEach((tr,i)=>fill(tr,rows[i],'td'));
+        }
+        grid.addEventListener('change',render);
+        for (const [id,state] of [['columnsAll',true],['columnsNone',false]]) {
+            document.getElementById(id).onclick = ()=>{
+                inputs().forEach(box=>box.checked=state);
+                render();
+            };
+        }
+        function move(source,target) {
+            if (!target || source===target) return;
+            if (source.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING) target.after(source);
+            else target.before(source);
+            source.querySelector('button').focus({preventScroll:true});
+            render();
+        }
+        // Pointer capture keeps the handle active while crossing labels or grid rows.
+        for (const grip of grid.querySelectorAll('.rc-grip')) {
+            const source = grip.parentElement;
+            let target;
+            grip.onkeydown = event=>{
+                if (!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key)) return;
+                event.preventDefault();
+                const width = getComputedStyle(grid).gridTemplateColumns.split(' ').length;
+                const step = {ArrowLeft:-1,ArrowRight:1,ArrowUp:-width,ArrowDown:width}[event.key];
+                move(source,grid.children[[...grid.children].indexOf(source)+step]);
+            };
+            grip.onpointerdown = event=>{
+                if (event.button!==0 || !event.isPrimary) return;
+                grip.setPointerCapture(event.pointerId);
+                source.classList.add('rc-dragging');
+            };
+            grip.onpointermove = event=>{
+                if (!grip.hasPointerCapture(event.pointerId)) return;
+                target?.classList.remove('rc-drop');
+                target = document.elementFromPoint(event.clientX,event.clientY)?.closest('[data-column]');
+                if (!target || !grid.contains(target)) target = null;
+                if (target!==source) target?.classList.add('rc-drop');
+            };
+            grip.onlostpointercapture = ()=>{
+                source.classList.remove('rc-dragging');
+                target?.classList.remove('rc-drop');
+                target = null;
+            };
+            grip.onpointerup = event=>{
+                if (!grip.hasPointerCapture(event.pointerId)) return;
+                const destination = target;
+                grip.onlostpointercapture();
+                move(source,destination);
+            };
+        }
+        render();
+        return render;
+    }
+    const syncColumns = setupAssetColumns();
+
     function syncDynamicSections() {
         const checkboxes = form?.querySelectorAll('input[name="sections[]"]') || [];
         if (!checkboxes.length) {
@@ -65,6 +166,7 @@
                 }
             }
         });
+        syncColumns();
         if (noSecMsg) noSecMsg.hidden = checked.length > 0;
 
         if (countMeta) {
@@ -175,14 +277,9 @@
         form.elements.since.value = choice==='all' ? '' : start.toISOString().slice(0,10);
         form.elements.until.value = choice==='all' ? '' : end.toISOString().slice(0,10);
     });
-    form.querySelectorAll('[data-move]').forEach(button => button.onclick = () => {
-        const field = button.parentElement;
-        if (button.dataset.move==='1') field.nextElementSibling?.after(field);
-        else field.previousElementSibling?.before(field);
-        button.focus();
-    });
     form.addEventListener('submit',event=>{
         for (const name of ['sections','columns']) {
+            if (name==='columns' && document.getElementById('assetColumns')?.hidden) continue;
             const boxes = [...form.querySelectorAll('input[name="'+name+'[]"]')];
             if (boxes.length && !boxes.some(box=>box.checked)) {
                 event.preventDefault();
@@ -198,7 +295,7 @@
         for (const section of document.querySelectorAll('.ur-sheet [data-section]:not([hidden])')) {
             const rows = [...section.querySelectorAll('table tr')].map(tr =>
                 [...tr.cells].flatMap(cell => {
-                    const text = cell.innerText.trim();
+                    const text = (cell.matches('th') ? cell.textContent : cell.innerText).trim();
                     const number = text.replace(/[৳,\s]/g,'');
                     const value = cell.matches('td.num') && /^-?\d+(\.\d+)?$/.test(number) ? Number(number) : text;
                     return [value, ...Array(cell.colSpan-1).fill('')];

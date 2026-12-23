@@ -215,17 +215,6 @@ $bdt = static fn($n): string => '৳ ' . number_format((float)$n, 2);
                     </label>
                     <?php endif; ?>
                 </div>
-                <?php if ($activeModule==='custom' || in_array('asset_list',$requestedSections ?? [],true)): ?>
-                <details class="rc-fields"><summary>Asset columns · select and reorder</summary>
-                    <div class="rc-fields-grid">
-                    <?php foreach ($columnOrder as $key): ?>
-                        <div><label><input type="checkbox" name="columns[]" value="<?= $key ?>" <?= in_array($key,$chosen,true)?'checked':'' ?>> <?= $h($columns[$key]) ?></label>
-                        <button type="button" aria-label="Move <?= $h($columns[$key]) ?> earlier" data-move="-1">←</button>
-                        <button type="button" aria-label="Move <?= $h($columns[$key]) ?> later" data-move="1">→</button></div>
-                    <?php endforeach; ?>
-                    </div>
-                </details>
-                <?php endif; ?>
                 <?php if ($activeModule === 'custom'): ?>
                 <!-- Custom Builder Section Checkboxes -->
                 <div class="ur-step">
@@ -263,6 +252,32 @@ $bdt = static fn($n): string => '৳ ' . number_format((float)$n, 2);
                         </div>
                     </div>
                 </div>
+                <?php endif; ?>
+
+                <?php if ($activeModule==='custom' || in_array('asset_list',$requestedSections ?? [],true)): ?>
+                <section id="assetColumns" aria-labelledby="columnHeading" <?= isset($selectedSet['asset_list']) ? '' : 'hidden' ?>>
+                    <div class="rc-toolbar">
+                        <strong id="columnHeading">Asset Columns</strong>
+                        <span id="columnCount" role="status"></span>
+                        <button type="button" class="ur-link-btn" id="columnsAll">Select All</button>
+                        <button type="button" class="ur-link-btn" id="columnsNone">Clear All</button>
+                    </div>
+                    <p>Check the columns to include. Drag the handles to reorder, or focus a handle and use the arrow keys.</p>
+                    <div class="rc-fields-grid">
+                    <?php foreach ($columnOrder as $key): ?>
+                        <div data-column="<?= $key ?>">
+                            <button type="button" class="rc-grip" aria-label="Move <?= $h($columns[$key]) ?>">⠿</button>
+                            <label><input type="checkbox" name="columns[]" value="<?= $key ?>" <?= in_array($key,$chosen,true)?'checked':'' ?>> <?= $h($columns[$key]) ?></label>
+                        </div>
+                    <?php endforeach; ?>
+                    </div>
+                    <div class="rc-toolbar"><strong>Live Preview</strong><span>First 3 rows of the generated report</span></div>
+                    <div id="columnPreview" class="ur-table-wrap"></div>
+                    <script type="application/json" id="columnData"><?= json_encode([
+                        'labels'=>$columns,
+                        'extra'=>array_map(static fn($r)=>array_diff_key($r,array_flip($chosen)), $report['asset_list']),
+                    ], JSON_HEX_TAG | JSON_INVALID_UTF8_SUBSTITUTE) ?></script>
+                </section>
                 <?php endif; ?>
 
                 <div class="ur-step ur-step-footer">
