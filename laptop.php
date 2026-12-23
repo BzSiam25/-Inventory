@@ -872,6 +872,7 @@ body, .main-content, .container-fluid {
     }
 
   </script>
+<?php require_once __DIR__ . '/partials/select_menu.php'; ?>
 </head>
 
 <body>

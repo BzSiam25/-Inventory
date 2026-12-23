@@ -772,6 +772,7 @@ if ($action == 'entry') {
       modal.show();
     }
   </script>
+<?php require_once __DIR__ . '/partials/select_menu.php'; ?>
 </head>
 
 <body>

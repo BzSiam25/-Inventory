@@ -107,10 +107,24 @@ function universal_report_presets(): array
     ];
 }
 
-function universal_report_collect_units(PDO $pdo, array $offices): array
+function universal_report_collect_units(PDO $pdo, array $offices, bool $withPrices = false): array
 {
     if (!$offices) {
         return [];
+    }
+    $prices = [];
+    if ($withPrices) {
+        require_once __DIR__ . '/purchase_history_ledger_helper.php';
+        $ledger = purchase_history_ledger_sql($pdo);
+        $slots = implode(',', array_fill(0, count($offices), '?'));
+        $exclude = $pdo->query("SHOW TABLES LIKE 'purchase_history_delete'")->fetchColumn()
+            ? 'AND NOT EXISTS (SELECT 1 FROM purchase_history_delete h WHERE h.source_type=u.src_type AND h.source_id=u.raw_id)' : '';
+        $query = $pdo->prepare("SELECT u.src_type, u.raw_id, u.unit_price FROM ($ledger) u
+            WHERE UPPER(TRIM(u.company_code)) IN ($slots) AND u.unit_price > 0 $exclude");
+        $query->execute(array_map('strtoupper', array_keys($offices)));
+        while ($priceRow = $query->fetch(PDO::FETCH_ASSOC)) {
+            $prices[$priceRow['src_type']][$priceRow['raw_id']] = number_format((float)$priceRow['unit_price'], 2, '.', '');
+        }
     }
     $stock = main_stock_snapshot($pdo, $offices, ensureIndexes: false);
     $categories = inventory_stock_all_categories($pdo);
@@ -130,8 +144,9 @@ function universal_report_collect_units(PDO $pdo, array $offices): array
         string $department = '',
         string $holder = '',
         string $spec = '',
-        string $condition = '', string $assignment = '', string $section = '', string $designation = ''
-    ) use (&$rows, &$seen, $offices): void {
+        string $condition = '', string $assignment = '', string $section = '', string $designation = '',
+        string $price = ''
+    ) use (&$rows, &$seen, $offices, $withPrices): void {
         if (!isset($offices[$office])) {
             return;
         }
@@ -152,7 +167,9 @@ function universal_report_collect_units(PDO $pdo, array $offices): array
                 $seen[$key] = true;
             }
         }
-        $rows[] = compact('office', 'category', 'status', 'product', 'tag', 'serial', 'qty', 'department', 'holder', 'spec', 'condition','assignment','section','designation');
+        $row = compact('office', 'category', 'status', 'product', 'tag', 'serial', 'qty', 'department', 'holder', 'spec', 'condition','assignment','section','designation');
+        if ($withPrices) $row['price'] = $price;
+        $rows[] = $row;
     };
 
     $marks = implode(',', array_fill(0, count($offices), '?'));
@@ -201,7 +218,8 @@ function universal_report_collect_units(PDO $pdo, array $offices): array
             '',
             'Old Stock In',
             '',
-            (string)$item['status']
+            (string)$item['status'],
+            price: $prices['asset'][$item['asset_id']] ?? ''
         );
     }
 
@@ -300,6 +318,7 @@ function universal_report_collect_units(PDO $pdo, array $offices): array
             $status === 'Assigned' ? $holderType : '',
             $status === 'Assigned' ? (string)($fields['allocation_section'] ?? $fields['existing_section'] ?? $fields['section'] ?? '') : '',
             $status === 'Assigned' ? (string)($fields['existing_designation'] ?? $fields['designation'] ?? '') : '',
+            $prices['asset'][$a['id']] ?? '',
         ];
         if ($status === 'New stock') {
             $stockAssets[] = [$args, (int)($fields['source_stock_in_id'] ?? 0)];
@@ -324,7 +343,8 @@ function universal_report_collect_units(PDO $pdo, array $offices): array
             '',
             'New Stock In',
             '',
-            'In Stock'
+            'In Stock',
+            price: $prices['stock_in'][$item['stock_in_id']] ?? ''
         );
     }
 
@@ -379,7 +399,7 @@ function universal_report_build(PDO $pdo, array $input): array
     }
 
     if (!$canBuy) $selectedSections = array_values(array_diff($selectedSections,['purchase_trend','purchase_history']));
-    $allUnits = universal_report_collect_units($pdo, $scopedOffices);
+    $allUnits = universal_report_collect_units($pdo, $scopedOffices, $mode === 'stock' && $canBuy);
     if (!inventory_can_module($pdo,'employees') && !inventory_can_module($pdo,'employee_devices') && !inventory_can_module($pdo,'assets')) {
         foreach ($allUnits as &$unit) {
             $unit['holder'] = $unit['section'] = $unit['designation'] = '';

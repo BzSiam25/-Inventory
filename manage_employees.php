@@ -1583,6 +1583,7 @@ document.addEventListener('DOMContentLoaded', function () {
     function resetFilters() {
         document.querySelectorAll('.filter-input').forEach(input => {
             input.value = '';
+            if (input.dataset.comboInit) input.dispatchEvent(new Event('change'));
         });
         filterEmployees();
     }
@@ -2318,7 +2319,7 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     });
 
-    ['filter_designation', 'filter_section', 'filter_department'].forEach(id => initOrgCombo(document.getElementById(id)));
+    ['filter_designation', 'filter_section', 'filter_department', 'filter_company'].forEach(id => initOrgCombo(document.getElementById(id)));
     document.querySelectorAll('.org-select-designation, .org-select-section, .org-select-department').forEach(initOrgCombo);
 
     document.querySelectorAll('.org-add-form').forEach(form => {

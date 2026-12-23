@@ -129,7 +129,7 @@ const { browserExecutable } = require('./qa/runtime.cjs');
    let balance = 'updated';
    await page.route('**/*', async route => {
     const requestUrl = new URL(route.request().url());
-    if (['/js/universal_report.js','/js/xlsx.full.min.js','/css/universal_report.css','/js/inventory_analytics.js','/css/inventory_analytics.css'].includes(requestUrl.pathname)) {
+    if (['/js/select_menu.js','/css/select_menu.css','/js/universal_report.js','/js/xlsx.full.min.js','/css/universal_report.css','/js/inventory_analytics.js','/css/inventory_analytics.css'].includes(requestUrl.pathname)) {
      await route.fulfill({path:requestUrl.pathname.slice(1)});
     } else if (requestUrl.pathname === '/js/company_access.js') {
      await route.fulfill({ path: 'js/company_access.js', contentType: 'application/javascript' });
@@ -211,9 +211,25 @@ const { browserExecutable } = require('./qa/runtime.cjs');
    assert.ok(await picker.locator('input[value="employees"]').isEnabled());
    await picker.locator('input[value="asset_drafts"]').check();
    assert.ok(await picker.locator('input[value="assets"]').isChecked());
+   await page.goto(base+'/manage_employees.php?_role=super');
+   const companyTrigger = page.locator('#filter_company + .org-combo-trigger');
+   await companyTrigger.click({timeout:4000});
+   await page.locator('.org-combo-search:visible').fill('HO');
+   await page.locator('.org-combo-item:visible').first().click();
+   assert.ok(await page.inputValue('#filter_company'));
+   await page.locator('#btn_reset').click();
+   assert.equal(await companyTrigger.textContent(),'All Companies');
+   await page.goto(base+'/universal_report.php?module=custom');
+   await page.locator('#reportType').click();
+   await page.locator('.inv-menu input').fill('Stock',{timeout:3000});
+   await page.keyboard.press('Enter');
+   await page.waitForURL(/module=stock/,{timeout:4000});
    await page.goto(base+'/universal_report.php?module=custom&sections[]=asset_list&columns[]=tag&columns[]=product');
    assert.deepEqual(await page.locator('[data-section="asset_list"] th').allTextContents(),['Purbani serial','Product / model']);
    const register = page.locator('input[value="asset_list"]');
+   assert.deepEqual(await page.locator('.rc-stage h2').allTextContents(), [
+    '1Select Report', '2Apply Filters', '3Generate & Download'
+   ]);
    const panel = page.locator('#assetColumns');
    await register.uncheck();
    assert.ok(await panel.isHidden());

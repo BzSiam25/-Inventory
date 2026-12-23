@@ -54,6 +54,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
 <link rel="stylesheet" href="css/login_base.css?v=20261122-1">
 <link rel="stylesheet" href="css/login_premium.css?v=20261122-1">
 <link rel="stylesheet" href="css/login_portals.css?v=20261122-3">
+<?php require_once __DIR__ . '/partials/select_menu.php'; ?>
 </head>
 <body class="login-workspace-page login-portal-company">
 <div class="split">

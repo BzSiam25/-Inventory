@@ -92,6 +92,7 @@ overflow: hidden !important;
 pointer-events: auto !important;
 }
 </style>
+<?php require_once __DIR__ . '/partials/select_menu.php'; ?>
 </head>
 
 <body>

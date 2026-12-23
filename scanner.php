@@ -571,6 +571,7 @@ body, .main-content, .container-fluid {
     }
 
   </script>
+<?php require_once __DIR__ . '/partials/select_menu.php'; ?>
 </head>
 <body>
   <?php $container_class = ($action == 'view' || $action == 'edit') ? 'container-fluid px-4 py-4' : 'container py-2'; ?>

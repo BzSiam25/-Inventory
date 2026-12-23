@@ -61,8 +61,12 @@ $stockOnly = in_array($activeModule,['stock','scrap'],true);
 $period = $operations || in_array($activeModule,['custom','stock','purchases'],true);
 $search = trim((string)($_GET['q'] ?? ''));
 $columns = report_columns();
+if ($activeModule === 'stock' && $canBuy) $columns['price'] = 'Unit Price (BDT)';
 $chosen = array_values(array_unique(array_intersect(array_filter((array)($_GET['columns'] ?? []),'is_string'),array_keys($columns))));
-if (!$chosen) $chosen = ['office','category','tag','serial','product','holder','department','status','qty'];
+if (!$chosen) {
+    $chosen = ['office','category','tag','serial','product','holder','department','status','qty'];
+    if (isset($columns['price'])) $chosen[] = 'price';
+}
 $columnOrder = array_unique(array_merge($chosen,array_keys($columns)));
 $own = !$pdo->inTransaction();
 if ($own) $pdo->beginTransaction();
@@ -145,169 +149,180 @@ $bdt = static fn($n): string => '৳ ' . number_format((float)$n, 2);
                         <h1>Report Center</h1>
                     </div>
                 </div>
-                <div class="ur-primary-actions">
-                    <button type="button" class="btn btn-sm ur-btn-secondary" id="urCsv">CSV</button> <button type="button" class="btn btn-sm ur-btn-secondary" id="urExcelBtn"><i class="fas fa-file-excel me-1"></i>Export Excel</button>
-                    <button type="button" class="btn btn-sm ur-btn-primary" id="urPrintBtn"><i class="fas fa-print me-1"></i>Print / Save PDF</button>
-                </div>
             </header>
-
-            <div class="rc-type">
-                <label for="reportType">Report type</label>
-                <select class="form-select form-select-sm" id="reportType">
-                    <?php foreach ($modules as $key=>$mod): ?>
-                    <option value="<?= $h($moduleUrl($key)) ?>" <?= $activeModule===$key?'selected':'' ?>><?= $h($mod['label']) ?></option>
-                    <?php endforeach; ?>
-                </select>
-                <span><?= $period ? ($activeModule==='stock' || $activeModule==='custom' ? 'Dates apply to activity and purchases. Inventory filters apply to current units.' : 'Choose a period or leave dates blank for all records.') : 'Current inventory · Generate to refresh' ?></span>
-            </div>
 
             <form method="get" action="universal_report.php" id="urFilterForm" class="ur-form">
                 <input type="hidden" name="module" value="<?= $h($activeModule) ?>">
                 <input type="hidden" name="preset" id="urPresetInput" value="<?= $h($activePreset) ?>">
 
-                <div class="ur-step ur-toolbar">
-                    <div class="ur-presets" role="group" aria-label="Report presets">
-                        <?php if ($activeModule === 'custom'): ?>
-                        <span class="ur-step-label me-1">Presets:</span>
-                        <?php foreach ($presets as $pKey => $preset): ?>
-                        <button type="button" class="ur-preset-btn <?= $activePreset === $pKey ? 'active' : '' ?>" data-preset="<?= $h($pKey) ?>" data-sections="<?= $h(implode(',', $preset['sections'])) ?>">
-                            <?= $h($preset['label']) ?>
-                        </button>
-                        <?php endforeach; ?>
-                        <?php else: ?>
-                        <span class="ur-customize-meta" id="urSectionCountMeta"><?= $h($modules[$activeModule]['label']) ?> · A4 <?= $h(ucfirst($orientation)) ?></span>
-                        <?php endif; ?>
-                    </div>
-                    <div class="ur-toolbar-actions">
-                        <label class="ur-inline-opt">
-                            <input type="text" name="title" id="urTitleInput" aria-label="Report title" class="form-control form-control-sm" maxlength="120" value="<?= $h($customTitle) ?>" placeholder="<?= $h($defaultModuleTitle) ?>" data-default-title="<?= $h($defaultModuleTitle) ?>">
-                        </label>
-                        <select name="orientation" id="urOrientation" class="form-select form-select-sm ur-orient-sel" aria-label="Page layout">
-                            <option value="landscape" <?= $orientation === 'landscape' ? 'selected' : '' ?>>A4 Landscape</option>
-                            <option value="portrait" <?= $orientation === 'portrait' ? 'selected' : '' ?>>A4 Portrait</option>
-                        </select>
-                        <label class="ur-check ur-sig-check">
-                            <input type="hidden" name="signatures" value="0">
-                            <input type="checkbox" name="signatures" id="urSignaturesToggle" value="1" <?= $showSignatures ? 'checked' : '' ?>>
-                            <span>Signatures</span>
-                        </label>
-                        <a href="<?= $h('universal_report.php?module=' . urlencode($activeModule)) ?>" class="btn btn-sm ur-btn-ghost">Reset</a>
-                        <button type="submit" class="btn btn-sm ur-btn-primary">Generate report</button>
-                    </div>
-                </div>
-
-                <!-- Single Clean Filter Bar -->
-                <div class="ur-filter-grid">
-                    <label>Office
-                        <select name="office" class="form-select form-select-sm">
-                            <?php if (count($meta['available_offices']) > 1): ?>
-                            <option value="">All accessible offices</option>
-                            <?php endif; ?>
-                            <?php foreach ($meta['available_offices'] as $code => $name): ?>
-                            <option value="<?= $h($code) ?>" <?= $meta['office_code'] === $code ? 'selected' : '' ?>><?= $h($name) ?> (<?= $h($code) ?>)</option>
-                            <?php endforeach; ?>
-                        </select>
-                    </label>
-                    <?php if (!$operations): ?><label>Category
-                        <select name="category" class="form-select form-select-sm">
-                            <option value="">All categories</option>
-                            <?php foreach ($meta['available_categories'] as $cat): ?>
-                            <option value="<?= $h($cat) ?>" <?= $meta['category'] === $cat ? 'selected' : '' ?>><?= $h($cat) ?></option>
-                            <?php endforeach; ?>
-                        </select>
-                    </label>
-                    <?php endif; if (!$operations && !$stockOnly && $activeModule!=="purchases"): ?><label>Department
-                        <select name="department" class="form-select form-select-sm">
-                            <option value="">All departments</option>
-                            <?php foreach ($meta['available_departments'] as $dept): ?>
-                            <option value="<?= $h($dept) ?>" <?= $meta['department'] === $dept ? 'selected' : '' ?>><?= $h($dept) ?></option>
-                            <?php endforeach; ?>
-                        </select>
-                    </label>
-                    <?php endif; ?>
-                    <label>Search
-                        <input name="q" class="form-control form-control-sm" value="<?= $h($search) ?>" placeholder="<?= $operations?'Reference, module or status':($activeModule==='purchases'?'Vendor, invoice or serial':'Product, holder or serial') ?>">
-                    </label>
-                    <?php if (!$operations && $activeModule!=='purchases'): ?>
-                    <label>Asset status<select name="status" class="form-select form-select-sm">
-                        <option value="">All statuses</option>
-                        <?php foreach ($meta['statuses'] as $st): ?><option <?= ($_GET['status']??'')===$st?'selected':'' ?>><?= $h($st) ?></option><?php endforeach; ?>
-                    </select></label>
-                    <?php endif; if ($period): ?>
-                    <label>Quick dates<select class="form-select form-select-sm" id="rcDates">
-                        <option value="">Select period</option><option value="today">Today</option><option value="yesterday">Yesterday</option>
-                        <option value="week">This week</option><option value="month">This month</option><option value="last">Last month</option><option value="year">This year</option><option value="all">All dates</option>
-                    </select></label>
-                    <label>From
-                        <input type="date" name="since" class="form-control form-control-sm" value="<?= $h($meta['since']) ?>">
-                    </label>
-                    <label>To
-                        <input type="date" name="until" class="form-control form-control-sm" value="<?= $h($meta['until']) ?>">
-                    </label>
-                    <?php endif; ?>
-                </div>
-                <?php if ($activeModule === 'custom'): ?>
-                <!-- Custom Builder Section Checkboxes -->
-                <div class="ur-step">
-                    <div class="ur-step-head">
-                        <span class="ur-step-label">Include in Custom Report</span>
-                        <div class="ur-dynamic-bulk">
-                            <button type="button" class="ur-link-btn" id="urSelectAllBtn">Select all</button>
-                            <span aria-hidden="true">·</span>
-                            <button type="button" class="ur-link-btn" id="urClearAllBtn">Clear all</button>
-                            <span class="ur-customize-meta ms-2" id="urSectionCountMeta"><?= count($meta['sections']) ?> sections · A4 <?= $h(ucfirst($orientation)) ?></span>
+                <section class="rc-stage" aria-labelledby="rcSelect">
+                    <div class="rc-stage-head">
+                        <h2 id="rcSelect"><span>1</span>Select Report</h2>
+                        <div class="rc-type">
+                            <label for="reportType">Report type</label>
+                            <select class="form-select form-select-sm" id="reportType">
+                                <?php foreach ($modules as $key=>$mod): ?>
+                                <option value="<?= $h($moduleUrl($key)) ?>" <?= $activeModule===$key?'selected':'' ?>><?= $h($mod['label']) ?></option>
+                                <?php endforeach; ?>
+                            </select>
                         </div>
                     </div>
-                    <div class="ur-grouped-sections">
-                        <div class="ur-sec-group">
-                            <span class="ur-sec-group-title">Inventory</span>
-                            <div class="ur-section-checks">
-                                <?php foreach (['kpi' => 'Asset Overview', 'office_summary' => 'By Office', 'category_breakdown' => 'By Category', 'department_summary' => 'By Department', 'activity_summary' => 'Activity','events'=>'Activity details', 'asset_list' => 'Asset Register'] as $sKey => $sShort): ?>
-                                <label class="ur-check ur-check-pill">
-                                    <input type="checkbox" name="sections[]" value="<?= $h($sKey) ?>" <?= isset($selectedSet[$sKey]) ? 'checked' : '' ?>>
-                                    <span><?= $h($sShort) ?></span>
-                                </label>
-                                <?php endforeach; ?>
+                    <?php if ($activeModule === 'custom'): ?>
+                    <!-- Custom Builder Section Checkboxes -->
+                    <div class="ur-step">
+                        <div class="ur-step-head">
+                            <span class="ur-step-label">Sections to include</span>
+                            <div class="ur-dynamic-bulk">
+                                <button type="button" class="ur-link-btn" id="urSelectAllBtn">Select all</button>
+                                <span aria-hidden="true">·</span>
+                                <button type="button" class="ur-link-btn" id="urClearAllBtn">Clear all</button>
+                                <span class="ur-customize-meta ms-2" id="urSectionCountMeta"><?= count($meta['sections']) ?> sections · A4 <?= $h(ucfirst($orientation)) ?></span>
                             </div>
                         </div>
-                        <div class="ur-sec-group">
-                            <?php if ($canBuy): ?><span class="ur-sec-group-title">Purchases</span>
-                            <div class="ur-section-checks">
-                                <?php foreach (['purchase_trend' => 'Monthly Spend', 'purchase_history' => 'Purchase History'] as $sKey => $sShort): ?>
-                                <label class="ur-check ur-check-pill">
-                                    <input type="checkbox" name="sections[]" value="<?= $h($sKey) ?>" <?= isset($selectedSet[$sKey]) ? 'checked' : '' ?>>
-                                    <span><?= $h($sShort) ?></span>
-                                </label>
-                                <?php endforeach; ?>
-                            </div><?php endif; ?>
+                        <div class="ur-presets" role="group" aria-label="Report presets">
+                            <span class="ur-step-label me-1">Quick templates</span>
+                            <?php foreach ($presets as $pKey => $preset): ?>
+                            <button type="button" class="ur-preset-btn <?= $activePreset === $pKey ? 'active' : '' ?>" data-preset="<?= $h($pKey) ?>" data-sections="<?= $h(implode(',', $preset['sections'])) ?>">
+                                <?= $h($preset['label']) ?>
+                            </button>
+                            <?php endforeach; ?>
+                        </div>
+                        <div class="ur-grouped-sections">
+                            <div class="ur-sec-group">
+                                <span class="ur-sec-group-title">Inventory</span>
+                                <div class="ur-section-checks">
+                                    <?php foreach (['kpi' => 'Asset Overview', 'office_summary' => 'By Office', 'category_breakdown' => 'By Category', 'department_summary' => 'By Department', 'activity_summary' => 'Activity','events'=>'Activity details', 'asset_list' => 'Asset Register'] as $sKey => $sShort): ?>
+                                    <label class="ur-check ur-check-pill">
+                                        <input type="checkbox" name="sections[]" value="<?= $h($sKey) ?>" <?= isset($selectedSet[$sKey]) ? 'checked' : '' ?>>
+                                        <span><?= $h($sShort) ?></span>
+                                    </label>
+                                    <?php endforeach; ?>
+                                </div>
+                            </div>
+                            <div class="ur-sec-group">
+                                <?php if ($canBuy): ?><span class="ur-sec-group-title">Purchases</span>
+                                <div class="ur-section-checks">
+                                    <?php foreach (['purchase_trend' => 'Monthly Spend', 'purchase_history' => 'Purchase History'] as $sKey => $sShort): ?>
+                                    <label class="ur-check ur-check-pill">
+                                        <input type="checkbox" name="sections[]" value="<?= $h($sKey) ?>" <?= isset($selectedSet[$sKey]) ? 'checked' : '' ?>>
+                                        <span><?= $h($sShort) ?></span>
+                                    </label>
+                                    <?php endforeach; ?>
+                                </div><?php endif; ?>
+                            </div>
                         </div>
                     </div>
-                </div>
-                <?php endif; ?>
+                    <?php endif; ?>
 
-                <?php if ($activeModule==='custom' || in_array('asset_list',$requestedSections ?? [],true)): ?>
-                <section id="assetColumns" aria-labelledby="columnHeading" <?= isset($selectedSet['asset_list']) ? '' : 'hidden' ?>>
-                    <div class="rc-toolbar">
-                        <strong id="columnHeading">Asset Columns</strong>
-                        <span id="columnCount" role="status"></span>
-                        <button type="button" class="ur-link-btn" id="columnsAll">Select All</button>
-                        <button type="button" class="ur-link-btn" id="columnsNone">Clear All</button>
-                    </div>
-                    <p>Column changes appear immediately in the asset register below. Drag the handles to reorder, or focus a handle and use the arrow keys.</p>
-                    <div class="rc-fields-grid">
-                    <?php foreach ($columnOrder as $key): ?>
-                        <div data-column="<?= $key ?>">
-                            <button type="button" class="rc-grip" aria-label="Move <?= $h($columns[$key]) ?>">⠿</button>
-                            <label><input type="checkbox" name="columns[]" value="<?= $key ?>" <?= in_array($key,$chosen,true)?'checked':'' ?>> <?= $h($columns[$key]) ?></label>
+                    <?php if ($activeModule==='custom' || in_array('asset_list',$requestedSections ?? [],true)): ?>
+                    <section id="assetColumns" aria-labelledby="columnHeading" <?= isset($selectedSet['asset_list']) ? '' : 'hidden' ?>>
+                        <div class="rc-toolbar">
+                            <strong id="columnHeading">Asset Columns</strong>
+                            <span id="columnCount" role="status"></span>
+                            <button type="button" class="ur-link-btn" id="columnsAll">Select All</button>
+                            <button type="button" class="ur-link-btn" id="columnsNone">Clear All</button>
                         </div>
-                    <?php endforeach; ?>
-                    </div>
-                    <script type="application/json" id="columnData"><?= json_encode([
-                        'labels'=>$columns,
-                        'extra'=>array_map(static fn($r)=>array_diff_key($r,array_flip($chosen)), $report['asset_list']),
-                    ], JSON_HEX_TAG | JSON_INVALID_UTF8_SUBSTITUTE) ?></script>
+                        <p>Check columns to show them. Drag or use arrow keys to reorder.</p>
+                        <div class="rc-fields-grid">
+                        <?php foreach ($columnOrder as $key): ?>
+                            <div data-column="<?= $key ?>">
+                                <button type="button" class="rc-grip" aria-label="Move <?= $h($columns[$key]) ?>">⠿</button>
+                                <label><input type="checkbox" name="columns[]" value="<?= $key ?>" <?= in_array($key,$chosen,true)?'checked':'' ?>> <?= $h($columns[$key]) ?></label>
+                            </div>
+                        <?php endforeach; ?>
+                        </div>
+                        <script type="application/json" id="columnData"><?= json_encode([
+                            'labels'=>$columns,
+                            'extra'=>array_map(static fn($r)=>array_diff_key($r,array_flip($chosen)), $report['asset_list']),
+                        ], JSON_HEX_TAG | JSON_INVALID_UTF8_SUBSTITUTE) ?></script>
+                    </section>
+                    <?php endif; ?>
                 </section>
-                <?php endif; ?>
+
+                <section class="rc-stage" aria-labelledby="rcFilter">
+                    <div class="rc-stage-head">
+                        <h2 id="rcFilter"><span>2</span>Apply Filters</h2>
+                        <span><?= $period ? ($activeModule==='stock' || $activeModule==='custom' ? 'Dates filter activity and purchases only.' : 'Leave dates blank for all records.') : 'Leave filters unchanged to include all matching records.' ?></span>
+                    </div>
+                    <div class="ur-filter-grid">
+                        <label>Office
+                            <select name="office" class="form-select form-select-sm">
+                                <?php if (count($meta['available_offices']) > 1): ?>
+                                <option value="">All accessible offices</option>
+                                <?php endif; ?>
+                                <?php foreach ($meta['available_offices'] as $code => $name): ?>
+                                <option value="<?= $h($code) ?>" <?= $meta['office_code'] === $code ? 'selected' : '' ?>><?= $h($name) ?> (<?= $h($code) ?>)</option>
+                                <?php endforeach; ?>
+                            </select>
+                        </label>
+                        <?php if (!$operations): ?><label>Category
+                            <select name="category" class="form-select form-select-sm">
+                                <option value="">All categories</option>
+                                <?php foreach ($meta['available_categories'] as $cat): ?>
+                                <option value="<?= $h($cat) ?>" <?= $meta['category'] === $cat ? 'selected' : '' ?>><?= $h($cat) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </label>
+                        <?php endif; if (!$operations && !$stockOnly && $activeModule!=="purchases"): ?><label>Department
+                            <select name="department" class="form-select form-select-sm">
+                                <option value="">All departments</option>
+                                <?php foreach ($meta['available_departments'] as $dept): ?>
+                                <option value="<?= $h($dept) ?>" <?= $meta['department'] === $dept ? 'selected' : '' ?>><?= $h($dept) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </label>
+                        <?php endif; ?>
+                        <label>Search
+                            <input name="q" class="form-control form-control-sm" value="<?= $h($search) ?>" placeholder="<?= $operations?'Reference, module or status':($activeModule==='purchases'?'Vendor, invoice or serial':'Find an asset') ?>">
+                        </label>
+                        <?php if (!$operations && $activeModule!=='purchases'): ?>
+                        <label>Asset status<select name="status" class="form-select form-select-sm">
+                            <option value="">All statuses</option>
+                            <?php foreach ($meta['statuses'] as $st): ?><option <?= ($_GET['status']??'')===$st?'selected':'' ?>><?= $h($st) ?></option><?php endforeach; ?>
+                        </select></label>
+                        <?php endif; if ($period): ?>
+                        <label>Date range<select class="form-select form-select-sm" id="rcDates">
+                            <option value="">Select period</option><option value="today">Today</option><option value="yesterday">Yesterday</option>
+                            <option value="week">This week</option><option value="month">This month</option><option value="last">Last month</option><option value="year">This year</option><option value="all">All dates</option>
+                        </select></label>
+                        <label>From
+                            <input type="date" name="since" class="form-control form-control-sm" value="<?= $h($meta['since']) ?>">
+                        </label>
+                        <label>To
+                            <input type="date" name="until" class="form-control form-control-sm" value="<?= $h($meta['until']) ?>">
+                        </label>
+                        <?php endif; ?>
+                    </div>
+                </section>
+
+                <section class="rc-stage" aria-labelledby="rcGenerate">
+                    <div class="rc-stage-head">
+                        <h2 id="rcGenerate"><span>3</span>Generate &amp; Download</h2>
+                        <span>Generate after changing filters. Downloads use the report shown below.</span>
+                    </div>
+                    <div class="ur-toolbar">
+                        <div class="ur-toolbar-actions">
+                            <label class="ur-inline-opt">Report title
+                                <input type="text" name="title" id="urTitleInput" aria-label="Report title" class="form-control form-control-sm" maxlength="120" value="<?= $h($customTitle) ?>" placeholder="<?= $h($defaultModuleTitle) ?>" data-default-title="<?= $h($defaultModuleTitle) ?>">
+                            </label>
+                            <select name="orientation" id="urOrientation" class="form-select form-select-sm ur-orient-sel" aria-label="Page layout">
+                                <option value="landscape" <?= $orientation === 'landscape' ? 'selected' : '' ?>>A4 Landscape</option>
+                                <option value="portrait" <?= $orientation === 'portrait' ? 'selected' : '' ?>>A4 Portrait</option>
+                            </select>
+                            <label class="ur-check ur-sig-check">
+                                <input type="hidden" name="signatures" value="0">
+                                <input type="checkbox" name="signatures" id="urSignaturesToggle" value="1" <?= $showSignatures ? 'checked' : '' ?>>
+                                <span>Signatures</span>
+                            </label>
+                            <a href="<?= $h('universal_report.php?module=' . urlencode($activeModule)) ?>" class="btn btn-sm ur-btn-ghost">Reset</a>
+                            <button type="submit" class="btn btn-sm ur-btn-primary">Generate report</button>
+                        </div>
+                        <div class="ur-primary-actions">
+                            <button type="button" class="btn btn-sm ur-btn-secondary" id="urCsv">CSV</button> <button type="button" class="btn btn-sm ur-btn-secondary" id="urExcelBtn"><i class="fas fa-file-excel me-1"></i>Export Excel</button>
+                            <button type="button" class="btn btn-sm ur-btn-secondary" id="urPrintBtn"><i class="fas fa-print me-1"></i>Print / Save PDF</button>
+                        </div>
+                    </div>
+                </section>
             </form>
         </section>
 

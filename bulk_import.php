@@ -84,6 +84,7 @@ $draftEscape = static fn($value): string => htmlspecialchars((string)$value, ENT
 ?>
 
 <!-- Load SheetJS for Excel Reading and Writing -->
+<?php require_once __DIR__ . '/partials/select_menu.php'; ?>
 <script src="js/xlsx.full.min.js"></script>
 
 <!-- CSS Styles for Redesigned 2026 ERP Main Content Area -->

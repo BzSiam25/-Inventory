@@ -43,6 +43,15 @@ try {
         json_encode(['existing_user' => 'KTL User', 'existing_user_id' => '54321', 'existing_dept' => 'HR', 'ram' => '8GB DDR4'], JSON_THROW_ON_ERROR),
     ]);
 
+    require_once __DIR__ . '/../stock_catalog_helper.php';
+    $product = stock_catalog_product($pdo, 'QA Stock Price', 'Desktop-PC', 'serial');
+    $pdo->prepare("INSERT INTO stock_in (product_id,company_code,purbani_serial_number,quantity,present_status,total_cost)
+        VALUES (?,'HO','QA-PRICE',2,'In Stock',2501)")->execute([$product]);
+    $priced = universal_report_build($pdo, ['module'=>'stock','office'=>'HO','sections'=>['asset_list']]);
+    if ((array_column($priced['asset_list'], 'price', 'tag')['QA-PRICE'] ?? '') !== '1250.50') {
+        throw new RuntimeException('Stock report unit price mismatch');
+    }
+
     $allReport = universal_report_build($pdo, [
         'sections' => array_keys(universal_report_sections()),
     ]);

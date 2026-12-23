@@ -22,6 +22,7 @@ if (isset($pdo)) {
         $sidebar_due_count = $m_side['total_due_items'] ?? 0;
     } catch (Exception $e) {}
 }
+require_once __DIR__ . '/partials/select_menu.php';
 ?>
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
