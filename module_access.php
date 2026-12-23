@@ -10,7 +10,7 @@ function inventory_modules(): array { return [
     'transfers'=>['label'=>'Transfer center','routes'=>['transfer_center.php','transfer_history.php','internal_transfers.php','employee_returns.php']],
     'main_stock'=>['label'=>'View Main Stock In','routes'=>['main_stock_in.php','main_stock_product.php']],
     'returns'=>['label'=>'Old Stock In','routes'=>['return_stock_in.php','old_stock_in.php']],
-    'journey'=>['label'=>'Product History','routes'=>['product_journey.php']],
+    'journey'=>['label'=>'Product History','routes'=>['product_journey.php','warranty_tracker.php']],
     'employee_devices'=>['label'=>'Employee Devices','routes'=>['employee_devices.php']],
     'company_stock_report'=>['label'=>'Inventory Analytics & Report Center','routes'=>['inventory_analytics.php','universal_report.php']],
     'asset_upgrades'=>['label'=>'Asset upgrades','routes'=>['asset_upgrades.php']],

@@ -6,6 +6,20 @@ const { browserExecutable } = require('./qa/runtime.cjs');
  try{
   await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Test server did not start: '+errors)),4000);server.stderr.on('data',v=>{if(v.toString().includes('Development Server')){clearTimeout(timer);resolve();}});server.on('error',reject)});
   const base='http://127.0.0.1:18765';
+  const warranty = base+'/warranty_tracker.php?_policy=warranty&office=KTL&search=QA-WT';
+  assert.equal((await fetch(base+'/warranty_tracker.php?_policy=empty')).status,403);
+  const warrantyPage = await fetch(warranty);
+  assert.equal(warrantyPage.status,200);
+  const tracker = await warrantyPage.text();
+  assert.match(tracker,/QA-WT-HO/);
+  assert.match(tracker,/2028-01-10/);
+  assert.doesNotMatch(tracker,/QA-WT-KTL/);
+  assert.equal((tracker.match(/>QA-WT-LINKED<\/a>/g)||[]).length,1);
+  const workbook = await fetch(warranty+'&export=xlsx');
+  const sheetJS = require('../js/xlsx.full.min.js');
+  const exportedWarranty = sheetJS.read(Buffer.from(await workbook.arrayBuffer()),{type:'buffer'});
+  const rows = sheetJS.utils.sheet_to_json(exportedWarranty.Sheets['Warranty Tracker']);
+  assert.deepEqual(rows.map(row=>row['Asset Tag']).sort(),['QA-WT-HO','QA-WT-LINKED']);
   const center = '/universal_report.php?format=json&module=';
   for (const type of ['overview','stock','scrap','employees','transfers','maintenance','requisitions','approvals','activity','departments','custom','purchases','register']) {
    const response = await fetch(base+center+type+'&office=HO&_role=super');

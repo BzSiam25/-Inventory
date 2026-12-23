@@ -34,6 +34,7 @@ $role=$_GET['_role']??'admin';$office=$_GET['_office']??'HO';
 if($role==='moderator')$pdo->prepare("UPDATE admin SET role='moderator',module_permissions='[\"assets\"]' WHERE emp_id=?")->execute([$fixtures[$office]]);
 $policy = match ($_GET['_policy'] ?? '') {
     'empty' => [],
+    'warranty' => ['journey'],
     'report' => ['company_stock_report'],
     'devices' => ['employee_devices'],
     default => null,
@@ -42,6 +43,16 @@ if ($policy !== null) $pdo->prepare('UPDATE admin SET module_permissions=? WHERE
 $_SESSION=['logged_in'=>true,'emp_id'=>(string)$fixtures[$office],'role'=>'super_admin','is_super_admin'=>1,'is_admin'=>1,'factory_name'=>'STML','auth_source'=>'company','unified_admin_access_csrf'=>'fixture-csrf','asset_entry_columns_csrf'=>'fixture-column-csrf'];
 $_SERVER['SCRIPT_FILENAME']=dirname(__DIR__).parse_url($_SERVER['REQUEST_URI'],PHP_URL_PATH);
 $route = basename($_SERVER['SCRIPT_FILENAME']);
+if ($route === 'warranty_tracker.php') {
+    require_once __DIR__ . '/../stock_catalog_helper.php';
+    $product = stock_catalog_product($pdo, 'QA Warranty Laptop', 'Laptop', 'serial');
+    $insert = $pdo->prepare("INSERT INTO stock_in (product_id,company_code,purbani_serial_number,quantity,sr_date,service_warranty,replacement_warranty)
+        VALUES (?,?,?,1,'2025-01-10','3 Years','1 Year')");
+    foreach (['HO','KTL'] as $code) $insert->execute([$product,$code,"QA-WT-$code"]);
+    $insert->execute([$product,'HO','QA-WT-LINKED']);
+    $pdo->exec("INSERT INTO assets (category_id,company_code,purbani_serial_number,item_name,purchase_date,warranty_period,delete_flag,scrap_flag)
+        SELECT id,'HO','QA-WT-LINKED','QA Registered Laptop','2025-01-10','3 Years',0,0 FROM categories WHERE slug='laptop' LIMIT 1");
+}
 if ($route === 'laptop.php' && ($_GET['_draft_fixture'] ?? '') === '1') {
     require_once __DIR__ . '/../asset_draft_columns_helper.php';
     $category = (int)$pdo->query("SELECT id FROM categories WHERE slug='laptop'")->fetchColumn();
