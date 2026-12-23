@@ -10,7 +10,7 @@ A PHP application for tracking IT devices, procurement and employee custody acro
 - [Daily workflows and approvals](docs/FULL_DOCUMENTATION.md#15-assignments-and-approvals) explains who reviews each request and how to check the device before deciding.
 - [Installation](docs/SETUP.md) and [database upgrades](docs/DATABASE_UPDATES.md#approval-setup) cover fresh and existing installations.
 - [Access by role](docs/module-access.md) and [data ownership](docs/ARCHITECTURE.md) explain which records each workflow uses.
-- [Verified master results and regression history](docs/TESTING.md#dashboard-and-product-journey-regressions) for `252f96f` show **4/4 checks passed** and **136 passed, 0 failed** in Full QA.
+- [Dashboard and Report Center QA](docs/TESTING.md#dashboard-and-report-center) for [`f19947e`](https://github.com/BzSiam25/-Inventory/actions/runs/51309285571) recorded **4/4 checks passed** and **136 passed, 0 failed** in Full QA. The Return Stock browser test now loads the shared dropdown script and stylesheet.
 
 ## Login Required popup
 
@@ -26,6 +26,16 @@ The [Full QA rerun for `0f7809d`](https://github.com/BzSiam25/-Inventory/actions
 
 **Product Category** includes active categories even when they have no products. **Department** includes departments from assigned assets and, for users with employee access, Manage Employees for the selected office. Selecting a department counts only assigned products. An empty match shows zero.
 
+## Report Center
+
+Dashboard and Report Center use the same typography, headers and compact filters as Manage Employees. On Dashboard, filter by office, product category or department. Select a count card to inspect the products behind it, or use the charts to compare offices, categories and inventory status.
+
+Open **Report Center** (`universal_report.php`) from the sidebar or Dashboard.
+
+1. **Select Report** — Choose a report type. For Custom, expand **Choose sections** to pick a template or individual sections. Selecting Asset Register lets you show, hide and reorder columns directly in the report.
+2. **Apply Filters** — Narrow the results by office, category, department, search or status where available. Expand **Date range** for activity and purchase dates. Current stock counts are independent of those dates.
+3. **Generate & Download** — Open **Page settings** to change the title, A4 orientation or signatures. After changing filters, select **Generate report**, then download CSV or Excel, or choose **Print / Save PDF**.
+
 ## What the application does
 
 - **Asset management** supports company inventories, category-specific Add, Edit and View forms, custom fields and spreadsheet imports.
@@ -33,7 +43,7 @@ The [Full QA rerun for `0f7809d`](https://github.com/BzSiam25/-Inventory/actions
 - **Product Journey** traces a single device across purchases, assignments, transfers and repairs. It shows saved comments as **Usage Notes** and displays custody dates confirmed by handover records.
 - **Employee Devices** (`employee_devices.php`) searches by Employee ID, employee name, asset tag, product serial, or brand/model using live View-style autocomplete suggestions, displays full public device specifications on demand, and renders currently installed components (RAM, SSD, NVMe, etc.) as separate real-time rows beneath their host device.
 - **Asset Upgrades & Component Exchange** (`asset_upgrades.php`) supports hardware upgrades from New/Old Stock In (with View-style live device search) plus multi-event **Exchange & Transfer** across devices, Old Stock In, and Scrap with a complete **Component transfer history**.
-- **Universal Report** (`universal_report.php`) is launched directly from the **Dashboard** header button (replacing `Print / PDF` and carrying over active Dashboard filters) and provides a minimalist print-ready A4 report builder (Landscape/Portrait, presets, signature block, and multi-sheet `.xlsx` export) replacing the retired `company_stock_report.php` module.
+- **[Report Center](#report-center)** combines inventory, activity and purchase reports in one workspace.
 - **Global Operation Actor Tracking** records the performing operator (`emp_id`, `name`, `role`, timestamp) across asset entry/edit, internal/office transfers, Old Stock In, Stock Out, repairs, upgrades, component exchange, and scrap, displaying `Assigned By`, `Performed By`, `Recorded By`, `Upgraded By`, `Installed By`, and `Scrapped By` in View and History pages.
 - **System Pause** (`system_control.php`) lets Super Admins immediately pause the application (`503 Maintenance Mode`) for all non-Super Admin users during critical bug fixes while keeping Super Admin access and `super_admin_login.php` open.
 - **All Table Data** provides per-category records, recently opened categories, table search, column visibility and Excel or CSV export.
@@ -59,7 +69,7 @@ The [Full QA rerun for `0f7809d`](https://github.com/BzSiam25/-Inventory/actions
 | Product Journey | Follow one asset's purchase, custody, transfers and service history | No |
 | Employee Devices | Search by employee name/ID, asset tag, or serial; view full specs & installed components | No |
 | Asset Upgrades & Exchange | Upgrade devices from stock and transfer components across devices, Old Stock In & Scrap | Yes (upgrades) / No (exchange) |
-| Universal Report | Build and print/export A4 PDF or multi-sheet Excel inventory & activity reports | No |
+| Report Center | Build and print/export A4 PDF or multi-sheet Excel inventory & activity reports | No |
 | System Pause (Super Admin) | Pause/resume non-Super Admin access during emergency maintenance | No |
 | All Table Data | Browse and export company and category records | No for browsing and export |
 | Purchase History | Find purchases, requisitions and documents | No for browsing and export |

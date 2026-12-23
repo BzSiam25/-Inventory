@@ -1,8 +1,27 @@
 # Testing
 
+## Dashboard and Report Center
+
+All four checks passed on [`f19947e`](https://github.com/BzSiam25/-Inventory/commit/f19947e) on master. GitHub Actions ran PHP 8.1 checks, PHP 8.2 checks, Docker build and Full QA using isolated MariaDB and Chromium.
+
+| Revision and workflow | Checks passed | Full QA |
+| --- | --- | --- |
+| [ca00df1 · Dashboard and Report Center UI](https://github.com/BzSiam25/-Inventory/actions/runs/51308392047) | 3/4 | 135 passed, 1 failed |
+| [f19947e · Return Stock browser test fix](https://github.com/BzSiam25/-Inventory/actions/runs/51309285571) | 4/4 | 136 passed, 0 failed |
+
+**Return Stock regression.** The browser fixture in `tests/return_stock_ui.cjs` returned the employee returns HTML for every local request. Chromium tried to parse that HTML as the shared dropdown script and reported `Unexpected token '<'`. The fixture now serves HTML only for `/employee_returns.php`, loads `js/select_menu.js` and `css/select_menu.css` from disk and blocks unrelated requests. The existing checks for return selection, repair status, reassignment, filtering, mobile layout and script errors remain in place.
+
+### UI regression checklist
+
+- **Dashboard** — Check the shared header, compact filters, product count cards and charts. Filter by department, open a count card, verify the listed products, reset and check CSV output.
+- **Report Center** — Compare the title and office dropdown typography with Manage Employees. Confirm the three steps appear in order and that **Choose sections**, **Date range** and **Page settings** expand when needed.
+- **Asset Register** — Toggle the section, change columns and drag to reorder. Check the displayed table and CSV and Excel column order. Confirm print mode hides the controls and the page stays within the viewport at 320, 390, 768, 1024 and 1366 pixels.
+
+See [Report Center instructions](../README.md#report-center) and the browser checks in `tests/company_access_http.cjs`.
+
 ## Dashboard and Product Journey regressions
 
-The verified `master` revision before this documentation update was [`252f96f`](https://github.com/BzSiam25/-Inventory/commit/252f96f). PHP 8.1, PHP 8.2, Docker build and Full QA in isolated MariaDB and Chromium all passed.
+The earlier verified `master` revision was [`252f96f`](https://github.com/BzSiam25/-Inventory/commit/252f96f). PHP 8.1, PHP 8.2, Docker build and Full QA in isolated MariaDB and Chromium all passed.
 
 | Commit and GitHub Actions run | CI | Full QA |
 | --- | --- | --- |
