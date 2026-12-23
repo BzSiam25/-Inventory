@@ -133,24 +133,22 @@ $bdt = static fn($n): string => '৳ ' . number_format((float)$n, 2);
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
 <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" rel="stylesheet">
 <link href="css/universal_report.css?v=<?= filemtime(__DIR__ . '/css/universal_report.css') ?>" rel="stylesheet">
+<link rel="stylesheet" media="screen" href="css/admin_workspace_premium.css?v=<?= filemtime(__DIR__ . '/css/admin_workspace_premium.css') ?>">
 <style id="urPageRule">@page { size: A4 <?= $orientation === 'portrait' ? 'portrait' : 'landscape' ?>; margin: 0 !important; }</style>
 </head>
 <body class="ur-body">
 <div class="container-fluid p-0"><div class="row g-0">
 <?php require __DIR__ . '/sidebar.php'; ?>
-<main class="col-md-9 col-lg-10 ur-page">
+<main class="col-md-9 col-lg-10 ur-page premium-admin-page">
     <div class="ur-workspace">
-        <!-- Screen-only Minimal Builder Controls -->
-        <section class="ur-controls no-print" aria-label="Report Center Builder">
-            <header class="ur-controls-head">
-                <div class="ur-title-group">
-                    <div>
-                        <p class="ur-eyebrow">PURBANI · <span>IT INVENTORY</span></p>
-                        <h1>Report Center</h1>
-                    </div>
-                </div>
-            </header>
-
+        <header class="dashboard-header no-print">
+            <div class="header-icon-badge"><i class="fas fa-chart-bar" aria-hidden="true"></i></div>
+            <div>
+                <h1 class="dashboard-title">Report Center</h1>
+                <p class="dashboard-subtitle">Create, filter and download inventory reports.</p>
+            </div>
+        </header>
+        <section class="ur-controls filter-card no-print" aria-label="Report Center Builder">
             <form method="get" action="universal_report.php" id="urFilterForm" class="ur-form">
                 <input type="hidden" name="module" value="<?= $h($activeModule) ?>">
                 <input type="hidden" name="preset" id="urPresetInput" value="<?= $h($activePreset) ?>">
@@ -159,7 +157,7 @@ $bdt = static fn($n): string => '৳ ' . number_format((float)$n, 2);
                     <div class="rc-stage-head">
                         <h2 id="rcSelect"><span>1</span>Select Report</h2>
                         <div class="rc-type">
-                            <label for="reportType">Report type</label>
+                            <label class="visually-hidden" for="reportType">Report type</label>
                             <select class="form-select form-select-sm" id="reportType">
                                 <?php foreach ($modules as $key=>$mod): ?>
                                 <option value="<?= $h($moduleUrl($key)) ?>" <?= $activeModule===$key?'selected':'' ?>><?= $h($mod['label']) ?></option>
@@ -168,7 +166,8 @@ $bdt = static fn($n): string => '৳ ' . number_format((float)$n, 2);
                         </div>
                     </div>
                     <?php if ($activeModule === 'custom'): ?>
-                    <!-- Custom Builder Section Checkboxes -->
+                    <details id="rcSections" class="rc-fold">
+                        <summary>Choose sections <small id="urSectionCountMeta"><?= count($meta['sections']) ?> selected</small></summary>
                     <div class="ur-step">
                         <div class="ur-step-head">
                             <span class="ur-step-label">Sections to include</span>
@@ -176,7 +175,6 @@ $bdt = static fn($n): string => '৳ ' . number_format((float)$n, 2);
                                 <button type="button" class="ur-link-btn" id="urSelectAllBtn">Select all</button>
                                 <span aria-hidden="true">·</span>
                                 <button type="button" class="ur-link-btn" id="urClearAllBtn">Clear all</button>
-                                <span class="ur-customize-meta ms-2" id="urSectionCountMeta"><?= count($meta['sections']) ?> sections · A4 <?= $h(ucfirst($orientation)) ?></span>
                             </div>
                         </div>
                         <div class="ur-presets" role="group" aria-label="Report presets">
@@ -212,6 +210,7 @@ $bdt = static fn($n): string => '৳ ' . number_format((float)$n, 2);
                             </div>
                         </div>
                     </div>
+                    </details>
                     <?php endif; ?>
 
                     <?php if ($activeModule==='custom' || in_array('asset_list',$requestedSections ?? [],true)): ?>
@@ -242,20 +241,19 @@ $bdt = static fn($n): string => '৳ ' . number_format((float)$n, 2);
                 <section class="rc-stage" aria-labelledby="rcFilter">
                     <div class="rc-stage-head">
                         <h2 id="rcFilter"><span>2</span>Apply Filters</h2>
-                        <span><?= $period ? ($activeModule==='stock' || $activeModule==='custom' ? 'Dates filter activity and purchases only.' : 'Leave dates blank for all records.') : 'Leave filters unchanged to include all matching records.' ?></span>
                     </div>
                     <div class="ur-filter-grid">
-                        <label>Office
+                        <label class="filter-label">Office
                             <select name="office" class="form-select form-select-sm">
                                 <?php if (count($meta['available_offices']) > 1): ?>
-                                <option value="">All accessible offices</option>
+                                <option value="">All offices</option>
                                 <?php endif; ?>
                                 <?php foreach ($meta['available_offices'] as $code => $name): ?>
                                 <option value="<?= $h($code) ?>" <?= $meta['office_code'] === $code ? 'selected' : '' ?>><?= $h($name) ?> (<?= $h($code) ?>)</option>
                                 <?php endforeach; ?>
                             </select>
                         </label>
-                        <?php if (!$operations): ?><label>Category
+                        <?php if (!$operations): ?><label class="filter-label">Category
                             <select name="category" class="form-select form-select-sm">
                                 <option value="">All categories</option>
                                 <?php foreach ($meta['available_categories'] as $cat): ?>
@@ -263,7 +261,7 @@ $bdt = static fn($n): string => '৳ ' . number_format((float)$n, 2);
                                 <?php endforeach; ?>
                             </select>
                         </label>
-                        <?php endif; if (!$operations && !$stockOnly && $activeModule!=="purchases"): ?><label>Department
+                        <?php endif; if (!$operations && !$stockOnly && $activeModule!=="purchases"): ?><label class="filter-label">Department
                             <select name="department" class="form-select form-select-sm">
                                 <option value="">All departments</option>
                                 <?php foreach ($meta['available_departments'] as $dept): ?>
@@ -272,37 +270,43 @@ $bdt = static fn($n): string => '৳ ' . number_format((float)$n, 2);
                             </select>
                         </label>
                         <?php endif; ?>
-                        <label>Search
+                        <label class="filter-label">Search
                             <input name="q" class="form-control form-control-sm" value="<?= $h($search) ?>" placeholder="<?= $operations?'Reference, module or status':($activeModule==='purchases'?'Vendor, invoice or serial':'Find an asset') ?>">
                         </label>
                         <?php if (!$operations && $activeModule!=='purchases'): ?>
-                        <label>Asset status<select name="status" class="form-select form-select-sm">
+                        <label class="filter-label">Asset status<select name="status" class="form-select form-select-sm">
                             <option value="">All statuses</option>
                             <?php foreach ($meta['statuses'] as $st): ?><option <?= ($_GET['status']??'')===$st?'selected':'' ?>><?= $h($st) ?></option><?php endforeach; ?>
                         </select></label>
-                        <?php endif; if ($period): ?>
-                        <label>Date range<select class="form-select form-select-sm" id="rcDates">
+                        <?php endif; ?>
+                    </div>
+                    <?php if ($period): ?>
+                    <details class="rc-fold rc-period" <?= $meta['since'] || $meta['until'] ? 'open' : '' ?>>
+                        <summary>Date range</summary>
+                        <div class="ur-filter-grid">
+                        <label class="filter-label">Quick dates<select class="form-select form-select-sm" id="rcDates">
                             <option value="">Select period</option><option value="today">Today</option><option value="yesterday">Yesterday</option>
                             <option value="week">This week</option><option value="month">This month</option><option value="last">Last month</option><option value="year">This year</option><option value="all">All dates</option>
                         </select></label>
-                        <label>From
+                        <label class="filter-label">From
                             <input type="date" name="since" class="form-control form-control-sm" value="<?= $h($meta['since']) ?>">
                         </label>
-                        <label>To
+                        <label class="filter-label">To
                             <input type="date" name="until" class="form-control form-control-sm" value="<?= $h($meta['until']) ?>">
                         </label>
-                        <?php endif; ?>
-                    </div>
+                        </div>
+                        <?php if (in_array($activeModule, ['stock','custom'], true)): ?><small>Dates apply to activity and purchases only.</small><?php endif; ?>
+                    </details>
+                    <?php endif; ?>
                 </section>
 
                 <section class="rc-stage" aria-labelledby="rcGenerate">
                     <div class="rc-stage-head">
                         <h2 id="rcGenerate"><span>3</span>Generate &amp; Download</h2>
-                        <span>Generate after changing filters. Downloads use the report shown below.</span>
                     </div>
-                    <div class="ur-toolbar">
+                    <details class="rc-fold rc-print"><summary>Page settings</summary>
                         <div class="ur-toolbar-actions">
-                            <label class="ur-inline-opt">Report title
+                            <label class="ur-inline-opt filter-label">Report title
                                 <input type="text" name="title" id="urTitleInput" aria-label="Report title" class="form-control form-control-sm" maxlength="120" value="<?= $h($customTitle) ?>" placeholder="<?= $h($defaultModuleTitle) ?>" data-default-title="<?= $h($defaultModuleTitle) ?>">
                             </label>
                             <select name="orientation" id="urOrientation" class="form-select form-select-sm ur-orient-sel" aria-label="Page layout">
@@ -314,11 +318,15 @@ $bdt = static fn($n): string => '৳ ' . number_format((float)$n, 2);
                                 <input type="checkbox" name="signatures" id="urSignaturesToggle" value="1" <?= $showSignatures ? 'checked' : '' ?>>
                                 <span>Signatures</span>
                             </label>
+                        </div>
+                    </details>
+                    <div class="ur-toolbar">
+                        <div class="ur-toolbar-actions">
                             <a href="<?= $h('universal_report.php?module=' . urlencode($activeModule)) ?>" class="btn btn-sm ur-btn-ghost">Reset</a>
                             <button type="submit" class="btn btn-sm ur-btn-primary">Generate report</button>
                         </div>
                         <div class="ur-primary-actions">
-                            <button type="button" class="btn btn-sm ur-btn-secondary" id="urCsv">CSV</button> <button type="button" class="btn btn-sm ur-btn-secondary" id="urExcelBtn"><i class="fas fa-file-excel me-1"></i>Export Excel</button>
+                            <button type="button" class="btn btn-sm ur-btn-secondary" id="urCsv">CSV</button> <button type="button" class="btn btn-sm ur-btn-secondary" id="urExcelBtn"><i class="fas fa-file-excel me-1"></i>Excel</button>
                             <button type="button" class="btn btn-sm ur-btn-secondary" id="urPrintBtn"><i class="fas fa-print me-1"></i>Print / Save PDF</button>
                         </div>
                     </div>

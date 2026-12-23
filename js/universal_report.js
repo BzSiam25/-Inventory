@@ -121,13 +121,7 @@
                     }
                 }
             });
-            if (countMeta && !countMeta.dataset.moduleLocked) {
-                const orient = orientationSelect?.value === 'portrait' ? 'Portrait' : 'Landscape';
-                const parts = countMeta.textContent.split('·');
-                if (parts.length) {
-                    countMeta.textContent = `${parts[0].trim()} · A4 ${orient}`;
-                }
-            }
+
             return;
         }
         const checked = [];
@@ -156,10 +150,7 @@
         syncColumns();
         if (noSecMsg) noSecMsg.hidden = checked.length > 0;
 
-        if (countMeta) {
-            const orient = orientationSelect?.value === 'portrait' ? 'Portrait' : 'Landscape';
-            countMeta.textContent = `${checked.length} section${checked.length === 1 ? '' : 's'} · A4 ${orient}`;
-        }
+        if (countMeta) countMeta.textContent = checked.length + ' selected';
     }
 
     // 1-click Presets

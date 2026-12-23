@@ -179,7 +179,103 @@
     const money = cents => '৳ ' + (cents/100).toLocaleString('en-US',{maximumFractionDigits:2});
     const amount = rows => rows.reduce((n,r)=>n+r.amount,0);
     let activityExport = [];
+    let piRange = '30';
+    function renderPurchaseInsights() {
+        const panel = el('purchaseInsightsPanel');
+        const purchases = data?.activity?.groups?.['Purchases'];
+        if (!panel || !Array.isArray(purchases)) {
+            if (panel) panel.hidden = true;
+            return;
+        }
+        panel.hidden = false;
+        const office = el('office').value;
+        let startStr = '';
+        let endStr = '';
+        const periodLabels = { '1': 'Last 1 Day', '7': 'Last 1 Week', '30': 'Last 1 Month', '365': 'Last 1 Year', 'all': 'All Time' };
+        if (piRange !== 'all') {
+            const now = new Date();
+            const pad = n => String(n).padStart(2, '0');
+            const fmt = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+            endStr = fmt(now);
+            const from = new Date(now);
+            from.setDate(now.getDate() - Math.max(0, Number(piRange) - 1));
+            startStr = fmt(from);
+        }
+        const rows = purchases.filter(r => (!office || r.office === office) && (piRange === 'all' || (r.day && r.day >= startStr && r.day <= endStr)));
+        const totalUnits = rows.reduce((n, r) => n + (Number(r.qty) || 0), 0);
+        const totalCents = rows.reduce((n, r) => n + (Number(r.amount) || 0), 0);
+        const unitPrices = rows
+            .filter(r => Number(r.amount) > 0 && Number(r.qty) > 0)
+            .map(r => Number(r.amount) / Number(r.qty));
+        const minCents = unitPrices.length ? Math.min(...unitPrices) : null;
+        const maxCents = unitPrices.length ? Math.max(...unitPrices) : null;
+        const avgCents = totalUnits > 0 && totalCents > 0 ? totalCents / totalUnits : null;
+
+        if (el('iaPiQty')) el('iaPiQty').textContent = count(totalUnits);
+        if (el('iaPiSpend')) el('iaPiSpend').textContent = money(totalCents);
+        if (el('iaPiRange')) el('iaPiRange').textContent = (minCents !== null && maxCents !== null)
+            ? (minCents === maxCents ? money(minCents) : `${money(minCents)} – ${money(maxCents)}`)
+            : '—';
+        if (el('iaPiAvg')) el('iaPiAvg').textContent = avgCents !== null ? money(avgCents) : '—';
+
+        const link = el('iaPiHistoryLink');
+        if (link) {
+            const p = new URLSearchParams();
+            if (office) p.set('filter_company', office);
+            if (startStr) p.set('filter_start_date', startStr);
+            if (endStr) p.set('filter_end_date', endStr);
+            link.href = p.toString() ? `purchase_history.php?${p.toString()}` : 'purchase_history.php';
+        }
+
+        // Sync Printable Sheet
+        const offLabel = office && data?.offices?.[office] ? `${data.offices[office]} (${office})` : 'All Offices';
+        if (el('iaPrintOffice')) el('iaPrintOffice').textContent = offLabel;
+        if (el('iaPrintPeriod')) el('iaPrintPeriod').textContent = periodLabels[piRange] + (startStr ? ` (${startStr} to ${endStr})` : '');
+        if (el('iaPrintAt')) el('iaPrintAt').textContent = new Date().toLocaleString('en-US');
+        if (el('iaPrintQty')) el('iaPrintQty').textContent = count(totalUnits);
+        if (el('iaPrintSpend')) el('iaPrintSpend').textContent = money(totalCents);
+        if (el('iaPrintMin')) el('iaPrintMin').textContent = minCents !== null ? money(minCents) : '—';
+        if (el('iaPrintMax')) el('iaPrintMax').textContent = maxCents !== null ? money(maxCents) : '—';
+        if (el('iaPrintAvg')) el('iaPrintAvg').textContent = avgCents !== null ? money(avgCents) : '—';
+
+        const tbody = el('iaPrintBody');
+        if (tbody) {
+            tbody.replaceChildren();
+            if (!rows.length) {
+                const tr = tbody.insertRow();
+                const td = node('td', 'No purchase records found in this period.');
+                td.colSpan = 6;
+                td.style.textAlign = 'center';
+                tr.append(td);
+            } else {
+                const sorted = [...rows].sort((a, b) => (b.day || '').localeCompare(a.day || ''));
+                sorted.forEach((r, idx) => {
+                    const tr = tbody.insertRow();
+                    const uAvg = r.qty > 0 && r.amount > 0 ? money(r.amount / r.qty) : '—';
+                    [String(idx + 1), r.day || '—', r.office || '—', count(r.qty || 0), money(r.amount || 0), uAvg]
+                        .forEach((val, ci) => {
+                            const td = node('td', val);
+                            if (ci >= 3) td.className = 'num';
+                            if (ci === 0 || ci === 1) td.className = 'ur-mono';
+                            tr.append(td);
+                        });
+                });
+            }
+        }
+    }
+    document.querySelectorAll('[data-pi-range]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            piRange = btn.dataset.piRange || '30';
+            document.querySelectorAll('[data-pi-range]').forEach(b => b.classList.toggle('active', b === btn));
+            renderPurchaseInsights();
+        });
+    });
+    el('iaPiPrintBtn')?.addEventListener('click', () => {
+        renderPurchaseInsights();
+        window.print();
+    });
     function renderActivity() {
+        renderPurchaseInsights();
         if (!data?.activity) return;
         const {groups, people, employees, missing} = data.activity;
         const office = el('office').value;
