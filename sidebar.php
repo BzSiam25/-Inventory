@@ -312,6 +312,9 @@ if ($showAnalytics): ?>
 <li class="nav-item"><a href="dashboard.php" class="nav-link <?= !$directoryActive && in_array($currentPage, ['dashboard.php','inventory_analytics.php'], true) ? 'active' : '' ?>"><i class="fas fa-home"></i> <span>Dashboard</span></a></li>
 <?php endif; ?>
 <li class="nav-item"><a href="dashboard.php?view=companies" class="nav-link <?= $directoryActive ? 'active' : '' ?>"><i class="fas fa-building"></i> <span>Company Directory</span></a></li>
+<?php if ($showAnalytics): ?>
+<li class="nav-item"><a href="universal_report.php" class="nav-link <?= $currentPage === 'universal_report.php' ? 'active' : '' ?>"><i class="fas fa-chart-column"></i> <span>Report Center</span></a></li>
+<?php endif; ?>
 <?php ob_start(); ?>
 <li class="nav-item"><a href="upload.php" class="nav-link <?= $currentPage == 'upload.php' ? 'active' : '' ?>"><i class="fas fa-upload"></i> <span>Upload</span></a></li>
 <li class="nav-item"><a href="all_table_data.php" class="nav-link <?= $currentPage == 'all_table_data.php' ? 'active' : '' ?>"><i class="fas fa-table"></i> <span>ALL Table Data</span></a></li>
@@ -346,7 +349,7 @@ $isTransferMenuActive=in_array($currentPage,['transfer_center.php','internal_tra
 <?php
 $stockInSubPages = ['main_stock_in.php', 'main_stock_product.php', 'stock_in.php', 'pending_details.php', 'stock_in_details.php', 'print_stock_in.php', 'old_stock_in.php', 'return_stock_in.php'];
 $isStockInSubActive = in_array($currentPage, $stockInSubPages, true);
-$trackingPages = array_merge(['product_journey.php', 'employee_devices.php', 'asset_upgrades.php', 'stock_out.php', 'universal_report.php', 'purchase_history.php'], $stockInSubPages);
+$trackingPages = array_merge(['product_journey.php', 'employee_devices.php', 'asset_upgrades.php', 'stock_out.php', 'purchase_history.php'], $stockInSubPages);
 $isTrackingActive = in_array($currentPage, $trackingPages, true)
     || ($currentPage === 'inventory_operation_approvals.php' && !$is_super_admin && !is_company_admin());
 $canAnyStockIn = inventory_can_module($pdo, 'main_stock') || inventory_can_module($pdo, 'stock_in') || inventory_can_module($pdo, 'returns');

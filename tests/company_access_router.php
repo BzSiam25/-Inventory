@@ -81,7 +81,7 @@ if (in_array($route, ['inventory_analytics.php','universal_report.php'], true) |
         (product_id, company_code, quantity, present_status, purbani_serial_number) VALUES (?,'HO',1,'In Stock',?)");
     $duplicateReceipt->execute([$product, 'QA-REPORT-OLD']);
     $duplicateReceipt->execute([$product, 'QA-REPORT-ASSIGNED']);
-    if ($route === 'inventory_analytics.php') {
+    if (in_array($route, ['inventory_analytics.php','universal_report.php'], true)) {
         $asset->execute([$category, 'QA-DEPT', 'QA Laptop', 'Running', json_encode(['allocation_scope'=>'department','allocation_department'=>'Accounts'])]);
         $asset->execute([$category, 'QA-REPAIR', 'QA Laptop', 'Under repair', json_encode(['return_stock'=>['state'=>'repair']])]);
         $repairId = (int)$pdo->lastInsertId();

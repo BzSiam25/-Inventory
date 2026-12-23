@@ -6,6 +6,27 @@ const { browserExecutable } = require('./qa/runtime.cjs');
  try{
   await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Test server did not start: '+errors)),4000);server.stderr.on('data',v=>{if(v.toString().includes('Development Server')){clearTimeout(timer);resolve();}});server.on('error',reject)});
   const base='http://127.0.0.1:18765';
+  const center = '/universal_report.php?format=json&module=';
+  for (const type of ['overview','stock','scrap','employees','transfers','maintenance','requisitions','approvals','activity','departments','custom','purchases','register']) {
+   const response = await fetch(base+center+type+'&office=HO&_role=super');
+   assert.equal(response.status,200,type);
+   const report = await response.json();
+   if (report.asset_list) assert.ok(report.asset_list.every(unit=>unit.office==='HO'));
+   if(type==='overview') {
+    assert.equal(report.kpi.total,14);
+    assert.equal((await (await fetch(base+center+'register')).json()).asset_list.filter(unit=>unit.tag==='QA-REPORT-ASSIGNED').length,1);
+   }
+   if(type==='stock') assert.equal(report.asset_list.reduce((n,u)=>n+u.qty,0),11);
+   if(type==='scrap') assert.equal(report.asset_list.length,1);
+   if(type==='requisitions') assert.equal(report.events.filter(e=>e.reference==='QA-ANALYTICS-P' && e.status==='Partial').length,1);
+   if(type==='transfers') assert.equal(report.events.length,2);
+   if(type==='purchases') assert.equal(report.purchase_history.reduce((n,p)=>n+p.total_cost_bdt,0),500);
+  }
+  assert.equal((await fetch(base+center+'overview&office=KTL')).status,403);
+  assert.equal((await fetch(base+center+'purchases&_role=moderator&_policy=report')).status,403);
+  assert.deepEqual((await (await fetch(base+center+'custom&_role=moderator&_policy=report')).json()).purchase_history,undefined);
+  const periodReport=await (await fetch(base+center+'requisitions&_role=super&since=2026-02-01')).json();
+  assert.ok(!periodReport.events.some(r=>r.reference==='QA-ANALYTICS-P'));
   const analytics = '/inventory_analytics.php?format=live';
   assert.equal((await fetch(base+analytics+'&_role=moderator')).status,403);
   const overview = await (await fetch(base+analytics+'&company=KTL')).json();
@@ -108,7 +129,7 @@ const { browserExecutable } = require('./qa/runtime.cjs');
    let balance = 'updated';
    await page.route('**/*', async route => {
     const requestUrl = new URL(route.request().url());
-    if (['/js/inventory_analytics.js','/css/inventory_analytics.css'].includes(requestUrl.pathname)) {
+    if (['/js/universal_report.js','/js/xlsx.full.min.js','/css/universal_report.css','/js/inventory_analytics.js','/css/inventory_analytics.css'].includes(requestUrl.pathname)) {
      await route.fulfill({path:requestUrl.pathname.slice(1)});
     } else if (requestUrl.pathname === '/js/company_access.js') {
      await route.fulfill({ path: 'js/company_access.js', contentType: 'application/javascript' });
@@ -184,12 +205,26 @@ const { browserExecutable } = require('./qa/runtime.cjs');
    await picker.locator('#companyAdminModuleDefaults').waitFor({state:'visible'});
    assert.ok(await picker.locator('input[value="employees"]').isDisabled());
    await picker.getByRole('button', {name:'Clear', exact:true}).click();
-   await picker.getByRole('checkbox', {name:'Inventory Analytics & Universal Report'}).check();
+   await picker.getByRole('checkbox', {name:'Inventory Analytics & Report Center'}).check();
    assert.match(await picker.locator('#moduleSelectionCount').textContent(), /^1 of 25 selected$/);
    await picker.locator('#modal_role').selectOption('moderator');
    assert.ok(await picker.locator('input[value="employees"]').isEnabled());
    await picker.locator('input[value="asset_drafts"]').check();
    assert.ok(await picker.locator('input[value="assets"]').isChecked());
+   await page.goto(base+'/universal_report.php?module=custom&sections[]=asset_list&columns[]=tag&columns[]=product');
+   assert.deepEqual(await page.locator('[data-section="asset_list"] th').allTextContents(),['Purbani serial','Product / model']);
+   await page.emulateMedia({media:'print'});
+   assert.ok(await page.locator('[data-section="asset_list"]').isVisible());
+   assert.ok(await page.locator('.ur-controls').isHidden());
+   assert.ok(await page.locator('[data-section="events"]').isHidden());
+   await page.emulateMedia({media:'screen'});
+   for(const id of ['urCsv','urExcelBtn']){
+    const download = page.waitForEvent('download',{timeout:5000});
+    await page.locator('#'+id).click();
+    const path=await (await download).path();
+    assert.ok(fs.statSync(path).size>30);
+    if(id==='urCsv') assert.match(fs.readFileSync(path,'utf8'),/QA-REPORT-ASSIGNED/);
+   }
   } finally {
    await browser.close();
   }

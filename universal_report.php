@@ -17,27 +17,80 @@ if (!inventory_can_module($pdo, 'company_stock_report')) {
 }
 
 $allSections = universal_report_sections();
+$modules = universal_report_modules();
+$canBuy = inventory_can_module($pdo,'purchases');
+$rules = [
+    'purchases'=>['purchases'], 'employees'=>['employees','employee_devices'],
+    'transfers'=>['transfers'], 'maintenance'=>['repairs','asset_upgrades'],
+    'requisitions'=>['product_req','email_req','service_req'],
+];
+foreach ($rules as $key=>$rights) {
+    if (!array_filter($rights, static fn($right)=>inventory_can_module($pdo,$right))) unset($modules[$key]);
+}
+if (!is_super_admin() && !is_company_admin()) unset($modules['approvals']);
 $presets = universal_report_presets();
 $activePreset = trim((string)($_GET['preset'] ?? ''));
 $requestedSections = $_GET['sections'] ?? null;
-if ($activePreset !== '' && isset($presets[$activePreset]) && !is_array($requestedSections)) {
+
+$requestedModule = trim((string)($_GET['module'] ?? ''));
+if ($requestedModule !== '' && !isset($modules[$requestedModule])) {
+    http_response_code(403);
+    exit('Report unavailable.');
+}
+if (!$canBuy) unset($presets['procurement']);
+if ($requestedModule !== '' && isset($modules[$requestedModule])) {
+    $activeModule = $requestedModule;
+} elseif ($activePreset !== '' || is_array($requestedSections)) {
+    $activeModule = 'custom';
+} else {
+    $activeModule = 'overview';
+}
+
+if ($activeModule !== 'custom' && is_array($modules[$activeModule]['sections'])) {
+    $requestedSections = $modules[$activeModule]['sections'];
+    $activePreset = '';
+} elseif ($activePreset !== '' && isset($presets[$activePreset]) && !is_array($requestedSections)) {
     $requestedSections = $presets[$activePreset]['sections'];
 }
 $orientation = ($_GET['orientation'] ?? 'landscape') === 'portrait' ? 'portrait' : 'landscape';
 $showSignatures = ($_GET['signatures'] ?? '1') !== '0';
 $customTitle = trim((string)($_GET['title'] ?? ''));
 
+$operations = in_array($activeModule,['activity','transfers','maintenance','requisitions','approvals'],true);
+$stockOnly = in_array($activeModule,['stock','scrap'],true);
+$period = $operations || in_array($activeModule,['custom','stock','purchases'],true);
+$search = trim((string)($_GET['q'] ?? ''));
+$columns = report_columns();
+$chosen = array_values(array_unique(array_intersect(array_filter((array)($_GET['columns'] ?? []),'is_string'),array_keys($columns))));
+if (!$chosen) $chosen = ['office','category','tag','serial','product','holder','department','status','qty'];
+$columnOrder = array_unique(array_merge($chosen,array_keys($columns)));
+$own = !$pdo->inTransaction();
+if ($own) $pdo->beginTransaction();
+try {
 $report = universal_report_build($pdo, [
+    'module'=>$activeModule, 'q'=>$search, 'status'=>($operations || $activeModule==='purchases') ? '' : ($_GET['status'] ?? ''),
     'office' => $_GET['office'] ?? '',
-    'category' => $_GET['category'] ?? '',
-    'department' => $_GET['department'] ?? '',
-    'since' => $_GET['since'] ?? '',
-    'until' => $_GET['until'] ?? '',
+    'category' => $operations ? '' : ($_GET['category'] ?? ''),
+    'department' => $operations || $stockOnly || $activeModule==='purchases' ? '' : ($_GET['department'] ?? ''),
+    'since' => $period ? ($_GET['since'] ?? '') : '',
+    'until' => $period ? ($_GET['until'] ?? '') : '',
     'sections' => $requestedSections,
 ]);
 
+if ($own) $pdo->commit();
+} catch (Throwable $e) {
+    if ($own && $pdo->inTransaction()) $pdo->rollBack();
+    error_log('Report Center: '.$e->getMessage());
+    http_response_code($e instanceof InvalidArgumentException ? 403 : 503);
+    exit('Report unavailable. Check office access or try again.');
+}
 if (($_GET['format'] ?? '') === 'json') {
     header('Content-Type: application/json; charset=utf-8');
+    if ($activeModule === 'custom' && isset($_GET['columns'])) {
+        $keys = array_flip($chosen);
+        $report['asset_list'] = array_map(static fn($unit)=>array_intersect_key($unit,$keys),$report['asset_list']);
+    }
+    $report = array_intersect_key($report, array_flip(array_merge(['meta'], $report['meta']['sections'])));
     echo json_encode($report, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE | JSON_UNESCAPED_UNICODE);
     exit;
 }
@@ -45,11 +98,23 @@ if (($_GET['format'] ?? '') === 'json') {
 $meta = $report['meta'];
 $selectedSet = array_flip($meta['sections']);
 $kpi = $report['kpi'];
-$reportTitle = $customTitle !== ''
-    ? $customTitle
-    : ($activePreset !== '' && isset($presets[$activePreset])
-        ? $presets[$activePreset]['label']
-        : 'Universal IT Inventory Report');
+$defaultModuleTitle = $activePreset !== '' && isset($presets[$activePreset])
+    ? $presets[$activePreset]['label']
+    : ($modules[$activeModule]['title'] ?? 'IT Asset Report');
+$reportTitle = $customTitle !== '' ? $customTitle : $defaultModuleTitle;
+
+$moduleQueryBase = array_filter([
+    'office' => $meta['office_code'],
+    'category' => $meta['category'],
+    'department' => $meta['department'],
+    'since' => $meta['since'],
+    'until' => $meta['until'],
+    'orientation' => $orientation !== 'landscape' ? $orientation : '',
+    'signatures' => $showSignatures ? '' : '0',
+], static fn($v) => $v !== '');
+$moduleUrl = static function (string $key) use ($moduleQueryBase): string {
+    return 'universal_report.php?' . http_build_query(['module' => $key] + $moduleQueryBase);
+};
 
 $h = static fn($v): string => htmlspecialchars((string)$v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 $fmt = static fn($n): string => number_format((int)$n);
@@ -72,37 +137,35 @@ $bdt = static fn($n): string => '৳ ' . number_format((float)$n, 2);
 <main class="col-md-9 col-lg-10 ur-page">
     <div class="ur-workspace">
         <!-- Screen-only Minimal Builder Controls -->
-        <section class="ur-controls no-print" aria-label="Universal Report Builder">
+        <section class="ur-controls no-print" aria-label="Report Center Builder">
             <header class="ur-controls-head">
                 <div class="ur-title-group">
                     <div>
-                        <p class="ur-eyebrow">PRODUCT TRACKING · <span>Universal Report</span></p>
-                        <h1>Universal Report</h1>
+                        <p class="ur-eyebrow">PURBANI · <span>IT INVENTORY</span></p>
+                        <h1>Report Center</h1>
                     </div>
                 </div>
                 <div class="ur-primary-actions">
-                    <button type="button" class="btn btn-sm ur-btn-secondary" id="urExcelBtn"><i class="fas fa-file-excel me-1"></i>Export Excel</button>
+                    <button type="button" class="btn btn-sm ur-btn-secondary" id="urCsv">CSV</button> <button type="button" class="btn btn-sm ur-btn-secondary" id="urExcelBtn"><i class="fas fa-file-excel me-1"></i>Export Excel</button>
                     <button type="button" class="btn btn-sm ur-btn-primary" id="urPrintBtn"><i class="fas fa-print me-1"></i>Print / Save PDF</button>
                 </div>
             </header>
 
+            <div class="rc-type">
+                <label for="reportType">Report type</label>
+                <select class="form-select form-select-sm" id="reportType">
+                    <?php foreach ($modules as $key=>$mod): ?>
+                    <option value="<?= $h($moduleUrl($key)) ?>" <?= $activeModule===$key?'selected':'' ?>><?= $h($mod['label']) ?></option>
+                    <?php endforeach; ?>
+                </select>
+                <span><?= $period ? ($activeModule==='stock' || $activeModule==='custom' ? 'Dates apply to activity and purchases. Inventory filters apply to current units.' : 'Choose a period or leave dates blank for all records.') : 'Current inventory · Generate to refresh' ?></span>
+            </div>
+
             <form method="get" action="universal_report.php" id="urFilterForm" class="ur-form">
+                <input type="hidden" name="module" value="<?= $h($activeModule) ?>">
                 <input type="hidden" name="preset" id="urPresetInput" value="<?= $h($activePreset) ?>">
 
-                <div class="ur-bar-top">
-                    <div class="ur-presets" role="group" aria-label="Report presets">
-                        <?php foreach ($presets as $pKey => $preset): ?>
-                        <button type="button" class="ur-preset-btn <?= $activePreset === $pKey ? 'active' : '' ?>" data-preset="<?= $h($pKey) ?>" data-sections="<?= $h(implode(',', $preset['sections'])) ?>">
-                            <?= $h($preset['label']) ?>
-                        </button>
-                        <?php endforeach; ?>
-                    </div>
-                    <div class="ur-form-actions">
-                        <a href="universal_report.php" class="btn btn-sm ur-btn-ghost">Reset</a>
-                        <button type="submit" class="btn btn-sm ur-btn-primary">Apply</button>
-                    </div>
-                </div>
-
+                <!-- Single Clean Filter Bar -->
                 <div class="ur-filter-grid">
                     <label>Office
                         <select name="office" class="form-select form-select-sm">
@@ -114,7 +177,7 @@ $bdt = static fn($n): string => '৳ ' . number_format((float)$n, 2);
                             <?php endforeach; ?>
                         </select>
                     </label>
-                    <label>Category
+                    <?php if (!$operations): ?><label>Category
                         <select name="category" class="form-select form-select-sm">
                             <option value="">All categories</option>
                             <?php foreach ($meta['available_categories'] as $cat): ?>
@@ -122,7 +185,7 @@ $bdt = static fn($n): string => '৳ ' . number_format((float)$n, 2);
                             <?php endforeach; ?>
                         </select>
                     </label>
-                    <label>Department
+                    <?php endif; if (!$operations && !$stockOnly && $activeModule!=="purchases"): ?><label>Department
                         <select name="department" class="form-select form-select-sm">
                             <option value="">All departments</option>
                             <?php foreach ($meta['available_departments'] as $dept): ?>
@@ -130,53 +193,113 @@ $bdt = static fn($n): string => '৳ ' . number_format((float)$n, 2);
                             <?php endforeach; ?>
                         </select>
                     </label>
+                    <?php endif; ?>
+                    <label>Search
+                        <input name="q" class="form-control form-control-sm" value="<?= $h($search) ?>" placeholder="<?= $operations?'Reference, module or status':($activeModule==='purchases'?'Vendor, invoice or serial':'Product, holder or serial') ?>">
+                    </label>
+                    <?php if (!$operations && $activeModule!=='purchases'): ?>
+                    <label>Asset status<select name="status" class="form-select form-select-sm">
+                        <option value="">All statuses</option>
+                        <?php foreach ($meta['statuses'] as $st): ?><option <?= ($_GET['status']??'')===$st?'selected':'' ?>><?= $h($st) ?></option><?php endforeach; ?>
+                    </select></label>
+                    <?php endif; if ($period): ?>
+                    <label>Quick dates<select class="form-select form-select-sm" id="rcDates">
+                        <option value="">Select period</option><option value="today">Today</option><option value="yesterday">Yesterday</option>
+                        <option value="week">This week</option><option value="month">This month</option><option value="last">Last month</option><option value="year">This year</option><option value="all">All dates</option>
+                    </select></label>
                     <label>From
                         <input type="date" name="since" class="form-control form-control-sm" value="<?= $h($meta['since']) ?>">
                     </label>
                     <label>To
                         <input type="date" name="until" class="form-control form-control-sm" value="<?= $h($meta['until']) ?>">
                     </label>
+                    <?php endif; ?>
                 </div>
-
-                <details class="ur-customize">
-                    <summary>
-                        <span><i class="fas fa-sliders-h me-1" aria-hidden="true"></i>Customize sections, title &amp; print layout</span>
-                        <span class="ur-customize-meta"><?= count($meta['sections']) ?> sections · A4 <?= $h(ucfirst($orientation)) ?></span>
-                    </summary>
-                    <div class="ur-customize-body">
-                        <div class="ur-section-checks">
-                            <?php foreach ($allSections as $sKey => $sInfo): ?>
-                            <label class="ur-check">
-                                <input type="checkbox" name="sections[]" value="<?= $h($sKey) ?>" <?= isset($selectedSet[$sKey]) ? 'checked' : '' ?>>
-                                <span><?= $h($sInfo['label']) ?></span>
-                            </label>
-                            <?php endforeach; ?>
-                        </div>
-                        <div class="ur-options-bar">
-                            <label class="ur-inline-opt">
-                                Report title
-                                <input type="text" name="title" class="form-control form-control-sm" maxlength="120" value="<?= $h($customTitle) ?>" placeholder="Universal IT Inventory Report">
-                            </label>
-                            <label class="ur-inline-opt">
-                                Layout
-                                <select name="orientation" id="urOrientation" class="form-select form-select-sm">
-                                    <option value="landscape" <?= $orientation === 'landscape' ? 'selected' : '' ?>>A4 Landscape</option>
-                                    <option value="portrait" <?= $orientation === 'portrait' ? 'selected' : '' ?>>A4 Portrait</option>
-                                </select>
-                            </label>
-                            <label class="ur-check ur-sig-check">
-                                <input type="hidden" name="signatures" value="0">
-                                <input type="checkbox" name="signatures" id="urSignaturesToggle" value="1" <?= $showSignatures ? 'checked' : '' ?>>
-                                <span>Signature block</span>
-                            </label>
-                        </div>
+                <?php if ($activeModule==='custom' || in_array('asset_list',$requestedSections ?? [],true)): ?>
+                <details class="rc-fields"><summary>Asset columns · select and reorder</summary>
+                    <div class="rc-fields-grid">
+                    <?php foreach ($columnOrder as $key): ?>
+                        <div><label><input type="checkbox" name="columns[]" value="<?= $key ?>" <?= in_array($key,$chosen,true)?'checked':'' ?>> <?= $h($columns[$key]) ?></label>
+                        <button type="button" aria-label="Move <?= $h($columns[$key]) ?> earlier" data-move="-1">←</button>
+                        <button type="button" aria-label="Move <?= $h($columns[$key]) ?> later" data-move="1">→</button></div>
+                    <?php endforeach; ?>
                     </div>
                 </details>
+                <?php endif; ?>
+                <?php if ($activeModule === 'custom'): ?>
+                <!-- Custom Builder Section Checkboxes -->
+                <div class="ur-step">
+                    <div class="ur-step-head">
+                        <span class="ur-step-label">Include in Custom Report</span>
+                        <div class="ur-dynamic-bulk">
+                            <button type="button" class="ur-link-btn" id="urSelectAllBtn">Select all</button>
+                            <span aria-hidden="true">·</span>
+                            <button type="button" class="ur-link-btn" id="urClearAllBtn">Clear all</button>
+                            <span class="ur-customize-meta ms-2" id="urSectionCountMeta"><?= count($meta['sections']) ?> sections · A4 <?= $h(ucfirst($orientation)) ?></span>
+                        </div>
+                    </div>
+                    <div class="ur-grouped-sections">
+                        <div class="ur-sec-group">
+                            <span class="ur-sec-group-title">Inventory</span>
+                            <div class="ur-section-checks">
+                                <?php foreach (['kpi' => 'Asset Overview', 'office_summary' => 'By Office', 'category_breakdown' => 'By Category', 'department_summary' => 'By Department', 'activity_summary' => 'Activity','events'=>'Activity details', 'asset_list' => 'Asset Register'] as $sKey => $sShort): ?>
+                                <label class="ur-check ur-check-pill">
+                                    <input type="checkbox" name="sections[]" value="<?= $h($sKey) ?>" <?= isset($selectedSet[$sKey]) ? 'checked' : '' ?>>
+                                    <span><?= $h($sShort) ?></span>
+                                </label>
+                                <?php endforeach; ?>
+                            </div>
+                        </div>
+                        <div class="ur-sec-group">
+                            <?php if ($canBuy): ?><span class="ur-sec-group-title">Purchases</span>
+                            <div class="ur-section-checks">
+                                <?php foreach (['purchase_trend' => 'Monthly Spend', 'purchase_history' => 'Purchase History'] as $sKey => $sShort): ?>
+                                <label class="ur-check ur-check-pill">
+                                    <input type="checkbox" name="sections[]" value="<?= $h($sKey) ?>" <?= isset($selectedSet[$sKey]) ? 'checked' : '' ?>>
+                                    <span><?= $h($sShort) ?></span>
+                                </label>
+                                <?php endforeach; ?>
+                            </div><?php endif; ?>
+                        </div>
+                    </div>
+                </div>
+                <?php endif; ?>
+
+                <div class="ur-step ur-step-footer">
+                    <div class="ur-presets" role="group" aria-label="Report presets">
+                        <?php if ($activeModule === 'custom'): ?>
+                        <span class="ur-step-label me-1">Presets:</span>
+                        <?php foreach ($presets as $pKey => $preset): ?>
+                        <button type="button" class="ur-preset-btn <?= $activePreset === $pKey ? 'active' : '' ?>" data-preset="<?= $h($pKey) ?>" data-sections="<?= $h(implode(',', $preset['sections'])) ?>">
+                            <?= $h($preset['label']) ?>
+                        </button>
+                        <?php endforeach; ?>
+                        <?php else: ?>
+                        <span class="ur-customize-meta" id="urSectionCountMeta"><?= $h($modules[$activeModule]['label']) ?> · A4 <?= $h(ucfirst($orientation)) ?></span>
+                        <?php endif; ?>
+                    </div>
+                    <div class="ur-footer-right">
+                        <label class="ur-inline-opt">
+                            <input type="text" name="title" id="urTitleInput" class="form-control form-control-sm" maxlength="120" value="<?= $h($customTitle) ?>" placeholder="<?= $h($defaultModuleTitle) ?>" data-default-title="<?= $h($defaultModuleTitle) ?>">
+                        </label>
+                        <select name="orientation" id="urOrientation" class="form-select form-select-sm ur-orient-sel" aria-label="Page layout">
+                            <option value="landscape" <?= $orientation === 'landscape' ? 'selected' : '' ?>>A4 Landscape</option>
+                            <option value="portrait" <?= $orientation === 'portrait' ? 'selected' : '' ?>>A4 Portrait</option>
+                        </select>
+                        <label class="ur-check ur-sig-check">
+                            <input type="hidden" name="signatures" value="0">
+                            <input type="checkbox" name="signatures" id="urSignaturesToggle" value="1" <?= $showSignatures ? 'checked' : '' ?>>
+                            <span>Signatures</span>
+                        </label>
+                        <a href="<?= $h('universal_report.php?module=' . urlencode($activeModule)) ?>" class="btn btn-sm ur-btn-ghost">Reset</a>
+                        <button type="submit" class="btn btn-sm ur-btn-primary">Generate report</button>
+                    </div>
+                </div>
             </form>
         </section>
 
-        <!-- Printable Universal Report Sheet -->
-        <article class="ur-sheet" id="universalReportSheet">
+        <!-- Printable Report Center Sheet -->
+        <article class="ur-sheet<?= $activeModule !== 'custom' ? ' ur-sheet-module' : '' ?>" id="universalReportSheet">
             <header class="ur-sheet-header">
                 <div class="ur-brand">
                     <img src="img/logo_purbani.png" alt="Purbani Group" class="ur-logo" onerror="this.hidden=true">
@@ -187,7 +310,8 @@ $bdt = static fn($n): string => '৳ ' . number_format((float)$n, 2);
                 </div>
                 <dl class="ur-sheet-meta">
                     <div><dt>Office Scope</dt><dd><?= $h($meta['office_label']) ?></dd></div>
-                    <div><dt>Activity Period</dt><dd><?= $h($meta['date_range_label']) ?></dd></div>
+                    <?php if ($search!==''): ?><div><dt>Search</dt><dd><?= $h($search) ?></dd></div><?php endif; ?>
+                    <?php if ($period): ?><div><dt>Activity Period</dt><dd><?= $h($meta['date_range_label']) ?></dd></div><?php endif; ?>
                     <?php if ($meta['category'] !== ''): ?><div><dt>Category</dt><dd><?= $h($meta['category']) ?></dd></div><?php endif; ?>
                     <?php if ($meta['department'] !== ''): ?><div><dt>Department</dt><dd><?= $h($meta['department']) ?></dd></div><?php endif; ?>
                     <div><dt>Generated By</dt><dd><?= $h($meta['generated_by']) ?></dd></div>
@@ -195,24 +319,26 @@ $bdt = static fn($n): string => '৳ ' . number_format((float)$n, 2);
                 </dl>
             </header>
 
-            <?php if (isset($selectedSet['kpi'])): ?>
-            <section class="ur-section">
-                <h3>1. Executive KPI Summary</h3>
+            <p class="ur-empty no-print" id="urNoSectionsMsg" hidden>No sections selected. Check one or more sections above to include them in your report.</p>
+
+            <?php if ($activeModule==='custom' || isset($selectedSet['kpi'])): ?>
+            <section class="ur-section" data-section="kpi" <?= isset($selectedSet['kpi']) ? '' : 'hidden' ?>>
+                <h3 data-base-title="Asset Overview"><span>Asset Overview</span><button type="button" class="ur-sec-remove no-print" data-remove-section="kpi" title="Remove this section">&times;</button></h3>
                 <div class="ur-kpi-grid">
                     <div class="ur-kpi ur-kpi-total"><span>Total Units</span><strong><?= $fmt($kpi['total']) ?></strong></div>
                     <div class="ur-kpi"><span>Assigned</span><strong><?= $fmt($kpi['Assigned']) ?></strong></div>
                     <div class="ur-kpi"><span>New Stock</span><strong><?= $fmt($kpi['New stock']) ?></strong></div>
                     <div class="ur-kpi"><span>Old Stock</span><strong><?= $fmt($kpi['Old stock']) ?></strong></div>
                     <div class="ur-kpi"><span>Under Repair</span><strong><?= $fmt($kpi['Under repair']) ?></strong></div>
+                    <div class="ur-kpi"><span>Unassigned</span><strong><?= $fmt($kpi['Unassigned']) ?></strong></div>
                     <div class="ur-kpi"><span>Scrap</span><strong><?= $fmt($kpi['Scrap']) ?></strong></div>
-                    <div class="ur-kpi ur-kpi-spend"><span>Purchase Spend (Period)</span><strong><?= $h($bdt($kpi['purchase_spend_bdt'])) ?></strong></div>
+                    <?php if ($canBuy && $activeModule==="custom"): ?><div class="ur-kpi ur-kpi-spend"><span>Purchase Spend (Period)</span><strong><?= $h($bdt($kpi['purchase_spend_bdt'])) ?></strong></div><?php endif; ?>
                 </div>
             </section>
-            <?php endif; ?>
 
-            <?php if (isset($selectedSet['office_summary'])): ?>
-            <section class="ur-section">
-                <h3>Office-wise Inventory Summary</h3>
+            <?php endif; if ($activeModule==='custom' || isset($selectedSet['office_summary'])): ?>
+            <section class="ur-section" data-section="office_summary" <?= isset($selectedSet['office_summary']) ? '' : 'hidden' ?>>
+                <h3 data-base-title="Office-wise Inventory Summary"><span>Office-wise Inventory Summary</span><button type="button" class="ur-sec-remove no-print" data-remove-section="office_summary" title="Remove this section">&times;</button></h3>
                 <div class="ur-table-wrap">
                     <table class="ur-table">
                         <thead>
@@ -256,11 +382,10 @@ $bdt = static fn($n): string => '৳ ' . number_format((float)$n, 2);
                     </table>
                 </div>
             </section>
-            <?php endif; ?>
 
-            <?php if (isset($selectedSet['category_breakdown'])): ?>
-            <section class="ur-section">
-                <h3>Category-wise Inventory Breakdown</h3>
+            <?php endif; if ($activeModule==='custom' || isset($selectedSet['category_breakdown'])): ?>
+            <section class="ur-section" data-section="category_breakdown" <?= isset($selectedSet['category_breakdown']) ? '' : 'hidden' ?>>
+                <h3 data-base-title="Category-wise Inventory Breakdown"><span>Category-wise Inventory Breakdown</span><button type="button" class="ur-sec-remove no-print" data-remove-section="category_breakdown" title="Remove this section">&times;</button></h3>
                 <?php if (!$report['category_breakdown']): ?>
                 <p class="ur-empty">No product records match the selected filters.</p>
                 <?php else: ?>
@@ -274,18 +399,20 @@ $bdt = static fn($n): string => '৳ ' . number_format((float)$n, 2);
                                 <th class="num">Old Stock</th>
                                 <th class="num">Under Repair</th>
                                 <th class="num">Scrap</th>
+                                <th class="num">Unassigned</th>
                                 <th class="num">Total</th>
                             </tr>
                         </thead>
                         <tbody>
                         <?php foreach ($report['category_breakdown'] as $row): ?>
                             <tr>
-                                <td><strong><?= $h($row['category']) ?></strong></td>
+                                <td><strong><?= $h($row['category']) ?></strong><progress aria-label="Share of inventory" value="<?= (int)$row['total'] ?>" max="<?= max(1,$kpi['total']) ?>"></progress></td>
                                 <td class="num"><?= $fmt($row['Assigned']) ?></td>
                                 <td class="num"><?= $fmt($row['New stock']) ?></td>
                                 <td class="num"><?= $fmt($row['Old stock']) ?></td>
                                 <td class="num"><?= $fmt($row['Under repair']) ?></td>
                                 <td class="num"><?= $fmt($row['Scrap']) ?></td>
+                                <td class="num"><?= $fmt($row['Unassigned']) ?></td>
                                 <td class="num"><strong><?= $fmt($row['total']) ?></strong></td>
                             </tr>
                         <?php endforeach; ?>
@@ -294,11 +421,10 @@ $bdt = static fn($n): string => '৳ ' . number_format((float)$n, 2);
                 </div>
                 <?php endif; ?>
             </section>
-            <?php endif; ?>
 
-            <?php if (isset($selectedSet['activity_summary'])): ?>
-            <section class="ur-section">
-                <h3>Office Activity &amp; Operations Summary <small>(<?= $h($meta['date_range_label']) ?>)</small></h3>
+            <?php endif; if ($activeModule==='custom' || isset($selectedSet['activity_summary'])): ?>
+            <section class="ur-section" data-section="activity_summary" <?= isset($selectedSet['activity_summary']) ? '' : 'hidden' ?>>
+                <h3 data-base-title="Office Activity &amp; Operations Summary"><span>Office Activity &amp; Operations Summary <small>(<?= $h($meta['date_range_label']) ?>)</small></span><button type="button" class="ur-sec-remove no-print" data-remove-section="activity_summary" title="Remove this section">&times;</button></h3>
                 <?php if (!$report['activity_summary']): ?>
                 <p class="ur-empty">No activity modules available for this account.</p>
                 <?php else: ?>
@@ -326,11 +452,10 @@ $bdt = static fn($n): string => '৳ ' . number_format((float)$n, 2);
                 </div>
                 <?php endif; ?>
             </section>
-            <?php endif; ?>
 
-            <?php if (isset($selectedSet['purchase_trend'])): ?>
-            <section class="ur-section">
-                <h3>Monthly Purchase Spend <small>(Latest 12 months with purchases)</small></h3>
+            <?php endif; if ($activeModule==='custom' || isset($selectedSet['purchase_trend'])): ?>
+            <section class="ur-section" data-section="purchase_trend" <?= isset($selectedSet['purchase_trend']) ? '' : 'hidden' ?>>
+                <h3 data-base-title="Monthly Purchase Spend"><span>Monthly Purchase Spend <small>(Selected period)</small></span><button type="button" class="ur-sec-remove no-print" data-remove-section="purchase_trend" title="Remove this section">&times;</button></h3>
                 <?php if (!$report['purchase_trend']): ?>
                 <p class="ur-empty">No purchase records in the selected period.</p>
                 <?php else: ?>
@@ -369,11 +494,69 @@ $bdt = static fn($n): string => '৳ ' . number_format((float)$n, 2);
                 </div>
                 <?php endif; ?>
             </section>
-            <?php endif; ?>
 
-            <?php if (isset($selectedSet['department_summary'])): ?>
-            <section class="ur-section">
-                <h3>Department Breakdown</h3>
+            <?php endif; if ($activeModule==='custom' || isset($selectedSet['purchase_history'])): ?>
+            <section class="ur-section" data-section="purchase_history" <?= isset($selectedSet['purchase_history']) ? '' : 'hidden' ?>>
+                <h3 data-base-title="Purchase History"><span>Purchase History <small>(<?= $fmt($meta['purchase_history_total'] ?? count($report['purchase_history'] ?? [])) ?> records<?= !empty($meta['purchase_history_capped']) ? ', showing first ' . $fmt(count($report['purchase_history'])) : '' ?> · <?= $h($meta['date_range_label']) ?>)</small></span><button type="button" class="ur-sec-remove no-print" data-remove-section="purchase_history" title="Remove this section">&times;</button></h3>
+                <?php if (empty($report['purchase_history'])): ?>
+                <p class="ur-empty">No purchase history records match the selected filters.</p>
+                <?php else: ?>
+                <div class="ur-table-wrap">
+                    <table class="ur-table ur-table-compact">
+                        <thead>
+                            <tr>
+                                <th>#</th>
+                                <th>Date</th>
+                                <th>Office</th>
+                                <th>Category</th>
+                                <th>Product / Model</th>
+                                <th>Tag / Serial</th>
+                                <th>Vendor</th>
+                                <th>Invoice / challan</th><th>Requisition</th>
+                                <th class="num">Qty</th>
+                                <th class="num">Unit Price</th>
+                                <th class="num">Total Cost</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                        <?php
+                        $phQty = 0; $phCost = 0.0;
+                        foreach ($report['purchase_history'] as $i => $row):
+                            $phQty += (int)$row['qty'];
+                            $phCost += (float)$row['total_cost_bdt'];
+                            $tagSerial = trim($row['asset_tag'] . ($row['asset_tag'] !== '' && $row['serial_no'] !== '' ? ' / ' : '') . $row['serial_no']);
+                        ?>
+                            <tr>
+                                <td class="ur-mono"><?= $i + 1 ?></td>
+                                <td class="ur-mono text-nowrap"><?= $h($row['date'] ?: '—') ?></td>
+                                <td><span class="ur-code"><?= $h($row['office']) ?></span></td>
+                                <td><?= $h($row['category']) ?></td>
+                                <td><?= $h($row['product'] ?: '—') ?></td>
+                                <td class="ur-mono"><?= $h($tagSerial ?: '—') ?></td>
+                                <td><?= $h($row['vendor'] ?: '—') ?></td>
+                                <td><?= $h($row['invoice'] ?: '—') ?></td><td><?= $h($row['requisition_id'] ?: '—') ?></td>
+                                <td class="num"><?= $fmt($row['qty']) ?></td>
+                                <td class="num"><?= $row['unit_price_bdt'] > 0 ? $h($bdt($row['unit_price_bdt'])) : '—' ?></td>
+                                <td class="num"><strong><?= $row['total_cost_bdt'] > 0 ? $h($bdt($row['total_cost_bdt'])) : '—' ?></strong></td>
+                            </tr>
+                        <?php endforeach; ?>
+                        </tbody>
+                        <tfoot>
+                            <tr>
+                                <td colspan="9">Total</td>
+                                <td class="num"><?= $fmt($phQty) ?></td>
+                                <td></td>
+                                <td class="num"><?= $h($bdt($phCost)) ?></td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+                <?php endif; ?>
+            </section>
+
+            <?php endif; if ($activeModule==='custom' || isset($selectedSet['department_summary'])): ?>
+            <section class="ur-section" data-section="department_summary" <?= isset($selectedSet['department_summary']) ? '' : 'hidden' ?>>
+                <h3 data-base-title="Department Breakdown"><span>Department Breakdown</span><button type="button" class="ur-sec-remove no-print" data-remove-section="department_summary" title="Remove this section">&times;</button></h3>
                 <?php if (!$report['department_summary']): ?>
                 <p class="ur-empty">No department assignment or employee records found.</p>
                 <?php else: ?>
@@ -399,50 +582,8 @@ $bdt = static fn($n): string => '৳ ' . number_format((float)$n, 2);
                 </div>
                 <?php endif; ?>
             </section>
-            <?php endif; ?>
 
-            <?php if (isset($selectedSet['asset_list'])): ?>
-            <section class="ur-section">
-                <h3>Detailed Asset Register <small>(Showing <?= count($report['asset_list']) ?> of <?= $fmt($meta['asset_list_total']) ?> units<?= $meta['asset_list_capped'] ? ' · capped at 500 for print safety; use filters to narrow' : '' ?>)</small></h3>
-                <?php if (!$report['asset_list']): ?>
-                <p class="ur-empty">No asset records match the selected filters.</p>
-                <?php else: ?>
-                <div class="ur-table-wrap">
-                    <table class="ur-table ur-table-compact">
-                        <thead>
-                            <tr>
-                                <th>Office</th>
-                                <th>Category</th>
-                                <th>Asset Tag</th>
-                                <th>Product Serial</th>
-                                <th>Brand / Model</th>
-                                <th>Key Specs</th>
-                                <th>Holder / Dept</th>
-                                <th>Status</th>
-                                <th class="num">Qty</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                        <?php foreach ($report['asset_list'] as $item): ?>
-                            <tr>
-                                <td><span class="ur-code"><?= $h($item['office']) ?></span></td>
-                                <td><?= $h($item['category']) ?></td>
-                                <td class="ur-mono"><?= $h($item['tag'] ?: '—') ?></td>
-                                <td class="ur-mono"><?= $h($item['serial'] ?: '—') ?></td>
-                                <td><?= $h($item['product'] ?: '—') ?></td>
-                                <td><?= $h($item['spec'] ?: '—') ?></td>
-                                <td><?= $h(trim($item['holder'] . ($item['department'] !== '' && !str_contains($item['holder'], $item['department']) ? ' · ' . $item['department'] : '')) ?: '—') ?></td>
-                                <td><?= $h($item['status']) ?></td>
-                                <td class="num"><?= $fmt($item['qty']) ?></td>
-                            </tr>
-                        <?php endforeach; ?>
-                        </tbody>
-                    </table>
-                </div>
-                <?php endif; ?>
-            </section>
-            <?php endif; ?>
-
+            <?php endif; require __DIR__.'/partials/report_center_details.php'; ?>
             <footer class="ur-signatures" id="urSignaturesBlock" <?= $showSignatures ? '' : 'hidden' ?>>
                 <div class="ur-sig-col"><span>Prepared By</span><small><?= $h($meta['generated_by']) ?></small></div>
                 <div class="ur-sig-col"><span>Checked By</span><small>IT Operations</small></div>
@@ -452,7 +593,7 @@ $bdt = static fn($n): string => '৳ ' . number_format((float)$n, 2);
     </div>
 </main>
 </div></div>
-<script>window.universalReportData = <?= json_encode($report, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE) ?>; window.universalReportTitle = <?= json_encode($reportTitle, JSON_HEX_TAG | JSON_HEX_AMP) ?>;</script>
+
 <script src="js/xlsx.full.min.js"></script>
 <script src="js/universal_report.js?v=<?= filemtime(__DIR__ . '/js/universal_report.js') ?>" defer></script>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>

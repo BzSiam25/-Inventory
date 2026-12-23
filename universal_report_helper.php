@@ -8,14 +8,85 @@ require_once __DIR__ . '/asset_ledger_fields.php';
 function universal_report_sections(): array
 {
     return [
-        'kpi' => ['label' => 'Executive KPI Summary', 'default' => true],
+        'events'=>['label'=>'Activity details','default'=>false],
+        'kpi' => ['label' => 'Asset Overview', 'default' => true],
         'office_summary' => ['label' => 'Office-wise Inventory Summary', 'default' => true],
         'category_breakdown' => ['label' => 'Category-wise Breakdown', 'default' => true],
         'activity_summary' => ['label' => 'Office Activity & Operations', 'default' => true],
         'purchase_trend' => ['label' => 'Monthly Purchase Spend', 'default' => true],
+        'purchase_history' => ['label' => 'Purchase History', 'default' => false],
         'department_summary' => ['label' => 'Department Breakdown', 'default' => false],
         'asset_list' => ['label' => 'Detailed Asset Register', 'default' => false],
     ];
+}
+
+function report_topics(): array
+{
+    return [
+        'stock'=>['Stock Out','Old stock receipts'],
+        'transfers'=>['Transfers'],
+        'requisitions'=>['Product requisitions','Email requisitions','Service requisitions'],
+        'maintenance'=>['Repairs','Upgrades','Component movements'],
+        'approvals'=>['Operation approvals','Asset approvals','Column requests','Draft column requests'],
+    ];
+}
+
+function report_columns(): array
+{
+    return ['office'=>'Office','category'=>'Category','product'=>'Product / model','tag'=>'Purbani serial',
+        'serial'=>'Product serial','status'=>'Status','qty'=>'Units','assignment'=>'Assignment',
+        'holder'=>'Holder','department'=>'Department','section'=>'Section','designation'=>'Designation',
+        'spec'=>'Specification','condition'=>'Condition'];
+}
+
+function universal_report_modules(): array
+{
+    $modules = [
+        'overview' => [
+            'label' => 'Asset Overview',
+            'icon' => 'fa-chart-pie',
+            'title' => 'Asset Overview Report',
+            'sections' => ['kpi', 'office_summary', 'category_breakdown'],
+        ],
+        'purchases' => [
+            'label' => 'Purchase History',
+            'icon' => 'fa-receipt',
+            'title' => 'Purchase History Report',
+            'sections' => ['purchase_trend', 'purchase_history'],
+        ],
+        'register' => [
+            'label' => 'Asset Register',
+            'icon' => 'fa-laptop',
+            'title' => 'Asset Register Report',
+            'sections' => ['asset_list'],
+        ],
+        'departments' => [
+            'label' => 'Departments',
+            'icon' => 'fa-sitemap',
+            'title' => 'Department Breakdown Report',
+            'sections' => ['department_summary'],
+        ],
+        'activity' => [
+            'label' => 'Office Activity',
+            'icon' => 'fa-exchange-alt',
+            'title' => 'Office Activity Report',
+            'sections' => ['activity_summary'],
+        ],
+        'stock' => ['label'=>'Stock','icon'=>'fa-boxes','title'=>'Stock on hand and issues','sections'=>['category_breakdown','asset_list','activity_summary','events']],
+        'employees' => ['label'=>'Employees','icon'=>'fa-users','title'=>'Employee assignments','sections'=>['department_summary','asset_list']],
+        'scrap' => ['label'=>'Scrap','icon'=>'fa-recycle','title'=>'Scrap register','sections'=>['category_breakdown','asset_list']],
+        'custom' => [
+            'label' => 'Custom',
+            'icon' => 'fa-sliders-h',
+            'title' => 'IT Asset Report',
+            'sections' => null,
+        ],
+    ];
+    foreach (['transfers'=>'right-left','requisitions'=>'clipboard-list','maintenance'=>'wrench','approvals'=>'check-double'] as $key=>$icon) {
+        $modules[$key] = ['label'=>ucfirst($key),'icon'=>'fa-'.$icon,'title'=>ucfirst($key).' report','sections'=>['activity_summary','events']];
+    }
+    $modules['activity']['sections'][] = 'events';
+    return $modules;
 }
 
 function universal_report_presets(): array
@@ -31,7 +102,7 @@ function universal_report_presets(): array
         ],
         'procurement' => [
             'label' => 'Procurement & Spend',
-            'sections' => ['kpi', 'office_summary', 'activity_summary', 'purchase_trend'],
+            'sections' => ['kpi', 'office_summary', 'activity_summary', 'purchase_trend', 'purchase_history'],
         ],
     ];
 }
@@ -59,7 +130,7 @@ function universal_report_collect_units(PDO $pdo, array $offices): array
         string $department = '',
         string $holder = '',
         string $spec = '',
-        string $condition = ''
+        string $condition = '', string $assignment = '', string $section = '', string $designation = ''
     ) use (&$rows, &$seen, $offices): void {
         if (!isset($offices[$office])) {
             return;
@@ -81,7 +152,7 @@ function universal_report_collect_units(PDO $pdo, array $offices): array
                 $seen[$key] = true;
             }
         }
-        $rows[] = compact('office', 'category', 'status', 'product', 'tag', 'serial', 'qty', 'department', 'holder', 'spec', 'condition');
+        $rows[] = compact('office', 'category', 'status', 'product', 'tag', 'serial', 'qty', 'department', 'holder', 'spec', 'condition','assignment','section','designation');
     };
 
     $marks = implode(',', array_fill(0, count($offices), '?'));
@@ -117,6 +188,7 @@ function universal_report_collect_units(PDO $pdo, array $offices): array
         if ($item['source'] !== 'old') {
             continue;
         }
+        if (!empty($item['asset_id']) && isset($returned[$item['asset_id']])) continue;
         $returned[$item['asset_id']] = true;
         $add(
             (string)$item['company'],
@@ -225,6 +297,9 @@ function universal_report_collect_units(PDO $pdo, array $offices): array
             $status === 'Assigned' ? $holderLabel : '',
             implode(' · ', $specParts),
             (string)($a['present_condition'] ?: $status),
+            $status === 'Assigned' ? $holderType : '',
+            $status === 'Assigned' ? (string)($fields['allocation_section'] ?? $fields['existing_section'] ?? $fields['section'] ?? '') : '',
+            $status === 'Assigned' ? (string)($fields['existing_designation'] ?? $fields['designation'] ?? '') : '',
         ];
         if ($status === 'New stock') {
             $stockAssets[] = [$args, (int)($fields['source_stock_in_id'] ?? 0)];
@@ -264,10 +339,15 @@ function universal_report_collect_units(PDO $pdo, array $offices): array
 
 function universal_report_build(PDO $pdo, array $input): array
 {
+    $mode = (string)($input['module'] ?? 'overview');
+    $search = trim((string)($input['q'] ?? ''));
+    $statusFilter = trim((string)($input['status'] ?? ''));
+    $canBuy = inventory_can_module($pdo, 'purchases');
+    $topics = report_topics()[$mode] ?? null;
     $allAccessibleOffices = main_stock_scope('ALL');
     $requestedOffice = trim((string)($input['office'] ?? ''));
     if ($requestedOffice !== '' && !isset($allAccessibleOffices[$requestedOffice])) {
-        $requestedOffice = '';
+        throw new InvalidArgumentException('Office unavailable');
     }
     $scopedOffices = $requestedOffice !== ''
         ? [$requestedOffice => $allAccessibleOffices[$requestedOffice]]
@@ -298,10 +378,25 @@ function universal_report_build(PDO $pdo, array $input): array
         }
     }
 
-    $allUnits = universal_report_collect_units($pdo, $allAccessibleOffices);
+    if (!$canBuy) $selectedSections = array_values(array_diff($selectedSections,['purchase_trend','purchase_history']));
+    $allUnits = universal_report_collect_units($pdo, $scopedOffices);
+    if (!inventory_can_module($pdo,'employees') && !inventory_can_module($pdo,'employee_devices') && !inventory_can_module($pdo,'assets')) {
+        foreach ($allUnits as &$unit) {
+            $unit['holder'] = $unit['section'] = $unit['designation'] = '';
+        }
+        unset($unit);
+    }
+    $availableStatuses = [];
+    $allUnits = array_filter($allUnits, static fn($u)=>match($mode) {
+        'stock'=>in_array($u['status'],['Old stock','New stock','Under repair'],true),
+        'employees'=>$u['assignment']==='Employee',
+        'scrap'=>$u['status']==='Scrap',
+        default=>true,
+    });
     $availableCategories = [];
     $availableDepartments = [];
     foreach ($allUnits as $u) {
+        $availableStatuses[$u['status']] = true;
         $availableCategories[$u['category']] = true;
         if ($u['department'] !== '') {
             $availableDepartments[$u['department']] = true;
@@ -310,7 +405,9 @@ function universal_report_build(PDO $pdo, array $input): array
     ksort($availableCategories, SORT_NATURAL | SORT_FLAG_CASE);
     ksort($availableDepartments, SORT_NATURAL | SORT_FLAG_CASE);
 
-    $filteredUnits = array_values(array_filter($allUnits, static function (array $u) use ($scopedOffices, $categoryFilter, $departmentFilter): bool {
+    $filteredUnits = array_values(array_filter($allUnits, static function (array $u) use ($scopedOffices, $categoryFilter, $departmentFilter, $search, $mode, $statusFilter): bool {
+        if ($statusFilter !== '' && $u['status'] !== $statusFilter) return false;
+        if ($search !== '' && stripos(implode(' ', $u), $search) === false) return false;
         if (!isset($scopedOffices[$u['office']])) {
             return false;
         }
@@ -362,14 +459,18 @@ function universal_report_build(PDO $pdo, array $input): array
     arsort($deptCounts);
 
     // Activity & Procurement Summary (respects module permissions & date range)
-    $activityData = inventory_activity($pdo, $scopedOffices);
+    $activityData = inventory_activity($pdo, $scopedOffices, true);
+    $events = [];
     $financialModules = ['Purchases', 'Repairs', 'Upgrades'];
     $activityRows = [];
     $totalPurchaseSpendCents = 0;
     $monthlySpend = [];
 
     foreach ($activityData['groups'] as $moduleName => $records) {
-        $matched = array_filter($records, static function (array $r) use ($since, $until): bool {
+        if ($topics !== null && !in_array($moduleName,$topics,true)) continue;
+        $matched = array_filter($records, static function (array $r) use ($since, $until, $mode, $moduleName, $search): bool {
+            if (($mode === 'activity' || (isset(report_topics()[$mode]) && $mode !== 'stock')) && $search !== ''
+                && stripos($moduleName.' '.$r['reference'].' '.$r['status'],$search) === false) return false;
             if ($since === '' && $until === '') {
                 return true;
             }
@@ -389,6 +490,7 @@ function universal_report_build(PDO $pdo, array $input): array
         $amountCents = 0;
         $statusBreakdown = [];
         foreach ($matched as $r) {
+            $events[] = ['module'=>$moduleName] + $r;
             $qtySum += (int)$r['qty'];
             $amountCents += (int)$r['amount'];
             $statusBreakdown[$r['status']] = ($statusBreakdown[$r['status']] ?? 0) + (int)$r['qty'];
@@ -403,6 +505,16 @@ function universal_report_build(PDO $pdo, array $input): array
         }
         if ($moduleName === 'Purchases') {
             $totalPurchaseSpendCents = $amountCents;
+            $purchaseTotalUnits = $qtySum;
+            $purchaseUnitPrices = [];
+            foreach ($matched as $pr) {
+                if ((int)$pr['amount'] > 0 && (int)$pr['qty'] > 0) {
+                    $purchaseUnitPrices[] = ((int)$pr['amount']) / ((int)$pr['qty']);
+                }
+            }
+            $purchaseMinCents = $purchaseUnitPrices ? min($purchaseUnitPrices) : null;
+            $purchaseMaxCents = $purchaseUnitPrices ? max($purchaseUnitPrices) : null;
+            $purchaseAvgCents = ($qtySum > 0 && $amountCents > 0) ? ($amountCents / $qtySum) : null;
         }
 
         $isFinancial = in_array($moduleName, $financialModules, true);
@@ -426,10 +538,133 @@ function universal_report_build(PDO $pdo, array $input): array
         'amount_bdt' => round($m['amount_cents'] / 100, 2),
     ], array_slice($monthlySpend, 0, 12)));
 
+    // Purchase History rows from purchase_history_ledger_sql
+    // Uses the exact same visibility & deduplication rules as purchase_history.php and Dashboard.
+    $purchaseHistoryAll = [];
+    if ($canBuy && $scopedOffices && in_array($mode,['custom','purchases','overview'],true)) try {
+        require_once __DIR__ . '/purchase_history_ledger_helper.php';
+        $ledgerSql = purchase_history_ledger_sql($pdo);
+        $hasDeleteTable = false;
+        try {
+            $tables = array_flip($pdo->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN));
+            $hasDeleteTable = isset($tables['purchase_history_delete']);
+        } catch (Throwable $e) {}
+        $pWhere = ['1=1'];
+        if ($hasDeleteTable) {
+            $pWhere[] = 'NOT EXISTS (SELECT 1 FROM purchase_history_delete h WHERE h.source_type=u.src_type AND h.source_id=u.raw_id)';
+        }
+        $pParams = [];
+        $scopeCodes = array_keys($scopedOffices);
+        if ($scopeCodes) {
+            $marks = implode(',', array_fill(0, count($scopeCodes), '?'));
+            $pWhere[] = "UPPER(TRIM(u.company_code)) IN ($marks)";
+            $pParams = array_merge($pParams, array_map('strtoupper', $scopeCodes));
+        }
+
+        if ($since !== '') {
+            $pWhere[] = 'DATE(u.purchase_date) >= ?';
+            $pParams[] = $since;
+        }
+        if ($until !== '') {
+            $pWhere[] = 'DATE(u.purchase_date) <= ?';
+            $pParams[] = $until;
+        }
+        $pStmt = $pdo->prepare(
+            "SELECT u.src_type, u.raw_id, u.purchase_date, u.company_code, u.category_name,
+                    u.product_name, u.brand_model, u.asset_tag, u.serial_no, u.purchase_from,
+                    u.quantity, u.unit_price, u.total_cost, u.requisition_id, u.challan_no,
+                    IF(u.src_type='asset', JSON_UNQUOTE(COALESCE(JSON_EXTRACT(u.custom_data,'$.source_stock_in_id'),
+                        JSON_EXTRACT(u.custom_data,'$.stock_in_id'))), NULL) AS receipt
+             FROM ($ledgerSql) u
+             WHERE " . implode(' AND ', $pWhere) . "
+             ORDER BY u.src_type DESC, u.raw_id DESC"
+        );
+        $pStmt->execute($pParams);
+        $seenPurchases = [];
+        foreach ($pStmt->fetchAll(PDO::FETCH_ASSOC) as $pr) {
+            $offKey = employee_company_code((string)($pr['company_code'] ?? 'HO')) ?: 'HO';
+            $ids = [];
+            if (($pr['src_type'] ?? '') === 'stock_in') {
+                $ids[] = 'receipt:' . $pr['raw_id'];
+            } elseif ((int)($pr['receipt'] ?? 0) > 0) {
+                $ids[] = 'receipt:' . (int)$pr['receipt'];
+            }
+            foreach (['asset_tag', 'serial_no'] as $field) {
+                $val = journey_linkable_serial((string)($pr[$field] ?? ''));
+                if ($val !== '') {
+                    $ids[] = $offKey . ':' . $field . ':' . strtoupper($val);
+                }
+            }
+            foreach ($ids as $id) {
+                if (isset($seenPurchases[$id])) {
+                    continue 2;
+                }
+            }
+            foreach ($ids as $id) {
+                $seenPurchases[$id] = true;
+            }
+            $dateStr = trim((string)($pr['purchase_date'] ?? ''));
+            if ($dateStr === '0000-00-00' || $dateStr === '') {
+                $dateStr = '';
+            } else {
+                $dateStr = substr($dateStr, 0, 10);
+            }
+            $qty = max(0, (int)($pr['quantity'] ?? 0));
+            $cost = round((float)($pr['total_cost'] ?? 0), 2);
+            $unit = round((float)($pr['unit_price'] ?? 0), 2);
+            if ($unit <= 0 && $qty > 0 && $cost > 0) {
+                $unit = round($cost / $qty, 2);
+            }
+            $prodName = trim((string)($pr['product_name'] ?? ''));
+            $brandModel = trim((string)($pr['brand_model'] ?? ''));
+            $productDisplay = $brandModel !== '' && stripos($brandModel, $prodName) === false
+                ? trim($prodName . ($prodName !== '' ? ' · ' : '') . $brandModel)
+                : ($prodName !== '' ? $prodName : $brandModel);
+            $purchaseHistoryAll[] = [
+                'date' => $dateStr,
+                'office' => $offKey,
+                'category' => trim((string)($pr['category_name'] ?? 'General')) ?: 'General',
+                'product' => $productDisplay,
+                'asset_tag' => trim((string)($pr['asset_tag'] ?? '')),
+                'serial_no' => trim((string)($pr['serial_no'] ?? '')),
+                'invoice' => trim((string)($pr['challan_no'] ?? '')),
+                'vendor' => trim((string)($pr['purchase_from'] ?? '')),
+                'requisition_id' => trim((string)($pr['requisition_id'] ?? '')),
+                'qty' => $qty,
+                'unit_price_bdt' => $unit,
+                'total_cost_bdt' => $cost,
+            ];
+        }
+        usort($purchaseHistoryAll, static fn($a, $b) => strcmp($b['date'], $a['date']));
+    } catch (Throwable $e) {
+        throw new RuntimeException('Purchase data unavailable', 0, $e);
+    }
+    if ($mode === 'purchases' || ($mode === 'custom' && $canBuy)) {
+        if ($mode === 'purchases' && $search !== '') $purchaseHistoryAll = array_values(array_filter($purchaseHistoryAll, static fn($p)=>stripos(implode(' ', $p),$search)!==false));
+        if ($mode === 'purchases') {
+            foreach ($purchaseHistoryAll as $purchase) $availableCategories[$purchase['category']] = true;
+            if ($categoryFilter !== '') $purchaseHistoryAll = array_values(array_filter($purchaseHistoryAll, static fn($p)=>$p['category']===$categoryFilter));
+        }
+        $monthlySpend = [];
+        $totalPurchaseSpendCents = 0;
+        foreach ($purchaseHistoryAll as $row) {
+            $month = substr($row['date'],0,7) ?: 'Undated';
+            $monthlySpend[$month] ??= ['month'=>$month,'qty'=>0,'amount_bdt'=>0];
+            $monthlySpend[$month]['qty'] += $row['qty'];
+            $monthlySpend[$month]['amount_bdt'] += $row['total_cost_bdt'];
+            $totalPurchaseSpendCents += (int)round($row['total_cost_bdt']*100);
+        }
+        $monthlySpendList = array_values($monthlySpend);
+    }
+    usort($events,static fn($a,$b)=>strcmp($b['day'],$a['day']));
+    $purchaseHistoryTotal = count($purchaseHistoryAll);
+    $purchaseHistory = $purchaseHistoryAll;
+
     // Employee counts by department (if permitted)
     $staffByDept = [];
     foreach ($activityData['people'] as $p) {
         $d = $p['department'] ?: 'Unspecified';
+        if ($departmentFilter !== '' && $d !== $departmentFilter) continue;
         $staffByDept[$d] = ($staffByDept[$d] ?? 0) + (int)$p['qty'];
     }
     $departmentRows = [];
@@ -444,8 +679,7 @@ function universal_report_build(PDO $pdo, array $input): array
     usort($departmentRows, static fn($a, $b) => $b['assigned_assets'] <=> $a['assigned_assets'] ?: $b['employees'] <=> $a['employees']);
 
     $assetListTotal = count($filteredUnits);
-    $assetListCap = 500;
-    $assetList = array_slice($filteredUnits, 0, $assetListCap);
+    $assetList = $filteredUnits;
 
     $tz = new DateTimeZone('Asia/Dhaka');
     $nowFormatted = (new DateTimeImmutable('now', $tz))->format('d M Y, h:i A') . ' (Dhaka)';
@@ -453,7 +687,10 @@ function universal_report_build(PDO $pdo, array $input): array
     $actorId = trim((string)($_SESSION['emp_id'] ?? ''));
 
     return [
+        'events'=>$events,
         'meta' => [
+            'statuses'=>array_keys($availableStatuses),
+            'missing'=>array_values(array_intersect($activityData['missing'], $topics ?? $activityData['missing'])),
             'generated_at' => $nowFormatted,
             'generated_by' => trim($actorName . ($actorId !== '' ? " ($actorId)" : '')),
             'office_code' => $requestedOffice,
@@ -470,13 +707,16 @@ function universal_report_build(PDO $pdo, array $input): array
             'available_categories' => array_keys($availableCategories),
             'available_departments' => array_keys($availableDepartments),
             'asset_list_total' => $assetListTotal,
-            'asset_list_capped' => $assetListTotal > $assetListCap,
+            'asset_list_capped' => false,
+            'purchase_history_total' => $purchaseHistoryTotal,
+            'purchase_history_capped' => false,
         ],
         'kpi' => $kpi + ['purchase_spend_bdt' => round($totalPurchaseSpendCents / 100, 2)],
         'office_summary' => array_values($officeMatrix),
         'category_breakdown' => array_values($categoryMatrix),
         'activity_summary' => $activityRows,
         'purchase_trend' => $monthlySpendList,
+        'purchase_history' => $purchaseHistory,
         'department_summary' => $departmentRows,
         'asset_list' => $assetList,
     ];

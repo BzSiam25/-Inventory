@@ -18,17 +18,19 @@ function analytics_receiving_status(array $items): string
 }
 
 // Only aggregate counts and amounts leave the server. Never return request payloads or account records.
-function inventory_activity(PDO $pdo, array $offices): array
+function inventory_activity(PDO $pdo, array $offices, bool $details = false): array
 {
     $tables = array_flip($pdo->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN));
     $groups = $people = $missing = [];
-    $add = static function ($office, $date, string $status, $quantity = 1, $cost = 0) use (&$groups, &$topic, $offices) {
+    $add = static function ($office, $date, string $status, $quantity = 1, $cost = 0, $reference = null) use ($details, &$groups, &$topic, $offices) {
         $code = employee_company_code((string)$office);
         if (!isset($offices[$code])) return;
         $day = substr((string)$date, 0, 10);
         if ($day === '0000-00-00') $day = '';
-        $key = json_encode([$code,$day,$status], JSON_THROW_ON_ERROR);
+        $ref = $details ? (string)$reference : '';
+        $key = json_encode([$code,$day,$status,$ref], JSON_THROW_ON_ERROR);
         $groups[$topic][$key] ??= ['office'=>$code,'day'=>$day,'status'=>$status,'qty'=>0,'amount'=>0];
+        if ($details) $groups[$topic][$key]['reference'] = $ref;
         $groups[$topic][$key]['qty'] += (int)$quantity;
         $groups[$topic][$key]['amount'] += (int)round((float)$cost * 100);
     };
@@ -58,13 +60,13 @@ function inventory_activity(PDO $pdo, array $offices): array
         }
     }
     $run('Stock Out','stock_out',['stock_out'], static function ($db,$add) {
-        foreach ($db->query("SELECT company_code, COALESCE(out_date,DATE(created_at)) AS day_out, source_type, old_stock_in_id, quantity FROM stock_out") as $r) {
-            $add($r['company_code'],$r['day_out'],$r['old_stock_in_id'] || $r['source_type']==='old_stock' ? 'From old stock' : 'Other issues',$r['quantity']);
+        foreach ($db->query("SELECT id, company_code, COALESCE(out_date,DATE(created_at)) AS day_out, source_type, old_stock_in_id, quantity FROM stock_out") as $r) {
+            $add($r['company_code'],$r['day_out'],$r['old_stock_in_id'] || $r['source_type']==='old_stock' ? 'From old stock' : 'Other issues',$r['quantity'],0,$r['id']);
         }
     });
     $run('Repairs','repairs',['asset_repairs'], static function ($db,$add) {
-        foreach ($db->query("SELECT a.company_code,r.repair_date,r.cost FROM asset_repairs r JOIN assets a ON a.id=r.asset_id") as $r) {
-            $add($r['company_code'],$r['repair_date'],'Repairs',1,$r['cost']);
+        foreach ($db->query("SELECT r.id,r.serial_number,a.company_code,r.repair_date,r.cost FROM asset_repairs r JOIN assets a ON a.id=r.asset_id") as $r) {
+            $add($r['company_code'],$r['repair_date'],'Repairs',1,$r['cost'],$r['id'].' · '.$r['serial_number']);
         }
     });
     $run('Upgrades','asset_upgrades',['asset_upgrades','asset_upgrade_components'], static function ($db,$add) {
@@ -72,17 +74,17 @@ function inventory_activity(PDO $pdo, array $offices): array
             SUM(c.quantity * CAST(JSON_UNQUOTE(JSON_EXTRACT(c.source_snapshot,'$.unit_price')) AS DECIMAL(18,2))) AS cost
             FROM asset_upgrades u LEFT JOIN asset_upgrade_components c ON c.upgrade_id=u.id
             GROUP BY u.id,u.company_code,u.performed_at") as $r) {
-            $add($r['company_code'],$r['performed_at'],'Upgrades',1,$r['cost']);
+            $add($r['company_code'],$r['performed_at'],'Upgrades',1,$r['cost'],$r['id']);
         }
     });
     $run('Transfers','transfers',['transfer_history'], static function ($db,$add) use ($offices) {
-        foreach ($db->query("SELECT from_company_code,to_location,transfer_date,transfer_datetime,internal_transfer_details FROM transfer_history") as $r) {
+        foreach ($db->query("SELECT id,from_company_code,to_location,transfer_date,transfer_datetime,internal_transfer_details FROM transfer_history") as $r) {
             $event = json_decode($r['internal_transfer_details'] ?? '{}',true)['event'] ?? '';
             if ($event !== '' && !in_array($event,['office_transfer','internal_transfer'],true)) continue;
             $source = employee_company_code((string)$r['from_company_code']);
             $target = employee_company_code((string)$r['to_location']);
             $add(isset($offices[$source]) ? $source : $target,$r['transfer_date'] ?: $r['transfer_datetime'],
-                $source === $target ? 'Internal' : 'Office');
+                $source === $target ? 'Internal' : 'Office',1,0,$r['id'].' · '.$source.' → '.$target);
         }
     });
     $run('Product requisitions','product_req',['product_requisition','requisition_items'], static function ($db,$add) {
@@ -91,18 +93,18 @@ function inventory_activity(PDO $pdo, array $offices): array
             $lines[$item['requisition_id']][] = $item;
         }
         foreach ($db->query('SELECT company_name, req_date, requisition_id FROM product_requisition') as $r) {
-            $add($r['company_name'],$r['req_date'],analytics_receiving_status($lines[$r['requisition_id']] ?? []));
+            $add($r['company_name'],$r['req_date'],analytics_receiving_status($lines[$r['requisition_id']] ?? []),1,0,$r['requisition_id']);
         }
     });
     $run('Email requisitions','email_req',['email_requisition'], static function ($db,$add) {
-        foreach ($db->query('SELECT company_name,req_date,items_json FROM email_requisition') as $r) {
+        foreach ($db->query('SELECT requisition_id,company_name,req_date,items_json FROM email_requisition') as $r) {
             $items = json_decode($r['items_json'] ?? '[]',true,512,JSON_THROW_ON_ERROR);
-            $add($r['company_name'],$r['req_date'],email_progress_summary($items)['status']);
+            $add($r['company_name'],$r['req_date'],email_progress_summary($items)['status'],1,0,$r['requisition_id']);
         }
     });
     $run('Service requisitions','service_req',['service_requisitions'], static function ($db,$add) {
-        foreach ($db->query('SELECT company_code,req_date,items_json,receipts_json FROM service_requisitions') as $r) {
-            $add($r['company_code'],$r['req_date'],analytics_receiving_status(service_requisition_decode($r)['items']));
+        foreach ($db->query('SELECT requisition_id,company_code,req_date,items_json,receipts_json FROM service_requisitions') as $r) {
+            $add($r['company_code'],$r['req_date'],analytics_receiving_status(service_requisition_decode($r)['items']),1,0,$r['requisition_id']);
         }
     });
     $run('Purchases','purchases',['stock_in'], static function ($db,$add) use ($tables) {
@@ -156,26 +158,26 @@ function inventory_activity(PDO $pdo, array $offices): array
     }
     if (is_super_admin() || is_company_admin()) {
         $run('Operation approvals','',['inventory_operation_approvals'], static function ($db,$add) {
-            $sql = 'SELECT company_code, requested_at, status FROM inventory_operation_approvals';
+            $sql = 'SELECT id, company_code, requested_at, status FROM inventory_operation_approvals';
             if (!is_super_admin()) {
                 $sql .= " WHERE kind <> 'office' OR requested_by=".$db->quote((string)$_SESSION['emp_id']);
             }
-            foreach ($db->query($sql) as $r) $add($r['company_code'],$r['requested_at'],ucfirst($r['status']));
+            foreach ($db->query($sql) as $r) $add($r['company_code'],$r['requested_at'],ucfirst($r['status']),1,0,$r['id']);
         });
     }
     if (is_super_admin()) {
         if (isset($tables['asset_entry_drafts'], $tables['asset_draft_column_requests'])) {
             $run('Draft column requests','',[],static function ($db,$add) {
-                foreach ($db->query("SELECT d.company_code,r.requested_at,r.status FROM asset_draft_column_requests r
+                foreach ($db->query("SELECT r.id,d.company_code,r.requested_at,r.status FROM asset_draft_column_requests r
                         JOIN asset_entry_drafts d ON d.id=r.draft_id") as $r) {
-                    $add($r['company_code'],$r['requested_at'],ucfirst($r['status']));
+                    $add($r['company_code'],$r['requested_at'],ucfirst($r['status']),1,0,$r['id']);
                 }
             });
         }
         foreach (['Asset approvals'=>'asset_assignment_approvals','Column requests'=>'asset_serial_column_requests'] as $name=>$table) {
             $run($name,'',[$table], static function ($db,$add) use ($table) {
-                foreach ($db->query("SELECT company_code, requested_at, status FROM $table") as $r) {
-                    $add($r['company_code'],$r['requested_at'],ucfirst($r['status']));
+                foreach ($db->query("SELECT id, company_code, requested_at, status FROM $table") as $r) {
+                    $add($r['company_code'],$r['requested_at'],ucfirst($r['status']),1,0,$r['id']);
                 }
             });
         }
