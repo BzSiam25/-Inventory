@@ -46,6 +46,7 @@ const { chromium } = require('playwright');
         .replace(/const departmentSections = <\?[\s\S]*?\?>;/g, 'const departmentSections = {};')
         .replace(/const isSuperAdmin = <\?[\s\S]*?\?>;/g, 'const isSuperAdmin = true;')
         .replace(/const userBranch = <\?[\s\S]*?\?>;/g, 'const userBranch = "HO";')
+        .replace(/const knownRequisitionProducts = new Set\(<\?=[\s\S]*?\?>\);/g, 'const knownRequisitionProducts = new Set(["laptop"]);')
         .replace(/const companySelectOptionsHtml = `[\s\S]*?`;/g, 'const companySelectOptionsHtml = "<option value=\\"HO\\">HO</option>";');
 
         await page.setContent(`
@@ -93,6 +94,20 @@ const { chromium } = require('playwright');
             throw new Error(`FAIL: Initial unit should be 'P', got '${initialUnit}'`);
         }
         console.log('PASS: Initial unit is P');
+
+        const productName = page.locator('#dynamic_items input[name="item_name[]"]').first();
+        await productName.fill('Unlisted Product');
+        if (!await page.locator('#dynamic_items .req-category-warning').first().isVisible()) {
+            throw new Error('FAIL: Unlisted product did not show the Manage Categories warning');
+        }
+        if (!await productName.evaluate(element => element.classList.contains('is-invalid'))) {
+            throw new Error('FAIL: Unlisted product was not marked invalid');
+        }
+        await productName.fill('Laptop');
+        if (await page.locator('#dynamic_items .req-category-warning').first().isVisible()) {
+            throw new Error('FAIL: Registered product still showed the category warning');
+        }
+        console.log('PASS: Registered category clears warning; unlisted product is blocked');
 
         // Change unit to B and quantity to 5
         await page.locator('#dynamic_items .item-row select[name="quantity_unit[]"]').first().selectOption('B');
