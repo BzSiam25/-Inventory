@@ -46,7 +46,19 @@ try {
             SELECT name FROM categories WHERE status = 'active'
         ) t ORDER BY name ASC
     ")->fetchAll(PDO::FETCH_COLUMN);
-} catch (Exception $e) {}
+} catch (Exception $e) {
+    try {
+        $product_suggestions = $pdo->query("SELECT name FROM categories WHERE status = 'active' AND name IS NOT NULL AND TRIM(name) != '' ORDER BY name ASC")
+            ->fetchAll(PDO::FETCH_COLUMN);
+    } catch (Exception $fallbackError) {
+        error_log('Requisition category lookup failed: ' . $fallbackError->getMessage());
+    }
+}
+
+$known_requisition_products = array_fill_keys(array_map(
+    static fn($name): string => strtolower(trim((string)$name)),
+    $product_suggestions
+), true);
 
 try {
     // Dynamically create tables if they don't exist
@@ -248,6 +260,11 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     // Text entry is unrestricted; stock quantities must be validated before conversion.
     foreach (($_POST['item_name'] ?? []) as $index => $itemName) {
         if (!is_scalar($itemName) || trim((string)$itemName) === '') continue;
+        $normalizedItem = strtolower(trim((string)$itemName));
+        if (!isset($known_requisition_products[$normalizedItem])) {
+            $validation_error = '“' . trim((string)$itemName) . '” is not listed in Manage Categories or the product catalog. Add its category in Manage Categories first, then submit the requisition.';
+            break;
+        }
         $rawQuantity = $_POST['quantity'][$index] ?? '';
         if (!is_scalar($rawQuantity) || !preg_match('/^[0-9]+$/D', trim((string)$rawQuantity)) || (float)$rawQuantity < 1 || (float)$rawQuantity > 2147483647) {
             $validation_error = 'Enter a positive whole number for Quantity in Item #' . ($index + 1) . ' before saving.';
@@ -1195,7 +1212,7 @@ $factory_names = get_factory_names();
                 </div>
             </div>
             <div class="row g-2">
-                <div class="col-md-4"><label class="form-label">Item Name</label><input type="text" name="item_name[]" class="form-control" placeholder="e.g. Laptop, Monitor" required></div>
+                <div class="col-md-4"><label class="form-label">Item Name</label><input type="text" name="item_name[]" class="form-control" placeholder="e.g. Laptop, Monitor" list="requisitionProductOptions" required><div class="invalid-feedback-custom text-danger small mt-1 req-category-warning" style="display:none; font-size:0.76rem;"><i class="fas fa-circle-exclamation me-1"></i>This product/category is not listed. Add it in Manage Categories before submitting the requisition.</div></div>
                 <div class="col-md-2">
                     <label class="form-label">Quantity <span class="text-muted fw-normal" style="font-size: 0.72rem;">(P/B)</span></label>
                     <div class="input-group">
@@ -1258,6 +1275,9 @@ $factory_names = get_factory_names();
 </div>
 </div>
 </div>
+<datalist id="requisitionProductOptions">
+    <?php foreach ($product_suggestions as $productSuggestion): ?><option value="<?= htmlspecialchars((string)$productSuggestion, ENT_QUOTES, 'UTF-8') ?>"></option><?php endforeach; ?>
+</datalist>
 <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/js/bootstrap.bundle.min.js"></script>
 <script>
@@ -1813,7 +1833,7 @@ $factory_names = get_factory_names();
                 </div>
             </div>
             <div class="row g-2">
-                <div class="col-md-4"><label class="form-label">Item Name</label><input type="text" name="item_name[]" class="form-control" placeholder="e.g. Laptop, Monitor" required></div>
+                <div class="col-md-4"><label class="form-label">Item Name</label><input type="text" name="item_name[]" class="form-control" placeholder="e.g. Laptop, Monitor" list="requisitionProductOptions" required><div class="invalid-feedback-custom text-danger small mt-1 req-category-warning" style="display:none; font-size:0.76rem;"><i class="fas fa-circle-exclamation me-1"></i>This product/category is not listed. Add it in Manage Categories before submitting the requisition.</div></div>
                 <div class="col-md-2">
                     <label class="form-label">Quantity <span class="text-muted fw-normal" style="font-size: 0.72rem;">(P/B)</span></label>
                     <div class="input-group">
@@ -1877,8 +1897,31 @@ $factory_names = get_factory_names();
         this.setCustomValidity('');
     });
 
+    const knownRequisitionProducts = new Set(<?= json_encode(array_keys($known_requisition_products), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>);
+    function validateRequisitionProduct(input) {
+        const value = (input.value || '').trim().toLowerCase();
+        const isKnown = value === '' || knownRequisitionProducts.has(value);
+        const warning = input.closest('.col-md-4')?.querySelector('.req-category-warning');
+        if (warning) warning.style.display = isKnown ? 'none' : 'block';
+        input.classList.toggle('is-invalid', !isKnown);
+        return isKnown;
+    }
+    $(document).on('input change', '#dynamic_items [name="item_name[]"]', function() {
+        validateRequisitionProduct(this);
+    });
+
     // Form submit validation
     $('#reqForm').on('submit', function(e) {
+        let invalidProduct = null;
+        $('#dynamic_items [name="item_name[]"]').each(function() {
+            if (!validateRequisitionProduct(this) && !invalidProduct) invalidProduct = this;
+        });
+        if (invalidProduct) {
+            e.preventDefault();
+            invalidProduct.focus();
+            invalidProduct.closest('.col-md-4')?.querySelector('.req-category-warning')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            return false;
+        }
         let invalidQuantity = null;
         $('#dynamic_items [name="quantity[]"]').each(function(index) {
             const value = this.value.trim();
