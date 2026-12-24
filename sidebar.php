@@ -90,10 +90,6 @@ body {
     color: rgba(255, 255, 255, 0.5) !important; 
 }
 .sidebar-column .nav-item .collapse .nav-link.active { color: #60A5FA !important; background: rgba(37, 99, 235, 0.1); }
-.sidebar-column #transferMenu > .nav > .nav-item > .nav-link {
-    padding-inline-start: 35px !important;
-    font-size: 13.5px !important;
-}
 .sidebar-column #stockInSubMenu > .nav > .nav-item > .nav-link {
     padding-inline-start: 52px !important;
 }
@@ -212,7 +208,7 @@ body {
 #mainSidebar .collapse>.nav{margin:4px 10px 7px 25px;padding:0 0 0 7px;border-left:1px solid #30445f;max-width:calc(100% - 35px)}
 #mainSidebar .collapse .collapse>.nav{margin:2px 0 4px 14px;padding:0 0 0 7px;border-left:1px solid #3c5476;max-width:calc(100% - 14px)}
 #mainSidebar .nav-item .collapse .nav-link{margin:2px 0!important;padding:7px 8px!important;font-size:11.5px!important;min-height:33px;color:#a9bdd8!important;gap:8px}
-#mainSidebar .nav-item .collapse .collapse .nav-link{padding:5px 7px!important;font-size:11px!important;min-height:29px}
+#mainSidebar .nav-item .collapse .collapse .nav-link{padding:5px 7px!important;font-size:11.5px!important;min-height:29px}
 #mainSidebar .nav-item .collapse .nav-link>i{flex-basis:14px;width:14px!important;font-size:11px!important;color:#7e9abd}
 #mainSidebar .nav-item .collapse .nav-link.active{background:#1d3557!important;color:#fff!important;border-color:#2c4c77;box-shadow:inset 2px 0 #5799ff}
 #mainSidebar .btn-danger{margin:8px!important;width:calc(100% - 16px);font-size:12px!important;padding:9px 12px!important;background:#401e2b!important;border-color:#673044!important;color:#ffadb6!important}
@@ -404,11 +400,11 @@ $isRequisitionActive = in_array($currentPage, $requisitionPages);
 </a>
 <div class="collapse <?= $isRequisitionActive ? 'show' : '' ?>" id="requisitionMenu">
 <ul class="nav flex-column">
-<li class="nav-item"><a href="product_requisition.php" class="nav-link <?= $currentPage == 'product_requisition.php' ? 'active' : '' ?>" style="padding-left: 35px !important; font-size: 13.5px !important;"><i class="fas fa-laptop"></i> <span>Product Requisition</span></a></li>
-<li class="nav-item"><a href="email_requisition.php" class="nav-link <?= $currentPage == 'email_requisition.php' ? 'active' : '' ?>" style="padding-left: 35px !important; font-size: 13.5px !important;"><i class="fas fa-envelope-open-text"></i> <span>Email Requisition</span></a></li>
-<li class="nav-item"><a href="service_requisition.php" class="nav-link <?= $currentPage == 'service_requisition.php' ? 'active' : '' ?>" style="padding-left: 35px !important; font-size: 13.5px !important;"><i class="fas fa-screwdriver-wrench"></i> <span>Service Requisition</span></a></li>
-<li class="nav-item"><a href="requisition_history.php" class="nav-link <?= $currentPage == 'requisition_history.php' ? 'active' : '' ?>" style="padding-left: 35px !important; font-size: 13.5px !important;"><i class="fas fa-history"></i> <span>Requisition History</span></a></li>
-<li class="nav-item"><a href="due_products.php" class="nav-link <?= $currentPage == 'due_products.php' ? 'active' : '' ?>" style="padding-left: 35px !important; font-size: 13.5px !important;"><i class="fas fa-clock text-danger"></i> <span>Requisition Due Items</span></a></li>
+<li class="nav-item"><a href="product_requisition.php" class="nav-link <?= $currentPage == 'product_requisition.php' ? 'active' : '' ?>"><i class="fas fa-laptop"></i> <span>Product Requisition</span></a></li>
+<li class="nav-item"><a href="email_requisition.php" class="nav-link <?= $currentPage == 'email_requisition.php' ? 'active' : '' ?>"><i class="fas fa-envelope-open-text"></i> <span>Email Requisition</span></a></li>
+<li class="nav-item"><a href="service_requisition.php" class="nav-link <?= $currentPage == 'service_requisition.php' ? 'active' : '' ?>"><i class="fas fa-screwdriver-wrench"></i> <span>Service Requisition</span></a></li>
+<li class="nav-item"><a href="requisition_history.php" class="nav-link <?= $currentPage == 'requisition_history.php' ? 'active' : '' ?>"><i class="fas fa-history"></i> <span>Requisition History</span></a></li>
+<li class="nav-item"><a href="due_products.php" class="nav-link <?= $currentPage == 'due_products.php' ? 'active' : '' ?>"><i class="fas fa-clock text-danger"></i> <span>Requisition Due Items</span></a></li>
 </ul>
 </div>
 </li>

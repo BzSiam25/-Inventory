@@ -1077,7 +1077,7 @@ foreach ($distinct_companies as $dc) {
             background: #ffffff;
             border: 1px solid #cbd5e1;
             border-radius: 6px;
-            font-size: 0.78rem;
+            font-size: 11px;
             color: #1e293b;
             text-align: left;
             white-space: nowrap;
@@ -1091,7 +1091,7 @@ foreach ($distinct_companies as $dc) {
         }
         .modal .org-combo-trigger {
             height: 34px;
-            font-size: 0.82rem;
+            font-size: 11px;
         }
         .org-combo-trigger:hover {
             border-color: #94a3b8;
@@ -1125,24 +1125,24 @@ foreach ($distinct_companies as $dc) {
             z-index: 2060;
             display: none;
             flex-direction: column;
-            max-height: 270px;
+            max-height: 300px;
             overflow: hidden;
         }
         .org-combo.open .org-combo-menu {
             display: flex;
         }
         .org-combo-search-wrap {
-            padding: 7px 8px;
+            padding: 5px 6px;
             border-bottom: 1px solid #e2e8f0;
             background: #f8fafc;
             flex-shrink: 0;
         }
         .org-combo-search {
             width: 100%;
-            height: 28px;
+            height: 26px;
             padding: 0 8px;
-            font-size: 0.76rem;
-            border: 1px solid #cbd5e1;
+            font: 400 11px/16px Inter, system-ui, sans-serif;
+            border: 1px solid #2459ba;
             border-radius: 6px;
             outline: none;
             background: #ffffff;
@@ -1153,7 +1153,7 @@ foreach ($distinct_companies as $dc) {
         .org-combo-list {
             flex: 1 1 auto;
             min-height: 0;
-            max-height: 175px;
+            max-height: 248px;
             overflow-y: auto;
             padding: 4px;
             scrollbar-width: thin;
@@ -1163,9 +1163,9 @@ foreach ($distinct_companies as $dc) {
             border: 0;
             background: transparent;
             text-align: left;
-            padding: 6px 9px;
+            padding: 4px 8px;
             border-radius: 6px;
-            font-size: 0.78rem;
+            font: 400 11px/16px Inter, system-ui, sans-serif;
             color: #334155;
             cursor: pointer;
             display: flex;
