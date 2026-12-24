@@ -17,6 +17,8 @@
 
 For the historical schema snapshot, open [Database ERD (draw.io)](ERD.drawio) in diagrams.net / draw.io.
 
+The ERD also contains an **Application Rules** page for behavior that is enforced in code rather than by relational constraints. Product Requisition validates `item_name` against `stock_catalog.product_name` and active `categories.name`, normalizing case and surrounding whitespace. The browser warns while the user edits; the submit handler repeats the check on the server. This rule adds no table, column, foreign key, or migration. Site-wide searchable dropdowns are a presentation enhancement over native single-select controls and do not change data ownership.
+
 The legacy category-table API is mapped to `assets` by `config.php`. Query aliases and custom JSON fields are part of that compatibility contract.
 
 ## Request and asset identity

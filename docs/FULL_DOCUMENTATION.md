@@ -32,7 +32,7 @@ The platform operates as a multi-unit management environment supporting 10 disti
 * **Product Lifecycle & Journey Hub (`product_journey.php`):** End-to-end visual traceability of assets from initial procurement, stock-in receiving, employee custody handovers, servicing and component repairs, office transfers, return-stock pools, to retirement/scrapping.
 * **Multi-Stage Procurement & Stock Ledger:** Granular Stock-In receiving, invoice document attachments, multi-vendor deliveries, partial fulfillments, and stock deduction (Stock-Out).
 * **Multi-Tier Requisition Engine:**
-  - *Product Requisitions:* Multi-item hardware and accessory requisitions with vendor receipt splitting, due quantity tracking, approval printouts, and automated stock-in handshakes.
+  - *Product Requisitions:* Multi-item hardware and accessory requisitions with vendor receipt splitting, due quantity tracking, approval printouts, and automated stock-in handshakes. Item names must match the product catalog or an active category in Manage Categories; an unknown item is blocked at submit and the user is directed to register the category first.
   - *Service Requisitions:* Dedicated procurement channel for hardware servicing, external diagnostics, vendor repair invoices, and return-to-service sign-offs.
   - *Email Requisitions:* Official enterprise email account provisioning, multi-beneficiary handling, directory synchronization with `email_info`, and lifecycle state tracking.
 * **Due Products & Delivery Receiving Ledger:** Comprehensive partial arrival tracking (`due_products.php`) supporting Same Shop and Different Shops invoice models with individual unit serial verification.
@@ -526,6 +526,8 @@ stateDiagram-v2
 ---
 
 ### 5.2 Product Requisition & Partial Receiving Workflow
+
+Before saving a requisition, the form checks each entered item against product names in `stock_catalog` and active names in `categories`. Matching ignores letter case and surrounding whitespace. The form displays a warning as the item is typed and repeats the same check on submission, so a browser-only bypass cannot save an unregistered product. Add a missing product category in **Administration → Manage Categories**, then return to the requisition. The check is application logic over existing records; it does not add a database table or foreign key. The supplemental **Application Rules** page in the [ERD](ERD.drawio) illustrates this non-relational validation path.
 
 ```mermaid
 sequenceDiagram

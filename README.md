@@ -11,6 +11,7 @@ A PHP application for tracking IT devices, procurement and employee custody acro
 - [Installation](docs/SETUP.md) and [database upgrades](docs/DATABASE_UPDATES.md#approval-setup) cover fresh and existing installations.
 - [Access by role](docs/module-access.md) and [data ownership](docs/ARCHITECTURE.md) explain which records each workflow uses.
 - [Dashboard and Report Center QA](docs/TESTING.md#dashboard-and-report-center) for [`f19947e`](https://github.com/BzSiam25/-Inventory/actions/runs/51309285571) recorded **4/4 checks passed** and **136 passed, 0 failed** in Full QA. The Return Stock browser test now loads the shared dropdown script and stylesheet.
+- [Latest requisition and dropdown QA](docs/TESTING.md#requisition-category-guard-and-shared-dropdown) documents the registered-category check, site-wide searchable dropdown, and the `aebd376` result: **4/4 checks passed; 137 passed, 0 failed**.
 
 ## Login Required popup
 
@@ -49,6 +50,8 @@ Open **Report Center** (`universal_report.php`) from the sidebar or Dashboard.
 - **All Table Data** provides per-category records, recently opened categories, table search, column visibility and Excel or CSV export.
 - **Purchase History** (`purchase_history.php`) uses a Minimal UI aligned with the corporate `#193454` / `#2459ba` palette, prints in the unified A4 Universal Report format (with browser print headers/footers suppressed), and shows linked requisition numbers and documents.
 - Product and email requisitions, multiple beneficiaries and department/office purchase targets.
+- Product Requisition only accepts an item name found in the product catalog or an active Manage Categories entry. An unregistered item shows a warning and cannot be submitted until its category is registered.
+- Native single-select controls share a searchable dropdown menu across the site. The underlying select remains the value source, so existing forms and dynamically loaded options continue to work.
 - Per-email fulfillment progress, actual Email Info account links and recorded creation/handover history.
 - Shipment receiving with multiple vendors, invoices, quantities and pending device details.
 - Due products tracking (`due_products.php`) with multi-shop invoice splitting and per-unit serial entries.

@@ -1,5 +1,17 @@
 # Testing
 
+## Requisition category guard and shared dropdown
+
+Product Requisition checks item names against product names in `stock_catalog` and active categories in `categories`. The browser shows a warning for an unregistered name, and the PHP submit handler enforces the same check before saving. Matching trims surrounding whitespace and ignores case. The shared single-select menu in `js/select_menu.js` provides searchable options while keeping the native select as the source of truth, including for options loaded dynamically.
+
+| Commit and GitHub Actions run | Checks | Full QA |
+| --- | --- | --- |
+| [`66ffaf3` · category guard](https://github.com/BzSiam25/-Inventory/commit/66ffaf3) | 3/4 | 136 passed, 1 failed |
+| [`c6c10e7` · shared dropdown styling](https://github.com/BzSiam25/-Inventory/commit/c6c10e7) | 3/4 | 136 passed, 1 failed |
+| [`aebd376` · QA fixture correction](https://github.com/BzSiam25/-Inventory/actions/runs/51566428846) | **4/4** | **137 passed, 0 failed** |
+
+The first two Full QA runs failed the same requisition browser assertion: the fixture did not model the page's PHP-generated registered-product list, so the simulated form used its fallback item and the expected `5 boxes` tagline was not reached. The fixture now replaces that generated list with a deterministic registered product and checks both registered and unregistered item behavior. The corrected browser test and the full isolated MariaDB/Chromium run pass. The earlier check results remain in GitHub's commit history; the successful `aebd376` run verifies the corrected current code.
+
 ## Dashboard and Report Center
 
 All four checks passed on [`f19947e`](https://github.com/BzSiam25/-Inventory/commit/f19947e) on master. GitHub Actions ran PHP 8.1 checks, PHP 8.2 checks, Docker build and Full QA using isolated MariaDB and Chromium.
