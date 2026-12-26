@@ -52,7 +52,16 @@ if ($activeModule !== 'custom' && is_array($modules[$activeModule]['sections']))
 } elseif ($activePreset !== '' && isset($presets[$activePreset]) && !is_array($requestedSections)) {
     $requestedSections = $presets[$activePreset]['sections'];
 }
+$paperSizes = ['A4'=>'A4', 'A3'=>'A3', 'Letter'=>'letter', 'Legal'=>'legal'];
+$paperSize = (string)($_GET['paper_size'] ?? 'A4');
+if (!isset($paperSizes[$paperSize])) $paperSize = 'A4';
 $orientation = ($_GET['orientation'] ?? 'landscape') === 'portrait' ? 'portrait' : 'landscape';
+$pageMargins = [];
+foreach (['top','right','bottom','left'] as $edge) {
+    $rawMargin = $_GET['margin_'.$edge] ?? '1';
+    $pageMargins[$edge] = is_numeric($rawMargin) ? max(0, min(5, (float)$rawMargin)) : 1.0;
+}
+$pageMarginCss = implode(' ', array_map(static fn($edge) => rtrim(rtrim(number_format($pageMargins[$edge], 1, '.', ''), '0'), '.') . 'cm', ['top','right','bottom','left']));
 $showSignatures = ($_GET['signatures'] ?? '1') !== '0';
 $customTitle = trim((string)($_GET['title'] ?? ''));
 
@@ -134,7 +143,7 @@ $bdt = static fn($n): string => '৳ ' . number_format((float)$n, 2);
 <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" rel="stylesheet">
 <link href="css/universal_report.css?v=<?= filemtime(__DIR__ . '/css/universal_report.css') ?>" rel="stylesheet">
 <link rel="stylesheet" media="screen" href="css/admin_workspace_premium.css?v=<?= filemtime(__DIR__ . '/css/admin_workspace_premium.css') ?>">
-<style id="urPageRule">@page { size: A4 <?= $orientation === 'portrait' ? 'portrait' : 'landscape' ?>; margin: 0 !important; }</style>
+<style id="urPageRule">@page { size: <?= $h($paperSizes[$paperSize]) ?> <?= $orientation ?>; margin: 0 !important; }</style>
 </head>
 <body class="ur-body">
 <div class="container-fluid p-0"><div class="row g-0">
@@ -304,22 +313,58 @@ $bdt = static fn($n): string => '৳ ' . number_format((float)$n, 2);
                     <div class="rc-stage-head">
                         <h2 id="rcGenerate"><span>3</span>Generate &amp; Download</h2>
                     </div>
-                    <details class="rc-fold rc-print"><summary>Page settings</summary>
-                        <div class="ur-toolbar-actions">
-                            <label class="ur-inline-opt filter-label">Report title
-                                <input type="text" name="title" id="urTitleInput" aria-label="Report title" class="form-control form-control-sm" maxlength="120" value="<?= $h($customTitle) ?>" placeholder="<?= $h($defaultModuleTitle) ?>" data-default-title="<?= $h($defaultModuleTitle) ?>">
-                            </label>
-                            <select name="orientation" id="urOrientation" class="form-select form-select-sm ur-orient-sel" aria-label="Page layout">
-                                <option value="landscape" <?= $orientation === 'landscape' ? 'selected' : '' ?>>A4 Landscape</option>
-                                <option value="portrait" <?= $orientation === 'portrait' ? 'selected' : '' ?>>A4 Portrait</option>
-                            </select>
-                            <label class="ur-check ur-sig-check">
-                                <input type="hidden" name="signatures" value="0">
-                                <input type="checkbox" name="signatures" id="urSignaturesToggle" value="1" <?= $showSignatures ? 'checked' : '' ?>>
-                                <span>Signatures</span>
-                            </label>
+                    <div class="ur-toolbar-actions ur-page-options">
+                        <label class="ur-inline-opt filter-label">Report title
+                            <input type="text" name="title" id="urTitleInput" aria-label="Report title" class="form-control form-control-sm" maxlength="120" value="<?= $h($customTitle) ?>" placeholder="<?= $h($defaultModuleTitle) ?>" data-default-title="<?= $h($defaultModuleTitle) ?>">
+                        </label>
+                        <label class="ur-check ur-sig-check">
+                            <input type="hidden" name="signatures" value="0">
+                            <input type="checkbox" name="signatures" id="urSignaturesToggle" value="1" <?= $showSignatures ? 'checked' : '' ?>>
+                            <span>Signatures</span>
+                        </label>
+                        <button type="button" class="btn btn-sm ur-btn-secondary" id="urOpenPageSetup"><i class="fas fa-file-alt me-1"></i>Page setup</button>
+                    </div>
+                    <dialog class="ur-page-setup-dialog" id="urPageSetupDialog" aria-labelledby="urPageSetupTitle">
+                        <div class="ur-page-setup-head">
+                            <div><span class="ur-setup-kicker">DOCUMENT SETTINGS</span><h3 id="urPageSetupTitle">Page setup</h3></div>
+                            <button type="button" class="ur-dialog-close" id="urClosePageSetup" aria-label="Close page setup">&times;</button>
                         </div>
-                    </details>
+                        <div class="ur-page-setup-body">
+                            <div class="ur-page-setup-fields">
+                                <label>Paper size
+                                    <select name="paper_size" id="urPaperSize" class="form-select form-select-sm">
+                                        <?php foreach (['A4'=>'A4 · 210 × 297 mm','A3'=>'A3 · 297 × 420 mm','Letter'=>'Letter · 8.5 × 11 in','Legal'=>'Legal · 8.5 × 14 in'] as $size=>$label): ?>
+                                        <option value="<?= $h($size) ?>" <?= $paperSize===$size?'selected':'' ?>><?= $h($label) ?></option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                </label>
+                                <label>Orientation
+                                    <select name="orientation" id="urOrientation" class="form-select form-select-sm">
+                                        <option value="portrait" <?= $orientation==='portrait'?'selected':'' ?>>Portrait</option>
+                                        <option value="landscape" <?= $orientation==='landscape'?'selected':'' ?>>Landscape</option>
+                                    </select>
+                                </label>
+                                <fieldset class="ur-margin-fields"><legend>Margins <small>centimeters</small></legend>
+                                    <?php foreach (['top'=>'Top','right'=>'Right','bottom'=>'Bottom','left'=>'Left'] as $edge=>$label): ?>
+                                    <label><?= $h($label) ?>
+                                        <input type="number" name="margin_<?= $h($edge) ?>" id="urMargin<?= ucfirst($edge) ?>" class="form-control form-control-sm" min="0" max="5" step="0.1" value="<?= $h(number_format($pageMargins[$edge],1,'.','')) ?>">
+                                    </label>
+                                    <?php endforeach; ?>
+                                </fieldset>
+                            </div>
+                            <div class="ur-page-setup-preview-wrap" aria-live="polite">
+                                <div class="ur-page-setup-preview" id="urPageSetupPreview" aria-label="Page margin preview">
+                                    <div class="ur-page-setup-preview-content"></div>
+                                </div>
+                                <p id="urPageSetupSummary">A4 · Landscape · 1 cm margins</p>
+                                <small>Long reports continue onto additional pages. Table headers repeat when a table flows to another page.</small>
+                            </div>
+                        </div>
+                        <div class="ur-page-setup-footer">
+                            <button type="button" class="btn btn-sm ur-btn-ghost" id="urCancelPageSetup">Cancel</button>
+                            <button type="button" class="btn btn-sm ur-btn-primary" id="urApplyPageSetup">Apply</button>
+                        </div>
+                    </dialog>
                     <div class="ur-toolbar">
                         <div class="ur-toolbar-actions">
                             <a href="<?= $h('universal_report.php?module=' . urlencode($activeModule)) ?>" class="btn btn-sm ur-btn-ghost">Reset</a>
@@ -335,7 +380,7 @@ $bdt = static fn($n): string => '৳ ' . number_format((float)$n, 2);
         </section>
 
         <!-- Printable Report Center Sheet -->
-        <article class="ur-sheet<?= $activeModule !== 'custom' ? ' ur-sheet-module' : '' ?>" id="universalReportSheet">
+        <article class="ur-sheet<?= $activeModule !== 'custom' ? ' ur-sheet-module' : '' ?>" id="universalReportSheet" style="--ur-margin-top:<?= $h(number_format($pageMargins['top'],1,'.','')) ?>cm;--ur-margin-right:<?= $h(number_format($pageMargins['right'],1,'.','')) ?>cm;--ur-margin-bottom:<?= $h(number_format($pageMargins['bottom'],1,'.','')) ?>cm;--ur-margin-left:<?= $h(number_format($pageMargins['left'],1,'.','')) ?>cm">
             <header class="ur-sheet-header">
                 <div class="ur-brand">
                     <img src="img/logo_purbani.png" alt="Purbani Group" class="ur-logo" onerror="this.hidden=true">

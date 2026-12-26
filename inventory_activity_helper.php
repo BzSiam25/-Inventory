@@ -109,8 +109,14 @@ function inventory_activity(PDO $pdo, array $offices, bool $details = false): ar
     });
     $run('Purchases','purchases',['stock_in'], static function ($db,$add) use ($tables) {
         $ledger = purchase_history_ledger_sql($db);
-        $visible = isset($tables['purchase_history_delete']) ?
-            ' WHERE NOT EXISTS (SELECT 1 FROM purchase_history_delete h WHERE h.source_type=u.src_type AND h.source_id=u.raw_id)' : '';
+        // The ledger also exposes every registered asset as a purchase-history row.
+        // Do not count legacy asset-register rows with no recorded cost as purchases;
+        // they inflate the operations summary even when no purchase/receipt exists.
+        $purchaseFilters = ["(u.src_type='stock_in' OR COALESCE(u.total_cost,0)>0)"];
+        if (isset($tables['purchase_history_delete'])) {
+            $purchaseFilters[] = 'NOT EXISTS (SELECT 1 FROM purchase_history_delete h WHERE h.source_type=u.src_type AND h.source_id=u.raw_id)';
+        }
+        $visible = ' WHERE ' . implode(' AND ', $purchaseFilters);
         $rows = $db->query("SELECT u.src_type,u.raw_id,u.company_code,u.purchase_date,u.asset_tag,u.serial_no,u.quantity,u.total_cost,
             IF(u.src_type='asset',JSON_UNQUOTE(COALESCE(JSON_EXTRACT(u.custom_data,'$.source_stock_in_id'),
                 JSON_EXTRACT(u.custom_data,'$.stock_in_id'))),NULL) AS receipt
@@ -128,7 +134,12 @@ function inventory_activity(PDO $pdo, array $offices, bool $details = false): ar
             }
             foreach ($ids as $id) if (isset($seen[$id])) continue 2;
             foreach ($ids as $id) $seen[$id] = true;
-            $add($code,$r['purchase_date'],'Units',$r['quantity'],$r['total_cost']);
+            $reference = (string)$r['src_type'] === 'stock_in'
+                ? 'Stock In #' . (int)$r['raw_id']
+                : ((int)$r['receipt'] > 0
+                    ? 'Stock In #' . (int)$r['receipt']
+                    : (trim((string)$r['asset_tag']) ?: (trim((string)$r['serial_no']) ?: 'Asset #' . (int)$r['raw_id'])));
+            $add($code,$r['purchase_date'],'Units',$r['quantity'],$r['total_cost'],$reference);
         }
     });
 

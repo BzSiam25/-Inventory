@@ -4,7 +4,13 @@
     const form = document.getElementById('urFilterForm');
     const presetInput = document.getElementById('urPresetInput');
     const orientationSelect = document.getElementById('urOrientation');
+    const paperSizeSelect = document.getElementById('urPaperSize');
     const pageRule = document.getElementById('urPageRule');
+    const pageSetupDialog = document.getElementById('urPageSetupDialog');
+    const pageSetupPreview = document.getElementById('urPageSetupPreview');
+    const pageSetupPreviewContent = pageSetupPreview?.querySelector('.ur-page-setup-preview-content');
+    const pageSetupSummary = document.getElementById('urPageSetupSummary');
+    const marginInputs = Object.fromEntries(['top','right','bottom','left'].map(edge => [edge,document.getElementById('urMargin'+edge[0].toUpperCase()+edge.slice(1))]));
     const sigToggle = document.getElementById('urSignaturesToggle');
     const sigBlock = document.getElementById('urSignaturesBlock');
     const printBtn = document.getElementById('urPrintBtn');
@@ -15,6 +21,61 @@
     const noSecMsg = document.getElementById('urNoSectionsMsg');
     const selectAllBtn = document.getElementById('urSelectAllBtn');
     const clearAllBtn = document.getElementById('urClearAllBtn');
+
+    const paperDimensions = {
+        A4: [210,297], A3: [297,420], Letter: [215.9,279.4], Legal: [215.9,355.6]
+    };
+    function setupValues() {
+        return {
+            size: paperSizeSelect?.value || 'A4',
+            orientation: orientationSelect?.value || 'landscape',
+            margins: Object.fromEntries(Object.entries(marginInputs).map(([edge,input])=>[edge,Math.max(0,Math.min(5,Number(input?.value)||0))]))
+        };
+    }
+    function updatePageSetup() {
+        if (!paperSizeSelect || !orientationSelect) return;
+        const setup = setupValues();
+        const base = paperDimensions[setup.size] || paperDimensions.A4;
+        const [width,height] = setup.orientation === 'portrait' ? base : [base[1],base[0]];
+        const sizeName = ({Letter:'letter',Legal:'legal'})[setup.size] || setup.size;
+        const margin = edge => `${setup.margins[edge]}cm`;
+        if (pageRule) pageRule.textContent = `@page { size: ${sizeName} ${setup.orientation}; margin: 0 !important; }`;
+        const reportSheet = document.getElementById('universalReportSheet');
+        for (const edge of ['top','right','bottom','left']) reportSheet?.style.setProperty(`--ur-margin-${edge}`,margin(edge));
+        if (pageSetupPreview) pageSetupPreview.style.aspectRatio = `${width} / ${height}`;
+        if (pageSetupPreviewContent) pageSetupPreviewContent.style.inset = `${setup.margins.top/height*100}% ${setup.margins.right/width*100}% ${setup.margins.bottom/height*100}% ${setup.margins.left/width*100}%`;
+        if (pageSetupSummary) pageSetupSummary.textContent = `${setup.size} · ${setup.orientation[0].toUpperCase()+setup.orientation.slice(1)} · Top ${setup.margins.top} cm · Right ${setup.margins.right} cm · Bottom ${setup.margins.bottom} cm · Left ${setup.margins.left} cm`;
+    }
+    function setPageSetup(setup) {
+        if (!setup) return;
+        paperSizeSelect.value = setup.size;
+        orientationSelect.value = setup.orientation;
+        for (const [edge,value] of Object.entries(setup.margins)) marginInputs[edge].value = value;
+        updatePageSetup();
+    }
+    let savedPageSetup = null;
+    const openPageSetup = document.getElementById('urOpenPageSetup');
+    const closePageSetup = restore => {
+        if (restore) setPageSetup(savedPageSetup);
+        pageSetupDialog?.close();
+    };
+    openPageSetup?.addEventListener('click',()=>{
+        savedPageSetup = setupValues();
+        updatePageSetup();
+        pageSetupDialog?.showModal();
+    });
+    for (const control of [paperSizeSelect,orientationSelect,...Object.values(marginInputs)]) {
+        control?.addEventListener('input',updatePageSetup);
+        control?.addEventListener('change',updatePageSetup);
+    }
+    document.getElementById('urApplyPageSetup')?.addEventListener('click',()=>closePageSetup(false));
+    document.getElementById('urCancelPageSetup')?.addEventListener('click',()=>closePageSetup(true));
+    document.getElementById('urClosePageSetup')?.addEventListener('click',()=>closePageSetup(true));
+    pageSetupDialog?.addEventListener('cancel',event=>{
+        event.preventDefault();
+        closePageSetup(true);
+    });
+    updatePageSetup();
 
     function setupAssetColumns() {
         const panel = document.getElementById('assetColumns');
@@ -210,15 +271,6 @@
 
     syncDynamicSections();
 
-    // Live print orientation update
-    if (orientationSelect && pageRule) {
-        orientationSelect.addEventListener('change', () => {
-            const orient = orientationSelect.value === 'portrait' ? 'portrait' : 'landscape';
-            pageRule.textContent = `@page { size: A4 ${orient}; margin: 0 !important; }`;
-            syncDynamicSections();
-        });
-    }
-
     // Live signature block toggle
     if (sigToggle && sigBlock) {
         sigToggle.addEventListener('change', () => {
@@ -228,6 +280,7 @@
 
     // Print / Save as PDF
     printBtn?.addEventListener('click', () => {
+        updatePageSetup();
         window.print();
     });
 
