@@ -8,6 +8,23 @@
 .login-portal-company .portal-note{color:#526d8e}
 .login-portal-company .links-row a{text-decoration:none;font-weight:600}
 .login-portal-company .links-row a:hover{text-decoration:underline}
+body.login-portal-company{height:100vh;height:100dvh;overflow:hidden}
+.login-portal-company .split{height:100vh;height:100dvh;overflow:hidden}
+.login-portal-company .login-photo-panel{position:fixed;top:0;left:0;width:53%;height:100vh;height:100dvh;flex:none;z-index:1}
+.login-portal-company .right{flex:0 0 47%;width:47%;height:100vh;height:100dvh;min-height:0;margin-left:53%!important;overflow-y:auto;justify-content:flex-start}
+.login-portal-company .card-wrapper{margin-block:auto}
+@media(max-width:1000px){
+  .login-portal-company .login-photo-panel{width:48%}
+  .login-portal-company .right{flex-basis:52%;width:52%;margin-left:48%!important}
+}
+@media(max-width:768px){
+  .login-portal-company .login-photo-panel{left:0;width:100%;height:180px;min-height:0}
+  .login-portal-company .right{flex:1 1 auto;width:100%;height:calc(100vh - 180px);height:calc(100dvh - 180px);margin:180px 0 0!important}
+}
+@media(max-width:480px){
+  .login-portal-company .login-photo-panel{height:140px}
+  .login-portal-company .right{height:calc(100vh - 140px);height:calc(100dvh - 140px);margin-top:140px!important}
+}
 
 /* Company Admin / Moderator choice */
 .role-switch{display:flex;gap:4px;padding:4px;margin-bottom:18px;background:#edf3fc;border:1px solid #d6e2f3;border-radius:10px}
