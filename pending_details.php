@@ -557,7 +557,7 @@ try {
             padding: 0.35rem 0.75rem !important;
         }
     </style>
-<link rel="stylesheet" href="css/pending_details_premium.css?v=20261028-1">
+<link rel="stylesheet" href="css/pending_details_premium.css?v=20261226-1">
 </head>
 <body class="pending-details-page">
 <div class="container-fluid p-0">
@@ -599,7 +599,7 @@ try {
     </div>
 
     <!-- Quick Filter Bar -->
-    <div class="card border mb-3 shadow-sm bg-white" style="border-radius:10px;">
+    <div class="card border mb-3 shadow-sm bg-white pending-filter-card" style="border-radius:10px;">
         <div class="card-body py-2 px-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
             <div class="d-flex align-items-center gap-2 flex-wrap">
                 <span class="fw-bold text-dark small me-1"><i class="fas fa-filter text-primary me-1"></i>Filter Units:</span>

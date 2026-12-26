@@ -6,8 +6,30 @@
 .pending-details-page .page-title{font-size:23px;letter-spacing:-.04em;font-weight:700;color:#193454;line-height:1.35}
 .pending-details-page .page-title>span{width:31px!important;height:31px!important;background:#e7effc!important;color:#315d98!important;border:1px solid #d1e0f5;border-radius:8px!important;font-size:13px!important}
 .pending-details-page .page-subtitle{font-size:11px;color:#62758d;line-height:1.6;margin-top:5px}
+.pending-details-page .page-header-banner{position:relative;overflow:hidden;padding:20px 22px;margin-bottom:19px;border:1px solid #193b60;border-radius:12px;background:linear-gradient(118deg,#193454 0%,#214d81 55%,#2459ba 100%);box-shadow:0 8px 22px #19345418}
+.pending-details-page .page-header-banner::after{content:'';position:absolute;right:-78px;top:-150px;width:300px;height:300px;border-radius:50%;background:radial-gradient(circle,#ffffff20,transparent 70%);pointer-events:none}
+.pending-details-page .page-header-banner>div{position:relative;z-index:1}
+.pending-details-page .breadcrumb-nav,.pending-details-page .breadcrumb-nav a,.pending-details-page .breadcrumb-nav .text-slate-600{color:#d7e5f7!important}
+.pending-details-page .breadcrumb-nav a{text-decoration:none}
+.pending-details-page .breadcrumb-nav a:hover{text-decoration:underline;text-underline-offset:3px}
+.pending-details-page .page-title{color:#fff!important;font-size:25px}
+.pending-details-page .page-title>span{background:#ffffff1c!important;color:#fff!important;border-color:#ffffff40!important}
+.pending-details-page .page-subtitle{color:#d7e5f7!important}
+.pending-details-page .page-header-banner .btn{background:#ffffff12;border-color:#ffffff55;color:#fff;transition:background .18s,border-color .18s}
+.pending-details-page .page-header-banner .btn:hover{background:#ffffff24;border-color:#ffffff80;color:#fff}
 .pending-details-page #pending-header-badge{font-size:10px!important;border:1px solid #ead6a6!important;background:#fff5df!important;color:#94611e!important;border-radius:5px!important;padding:7px 9px!important}
-.pending-details-page .page-header-banner .btn{font-size:10px;border-radius:6px;padding:6px 9px;min-height:29px;background:#fff;border-color:#d2deee;color:#496b97;box-shadow:none}
+.pending-details-page .pending-filter-card{border:1px solid #d5e1f1!important;border-radius:12px!important;box-shadow:0 5px 16px #1934540a!important}
+.pending-details-page .pending-filter-card .card-body{min-height:62px;padding:10px 14px!important}
+.pending-details-page .pending-filter-card .text-dark{color:#294b73!important}
+.pending-details-page .pending-filter-card .text-primary{color:#2459ba!important}
+.pending-details-page #global-filter-buttons{gap:6px}
+.pending-details-page .btn-global-filter{margin:0!important;border:1px solid #d8e3f1!important;border-radius:7px!important;background:#f8faff!important;color:#4a6687!important;transition:background .16s,border-color .16s,color .16s,box-shadow .16s}
+.pending-details-page .btn-global-filter:hover{background:#edf3fc!important;border-color:#b9cce7!important;color:#2459ba!important}
+.pending-details-page .btn-global-filter.active{background:#2459ba!important;border-color:#2459ba!important;color:#fff!important;box-shadow:0 3px 9px #2459ba2b}
+.pending-details-page .btn-global-filter.active i{color:#fff!important}
+.pending-details-page .btn-global-filter.active .badge{background:#ffffff24!important;border:1px solid #ffffff30;color:#fff!important}
+.pending-details-page #filter-status-hint{padding:6px 9px;border:1px solid #e2eaf4;border-radius:6px;background:#f7f9fd;color:#71859f}
+.pending-details-page #filter-status-hint strong{color:#315d98}
 .pending-details-page .pending-group-card{padding:0!important;overflow:hidden;border:1px solid #d7e2ef;border-radius:10px;box-shadow:0 4px 20px #19345405;background:#fff;margin-bottom:18px!important}
 .pending-details-page .pending-group-card:hover{box-shadow:0 4px 20px #19345409}
 .pending-details-page .pending-group-card>.border-bottom{padding:13px 15px!important;margin:0!important;background:#f9fbfe;border-bottom:1px solid #e1e8f2!important;gap:12px!important}
@@ -39,10 +61,16 @@
 .pending-details-page .btn-save-group{font-size:11px;padding:7px 12px!important;border-radius:6px;background:#2459ba;border:1px solid #2459ba;box-shadow:none;white-space:nowrap;transition:background .18s}
 .pending-details-page .btn-save-group:hover{background:#1d4ed8;border-color:#1d4ed8}
 .pending-details-page .group-msg-box{font-size:10px!important;line-height:1.6}
-.pending-details-page .empty-state{padding:36px;border-color:#dce5f0;box-shadow:none;border-radius:10px}
+.pending-details-page .empty-state{position:relative;overflow:hidden;display:flex;flex-direction:column;align-items:center;text-align:center;padding:48px 24px!important;border:1px solid #d7e3f3!important;border-radius:14px!important;background:linear-gradient(180deg,#fff 0%,#f8fbff 100%)!important;box-shadow:0 8px 24px #1934540b!important}
+.pending-details-page .empty-state::before{content:'';position:absolute;top:0;left:0;right:0;height:4px;background:linear-gradient(90deg,#193454,#2459ba,#7ba3d9)}
+.pending-details-page .empty-state>i{display:grid!important;place-items:center;width:62px;height:62px;margin:0 auto 16px!important;border:1px solid #d4e2f5;border-radius:18px;background:#eaf1fd;color:#2459ba!important;font-size:27px!important}
+.pending-details-page .empty-state h5{margin-bottom:6px!important;color:#193454!important;font-size:20px}
+.pending-details-page .empty-state p{max-width:520px;color:#687f9d!important;line-height:1.7}
+.pending-details-page .empty-state .btn-primary{padding:9px 15px;border:1px solid #2459ba;border-radius:7px;background:#2459ba;box-shadow:0 4px 10px #2459ba25;font-size:11px;font-weight:600}
+.pending-details-page .empty-state .btn-primary:hover{border-color:#193b66;background:#193b66}
 .pending-details-page .pending-details-main :is(a,button,input):focus-visible{outline:2px solid #739ce0;outline-offset:3px}
 @keyframes pending-enter{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
 @media(prefers-reduced-motion:no-preference){.pending-details-page .page-header-banner{animation:pending-enter .25s ease-out}.pending-details-page .pending-group-card{animation:pending-enter .32s ease-out}}
 @media(max-width:900px){.pending-details-main{padding:15px!important}.pending-details-page .page-title{font-size:21px}.pending-details-page .page-header-banner{align-items:flex-start!important}}
-@media(max-width:575px){.pending-details-main{padding:11px!important}.pending-details-page .page-title{font-size:19px}.pending-details-page .pending-group-card>.border-bottom{padding:11px!important}.pending-details-page .pending-group-card>.bg-light{flex-wrap:wrap}.pending-details-page .page-subtitle{font-size:10px}.pending-details-page .pending-group-card>.alert{padding:9px 11px!important}}
+@media(max-width:575px){.pending-details-main{padding:11px!important}.pending-details-page .page-header-banner{padding:16px;border-radius:10px}.pending-details-page .page-title{font-size:19px}.pending-details-page .page-header-banner>div:last-child{width:100%;flex-wrap:wrap}.pending-details-page #pending-header-badge{margin-right:auto}.pending-details-page .pending-filter-card .card-body{align-items:flex-start!important}.pending-details-page #global-filter-buttons{display:flex;width:100%}.pending-details-page .btn-global-filter{flex:1 1 auto;padding:7px 8px!important;white-space:normal}.pending-details-page #filter-status-hint{align-self:flex-end}.pending-details-page .pending-group-card>.border-bottom{padding:11px!important}.pending-details-page .pending-group-card>.bg-light{flex-wrap:wrap}.pending-details-page .page-subtitle{font-size:10px}.pending-details-page .pending-group-card>.alert{padding:9px 11px!important}.pending-details-page .empty-state{padding:36px 18px!important}.pending-details-page .empty-state h5{font-size:18px}}
 @media(prefers-reduced-motion:reduce){.pending-details-page *{animation:none!important;transition:none!important}}
