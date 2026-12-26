@@ -1479,7 +1479,7 @@ if(($_GET['action']??'')==='live_stock_overview'){
         ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
         ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
     </style>
-    <link rel="stylesheet" href="css/stock_in_page.css?v=20261027">
+    <link rel="stylesheet" href="css/stock_in_page.css?v=20261226-1">
 <link rel="stylesheet" href="css/stock_records_modal.css?v=20261029-2">
 </head>
 <body>
