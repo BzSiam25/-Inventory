@@ -2,7 +2,7 @@
 (() => {
     let current;
     const eligible = el => el instanceof HTMLSelectElement && !el.multiple && el.size <= 1 &&
-        !el.matches(':disabled,[data-combo-init]') && el.getClientRects().length;
+        !el.matches(':disabled,[data-combo-init],#stock_in_item_selector') && el.getClientRects().length;
 
     function open(select) {
         current?.close();

@@ -993,13 +993,7 @@ body > div {
             <?php $serialColumnQuery = http_build_query(['company'=>$js_company_code,'category'=>$js_category]); ?>
             <?php if (inventory_can_module($pdo, 'assets')): ?>
                 <button type="button" class="btn btn-column" id="openStockColumnRequest" aria-haspopup="dialog" aria-controls="stockColumnRequestDialog"><i class="fas fa-columns" aria-hidden="true"></i> Add Column</button>
-                <a class="btn btn-entry-fields" href="asset_serial_columns.php?<?= htmlspecialchars($serialColumnQuery, ENT_QUOTES) ?>&amp;mode=delete" target="_top"><i class="fas fa-trash-alt" aria-hidden="true"></i> Delete Column</a>
-            <?php endif; ?>
-            <?php if (is_super_admin()): ?>
-                <button type="button" class="btn btn-entry-fields" onclick="document.getElementById('ccAddModal').style.display='flex'" title="Add a shared category column" aria-haspopup="dialog" aria-controls="ccAddModal">Add Category Column</button>
-                <button type="button" class="btn btn-entry-fields" aria-haspopup="dialog" aria-controls="deleteColumnDialog" id="deleteEntryColumn">
-                    Delete Category Column
-                </button>
+                <a class="btn btn-entry-fields" href="asset_serial_columns.php?<?= htmlspecialchars($serialColumnQuery, ENT_QUOTES) ?>&amp;mode=delete" target="_top"><i class="fas fa-trash-alt" aria-hidden="true"></i> <?= is_super_admin() ? 'Delete Column' : 'Request Delete Column' ?></a>
             <?php endif; ?>
             <?php if ($draftColumnsEnabled): ?><a class="btn btn-entry-fields" href="asset_draft_columns.php?view=mine" target="_top">My Drafts</a><?php endif; ?>
             <a href="download_csv.php?category=<?= urlencode($js_category) ?>&short_code=<?= urlencode($js_company_code) ?>" class="btn btn-download" target="_blank"><i class="fa fa-download"></i> Download Template</a>
@@ -1057,8 +1051,6 @@ body > div {
         </form>
     </dialog>
     <?php endif; ?>
-
-    <?php if (is_super_admin()) { include __DIR__ . '/partials/entry_column_dialogs.php'; } ?>
 
     <!-- 3. Dynamic Info Cards -->
     <div class="entry-info-cards mb-2">
@@ -1489,59 +1481,6 @@ document.addEventListener("DOMContentLoaded", () => {
 
     formElement.insertBefore(formGridWrapper, formElement.firstChild);
 
-    // "Add Column" modal: let the user choose where the new column is placed
-    const ccAddForm = document.querySelector('#ccAddModal form');
-    ccAddForm?.querySelector('[name="cc_label"]')?.removeAttribute('placeholder');
-    if (ccAddForm && !ccAddForm.querySelector('[name="cc_after"]')) {
-        const sectionWrap = document.createElement('div');
-        sectionWrap.className = 'mb-3';
-        const sectionLabel = document.createElement('label');
-        sectionLabel.className = 'form-label';
-        sectionLabel.htmlFor = 'customColumnSection';
-        sectionLabel.textContent = 'Section';
-        const sectionSelect = document.createElement('select');
-        sectionSelect.id = 'customColumnSection';
-        sectionSelect.name = 'cc_section';
-        sectionSelect.className = 'form-select';
-        sectionSelect.add(new Option('Automatic (use position)', ''));
-        Object.keys(grouping).forEach(key => sectionSelect.add(new Option(sectionLabels[key], key)));
-        sectionWrap.append(sectionLabel, sectionSelect);
-
-        const posWrap = document.createElement('div');
-        posWrap.className = 'mb-3';
-        const posLabel = document.createElement('label');
-        posLabel.className = 'form-label';
-        posLabel.textContent = 'Position';
-        const posSelect = document.createElement('select');
-        posSelect.name = 'cc_after';
-        posSelect.className = 'form-select';
-        const positionFields = Array.from(formGridWrapper.querySelectorAll('.erp-field-group')).map(group => {
-            const ctrl = formControls.find(candidate => candidate.element === group);
-            return {
-                key: ctrl.positionKey,
-                label: group.querySelector('label').textContent.replace('*', '').trim(),
-                section: group.closest('.erp-form-section').dataset.section
-            };
-        });
-        function updatePositions() {
-            posSelect.replaceChildren(new Option('At the end (default)', ''), new Option('At the beginning', '__first__'));
-            if (ccAddForm.elements.cc_category_scope.value !== <?= json_encode(get_table_for_category($pdo, $js_category), JSON_HEX_TAG) ?>) return;
-            positionFields.forEach(field => {
-                if (sectionSelect.value ? field.section === sectionSelect.value : field.section !== 'system_info') {
-                    posSelect.add(new Option('After: ' + field.label, field.key));
-                }
-            });
-        }
-        sectionSelect.addEventListener('change', updatePositions);
-        ccAddForm.elements.cc_category_scope.addEventListener('change', updatePositions);
-        updatePositions();
-        posWrap.appendChild(posLabel);
-        posWrap.appendChild(posSelect);
-        const btnRow = ccAddForm.querySelector('.d-flex.justify-content-end');
-        ccAddForm.insertBefore(sectionWrap, btnRow || null);
-        ccAddForm.insertBefore(posWrap, btnRow || null);
-    }
-
     // Hide original empty grid wrapper
     const oldGrid = formElement.querySelector('.entry-form-grid');
     if (oldGrid) {
@@ -1816,51 +1755,6 @@ document.addEventListener("DOMContentLoaded", () => {
             field.element.hidden = !active;
         });
     }
-    const deleteDialog = document.getElementById('deleteColumnDialog');
-    if (deleteDialog) {
-        const deleteForm = deleteDialog.querySelector('form');
-        const fieldSelect = deleteForm.elements.cc_column;
-        const actionSelect = deleteForm.elements.cc_action;
-        const submit = deleteForm.querySelector('button[type="submit"]');
-        const status = document.getElementById('deleteColumnStatus');
-        let request;
-        async function loadColumns() {
-            request?.abort();
-            const pending = new AbortController();
-            request = pending;
-            const restoring = actionSelect.value === 'restore_column';
-            submit.textContent = restoring ? 'Restore Column' : 'Delete Column';
-            submit.classList.toggle('btn-primary', restoring);
-            submit.classList.toggle('btn-danger', !restoring);
-            fieldSelect.replaceChildren(new Option('Select a column', ''));
-            fieldSelect.disabled = submit.disabled = true;
-            status.textContent = 'Loading columns…';
-            const body = new FormData(deleteForm);
-            body.set('cc_mode', actionSelect.value);
-            body.set('cc_action', 'column_options');
-            try {
-                const response = await fetch(deleteForm.action, { method: 'POST', body, signal: pending.signal });
-                if (!response.ok) throw new Error('Column list unavailable');
-                const columns = Object.entries(await response.json());
-                if (pending.signal.aborted) return;
-                columns.forEach(([key, label]) => fieldSelect.add(new Option(label, key)));
-                fieldSelect.disabled = columns.length === 0;
-                status.textContent = columns.length ? '' : 'No matching columns in the selected scope.';
-            } catch (error) {
-                if (!pending.signal.aborted) status.textContent = 'Could not load columns. Reopen the dialog to retry.';
-            }
-        }
-        [deleteForm.elements.cc_category_scope, deleteForm.elements.cc_office_scope, actionSelect].forEach(select =>
-            select.addEventListener('change', loadColumns)
-        );
-        fieldSelect.addEventListener('change', () => { submit.disabled = !fieldSelect.value; });
-        document.getElementById('deleteEntryColumn').addEventListener('click', () => {
-            deleteDialog.showModal();
-            loadColumns();
-        });
-        deleteDialog.addEventListener('close', () => request?.abort());
-    }
-
     let lastSignature = '';
     function refreshFillStatus() {
         updateRequiredFields();
@@ -1941,6 +1835,3 @@ document.addEventListener("DOMContentLoaded", () => {
 
 });
 </script>
-
-<link rel="stylesheet" href="css/custom_column_modal.css?v=20261123-1">
-<script src="js/custom_column_modal.js?v=<?= filemtime(__DIR__ . '/js/custom_column_modal.js') ?>"></script>
