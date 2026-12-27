@@ -11,8 +11,10 @@ const fs=require('fs'),path=require('path'),assert=require('node:assert/strict')
  assert.equal(await page.getByRole('button',{name:'Add Category Column',exact:true}).count(),0);
  assert.equal(await page.getByRole('button',{name:'Delete Category Column',exact:true}).count(),0);
  assert.equal(await page.locator('#ccAddModal,#deleteColumnDialog').count(),0);
- const deleteLink=page.locator('a[href*="asset_serial_columns.php"][href*="mode=delete"]');
- assert.equal(await deleteLink.count(),1,'Per-asset column deletion remains available.');
- assert.equal((await deleteLink.innerText()).trim(),'Delete Column','Super Admin retains direct deletion label.');
- console.log('PASS: category-wide column controls are absent from Add Asset while per-asset Super Admin deletion remains available.');
+ const deleteButton=page.getByRole('button',{name:'Delete Column',exact:true});
+ assert.equal(await deleteButton.count(),1,'Add Asset exposes the matching Delete Column action.');
+ assert.equal(await page.locator('#stockColumnDeleteDialog').count(),1,'Delete Column opens the same inline modal pattern as Add Column.');
+ assert.equal(await page.locator('#stockColumnDeleteField').count(),1,'The modal selects an active field on the chosen stock unit.');
+ assert.equal(await page.locator('#stockColumnDeleteForm [name="draft_reason"]').count(),1,'Deletion has an auditable reason.');
+ console.log('PASS: Add Asset has a stock-unit Delete Column modal; category-wide column controls stay absent.');
 }finally{await browser.close();}})().catch(error=>{console.error(error);process.exitCode=1});

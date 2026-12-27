@@ -1,6 +1,7 @@
 <?php
 session_start();
 require 'config.php';
+require_once __DIR__ . '/asset_serial_columns_helper.php';
 
 // Check if user is logged in
 if (!isset($_SESSION['emp_id'])) {
@@ -28,56 +29,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         $is_cat = isset($_POST['is_category']);
         $is_lst = isset($_POST['is_list']);
 
-        if (!empty($name)) {
+        if (!empty($name) && $is_cat) {
             try {
                 $icon_path=requested_category_icon_path($pdo,null,$_POST,$_FILES['category_logo']??[]);
-                $pdo->beginTransaction();
-                
-                if ($is_cat) {
-                    if (empty($slug)) {
-                        $slug = strtolower(str_replace(' ', '-', $name));
-                    }
-                    // Check unique slug
-                    $check = $pdo->prepare("SELECT COUNT(*) FROM categories WHERE slug = ?");
-                    $check->execute([$slug]);
-                    if ($check->fetchColumn() > 0) {
-                        throw new Exception("A category with slug '{$slug}' already exists.");
-                    }
-                    
-                    $stmt = $pdo->prepare("INSERT INTO categories (name, slug, icon_class, status, short_name, icon_path) VALUES (?, ?, ?, ?, ?, ?)");
-                    $stmt->execute([$name, $slug, $icon_class, $status, $short_name ?: null, $icon_path]);
-                }
-                
-                // short_name is now stored directly in categories; list table removed
-                
-                if ($pdo->inTransaction()) {
-                    $pdo->commit();
-                }
-
-                // Provision table after DML transaction is safely committed
-                if ($is_cat) {
-                    ensure_category_table_exists($pdo, $slug);
-                }
-                
-                // Create notification
-                require_once 'notification_helper.php';
-                create_notification(
-                    $pdo,
-                    'System',
-                    'New Master Item Added',
-                    "Added new master item {$name}",
-                    $_SESSION['emp_id'],
-                    'Category',
-                    null,
-                    $name,
-                    'manage_categories.php'
-                );
-
-                $message = "<div class='alert alert-success'>Master item '{$name}' added successfully.</div>";
+                $requestId=asset_category_change_request($pdo,'add',array_merge($_POST,['icon_path'=>$icon_path]));
+                $message = "<div class='alert alert-success shadow position-fixed top-0 end-0 m-3' style='z-index:2055;max-width:min(440px,calc(100vw - 2rem))' role='status'>Category request sent to Super Admin for approval. It will be added after approval. Reference #".(int)$requestId.".</div>";
             } catch (Exception $e) {
-                if ($pdo->inTransaction()) {
-                    $pdo->rollBack();
-                }
                 if(isset($icon_path))cleanup_unsaved_category_icon($pdo,$icon_path);
                 $message = "<div class='alert alert-danger'>Error: " . htmlspecialchars($e->getMessage()) . "</div>";
             }
@@ -110,18 +67,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                         $stmt = $pdo->prepare("UPDATE categories SET name = ?, slug = ?, icon_class = ?, status = ?, short_name = ?, icon_path = ? WHERE id = ?");
                         $stmt->execute([$name, $slug, $icon_class, $status, $short_name ?: null, $icon_path, $category_id]);
                     } else {
-                        // Check unique slug before insert
-                        $check = $pdo->prepare("SELECT COUNT(*) FROM categories WHERE slug = ?");
-                        $check->execute([$slug]);
-                        if ($check->fetchColumn() > 0) {
-                            throw new Exception("A category with slug '{$slug}' already exists.");
-                        }
-                        $stmt = $pdo->prepare("INSERT INTO categories (name, slug, icon_class, status, icon_path) VALUES (?, ?, ?, ?, ?)");
-                        $stmt->execute([$name, $slug, $icon_class, $status, $icon_path]);
+                        throw new DomainException('New categories must be sent through the Super Admin approval request.');
                     }
                 } elseif ($category_id) {
-                    $stmt = $pdo->prepare("DELETE FROM categories WHERE id = ?");
-                    $stmt->execute([$category_id]);
+                    throw new DomainException('Category deletion must be sent through the Super Admin approval request.');
                 }
 
                 // Update short_name directly in categories (list table removed)
@@ -150,21 +99,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         }
     } elseif ($action === 'delete_category') {
         $category_id = empty($_POST['category_id']) ? null : (int)$_POST['category_id'];
-        $list_id = empty($_POST['list_id']) ? null : (int)$_POST['list_id'];
-        
         try {
-            $pdo->beginTransaction();
-            if ($category_id) {
-                $stmt = $pdo->prepare("DELETE FROM categories WHERE id = ?");
-                $stmt->execute([$category_id]);
-            }
-            // list table removed; short_name was part of this category row, auto-removed
-            $pdo->commit();
-            $message = "<div class='alert alert-success'>Master item deleted successfully.</div>";
+            $requestId=asset_category_change_request($pdo,'delete',$_POST);
+            $message = "<div class='alert alert-success shadow position-fixed top-0 end-0 m-3' style='z-index:2055;max-width:min(440px,calc(100vw - 2rem))' role='status'>Category delete request sent to Super Admin for approval. Reference #".(int)$requestId.".</div>";
         } catch (Exception $e) {
-            if ($pdo->inTransaction()) {
-                $pdo->rollBack();
-            }
             $message = "<div class='alert alert-danger'>Error deleting item: " . htmlspecialchars($e->getMessage()) . "</div>";
         }
     }
@@ -620,11 +558,12 @@ $stat_active = count(array_filter($unified_items, function($x) { return ($x['sta
                                                         '<?=htmlspecialchars($item['icon_path']??'',ENT_QUOTES)?>'
                                                     )" title="Edit"><i class="fas fa-pencil-alt"></i></button>
                                                     
-                                                    <form method="POST" enctype="multipart/form-data" action="manage_categories.php" style="display:inline;" onsubmit="return confirm('Are you sure you want to delete this configuration?');">
+                                                    <form method="POST" enctype="multipart/form-data" action="manage_categories.php" style="display:inline;" onsubmit="return requestCategoryDelete(this);">
 <input type="hidden" name="category_csrf" value="<?=htmlspecialchars($_SESSION['category_csrf'],ENT_QUOTES)?>">
                                                         <input type="hidden" name="action" value="delete_category">
                                                         <input type="hidden" name="category_id" value="<?= $item['category_id'] ?>">
                                                         <input type="hidden" name="list_id" value="<?= $item['list_id'] ?>">
+                                                        <input type="hidden" name="reason" value="">
                                                         <button type="submit" class="btn-action-sm btn-delete" title="Delete"><i class="fas fa-trash-alt"></i></button>
                                                     </form>
                                                 </div>
@@ -658,6 +597,11 @@ $stat_active = count(array_filter($unified_items, function($x) { return ($x['sta
                         <div class="col-md-12">
                             <label class="form-label fw-semibold" style="font-size: 0.72rem; text-transform: uppercase;">Item Name *</label>
                             <input type="text" name="name" id="cat_name" class="form-control" style="height: 34px; font-size: 0.82rem;" placeholder="e.g. Laptop, Switch..." required>
+                        </div>
+                        <div class="col-md-12">
+                            <label class="form-label fw-semibold" style="font-size: 0.72rem; text-transform: uppercase;">Why is this category needed? *</label>
+                            <textarea name="reason" class="form-control" rows="2" maxlength="500" required placeholder="Why should this category be added?"></textarea>
+                            <div class="form-text">Super Admin approval is required before it appears in inventory.</div>
                         </div>
                         <div class="col-md-6">
                             <label class="form-label fw-semibold" style="font-size: 0.72rem; text-transform: uppercase;">Slug (Auto)</label>
@@ -697,12 +641,23 @@ $stat_active = count(array_filter($unified_items, function($x) { return ($x['sta
                 </div>
                 <div class="modal-footer py-2 px-3 bg-light border-top">
                     <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-sm btn-primary" style="font-weight: 600;"><i class="fas fa-save me-1"></i> Save Configuration</button>
+                    <button type="submit" class="btn btn-sm btn-primary" style="font-weight: 600;"><i class="fas fa-paper-plane me-1"></i> Send request to Super Admin</button>
                 </div>
             </form>
         </div>
     </div>
 </div>
+
+<script>
+function requestCategoryDelete(form) {
+    if (!confirm('Send this category for Super Admin review? It will only be deleted after approval.')) return false;
+    const reason = prompt('Reason for deleting this category:');
+    if (reason === null) return false;
+    if (!reason.trim()) { alert('Enter a reason before sending the request.'); return false; }
+    form.elements.reason.value = reason.trim();
+    return true;
+}
+</script>
 
 <!-- EDIT MODAL -->
 <div class="modal fade" id="editModal" tabindex="-1" aria-hidden="true">

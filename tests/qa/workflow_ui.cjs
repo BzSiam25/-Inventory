@@ -118,7 +118,7 @@ async function main(){
    assert.equal(await login.getAttribute('aria-required'), 'true');
    assert.equal(await form.evaluate(element => new FormData(element).get('system_info_enabled')), '1');
   });
-  if (mode === 'manage-fields') await check('Server Add: category-wide column controls stay removed',async page=>{
+  if (mode === 'manage-fields') await check('Server Add: category-wide column controls are removed',async page=>{
    await page.goto('http://inventory-qa.test/server.php');
    const control=page.locator('#erpFormBodyContainer [name="specification"]'), required=page.locator('#erpFormBodyContainer [name="prd_serial_number"]');
    await control.waitFor({state:'visible',timeout:8000});

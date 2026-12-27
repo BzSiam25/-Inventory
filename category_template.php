@@ -2,6 +2,7 @@
 // Include the database connection
 include('config.php');
 include('custom_columns_helper.php');
+require_once __DIR__ . '/asset_qr_helper.php';
 
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
@@ -925,6 +926,7 @@ body, .main-content, .container-fluid {
       [$items, $total_items, $total_pages, $page] = asset_category_page_records(
           $pdo, $table_name, $company_code, $search, (int) ($_GET['page'] ?? 1), 20, $legacySearch
       );
+      $latestStockQrByAsset = asset_qr_latest_for_assets($pdo, $items, $company_code);
       ?>
 
       <!-- Your HTML code remains the same, below is where the company code is printed in the page -->
@@ -957,6 +959,7 @@ body, .main-content, .container-fluid {
               <th><?= asset_column_label_html($columnLabels, 'brand_model', 'Brand Model') ?></th>
               <th class="specification-column"><?= asset_column_label_html($columnLabels, 'specification', 'Specification') ?></th>
               <th><?= asset_column_label_html($columnLabels, 'prd_serial_number', 'PRD Serial Number') ?></th>
+              <th>Latest Device QR</th>
               <th><?= asset_column_label_html($columnLabels, 'purchase_from', 'Purchase From') ?></th>
               <th><?= asset_column_label_html($columnLabels, 'purchase_date', 'Purchase Date') ?></th>
               <th><?= asset_column_label_html($columnLabels, 'warranty_period', 'Warranty Period') ?></th>
@@ -986,6 +989,13 @@ body, .main-content, .container-fluid {
                 <td><?= isset($item['brand_model']) ? htmlspecialchars($item['brand_model']) : '' ?></td>
                 <td class="specification-column"><?= isset($item['specification']) ? htmlspecialchars($item['specification']) : '' ?></td>
                 <td><?= isset($item['prd_serial_number']) ? htmlspecialchars($item['prd_serial_number']) : '' ?></td>
+                <td class="text-center">
+                  <?php if (isset($latestStockQrByAsset[(int)$item['id']])): $qr = $latestStockQrByAsset[(int)$item['id']]; $qrUrl = ($qr['kind'] ?? 'stock_in') === 'asset' ? 'asset_qr.php?version_id=' . (int)$qr['id'] : 'stock_in_qr.php?id=' . (int)$qr['id']; ?>
+                    <a href="<?= htmlspecialchars($qrUrl, ENT_QUOTES) ?>" target="_blank" rel="noopener" title="Open latest device QR label">
+                      <img src="<?= htmlspecialchars($qrUrl . '&format=preview', ENT_QUOTES) ?>" width="56" height="56" loading="lazy" alt="Latest QR for <?= htmlspecialchars((string)($item['purbani_serial_number'] ?? ''), ENT_QUOTES) ?>">
+                    </a>
+                  <?php else: ?><span class="text-muted small">No QR</span><?php endif; ?>
+                </td>
                 <td><?= isset($item['purchase_from']) ? htmlspecialchars($item['purchase_from']) : '' ?></td>
                 <td><?= isset($item['purchase_date']) ? htmlspecialchars(fmt_date($item['purchase_date'])) : '' ?></td>
                 <td><?= isset($item['warranty_period']) ? htmlspecialchars($item['warranty_period']) : '' ?></td>

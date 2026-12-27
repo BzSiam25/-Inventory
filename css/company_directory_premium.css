@@ -53,3 +53,74 @@
 @media(max-width:900px){.company-directory-premium .vd-main{padding:18px 14px}.company-directory-premium .vd-header{flex-wrap:wrap}.directory-ledger>.card-header{padding:14px!important}.company-directory-premium #categoryOverviewTable{min-width:850px}}
 @media(max-width:640px){.company-directory-premium .vd-title{font-size:22px}.company-directory-premium .vd-header{align-items:flex-start;gap:14px}.company-directory-premium .vd-header-action{display:inline-flex;font-size:10px;padding:7px 9px}.directory-ledger .card-header>div:last-child,.directory-ledger .card-header .position-relative{width:100%;min-width:0!important}.company-directory-premium .vd-topbar-clock{display:none}}
 @media(prefers-reduced-motion:reduce){.company-directory-premium *{animation:none!important;transition:none!important}}
+
+/* Category approval dialogs follow the company directory's shared surface style. */
+.company-directory-premium .category-request-dialog{width:calc(100vw - 28px);margin-inline:auto}
+.company-directory-premium .category-request-dialog--add{max-width:560px}
+.company-directory-premium .category-request-dialog--delete{max-width:720px}
+.company-directory-premium .category-request-modal{border:1px solid #dce3ee;border-radius:12px;box-shadow:0 20px 60px #172b4630;overflow:hidden;background:#fff}
+.company-directory-premium .category-request-header{display:flex;align-items:center;gap:12px;padding:15px 20px;background:#f5f7fb;border-bottom:1px solid #e5eaf2}
+.company-directory-premium .category-modal-title{display:flex;align-items:center;gap:10px;color:#193454;font-size:14px;font-weight:700;letter-spacing:-.02em}
+.company-directory-premium .category-modal-icon{display:inline-flex;align-items:center;justify-content:center;flex:0 0 34px;width:34px;height:34px;border:1px solid #d9e5fa;border-radius:9px;background:#edf3ff;color:#2459ba;font-size:14px}
+.company-directory-premium .category-modal-icon--danger{border-color:#f3dadd;background:#fff2f3;color:#bd3c4b}
+.company-directory-premium .category-request-body{max-height:calc(100vh - 190px);overflow-y:auto;padding:18px 20px;background:#fff;color:#29415e;font-size:12px;line-height:1.5}
+.company-directory-premium .category-request-note{display:flex;align-items:flex-start;gap:10px;margin-bottom:18px;padding:11px 12px;border:1px solid #dce7f7;border-radius:8px;background:#f5f8fd;color:#405875}
+.company-directory-premium .category-request-note--danger{border-color:#e2e8f0;background:#f7f9fc}
+.company-directory-premium .category-request-note-icon{display:inline-flex;align-items:center;justify-content:center;flex:0 0 22px;width:22px;height:22px;border-radius:50%;background:#e7efff;color:#2459ba;font-size:11px}
+.company-directory-premium .category-request-note>div{display:grid;gap:2px}
+.company-directory-premium .category-request-note strong{color:#193454;font-size:11px;font-weight:700}
+.company-directory-premium .category-request-note span:not(.category-request-note-icon){font-size:11px;line-height:1.5}
+.company-directory-premium .category-request-fields{display:grid;gap:14px}
+.company-directory-premium .category-request-field{display:grid;gap:5px}
+.company-directory-premium .category-field-label{margin:0;color:#526b87;font-size:11px;font-weight:600}
+.company-directory-premium .category-field-label>span:not(.optional-label){color:#c14250}
+.company-directory-premium .category-field-label .optional-label{margin-left:6px;color:#8a99ac;font-size:10px;font-weight:500}
+.company-directory-premium :is(#quickAddCatModal,#deleteCategoryModal) .category-modal-input{width:100%;min-height:36px;height:auto;padding:8px 10px;border:1px solid #d7e1ee;border-radius:7px;background:#fcfdff;color:#29415e;font-size:12px;line-height:1.4;box-shadow:none}
+.company-directory-premium :is(#quickAddCatModal,#deleteCategoryModal) textarea.category-modal-input{min-height:76px;resize:vertical}
+.company-directory-premium :is(#quickAddCatModal,#deleteCategoryModal) .category-modal-input:focus{border-color:#759bee;background:#fff;box-shadow:0 0 0 3px #2563eb12}
+.company-directory-premium .category-field-hint{color:#77879b;font-size:10px;line-height:1.45}
+.company-directory-premium .category-field-hint strong{color:#526780;font-weight:600}
+.company-directory-premium .category-request-footer{display:flex;justify-content:flex-end;gap:8px;padding:12px 20px;background:#f8fafc;border-top:1px solid #e5eaf2}
+.company-directory-premium .category-request-footer .btn{display:inline-flex;align-items:center;justify-content:center;min-height:34px;padding:7px 12px;border-radius:6px;font-size:11px;font-weight:600;line-height:1.3;box-shadow:none}
+.company-directory-premium .category-modal-cancel{border:1px solid #d5deea;background:#fff;color:#405875}
+.company-directory-premium .category-modal-cancel:hover{border-color:#b9c8db;background:#f5f8fc;color:#193454}
+.company-directory-premium .category-modal-submit{border:1px solid #2459ba;background:#2459ba;color:#fff}
+.company-directory-premium .category-modal-submit:hover{border-color:#194caa;background:#194caa;color:#fff}
+.company-directory-premium .category-modal-submit--danger{border-color:#b83c4b;background:#b83c4b;color:#fff}
+.company-directory-premium .category-modal-submit--danger:hover{border-color:#a72f3d;background:#a72f3d;color:#fff}
+.company-directory-premium .category-live-container{display:grid;gap:12px;margin-top:14px;padding-top:14px;border-top:1px solid #e7ecf3}
+.company-directory-premium .category-live-loading{display:flex;align-items:center;gap:9px;padding:11px 12px;border:1px solid #e1e8f1;border-radius:7px;background:#f8fafc;color:#61728a;font-size:11px}
+.company-directory-premium .category-live-loading .spinner-border{width:15px;height:15px;color:#2459ba}
+.company-directory-premium .category-usage-card{overflow:hidden;border:1px solid #dfe6ef;border-radius:8px;background:#fff}
+.company-directory-premium .category-usage-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-bottom:1px solid #e7ecf3;background:#f8fafc}
+.company-directory-premium .category-usage-title{display:flex;align-items:center;gap:7px;min-width:0;color:#193454;font-size:11px;font-weight:700}
+.company-directory-premium .category-usage-title>i{color:#2459ba}
+.company-directory-premium .category-usage-title code{overflow:hidden;color:#718096;font-size:9px;font-weight:500;text-overflow:ellipsis}
+.company-directory-premium .category-usage-id{flex:none;padding:4px 7px;border:1px solid #e0e7f1;border-radius:5px;background:#fff;color:#61728a;font-size:9px;font-weight:600}
+.company-directory-premium .category-usage-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:10px}
+.company-directory-premium .category-usage-panel{min-width:0;padding:11px;border:1px solid #e6ebf2;border-radius:7px;background:#f9fbfd}
+.company-directory-premium .category-usage-panel h3{display:flex;align-items:center;gap:6px;margin:0 0 7px;color:#526780;font-size:10px;font-weight:700}
+.company-directory-premium .category-usage-panel h3 i{color:#2459ba}
+.company-directory-premium .category-usage-panel h3 span{color:#8a99ac;font-weight:500}
+.company-directory-premium .category-usage-total{display:flex;align-items:baseline;gap:8px;color:#193454;font-size:21px;font-weight:700;line-height:1.1}
+.company-directory-premium .category-usage-total>span{color:#718096;font-size:10px;font-weight:500}
+.company-directory-premium .category-usage-breakdown{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
+.company-directory-premium .category-usage-breakdown span,.company-directory-premium .category-company-count{display:inline-flex;align-items:center;gap:5px;padding:4px 6px;border:1px solid #e1e8f1;border-radius:5px;background:#fff;color:#61728a;font-size:9px;line-height:1.25}
+.company-directory-premium .category-usage-breakdown .is-active strong{color:#18765b}
+.company-directory-premium .category-usage-breakdown .is-idle strong{color:#a66a11}
+.company-directory-premium .category-usage-breakdown .is-repair strong{color:#bd3c4b}
+.company-directory-premium .category-usage-distribution{display:grid;gap:6px;margin-top:9px;color:#718096;font-size:9px}
+.company-directory-premium .category-usage-distribution>div{display:flex;flex-wrap:wrap;gap:5px}
+.company-directory-premium .category-company-count.is-current{border-color:#cad9f5;background:#edf3ff;color:#2459ba}
+.company-directory-premium .category-empty-count{color:#8a99ac;font-size:10px;font-style:italic}
+.company-directory-premium .category-live-message{display:flex;align-items:flex-start;gap:8px;padding:10px 11px;border:1px solid #dce7f7;border-radius:7px;background:#f5f8fd;color:#405875;font-size:11px;line-height:1.5}
+.company-directory-premium .category-live-message>i{flex:0 0 auto;margin-top:2px;color:#2459ba}
+.company-directory-premium .category-live-message--success{border-color:#d6e8e0;background:#f2faf6;color:#28674e}
+.company-directory-premium .category-live-message--success>i{color:#18765b}
+.company-directory-premium .category-live-message--warning{border-color:#f0e1c5;background:#fffaf0;color:#80591d}
+.company-directory-premium .category-live-message--warning>i{color:#b17a1b}
+.company-directory-premium .category-live-message--danger{border-color:#f0dadd;background:#fff5f5;color:#8f3641}
+.company-directory-premium .category-live-message--danger>i{color:#bd3c4b}
+.company-directory-premium .category-request-confirm{display:flex;align-items:flex-start;gap:9px;padding:10px 11px;border:1px solid #e1e8f1;border-radius:7px;background:#f8fafc;color:#405875;font-size:10px;font-weight:600;line-height:1.5;cursor:pointer}
+.company-directory-premium .category-request-confirm .form-check-input{flex:none;margin:2px 0 0;cursor:pointer}
+@media(max-width:640px){.company-directory-premium .category-request-header{padding:13px 15px}.company-directory-premium .category-request-body{padding:15px;max-height:calc(100vh - 160px)}.company-directory-premium .category-request-footer{padding:10px 15px}.company-directory-premium .category-usage-grid{grid-template-columns:1fr}.company-directory-premium .category-request-footer .btn{flex:1}.company-directory-premium .category-modal-title{font-size:13px}}

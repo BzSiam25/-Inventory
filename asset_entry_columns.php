@@ -138,6 +138,8 @@ function asset_entry_missing_fields($pdo, string $table, string $slug, string $o
     if (asset_condition_destination($input['present_condition'] ?? null) !== null) {
         $fields = array_diff_key($fields, array_fill_keys(asset_entry_condition_exempt_fields(), true));
     }
+    // Approved field removals apply after assignment/condition rules too.
+    $fields = array_diff_key($fields, $hidden);
     $hasValue = static fn($value): bool => is_scalar($value) && trim((string) $value) !== '';
     $missing = [];
     foreach ($fields as $key => $label) {
