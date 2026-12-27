@@ -471,7 +471,7 @@ These records complement the main asset and transaction tables.
 | `purchase_history_delete` | Procurement | Tracks hidden purchase history rows (`source_type`, `source_id`) without deleting stock records. |
 | `admin` | Security | Unified accounts, roles and permissions. |
 | `edit_history` | Audit | Before/after field-level edit audit trail keyed by table and `purbani_serial_number`. |
-| `upload_history` | Audit | Bulk spreadsheet upload outcomes (`total_rows`, `inserted_rows`, `skipped_rows`, `failed_rows`). |
+| `upload_history` | Audit | Spreadsheet upload outcomes and saved failed-row details (`failed_data_json`) for later download from Upload History. |
 | `notifications` | System | In-app notification feed linked to modules and reference numbers. |
 | `system_info` | Legacy Snapshot | Pre-centralization system specification table read for backward compatibility. |
 | `recycle_bin` | Archive | Legacy soft-deleted asset snapshot table (`purbani_serial_number` PK). |

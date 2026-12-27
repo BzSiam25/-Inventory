@@ -17,6 +17,32 @@ $is_super_admin = is_super_admin();
 $is_admin = is_company_admin() || $is_super_admin;
 $user_factory = get_user_company();
 
+function ensure_upload_history_failed_data_column(PDO $pdo): bool {
+    try {
+        $column = $pdo->query("SHOW COLUMNS FROM `upload_history` LIKE 'failed_data_json'")->fetch(PDO::FETCH_ASSOC);
+        if (!$column) {
+            $pdo->exec('ALTER TABLE `upload_history` ADD COLUMN `failed_data_json` LONGTEXT NULL AFTER `failed_rows`');
+        }
+        return true;
+    } catch (Throwable $error) {
+        try {
+            $column = $pdo->query("SHOW COLUMNS FROM `upload_history` LIKE 'failed_data_json'")->fetch(PDO::FETCH_ASSOC);
+            if ($column) return true;
+        } catch (Throwable $checkError) {}
+        error_log('Unable to prepare upload-history failed-row storage: ' . $error->getMessage());
+        return false;
+    }
+}
+
+function upload_history_entry_owned_by(string $uploadedBy, string $empId): bool {
+    $empId = trim($empId);
+    if ($empId === '') return false;
+    $suffix = '(' . $empId . ')';
+    return substr($uploadedBy, -strlen($suffix)) === $suffix;
+}
+
+$uploadHistoryFailureStorageReady = ensure_upload_history_failed_data_column($pdo);
+
 if (($_GET['action'] ?? '') === 'register_ledger_category') {
     header('Content-Type: application/json');
     $data = json_decode(file_get_contents('php://input'), true);
@@ -112,7 +138,9 @@ if (isset($_GET['action']) && $_GET['action'] === 'log_upload_history') {
 
     $entries = isset($data['entries']) && is_array($data['entries']) ? $data['entries'] : [$data];
     try {
-        $stmt = $pdo->prepare("INSERT INTO upload_history (file_name, uploaded_by, category, total_rows, inserted_rows, skipped_rows, failed_rows) VALUES (?, ?, ?, ?, ?, ?, ?)");
+        $stmt = $uploadHistoryFailureStorageReady
+            ? $pdo->prepare("INSERT INTO upload_history (file_name, uploaded_by, category, total_rows, inserted_rows, skipped_rows, failed_rows, failed_data_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+            : $pdo->prepare("INSERT INTO upload_history (file_name, uploaded_by, category, total_rows, inserted_rows, skipped_rows, failed_rows) VALUES (?, ?, ?, ?, ?, ?, ?)");
         foreach ($entries as $item) {
             $f_name = trim($item['file_name'] ?? 'Uploaded_File.xlsx');
             $cat = trim($item['category'] ?? 'General');
@@ -120,9 +148,15 @@ if (isset($_GET['action']) && $_GET['action'] === 'log_upload_history') {
             $ins = intval($item['inserted_rows'] ?? 0);
             $skip = intval($item['skipped_rows'] ?? 0);
             $fail = intval($item['failed_rows'] ?? 0);
+            $failedData = isset($item['failed_data']) && is_array($item['failed_data']) ? array_values($item['failed_data']) : [];
+            $failedDataJson = ($uploadHistoryFailureStorageReady && $failedData)
+                ? json_encode($failedData, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)
+                : null;
 
             if (!empty($f_name)) {
-                $stmt->execute([$f_name, $uploaded_by, $cat, $tot, $ins, $skip, $fail]);
+                $params = [$f_name, $uploaded_by, $cat, $tot, $ins, $skip, $fail];
+                if ($uploadHistoryFailureStorageReady) $params[] = $failedDataJson;
+                $stmt->execute($params);
             }
         }
         echo json_encode(['status' => 'success']);
@@ -136,11 +170,57 @@ if (isset($_GET['action']) && $_GET['action'] === 'log_upload_history') {
 if (isset($_GET['action']) && $_GET['action'] === 'get_upload_history') {
     header('Content-Type: application/json');
     try {
-        $stmt = $pdo->query("SELECT id, file_name, uploaded_by, DATE_FORMAT(upload_time, '%Y-%b-%d %h:%i:%s %p') as upload_time_formatted, category, total_rows, inserted_rows, skipped_rows, failed_rows FROM upload_history ORDER BY id DESC LIMIT 15");
+        $failedAvailableExpr = $uploadHistoryFailureStorageReady
+            ? "CASE WHEN failed_data_json IS NOT NULL AND failed_data_json <> '' THEN 1 ELSE 0 END"
+            : '0';
+        $stmt = $pdo->query("SELECT id, file_name, uploaded_by, DATE_FORMAT(upload_time, '%Y-%b-%d %h:%i:%s %p') as upload_time_formatted, category, total_rows, inserted_rows, skipped_rows, failed_rows, $failedAvailableExpr AS failed_data_available FROM upload_history ORDER BY id DESC LIMIT 15");
         $logs = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        $empId = (string)($_SESSION['emp_id'] ?? '');
+        foreach ($logs as &$log) {
+            $log['can_download_failed_data'] = $is_admin || upload_history_entry_owned_by((string)$log['uploaded_by'], $empId) ? 1 : 0;
+        }
+        unset($log);
         echo json_encode(['status' => 'success', 'history' => $logs]);
     } catch (Exception $e) {
         echo json_encode(['status' => 'error', 'message' => $e->getMessage()]);
+    }
+    exit;
+}
+
+// Fetch failed-row details only when the user requests a download.
+if (isset($_GET['action']) && $_GET['action'] === 'get_upload_failed_rows') {
+    header('Content-Type: application/json; charset=utf-8');
+    $id = filter_input(INPUT_GET, 'id', FILTER_VALIDATE_INT) ?: 0;
+    if ($id < 1 || !$uploadHistoryFailureStorageReady) {
+        http_response_code($id < 1 ? 422 : 500);
+        echo json_encode(['status' => 'error', 'message' => 'Failed-row details are unavailable.']);
+        exit;
+    }
+    try {
+        $stmt = $pdo->prepare('SELECT uploaded_by, failed_rows, failed_data_json FROM upload_history WHERE id = ? LIMIT 1');
+        $stmt->execute([$id]);
+        $entry = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$entry) {
+            http_response_code(404);
+            echo json_encode(['status' => 'error', 'message' => 'Upload history entry not found.']);
+            exit;
+        }
+        $isOwner = upload_history_entry_owned_by((string)$entry['uploaded_by'], (string)($_SESSION['emp_id'] ?? ''));
+        if (!$is_admin && !$isOwner) {
+            http_response_code(403);
+            echo json_encode(['status' => 'error', 'message' => 'You can download failed rows only from your own uploads.']);
+            exit;
+        }
+        $failedRows = json_decode((string)($entry['failed_data_json'] ?? ''), true);
+        if ((int)$entry['failed_rows'] < 1 || !is_array($failedRows) || !$failedRows) {
+            echo json_encode(['status' => 'unavailable', 'message' => 'This upload history entry does not contain saved failed-row details.']);
+            exit;
+        }
+        echo json_encode(['status' => 'success', 'records' => $failedRows], JSON_INVALID_UTF8_SUBSTITUTE);
+    } catch (Throwable $error) {
+        error_log('Failed to read upload-history failure details: ' . $error->getMessage());
+        http_response_code(500);
+        echo json_encode(['status' => 'error', 'message' => 'Could not load failed-row details.']);
     }
     exit;
 }
@@ -188,8 +268,16 @@ try {
 // Fetch all upload history logs from the database
 $upload_history_logs = [];
 try {
-    $stmt = $pdo->query("SELECT id, file_name, uploaded_by, DATE_FORMAT(upload_time, '%Y-%b-%d %h:%i:%s %p') as upload_time_formatted, category, total_rows, inserted_rows, skipped_rows, failed_rows FROM upload_history ORDER BY id DESC LIMIT 15");
+    $failedAvailableExpr = $uploadHistoryFailureStorageReady
+        ? "CASE WHEN failed_data_json IS NOT NULL AND failed_data_json <> '' THEN 1 ELSE 0 END"
+        : '0';
+    $stmt = $pdo->query("SELECT id, file_name, uploaded_by, DATE_FORMAT(upload_time, '%Y-%b-%d %h:%i:%s %p') as upload_time_formatted, category, total_rows, inserted_rows, skipped_rows, failed_rows, $failedAvailableExpr AS failed_data_available FROM upload_history ORDER BY id DESC LIMIT 15");
     $upload_history_logs = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    $currentEmpId = (string)($_SESSION['emp_id'] ?? '');
+    foreach ($upload_history_logs as &$log) {
+        $log['can_download_failed_data'] = $is_admin || upload_history_entry_owned_by((string)$log['uploaded_by'], $currentEmpId) ? 1 : 0;
+    }
+    unset($log);
 } catch (Exception $e) {}
 ?>
 <!DOCTYPE html>
@@ -253,6 +341,16 @@ try {
       .history-table { font-size: .76rem; }
       .history-table th { background: #f8fafc; font-weight: 700; color: #475569; border-bottom: 1px solid #e2e8f0; padding: 6px 10px; font-size: .74rem; }
       .history-table td { padding: 6px 10px; border-bottom: 1px solid #f1f5f9; }
+      .history-file-link { display: inline; padding: 0; border: 0; background: transparent; color: #2459ba; font: inherit; font-weight: 600; text-align: left; cursor: pointer; text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 2px; }
+      .history-file-link:hover { color: #1d4ed8; text-decoration-color: currentColor; }
+      .history-file-link:focus-visible { color: #1d4ed8; text-decoration-color: currentColor; outline: 2px solid #93c5fd; outline-offset: 2px; border-radius: 2px; }
+      .history-clickable-row { cursor: pointer; }
+      .history-clickable-row:hover td { background: #eff6ff; }
+      .upload-history-detail-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+      .upload-history-detail-item { min-width: 0; padding: 10px 12px; border: 1px solid #e2e8f0; border-radius: 8px; background: #f8fafc; }
+      .upload-history-detail-label { display: block; margin-bottom: 3px; color: #64748b; font-size: .68rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+      .upload-history-detail-value { display: block; overflow-wrap: anywhere; color: #193454; font-size: .82rem; font-weight: 600; }
+      @media (max-width: 520px) { .upload-history-detail-grid { grid-template-columns: 1fr; } }
       .dashboard-header .search-bar { display: none !important; }
   </style>
   <link rel="stylesheet" href="css/upload_premium.css?v=<?= filemtime(__DIR__ . '/css/upload_premium.css') ?>">
@@ -698,8 +796,10 @@ try {
                               <tr id="emptyHistoryRow"><td colspan="9" class="text-center text-secondary py-3" style="font-size: .78rem;">No recent upload history found.</td></tr>
                               <?php else: ?>
                                   <?php foreach ($upload_history_logs as $log): ?>
-                                  <tr>
-                                      <td class="text-truncate" style="max-width: 180px;" title="<?= htmlspecialchars($log['file_name']) ?>"><?= htmlspecialchars($log['file_name']) ?></td>
+                                  <tr class="history-clickable-row" data-id="<?= (int)$log['id'] ?>" data-file-name="<?= htmlspecialchars($log['file_name'], ENT_QUOTES, 'UTF-8') ?>" data-category="<?= htmlspecialchars($log['category'], ENT_QUOTES, 'UTF-8') ?>" data-user="<?= htmlspecialchars($log['uploaded_by'], ENT_QUOTES, 'UTF-8') ?>" data-time="<?= htmlspecialchars($log['upload_time_formatted'], ENT_QUOTES, 'UTF-8') ?>" data-total="<?= (int)$log['total_rows'] ?>" data-inserted="<?= (int)$log['inserted_rows'] ?>" data-skipped="<?= (int)$log['skipped_rows'] ?>" data-failed="<?= (int)$log['failed_rows'] ?>" data-failed-data-available="<?= (int)($log['failed_data_available'] ?? 0) ?>" data-can-download-failed="<?= (int)($log['can_download_failed_data'] ?? 0) ?>">
+                                      <td class="text-truncate" style="max-width: 180px;" title="Click to view upload details">
+                                          <button type="button" class="history-file-link"><?= htmlspecialchars($log['file_name']) ?></button>
+                                      </td>
                                       <td><span class="badge bg-light text-dark border"><?= htmlspecialchars($log['category']) ?></span></td>
                                       <td><?= htmlspecialchars($log['uploaded_by']) ?></td>
                                       <td><?= htmlspecialchars($log['upload_time_formatted']) ?></td>
@@ -715,6 +815,36 @@ try {
                               <?php endif; ?>
                           </tbody>
                       </table>
+                  </div>
+              </div>
+              <div class="modal fade" id="uploadHistoryDetailModal" tabindex="-1" aria-labelledby="uploadHistoryDetailTitle" aria-hidden="true">
+                  <div class="modal-dialog modal-dialog-centered">
+                      <div class="modal-content border-0 shadow">
+                          <div class="modal-header">
+                              <div>
+                                  <h5 class="modal-title fw-bold mb-1" id="uploadHistoryDetailTitle">Upload details</h5>
+                                  <div class="small text-secondary">Summary of this spreadsheet import</div>
+                              </div>
+                              <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                          </div>
+                          <div class="modal-body">
+                              <div class="upload-history-detail-grid">
+                                  <div class="upload-history-detail-item"><span class="upload-history-detail-label">File</span><span class="upload-history-detail-value" id="uploadDetailFile">—</span></div>
+                                  <div class="upload-history-detail-item"><span class="upload-history-detail-label">Category</span><span class="upload-history-detail-value" id="uploadDetailCategory">—</span></div>
+                                  <div class="upload-history-detail-item"><span class="upload-history-detail-label">Uploaded by</span><span class="upload-history-detail-value" id="uploadDetailUser">—</span></div>
+                                  <div class="upload-history-detail-item"><span class="upload-history-detail-label">Upload time</span><span class="upload-history-detail-value" id="uploadDetailTime">—</span></div>
+                                  <div class="upload-history-detail-item"><span class="upload-history-detail-label">Total rows</span><span class="upload-history-detail-value" id="uploadDetailTotal">0</span></div>
+                                  <div class="upload-history-detail-item"><span class="upload-history-detail-label">Inserted</span><span class="upload-history-detail-value text-success" id="uploadDetailInserted">0</span></div>
+                                  <div class="upload-history-detail-item"><span class="upload-history-detail-label">Skipped</span><span class="upload-history-detail-value text-warning" id="uploadDetailSkipped">0</span></div>
+                                  <div class="upload-history-detail-item"><span class="upload-history-detail-label">Failed</span><span class="upload-history-detail-value text-danger" id="uploadDetailFailed">0</span></div>
+                              </div>
+                              <div class="alert alert-info small mt-3 mb-0 d-none" id="uploadDetailFailedUnavailable"></div>
+                          </div>
+                          <div class="modal-footer">
+                              <button type="button" class="btn btn-outline-danger btn-sm d-none" id="uploadDetailDownloadFailed"><i class="fas fa-file-excel me-1"></i>Download failed rows</button>
+                              <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+                          </div>
+                      </div>
                   </div>
               </div>
           </div>
@@ -778,6 +908,78 @@ document.addEventListener('DOMContentLoaded', () => {
             .replace(/'/g, '&#039;');
     }
 
+    const uploadHistoryBody = $('uploadHistoryTableBody');
+    if (uploadHistoryBody) {
+        uploadHistoryBody.addEventListener('click', event => {
+            if (event.target.closest('.btn-delete-history')) return;
+            const row = event.target.closest('.history-clickable-row');
+            if (!row) return;
+            const details = {
+                uploadDetailFile: row.dataset.fileName,
+                uploadDetailCategory: row.dataset.category,
+                uploadDetailUser: row.dataset.user,
+                uploadDetailTime: row.dataset.time,
+                uploadDetailTotal: row.dataset.total,
+                uploadDetailInserted: row.dataset.inserted,
+                uploadDetailSkipped: row.dataset.skipped,
+                uploadDetailFailed: row.dataset.failed
+            };
+            Object.entries(details).forEach(([id, value]) => {
+                const field = $(id);
+                if (field) field.textContent = value || '—';
+            });
+            const failedCount = Number(row.dataset.failed) || 0;
+            const hasFailedData = row.dataset.failedDataAvailable === '1';
+            const canDownloadFailedData = row.dataset.canDownloadFailed === '1';
+            const downloadButton = $('uploadDetailDownloadFailed');
+            const unavailableMessage = $('uploadDetailFailedUnavailable');
+            if (downloadButton) {
+                downloadButton.classList.toggle('d-none', failedCount === 0);
+                downloadButton.disabled = !hasFailedData || !canDownloadFailedData;
+                downloadButton.dataset.historyId = row.dataset.id || '';
+                downloadButton.dataset.fileName = row.dataset.fileName || 'Upload';
+            }
+            if (unavailableMessage) {
+                unavailableMessage.textContent = !hasFailedData
+                    ? 'Failed row details were not saved for this older upload.'
+                    : 'Only the uploader or an administrator can download these failed rows.';
+                unavailableMessage.classList.toggle('d-none', failedCount === 0 || (hasFailedData && canDownloadFailedData));
+            }
+            const modalElement = $('uploadHistoryDetailModal');
+            if (modalElement && window.bootstrap?.Modal) {
+                const modal = bootstrap.Modal.getInstance(modalElement) || new bootstrap.Modal(modalElement);
+                modal.show();
+            }
+        });
+    }
+
+    const uploadDetailDownloadButton = $('uploadDetailDownloadFailed');
+    if (uploadDetailDownloadButton) {
+        uploadDetailDownloadButton.addEventListener('click', async () => {
+            const id = uploadDetailDownloadButton.dataset.historyId;
+            if (!id || uploadDetailDownloadButton.disabled) return;
+            uploadDetailDownloadButton.disabled = true;
+            try {
+                const response = await fetch(`upload.php?action=get_upload_failed_rows&id=${encodeURIComponent(id)}`, {
+                    headers: {'Accept': 'application/json'}
+                });
+                const result = await response.json();
+                if (!response.ok || result.status !== 'success' || !Array.isArray(result.records) || !result.records.length) {
+                    throw new Error(result.message || 'Failed rows are not available for download.');
+                }
+                const fileBase = (uploadDetailDownloadButton.dataset.fileName || 'Upload')
+                    .replace(/\.[^/.]+$/, '')
+                    .replace(/[<>:"/\\|?*]+/g, '_')
+                    .slice(0, 100) || 'Upload';
+                downloadFailedRows(result.records, `${fileBase}_Failed_Rows.xlsx`);
+            } catch (error) {
+                alert(error.message || 'Could not download failed rows.');
+            } finally {
+                uploadDetailDownloadButton.disabled = false;
+            }
+        });
+    }
+
     async function refreshUploadHistoryTable() {
         try {
             const res = await fetch('upload.php?action=get_upload_history');
@@ -793,8 +995,10 @@ document.addEventListener('DOMContentLoaded', () => {
                     tbody.innerHTML = '<tr id="emptyHistoryRow"><td colspan="9" class="text-center text-secondary py-3" style="font-size: .78rem;">No recent upload history found.</td></tr>';
                 } else {
                     tbody.innerHTML = data.history.map(log => `
-                        <tr>
-                            <td class="text-truncate" style="max-width: 180px;" title="${escapeHtml(log.file_name)}">${escapeHtml(log.file_name)}</td>
+                        <tr class="history-clickable-row" data-id="${parseInt(log.id) || 0}" data-file-name="${escapeHtml(log.file_name)}" data-category="${escapeHtml(log.category)}" data-user="${escapeHtml(log.uploaded_by)}" data-time="${escapeHtml(log.upload_time_formatted)}" data-total="${parseInt(log.total_rows) || 0}" data-inserted="${parseInt(log.inserted_rows) || 0}" data-skipped="${parseInt(log.skipped_rows) || 0}" data-failed="${parseInt(log.failed_rows) || 0}" data-failed-data-available="${parseInt(log.failed_data_available) || 0}" data-can-download-failed="${parseInt(log.can_download_failed_data) || 0}">
+                            <td class="text-truncate" style="max-width: 180px;" title="Click to view upload details">
+                                <button type="button" class="history-file-link">${escapeHtml(log.file_name)}</button>
+                            </td>
                             <td><span class="badge bg-light text-dark border">${escapeHtml(log.category)}</span></td>
                             <td>${escapeHtml(log.uploaded_by)}</td>
                             <td>${escapeHtml(log.upload_time_formatted)}</td>
@@ -1660,7 +1864,8 @@ document.addEventListener('DOMContentLoaded', () => {
                     total_rows: total,
                     inserted_rows: success,
                     skipped_rows: skippedDups,
-                    failed_rows: fail
+                    failed_rows: fail,
+                    failed_data: failedRowsExportData
                 })
             });
             await refreshUploadHistoryTable();
@@ -2203,7 +2408,8 @@ document.addEventListener('DOMContentLoaded', () => {
             total_rows: r.ok + r.fail + (r.skipped || 0),
             inserted_rows: r.ok,
             skipped_rows: r.skipped || 0,
-            failed_rows: r.fail
+            failed_rows: r.fail,
+            failed_data: ledgerFailedExportData.filter(item => item.category === r.category && item.sheet === r.sheet)
         }));
 
         if (resultSummary.length > 1) {
@@ -2213,7 +2419,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 total_rows: totalSuccess + totalFailed + totalSkipped,
                 inserted_rows: totalSuccess,
                 skipped_rows: totalSkipped,
-                failed_rows: totalFailed
+                failed_rows: totalFailed,
+                failed_data: ledgerFailedExportData
             });
         }
 
