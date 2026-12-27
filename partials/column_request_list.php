@@ -10,22 +10,28 @@ $queueView = 'review'; ?>
 </div>
 <?php if (asset_draft_columns_installed($pdo)): ?><a class="btn btn-sm btn-outline-primary mb-3" href="asset_draft_columns.php">Review draft requests</a><?php endif; ?>
 <?php if ($reviewRequestId): ?><a class="btn btn-sm btn-outline-primary mb-3" href="?view=<?= $queueView ?>">All requests</a><?php endif; ?>
-<?php if (!$requests): ?><p class="border rounded bg-white p-3"><?= ($reviewRequestId ? 'This request is no longer pending.' : 'No pending asset column requests.') ?></p><?php endif; ?>
-<?php foreach ($requests as $request): $device = json_decode($request['asset_snapshot'], true, 512, JSON_THROW_ON_ERROR); $categoryFieldRequest = ($device['scope'] ?? '') === 'category_field'; ?>
+<?php if (!$requests): ?><p class="border rounded bg-white p-3"><?= ($reviewRequestId ? 'This request is no longer pending.' : 'No pending asset column or category requests.') ?></p><?php endif; ?>
+<?php foreach ($requests as $request): $device = json_decode($request['asset_snapshot'], true, 512, JSON_THROW_ON_ERROR); $categoryFieldRequest = ($device['scope'] ?? '') === 'category_field'; $categoryConfigRequest = ($device['scope'] ?? '') === 'category_config'; ?>
     <article class="column-card">
         <div class="column-heading">
-            <i class="fas fa-columns operation-icon" aria-hidden="true"></i>
-            <h2><?= $categoryFieldRequest ? 'Remove Add Asset field' : ($request['operation'] === 'add' ? 'Add' : 'Delete') . ' column' ?> · <?= $h($request['label']) ?></h2>
+            <i class="fas <?= $categoryConfigRequest ? 'fa-tags' : 'fa-columns' ?> operation-icon" aria-hidden="true"></i>
+            <h2><?= $categoryConfigRequest ? ucfirst($request['operation']) . ' category' : ($categoryFieldRequest ? 'Remove Add Asset field' : ($request['operation'] === 'add' ? 'Add' : 'Delete') . ' column') ?> · <?= $h($request['label']) ?></h2>
 
             <span>#<?= (int)$request['id'] ?> · <?= $h($request['requested_at']) ?></span>
         </div>
         <div class="column-details">
-            <div><strong>Company</strong><?= $h($companies[$device['company_code']] ?? $device['company_code']) ?></div>
+            <?php if ($categoryConfigRequest): ?><div><strong>Requested company</strong><?= $h($companies[$device['requested_company'] ?? ''] ?? ($device['requested_company'] ?? '—')) ?></div>
+            <div><strong>Category name</strong><?= $h($device['name'] ?? $request['label']) ?></div>
+            <div><strong>Slug / code</strong><?= $h($device['slug'] ?? '—') ?> · <?= $h($device['short_name'] ?: '—') ?></div>
+            <div><strong>Status</strong><?= $h(ucfirst($device['status'] ?? 'active')) ?></div>
+            <?php else: ?><div><strong>Company</strong><?= $h($companies[$device['company_code']] ?? $device['company_code']) ?></div>
             <div><strong>Product</strong><?= $categoryFieldRequest ? $h($device['category_name'] ?? $device['requested_category'] ?? 'Product category') . ' · All products in category' : $h($device['category_name'] ?? '') . ' · ' . $h($device['item_name'] ?? '') . ' ' . $h($device['brand_model'] ?? '') ?></div>
             <?php if (!$categoryFieldRequest): ?><div><strong>Purbani Serial</strong> <?= $h($device['purbani_serial_number'] ?: '—') ?></div>
             <div><strong>Product Serial</strong> <?= $h($device['prd_serial_number'] ?: '—') ?></div><?php endif; ?>
             <div><strong>Requested by</strong><?= $h($request['requester_name']) ?></div>
             <div><strong>Data type</strong><?= $categoryFieldRequest ? 'Product field' : $h($types[$request['field_type']] ?? 'Text') ?></div>
+            <?php endif; ?>
+            <?php if ($categoryConfigRequest): ?><div><strong>Requested by</strong><?= $h($request['requester_name']) ?></div><?php endif; ?>
             <?php if (!empty($request['position_after'])): $position = $request['position_after']; ?>
                 <div><strong>Placement</strong><?= $h($position === '__last__' ? 'End of asset form' : 'After ' . (asset_draft_position_options($device['slug'])[$position] ?? $position)) ?></div>
             <?php endif; ?>

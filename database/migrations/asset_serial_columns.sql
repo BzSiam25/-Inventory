@@ -1,6 +1,6 @@
 CREATE TABLE IF NOT EXISTS asset_serial_column_requests (
     id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
-    asset_id INT NOT NULL,
+    asset_id INT NULL,
     company_code VARCHAR(32) NOT NULL,
     asset_snapshot LONGTEXT NOT NULL CHECK (JSON_VALID(asset_snapshot)),
     operation ENUM('add','delete') NOT NULL,

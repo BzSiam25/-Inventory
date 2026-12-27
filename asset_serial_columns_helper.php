@@ -122,7 +122,7 @@ function asset_serial_column_stock_delete_request(PDO $pdo, int $stockId, string
     if (!$fieldId || $reason === '' || mb_strlen($reason) > 500) {
         throw new DomainException('Select a column and enter a reason of up to 500 characters.');
     }
-    $direct = is_super_admin();
+    $direct = false;
     $pdo->beginTransaction();
     try {
         $unit = asset_serial_column_stock_target($pdo, $stockId, $company, $category, true);
@@ -356,7 +356,7 @@ function asset_serial_column_asset_delete_request(PDO $pdo, int $assetId, string
     if (!preg_match('/^(asset|draft):[1-9][0-9]*$/', $fieldRef) || $reason === '' || mb_strlen($reason) > 500) {
         throw new DomainException('Select a column and enter a reason of up to 500 characters.');
     }
-    $direct = is_super_admin();
+    $direct = false;
     $pdo->beginTransaction();
     try {
         $asset = asset_serial_column_device($pdo, $assetId, true);
@@ -472,7 +472,7 @@ function asset_serial_column_submit(PDO $pdo, int $assetId, string $operation, a
 {
     if (!asset_serial_columns_installed($pdo) || empty($_SESSION['emp_id']) || !inventory_can_module($pdo, 'assets')) throw new DomainException('Asset field access is unavailable.');
     if (!in_array($operation, ['add','delete','value'], true)) throw new DomainException('Select a valid field action.');
-    $direct = is_super_admin();
+    $direct = is_super_admin() && $operation === 'add';
     $reason = asset_draft_read($input, 'reason');
     if ($operation !== 'value' && ((!$direct && $reason === '') || mb_strlen($reason) > 500)) throw new DomainException('Enter a reason of up to 500 characters.');
     $pdo->beginTransaction();
@@ -512,11 +512,84 @@ function asset_serial_column_submit(PDO $pdo, int $assetId, string $operation, a
             $reason,$actor,$_SESSION['name'] ?? $actor,$direct ? 'approved' : 'pending',$direct ? null : $key,$direct ? $actor : null,$direct ? $actor : null]);
         $id = (int)$pdo->lastInsertId();
         if ($direct && $targetField) asset_serial_column_retire($pdo, $assetId, $targetField);
+        if (!$direct && $operation !== 'value' && !create_notification(
+            $pdo,'Asset Column Request',($operation === 'delete' ? 'Delete' : 'Add') . ' Column request needs approval',
+            $asset['company_code'] . ' · ' . ($asset['purbani_serial_number'] ?: $asset['prd_serial_number']) . ' · ' . $label,
+            'AC-' . $id,'Asset Column Requests',$id,$_SESSION['name'] ?? $actor,
+            'asset_serial_columns.php?view=review&request=' . $id
+        )) throw new RuntimeException('The Super Admin notification could not be saved.');
         $pdo->commit();
         return $id;
     } catch (Throwable $error) {
         if ($pdo->inTransaction()) $pdo->rollBack();
         if ($error instanceof PDOException && (int)($error->errorInfo[1] ?? 0) === 1062) throw new DomainException('This asset already has a pending request for this field.');
+        throw $error;
+    }
+}
+
+function asset_category_change_request(PDO $pdo, string $operation, array $input): int
+{
+    if (empty($_SESSION['emp_id']) || !in_array($operation, ['add','delete'], true) || !asset_serial_columns_installed($pdo)) {
+        throw new DomainException('Category approval setup is unavailable.');
+    }
+    $reason = trim((string)($input['reason'] ?? ''));
+    if ($reason === '' || mb_strlen($reason) > 500) throw new DomainException('Enter a reason of up to 500 characters.');
+    $pdo->beginTransaction();
+    try {
+        if ($operation === 'add') {
+            $name = trim((string)($input['name'] ?? ''));
+            $slug = trim((string)($input['slug'] ?? ''));
+            $shortName = strtoupper(trim((string)($input['unique_code'] ?? '')));
+            $iconClass = trim((string)($input['icon_class'] ?? 'fas fa-tags')) ?: 'fas fa-tags';
+            $iconPath = category_icon_path($input['icon_path'] ?? '') ?: null;
+            $status = ($input['status'] ?? 'active') === 'inactive' ? 'inactive' : 'active';
+            if ($name === '' || mb_strlen($name) > 100) throw new DomainException('Enter a category name up to 100 characters.');
+            if ($slug === '') $slug = strtolower(trim(preg_replace('/[^a-z0-9]+/i', '-', $name), '-'));
+            if (!preg_match('/^[a-z0-9][a-z0-9_-]{0,99}$/D', $slug)) throw new DomainException('Enter a valid category slug.');
+            $duplicate = $pdo->prepare('SELECT 1 FROM categories WHERE LOWER(slug)=LOWER(?) OR LOWER(name)=LOWER(?) LIMIT 1');
+            $duplicate->execute([$slug,$name]);
+            if ($duplicate->fetchColumn()) throw new DomainException('A category with this name or slug already exists.');
+            $snapshot = ['scope'=>'category_config','operation'=>'add','name'=>$name,'slug'=>$slug,'short_name'=>$shortName,
+                'icon_class'=>$iconClass,'icon_path'=>$iconPath,'status'=>$status,
+                'requested_company'=>(string)($input['company'] ?? '')];
+            $fieldKey = 'category:' . substr(hash('sha256',strtolower($slug)),0,32);
+            $label = $name;
+            $pendingKey = 'category-add:' . substr(hash('sha256',strtolower($slug)),0,32);
+        } else {
+            $categoryId = filter_var($input['category_id'] ?? null, FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
+            if (!$categoryId) throw new DomainException('Select a valid category.');
+            $query = $pdo->prepare('SELECT id,name,slug,short_name,icon_class,icon_path,status FROM categories WHERE id=? FOR UPDATE');
+            $query->execute([$categoryId]);
+            $category = $query->fetch(PDO::FETCH_ASSOC);
+            if (!$category) throw new DomainException('This category is no longer available.');
+            $snapshot = ['scope'=>'category_config','operation'=>'delete','category_id'=>(int)$category['id'],
+                'name'=>$category['name'],'slug'=>$category['slug'],'short_name'=>$category['short_name'],
+                'icon_class'=>$category['icon_class'],'icon_path'=>$category['icon_path'],'status'=>$category['status'],
+                'requested_company'=>(string)($input['company'] ?? '')];
+            $fieldKey = 'category-delete:' . (int)$category['id'];
+            $label = $category['name'];
+            $pendingKey = 'category-delete:' . (int)$category['id'];
+        }
+        $pending = $pdo->prepare("SELECT 1 FROM asset_serial_column_requests WHERE company_code='GLOBAL' AND operation=? AND field_key=? AND status='pending' LIMIT 1 FOR UPDATE");
+        $pending->execute([$operation,$fieldKey]);
+        if ($pending->fetchColumn()) throw new DomainException('A request for this category is already pending.');
+        $actor = (string)$_SESSION['emp_id'];
+        $insert = $pdo->prepare("INSERT INTO asset_serial_column_requests (asset_id,company_code,asset_snapshot,operation,field_key,label,field_type,
+            reason,requested_by,requester_name,status,pending_key,decided_at,decided_by)
+            VALUES (NULL,'GLOBAL',?,?,?,?,'text',?,?,?,?,?,IF(? IS NULL,NULL,NOW()),?)");
+        $insert->execute([json_encode($snapshot,JSON_THROW_ON_ERROR),$operation,$fieldKey,$label,$reason,$actor,$_SESSION['name'] ?? $actor,
+            'pending',$pendingKey,null,null]);
+        $id = (int)$pdo->lastInsertId();
+        if (!create_notification($pdo,'Category Request',($operation === 'add' ? 'Add' : 'Delete') . ' category request needs approval',
+            $label . ' · ' . $reason,'CR-' . $id,'Category Requests',$id,$_SESSION['name'] ?? $actor,
+            'asset_serial_columns.php?view=review&request=' . $id)) {
+            throw new RuntimeException('The Super Admin notification could not be saved.');
+        }
+        $pdo->commit();
+        return $id;
+    } catch (Throwable $error) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        if ($error instanceof PDOException && (int)($error->errorInfo[1] ?? 0) === 1062) throw new DomainException('A request for this category is already pending.');
         throw $error;
     }
 }
@@ -535,14 +608,16 @@ function asset_serial_column_decide(PDO $pdo, int $id, string $decision, string 
     $initial = $target->fetch(PDO::FETCH_ASSOC);
     if (!$initial) throw new DomainException('This request is unavailable or already reviewed.');
     $initialSnapshot = json_decode($initial['asset_snapshot'],true,512,JSON_THROW_ON_ERROR);
+    $categoryConfigScope = ($initialSnapshot['scope'] ?? '') === 'category_config';
     $categoryFieldScope = ($initialSnapshot['scope'] ?? '') === 'category_field';
     if ($decision === 'approved' && $categoryFieldScope) ensure_asset_entry_column_visibility($pdo);
     $assetId = (int)$initial['asset_id'];
     $stockId = (int)($initial['stock_in_id'] ?? 0);
+    $categoryIconToCleanup = null;
     $pdo->beginTransaction();
     try {
         $asset = null;
-        if ($decision === 'approved' && !$categoryFieldScope) {
+        if ($decision === 'approved' && !$categoryFieldScope && !$categoryConfigScope) {
             $asset = $assetId ? asset_serial_column_device($pdo, $assetId, true)
                 : asset_serial_column_stock_snapshot(asset_serial_column_stock_target($pdo, $stockId, $initial['company_code'], '', true));
         }
@@ -550,7 +625,77 @@ function asset_serial_column_decide(PDO $pdo, int $id, string $decision, string 
         $lookup->execute([$id]);
         $request = $lookup->fetch(PDO::FETCH_ASSOC);
         if (!$request || $request['status'] !== 'pending' || (int)$request['asset_id'] !== $assetId) throw new DomainException('This request changed or was already reviewed. Refresh the page.');
-        if ($decision === 'approved' && $categoryFieldScope) {
+        if ($decision === 'approved' && $categoryConfigScope) {
+            if (($request['asset_snapshot'] ?? '') !== ($initial['asset_snapshot'] ?? '') || $request['company_code'] !== 'GLOBAL'
+                || !in_array($request['operation'], ['add','delete'], true) || $request['operation'] !== ($initialSnapshot['operation'] ?? '')) {
+                throw new DomainException('This category request changed. Refresh the queue and review it again.');
+            }
+            if ($request['operation'] === 'add') {
+                $duplicate = $pdo->prepare('SELECT 1 FROM categories WHERE LOWER(slug)=LOWER(?) OR LOWER(name)=LOWER(?) LIMIT 1');
+                $duplicate->execute([(string)$initialSnapshot['slug'],(string)$initialSnapshot['name']]);
+                if ($duplicate->fetchColumn()) throw new DomainException('A category with this name or slug already exists. Reject this request and ask for a new one.');
+                $create = $pdo->prepare('INSERT INTO categories (name,slug,icon_class,status,short_name,icon_path) VALUES (?,?,?,?,?,?)');
+                $create->execute([$initialSnapshot['name'],$initialSnapshot['slug'],$initialSnapshot['icon_class'],$initialSnapshot['status'],
+                    $initialSnapshot['short_name'] ?: null,category_icon_path($initialSnapshot['icon_path'] ?? '') ?: null]);
+                $createdSlug = (string)$initialSnapshot['slug'];
+            } else {
+                $categoryId = (int)($initialSnapshot['category_id'] ?? 0);
+                $category = $pdo->prepare('SELECT id,name,slug,icon_path FROM categories WHERE id=? FOR UPDATE');
+                $category->execute([$categoryId]);
+                $current = $category->fetch(PDO::FETCH_ASSOC);
+                if (!$current || $current['name'] !== $initialSnapshot['name'] || $current['slug'] !== $initialSnapshot['slug']) {
+                    throw new DomainException('This category changed. Refresh the queue and review it again.');
+                }
+                $usage = 0;
+                $references = $pdo->prepare("SELECT TABLE_NAME,COLUMN_NAME FROM information_schema.KEY_COLUMN_USAGE
+                    WHERE CONSTRAINT_SCHEMA=DATABASE() AND REFERENCED_TABLE_NAME='categories' AND REFERENCED_COLUMN_NAME='id'");
+                $references->execute();
+                foreach ($references->fetchAll(PDO::FETCH_ASSOC) as $reference) {
+                    $tableName=(string)$reference['TABLE_NAME']; $columnName=(string)$reference['COLUMN_NAME'];
+                    if (!preg_match('/^[a-zA-Z0-9_]+$/D',$tableName) || !preg_match('/^[a-zA-Z0-9_]+$/D',$columnName)) continue;
+                    $count=$pdo->prepare("SELECT COUNT(*) FROM `$tableName` WHERE `$columnName`=?");
+                    $count->execute([$categoryId]); $usage+=(int)$count->fetchColumn();
+                }
+                $categoryTable=get_table_for_category($pdo,(string)$current['slug']);
+                if (preg_match('/^[a-z][a-z0-9_]*$/D',$categoryTable)) {
+                    $exists=$pdo->prepare("SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=?");
+                    $exists->execute([$categoryTable]);
+                    if ($exists->fetchColumn()) {
+                        $rows=(int)$pdo->query("SELECT COUNT(*) FROM `$categoryTable`")->fetchColumn();
+                        $usage+=$rows;
+                    }
+                }
+                foreach ([['asset_entry_drafts','category_id',$categoryId],['custom_columns','category_slug',(string)$current['slug']],
+                    ['asset_entry_hidden_columns','category_slug',(string)$current['slug']]] as [$tableName,$columnName,$value]) {
+                    $hasColumn=$pdo->prepare('SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? AND COLUMN_NAME=?');
+                    $hasColumn->execute([$tableName,$columnName]);
+                    if (!$hasColumn->fetchColumn()) continue;
+                    if ($tableName === 'asset_entry_drafts') {
+                        $count=$pdo->prepare('SELECT COUNT(*) FROM asset_entry_drafts WHERE category_id=?');
+                        $count->execute([$value]);
+                    } else {
+                        $count=$pdo->prepare("SELECT COUNT(*) FROM `$tableName` WHERE REPLACE(LOWER(`$columnName`),'-','_')=REPLACE(LOWER(?),'-','_')");
+                        $count->execute([$value]);
+                    }
+                    $usage+=(int)$count->fetchColumn();
+                }
+                $catalogTable=$pdo->prepare("SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='stock_catalog'");
+                $catalogTable->execute();
+                if ($catalogTable->fetchColumn()) {
+                    $catalogColumns=$pdo->query("SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='stock_catalog'")->fetchAll(PDO::FETCH_COLUMN);
+                    $categoryColumns=array_values(array_intersect(['category','category_name','product_category'], $catalogColumns));
+                    foreach ($categoryColumns as $categoryColumn) {
+                        $count=$pdo->prepare("SELECT COUNT(*) FROM stock_catalog WHERE REPLACE(REPLACE(LOWER(`$categoryColumn`),'-','_'),' ','_')
+                            IN (REPLACE(REPLACE(LOWER(?),'-','_'),' ','_'),REPLACE(REPLACE(LOWER(?),'-','_'),' ','_'),REPLACE(REPLACE(LOWER(?),'-','_'),' ','_'))");
+                        $count->execute([(string)$current['slug'],(string)$current['name'],(string)($initialSnapshot['short_name'] ?? '')]);
+                        $usage+=(int)$count->fetchColumn();
+                    }
+                }
+                if ($usage > 0) throw new DomainException('This category still has inventory or history records. Keep it and mark it inactive instead.');
+                $categoryIconToCleanup=category_icon_path($current['icon_path'] ?? '');
+                $pdo->prepare('DELETE FROM categories WHERE id=?')->execute([$categoryId]);
+            }
+        } elseif ($decision === 'approved' && $categoryFieldScope) {
             if (($request['asset_snapshot'] ?? '') !== ($initial['asset_snapshot'] ?? '') || $request['company_code'] !== $initial['company_code']
                 || $request['field_key'] !== ($initialSnapshot['field_key'] ?? '')
                 || get_table_for_category($pdo,(string)($initialSnapshot['requested_category'] ?? '')) !== ($initialSnapshot['category_slug'] ?? '')) {
@@ -591,19 +736,28 @@ function asset_serial_column_decide(PDO $pdo, int $id, string $decision, string 
                 ->execute([$reason,$id]);
         }
         $identity = json_decode($request['asset_snapshot'], true, 512, JSON_THROW_ON_ERROR);
+        $categoryConfigScope = ($identity['scope'] ?? '') === 'category_config';
         $message = $request['label'] . ' · ' . (($identity['scope'] ?? '') === 'category_field'
             ? ($identity['category_name'] ?? $identity['requested_category'] ?? 'Product category')
-            : ($identity['purbani_serial_number'] ?: $identity['prd_serial_number']));
+            : ($categoryConfigScope ? 'Product category' : ($identity['purbani_serial_number'] ?: $identity['prd_serial_number'])));
         if ($decision === 'rejected') $message .= ' · ' . $reason;
-        if (!create_notification($pdo, 'Column decision', 'Column request ' . $decision, $message,
-            'ACD-' . $id, 'Column Decisions', $id, $request['requester_name'],
+        $decisionTitle=$categoryConfigScope?'Category request ':'Column request ';
+        if (!create_notification($pdo, $categoryConfigScope?'Category decision':'Column decision', $decisionTitle . $decision, $message,
+            ($categoryConfigScope?'CRD-':'ACD-') . $id, $categoryConfigScope?'Category Decisions':'Column Decisions', $id, $request['requester_name'],
             'asset_serial_columns.php?view=mine&request=' . $id)) {
             throw new RuntimeException('Could not notify the column requester.');
+        }
+        if ($categoryConfigScope) {
+            $pdo->prepare("UPDATE notifications SET is_read=1 WHERE module='Category Requests' AND related_id=?")->execute([$id]);
         }
         if ($stockId) {
             $pdo->prepare("UPDATE notifications SET is_read=1 WHERE module='Asset Column Requests' AND related_id=?")->execute([$id]);
         }
         $pdo->commit();
+        if ($categoryConfigScope && $decision === 'approved' && $request['operation'] === 'add') ensure_category_table_exists($pdo,$createdSlug);
+        elseif ($categoryConfigScope && (($decision === 'approved' && $request['operation'] === 'delete') || ($decision === 'rejected' && $request['operation'] === 'add'))) {
+            cleanup_unsaved_category_icon($pdo,$categoryIconToCleanup ?: ($initialSnapshot['icon_path'] ?? null));
+        }
     } catch (Throwable $error) {
         if ($pdo->inTransaction()) $pdo->rollBack();
         throw $error;

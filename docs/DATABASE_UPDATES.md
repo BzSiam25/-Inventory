@@ -9,6 +9,7 @@ Back up the target database outside the web root. Restore the backup to an isola
 | Add Asset assignments | [asset_assignment_approvals.sql](../database/migrations/asset_assignment_approvals.sql) | Configure a persistent `ASSET_APPROVAL_PAYLOAD_KEY` of at least 32 characters on the server. Confirm the Super Admin can open Asset Approvals. |
 | Registered device fields | [asset_serial_columns.sql](../database/migrations/asset_serial_columns.sql) | Verify `asset_serial_column_requests` exists. |
 | Stock In fields | [asset_serial_columns_stock_in.sql](../database/migrations/asset_serial_columns_stock_in.sql) after the registered device script | Verify nullable `asset_id`, `stock_in_id`, placement and pending uniqueness on the same table. |
+| Category add/delete approvals | [asset_category_approval.sql](../database/migrations/asset_category_approval.sql) after the registered device script | Verify `asset_serial_column_requests.asset_id` allows `NULL`; category requests use a global queue row and are applied only after Super Admin approval. This is already included in the Stock In migration. |
 | Transfers and upgrades | [inventory_operation_approvals.sql](../database/migrations/inventory_operation_approvals.sql) | Confirm the InnoDB queue exists and the reviewer can see a test request in QA. |
 | Optional saved drafts | [asset_draft_columns.sql](../database/migrations/asset_draft_columns.sql) | Enables `asset_entry_drafts` and `asset_draft_column_requests` for installations using drafts. |
 

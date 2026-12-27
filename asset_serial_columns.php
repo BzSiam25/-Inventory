@@ -105,9 +105,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             exit;
         } else {
             $action = asset_draft_read($_POST, 'operation');
-            asset_serial_column_submit($pdo, $assetId, $action, $_POST);
+            $requestId=asset_serial_column_submit($pdo, $assetId, $action, $_POST);
             $_SESSION['asset_serial_column_notice'] = ['success', $action === 'value' ? 'Field value saved.'
-                : ($super ? ($action === 'add' ? 'Field added to this asset.' : 'Field removed from this asset.') : 'Request sent to Super Admin.')];
+                : ($action === 'delete' ? "Delete request sent to Super Admin for approval. Reference #$requestId."
+                    : ($super ? 'Field added to this asset.' : "Add request sent to Super Admin for approval. Reference #$requestId."))];
         }
         header('Location: asset_serial_columns.php?' . http_build_query($review ? ['view'=>'review'] : ['asset'=>$assetId,'mode'=>$mode]), true, 303);
         exit;
@@ -124,7 +125,7 @@ $page = max(1, min(10000, (int)($_GET['page'] ?? 1)));
 if ($installed && $mine) {
     $offset = ($page - 1) * 25;
     $params = [(string)$_SESSION['emp_id'], $company];
-    $scope = 'requested_by=? AND company_code=?';
+    $scope = "requested_by=? AND (company_code=? OR (company_code='GLOBAL' AND JSON_UNQUOTE(JSON_EXTRACT(asset_snapshot,'$.scope'))='category_config'))";
     $statusCounts = ['pending'=>0, 'approved'=>0, 'rejected'=>0];
     $count = $pdo->prepare("SELECT status, COUNT(*) FROM asset_serial_column_requests WHERE $scope GROUP BY status");
     $count->execute($params);
@@ -184,9 +185,9 @@ if ($installed && $mine) {
 }
 $h = static fn($value): string => htmlspecialchars((string)$value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 $assetUrl = static fn(int $id): string => 'asset_serial_columns.php?' . http_build_query(['asset'=>$id,'mode'=>$mode]);
-$page_title = $mine ? 'My Column Requests' : ($review ? 'Column Requests' : 'Asset Columns');
+$page_title = $mine ? 'My Column & Category Requests' : ($review ? 'Column & Category Requests' : 'Asset Columns');
 $page_icon = 'fas fa-columns';
-$page_subtitle = $review ? 'Review field changes for Stock In units and registered assets.' : 'Manage extra fields for a specific serial number.';
+$page_subtitle = $review ? 'Review category and field change requests.' : 'Manage extra fields for a specific serial number.';
 if ($mine) $page_subtitle = 'Track your requests and open approved fields.';
 $types = ['text'=>'Text','number'=>'Number','date'=>'Date'];
 $csrf = $h($_SESSION['asset_serial_columns_csrf']);
@@ -216,7 +217,7 @@ if ($installed && ($review || $mine)) {
 <main class="col-md-9 col-lg-10<?= $review ? ' premium-admin-page admin-approvals' : '' ?>">
     <?php require __DIR__ . '/header.php'; ?>
     <div class="<?= $review ? 'approval-queue' : 'p-3 p-lg-4 mx-auto' ?>" style="max-width:1200px">
-        <?php if ($notice): ?><p class="alert alert-<?= $h($notice[0]) ?>" role="status"><?= $h($notice[1]) ?></p><?php endif; ?>
+        <?php if ($notice): ?><div id="columnActionToast" class="alert alert-<?= $h($notice[0]) ?> shadow position-fixed top-0 end-0 m-3" style="z-index:2055;max-width:min(440px,calc(100vw - 2rem))" role="status"><?= $h($notice[1]) ?></div><?php endif; ?>
         <?php if (!$installed): ?><p class="alert alert-warning">The registered asset column migration is required.</p>
         <?php elseif ($review || $mine): ?>
             <section id="columnQueue"><?php require __DIR__ . '/partials/column_request_list.php'; ?></section>
@@ -367,8 +368,8 @@ if ($installed && ($review || $mine)) {
                                     <summary class="small text-danger">Delete Column</summary>
                                     <form method="post" class="mt-2 d-flex flex-wrap align-items-end gap-2">
                                         <input type="hidden" name="csrf" value="<?= $csrf ?>"><input type="hidden" name="field" value="<?= $h($field['field_ref']) ?>"><input type="hidden" name="operation" value="delete">
-                                        <?php if (!$super): ?><label class="flex-grow-1">Reason<input name="reason" class="form-control form-control-sm" maxlength="500" required></label><?php endif; ?>
-                                        <button class="btn btn-sm btn-outline-danger"><?= $super ? 'Delete this field' : 'Request Delete Column' ?></button>
+                                        <label class="flex-grow-1">Why remove this field?<input name="reason" class="form-control form-control-sm" maxlength="500" required></label>
+                                        <button class="btn btn-sm btn-outline-danger">Send delete request</button>
                                     </form>
                                 </details>
                             </div>
