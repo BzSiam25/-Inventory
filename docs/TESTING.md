@@ -194,9 +194,9 @@ The QA runner generates the rendered HTML required by the layout tests. Keep tho
 
 The [required-field integration test](../tests/asset_entry_required_fields.php) checks active fields across configured product categories, including custom fields and System Info. It checks that blank values are rejected, zero is accepted, and the Printer assignment type determines whether employee or department fields are required. Eligible fields hidden for the selected category and office are excluded from validation.
 
-The `manage-fields` browser workflow checks that active fields carry a `*` and are required, verifies the Printer assignment switch, and checks that a hidden Server field becomes required again when restored.
+The `manage-fields` browser workflow checks that active fields carry a `*` and are required, verifies the Printer assignment switch, and confirms Server Add exposes the per-stock Add Column dialog and Delete Column route instead of the retired category-wide visibility dialog.
 
-For a manual regression pass, follow one synthetic asset from requisition through partial and final receipt, Stock Out, internal handover and office transfer. Check the requisition link in Purchase History, the previous holder and custody dates in Product Journey, and the selected rows and columns in All Table Data exports. In Add Asset, hide an eligible field, reload, restore it and confirm its saved value remains visible in Edit and View. Record Pass, Fail and any missing prerequisites separately.
+For a manual regression pass, follow one synthetic asset from requisition through partial and final receipt, Stock Out, internal handover and office transfer. Check the requisition link in Purchase History, the previous holder and custody dates in Product Journey, and the selected rows and columns in All Table Data exports. In Add Asset, verify the per-stock Add Column dialog and confirm Delete Column opens column management for the selected unit. Record Pass, Fail and any missing prerequisites separately.
 
 ## Current CI scope
 
