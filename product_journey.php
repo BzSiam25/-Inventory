@@ -353,6 +353,69 @@ if ($search_term !== '') {
             </section>
             <?php endif; ?>
 
+            <?php
+              $qrVersions = $journey['qr_versions'] ?? [];
+              if (!$qrVersions && !empty($id['asset_id'])) {
+                  $legacyQr = stock_in_qr_latest_for_assets($pdo, [[
+                      'id' => $id['asset_id'], 'company_code' => $id['company_code'],
+                      'purbani_serial_number' => $id['purbani_serial_number'],
+                      'prd_serial_number' => $id['prd_serial_number'],
+                  ]], (string)$id['company_code']);
+                  if (isset($legacyQr[(int)$id['asset_id']])) {
+                      $qrVersions[] = [
+                          'id' => $legacyQr[(int)$id['asset_id']]['id'], 'version_no' => 1,
+                          'event_type' => 'initial', 'source_stock_in_id' => $legacyQr[(int)$id['asset_id']]['id'],
+                          'created_at' => '', 'snapshot' => [
+                              'asset_tag' => $id['purbani_serial_number'], 'product_serial' => $id['prd_serial_number'],
+                              'category' => $id['category_name'], 'brand_model' => $id['brand_model'],
+                              'configuration' => [['label' => 'Specification', 'value' => $legacyQr[(int)$id['asset_id']]['unit']['specification']]],
+                          ],
+                      ];
+                  }
+              }
+            ?>
+            <section class="card-custom journey-qr-card" aria-labelledby="journeyQrHistoryTitle">
+              <div class="card-custom-header">
+                <span id="journeyQrHistoryTitle"><i class="fas fa-qrcode text-primary me-2" aria-hidden="true"></i>Device QR history</span>
+                <span class="text-muted small"><?= count($qrVersions) ?> version<?= count($qrVersions) === 1 ? '' : 's' ?></span>
+              </div>
+              <div class="card-custom-body">
+                <?php if (!$qrVersions): ?>
+                  <p class="text-muted small mb-0">No device QR has been generated for this asset yet.</p>
+                <?php else: ?>
+                  <div class="d-grid gap-3">
+                    <?php foreach ($qrVersions as $qrIndex => $qrVersion):
+                      $isCurrentQr = $qrIndex === count($qrVersions) - 1;
+                      $isLegacyQr = !empty($qrVersion['source_stock_in_id']);
+                      $qrHref = $isLegacyQr
+                          ? 'stock_in_qr.php?id=' . (int)$qrVersion['source_stock_in_id']
+                          : 'asset_qr.php?version_id=' . (int)$qrVersion['id'];
+                      $qrImage = $qrHref . '&format=preview';
+                      $qrSnapshot = $qrVersion['snapshot'] ?? [];
+                    ?>
+                      <article class="d-flex gap-3 align-items-start border rounded-3 p-2">
+                        <a href="<?= htmlspecialchars($qrHref, ENT_QUOTES) ?>" target="_blank" rel="noopener" aria-label="Open device QR version <?= (int)$qrVersion['version_no'] ?>">
+                          <img src="<?= htmlspecialchars($qrImage, ENT_QUOTES) ?>" width="82" height="82" loading="lazy" alt="QR version <?= (int)$qrVersion['version_no'] ?>">
+                        </a>
+                        <div class="small min-w-0">
+                          <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                            <strong>QR v<?= (int)$qrVersion['version_no'] ?></strong>
+                            <?php if ($isCurrentQr): ?><span class="badge bg-success-subtle text-success">Current</span><?php else: ?><span class="badge bg-secondary-subtle text-secondary">Previous</span><?php endif; ?>
+                          </div>
+                          <div><?= $qrVersion['event_type'] === 'upgrade' ? 'After asset upgrade' : 'Original device QR' ?></div>
+                          <?php if (!empty($qrVersion['created_at'])): ?><div class="text-muted"><?= htmlspecialchars((string)$qrVersion['created_at']) ?></div><?php endif; ?>
+                          <?php foreach (($qrSnapshot['configuration'] ?? []) as $spec): ?>
+                            <?php if (trim((string)($spec['value'] ?? '')) !== ''): ?><div class="text-muted"><?= htmlspecialchars((string)$spec['label']) ?>: <?= htmlspecialchars((string)$spec['value']) ?></div><?php endif; ?>
+                          <?php endforeach; ?>
+                          <a class="d-inline-block mt-1" href="<?= htmlspecialchars($qrHref, ENT_QUOTES) ?>" target="_blank" rel="noopener">Open QR label</a>
+                        </div>
+                      </article>
+                    <?php endforeach; ?>
+                  </div>
+                <?php endif; ?>
+              </div>
+            </section>
+
             <!-- Attached Documents Card (Always rendered so Documents tab shows auto-linked invoices + optional attach) -->
             <?php
               $journey_docs = $journey['stock_in_documents'] ?? [];

@@ -12,6 +12,8 @@ function asset_upgrade_install_schema(PDO $pdo): void
             $pdo->exec($sql);
         }
     }
+    require_once __DIR__ . '/asset_qr_helper.php';
+    asset_qr_install_schema($pdo);
 }
 
 function asset_upgrade_types(): array
@@ -552,6 +554,8 @@ function asset_upgrade_confirm(PDO $pdo, string $office, array $input, string $e
             }
         }
         asset_upgrade_save_specs($pdo, $plan['asset'], $plan['changes'], $office);
+        require_once __DIR__ . '/asset_qr_helper.php';
+        asset_qr_record_upgrade($pdo, $plan['asset'], $id, $employee, $now);
         if ($own) $pdo->commit();
         return $id;
     } catch (Throwable $error) {

@@ -1,6 +1,9 @@
 <?php
 require_once __DIR__ . '/custom_columns_helper.php';
 require_once __DIR__ . '/notification_helper.php';
+require_once __DIR__ . '/asset_entry_columns.php';
+require_once __DIR__ . '/asset_view_fields_helper.php';
+require_once __DIR__ . '/asset_system_info_helper.php';
 
 function asset_serial_columns_installed(PDO $pdo): bool
 {
@@ -111,6 +114,69 @@ function asset_serial_column_stock_request(PDO $pdo, int $stockId, string $compa
     }
 }
 
+function asset_serial_column_stock_delete_request(PDO $pdo, int $stockId, string $company, string $category, array $input): int
+{
+    if (empty($_SESSION['emp_id'])) throw new DomainException('Sign in before requesting a column deletion.');
+    $fieldId = filter_var($input['field'] ?? null, FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
+    $reason = asset_draft_read($input, 'draft_reason');
+    if (!$fieldId || $reason === '' || mb_strlen($reason) > 500) {
+        throw new DomainException('Select a column and enter a reason of up to 500 characters.');
+    }
+    $direct = is_super_admin();
+    $pdo->beginTransaction();
+    try {
+        $unit = asset_serial_column_stock_target($pdo, $stockId, $company, $category, true);
+        $fields = asset_serial_stock_fields($pdo, [$stockId], $unit['company_code'])[$stockId] ?? [];
+        $target = null;
+        foreach ($fields as $field) {
+            if ((int)$field['id'] === (int)$fieldId) { $target = $field; break; }
+        }
+        if (!$target) throw new DomainException('The selected column is no longer active for this stock unit.');
+        $pending = $pdo->prepare("SELECT 1 FROM asset_serial_column_requests WHERE stock_in_id=? AND target_field_id=?
+            AND operation='delete' AND status='pending' LIMIT 1");
+        $pending->execute([$stockId, $fieldId]);
+        if ($pending->fetchColumn()) throw new DomainException('A delete request for this column is already pending.');
+
+        $snapshot = asset_serial_column_stock_snapshot($unit);
+        $actor = (string)$_SESSION['emp_id'];
+        $pendingKey = $direct ? null : 'delete:' . $target['field_key'];
+        $insert = $pdo->prepare("INSERT INTO asset_serial_column_requests (asset_id,stock_in_id,company_code,asset_snapshot,operation,field_key,label,
+            field_type,target_field_id,reason,requested_by,requester_name,status,pending_key,decided_at,decided_by)
+            VALUES (NULL,?,?,?,?,? ,? ,? ,?,?,?,?,?,?,IF(? IS NULL,NULL,NOW()),?)");
+        $insert->execute([$stockId,$unit['company_code'],json_encode($snapshot,JSON_THROW_ON_ERROR),'delete',$target['field_key'],$target['label'],
+            $target['field_type'],$fieldId,$reason,$actor,$_SESSION['name'] ?? $actor,$direct ? 'approved' : 'pending',$pendingKey,
+            $direct ? $actor : null,$direct ? $actor : null]);
+        $requestId = (int)$pdo->lastInsertId();
+        if ($direct) {
+            asset_serial_stock_column_retire($pdo, $stockId, $unit['company_code'], (int)$fieldId);
+        } elseif (!create_notification(
+            $pdo, 'Asset Column Request', 'Delete Column request needs approval',
+            $unit['company_code'] . ' · ' . $unit['purbani_serial_number'] . ' · ' . $target['label'],
+            'AC-' . $requestId, 'Asset Column Requests', $requestId, $_SESSION['name'] ?? $actor,
+            'asset_serial_columns.php?view=review&request=' . $requestId
+        )) {
+            throw new RuntimeException('The Super Admin notification could not be saved.');
+        }
+        $pdo->commit();
+        return $requestId;
+    } catch (Throwable $error) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        if ($error instanceof PDOException && (int)($error->errorInfo[1] ?? 0) === 1062) {
+            throw new DomainException('A delete request for this column is already pending.');
+        }
+        throw $error;
+    }
+}
+
+function asset_serial_stock_column_retire(PDO $pdo, int $stockId, string $company, int $fieldId): void
+{
+    $retire = $pdo->prepare("UPDATE asset_serial_column_requests SET retired_at=NOW()
+        WHERE id=? AND stock_in_id=? AND company_code=? AND asset_id IS NULL AND operation='add'
+          AND status='approved' AND retired_at IS NULL");
+    $retire->execute([$fieldId,$stockId,$company]);
+    if ($retire->rowCount() !== 1) throw new DomainException('The stock column was changed or already removed. Refresh and review it again.');
+}
+
 function asset_serial_column_stock_snapshot(array $unit): array
 {
     return array_intersect_key($unit, array_flip(['company_code','category_id','category_name','brand_model','purbani_serial_number','prd_serial_number']))
@@ -121,12 +187,223 @@ function asset_serial_stock_fields(PDO $pdo, array $stockIds, string $company): 
 {
     if (!$stockIds || !asset_serial_stock_columns_installed($pdo)) return [];
     $marks = implode(',', array_fill(0, count($stockIds), '?'));
-    $query = $pdo->prepare("SELECT id,stock_in_id,field_key,label,field_type,position_after FROM asset_serial_column_requests
-        WHERE company_code=? AND stock_in_id IN ($marks) AND asset_id IS NULL AND operation='add' AND status='approved' ORDER BY id");
+    $query = $pdo->prepare("SELECT id,CONCAT('stock:',id) AS field_ref,stock_in_id,field_key,label,field_type,position_after FROM asset_serial_column_requests
+        WHERE company_code=? AND stock_in_id IN ($marks) AND asset_id IS NULL AND operation='add' AND status='approved'
+          AND retired_at IS NULL ORDER BY id");
     $query->execute([$company, ...$stockIds]);
     $byStock = [];
     foreach ($query->fetchAll(PDO::FETCH_ASSOC) as $row) $byStock[(int)$row['stock_in_id']][] = $row;
     return $byStock;
+}
+
+function asset_serial_category_field_catalog(PDO $pdo, string $company, string $category): array
+{
+    if ($company === '' || !check_company_access($company)) return [];
+    $table = get_table_for_category($pdo, $category);
+    if (!preg_match('/^[a-z][a-z0-9_]*$/D', $table)) return [];
+    $fields = asset_entry_field_labels($category);
+    $generatedLabels = ['serial_no'=>'Serial No.','purbani_serial_number'=>'Purbani Serial Number','item_name'=>'Item Name'];
+    foreach (asset_ledger_generated_fields() as $key => $_value) {
+        $fields[$key] ??= $generatedLabels[$key] ?? ucwords(str_replace('_',' ',$key));
+    }
+    foreach (asset_system_info_category_fields($table) as $key => $label) $fields['system_info_' . $key] = $label;
+    foreach (get_custom_columns($pdo, $table, $company, true) as $column) {
+        $prefix = ($column['entry_section'] ?? '') === 'system_info' ? 'system_info_' : '';
+        $fields[$prefix . $column['column_name']] = $column['label'];
+    }
+    $hidden = asset_entry_hidden_columns($pdo, $table, $company);
+    natcasesort($fields);
+    $result = [];
+    foreach ($fields as $key => $label) {
+        if (!preg_match('/^[a-z][a-z0-9_]{0,109}$/D', (string)$key)) continue;
+        $result[] = ['key'=>(string)$key,'label'=>(string)$label,'hidden'=>isset($hidden[$key])];
+    }
+    return $result;
+}
+
+function asset_serial_category_field_delete_request(PDO $pdo, string $company, string $category, array $input): int
+{
+    if (empty($_SESSION['emp_id']) || !inventory_can_module($pdo,'assets')) throw new DomainException('Asset field access is unavailable.');
+    $fieldKey = asset_draft_read($input,'field');
+    $reason = asset_draft_read($input,'draft_reason');
+    if ($fieldKey === '' || $reason === '' || mb_strlen($reason) > 500) throw new DomainException('Select a field and enter a reason of up to 500 characters.');
+    $categoryKey = get_table_for_category($pdo,$category);
+    $catalog = array_column(asset_serial_category_field_catalog($pdo,$company,$category),null,'key');
+    $field = $catalog[$fieldKey] ?? null;
+    if (!$field) throw new DomainException('The selected field is not part of this product category.');
+    if ($field['hidden']) throw new DomainException('This field is already removed from Add Asset.');
+    // Field removals must be explicitly reviewed, including requests submitted by a Super Admin.
+    $direct = false;
+    ensure_asset_entry_column_visibility($pdo);
+    $pdo->beginTransaction();
+    try {
+        $pending = $pdo->prepare("SELECT id FROM asset_serial_column_requests WHERE company_code=? AND operation='delete'
+            AND status='pending' AND JSON_UNQUOTE(JSON_EXTRACT(asset_snapshot,'$.scope'))='category_field'
+            AND JSON_UNQUOTE(JSON_EXTRACT(asset_snapshot,'$.category_slug'))=? AND field_key=? LIMIT 1 FOR UPDATE");
+        $pending->execute([$company,$categoryKey,$fieldKey]);
+        if ($pending->fetchColumn()) throw new DomainException('A delete request for this field is already pending.');
+        $actor = (string)$_SESSION['emp_id'];
+        $snapshot = ['scope'=>'category_field','company_code'=>$company,'category_slug'=>$categoryKey,'requested_category'=>$category,
+            'category_name'=>$category,'field_key'=>$fieldKey,'field_label'=>$field['label'],
+            'purbani_serial_number'=>'','prd_serial_number'=>''];
+        $insert = $pdo->prepare("INSERT INTO asset_serial_column_requests (asset_id,stock_in_id,company_code,asset_snapshot,operation,field_key,label,
+            field_type,target_field_id,target_draft_id,reason,requested_by,requester_name,status,pending_key,decided_at,decided_by)
+            VALUES (NULL,NULL,?,?, 'delete',?,?, 'text',NULL,NULL,?,?,?,?,?,IF(? IS NULL,NULL,NOW()),?)");
+        $pendingKey = $direct ? null : 'category:' . substr(hash('sha256',$categoryKey . '|' . $fieldKey),0,32);
+        $insert->execute([$company,json_encode($snapshot,JSON_THROW_ON_ERROR),$fieldKey,$field['label'],$reason,$actor,$_SESSION['name'] ?? $actor,
+            $direct ? 'approved' : 'pending',$pendingKey,$direct ? $actor : null,$direct ? $actor : null]);
+        $requestId = (int)$pdo->lastInsertId();
+        if ($direct) {
+            $hide = $pdo->prepare('INSERT INTO asset_entry_hidden_columns (category_slug,company_code,field_key) VALUES (?,?,?) ON DUPLICATE KEY UPDATE field_key=VALUES(field_key)');
+            $hide->execute([$categoryKey,$company,$fieldKey]);
+        } elseif (!create_notification($pdo,'Asset Column Request','Field removal needs approval',
+            $company . ' · ' . $category . ' · ' . $field['label'],'AC-' . $requestId,'Asset Column Requests',$requestId,
+            $_SESSION['name'] ?? $actor,'asset_serial_columns.php?view=review&request=' . $requestId)) {
+            throw new RuntimeException('The Super Admin notification could not be saved.');
+        }
+        $pdo->commit();
+        return $requestId;
+    } catch (Throwable $error) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        throw $error;
+    }
+}
+
+function asset_serial_stock_column_delete_options(PDO $pdo, string $company, string $category): array
+{
+    if ($company === '' || !check_company_access($company) || !asset_serial_stock_columns_installed($pdo)) return [];
+    $categoryKey = strtolower(preg_replace('/[^a-z0-9]/i', '', $category));
+    $query = $pdo->prepare("SELECT r.id AS field_id,r.stock_in_id AS source_stock_id,r.label,r.field_type,s.*,p.product_name,
+            c.id AS category_id,c.slug AS category_slug,COALESCE(c.name,p.category) AS category_name
+        FROM asset_serial_column_requests r
+        JOIN stock_in s ON s.id=r.stock_in_id
+        JOIN stock_catalog p ON p.id=s.product_id
+        JOIN categories c ON c.id=p.category_id
+        WHERE r.company_code=? AND s.company_code=? AND r.asset_id IS NULL
+          AND r.operation='add' AND r.status='approved' AND r.retired_at IS NULL
+          AND (?='' OR ? IN (
+              LOWER(REPLACE(REPLACE(REPLACE(c.slug,'-',''),'_',''),' ','')),
+              LOWER(REPLACE(REPLACE(REPLACE(p.category,'-',''),'_',''),' ','')),
+              LOWER(REPLACE(REPLACE(REPLACE(p.product_name,'-',''),'_',''),' ',''))
+          ))
+          AND NOT EXISTS (
+              SELECT 1 FROM asset_serial_column_requests d
+              WHERE d.stock_in_id=r.stock_in_id AND d.target_field_id=r.id
+                AND d.operation='delete' AND d.status='pending'
+          )
+        ORDER BY p.product_name,s.purbani_serial_number,s.id,r.label");
+    $query->execute([$company,$company,$categoryKey,$categoryKey]);
+    $rows = $query->fetchAll(PDO::FETCH_ASSOC);
+    if (!$rows) return [];
+    require_once __DIR__ . '/stock_availability_helper.php';
+    $rows = stock_rows_with_custody($pdo, $rows);
+    $options = array_map(static fn(array $row): array => [
+        'id'=>(int)$row['field_id'],
+        'stock_id'=>(int)$row['source_stock_id'],
+        'target_type'=>'stock',
+        'target_id'=>(int)$row['source_stock_id'],
+        'label'=>$row['label'],
+        'field_type'=>$row['field_type'],
+        'product'=>$row['product_name'] ?: $row['category_name'],
+        'serial'=>$row['purbani_serial_number'] ?: $row['prd_serial_number'],
+        'brand_model'=>$row['brand_model'] ?? '',
+    ], array_filter($rows, static fn(array $row): bool => stock_unit_availability($row)['available'] > 0));
+
+    $assets = $pdo->prepare("SELECT r.id AS field_id,r.asset_id AS target_asset_id,r.label,r.field_type,
+            a.item_name AS product,a.brand_model,a.purbani_serial_number,a.prd_serial_number
+        FROM asset_serial_column_requests r
+        JOIN assets a ON a.id=r.asset_id
+        JOIN categories c ON c.id=a.category_id
+        WHERE r.company_code=? AND a.company_code=? AND a.delete_flag=0 AND a.scrap_flag=0
+          AND r.operation='add' AND r.status='approved' AND r.retired_at IS NULL
+          AND (?='' OR ? IN (
+              LOWER(REPLACE(REPLACE(REPLACE(c.slug,'-',''),'_',''),' ','')),
+              LOWER(REPLACE(REPLACE(REPLACE(c.name,'-',''),'_',''),' ','')),
+              LOWER(REPLACE(REPLACE(REPLACE(a.item_name,'-',''),'_',''),' ',''))
+          ))
+          AND NOT EXISTS (
+              SELECT 1 FROM asset_serial_column_requests d
+              WHERE d.asset_id=r.asset_id AND d.target_field_id=r.id
+                AND d.operation='delete' AND d.status='pending'
+          )
+        ORDER BY a.item_name,a.purbani_serial_number,r.label");
+    $assets->execute([$company,$company,$categoryKey,$categoryKey]);
+    foreach ($assets->fetchAll(PDO::FETCH_ASSOC) as $row) {
+        $options[] = [
+            'id'=>(int)$row['field_id'],
+            'stock_id'=>0,
+            'target_type'=>'asset',
+            'target_id'=>(int)$row['target_asset_id'],
+            'label'=>$row['label'],
+            'field_type'=>$row['field_type'],
+            'product'=>$row['product'],
+            'serial'=>$row['purbani_serial_number'] ?: $row['prd_serial_number'],
+            'brand_model'=>$row['brand_model'] ?? '',
+        ];
+    }
+    usort($options, static fn(array $left,array $right): int => strnatcasecmp(
+        implode(' ',[$left['product'],$left['brand_model'],$left['serial'],$left['label']]),
+        implode(' ',[$right['product'],$right['brand_model'],$right['serial'],$right['label']])
+    ));
+    return array_values($options);
+}
+
+function asset_serial_column_asset_delete_request(PDO $pdo, int $assetId, string $company, string $category, array $input): int
+{
+    if (empty($_SESSION['emp_id'])) throw new DomainException('Sign in before requesting a column deletion.');
+    $fieldRef = asset_draft_read($input, 'field');
+    $reason = asset_draft_read($input, 'draft_reason');
+    if (!preg_match('/^(asset|draft):[1-9][0-9]*$/', $fieldRef) || $reason === '' || mb_strlen($reason) > 500) {
+        throw new DomainException('Select a column and enter a reason of up to 500 characters.');
+    }
+    $direct = is_super_admin();
+    $pdo->beginTransaction();
+    try {
+        $asset = asset_serial_column_device($pdo, $assetId, true);
+        $categoryKey = strtolower(preg_replace('/[^a-z0-9]/i', '', $category));
+        $assetCategoryKey = strtolower(preg_replace('/[^a-z0-9]/i', '', (string)$asset['slug']));
+        if ($asset['company_code'] !== $company || ($categoryKey !== '' && $categoryKey !== $assetCategoryKey)) {
+            throw new DomainException('The selected product is outside this company or category.');
+        }
+        $fields = asset_serial_columns($pdo, $assetId);
+        $target = array_column($fields, null, 'field_ref')[$fieldRef] ?? null;
+        if (!$target) throw new DomainException('The selected column is no longer active for this product.');
+        [$origin,$rawId] = explode(':',$fieldRef,2);
+        $targetField = $origin === 'asset' ? (int)$rawId : null;
+        $targetDraft = $origin === 'draft' ? (int)$rawId : null;
+        $pending = $pdo->prepare("SELECT 1 FROM asset_serial_column_requests WHERE asset_id=? AND operation='delete'
+            AND status='pending' AND ((target_field_id IS NOT NULL AND target_field_id=?) OR (target_draft_id IS NOT NULL AND target_draft_id=?)) LIMIT 1");
+        $pending->execute([$assetId,$targetField,$targetDraft]);
+        if ($pending->fetchColumn()) throw new DomainException('A delete request for this column is already pending.');
+
+        $actor = (string)$_SESSION['emp_id'];
+        $pendingKey = $direct ? null : 'delete:' . $target['field_key'];
+        $insert = $pdo->prepare("INSERT INTO asset_serial_column_requests (asset_id,company_code,asset_snapshot,operation,field_key,label,field_type,
+            target_field_id,target_draft_id,reason,requested_by,requester_name,status,pending_key,decided_at,decided_by)
+            VALUES (?,?,?, 'delete',?,?,?,?,?,?,?,?,?,?,IF(? IS NULL,NULL,NOW()),?)");
+        $insert->execute([$assetId,$asset['company_code'],json_encode($asset,JSON_THROW_ON_ERROR),$target['field_key'],$target['label'],$target['field_type'],
+            $targetField,$targetDraft,$reason,$actor,$_SESSION['name'] ?? $actor,$direct ? 'approved' : 'pending',$pendingKey,
+            $direct ? $actor : null,$direct ? $actor : null]);
+        $requestId = (int)$pdo->lastInsertId();
+        if ($direct && $targetField) {
+            asset_serial_column_retire($pdo,$assetId,$targetField);
+        } elseif (!$direct && !create_notification(
+            $pdo,'Asset Column Request','Delete Column request needs approval',
+            $asset['company_code'] . ' · ' . ($asset['purbani_serial_number'] ?: $asset['prd_serial_number']) . ' · ' . $target['label'],
+            'AC-' . $requestId,'Asset Column Requests',$requestId,$_SESSION['name'] ?? $actor,
+            'asset_serial_columns.php?view=review&request=' . $requestId
+        )) {
+            throw new RuntimeException('The Super Admin notification could not be saved.');
+        }
+        $pdo->commit();
+        return $requestId;
+    } catch (Throwable $error) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        if ($error instanceof PDOException && (int)($error->errorInfo[1] ?? 0) === 1062) {
+            throw new DomainException('A delete request for this column is already pending.');
+        }
+        throw $error;
+    }
 }
 
 function asset_serial_stock_link(PDO $pdo, int $stockId, int $assetId, array $values): void
@@ -257,12 +534,15 @@ function asset_serial_column_decide(PDO $pdo, int $id, string $decision, string 
     $target->execute([$id]);
     $initial = $target->fetch(PDO::FETCH_ASSOC);
     if (!$initial) throw new DomainException('This request is unavailable or already reviewed.');
+    $initialSnapshot = json_decode($initial['asset_snapshot'],true,512,JSON_THROW_ON_ERROR);
+    $categoryFieldScope = ($initialSnapshot['scope'] ?? '') === 'category_field';
+    if ($decision === 'approved' && $categoryFieldScope) ensure_asset_entry_column_visibility($pdo);
     $assetId = (int)$initial['asset_id'];
     $stockId = (int)($initial['stock_in_id'] ?? 0);
     $pdo->beginTransaction();
     try {
         $asset = null;
-        if ($decision === 'approved') {
+        if ($decision === 'approved' && !$categoryFieldScope) {
             $asset = $assetId ? asset_serial_column_device($pdo, $assetId, true)
                 : asset_serial_column_stock_snapshot(asset_serial_column_stock_target($pdo, $stockId, $initial['company_code'], '', true));
         }
@@ -270,7 +550,21 @@ function asset_serial_column_decide(PDO $pdo, int $id, string $decision, string 
         $lookup->execute([$id]);
         $request = $lookup->fetch(PDO::FETCH_ASSOC);
         if (!$request || $request['status'] !== 'pending' || (int)$request['asset_id'] !== $assetId) throw new DomainException('This request changed or was already reviewed. Refresh the page.');
-        if ($decision === 'approved') {
+        if ($decision === 'approved' && $categoryFieldScope) {
+            if (($request['asset_snapshot'] ?? '') !== ($initial['asset_snapshot'] ?? '') || $request['company_code'] !== $initial['company_code']
+                || $request['field_key'] !== ($initialSnapshot['field_key'] ?? '')
+                || get_table_for_category($pdo,(string)($initialSnapshot['requested_category'] ?? '')) !== ($initialSnapshot['category_slug'] ?? '')) {
+                throw new DomainException('This field removal request changed. Refresh the queue and review it again.');
+            }
+            $category = (string)($initialSnapshot['requested_category'] ?? '');
+            $fieldKey = (string)$request['field_key'];
+            $catalog = array_column(asset_serial_category_field_catalog($pdo,(string)$request['company_code'],$category),null,'key');
+            if (!isset($catalog[$fieldKey]) || !empty($catalog[$fieldKey]['hidden'])) {
+                throw new DomainException('This field is already removed or no longer belongs to the category.');
+            }
+            $hide = $pdo->prepare('INSERT INTO asset_entry_hidden_columns (category_slug,company_code,field_key) VALUES (?,?,?) ON DUPLICATE KEY UPDATE field_key=VALUES(field_key)');
+            $hide->execute([(string)$initialSnapshot['category_slug'],(string)$request['company_code'],$fieldKey]);
+        } elseif ($decision === 'approved') {
             $snapshot = json_decode($request['asset_snapshot'], true, 512, JSON_THROW_ON_ERROR);
             foreach (['company_code','category_id','purbani_serial_number','prd_serial_number'] as $key) {
                 if ((string)$asset[$key] !== (string)$snapshot[$key]) throw new DomainException('The device identity changed. Reject this request and ask for a new one.');
@@ -280,9 +574,14 @@ function asset_serial_column_decide(PDO $pdo, int $id, string $decision, string 
             if ($request['operation'] === 'add') {
                 asset_serial_column_check_add($pdo, $asset, $request['field_key'], $fields);
             } else {
-                $ref = $request['target_field_id'] ? 'asset:' . $request['target_field_id'] : 'draft:' . $request['target_draft_id'];
+                $ref = $request['target_field_id']
+                    ? (($assetId ? 'asset:' : 'stock:') . $request['target_field_id'])
+                    : 'draft:' . $request['target_draft_id'];
                 if (!in_array($ref, array_column($fields, 'field_ref'), true)) throw new DomainException('The requested field has already been removed.');
-                if ($request['target_field_id']) asset_serial_column_retire($pdo, $assetId, (int)$request['target_field_id']);
+                if ($request['target_field_id']) {
+                    if ($assetId) asset_serial_column_retire($pdo, $assetId, (int)$request['target_field_id']);
+                    elseif ($stockId) asset_serial_stock_column_retire($pdo, $stockId, (string)$request['company_code'], (int)$request['target_field_id']);
+                }
             }
         }
         $pdo->prepare('UPDATE asset_serial_column_requests SET status=?,pending_key=NULL,decided_at=NOW(),decided_by=? WHERE id=?')
@@ -292,7 +591,9 @@ function asset_serial_column_decide(PDO $pdo, int $id, string $decision, string 
                 ->execute([$reason,$id]);
         }
         $identity = json_decode($request['asset_snapshot'], true, 512, JSON_THROW_ON_ERROR);
-        $message = $request['label'] . ' · ' . ($identity['purbani_serial_number'] ?: $identity['prd_serial_number']);
+        $message = $request['label'] . ' · ' . (($identity['scope'] ?? '') === 'category_field'
+            ? ($identity['category_name'] ?? $identity['requested_category'] ?? 'Product category')
+            : ($identity['purbani_serial_number'] ?: $identity['prd_serial_number']));
         if ($decision === 'rejected') $message .= ' · ' . $reason;
         if (!create_notification($pdo, 'Column decision', 'Column request ' . $decision, $message,
             'ACD-' . $id, 'Column Decisions', $id, $request['requester_name'],

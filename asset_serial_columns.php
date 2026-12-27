@@ -27,6 +27,19 @@ unset($_SESSION['asset_serial_column_notice']);
 $stockUnit = null;
 $hasStockColumnAccess = inventory_can_module($pdo, 'assets');
 $canRequestStockColumn = $hasStockColumnAccess && asset_serial_stock_columns_installed($pdo);
+if (($_GET['inline'] ?? '') === '1' && $_SERVER['REQUEST_METHOD'] === 'GET' && $mode === 'delete') {
+    header('Content-Type: application/json; charset=utf-8');
+    try {
+        if (!$hasStockColumnAccess || !$installed) throw new DomainException('Asset column request setup is unavailable. Contact your administrator.');
+        if ($company === '' || !check_company_access($company)) throw new DomainException('Select a company you can access.');
+        $fields = asset_serial_category_field_catalog($pdo,$company,$category);
+        echo json_encode(['success'=>true,'fields'=>$fields], JSON_INVALID_UTF8_SUBSTITUTE);
+    } catch (Throwable $error) {
+        http_response_code($error instanceof DomainException ? 422 : 500);
+        echo json_encode(['success'=>false,'message'=>$error instanceof DomainException ? $error->getMessage() : 'Could not load the active columns.'], JSON_INVALID_UTF8_SUBSTITUTE);
+    }
+    exit;
+}
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_GET['inline'] ?? '') === '1') {
     header('Content-Type: application/json; charset=utf-8');
     if (!hash_equals($_SESSION['asset_serial_columns_csrf'], asset_draft_read($_POST, 'csrf'))) {
@@ -40,12 +53,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_GET['inline'] ?? '') === '1') {
             echo json_encode(['message'=>'You do not have permission to request an asset column.']);
             exit;
         }
-        if (!$canRequestStockColumn) throw new DomainException('Stock In column requests are unavailable. Contact your administrator.');
-        $requestId = asset_serial_column_stock_request($pdo, $stockId, $company, $_POST);
+        $deleting = $mode === 'delete';
+        $targetType = asset_draft_read($_POST, 'target_type');
+        if ($deleting && $targetType === 'category') {
+            if (!$installed) throw new DomainException('Asset column request setup is unavailable. Contact your administrator.');
+            $requestId = asset_serial_category_field_delete_request($pdo,$company,$category,$_POST);
+        } else {
+            if (!$canRequestStockColumn) throw new DomainException('Stock In column request setup is unavailable. Contact your administrator.');
+            $requestId = $deleting
+                ? throw new DomainException('Select a valid Add Asset field.')
+                : asset_serial_column_stock_request($pdo, $stockId, $company, $_POST);
+        }
         echo json_encode([
             'success'=>true,
-            'message'=>$super ? 'Column approved for this stock unit.' : "Request successfully sent to Super Admin. Reference #$requestId.",
-            'fields'=>$super ? (asset_serial_stock_fields($pdo, [$stockId], $company)[$stockId] ?? []) : null,
+            'message'=>$deleting
+                ? 'Field removal request sent for Super Admin approval. Reference #' . $requestId . '.'
+                : ($super ? 'Column approved for this stock unit.' : 'Request successfully sent to Super Admin. Reference #' . $requestId . '.'),
+            'hidden_field_key'=>null,
         ], JSON_INVALID_UTF8_SUBSTITUTE);
     } catch (Throwable $error) {
         if (!$error instanceof DomainException) error_log('Add Asset column request: ' . $error->getMessage());

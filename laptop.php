@@ -2,6 +2,7 @@
 // Include the database connection
 include('config.php');
 include('custom_columns_helper.php');
+require_once __DIR__ . '/asset_qr_helper.php';
 
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
@@ -1149,6 +1150,7 @@ body, .main-content, .container-fluid {
           $pdo, $table_name, $company_code, $search, (int) ($_GET['page'] ?? 1), 20, '',
           asset_category_view_visibility($table_name)
       );
+      $latestStockQrByAsset = asset_qr_latest_for_assets($pdo, $items, $company_code);
       foreach ($items as &$it) {
         if ((empty($it['purchased_for_user_designation']) || $it['purchased_for_user_designation'] === 'null') && !empty($it['purchased_for_user_id']) && function_exists('get_employee_designation_by_id')) {
           $it['purchased_for_user_designation'] = get_employee_designation_by_id($pdo, $it['purchased_for_user_id']);
@@ -1188,6 +1190,7 @@ body, .main-content, .container-fluid {
               <th data-asset-field="purbani_serial_number"><?= asset_column_label_html($columnLabels, 'purbani_serial_number', 'Purbani Serial No') ?></th>
               <th data-asset-field="item_name"><?= asset_column_label_html($columnLabels, 'item_name', 'Item Name') ?></th>
               <th data-asset-field="prd_serial_number"><?= asset_column_label_html($columnLabels, 'prd_serial_number', 'PRD Serial Number') ?></th>
+              <th data-asset-field="latest_stock_in_qr">Latest Device QR</th>
               <th data-asset-field="brand_model"><?= asset_column_label_html($columnLabels, 'brand_model', 'Brand Model') ?></th>
               <th data-asset-field="processor"><?= asset_column_label_html($columnLabels, 'processor', 'Processor') ?></th>
               <th data-asset-field="ram"><?= asset_column_label_html($columnLabels, 'ram', 'Ram (GB)') ?></th>
@@ -1229,6 +1232,13 @@ body, .main-content, .container-fluid {
                 <td><?= isset($item['purbani_serial_number']) ? htmlspecialchars($item['purbani_serial_number']) : '' ?></td>
                 <td><?= isset($item['item_name']) ? htmlspecialchars($item['item_name']) : '' ?></td>
                 <td><?= isset($item['prd_serial_number']) ? htmlspecialchars($item['prd_serial_number']) : '' ?></td>
+                <td class="text-center">
+                  <?php if (isset($latestStockQrByAsset[(int)$item['id']])): $qr = $latestStockQrByAsset[(int)$item['id']]; $qrUrl = ($qr['kind'] ?? 'stock_in') === 'asset' ? 'asset_qr.php?version_id=' . (int)$qr['id'] : 'stock_in_qr.php?id=' . (int)$qr['id']; ?>
+                    <a href="<?= htmlspecialchars($qrUrl, ENT_QUOTES) ?>" target="_blank" rel="noopener" title="Open latest device QR label">
+                      <img src="<?= htmlspecialchars($qrUrl . '&format=preview', ENT_QUOTES) ?>" width="56" height="56" loading="lazy" alt="Latest QR for <?= htmlspecialchars((string)($item['purbani_serial_number'] ?? ''), ENT_QUOTES) ?>">
+                    </a>
+                  <?php else: ?><span class="text-muted small">No QR</span><?php endif; ?>
+                </td>
                 <td><?= isset($item['brand_model']) ? htmlspecialchars($item['brand_model']) : '' ?></td>
                 <td><?= isset($item['processor']) ? htmlspecialchars($item['processor']) : '' ?></td>
                 <td><?= isset($item['ram']) ? htmlspecialchars($item['ram']) : '' ?></td>

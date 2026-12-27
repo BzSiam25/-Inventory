@@ -990,10 +990,9 @@ body > div {
     <!-- Actions Bar -->
     <div class="erp-header-row d-flex justify-content-end align-items-center mb-2">
         <div class="entry-topbar-actions d-flex gap-2">
-            <?php $serialColumnQuery = http_build_query(['company'=>$js_company_code,'category'=>$js_category]); ?>
             <?php if (inventory_can_module($pdo, 'assets')): ?>
                 <button type="button" class="btn btn-column" id="openStockColumnRequest" aria-haspopup="dialog" aria-controls="stockColumnRequestDialog"><i class="fas fa-columns" aria-hidden="true"></i> Add Column</button>
-                <a class="btn btn-entry-fields" href="asset_serial_columns.php?<?= htmlspecialchars($serialColumnQuery, ENT_QUOTES) ?>&amp;mode=delete" target="_top"><i class="fas fa-trash-alt" aria-hidden="true"></i> <?= is_super_admin() ? 'Delete Column' : 'Request Delete Column' ?></a>
+                <button type="button" class="btn btn-entry-fields" id="openStockColumnDelete" aria-haspopup="dialog" aria-controls="stockColumnDeleteDialog"><i class="fas fa-trash-alt" aria-hidden="true"></i> Delete Column</button>
             <?php endif; ?>
             <?php if ($draftColumnsEnabled): ?><a class="btn btn-entry-fields" href="asset_draft_columns.php?view=mine" target="_top">My Drafts</a><?php endif; ?>
             <a href="download_csv.php?category=<?= urlencode($js_category) ?>&short_code=<?= urlencode($js_company_code) ?>" class="btn btn-download" target="_blank"><i class="fa fa-download"></i> Download Template</a>
@@ -1047,6 +1046,33 @@ body > div {
             <footer class="stock-column-footer">
                 <button type="button" class="btn btn-outline-secondary" data-close-stock-column>Cancel</button>
                 <button type="submit" class="btn btn-primary"><?= is_super_admin() ? 'Approve column for this unit' : 'Send to Super Admin' ?></button>
+            </footer>
+        </form>
+    </dialog>
+    <dialog id="stockColumnDeleteDialog" class="entry-column-dialog stock-column-dialog" aria-labelledby="stockColumnDeleteTitle" aria-describedby="stockColumnDeleteUnit"
+        data-ready="<?= asset_serial_columns_installed($pdo) ? '1' : '0' ?>">
+        <form id="stockColumnDeleteForm" data-manages-submit>
+            <header class="stock-column-header">
+                <span class="stock-column-icon" aria-hidden="true"><i class="fas fa-trash-alt"></i></span>
+                <div><h2 id="stockColumnDeleteTitle">Delete Column</h2><p id="stockColumnDeleteUnit"><?= $draftEscape($js_company_name . ' · ' . $js_category . ' · all available products') ?></p></div>
+            </header>
+            <input type="hidden" name="csrf" value="<?= $draftEscape($_SESSION['asset_serial_columns_csrf'] ??= bin2hex(random_bytes(32))) ?>">
+            <div class="stock-column-body">
+                <label class="stock-column-field stock-column-full">
+                    <span>Field to remove <span class="stock-column-required" aria-hidden="true">*</span></span>
+                    <select class="form-select" name="field" id="stockColumnDeleteField" required disabled><option value="">Loading columns…</option></select>
+                </label>
+                <label class="stock-column-field stock-column-full">
+                    <span>Reason <span class="stock-column-required" aria-hidden="true">*</span></span>
+                    <textarea class="form-control" name="draft_reason" rows="2" maxlength="500" required></textarea>
+                </label>
+                <p id="stockColumnDeleteStatus" class="stock-column-full text-secondary mb-0" role="status">Every field in this product category is listed. Requests are applied only after Super Admin approval.</p>
+                <p id="stockColumnDeleteError" class="stock-column-full text-danger mb-0" role="alert" hidden></p>
+            </div>
+            <p id="stockColumnDeleteResult" class="alert alert-success stock-column-result" role="status" hidden></p>
+            <footer class="stock-column-footer">
+                <button type="button" class="btn btn-outline-secondary" data-close-stock-delete>Cancel</button>
+                <button type="submit" class="btn btn-danger" disabled>Send for approval</button>
             </footer>
         </form>
     </dialog>
@@ -1550,7 +1576,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 showNotice('The Stock In column request schema update is required.', 'warning');
                 return;
             }
-            const stock = formElement.elements.namedItem('stock_in_id')?.value;
+            const stock = formElement.elements.namedItem('stock_in_id')?.value || '';
             if (!stock) {
                 showNotice('Select a unit from Available Stock first.', 'warning');
                 return;
@@ -1614,9 +1640,121 @@ document.addEventListener("DOMContentLoaded", () => {
             }
         });
     }
+    const deleteButton = document.getElementById('openStockColumnDelete');
+    const deleteDialog = document.getElementById('stockColumnDeleteDialog');
+    if (deleteButton && deleteDialog) {
+        const deleteForm = document.getElementById('stockColumnDeleteForm');
+        const select = document.getElementById('stockColumnDeleteField');
+        const status = document.getElementById('stockColumnDeleteStatus');
+        const error = document.getElementById('stockColumnDeleteError');
+        const result = document.getElementById('stockColumnDeleteResult');
+        const notice = document.getElementById('stockColumnRequestNotice');
+        const showNotice = (message, type) => {
+            notice.textContent = message;
+            notice.className = `alert alert-${type} py-2`;
+            notice.hidden = false;
+            notice.scrollIntoView({block:'nearest'});
+        };
+        const close = deleteDialog.querySelector('[data-close-stock-delete]');
+        const submit = deleteForm.querySelector('button[type="submit"]');
+        deleteButton.addEventListener('click', async () => {
+            notice.hidden = true;
+            if (deleteDialog.dataset.ready !== '1') {
+                showNotice('Asset column request setup is required.', 'warning');
+                return;
+            }
+            const stock = formElement.elements.namedItem('stock_in_id')?.value || '';
+            const company = formElement.elements.namedItem('company_code')?.value || <?= json_encode($js_company_code, JSON_HEX_TAG) ?>;
+            const category = <?= json_encode($js_category, JSON_HEX_TAG) ?>;
+            const endpoint = 'asset_serial_columns.php?' + new URLSearchParams({stock, company, category, inline:'1', mode:'delete'});
+            deleteForm.reset();
+            deleteForm.querySelector('.stock-column-body').hidden = false;
+            submit.hidden = false;
+            close.textContent = 'Cancel';
+            select.replaceChildren(new Option('Loading columns…', ''));
+            select.disabled = submit.disabled = true;
+            status.textContent = 'Loading active columns across available products…';
+            error.hidden = result.hidden = true;
+            deleteDialog.showModal();
+            try {
+                const response = await fetch(endpoint, {credentials:'same-origin', cache:'no-store'});
+                const data = await response.json().catch(() => null);
+                if (!response.ok || data?.success !== true) throw new Error(data?.message || 'Could not load active columns.');
+                select.replaceChildren(new Option('Select a column', ''));
+                for (const field of data.fields || []) {
+                    const option = new Option(`${field.label}${field.hidden ? ' · Already removed' : ''}`, field.key);
+                    option.disabled = Boolean(field.hidden);
+                    select.add(option);
+                }
+                select.disabled = false;
+                submit.disabled = !(data.fields || []).some(field => !field.hidden);
+                status.textContent = data.fields?.length
+                    ? `${data.fields.length} fields found in this product category. Approved removal hides the field from Add Asset; saved asset data is retained.`
+                    : 'No fields were found for this product category.';
+            } catch (failure) {
+                status.textContent = '';
+                error.textContent = failure.message || 'Could not load the active columns.';
+                error.hidden = false;
+            }
+        });
+        select.addEventListener('change', () => { submit.disabled = !select.value; });
+        close.addEventListener('click', () => deleteDialog.close());
+        deleteForm.addEventListener('submit', async event => {
+            event.preventDefault();
+            if (submit.disabled || !select.value) return;
+            const stock = formElement.elements.namedItem('stock_in_id')?.value || '';
+            const company = formElement.elements.namedItem('company_code')?.value || <?= json_encode($js_company_code, JSON_HEX_TAG) ?>;
+            const category = <?= json_encode($js_category, JSON_HEX_TAG) ?>;
+            const endpoint = 'asset_serial_columns.php?' + new URLSearchParams({stock, company, category, inline:'1', mode:'delete'});
+            const selected = select.selectedOptions[0];
+            const fieldKey = selected?.value;
+            if (!fieldKey) return;
+            submit.disabled = close.disabled = true;
+            const label = submit.textContent;
+            submit.textContent = 'Sending…';
+            error.hidden = true;
+            try {
+                const payload = new FormData(deleteForm);
+                payload.set('field', fieldKey);
+                payload.set('target_type', 'category');
+                const response = await fetch(endpoint, {method:'POST', body:payload, credentials:'same-origin'});
+                const data = await response.json().catch(() => null);
+                if (!response.ok || data?.success !== true) throw new Error(data?.message || 'The delete request could not be confirmed.');
+                if (Array.isArray(data.fields)) formElement.dispatchEvent(new CustomEvent('stock-asset-columns', {detail:data.fields}));
+                if (data.hidden_field_key) formElement.dispatchEvent(new CustomEvent('asset-category-field-hidden', {detail:{key:data.hidden_field_key}}));
+                result.textContent = data.message;
+                result.hidden = false;
+                deleteForm.querySelector('.stock-column-body').hidden = true;
+                submit.hidden = true;
+                close.textContent = 'Done';
+                close.disabled = false;
+                close.focus();
+            } catch (failure) {
+                error.textContent = failure instanceof TypeError ? 'The server could not be reached. Check your connection and try again.' : failure.message;
+                error.hidden = false;
+            } finally {
+                submit.textContent = label;
+                if (result.hidden) {
+                    submit.disabled = !select.value;
+                    close.disabled = false;
+                }
+            }
+        });
+    }
     formElement.addEventListener('stock-asset-columns', event => {
-        const previousValues = new Map([...formElement.querySelectorAll('[data-stock-asset-column] input')].map(input => [input.name, input.value]));
+        const previousValues = new Map([...formElement.querySelectorAll('[name^="stock_asset_column_values["]')].map(input => [input.name, input.value]));
+        const activeNames = new Set(event.detail.map(field => `stock_asset_column_values[${field.id}]`));
         formElement.querySelectorAll('[data-stock-asset-column]').forEach(field => field.remove());
+        formElement.querySelectorAll('[data-retired-stock-column-value]').forEach(field => field.remove());
+        for (const [name, value] of previousValues) {
+            if (activeNames.has(name)) continue;
+            const preserved = document.createElement('input');
+            preserved.type = 'hidden';
+            preserved.name = name;
+            preserved.value = value;
+            preserved.dataset.retiredStockColumnValue = '';
+            formElement.appendChild(preserved);
+        }
         const anchors = new Map(formControls.map(control => [control.fieldKey, control.element]));
         const trailing = document.createElement('div');
         trailing.className = 'erp-input-grid mx-3 mb-3';
@@ -1727,8 +1865,11 @@ document.addEventListener("DOMContentLoaded", () => {
         submitBtn.textContent = isDisposition ? 'Save item' : 'Send for approval';
         if (systemInfoValue) systemInfoValue.value = systemInfoToggle.checked ? '1' : '0';
         formControls.forEach(field => {
-            if (field.displayOnly) return;
             const hiddenByOffice = hiddenFields.has(field.positionKey);
+            if (field.displayOnly) {
+                field.element.hidden = hiddenByOffice;
+                return;
+            }
             const controls = Array.from(field.element.querySelectorAll('input, select, textarea'));
             let active = false;
             controls.forEach(control => {
@@ -1806,6 +1947,16 @@ document.addEventListener("DOMContentLoaded", () => {
             : '<i class="fas fa-check-circle"></i> Required fields complete';
         if (!missing) formGridWrapper.classList.remove('erp-show-errors');
     }
+
+    formElement.addEventListener('asset-category-field-hidden', event => {
+        const key = String(event.detail?.key || '');
+        if (!key) return;
+        hiddenFields.add(key);
+        formControls.forEach(field => {
+            if (field.positionKey === key || field.fieldKey === key) field.element.hidden = true;
+        });
+        refreshFillStatus();
+    });
 
     formElement.addEventListener('input', refreshFillStatus);
     formElement.addEventListener('change', refreshFillStatus);

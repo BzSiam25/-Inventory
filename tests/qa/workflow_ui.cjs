@@ -7,8 +7,6 @@ const journey = JSON.parse(fs.readFileSync(path.join(qaDir, 'journey-qa.json'), 
 const tableTag = 'KTL-LP-QA';
 const files = {'/server.php':'server-add', '/printer.php':'printer-add', '/all_table_data.php':'all-table-page', '/all_data.php':'all-table-laptop', '/upload.php':'ui-upload'};
 const content=(file,type)=>({body:fs.readFileSync(file),contentType:type});
-let specificationHidden = false;
-const columnRequests = [];
 async function main(){
  const browser=await chromium.launch({headless:true,executablePath:browserExecutable});
  let failed=0;
@@ -23,19 +21,7 @@ async function main(){
    if(url.pathname.endsWith('/1.13.6/js/jquery.dataTables.min.js'))return route.fulfill(content(path.join(qaDir,'all-table-datatables.js'),'application/javascript'));
    if(url.hostname!=='inventory-qa.test')return route.fulfill({body:''});
    if (mode === 'manage-fields' && url.pathname === '/server.php') {
-    if (route.request().method() === 'POST') {
-     const form = await new Response(route.request().postDataBuffer(), {headers:{'Content-Type':route.request().headers()['content-type']}}).formData();
-     const action = form.get('cc_action');
-     columnRequests.push([action, form.get('cc_category_scope'), form.get('cc_office_scope')]);
-     if (action === 'column_options') {
-      const restore = form.get('cc_mode') === 'restore_column';
-      return route.fulfill({json: restore === specificationHidden ? {specification:'Specification'} : {}});
-     }
-     specificationHidden = action === 'drop_column';
-    }
-    const html = fs.readFileSync(path.join(qaDir,'server-add.html'),'utf8')
-     .replace('const hiddenFields = new Set([]);', 'const hiddenFields = new Set(' + JSON.stringify(specificationHidden ? ['specification'] : []) + ');');
-    return route.fulfill({contentType:'text/html; charset=utf-8',body:html});
+    return route.fulfill(content(path.join(qaDir,'server-add.html'),'text/html; charset=utf-8'));
    }
    if(url.pathname==='/all_data.php')assert.equal(url.searchParams.get('company'),'KTL');
    if(url.pathname === '/product_journey.php') return route.fulfill({contentType:'text/html; charset=utf-8',body:journey.html});
@@ -135,31 +121,16 @@ async function main(){
    assert.equal(await login.getAttribute('aria-required'), 'true');
    assert.equal(await form.evaluate(element => new FormData(element).get('system_info_enabled')), '1');
   });
-  if (mode === 'manage-fields') await check('Server Add: hide Specification, reload, restore, reload',async page=>{
+  if (mode === 'manage-fields') await check('Server Add: category-wide column controls are removed',async page=>{
    await page.goto('http://inventory-qa.test/server.php');
    const control=page.locator('#erpFormBodyContainer [name="specification"]'), required=page.locator('#erpFormBodyContainer [name="prd_serial_number"]');
    await control.waitFor({state:'visible',timeout:8000});
    assert.equal(await control.getAttribute('aria-required'),'true');
    assert.match(await page.locator('.erp-progress-text').innerText(), /^\d+ of \d+ fields filled$/);
-   assert.equal(await page.locator('.erp-progress-legend').getByText('Required', {exact:true}).count(),0);
-   await page.locator('#deleteEntryColumn').click();
-   await page.locator('#deleteColumnProduct').selectOption('*');
-   await page.locator('#deleteColumnOffice').selectOption('*');
-   await page.locator('#deleteColumnField').selectOption('specification');
-   await Promise.all([page.waitForNavigation(),page.locator('#deleteColumnDialog button[type="submit"]').click()]);
-   await page.goto('http://inventory-qa.test/server.php');
-   assert.equal(await control.isVisible(),false);
-   assert.equal(await control.getAttribute('required'),null);
    assert.equal(await required.isVisible(),true);
-   await page.locator('#deleteEntryColumn').click();
-   await page.locator('#deleteColumnAction').selectOption('restore_column');
-   await page.locator('#deleteColumnField').selectOption('specification');
-   await Promise.all([page.waitForNavigation(),page.locator('#deleteColumnDialog button[type="submit"]').click()]);
-   await page.goto('http://inventory-qa.test/server.php');
-   await control.waitFor({state:'visible',timeout:5000});
-   assert.deepEqual(columnRequests.filter(([action])=>action!=='column_options'),[
-    ['drop_column','*','*'],['restore_column','server','HO']
-   ]);
+   assert.equal(await page.locator('#deleteEntryColumn,#deleteColumnDialog').count(),0);
+   assert.equal(await page.getByRole('button',{name:'Add Category Column',exact:true}).count(),0);
+   assert.equal(await page.getByRole('button',{name:'Delete Category Column',exact:true}).count(),0);
   });
   if (mode === 'manage-fields') await check('Printer Add requires every applicable field and switches assignment requirements',async page=>{
    await page.goto('http://inventory-qa.test/printer.php');

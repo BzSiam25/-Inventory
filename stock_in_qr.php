@@ -53,9 +53,11 @@ try {
     http_response_code(500);
     exit('Unable to generate the QR label.');
 }
-if (($_GET['format'] ?? '') === 'svg') {
+if (in_array(($_GET['format'] ?? ''), ['svg', 'preview'], true)) {
     header('Content-Type: image/svg+xml');
-    header('Content-Disposition: attachment; filename="stock-in-' . $id . '-qr.svg"');
+    if (($_GET['format'] ?? '') === 'svg') {
+        header('Content-Disposition: attachment; filename="stock-in-' . $id . '-qr.svg"');
+    }
     echo $svg;
     exit;
 }
