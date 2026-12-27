@@ -79,8 +79,10 @@ try {
     $check(asset_serial_columns($pdo,$selected) === [], 'Approved deletion left the field visible.');
     $direct = asset_serial_column_submit($pdo,$sibling,'add',['label'=>'Rack Bay','field_type'=>'number']);
     $check(array_column(asset_serial_columns($pdo,$sibling),'field_ref') === ['asset:' . $direct], 'Super Admin add required approval.');
-    asset_serial_column_submit($pdo,$sibling,'delete',['field'=>'asset:' . $direct]);
-    $check(asset_serial_columns($pdo,$sibling) === [], 'Super Admin delete required approval.');
+    $superDelete = asset_serial_column_submit($pdo,$sibling,'delete',['field'=>'asset:' . $direct,'reason'=>'Remove the test field']);
+    $check(array_column(asset_serial_columns($pdo,$sibling),'field_ref') === ['asset:' . $direct], 'Super Admin field removal bypassed approval.');
+    asset_serial_column_decide($pdo,$superDelete,'approved');
+    $check(asset_serial_columns($pdo,$sibling) === [], 'Approved Super Admin field removal did not apply.');
 
     $pdo->prepare("INSERT INTO asset_entry_drafts(company_code,category_id,category_slug,category_name,entry_route,requester_id,requester_name,state,asset_id)
         SELECT a.company_code,a.category_id,c.slug,c.name,'dvr_nvr.php',?,'QA Serial Column','assigned',a.id
@@ -90,7 +92,9 @@ try {
         VALUES (?,'legacy_bay','Legacy Bay','text','approved','Bay 7')")->execute([$draftId]);
     $legacy = 'draft:' . $pdo->lastInsertId();
     $check(asset_serial_columns($pdo,$selected)[0]['field_value'] === 'Bay 7', 'Existing draft value disappeared.');
-    asset_serial_column_submit($pdo,$selected,'delete',['field'=>$legacy]);
+    $legacyDelete = asset_serial_column_submit($pdo,$selected,'delete',['field'=>$legacy,'reason'=>'Remove the legacy test field']);
+    $check(asset_serial_columns($pdo,$selected)[0]['field_value'] === 'Bay 7', 'Pending legacy field removal changed its saved value.');
+    asset_serial_column_decide($pdo,$legacyDelete,'approved');
     $check(asset_serial_columns($pdo,$selected) === [], 'Existing draft field could not be removed for its registered asset.');
     $actor('moderator');
     $stale = asset_serial_column_submit($pdo,$selected,'add',$add);
@@ -175,7 +179,7 @@ try {
     $actor('super_admin');
     $pdo->prepare("DELETE FROM notifications WHERE module='Asset Column Requests' AND related_id IN (?,?)")
         ->execute([$stockColumnId,$pendingStockColumnId]);
-    foreach ([$request ?? 0,$delete ?? 0,$stale ?? 0,$stockColumnId,$pendingStockColumnId] as $decisionId) {
+    foreach ([$request ?? 0,$delete ?? 0,$legacyDelete ?? 0,$stale ?? 0,$superDelete ?? 0,$stockColumnId,$pendingStockColumnId] as $decisionId) {
         if ($decisionId) $pdo->prepare("DELETE FROM notifications WHERE module='Column Decisions' AND related_id=?")->execute([$decisionId]);
     }
     if ($productId) $pdo->prepare('DELETE FROM stock_out WHERE product_id=?')->execute([$productId]);

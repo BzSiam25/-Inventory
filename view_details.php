@@ -2,9 +2,11 @@
 require_once __DIR__.'/stock_availability_helper.php';
 include 'config.php';
 require_once __DIR__ . '/main_stock_helper.php';
+require_once __DIR__ . '/asset_serial_columns_helper.php';
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
+$_SESSION['category_change_csrf'] ??= bin2hex(random_bytes(32));
 
 if (!isset($_SESSION['emp_id'])) {
     require_once __DIR__ . '/login_required.php';
@@ -191,6 +193,7 @@ if (isset($_GET['ajax_category_info'])) {
 }
 
 $msg = '';
+$categoryRequestToast = static fn(string $text): string => '<div id="categoryRequestToast" class="toast position-fixed top-0 end-0 m-4 text-bg-success border-0 shadow" role="status" aria-live="polite" aria-atomic="true" style="z-index:2055;min-width:320px"><div class="d-flex"><div class="toast-body"><i class="fas fa-paper-plane me-2"></i>' . htmlspecialchars($text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</div><button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button></div></div>';
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['action_add_cat'])) {
     $cat_name = trim($_POST['name'] ?? '');
     $cat_slug = trim($_POST['slug'] ?? '');
@@ -199,37 +202,13 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['action_add_ca
     $cat_status = 'active';
 
     if (!empty($cat_name)) {
-        if (empty($cat_slug)) {
-            $cat_slug = strtolower(str_replace(' ', '_', $cat_name));
-        }
-        $cat_slug = strtolower(str_replace('-', '_', $cat_slug));
         try {
-            $pdo->beginTransaction();
-            $check = $pdo->prepare("SELECT COUNT(*) FROM categories WHERE slug = ? OR slug = ?");
-            $check->execute([$cat_slug, str_replace('_', '-', $cat_slug)]);
-            if ($check->fetchColumn() == 0) {
-                $stmt = $pdo->prepare("INSERT INTO categories (name, slug, icon_class, status) VALUES (?, ?, ?, ?)");
-                $stmt->execute([$cat_name, $cat_slug, $cat_icon, $cat_status]);
-            }
-            if (!empty($cat_code)) {
-                // Update short_name directly in categories (list table removed)
-                $stmt_l = $pdo->prepare("UPDATE categories SET short_name = ? WHERE name = ? OR slug = ?");
-                $stmt_l->execute([$cat_code, $cat_name, strtolower(str_replace(' ', '_', $cat_name))]);
-            }
-            if ($pdo->inTransaction()) {
-                $pdo->commit();
-            }
-            
-            // Auto provision table after transaction commit
-            ensure_category_table_exists($pdo, $cat_slug);
-
-            require_once 'notification_helper.php';
-            create_notification($pdo, 'System', 'New Master Item Added', "Added new master item {$cat_name}", $_SESSION['emp_id'], 'Category', null, $cat_name, 'manage_categories.php');
-            $msg = "<div class='alert alert-success alert-dismissible fade show'><i class='fas fa-check-circle me-1'></i> Category '{$cat_name}' added successfully!<button type='button' class='btn-close' data-bs-dismiss='alert'></button></div>";
+            if (!($is_admin || $is_super_admin || is_company_admin())) throw new DomainException('Category management access is required.');
+            if (!hash_equals($_SESSION['category_change_csrf'], (string)($_POST['category_change_csrf'] ?? ''))) throw new DomainException('Refresh the page and try again.');
+            if (trim((string)($_POST['reason'] ?? '')) === '') throw new DomainException('Enter a reason for the category request.');
+            $requestId=asset_category_change_request($pdo,'add',array_merge($_POST,['company'=>$short_code]));
+            $msg = $categoryRequestToast("Category request sent to Super Admin for approval. It will be added after approval. Reference #$requestId.");
         } catch (Exception $e) {
-            if ($pdo->inTransaction()) {
-                $pdo->rollBack();
-            }
             $msg = "<div class='alert alert-danger alert-dismissible fade show'><i class='fas fa-exclamation-circle me-1'></i> Error: " . htmlspecialchars($e->getMessage()) . "<button type='button' class='btn-close' data-bs-dismiss='alert'></button></div>";
         }
     }
@@ -239,43 +218,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['action_delete
     $cat_id = (int)($_POST['category_id'] ?? 0);
     if ($cat_id > 0) {
         try {
-            $cat_stmt = $pdo->prepare("SELECT * FROM categories WHERE id = ?");
-            $cat_stmt->execute([$cat_id]);
-            $category_to_delete = $cat_stmt->fetch(PDO::FETCH_ASSOC);
-
-            if ($category_to_delete) {
-                $cat_name = $category_to_delete['name'];
-                $cat_slug = $category_to_delete['slug'];
-
-                $pdo->beginTransaction();
-
-                // Delete from categories
-                $stmt = $pdo->prepare("DELETE FROM categories WHERE id = ?");
-                $stmt->execute([$cat_id]);
-
-                // short_name cleared automatically when category row is deleted (list table removed)
-
-                if ($pdo->inTransaction()) {
-                    $pdo->commit();
-                }
-
-                require_once 'notification_helper.php';
-                create_notification(
-                    $pdo,
-                    'System',
-                    'Master Category Deleted',
-                    "Deleted master category '{$cat_name}'",
-                    $_SESSION['emp_id'],
-                    'Category',
-                    null,
-                    $cat_name,
-                    'view_details.php' . ($short_code ? "?company={$short_code}" : '')
-                );
-
-                $msg = "<div class='alert alert-success alert-dismissible fade show' style='border-radius: 8px; box-shadow: 0 2px 6px rgba(0,0,0,0.05);'><i class='fas fa-check-circle me-1.5'></i> Category '<strong>" . htmlspecialchars($cat_name) . "</strong>' was deleted successfully!<button type='button' class='btn-close' data-bs-dismiss='alert'></button></div>";
-            } else {
-                $msg = "<div class='alert alert-warning alert-dismissible fade show' style='border-radius: 8px;'><i class='fas fa-exclamation-triangle me-1.5'></i> Category not found.<button type='button' class='btn-close' data-bs-dismiss='alert'></button></div>";
-            }
+            if (!($is_admin || $is_super_admin || is_company_admin())) throw new DomainException('Category management access is required.');
+            if (!hash_equals($_SESSION['category_change_csrf'], (string)($_POST['category_change_csrf'] ?? ''))) throw new DomainException('Refresh the page and try again.');
+            $requestId=asset_category_change_request($pdo,'delete',array_merge($_POST,['company'=>$short_code]));
+            $msg = $categoryRequestToast("Delete request sent to Super Admin for approval. The category stays until approval. Reference #$requestId.");
         } catch (Exception $e) {
             if ($pdo->inTransaction()) {
                 $pdo->rollBack();
@@ -733,7 +679,7 @@ $user_initials     = strtoupper(substr($current_user_name, 0, 1) . (strpos($curr
   <link rel="stylesheet" href="https://cdn.datatables.net/1.13.6/css/dataTables.bootstrap5.min.css">
   <link rel="stylesheet" href="https://cdn.datatables.net/responsive/2.5.0/css/responsive.bootstrap5.min.css">
   <link rel="stylesheet" href="css/view_details.css">
-  <link rel="stylesheet" href="css/company_directory_premium.css?v=20261028-3">
+  <link rel="stylesheet" href="css/company_directory_premium.css?v=20261227-1">
 </head>
 <body class="company-directory-premium">
 
@@ -871,6 +817,8 @@ $user_initials     = strtoupper(substr($current_user_name, 0, 1) . (strpos($curr
 
 <script>
 lucide.createIcons();
+const categoryRequestToastEl = document.getElementById('categoryRequestToast');
+if (categoryRequestToastEl && window.bootstrap?.Toast) bootstrap.Toast.getOrCreateInstance(categoryRequestToastEl, {delay: 7000}).show();
 
 $(document).ready(function() {
   if ($('#categoryOverviewTable').length) {
@@ -959,37 +907,41 @@ document.addEventListener('click', () => {
 
 <!-- Quick Add Category Modal -->
 <div class="modal fade" id="quickAddCatModal" tabindex="-1" aria-hidden="true">
-  <div class="modal-dialog modal-dialog-centered">
-    <div class="modal-content" style="border-radius: 12px; border: 1px solid #E2E8F0; box-shadow: 0 10px 25px rgba(0,0,0,0.1);">
-      <div class="modal-header py-2.5 px-3 bg-light border-bottom">
-        <h6 class="modal-title fw-bold text-dark mb-0" style="font-size: 0.92rem;"><i class="fas fa-plus-circle text-primary me-1.5"></i> Add New Category / Master Item</h6>
+  <div class="modal-dialog modal-dialog-centered category-request-dialog category-request-dialog--add">
+    <div class="modal-content category-request-modal">
+      <div class="modal-header category-request-header">
+        <h6 class="modal-title category-modal-title mb-0"><span class="category-modal-icon"><i class="fas fa-layer-group"></i></span> Add product category</h6>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
       </div>
       <form method="POST" action="">
         <input type="hidden" name="action_add_cat" value="1">
-        <div class="modal-body p-3" style="font-size: 0.84rem;">
-          <div class="row g-2">
-            <div class="col-md-12 mb-2">
-              <label class="form-label fw-semibold" style="font-size: 0.74rem; text-transform: uppercase;">Category / Item Name *</label>
-              <input type="text" name="name" id="quick_cat_name" class="form-control" style="height: 36px; font-size: 0.84rem;" placeholder="e.g. Smart TV, Server, Scanner..." required>
+        <input type="hidden" name="category_change_csrf" value="<?= htmlspecialchars($_SESSION['category_change_csrf'], ENT_QUOTES) ?>">
+        <input type="hidden" name="icon_class" value="fas fa-tags">
+        <input type="hidden" name="slug" id="quick_cat_slug">
+        <div class="modal-body category-request-body">
+          <div class="category-request-note">
+            <span class="category-request-note-icon"><i class="fas fa-info"></i></span>
+            <div><strong>Approval required</strong><span>Your category will appear after the Super Admin approves this request.</span></div>
+          </div>
+          <div class="category-request-fields">
+            <div class="category-request-field">
+              <label class="category-field-label" for="quick_cat_name">Category name <span>*</span></label>
+              <input type="text" name="name" id="quick_cat_name" class="form-control category-modal-input" placeholder="e.g. Laptop, Server, Scanner" maxlength="100" required>
             </div>
-            <div class="col-md-6 mb-2">
-              <label class="form-label fw-semibold" style="font-size: 0.74rem; text-transform: uppercase;">URL Slug</label>
-              <input type="text" name="slug" id="quick_cat_slug" class="form-control bg-light" style="height: 36px; font-size: 0.84rem;" placeholder="auto-generated" readonly>
+            <div class="category-request-field">
+              <label class="category-field-label" for="quick_cat_reason">Why is this category needed? <span>*</span></label>
+              <textarea id="quick_cat_reason" name="reason" class="form-control category-modal-input" rows="3" maxlength="500" required placeholder="Briefly describe the need."></textarea>
             </div>
-            <div class="col-md-6 mb-2">
-              <label class="form-label fw-semibold" style="font-size: 0.74rem; text-transform: uppercase;">Unique Code</label>
-              <input type="text" name="unique_code" class="form-control" style="height: 36px; font-size: 0.84rem; text-transform: uppercase;" placeholder="e.g. TV, SRV, SC">
-            </div>
-            <div class="col-md-12 mb-2">
-              <label class="form-label fw-semibold" style="font-size: 0.74rem; text-transform: uppercase;">Icon Class</label>
-              <input type="text" name="icon_class" class="form-control" style="height: 36px; font-size: 0.84rem;" value="fas fa-tags">
+            <div class="category-request-field">
+              <label class="category-field-label" for="quick_cat_code">Short code <span class="optional-label">Optional</span></label>
+              <input type="text" name="unique_code" id="quick_cat_code" class="form-control category-modal-input text-uppercase" placeholder="e.g. LP" maxlength="20">
+              <div class="category-field-hint">Used in Purbani serial numbers, for example <strong>HO-LP-001</strong>.</div>
             </div>
           </div>
         </div>
-        <div class="modal-footer py-2 px-3 bg-light border-top">
-          <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancel</button>
-          <button type="submit" class="btn btn-sm btn-primary fw-semibold"><i class="fas fa-save me-1"></i> Save &amp; Create Category</button>
+        <div class="modal-footer category-request-footer">
+          <button type="button" class="btn category-modal-cancel" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn category-modal-submit"><i class="fas fa-paper-plane me-1"></i> Send for approval</button>
         </div>
       </form>
     </div>
@@ -998,24 +950,24 @@ document.addEventListener('click', () => {
 
 <!-- Delete Category Modal -->
 <div class="modal fade" id="deleteCategoryModal" tabindex="-1" aria-hidden="true">
-  <div class="modal-dialog modal-dialog-centered modal-lg">
-    <div class="modal-content" style="border-radius: 12px; border: 1px solid #fee2e2; box-shadow: 0 10px 30px rgba(220,38,38,0.15);">
-      <div class="modal-header py-2.5 px-3 bg-danger-subtle border-bottom border-danger-subtle">
-        <h6 class="modal-title fw-bold text-danger mb-0" style="font-size: 0.95rem;">
-          <i class="fas fa-trash-alt me-1.5"></i> Delete Category / Master Item
-        </h6>
+  <div class="modal-dialog modal-dialog-centered category-request-dialog category-request-dialog--delete">
+    <div class="modal-content category-request-modal">
+      <div class="modal-header category-request-header">
+        <h6 class="modal-title category-modal-title mb-0"><span class="category-modal-icon category-modal-icon--danger"><i class="fas fa-trash-alt"></i></span> Request category removal</h6>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
       </div>
       <form method="POST" action="view_details.php?company=<?= htmlspecialchars($short_code) ?>" id="deleteCatForm">
         <input type="hidden" name="action_delete_cat" value="1">
-        <div class="modal-body p-3" style="font-size: 0.84rem;">
-          
-          <div class="mb-3">
-            <label class="form-label fw-semibold text-dark mb-1" style="font-size: 0.76rem; text-transform: uppercase; letter-spacing: 0.04em;">
-              Select Category to Inspect &amp; Delete *
-            </label>
-            <select name="category_id" id="delete_cat_select" class="form-select" style="font-size: 0.88rem; height: 40px; font-weight: 500;" required>
-              <option value="">-- Choose a category to inspect live database records --</option>
+        <input type="hidden" name="category_change_csrf" value="<?= htmlspecialchars($_SESSION['category_change_csrf'], ENT_QUOTES) ?>">
+        <div class="modal-body category-request-body">
+          <div class="category-request-note category-request-note--danger">
+            <span class="category-request-note-icon"><i class="fas fa-info"></i></span>
+            <div><strong>This sends an approval request</strong><span>The category stays in the system unless Super Admin approves. Categories with records cannot be removed.</span></div>
+          </div>
+          <div class="category-request-field">
+            <label class="category-field-label" for="delete_cat_select">Choose a category <span>*</span></label>
+            <select name="category_id" id="delete_cat_select" class="form-select category-modal-input" required>
+              <option value="">Select the category you want removed</option>
               <?php foreach ($stats as $cat_label => $st): ?>
                 <option value="<?= $st['id'] ?>" data-name="<?= htmlspecialchars($cat_label) ?>" data-count="<?= (int)$st['registered'] ?>" data-total-count="<?= (int)$st['total_count'] ?>">
                   <?= htmlspecialchars($cat_label) ?> (<?= (int)$st['registered'] ?> in <?= htmlspecialchars($company_name) ?> | <?= (int)$st['total_count'] ?> total in system)
@@ -1024,36 +976,26 @@ document.addEventListener('click', () => {
             </select>
           </div>
 
-          <!-- Dynamic Live Inspector Container -->
-          <div id="delete_cat_live_container" class="d-none">
-            
-            <!-- Real-time Loading Spinner -->
-            <div id="delete_cat_loading" class="text-center py-3 d-none">
-              <div class="spinner-border spinner-border-sm text-danger me-2" role="status"></div>
-              <span class="text-muted fw-semibold">Querying live database records...</span>
+          <div id="delete_cat_live_container" class="category-live-container d-none">
+            <div id="delete_cat_loading" class="category-live-loading d-none" role="status">
+              <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+              <span>Checking category usage…</span>
             </div>
-
-            <!-- Dynamic Live Stats Cards -->
             <div id="delete_cat_details_card"></div>
-
-            <!-- Dynamic Alert / Notice Box -->
-            <div id="delete_cat_alert_box" class="p-3 rounded-3 mb-3 border"></div>
-
-            <div class="form-check p-2.5 rounded-2 bg-light border mb-2">
-              <input class="form-check-input ms-0 me-2" type="checkbox" id="confirm_delete_cat" required style="cursor: pointer;">
-              <label class="form-check-label text-dark fw-semibold" for="confirm_delete_cat" style="font-size: 0.8rem; cursor: pointer;">
-                I understand the impact and confirm that I want to permanently delete this category.
-              </label>
+            <div id="delete_cat_alert_box" class="category-live-message" role="status"></div>
+            <label class="category-request-confirm" for="confirm_delete_cat">
+              <input class="form-check-input" type="checkbox" id="confirm_delete_cat" required>
+              <span>I understand this is a request. Nothing is deleted until Super Admin approves it.</span>
+            </label>
+            <div class="category-request-field">
+              <label for="delete_cat_reason" class="category-field-label">Why should it be removed? <span>*</span></label>
+              <textarea id="delete_cat_reason" name="reason" class="form-control category-modal-input" rows="3" maxlength="500" required placeholder="Briefly explain the reason."></textarea>
             </div>
-
           </div>
-
         </div>
-        <div class="modal-footer py-2.5 px-3 bg-light border-top d-flex justify-content-between">
-          <button type="button" class="btn btn-sm btn-outline-secondary px-3" data-bs-dismiss="modal">Cancel</button>
-          <button type="submit" class="btn btn-sm btn-danger fw-semibold px-3" id="delete_cat_submit_btn">
-            <i class="fas fa-trash-alt me-1.5"></i> Permanently Delete Category
-          </button>
+        <div class="modal-footer category-request-footer">
+          <button type="button" class="btn category-modal-cancel" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn category-modal-submit category-modal-submit--danger" id="delete_cat_submit_btn"><i class="fas fa-paper-plane me-1"></i> Send for approval</button>
         </div>
       </form>
     </div>
@@ -1084,28 +1026,46 @@ function fetchLiveCategoryData(catId) {
   if (deleteLiveContainer) deleteLiveContainer.classList.remove('d-none');
   if (deleteCatLoading) deleteCatLoading.classList.remove('d-none');
   if (deleteCatDetailsCard) deleteCatDetailsCard.innerHTML = '';
-  if (deleteCatAlertBox) deleteCatAlertBox.innerHTML = '';
+  if (deleteCatAlertBox) {
+    deleteCatAlertBox.innerHTML = '';
+    deleteCatAlertBox.classList.add('d-none');
+  }
 
   fetch(`view_details.php?ajax_category_info=1&cat_id=${encodeURIComponent(catId)}&company=${encodeURIComponent(currentCompanyCode || '')}`)
-    .then(res => res.json())
+    .then(async res => {
+      const body = await res.text();
+      let data;
+      try { data = JSON.parse(body); }
+      catch (error) {
+        console.error('Category usage endpoint returned a non-JSON response.', error);
+        throw new Error('Usage details could not be loaded. Refresh and try again; Super Admin will verify before approval.');
+      }
+      if (!res.ok) throw new Error(data.message || 'Usage details could not be loaded.');
+      return data;
+    })
     .then(data => {
       if (deleteCatLoading) deleteCatLoading.classList.add('d-none');
       if (!data || !data.success) {
-        if (deleteCatAlertBox) {
-          deleteCatAlertBox.className = 'p-3 rounded-3 mb-3 border bg-warning-subtle text-warning border-warning-subtle';
-          deleteCatAlertBox.innerHTML = `<i class="fas fa-exclamation-triangle me-1"></i> ${data.message || 'Could not fetch category details.'}`;
-        }
+        showCategoryUsageMessage('warning', data.message || 'Could not load category usage details.');
         return;
       }
       renderLiveCategoryDetails(data);
     })
     .catch(err => {
       if (deleteCatLoading) deleteCatLoading.classList.add('d-none');
-      if (deleteCatAlertBox) {
-        deleteCatAlertBox.className = 'p-3 rounded-3 mb-3 border bg-danger-subtle text-danger border-danger-subtle';
-        deleteCatAlertBox.innerHTML = `<i class="fas fa-times-circle me-1"></i> Error loading live data: ${err.message}`;
-      }
+      showCategoryUsageMessage('warning', err.message || 'Usage details could not be loaded.');
     });
+}
+
+function showCategoryUsageMessage(level, message) {
+  if (!deleteCatAlertBox) return;
+  const icon = document.createElement('i');
+  icon.className = level === 'danger' ? 'fas fa-circle-exclamation' : 'fas fa-circle-info';
+  icon.setAttribute('aria-hidden', 'true');
+  const text = document.createElement('span');
+  text.textContent = message;
+  deleteCatAlertBox.className = `category-live-message category-live-message--${level}`;
+  deleteCatAlertBox.replaceChildren(icon, text);
 }
 
 function renderLiveCategoryDetails(data) {
@@ -1119,63 +1079,39 @@ function renderLiveCategoryDetails(data) {
   if (dist.length > 0) {
     distBadgesHtml = dist.map(d => {
       const isCurrent = d.company_code === curr.code;
-      return `<span class="badge ${isCurrent ? 'bg-primary' : 'bg-light text-dark'} border me-1 mb-1" style="font-weight:500;">
-        ${escapeCatHtml(d.comp_name)} (${d.company_code}): <strong>${d.cnt}</strong>
+      return `<span class="category-company-count ${isCurrent ? 'is-current' : ''}">
+        ${escapeCatHtml(d.comp_name)} (${escapeCatHtml(d.company_code)}): <strong>${Number(d.cnt) || 0}</strong>
       </span>`;
     }).join(' ');
   } else {
-    distBadgesHtml = `<span class="text-muted small fst-italic">No devices in any company</span>`;
+      distBadgesHtml = `<span class="category-empty-count">No devices in any company</span>`;
   }
 
   // Live Stats Grid Card
   if (deleteCatDetailsCard) {
     deleteCatDetailsCard.innerHTML = `
-      <div class="card border mb-3" style="background: #ffffff; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.04);">
-        <div class="card-header py-2 px-3 bg-light border-bottom d-flex justify-content-between align-items-center">
-          <span class="fw-bold text-dark" style="font-size: 0.88rem;">
-            <i class="fas fa-tag text-primary me-1.5"></i> Category: ${escapeCatHtml(cat.name)} <code class="text-muted small ms-1">(${escapeCatHtml(cat.slug)})</code>
+      <div class="category-usage-card">
+        <div class="category-usage-heading">
+          <span class="category-usage-title">
+            <i class="fas fa-tag" aria-hidden="true"></i> ${escapeCatHtml(cat.name)} <code>(${escapeCatHtml(cat.slug)})</code>
           </span>
-          <span class="badge bg-secondary-subtle text-dark border">ID: ${cat.id}</span>
+          <span class="category-usage-id">ID ${Number(cat.id) || ''}</span>
         </div>
-        <div class="card-body p-3">
-          <div class="row g-2">
-            
-            <!-- Current Company Live Box -->
-            <div class="col-md-6">
-              <div class="p-2.5 rounded-3 border h-100" style="background: #f8fafc;">
-                <div class="text-muted small fw-semibold text-uppercase" style="font-size: 0.72rem;">
-                  <i class="fas fa-building me-1 text-primary"></i> ${escapeCatHtml(curr.name)} (${escapeCatHtml(curr.code)})
-                </div>
-                <div class="d-flex align-items-baseline gap-2 my-1">
-                  <span class="fs-4 fw-bold ${curr.total > 0 ? 'text-danger' : 'text-success'}">${curr.total}</span>
-                  <span class="text-muted small">Live Devices in this Company</span>
-                </div>
-                <div class="d-flex gap-1.5 flex-wrap mt-2" style="font-size: 0.72rem;">
-                  <span class="badge bg-success-subtle text-success border border-success-subtle">Active: ${curr.active}</span>
-                  <span class="badge bg-warning-subtle text-warning border border-warning-subtle">Inactive: ${curr.inactive}</span>
-                  <span class="badge bg-danger-subtle text-danger border border-danger-subtle">Maintenance: ${curr.maintenance}</span>
-                </div>
-              </div>
+        <div class="category-usage-grid">
+          <section class="category-usage-panel">
+            <h3><i class="fas fa-building" aria-hidden="true"></i> ${escapeCatHtml(curr.name)} <span>${escapeCatHtml(curr.code)}</span></h3>
+            <div class="category-usage-total">${Number(curr.total) || 0}<span>devices in this company</span></div>
+            <div class="category-usage-breakdown">
+              <span class="is-active">Active <strong>${Number(curr.active) || 0}</strong></span>
+              <span class="is-idle">Inactive <strong>${Number(curr.inactive) || 0}</strong></span>
+              <span class="is-repair">Repair <strong>${Number(curr.maintenance) || 0}</strong></span>
             </div>
-
-            <!-- Entire System Live Box -->
-            <div class="col-md-6">
-              <div class="p-2.5 rounded-3 border h-100" style="background: #f8fafc;">
-                <div class="text-muted small fw-semibold text-uppercase" style="font-size: 0.72rem;">
-                  <i class="fas fa-globe me-1 text-secondary"></i> All Companies Total
-                </div>
-                <div class="d-flex align-items-baseline gap-2 my-1">
-                  <span class="fs-4 fw-bold ${sysTotal > 0 ? 'text-danger' : 'text-success'}">${sysTotal}</span>
-                  <span class="text-muted small">Total in Entire Database</span>
-                </div>
-                <div class="mt-2" style="font-size: 0.72rem;">
-                  <div class="text-muted small mb-1 fw-semibold">Company Distribution:</div>
-                  <div class="d-flex flex-wrap gap-1">${distBadgesHtml}</div>
-                </div>
-              </div>
-            </div>
-
-          </div>
+          </section>
+          <section class="category-usage-panel">
+            <h3><i class="fas fa-globe" aria-hidden="true"></i> All companies</h3>
+            <div class="category-usage-total">${Number(sysTotal) || 0}<span>devices in the system</span></div>
+            <div class="category-usage-distribution"><strong>Company breakdown</strong><div>${distBadgesHtml}</div></div>
+          </section>
         </div>
       </div>
     `;
@@ -1184,44 +1120,11 @@ function renderLiveCategoryDetails(data) {
   // Dynamic Safety Alert Box
   if (deleteCatAlertBox) {
     if (sysTotal === 0) {
-      deleteCatAlertBox.className = 'p-3 rounded-3 mb-3 border bg-success-subtle text-success border-success-subtle';
-      deleteCatAlertBox.innerHTML = `
-        <div class="d-flex align-items-start gap-2">
-          <i class="fas fa-check-circle fs-5 mt-0.5 text-success"></i>
-          <div>
-            <div class="fw-bold">100% Safe to Delete</div>
-            <div style="font-size: 0.8rem; margin-top: 2px;">
-              There are <strong>0 devices</strong> recorded under <strong>${escapeCatHtml(cat.name)}</strong> in <strong>${escapeCatHtml(curr.name)}</strong> and across all companies. Deleting will cleanly remove this category from the database.
-            </div>
-          </div>
-        </div>
-      `;
+      showCategoryUsageMessage('success', 'No active devices appear in this overview. Super Admin will still check inventory and history before approval.');
     } else if (curr.total === 0 && sysTotal > 0) {
-      deleteCatAlertBox.className = 'p-3 rounded-3 mb-3 border bg-warning-subtle text-dark border-warning-subtle';
-      deleteCatAlertBox.innerHTML = `
-        <div class="d-flex align-items-start gap-2">
-          <i class="fas fa-exclamation-triangle fs-5 mt-0.5 text-warning"></i>
-          <div>
-            <div class="fw-bold text-dark">Notice: Category has 0 devices in ${escapeCatHtml(curr.name)}, but ${sysTotal} devices in other companies</div>
-            <div style="font-size: 0.8rem; margin-top: 2px;" class="text-dark">
-              <strong>${escapeCatHtml(curr.name)}</strong> currently has <strong>0 devices</strong> for this category. However, this is a master category shared across all companies, and there are <strong>${sysTotal} devices</strong> registered in other locations (e.g., Head Office). Deleting it will delete this category master record for the entire system.
-            </div>
-          </div>
-        </div>
-      `;
+      showCategoryUsageMessage('warning', `This category has ${sysTotal} devices elsewhere in the system. Super Admin will review the request and check related records.`);
     } else {
-      deleteCatAlertBox.className = 'p-3 rounded-3 mb-3 border bg-danger-subtle text-danger border-danger-subtle';
-      deleteCatAlertBox.innerHTML = `
-        <div class="d-flex align-items-start gap-2">
-          <i class="fas fa-exclamation-circle fs-5 mt-0.5 text-danger"></i>
-          <div>
-            <div class="fw-bold text-danger">Critical Warning: ${curr.total} active devices exist in ${escapeCatHtml(curr.name)}</div>
-            <div style="font-size: 0.8rem; margin-top: 2px;">
-              There are <strong>${curr.total} devices</strong> in <strong>${escapeCatHtml(curr.name)}</strong> and <strong>${sysTotal} total across the system</strong> under <strong>${escapeCatHtml(cat.name)}</strong>. Deleting this category will permanently remove the category and all associated device records!
-            </div>
-          </div>
-        </div>
-      `;
+      showCategoryUsageMessage('danger', `This category has ${sysTotal} active devices. It cannot be removed while inventory or history records depend on it.`);
     }
   }
 }

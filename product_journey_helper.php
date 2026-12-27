@@ -6,6 +6,7 @@ require_once __DIR__ . '/stock_purchase_provenance.php';
 require_once __DIR__ . '/stock_unit_employee_snapshot.php';
 require_once __DIR__ . '/requisition_number_helper.php';
 require_once __DIR__ . '/asset_ledger_fields.php';
+require_once __DIR__ . '/asset_qr_helper.php';
 
 function journey_asset_tag_aliases(PDO $pdo, string $tag, ?string $office): array {
     $params = [':tag' => $tag];
@@ -568,6 +569,7 @@ if (!function_exists('get_product_complete_journey')) {
             'requisition' => $requisition,
             'stock_in' => $stock_in,
             'stock_in_documents' => $stock_in_documents,
+            'qr_versions' => asset_qr_history($pdo, (int)($asset['id'] ?? 0)),
             'transfers' => $transfers,
             'repairs' => $repairs,
             'timeline_events' => $timeline_events
