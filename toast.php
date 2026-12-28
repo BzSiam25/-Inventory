@@ -47,13 +47,14 @@ if (isset($_SESSION['warning']) && !empty($_SESSION['warning'])) {
 
 // 2. Collect local $message variable if defined in template
 if (isset($message) && !empty($message) && is_string($message)) {
-    $type = $detect_toast_type($message, null);
+    $type = $detect_toast_type($message, $toast_type ?? null);
     $clean_msg = strip_tags($message, '<b><strong><i><span>');
     if (!empty(trim($clean_msg))) {
         $toast_notifications[] = ['type' => $type, 'message' => trim($clean_msg)];
     }
     $message = ''; // Clear inline variable to disable legacy inline alert
 }
+unset($toast_type);
 ?>
 
 <?php if (!empty($toast_notifications)): ?>
@@ -92,6 +93,13 @@ if (isset($message) && !empty($message) && is_string($message)) {
       border: 1px solid rgba(255, 255, 255, 0.2) !important;
       box-shadow: 0 10px 25px rgba(14, 165, 233, 0.35) !important;
   }
+  .toast.toast-clearance-warning {
+      background: linear-gradient(135deg, #193454 0%, #2459ba 100%) !important;
+      background-color: #2459ba !important;
+      color: #ffffff !important;
+      border: 1px solid rgba(255, 255, 255, 0.25) !important;
+      box-shadow: 0 10px 25px rgba(36, 89, 186, 0.35) !important;
+  }
 </style>
 <div class="toast-container position-fixed top-0 end-0 p-3" style="z-index: 1090; margin-top: 20px; margin-right: 20px; pointer-events: none;">
   <?php foreach ($toast_notifications as $idx => $t): 
@@ -111,6 +119,10 @@ if (isset($message) && !empty($message) && is_string($message)) {
       } elseif ($raw_type === 'warning') {
           $bg_class = 'bg-warning text-dark';
           $icon_html = '<i class="bi bi-exclamation-triangle-fill me-2 fs-5 text-dark"></i>'; // ⚠ warning
+          $delay_ms = 4000;
+      } elseif ($raw_type === 'clearance_warning') {
+          $bg_class = 'toast-clearance-warning text-white';
+          $icon_html = '<i class="bi bi-info-circle-fill me-2 fs-5 text-white"></i>';
           $delay_ms = 4000;
       } else {
           $bg_class = 'bg-info text-white';

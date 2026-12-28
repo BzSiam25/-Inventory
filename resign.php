@@ -176,32 +176,6 @@ try {
             -webkit-font-smoothing: antialiased;
         }
 
-        .clearance-notice-warning {
-            position: fixed;
-            top: 16px;
-            right: 20px;
-            z-index: 1090;
-            width: min(350px, calc(100vw - 32px));
-            margin: 0;
-            padding: 11px 38px 11px 13px;
-            border: 1px solid #b9cce7;
-            border-left: 4px solid #2459ba;
-            border-radius: 8px;
-            background: linear-gradient(120deg, #f7faff, #eaf1fd);
-            color: #193454;
-            box-shadow: 0 8px 22px #19345420;
-            font-size: 11.5px;
-            line-height: 1.55;
-        }
-        .clearance-notice-warning>i { color: #2459ba; }
-        .clearance-notice-warning .btn-close {
-            position: absolute;
-            top: 50%;
-            right: 9px;
-            padding: 7px;
-            transform: translateY(-50%);
-        }
-
         .main-content-resign {
             height: 100vh;
             overflow-y: auto;
@@ -289,7 +263,6 @@ try {
         }
         @media (max-width: 640px) {
             .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-            .clearance-notice-warning { top: 12px; right: 12px; }
         }
 
         .stat-card {
@@ -753,7 +726,12 @@ try {
 <div class="container-fluid p-0">
 <div class="row g-0">
 <!-- SIDEBAR -->
-<?php include 'sidebar.php'; ?>
+<?php
+if ($alert_type === 'warning') {
+    $toast_type = 'clearance_warning';
+}
+include 'sidebar.php';
+?>
 
 <!-- MAIN CONTENT -->
 <div class="col-md-9 col-lg-10 main-content-resign">
@@ -816,16 +794,9 @@ try {
         </div>
 
         <?php if ($message): ?>
-            <?php if ($alert_type === 'warning'): ?>
-            <div class="alert clearance-notice-warning" role="status">
-                <i class="fa-solid fa-circle-info me-1" aria-hidden="true"></i> <?= $message ?>
-                <button type="button" class="btn-close" aria-label="Dismiss notification" onclick="this.parentElement.remove()"></button>
-            </div>
-            <?php else: ?>
             <div class="alert alert-<?= $alert_type ?> mb-3 py-2 px-3 rounded-2" style="font-size: 11.5px;">
                 <i class="fa-solid fa-circle-info me-1"></i> <?= $message ?>
             </div>
-            <?php endif; ?>
         <?php endif; ?>
 
         <!-- SEARCH SECTION -->
