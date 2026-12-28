@@ -32,99 +32,123 @@ $user_display_name = $_SESSION['name'] ?? ($_SESSION['user_name'] ?? 'User');
     .contact-navbar {
         position: sticky;
         top: 0;
-        z-index: 1050;
-        background: #ffffff;
-        border-bottom: 1px solid #e2e8f0;
-        box-shadow: 0 2px 10px rgba(0, 0, 0, 0.03);
-        padding: 9px 0;
+        z-index: 1030;
+        padding: 13px max(24px, calc((100% - 1220px) / 2));
+        min-height: 78px;
+        background: #f9fbff;
+        border-bottom: 1px solid #d4e0f0;
+        box-shadow: 0 3px 12px #193b6005;
     }
     .navbar-container {
-        max-width: 1280px;
+        position: relative;
+        width: 100%;
+        max-width: 1220px;
         margin: 0 auto;
-        padding: 0 20px;
         display: flex;
         align-items: center;
         justify-content: space-between;
+        gap: 24px;
     }
     .nav-brand {
         display: flex;
         align-items: center;
-        gap: 12px;
+        flex-shrink: 0;
         text-decoration: none;
     }
     .nav-brand img {
-        height: 32px;
+        height: 33px;
+        max-width: 160px;
         width: auto;
+        object-fit: contain;
     }
     .nav-menu-links {
         display: flex;
         align-items: center;
-        gap: 8px;
+        gap: 4px;
         list-style: none;
         margin: 0;
-        padding: 0;
+        padding: 5px;
+        background: #eaf0fa;
+        border: 1px solid #dce5f3;
+        border-radius: 9px;
     }
     .nav-menu-links a {
+        display: block;
         text-decoration: none;
-        color: #64748b;
-        font-weight: 500;
-        font-size: 0.88rem;
-        padding: 7px 13px;
-        border-radius: 8px;
-        transition: all 0.2s ease;
+        color: #536b8b;
+        font-weight: 550;
+        font-size: 12px;
+        line-height: 1.5;
+        white-space: nowrap;
+        padding: 7px 12px;
+        border: 1px solid transparent;
+        border-radius: 6px;
     }
     .nav-menu-links a:hover {
-        color: #2563eb;
-        background: #f1f5f9;
+        color: #2459ba;
+        background: #e0eafa;
     }
     .nav-menu-links a.active {
-        color: #2563eb;
-        background: #eff6ff;
-        font-weight: 600;
+        color: #2459ba;
+        background: #fff;
+        border-color: #d1def0;
+        box-shadow: 0 2px 3px #193b6005;
     }
     .nav-action-btns {
         display: flex;
         align-items: center;
-        gap: 10px;
+        gap: 12px;
+        min-width: 0;
+        flex-shrink: 0;
     }
     .btn-nav-ghost {
-        color: #334155;
+        color: #4b6587;
         text-decoration: none;
-        font-weight: 600;
-        font-size: 0.86rem;
-        padding: 7px 13px;
-        border-radius: 8px;
-        transition: all 0.2s ease;
-        border: 1px solid transparent;
+        font-size: 11px;
+        font-weight: 550;
+        padding: 7px 0;
+        white-space: nowrap;
     }
     .btn-nav-ghost:hover {
-        background: #f1f5f9;
-        color: #0f172a;
+        color: #2459ba;
     }
     .btn-nav-primary {
-        background: #2563eb;
-        color: #ffffff;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        min-height: 38px;
+        padding: 9px 14px;
+        background: #2459ba;
+        color: #fff;
+        border: 1px solid #2459ba;
+        border-radius: 7px;
         text-decoration: none;
+        font-size: 12px;
         font-weight: 600;
-        font-size: 0.86rem;
-        padding: 7px 15px;
-        border-radius: 8px;
-        transition: all 0.2s ease;
-        box-shadow: 0 2px 6px rgba(37, 99, 235, 0.2);
+        line-height: 1.5;
+        white-space: nowrap;
+        box-shadow: 0 2px 4px #193b6009;
     }
     .btn-nav-primary:hover {
         background: #1d4ed8;
-        color: #ffffff;
-        box-shadow: 0 4px 10px rgba(37, 99, 235, 0.3);
+        color: #fff;
     }
     .nav-mobile-toggle {
         display: none;
-        background: none;
-        border: 1px solid #e2e8f0;
-        border-radius: 8px;
-        padding: 6px 10px;
-        color: #334155;
-        font-size: 1.1rem;
+        align-items: center;
+        justify-content: center;
+        width: 36px;
+        height: 36px;
+        padding: 0;
+        border: 1px solid #d1def0;
+        border-radius: 7px;
+        background: #eff4fc;
+        color: #315b90;
+        font-size: 15px;
+    }
+    .mobile-action-item {
+        display: none;
     }
 
     /* Hero Banner */
@@ -283,35 +307,46 @@ $user_display_name = $_SESSION['name'] ?? ($_SESSION['user_name'] ?? 'User');
         color: #64748b;
     }
 
-    @media (max-width: 991px) {
+    @media (max-width: 1120px) {
+        .contact-navbar { padding: 12px 22px; }
+        .navbar-container { gap: 16px; }
+        .nav-menu-links a { font-size: 11px; padding: 7px 9px; }
+        .nav-brand img { max-width: 125px; height: 30px; }
+    }
+    @media (max-width: 900px) {
+        .contact-navbar { min-height: 68px; padding: 12px 20px; }
+        .nav-menu-links { display: none; }
+        .nav-menu-links.show {
+            display: flex;
+            position: absolute;
+            top: calc(100% + 8px);
+            left: 0;
+            right: 0;
+            flex-direction: column;
+            align-items: stretch;
+            gap: 3px;
+            padding: 10px;
+            background: #f8fbff;
+            border: 1px solid #d4e0f0;
+            border-radius: 10px;
+            box-shadow: 0 12px 30px #193b6012;
+        }
+        .nav-menu-links a { padding: 10px 12px; font-size: 12px; }
+        .mobile-action-item { display: block; }
+        .nav-mobile-toggle { display: flex; }
         .contact-hero { padding: 30px 18px 24px; }
         .contact-hero h1 { font-size: 1.8rem; }
         .contact-hero p { font-size: 0.9rem; max-width: 560px; }
         .contact-main { padding: 26px 18px 42px; }
         .contact-card { padding: 20px; }
-        .nav-menu-links {
-            display: none;
-            flex-direction: column;
-            position: absolute;
-            top: 100%;
-            left: 0;
-            right: 0;
-            background: #ffffff;
-            border-bottom: 1px solid #e2e8f0;
-            padding: 16px 24px;
-            box-shadow: 0 10px 20px rgba(0,0,0,0.06);
-            gap: 4px;
-        }
-        .nav-menu-links.show {
-            display: flex;
-        }
-        .nav-mobile-toggle {
-            display: block;
-        }
     }
     @media (max-width: 575px) {
-        .navbar-container { padding: 0 16px; }
-        .nav-brand img { height: 29px; }
+        .contact-navbar { padding: 12px 16px; }
+        .navbar-container { gap: 10px; }
+        .nav-brand img { height: 28px; max-width: 112px; }
+        .nav-action-btns { gap: 8px; }
+        .btn-nav-primary { min-height: 35px; padding: 8px 10px; font-size: 10px; }
+        .btn-nav-ghost { font-size: 10px; }
         .contact-hero { padding: 24px 16px 20px; }
         .hero-badge { font-size: 0.62rem; padding: 4px 9px; margin-bottom: 8px; }
         .contact-hero h1 { font-size: 1.55rem; line-height: 1.25; margin-bottom: 7px; }
@@ -325,29 +360,39 @@ $user_display_name = $_SESSION['name'] ?? ($_SESSION['user_name'] ?? 'User');
         .contact-footer { padding: 18px 0; }
         .footer-container { padding: 0 16px; gap: 8px; font-size: 0.74rem; }
     }
+    @media (max-width: 420px) {
+        .nav-action-btns > .btn-nav-ghost:not(.home-user-link) { display: none; }
+    }
 </style>
 </head>
 <body>
 
 <!-- Modern Sticky Header Navigation Bar -->
-<nav class="contact-navbar">
+<nav class="contact-navbar" id="navbar">
     <div class="navbar-container">
         <a href="index.php" class="nav-brand">
             <img src="img/logo_purbani.png" alt="Purbani Group">
         </a>
 
-        <ul class="nav-menu-links" id="contactNavMenu">
+        <ul class="nav-menu-links" id="navLinks">
             <li><a href="index.php#home">Home</a></li>
             <li><a href="index.php#assets">Assets</a></li>
             <li><a href="index.php#modules">Features</a></li>
             <li><a href="index.php#companies">Companies</a></li>
             <li><a href="contact.php" class="active">Contact</a></li>
+            <?php if ($is_logged_in): ?>
+            <li class="mobile-action-item"><a href="dashboard.php"><i class="fas fa-th-large me-1"></i>Dashboard</a></li>
+            <li class="mobile-action-item"><a href="profile.php"><i class="fas fa-user-circle me-1"></i>My Profile</a></li>
+            <?php else: ?>
+            <li class="mobile-action-item"><a href="login.php"><i class="fas fa-sign-in-alt me-1"></i>Sign In</a></li>
+            <li class="mobile-action-item"><a href="register.php"><i class="fas fa-user-plus me-1"></i>Sign Up</a></li>
+            <?php endif; ?>
         </ul>
 
         <div class="nav-action-btns">
             <?php if ($is_logged_in): ?>
-                <a href="profile.php" class="btn-nav-ghost">
-                    <i class="fas fa-user-circle me-1 text-primary"></i> <?= htmlspecialchars($user_display_name) ?>
+                <a href="profile.php" class="btn-nav-ghost home-user-link" title="<?= htmlspecialchars($user_display_name) ?>">
+                    <i class="fas fa-user-circle" aria-hidden="true"></i><span><?= htmlspecialchars($user_display_name) ?></span>
                 </a>
                 <a href="dashboard.php" class="btn-nav-primary">
                     <i class="fas fa-th-large me-1"></i> Dashboard
@@ -356,7 +401,7 @@ $user_display_name = $_SESSION['name'] ?? ($_SESSION['user_name'] ?? 'User');
                 <a href="login.php" class="btn-nav-ghost">Sign In</a>
                 <a href="register.php" class="btn-nav-primary">Sign Up</a>
             <?php endif; ?>
-            <button class="nav-mobile-toggle" onclick="document.getElementById('contactNavMenu').classList.toggle('show')" aria-label="Toggle Navigation">
+            <button class="nav-mobile-toggle" id="navToggle" aria-controls="navLinks" aria-expanded="false" aria-label="Open menu">
                 <i class="fas fa-bars"></i>
             </button>
         </div>
@@ -501,5 +546,22 @@ $user_display_name = $_SESSION['name'] ?? ($_SESSION['user_name'] ?? 'User');
 </footer>
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+    const contactNavToggle = document.getElementById('navToggle');
+    const contactNavLinks = document.getElementById('navLinks');
+    contactNavToggle.addEventListener('click', function () {
+        const isExpanded = this.getAttribute('aria-expanded') === 'true';
+        this.setAttribute('aria-expanded', String(!isExpanded));
+        this.setAttribute('aria-label', isExpanded ? 'Open menu' : 'Close menu');
+        contactNavLinks.classList.toggle('show', !isExpanded);
+    });
+    contactNavLinks.addEventListener('click', function (event) {
+        if (event.target.closest('a')) {
+            contactNavToggle.setAttribute('aria-expanded', 'false');
+            contactNavToggle.setAttribute('aria-label', 'Open menu');
+            contactNavLinks.classList.remove('show');
+        }
+    });
+</script>
 </body>
 </html>
