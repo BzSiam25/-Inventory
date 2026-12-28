@@ -94,11 +94,11 @@ unset($toast_type);
       box-shadow: 0 10px 25px rgba(14, 165, 233, 0.35) !important;
   }
   .toast.toast-clearance-warning {
-      background: linear-gradient(135deg, #193454 0%, #2459ba 100%) !important;
-      background-color: #2459ba !important;
+      background: linear-gradient(135deg, #4d642a 0%, #5d7835 100%) !important;
+      background-color: #5d7835 !important;
       color: #ffffff !important;
-      border: 1px solid rgba(255, 255, 255, 0.25) !important;
-      box-shadow: 0 10px 25px rgba(36, 89, 186, 0.35) !important;
+      border: 1px solid rgba(255, 255, 255, 0.28) !important;
+      box-shadow: 0 10px 25px rgba(77, 100, 42, 0.35) !important;
   }
 </style>
 <div class="toast-container position-fixed top-0 end-0 p-3" style="z-index: 1090; margin-top: 20px; margin-right: 20px; pointer-events: none;">
