@@ -36,12 +36,12 @@ $user_display_name = $_SESSION['name'] ?? ($_SESSION['user_name'] ?? 'User');
         background: #ffffff;
         border-bottom: 1px solid #e2e8f0;
         box-shadow: 0 2px 10px rgba(0, 0, 0, 0.03);
-        padding: 12px 0;
+        padding: 9px 0;
     }
     .navbar-container {
         max-width: 1280px;
         margin: 0 auto;
-        padding: 0 24px;
+        padding: 0 20px;
         display: flex;
         align-items: center;
         justify-content: space-between;
@@ -53,7 +53,7 @@ $user_display_name = $_SESSION['name'] ?? ($_SESSION['user_name'] ?? 'User');
         text-decoration: none;
     }
     .nav-brand img {
-        height: 36px;
+        height: 32px;
         width: auto;
     }
     .nav-menu-links {
@@ -69,7 +69,7 @@ $user_display_name = $_SESSION['name'] ?? ($_SESSION['user_name'] ?? 'User');
         color: #64748b;
         font-weight: 500;
         font-size: 0.88rem;
-        padding: 8px 16px;
+        padding: 7px 13px;
         border-radius: 8px;
         transition: all 0.2s ease;
     }
@@ -92,7 +92,7 @@ $user_display_name = $_SESSION['name'] ?? ($_SESSION['user_name'] ?? 'User');
         text-decoration: none;
         font-weight: 600;
         font-size: 0.86rem;
-        padding: 8px 16px;
+        padding: 7px 13px;
         border-radius: 8px;
         transition: all 0.2s ease;
         border: 1px solid transparent;
@@ -107,7 +107,7 @@ $user_display_name = $_SESSION['name'] ?? ($_SESSION['user_name'] ?? 'User');
         text-decoration: none;
         font-weight: 600;
         font-size: 0.86rem;
-        padding: 8px 18px;
+        padding: 7px 15px;
         border-radius: 8px;
         transition: all 0.2s ease;
         box-shadow: 0 2px 6px rgba(37, 99, 235, 0.2);
@@ -131,7 +131,7 @@ $user_display_name = $_SESSION['name'] ?? ($_SESSION['user_name'] ?? 'User');
     .contact-hero {
         background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
         border-bottom: 1px solid #e2e8f0;
-        padding: 56px 24px 44px;
+        padding: 38px 20px 30px;
         text-align: center;
     }
     .hero-badge {
@@ -141,23 +141,23 @@ $user_display_name = $_SESSION['name'] ?? ($_SESSION['user_name'] ?? 'User');
         background: #eff6ff;
         color: #2563eb;
         border: 1px solid #bfdbfe;
-        font-size: 0.76rem;
+        font-size: 0.7rem;
         font-weight: 700;
         padding: 4px 12px;
         border-radius: 20px;
         text-transform: uppercase;
         letter-spacing: 0.5px;
-        margin-bottom: 14px;
+        margin-bottom: 10px;
     }
     .contact-hero h1 {
-        font-size: 2.25rem;
+        font-size: 2rem;
         font-weight: 800;
         color: #0f172a;
-        margin-bottom: 12px;
+        margin-bottom: 8px;
         letter-spacing: -0.02em;
     }
     .contact-hero p {
-        font-size: 1rem;
+        font-size: 0.94rem;
         color: #64748b;
         max-width: 620px;
         margin: 0 auto;
@@ -168,35 +168,36 @@ $user_display_name = $_SESSION['name'] ?? ($_SESSION['user_name'] ?? 'User');
     .contact-main {
         max-width: 1280px;
         margin: 0 auto;
-        padding: 48px 24px 80px;
+        padding: 34px 20px 56px;
     }
+    .contact-main > .row { --bs-gutter-x: 1.25rem; --bs-gutter-y: 1.25rem; }
     .contact-card {
         background: #ffffff;
         border: 1px solid #e2e8f0;
-        border-radius: 14px;
+        border-radius: 12px;
         box-shadow: 0 1px 4px rgba(0, 0, 0, 0.03);
-        padding: 28px;
+        padding: 22px;
         height: 100%;
     }
     .contact-item-box {
         display: flex;
         align-items: flex-start;
-        gap: 16px;
-        padding: 16px 0;
+        gap: 12px;
+        padding: 12px 0;
         border-bottom: 1px solid #f1f5f9;
     }
     .contact-item-box:last-child {
         border-bottom: none;
     }
     .ci-icon-box {
-        width: 44px;
-        height: 44px;
-        border-radius: 10px;
+        width: 38px;
+        height: 38px;
+        border-radius: 9px;
         background: #eff6ff;
         color: #2563eb;
         display: grid;
         place-items: center;
-        font-size: 1.1rem;
+        font-size: 0.95rem;
         flex-shrink: 0;
         border: 1px solid #dbeafe;
     }
@@ -209,7 +210,7 @@ $user_display_name = $_SESSION['name'] ?? ($_SESSION['user_name'] ?? 'User');
         margin-bottom: 3px;
     }
     .ci-val {
-        font-size: 0.95rem;
+        font-size: 0.9rem;
         font-weight: 600;
         color: #0f172a;
         line-height: 1.45;
@@ -233,8 +234,8 @@ $user_display_name = $_SESSION['name'] ?? ($_SESSION['user_name'] ?? 'User');
     .form-control {
         border: 1px solid #cbd5e1;
         border-radius: 8px;
-        padding: 10px 14px;
-        font-size: 0.9rem;
+        padding: 8px 11px;
+        font-size: 0.86rem;
         color: #0f172a;
         transition: all 0.2s ease;
     }
@@ -247,10 +248,10 @@ $user_display_name = $_SESSION['name'] ?? ($_SESSION['user_name'] ?? 'User');
         background: #2563eb;
         color: #ffffff;
         border: none;
-        padding: 12px 28px;
+        padding: 9px 22px;
         border-radius: 8px;
         font-weight: 600;
-        font-size: 0.92rem;
+        font-size: 0.88rem;
         transition: all 0.2s ease;
         display: inline-flex;
         align-items: center;
@@ -267,12 +268,12 @@ $user_display_name = $_SESSION['name'] ?? ($_SESSION['user_name'] ?? 'User');
     .contact-footer {
         background: #ffffff;
         border-top: 1px solid #e2e8f0;
-        padding: 36px 0;
+        padding: 24px 0;
     }
     .footer-container {
         max-width: 1280px;
         margin: 0 auto;
-        padding: 0 24px;
+        padding: 0 20px;
         display: flex;
         flex-wrap: wrap;
         align-items: center;
@@ -283,6 +284,11 @@ $user_display_name = $_SESSION['name'] ?? ($_SESSION['user_name'] ?? 'User');
     }
 
     @media (max-width: 991px) {
+        .contact-hero { padding: 30px 18px 24px; }
+        .contact-hero h1 { font-size: 1.8rem; }
+        .contact-hero p { font-size: 0.9rem; max-width: 560px; }
+        .contact-main { padding: 26px 18px 42px; }
+        .contact-card { padding: 20px; }
         .nav-menu-links {
             display: none;
             flex-direction: column;
@@ -302,6 +308,22 @@ $user_display_name = $_SESSION['name'] ?? ($_SESSION['user_name'] ?? 'User');
         .nav-mobile-toggle {
             display: block;
         }
+    }
+    @media (max-width: 575px) {
+        .navbar-container { padding: 0 16px; }
+        .nav-brand img { height: 29px; }
+        .contact-hero { padding: 24px 16px 20px; }
+        .hero-badge { font-size: 0.62rem; padding: 4px 9px; margin-bottom: 8px; }
+        .contact-hero h1 { font-size: 1.55rem; line-height: 1.25; margin-bottom: 7px; }
+        .contact-hero p { font-size: 0.84rem; line-height: 1.5; }
+        .contact-main { padding: 18px 14px 30px; }
+        .contact-main > .row { --bs-gutter-x: 0; --bs-gutter-y: 0.85rem; }
+        .contact-card { padding: 17px; border-radius: 10px; }
+        .contact-item-box { gap: 10px; padding: 10px 0; }
+        .ci-icon-box { width: 34px; height: 34px; font-size: 0.85rem; }
+        .ci-val { font-size: 0.86rem; }
+        .contact-footer { padding: 18px 0; }
+        .footer-container { padding: 0 16px; gap: 8px; font-size: 0.74rem; }
     }
 </style>
 </head>
