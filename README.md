@@ -39,6 +39,7 @@ Open **Report Center** (`universal_report.php`) from the sidebar or Dashboard.
 
 ## What the application does
 
+- **Public Home and Contact pages** (`index.php`, `contact.php`) provide the project landing page and IT helpdesk information. Contact uses the same responsive navy-and-blue navigation as Home, with an active Contact link, compact contact cards and an inquiry form.
 - **Asset management** supports company inventories, category-specific Add, Edit and View forms, custom fields and spreadsheet imports.
 - **System Info** is a password-protected directory of saved asset and system information, with company and category filters and PDF or Excel export.
 - **Product Journey** traces a single device across purchases, assignments, transfers and repairs. It shows saved comments as **Usage Notes** and displays custody dates confirmed by handover records.

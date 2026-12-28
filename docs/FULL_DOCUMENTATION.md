@@ -100,6 +100,7 @@ Historically, the system maintained individual, disjointed database tables for e
 | Script | Functional Domain | Purpose & Responsibility |
 | :--- | :--- | :--- |
 | `index.php` | Routing | Entry point; redirects unauthenticated visitors to `login.php` or authenticated users to `dashboard.php`. |
+| `contact.php` | Public Support | Displays IT helpdesk contact channels and an inquiry form with responsive navigation matching the public Home page. |
 | `login.php` / `process_login.php` | Authentication | Authenticates users against `admin` table; sets session variables (`user_id`, `role`, `company_code`). |
 | `logout.php` | Authentication | Destroys current session and redirects to login screen. |
 | `dashboard.php` / `inventory_analytics.php` | Analytics | Minimalist executive dashboard showing live inventory counts, status ring, category/department bars, and hyperlinked Office Activity cards. |
