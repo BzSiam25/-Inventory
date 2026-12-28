@@ -128,7 +128,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
             $emp_details=['name'=>$employee['name'],'dept'=>$employee['department']??'','desig'=>$employee['designation']??'','office'=>$employee['office']??''];
             $searched_employee_obj=['emp_id'=>(string)$employee['emp_id'],'name'=>(string)($employee['name']??''),'department'=>(string)($employee['department']??''),'designation'=>(string)($employee['designation']??''),'office'=>(string)($employee['office']??'')];
             foreach(clearance_assets_for_employee($pdo,$employee) as $row)$assigned_assets[]=['id'=>(int)$row['id'],'version'=>internal_asset_version($row),'table'=>$row['category_display'],'purbani_serial_number'=>$row['purbani_serial_number'],'item_name'=>$row['item_name'],'brand_model'=>$row['brand_model'],'pending'=>json_decode($row['custom_fields']??'{}',true)['clearance_pending']??[]];
-            if(!$assigned_assets&&$message===''){$message='No active assigned assets found for Employee ID: '.htmlspecialchars($searched_emp_id).'. You can still upload their signed HR resignation / clearance form below.';$alert_type='warning';}
+            if(!$assigned_assets&&$message===''){$message='No active assets are assigned to Employee ID: '.htmlspecialchars($searched_emp_id).'. You can still upload the signed HR resignation or clearance form below.';$alert_type='warning';}
         }
     }catch(Throwable $e){$message=htmlspecialchars($e->getMessage());$alert_type='danger';}
 }
@@ -174,6 +174,32 @@ try {
             margin: 0;
             padding: 0;
             -webkit-font-smoothing: antialiased;
+        }
+
+        .clearance-notice-warning {
+            position: fixed;
+            top: 16px;
+            right: 20px;
+            z-index: 1090;
+            width: min(350px, calc(100vw - 32px));
+            margin: 0;
+            padding: 11px 38px 11px 13px;
+            border: 1px solid #b9cce7;
+            border-left: 4px solid #2459ba;
+            border-radius: 8px;
+            background: linear-gradient(120deg, #f7faff, #eaf1fd);
+            color: #193454;
+            box-shadow: 0 8px 22px #19345420;
+            font-size: 11.5px;
+            line-height: 1.55;
+        }
+        .clearance-notice-warning>i { color: #2459ba; }
+        .clearance-notice-warning .btn-close {
+            position: absolute;
+            top: 50%;
+            right: 9px;
+            padding: 7px;
+            transform: translateY(-50%);
         }
 
         .main-content-resign {
@@ -263,6 +289,7 @@ try {
         }
         @media (max-width: 640px) {
             .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .clearance-notice-warning { top: 12px; right: 12px; }
         }
 
         .stat-card {
@@ -789,9 +816,16 @@ try {
         </div>
 
         <?php if ($message): ?>
+            <?php if ($alert_type === 'warning'): ?>
+            <div class="alert clearance-notice-warning" role="status">
+                <i class="fa-solid fa-circle-info me-1" aria-hidden="true"></i> <?= $message ?>
+                <button type="button" class="btn-close" aria-label="Dismiss notification" onclick="this.parentElement.remove()"></button>
+            </div>
+            <?php else: ?>
             <div class="alert alert-<?= $alert_type ?> mb-3 py-2 px-3 rounded-2" style="font-size: 11.5px;">
                 <i class="fa-solid fa-circle-info me-1"></i> <?= $message ?>
             </div>
+            <?php endif; ?>
         <?php endif; ?>
 
         <!-- SEARCH SECTION -->
