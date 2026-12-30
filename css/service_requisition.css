@@ -1,3 +1,5 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+
 .service-layout{display:flex;flex-wrap:nowrap;align-items:flex-start}.service-mobile-menu{display:none}.service-main{margin-left:0;flex:1;min-width:0;width:auto;padding:20px;background:#f3f6fb;min-height:100vh;color:#193454}
 .service-workspace{max-width:1200px;margin:auto}.service-heading,.service-section-heading,.service-item header,.service-footer{display:flex;justify-content:space-between;align-items:center;gap:12px}
 .service-heading{margin-bottom:16px}.service-heading h1{font-size:23px;font-weight:700;margin:0 0 5px}.service-heading i{color:#2563eb;margin-right:7px}.service-heading p{font-size:12px;color:#637994;margin:0}
@@ -56,4 +58,242 @@
  .service-owner-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
  .service-device-user .service-field-beneficiary_emp_id,.service-device-user .service-field-user_required_for{grid-column:1 / -1;grid-row:auto}
  .service-device-user .service-field-beneficiary_designation,.service-device-user .service-field-beneficiary_department,.service-device-user .service-field-beneficiary_section{grid-column:span 1;grid-row:auto}
+}
+
+/* Align the service request workspace with the current Inventory dashboard UI. */
+.service-requisition-page {
+    color: #29415e;
+    font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    font-size: 12px;
+}
+.service-requisition-page .service-main {
+    padding: 18px 22px;
+    background: #f3f6fa;
+    color: #29415e;
+}
+.service-requisition-page .service-workspace {
+    max-width: 1280px;
+}
+.service-requisition-page .service-heading {
+    align-items: center;
+    gap: 14px;
+    padding: 0 0 14px;
+    margin-bottom: 13px;
+    border-bottom: 1px solid #dce5ef;
+}
+.service-requisition-page .service-heading h1 {
+    color: #193454;
+    font-size: 21px;
+    font-weight: 700;
+    letter-spacing: -.035em;
+    line-height: 1.3;
+    text-transform: none;
+}
+.service-requisition-page .service-heading h1 i {
+    display: inline-grid;
+    width: 34px;
+    height: 34px;
+    place-items: center;
+    margin-right: 7px;
+    border: 1px solid #cfdef4;
+    border-radius: 8px;
+    background: #e5eefc;
+    color: #315e9a;
+    font-size: 14px;
+    vertical-align: middle;
+}
+.service-requisition-page .service-heading p {
+    color: #62758d;
+    font-size: 11px;
+    line-height: 1.6;
+}
+.service-requisition-page .service-heading>.btn,
+.service-requisition-page .service-main .btn {
+    min-height: 32px;
+    padding: 6px 10px;
+    border-radius: 6px;
+    font-family: inherit;
+    font-size: 10.5px;
+    font-weight: 600;
+    box-shadow: none;
+}
+.service-requisition-page .service-main .btn-primary,
+.service-requisition-page #serviceAddItem {
+    border-color: #2459ba !important;
+    background: #2459ba !important;
+    color: #fff !important;
+}
+.service-requisition-page .service-main .btn-primary:hover,
+.service-requisition-page #serviceAddItem:hover {
+    border-color: #193f8a !important;
+    background: #193f8a !important;
+}
+.service-requisition-page .service-panel {
+    padding: 15px 16px;
+    margin-bottom: 12px;
+    border: 1px solid #d9e3ef;
+    border-radius: 9px;
+    background: #fff;
+    box-shadow: 0 3px 12px rgba(25, 52, 84, .035);
+}
+.service-requisition-page .service-panel h2 {
+    padding-bottom: 9px;
+    margin: 0 0 11px;
+    border-bottom: 1px solid #e4ebf4;
+    color: #193454;
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: .025em;
+    line-height: 1.4;
+    text-transform: uppercase;
+}
+.service-requisition-page .service-section-heading h2 {
+    margin: 0;
+}
+.service-requisition-page .service-fields {
+    gap: 10px 12px;
+}
+.service-requisition-page .service-fields label,
+.service-requisition-page .service-asset-search label {
+    color: #435c7a;
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 1.45;
+}
+.service-requisition-page .service-fields label>input,
+.service-requisition-page .service-fields label>select,
+.service-requisition-page .service-fields label>textarea,
+.service-requisition-page .service-fields label>.service-inline,
+.service-requisition-page .service-item>select,
+.service-requisition-page .service-asset-search input {
+    min-height: 33px;
+    margin-top: 4px;
+    padding: 6px 9px;
+    border: 1px solid #cfdaea;
+    border-radius: 6px;
+    background-color: #fff;
+    color: #29415e;
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 400;
+    line-height: 1.4;
+}
+.service-requisition-page .service-fields .service-filled {
+    border-color: #c7d7ee;
+    background-color: #f5f8fd;
+}
+.service-requisition-page .service-fields input:focus,
+.service-requisition-page .service-fields select:focus,
+.service-requisition-page .service-fields textarea:focus,
+.service-requisition-page .service-asset-search input:focus {
+    border-color: #7ba4df;
+    outline: 3px solid #e5efff;
+    box-shadow: none;
+}
+.service-requisition-page .service-fields label>span {
+    color: #c23b4a;
+}
+.service-requisition-page .service-fields .service-inline {
+    gap: 6px;
+}
+.service-requisition-page .service-fields .service-inline input {
+    min-width: 0;
+}
+.service-requisition-page .service-hint {
+    margin: 8px 0 0;
+    color: #62758d;
+    font-size: 10px;
+    line-height: 1.55;
+}
+.service-requisition-page #serviceLookupMessage:not(:empty) {
+    padding: 7px 9px;
+    border: 1px solid #d7e4f5;
+    border-radius: 6px;
+    background: #f5f9ff;
+    color: #496b96;
+}
+.service-requisition-page .service-number {
+    display: inline-block;
+    padding: 4px 7px;
+    border: 1px solid #d6e4f7;
+    border-radius: 5px;
+    background: #f2f7ff;
+    color: #2459ba;
+    font-size: 10px;
+}
+.service-requisition-page .service-item {
+    padding: 12px;
+    border: 1px solid #d9e3ef;
+    border-left: 3px solid #315e9a;
+    border-radius: 8px;
+    background: #fbfcfe;
+    box-shadow: 0 2px 8px rgba(25, 52, 84, .025);
+}
+.service-requisition-page .service-item h3 {
+    color: #193454;
+    font-size: 12px;
+    font-weight: 700;
+}
+.service-requisition-page .service-item [data-fields] {
+    gap: 10px 12px;
+}
+.service-requisition-page .service-item .service-fields label {
+    font-size: 10px;
+}
+.service-requisition-page .service-item .service-fields input,
+.service-requisition-page .service-item .service-fields select {
+    min-height: 34px;
+    font-size: 11px;
+}
+.service-requisition-page .service-item .service-fields textarea {
+    min-height: 64px;
+    font-size: 11px;
+}
+.service-requisition-page .service-asset-search {
+    padding-bottom: 10px;
+    margin-bottom: 9px;
+    border-bottom-color: #e4ebf4;
+}
+.service-requisition-page .service-asset-search input,
+.service-requisition-page .service-asset-search .btn {
+    min-height: 33px;
+}
+.service-requisition-page .service-device-user {
+    padding: 10px;
+    border-color: #d7e3f3;
+    border-radius: 7px;
+    background: #f5f8fd;
+}
+.service-requisition-page .service-device-user h4 {
+    color: #193454;
+    font-size: 11px;
+}
+.service-requisition-page .service-footer {
+    padding: 2px 0 16px;
+}
+.service-requisition-page .alert {
+    padding: 9px 11px;
+    border-radius: 7px;
+    font-size: 11px;
+}
+.service-requisition-page :is(a, button, input, select, textarea):focus-visible {
+    outline: 2px solid #3974d5;
+    outline-offset: 2px;
+}
+@media(max-width:1000px) {
+    .service-requisition-page .service-main { padding: 16px; }
+}
+@media(max-width:767px) {
+    .service-requisition-page .service-main { padding: 12px; }
+    .service-requisition-page .service-heading { align-items: flex-start; }
+    .service-requisition-page .service-heading>.btn { flex-shrink: 0; }
+    .service-requisition-page .service-panel { padding: 12px; }
+    .service-requisition-page .service-section-heading { align-items: flex-start; }
+}
+@media(max-width:480px) {
+    .service-requisition-page .service-heading { flex-wrap: wrap; }
+    .service-requisition-page .service-heading>.btn { margin-left: 42px; }
+    .service-requisition-page .service-section-heading { flex-wrap: wrap; }
+    .service-requisition-page .service-footer { justify-content: stretch; }
+    .service-requisition-page .service-footer>.btn { flex: 1; }
 }
