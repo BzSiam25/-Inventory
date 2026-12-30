@@ -268,6 +268,44 @@
     color: #193454;
     font-size: 11px;
 }
+.service-requisition-page .service-assigned-picker {
+    margin-top: 9px;
+}
+.service-requisition-page .service-assigned-picker label {
+    display: block;
+    color: #435c7a;
+    font-size: 10px;
+    font-weight: 650;
+}
+.service-requisition-page .service-assigned-picker select {
+    width: 100%;
+    min-height: 35px;
+    margin-top: 5px;
+    border: 1px solid #cbd9eb;
+    border-radius: 6px;
+    background: #fff;
+    color: #29415e;
+    font: 400 11px/1.4 Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+.service-requisition-page .service-assigned-details {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    margin-top: 7px;
+    padding: 8px 10px;
+    border: 1px solid #cfdef4;
+    border-left: 3px solid #315e9a;
+    border-radius: 6px;
+    background: #fff;
+    color: #536b88;
+    font-size: 10px;
+    line-height: 1.55;
+    overflow-wrap: anywhere;
+}
+.service-requisition-page .service-assigned-details strong {
+    color: #193454;
+    font-size: 11px;
+}
 .service-requisition-page .service-footer {
     padding: 2px 0 16px;
 }

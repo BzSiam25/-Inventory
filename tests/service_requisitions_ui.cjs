@@ -23,12 +23,18 @@ const {startDocumentServer} = require('./qa/document-server.cjs');
         await page.route('**/*', async route => {
             const url = new URL(route.request().url());
             if (url.pathname === '/service_requisition.php' && url.searchParams.has('lookup')) {
-                if(url.searchParams.get('lookup')==='employee'&&url.searchParams.get('q')==='111')await new Promise(resolve=>setTimeout(resolve,700));
-                if(url.searchParams.get('lookup')==='employee'&&url.searchParams.get('q')==='99999')return route.fulfill({status:422,contentType:'application/json',body:JSON.stringify({success:false,message:'Employee not found in this company.'})});
-                const data = url.searchParams.get('lookup') === 'employee'
-                    ? {success:true,employee:{name:'Fixture User '+url.searchParams.get('q'),designation:'Officer',department:'IT',section:'IT',date_of_joining:'2023-01-01'}}
+            const lookup = url.searchParams.get('lookup');
+            const employeeId = url.searchParams.get('q');
+            if(['employee','employee_assets'].includes(lookup)&&employeeId==='111')await new Promise(resolve=>setTimeout(resolve,700));
+            if(['employee','employee_assets'].includes(lookup)&&employeeId==='99999')return route.fulfill({status:422,contentType:'application/json',body:JSON.stringify({success:false,message:'Employee not found in this company.'})});
+            const employee={name:'Fixture User '+employeeId,designation:'Officer',department:'IT',section:'IT',date_of_joining:'2023-01-01'};
+            const assignedAsset={id:employeeId==='456'?92:91,item_name:employeeId==='456'?'Laptop':'Scanner',brand_model:employeeId==='456'?'Dell Latitude':'Canon Lide 120',category_display:'Laptop',purbani_serial_number:employeeId==='456'?'HO-LTP-92':'HO-SCN-91',prd_serial_number:employeeId==='456'?'SN-92':'SN-91',present_condition:'Good',emp_id:employeeId,employee_name:employee.name};
+            const data = lookup === 'employee_assets'
+                ? {success:true,employee,assets:employeeId==='00000'?[]:[assignedAsset]}
+                : lookup === 'employee'
+                    ? {success:true,employee}
                     : {success:true,assets:[{id:91,item_name:'Scanner',brand_model:'Canon Lide 120',purbani_serial_number:'HO-SCN-91',prd_serial_number:'SN-91',emp_id:'123',employee_name:'Fixture User'}]};
-                return route.fulfill({contentType:'application/json',body:JSON.stringify(data)});
+            return route.fulfill({contentType:'application/json',body:JSON.stringify(data)});
             }
             if(url.hostname==='cdn.jsdelivr.net'&&url.pathname.endsWith('bootstrap.min.css'))return route.fulfill({contentType:'text/css',body:fs.readFileSync(path.join(os.tmpdir(),'inventory-service-bootstrap.css'))});
             if(url.pathname.startsWith('/img/')){const local=path.join(process.cwd(),url.pathname.slice(1));if(fs.existsSync(local))return route.fulfill({contentType:'image/png',body:fs.readFileSync(local)});}
@@ -69,7 +75,17 @@ const {startDocumentServer} = require('./qa/document-server.cjs');
         await page.locator('[name="items[0][beneficiary_emp_id]"]').fill('456');
         await page.waitForFunction(()=>document.querySelector('[name="items[0][user_required_for]"]').value==='Fixture User 456');
         if(await page.locator('[name="items[0][beneficiary_section]"]').inputValue()!=='IT')throw Error('Device user ID did not fill section');
+        await page.locator('[data-assigned-devices]').selectOption('92');
+        await page.waitForFunction(()=>document.querySelector('[name="items[0][asset_id]"]').value==='92');
+        if(await page.locator('[name="items[0][item_name]"]').inputValue()!=='Laptop Dell Latitude')throw Error('Assigned device selection did not fill the item details');
+        if(!await page.getByText('Asset tag: HO-LTP-92',{exact:false}).count())throw Error('Selected assigned device details were not shown');
+        await page.locator('[name="items[0][beneficiary_emp_id]"]').fill('00000');
+        await page.waitForFunction(()=>document.querySelector('[name="items[0][user_required_for]"]').value==='Fixture User 00000');
+        if(await page.locator('[name="items[0][asset_id]"]').inputValue()!=='0')throw Error('Changing device user retained an asset assigned to the previous employee');
         if(await page.locator('[name="requested_by"]').inputValue()!=='Fixture User 12345')throw Error('Device user lookup replaced requester');
+        await page.locator('[name="items[0][beneficiary_emp_id]"]').fill('456');
+        await page.waitForFunction(()=>document.querySelector('[name="items[0][user_required_for]"]').value==='Fixture User 456');
+        await page.locator('[data-assigned-devices]').selectOption('92');
         if (!await page.locator('[name="items[0][quantity]"]').evaluate(input=>input.readOnly)) throw new Error('Linked device allows multiple units');
         await page.locator('[name="items[0][purpose_reason]"]').fill('Old motherboard damaged');
         await page.getByRole('button',{name:'+ Add Item',exact:true}).click();

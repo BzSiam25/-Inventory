@@ -27,13 +27,17 @@ if (isset($_GET['lookup'])) {
                 ORDER BY a.id DESC LIMIT 50");
             $query->execute([$company, $like, $like, $like, $like]);
             echo json_encode(['success'=>true,'assets'=>$query->fetchAll(PDO::FETCH_ASSOC)], JSON_HEX_TAG | JSON_HEX_AMP);
-        } elseif ($_GET['lookup'] === 'employee') {
+        } elseif (in_array($_GET['lookup'], ['employee','employee_assets'], true)) {
             if ($term === '') throw new InvalidArgumentException('Enter an employee ID.');
             $query = $pdo->prepare('SELECT emp_id,name,designation,department,section,date_of_joining FROM employee_info WHERE emp_id=? AND (company=? OR company=?) LIMIT 1');
             $query->execute([$term, $company, $companies[$company]]);
             $employee = $query->fetch(PDO::FETCH_ASSOC);
             if (!$employee) throw new InvalidArgumentException('Employee not found in this company. You can enter the requester details manually.');
-            echo json_encode(['success'=>true,'employee'=>$employee], JSON_HEX_TAG | JSON_HEX_AMP);
+            $response = ['success'=>true,'employee'=>$employee];
+            if ($_GET['lookup'] === 'employee_assets') {
+                $response['assets'] = service_requisition_employee_assets($pdo, $term, $company);
+            }
+            echo json_encode($response, JSON_HEX_TAG | JSON_HEX_AMP);
         } else throw new InvalidArgumentException('Unknown lookup.');
     } catch (Throwable $error) {
         http_response_code(422);
@@ -86,7 +90,7 @@ $h = static fn($value) => htmlspecialchars((string) ($value ?? ''), ENT_QUOTES, 
 <title>Service Requisition | IT Workspace</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/css/bootstrap.min.css">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
-<link rel="stylesheet" href="css/dashboard.css"><link rel="stylesheet" href="css/service_requisition.css?v=20261230-1">
+<link rel="stylesheet" href="css/dashboard.css"><link rel="stylesheet" href="css/service_requisition.css?v=20261230-2">
 </head><body class="service-requisition-page"><div class="container-fluid p-0"><div class="row g-0 service-layout">
 <?php include __DIR__ . '/sidebar.php'; ?>
 <main class="col-md-9 col-lg-10 service-main"><div class="service-workspace">
@@ -110,9 +114,9 @@ $h = static fn($value) => htmlspecialchars((string) ($value ?? ''), ENT_QUOTES, 
 <label>Required type <span>*</span><select name="required_type" id="serviceRequiredType" required><?php foreach (['Hardware','Computer','Laptop','CCTV','Email','Internet','Software','Others'] as $value): ?><option <?= $request['required_type'] === $value ? 'selected' : '' ?>><?= $value ?></option><?php endforeach; ?></select></label>
 <label id="serviceOtherType">Other type<input name="other_type" maxlength="150" value="<?= $h($request['other_type']) ?>"></label>
 </div><p id="serviceLookupMessage" class="service-hint" role="status"></p></section>
-<section class="service-panel"><div class="service-section-heading"><h2>Section 2 — Service Details</h2><button class="btn btn-sm btn-outline-primary" type="button" id="serviceAddItem">+ Add Item</button></div><p class="service-hint">Choose a device to fill its asset details, or enter an item manually. Describe the service or replacement needed.</p><div id="serviceItems"></div></section>
+<section class="service-panel"><div class="service-section-heading"><h2>Section 2 — Service Details</h2><button class="btn btn-sm btn-outline-primary" type="button" id="serviceAddItem">+ Add Item</button></div><p class="service-hint">Enter the device user’s employee ID to choose from their assigned devices, or search by name or serial. Describe the service needed in Purpose / Reason.</p><div id="serviceItems"></div></section>
 <footer class="service-footer"><a href="requisition_history.php" class="btn btn-sm btn-outline-secondary">Cancel</a><button class="btn btn-sm btn-primary" type="submit">Save &amp; Print</button></footer>
 </form></div></main></div></div>
 <script id="serviceInitialItems" type="application/json"><?= json_encode(array_values(is_array($request['items'] ?? null) ? $request['items'] : []), JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_INVALID_UTF8_SUBSTITUTE) ?></script>
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/js/bootstrap.bundle.min.js"></script><script src="js/service_requisition.js?v=20261112-6"></script>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/js/bootstrap.bundle.min.js"></script><script src="js/service_requisition.js?v=20261230-7"></script>
 </body></html>

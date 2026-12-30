@@ -50,6 +50,29 @@ function service_requisition_asset(PDO $pdo, int $id, string $company): array
     return $asset;
 }
 
+function service_requisition_employee_assets(PDO $pdo, string $employeeId, string $company): array
+{
+    $query = $pdo->prepare("SELECT a.id,a.item_name,a.brand_model,a.purbani_serial_number,a.prd_serial_number,a.present_condition,
+            COALESCE(c.name,c.slug,a.item_name,'Hardware') AS category_display
+        FROM assets a
+        LEFT JOIN categories c ON c.id=a.category_id
+        WHERE a.company_code=?
+          AND (
+            JSON_UNQUOTE(JSON_EXTRACT(IF(JSON_VALID(a.custom_fields),a.custom_fields,'{}'),'$.existing_user_id'))=?
+            OR JSON_UNQUOTE(JSON_EXTRACT(IF(JSON_VALID(a.custom_fields),a.custom_fields,'{}'),'$.purchased_for_user_id'))=?
+            OR JSON_UNQUOTE(JSON_EXTRACT(IF(JSON_VALID(a.custom_fields),a.custom_fields,'{}'),'$.user_id'))=?
+            OR a.emp_id=?
+          )
+          AND COALESCE(a.delete_flag,0)=0
+          AND COALESCE(a.scrap_flag,0)=0
+          AND COALESCE(a.transfer_flag,0)=0
+          AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(IF(JSON_VALID(a.custom_fields),a.custom_fields,'{}'),'$.allocation_scope')),'')<>'stock'
+          AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(IF(JSON_VALID(a.custom_fields),a.custom_fields,'{}'),'$.return_stock.state')),'') NOT IN ('available','repair')
+        ORDER BY a.id DESC");
+    $query->execute([$company,$employeeId,$employeeId,$employeeId,$employeeId]);
+    return $query->fetchAll(PDO::FETCH_ASSOC);
+}
+
 function get_service_requisition(PDO $pdo, string $number, bool $lock = false): array
 {
     $query = $pdo->prepare('SELECT * FROM service_requisitions WHERE requisition_id=? AND archived_at IS NULL' . ($lock ? ' FOR UPDATE' : ''));

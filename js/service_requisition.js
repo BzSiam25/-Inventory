@@ -54,15 +54,15 @@
         const assetId = document.createElement('input');
         assetId.type = 'hidden'; assetId.name = `items[${index}][asset_id]`; assetId.value = item.asset_id || '0'; fields.append(assetId);
         const itemId = document.createElement('input'); itemId.type='hidden'; itemId.name=`items[${index}][id]`; itemId.value=item.id||'0'; fields.append(itemId);
-        const name = field('item_name', 'Item / Service needed', 'text', true);
-        name.value = item.item_name || ''; name.placeholder = 'e.g. Canon Lide 120 motherboard replacement';
+        const name = field('item_name', 'Device / Service item', 'text', true);
+        name.value = item.item_name || ''; name.placeholder = 'Select an assigned device or enter an item';
         const quantity = field('quantity', 'Quantity', 'number', true);
         quantity.min = '1'; quantity.max = '100000'; quantity.step = '1'; quantity.value = item.quantity || 1;
         const ownerPanel = document.createElement('section');
         ownerPanel.className = 'service-device-user';
         const ownerTitle = document.createElement('h4'); ownerTitle.textContent = 'Device User / Beneficiary';
         const ownerHint = document.createElement('p'); ownerHint.className = 'service-hint';
-        ownerHint.textContent = 'Enter the details of the person who uses this device. Employee ID fills the information automatically.';
+        ownerHint.textContent = 'Enter the employee ID to load their assigned devices. Choose the device you want to service.';
         const ownerGrid = document.createElement('div'); ownerGrid.className = 'service-owner-fields';
         ownerPanel.append(ownerTitle, ownerHint, ownerGrid); fields.append(ownerPanel); fieldHost = ownerGrid;
         const beneficiaryId = field('beneficiary_emp_id', 'Device user employee ID', 'text', false, 50);
@@ -76,39 +76,118 @@
         ownerDepartment.value = item.beneficiary_department || '';
         ownerSection.value = item.beneficiary_section || '';
         const ownerStatus = document.createElement('p'); ownerStatus.className = 'service-hint'; ownerStatus.setAttribute('role','status'); ownerPanel.append(ownerStatus);
+        const assignedDevicePicker = document.createElement('div');
+        assignedDevicePicker.className = 'service-assigned-picker';
+        assignedDevicePicker.hidden = true;
+        const assignedDeviceLabel = document.createElement('label');
+        assignedDeviceLabel.textContent = 'Choose an assigned device';
+        const assignedDeviceSelect = document.createElement('select');
+        assignedDeviceSelect.className = 'form-select';
+        assignedDeviceSelect.setAttribute('data-assigned-devices', '');
+        assignedDeviceSelect.append(new Option('Enter an employee ID to load devices', ''));
+        assignedDeviceLabel.append(assignedDeviceSelect);
+        assignedDevicePicker.append(assignedDeviceLabel);
+        const assignedDeviceDetails = document.createElement('div');
+        assignedDeviceDetails.className = 'service-assigned-details';
+        assignedDeviceDetails.hidden = true;
+        assignedDeviceDetails.setAttribute('role', 'status');
+        ownerPanel.append(assignedDevicePicker, assignedDeviceDetails);
         const ownerFind = document.createElement('button'); ownerFind.type = 'button'; ownerFind.className = 'btn btn-sm btn-outline-primary'; ownerFind.textContent = 'Find User';
         const ownerIdWrap = document.createElement('div'); ownerIdWrap.className = 'service-inline';
         beneficiaryId.parentElement.append(ownerIdWrap); ownerIdWrap.append(beneficiaryId, ownerFind);
         fieldHost = fields;
         const ownerFields = [user, ownerDesignation, ownerDepartment, ownerSection];
+        let assignedAssets = [];
+        let linkedAssetLabel = '';
+        function describeAsset(asset) {
+            return [asset.item_name, asset.brand_model, asset.category_display, asset.purbani_serial_number && `Tag ${asset.purbani_serial_number}`, asset.prd_serial_number && `S/N ${asset.prd_serial_number}`].filter(Boolean).join(' · ');
+        }
+        function updateAssignedAssets(assets) {
+            assignedAssets = assets;
+            assignedDeviceSelect.replaceChildren(new Option(assets.length ? 'Select a device assigned to this employee' : 'No active assigned devices found', ''));
+            assets.forEach(asset => assignedDeviceSelect.add(new Option(describeAsset(asset), asset.id)));
+            assignedDevicePicker.hidden = assets.length === 0;
+            assignedDeviceDetails.hidden = true;
+            assignedDeviceDetails.replaceChildren();
+            const currentAsset = assets.find(asset => String(asset.id) === String(assetId.value));
+            if (currentAsset) {
+                assignedDeviceSelect.value = String(currentAsset.id);
+                showAssignedAsset(currentAsset);
+            }
+        }
+        function showAssignedAsset(asset) {
+            assignedDeviceDetails.replaceChildren();
+            if (!asset) {
+                assignedDeviceDetails.hidden = true;
+                return;
+            }
+            const title = document.createElement('strong');
+            title.textContent = [asset.item_name, asset.brand_model].filter(Boolean).join(' ');
+            const detail = document.createElement('span');
+            detail.textContent = [
+                asset.category_display && `Category: ${asset.category_display}`,
+                asset.purbani_serial_number && `Asset tag: ${asset.purbani_serial_number}`,
+                asset.prd_serial_number && `Serial: ${asset.prd_serial_number}`,
+                asset.present_condition && `Condition: ${asset.present_condition}`
+            ].filter(Boolean).join(' · ');
+            assignedDeviceDetails.append(title, detail);
+            assignedDeviceDetails.hidden = false;
+        }
         let ownerTimer;
         let ownerLookup = 0;
         async function loadOwner() {
             clearTimeout(ownerTimer);
             const request = ++ownerLookup; const id = beneficiaryId.value.trim(); const selectedCompany = company.value;
-            if (!id) { ownerFind.disabled = false; ownerStatus.textContent = ''; return; }
+            if (!id) { ownerFind.disabled = false; ownerStatus.textContent = ''; updateAssignedAssets([]); return; }
             ownerFind.disabled = true; ownerStatus.textContent = 'Looking up device user…';
             try {
-                const data = await lookup('employee', id);
+                const data = await lookup('employee_assets', id);
                 if (request !== ownerLookup || beneficiaryId.value.trim() !== id || company.value !== selectedCompany || !card.isConnected) return;
                 user.value = data.employee.name || '';
                 ownerDesignation.value = data.employee.designation || '';
                 ownerDepartment.value = data.employee.department || '';
                 ownerSection.value = data.employee.section || '';
-                ownerStatus.textContent = 'Device user details loaded.'; refresh();
+                updateAssignedAssets(data.assets || []);
+                ownerStatus.textContent = assignedAssets.length
+                    ? 'Device user details loaded. Choose one of their assigned devices below.'
+                    : 'Device user details loaded. No active assigned devices were found in this company.';
+                refresh();
             } catch (error) {
-                if (request === ownerLookup && company.value === selectedCompany && card.isConnected) ownerStatus.textContent = error.message;
+                if (request === ownerLookup && company.value === selectedCompany && card.isConnected) {
+                    updateAssignedAssets([]);
+                    ownerStatus.textContent = error.message;
+                }
             } finally { if (request === ownerLookup) ownerFind.disabled = false; }
         }
         ownerFields.forEach(input => input.addEventListener('input', () => { ++ownerLookup; ownerFind.disabled = false; }));
         beneficiaryId.addEventListener('input', () => {
             ++ownerLookup; clearTimeout(ownerTimer); ownerFields.forEach(input => { input.value = ''; });
+            if (Number(assetId.value)) {
+                if (linkedAssetLabel && name.value === linkedAssetLabel) name.value = '';
+                assetId.value = '0'; quantity.readOnly = false; linkedAssetLabel = '';
+            }
+            updateAssignedAssets([]);
             ownerFind.disabled = false; ownerStatus.textContent = ''; refresh();
             if (beneficiaryId.value.trim()) ownerTimer = setTimeout(loadOwner,350);
         });
         beneficiaryId.addEventListener('change',loadOwner);
         beneficiaryId.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();loadOwner();}});
         ownerFind.addEventListener('click',loadOwner);
+        assignedDeviceSelect.addEventListener('change', () => {
+            const asset = assignedAssets.find(candidate => String(candidate.id) === assignedDeviceSelect.value);
+            if (!asset) {
+                showAssignedAsset(null);
+                return;
+            }
+            assetId.value = asset.id;
+            quantity.value = 1;
+            quantity.readOnly = true;
+            linkedAssetLabel = [asset.item_name, asset.brand_model].filter(Boolean).join(' ');
+            name.value = linkedAssetLabel;
+            hint.textContent = 'Selected assigned device. Describe the service needed in Purpose / Reason.';
+            showAssignedAsset(asset);
+            refresh();
+        });
         const reason = field('purpose_reason', 'Purpose / Reason', 'textarea', true, 5000);
         reason.value = item.purpose_reason || ''; reason.rows = 2; reason.parentElement.classList.add('service-wide');
         const status = field('request_status', 'New / Replacement', 'select', true);
@@ -117,9 +196,6 @@
         const hint = card.querySelector('[data-asset-message]');
         const results = card.querySelector('[data-results]');
         let assets = [];
-        function describeAsset(asset) {
-            return [asset.item_name, asset.brand_model, asset.purbani_serial_number, asset.prd_serial_number].filter(Boolean).join(' · ');
-        }
         if (Number(item.asset_id)) {
             quantity.value = 1; quantity.readOnly = true;
             hint.textContent = [item.asset_name, item.purbani_serial, item.hardware_serial].filter(Boolean).join(' · ');
@@ -134,14 +210,17 @@
                 results.replaceChildren(new Option('Select a device', ''));
                 assets.forEach(asset => results.add(new Option(describeAsset(asset), asset.id)));
                 results.hidden = !assets.length;
-                hint.textContent = assets.length ? 'Select the device below the search field. Enter the service needed in Item / Service needed.' : 'No matching devices. You can enter this service item manually.';
+                hint.textContent = assets.length ? 'Select the device below. Its details will be added; describe the service in Purpose / Reason.' : 'No matching devices. You can enter this service item manually.';
             } catch (error) { hint.textContent = error.message; }
             finally { event.target.disabled = false; }
         });
         results.addEventListener('change', () => {
             const asset = assets.find(asset => String(asset.id) === results.value);
             if (!asset) return;
+            assignedDeviceSelect.value = '';
+            showAssignedAsset(null);
             assetId.value = asset.id; quantity.value = 1; quantity.readOnly = true;
+            linkedAssetLabel = [asset.item_name, asset.brand_model].filter(Boolean).join(' ');
             name.value = [asset.item_name, asset.brand_model].filter(Boolean).join(' ');
             beneficiaryId.value = asset.emp_id || '';
             ++ownerLookup; clearTimeout(ownerTimer); ownerFields.forEach(input=>{input.value='';}); ownerStatus.textContent='';
@@ -156,6 +235,7 @@
         });
         card.querySelector('[data-remove]').addEventListener('click', () => { if (list.children.length > 1) { card.remove(); refresh(); } });
         list.append(card); refresh();
+        if (beneficiaryId.value.trim()) loadOwner();
     }
 
     document.getElementById('serviceAddItem').addEventListener('click', () => addItem());
