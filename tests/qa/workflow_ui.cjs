@@ -121,16 +121,24 @@ async function main(){
    assert.equal(await login.getAttribute('aria-required'), 'true');
    assert.equal(await form.evaluate(element => new FormData(element).get('system_info_enabled')), '1');
   });
-  if (mode === 'manage-fields') await check('Server Add: category-wide column controls are removed',async page=>{
+  if (mode === 'manage-fields') await check('Server Add: use current per-stock column controls',async page=>{
    await page.goto('http://inventory-qa.test/server.php');
    const control=page.locator('#erpFormBodyContainer [name="specification"]'), required=page.locator('#erpFormBodyContainer [name="prd_serial_number"]');
    await control.waitFor({state:'visible',timeout:8000});
    assert.equal(await control.getAttribute('aria-required'),'true');
    assert.match(await page.locator('.erp-progress-text').innerText(), /^\d+ of \d+ fields filled$/);
    assert.equal(await required.isVisible(),true);
-   assert.equal(await page.locator('#deleteEntryColumn,#deleteColumnDialog').count(),0);
+   const addColumn=page.locator('#openStockColumnRequest');
+   const deleteColumn=page.locator('#openStockColumnDelete');
+   assert.equal(await addColumn.count(),1);
+   assert.equal(await addColumn.getAttribute('aria-controls'),'stockColumnRequestDialog');
+   assert.equal(await page.locator('#stockColumnRequestDialog').count(),1);
    assert.equal(await page.getByRole('button',{name:'Add Category Column',exact:true}).count(),0);
    assert.equal(await page.getByRole('button',{name:'Delete Category Column',exact:true}).count(),0);
+   assert.equal(await deleteColumn.count(),1);
+   assert.equal(await deleteColumn.getAttribute('aria-controls'),'stockColumnDeleteDialog');
+   assert.equal(await page.locator('#stockColumnDeleteDialog').count(),1);
+   assert.equal(await page.locator('#deleteColumnDialog,#deleteEntryColumn').count(),0);
   });
   if (mode === 'manage-fields') await check('Printer Add requires every applicable field and switches assignment requirements',async page=>{
    await page.goto('http://inventory-qa.test/printer.php');
