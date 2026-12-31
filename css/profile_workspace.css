@@ -61,3 +61,45 @@ body.profile-page{background:#edf2f9!important;color:#274869;font:12px/1.6 Inter
 .profile-edit-form .form-control{background:#fff}
 .profile-edit-note{font-size:10px;line-height:1.6;color:#536880}
 @media(max-width:575px){.profile-edit-form{padding:12px}.profile-edit-form .d-flex.justify-content-end{flex-wrap:wrap}.profile-edit-form .d-flex.justify-content-end>.btn{flex:1}}
+
+/* Full profile workspace refresh using the existing navy, blue and Inter system. */
+.profile-page .profile-identity{gap:22px;padding:20px 22px;background:#e7effc;border-color:#d0def2;border-top:3px solid #507bb9}
+.profile-page .profile-identity-person{gap:14px}
+.profile-page .profile-identity-copy{min-width:0}
+.profile-page .profile-identity-eyebrow{display:block;margin-bottom:4px;color:#526f93;font-size:10px;font-weight:600;letter-spacing:.45px}
+.profile-page .profile-identity-summary{gap:10px}
+.profile-page .profile-identity-summary .profile-summary-stat{display:flex;align-items:center;gap:9px;min-width:142px;margin:0;padding:9px 11px;border:1px solid #d0def2;border-radius:7px;background:#f5f8fe}
+.profile-page .profile-summary-icon{display:grid;place-items:center;flex:0 0 29px;width:29px;height:29px;border-radius:6px;background:#e3edfc;color:#5079af;font-size:12px}
+.profile-page .profile-identity-summary .profile-summary-stat>div{border:0;padding:0;min-width:0}
+.profile-page .profile-identity-summary .profile-summary-stat strong{font-size:18px;color:#193b60}
+.profile-page .profile-identity-summary .profile-summary-stat div>span{margin-top:2px;color:#526780;font-size:9px;white-space:nowrap}
+.profile-page .profile-identity-summary .profile-session-status{display:flex}
+.profile-page .profile-workbench{display:block}
+.profile-page .profile-tabs-wrapper{position:static;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:6px;margin:0 0 14px;background:#e7eef8;border:1px solid #d2dff0;border-radius:8px}
+.profile-page .profile-nav-btn{justify-content:center;min-width:0;min-height:43px;padding:9px 10px;background:transparent;border:1px solid transparent;border-radius:6px;color:#405a79;font-size:11px;font-weight:550;line-height:1.35}
+.profile-page .profile-nav-btn i{color:#5c7696}
+.profile-page .profile-nav-btn:hover{background:#dce7f6;color:#315a90}
+.profile-page .profile-nav-btn.active,.profile-page .profile-nav-btn.active:hover{background:#193b60;border-color:#193b60;color:#fff;box-shadow:0 2px 5px #193b6014}
+.profile-page .profile-nav-btn.active i{color:#dae7fc}
+.profile-page .profile-overview-layout{display:grid;grid-template-columns:minmax(205px,.72fr) minmax(0,1.75fr);gap:13px;align-items:stretch}
+.profile-page .profile-overview-identity{min-width:0;padding:15px;background:#eaf2ff;border:1px solid #d2e0f4;border-left:3px solid #507bb9;border-radius:7px}
+.profile-page .profile-overview-identity-heading,.profile-page .profile-overview-section-heading>div{display:flex;align-items:center;gap:9px}
+.profile-page .profile-overview-icon,.profile-page .profile-overview-section-icon{display:grid;place-items:center;flex:0 0 30px;width:30px;height:30px;border-radius:6px;background:#dce9fb;color:#5079af;font-size:12px}
+.profile-page .profile-overview-identity-heading h6,.profile-page .profile-overview-section-heading h6{margin:0;color:#263f60;font-size:12px;font-weight:650;line-height:1.5}
+.profile-page .profile-overview-identity-heading p{margin:2px 0 0;color:#526780;font-size:10px}
+.profile-page .profile-overview-identity-fields{display:grid;gap:9px;margin-top:14px}
+.profile-page .profile-overview-identity-fields>div{min-width:0;padding-top:9px;border-top:1px solid #d4e2f5}
+.profile-page .profile-overview-identity-fields span,.profile-page .profile-overview-fact>span{display:block;margin-bottom:4px;color:#526780;font-size:10px;line-height:1.45}
+.profile-page .profile-overview-identity-fields strong,.profile-page .profile-overview-fact strong{display:block;min-width:0;color:#243b55;font-size:12px;font-weight:550;line-height:1.55;overflow-wrap:anywhere}
+.profile-page .profile-overview-employment{min-width:0;padding:15px;background:#fff;border:1px solid #d8e3f1;border-radius:7px}
+.profile-page .profile-overview-section-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-bottom:11px;margin-bottom:2px;border-bottom:1px solid #e0e9f5}
+.profile-page .profile-overview-section-heading>span{color:#526780;font-size:10px}
+.profile-page .profile-overview-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:20px}
+.profile-page .profile-overview-fact{min-width:0;padding:11px 3px 10px;border-bottom:1px solid #e7edf5}
+.profile-page .profile-overview-fact>span i{width:14px;margin-right:3px;color:#69809c}
+.profile-page .profile-overview-fact:last-child{border-bottom:0}
+.profile-page #profileEditButton{background:#193b60;border-color:#193b60;color:#fff}
+.profile-page #profileEditButton:hover,.profile-page #profileEditButton:focus-visible{background:#2459ba;border-color:#2459ba;color:#fff}
+@media(max-width:1200px){.profile-page .profile-identity{gap:14px;padding:18px}.profile-page .profile-identity-summary .profile-summary-stat{min-width:125px;padding:8px}.profile-page .profile-overview-layout{grid-template-columns:minmax(185px,.72fr) minmax(0,1.5fr)}}
+@media(max-width:991px){.profile-page .profile-identity{flex-wrap:wrap}.profile-page .profile-identity-summary{width:100%;padding-top:12px;border-top:1px solid #ccdbef}.profile-page .profile-overview-layout{grid-template-columns:1fr}}
+@media(max-width:575px){.profile-page .profile-identity{padding:14px}.profile-page .profile-identity-person{align-items:center}.profile-page .profile-identity-summary{display:grid;grid-template-columns:1fr 1fr;gap:7px}.profile-page .profile-identity-summary .profile-summary-stat{min-width:0}.profile-page .profile-identity-summary .profile-session-status{grid-column:1/-1;justify-self:start;margin:0}.profile-page .profile-tabs-wrapper{display:flex;overflow-x:auto;scrollbar-width:thin}.profile-page .profile-nav-btn{flex:0 0 auto;justify-content:flex-start}.profile-page .profile-overview-identity,.profile-page .profile-overview-employment{padding:12px}.profile-page .profile-overview-facts{grid-template-columns:1fr}.profile-page .profile-overview-fact{padding:9px 2px}}

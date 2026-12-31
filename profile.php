@@ -201,7 +201,7 @@ if(function_exists('inventory_modules'))foreach(inventory_modules() as $key=>$mo
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="icon" href="img/logo_purbani.png">
-    <link rel="stylesheet" href="css/profile_workspace.css?v=20261227-1">
+    <link rel="stylesheet" href="css/profile_workspace.css?v=20261227-3">
 <link rel="stylesheet" href="css/password_strength.css?v=20261122-1">
 </head>
 <body class="profile-page">
@@ -232,8 +232,20 @@ if(function_exists('inventory_modules'))foreach(inventory_modules() as $key=>$mo
                 <?php endif; ?>
 
                 <section class="profile-identity" aria-label="Account identity">
-                    <div class="profile-identity-person"><span class="profile-avatar" aria-hidden="true"><?= htmlspecialchars($user_initial) ?></span><div><div class="profile-identity-title"><h2><?= htmlspecialchars($display_name) ?></h2><span class="profile-role-label"><?= htmlspecialchars($role_title) ?></span></div><p><?= htmlspecialchars($display_desig) ?> <span>&middot;</span> <?= htmlspecialchars($display_dept) ?></p><div class="profile-identity-tags"><span><i class="far fa-id-badge" aria-hidden="true"></i> <?= htmlspecialchars($emp_id) ?></span><span><i class="far fa-building" aria-hidden="true"></i> <?= htmlspecialchars($company_full_name) ?></span></div></div></div>
-                    <div class="profile-identity-summary"><div><strong><?= count($assigned_devices) ?></strong><span>Assigned devices</span></div><div><strong><?= $is_super_admin?'All':count($user_modules) ?></strong><span>Module access</span></div><span class="profile-session-status">Session active</span></div>
+                    <div class="profile-identity-person">
+                        <span class="profile-avatar" aria-hidden="true"><?= htmlspecialchars($user_initial) ?></span>
+                        <div class="profile-identity-copy">
+                            <span class="profile-identity-eyebrow">ACCOUNT PROFILE</span>
+                            <div class="profile-identity-title"><h2><?= htmlspecialchars($display_name) ?></h2><span class="profile-role-label"><?= htmlspecialchars($role_title) ?></span></div>
+                            <p><?= htmlspecialchars($display_desig) ?> <span>&middot;</span> <?= htmlspecialchars($display_dept) ?></p>
+                            <div class="profile-identity-tags"><span><i class="far fa-id-badge" aria-hidden="true"></i> <?= htmlspecialchars($emp_id) ?></span><span><i class="far fa-building" aria-hidden="true"></i> <?= htmlspecialchars($company_full_name) ?></span></div>
+                        </div>
+                    </div>
+                    <div class="profile-identity-summary">
+                        <div class="profile-summary-stat"><span class="profile-summary-icon"><i class="fas fa-laptop"></i></span><div><strong><?= count($assigned_devices) ?></strong><span>Assigned devices</span></div></div>
+                        <div class="profile-summary-stat"><span class="profile-summary-icon"><i class="fas fa-shield-halved"></i></span><div><strong><?= $is_super_admin?'All':count($user_modules) ?></strong><span>Module access</span></div></div>
+                        <span class="profile-session-status">Session active</span>
+                    </div>
                 </section>
                 <div class="profile-workbench">
                 <!-- Modern Segmented Tab Bar -->
@@ -259,7 +271,7 @@ if(function_exists('inventory_modules'))foreach(inventory_modules() as $key=>$mo
                     <div class="tab-pane fade show active" id="tab-overview" role="tabpanel" aria-labelledby="btn-tab-overview">
                         <div class="profile-card">
                             <div class="profile-card-header">
-                                <h5><i class="fas fa-user-gear text-primary"></i> Personal &amp; Employment Details</h5>
+                                <h5><i class="fas fa-address-card text-primary"></i> Profile details</h5>
                                 <div class="d-flex align-items-center gap-2">
                                     <?php if ($profile_edit_allowed): ?>
                                     <button type="button" class="btn btn-sm btn-outline-primary" id="profileEditButton" aria-controls="profileEditView" aria-expanded="<?= $profile_edit_open ? 'true' : 'false' ?>" <?= $profile_edit_open ? 'hidden' : '' ?>><i class="fas fa-pen me-1"></i> Edit profile</button>
@@ -269,68 +281,27 @@ if(function_exists('inventory_modules'))foreach(inventory_modules() as $key=>$mo
                             </div>
 
                             <div id="profileReadView" <?= $profile_edit_open ? 'hidden' : '' ?>>
-                            <div class="row g-3">
-                                <div class="col-sm-6 col-lg-4">
-                                    <div class="info-box">
-                                        <div class="info-label"><i class="fas fa-user text-muted"></i> Full Name</div>
-                                        <div class="info-value"><?= htmlspecialchars($display_name) ?></div>
-                                    </div>
+                                <div class="profile-overview-layout">
+                                    <aside class="profile-overview-identity" aria-label="Personal identity">
+                                        <div class="profile-overview-identity-heading"><span class="profile-overview-icon"><i class="fas fa-fingerprint"></i></span><div><h6>Identity</h6><p>Personal account record</p></div></div>
+                                        <div class="profile-overview-identity-fields">
+                                            <div><span>Employee ID</span><strong class="font-monospace"><?= htmlspecialchars($emp_id) ?></strong></div>
+                                            <div><span>Official email</span><strong><?= htmlspecialchars($display_email) ?></strong></div>
+                                        </div>
+                                    </aside>
+                                    <section class="profile-overview-employment" aria-labelledby="profileEmploymentHeading">
+                                        <div class="profile-overview-section-heading"><div><span class="profile-overview-section-icon"><i class="fas fa-building"></i></span><h6 id="profileEmploymentHeading">Employment &amp; account</h6></div><span>Current records</span></div>
+                                        <div class="profile-overview-facts">
+                                            <div class="profile-overview-fact"><span><i class="fas fa-user-tag"></i> System role</span><strong><?= htmlspecialchars($role_title) ?></strong></div>
+                                            <div class="profile-overview-fact"><span><i class="fas fa-building"></i> Assigned company</span><strong><?= htmlspecialchars($company_full_name) ?> (<?= htmlspecialchars($session_company) ?>)</strong></div>
+                                            <div class="profile-overview-fact"><span><i class="fas fa-briefcase"></i> Designation</span><strong><?= htmlspecialchars($display_desig) ?></strong></div>
+                                            <div class="profile-overview-fact"><span><i class="fas fa-sitemap"></i> Department</span><strong><?= htmlspecialchars($display_dept) ?></strong></div>
+                                            <div class="profile-overview-fact"><span><i class="fas fa-location-dot"></i> Section / office</span><strong><?= htmlspecialchars($display_section) ?></strong></div>
+                                            <div class="profile-overview-fact"><span><i class="fas fa-calendar-alt"></i> Date of joining</span><strong><?= htmlspecialchars($display_joining) ?></strong></div>
+                                            <div class="profile-overview-fact"><span><i class="fas fa-clock"></i> Account created</span><strong><?= htmlspecialchars($display_created) ?></strong></div>
+                                        </div>
+                                    </section>
                                 </div>
-                                <div class="col-sm-6 col-lg-4">
-                                    <div class="info-box">
-                                        <div class="info-label"><i class="fas fa-id-card text-muted"></i> Employee ID</div>
-                                        <div class="info-value font-monospace text-primary"><?= htmlspecialchars($emp_id) ?></div>
-                                    </div>
-                                </div>
-                                <div class="col-sm-6 col-lg-4">
-                                    <div class="info-box">
-                                        <div class="info-label"><i class="fas fa-user-tag text-muted"></i> System Role</div>
-                                        <div class="info-value"><?= htmlspecialchars($role_title) ?></div>
-                                    </div>
-                                </div>
-                                <div class="col-sm-6 col-lg-4">
-                                    <div class="info-box">
-                                        <div class="info-label"><i class="fas fa-building text-muted"></i> Assigned Company</div>
-                                        <div class="info-value"><?= htmlspecialchars($company_full_name) ?> (<?= htmlspecialchars($session_company) ?>)</div>
-                                    </div>
-                                </div>
-                                <div class="col-sm-6 col-lg-4">
-                                    <div class="info-box">
-                                        <div class="info-label"><i class="fas fa-briefcase text-muted"></i> Designation</div>
-                                        <div class="info-value"><?= htmlspecialchars($display_desig) ?></div>
-                                    </div>
-                                </div>
-                                <div class="col-sm-6 col-lg-4">
-                                    <div class="info-box">
-                                        <div class="info-label"><i class="fas fa-sitemap text-muted"></i> Department</div>
-                                        <div class="info-value"><?= htmlspecialchars($display_dept) ?></div>
-                                    </div>
-                                </div>
-                                <div class="col-sm-6 col-lg-4">
-                                    <div class="info-box">
-                                        <div class="info-label"><i class="fas fa-envelope text-muted"></i> Official Email</div>
-                                        <div class="info-value text-muted"><?= htmlspecialchars($display_email) ?></div>
-                                    </div>
-                                </div>
-                                <div class="col-sm-6 col-lg-4">
-                                    <div class="info-box">
-                                        <div class="info-label"><i class="fas fa-map-marker-alt text-muted"></i> Section / Office</div>
-                                        <div class="info-value text-muted"><?= htmlspecialchars($display_section) ?></div>
-                                    </div>
-                                </div>
-                                <div class="col-sm-6 col-lg-4">
-                                    <div class="info-box">
-                                        <div class="info-label"><i class="fas fa-calendar-alt text-muted"></i> Date of Joining</div>
-                                        <div class="info-value text-muted"><?= htmlspecialchars($display_joining) ?></div>
-                                    </div>
-                                </div>
-                                <div class="col-sm-6 col-lg-4">
-                                    <div class="info-box">
-                                        <div class="info-label"><i class="fas fa-clock text-muted"></i> Account Created</div>
-                                        <div class="info-value text-muted"><?= htmlspecialchars($display_created) ?></div>
-                                    </div>
-                                </div>
-                            </div>
                             </div>
 
                             <?php if ($profile_edit_allowed): ?>
