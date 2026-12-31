@@ -20,9 +20,6 @@ async function main(){
    if(url.pathname.endsWith('bootstrap.bundle.min.js'))return route.fulfill(content(path.join(qaDir,'bootstrap-access.js'),'application/javascript'));
    if(url.pathname.endsWith('/1.13.6/js/jquery.dataTables.min.js'))return route.fulfill(content(path.join(qaDir,'all-table-datatables.js'),'application/javascript'));
    if(url.hostname!=='inventory-qa.test')return route.fulfill({body:''});
-   if (mode === 'manage-fields' && url.pathname === '/server.php') {
-    return route.fulfill(content(path.join(qaDir,'server-add.html'),'text/html; charset=utf-8'));
-   }
    if(url.pathname==='/all_data.php')assert.equal(url.searchParams.get('company'),'KTL');
    if(url.pathname === '/product_journey.php') return route.fulfill({contentType:'text/html; charset=utf-8',body:journey.html});
    if(files[url.pathname])return route.fulfill(content(path.join(qaDir,files[url.pathname]+'.html'),'text/html; charset=utf-8'));
@@ -127,8 +124,9 @@ async function main(){
    await control.waitFor({state:'visible',timeout:8000});
    assert.equal(await control.getAttribute('aria-required'),'true');
    assert.match(await page.locator('.erp-progress-text').innerText(), /^\d+ of \d+ fields filled$/);
+   assert.equal(await page.locator('.erp-progress-legend').getByText('Required', {exact:true}).count(),0);
    assert.equal(await required.isVisible(),true);
-   assert.equal(await page.locator('#deleteEntryColumn,#deleteColumnDialog').count(),0);
+   assert.equal(await page.locator('#deleteEntryColumn, #ccAddModal, #deleteColumnDialog').count(),0);
    assert.equal(await page.getByRole('button',{name:'Add Category Column',exact:true}).count(),0);
    assert.equal(await page.getByRole('button',{name:'Delete Category Column',exact:true}).count(),0);
   });
