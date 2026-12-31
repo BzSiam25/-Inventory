@@ -196,6 +196,7 @@ if(function_exists('inventory_modules'))foreach(inventory_modules() as $key=>$mo
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <script>if ('scrollRestoration' in history) history.scrollRestoration = 'manual';</script>
     <title>My Profile - IT Inventory System</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
@@ -614,6 +615,9 @@ document.addEventListener('DOMContentLoaded', function () {
             var tab = new bootstrap.Tab(triggerEl);
             tab.show();
         }
+    }
+    if (hash && Array.from(document.querySelectorAll('.profile-nav-btn')).some(function(button){return button.getAttribute('data-bs-target')===hash;})) {
+        window.scrollTo(0, 0);
     }
 
     // Update URL hash when a tab is clicked
