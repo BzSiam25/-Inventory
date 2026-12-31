@@ -1,6 +1,7 @@
 <?php
 // profile.php - User Profile, Assigned Assets & Security Management
 require_once 'config.php';
+require_once __DIR__ . '/profile_self_edit_helper.php';
 
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
@@ -35,6 +36,62 @@ try {
     $stmt_e->execute([$emp_id]);
     $emp_info = $stmt_e->fetch(PDO::FETCH_ASSOC);
 } catch (Exception $e) {}
+
+$profile_edit_allowed = is_array($user_account) && in_array($session_role, ['super_admin', 'admin', 'moderator'], true);
+if (empty($_SESSION['profile_edit_csrf'])) $_SESSION['profile_edit_csrf'] = bin2hex(random_bytes(32));
+$profile_message = '';
+$profile_status = '';
+$profile_edit_open = false;
+if (isset($_SESSION['profile_notice']) && is_array($_SESSION['profile_notice'])) {
+    $profile_message = (string) ($_SESSION['profile_notice']['message'] ?? '');
+    $profile_status = (string) ($_SESSION['profile_notice']['status'] ?? 'success');
+    unset($_SESSION['profile_notice']);
+}
+$profile_form_values = [
+    'name' => (string) ($emp_info['name'] ?? $user_account['name'] ?? ($_SESSION['name'] ?? '')),
+    'email' => (string) ($emp_info['email'] ?? ''),
+    'designation' => (string) ($emp_info['designation'] ?? $user_account['designation'] ?? ''),
+    'department' => (string) ($emp_info['department'] ?? $user_account['department'] ?? ''),
+    'section' => (string) ($emp_info['section'] ?? ''),
+];
+
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') === 'update_profile') {
+    $profile_edit_open = true;
+    foreach (array_keys($profile_form_values) as $field) {
+        $profile_form_values[$field] = trim((string) ($_POST[$field] ?? ''));
+    }
+
+    if (!$profile_edit_allowed) {
+        http_response_code(403);
+        $profile_message = 'Profile editing is not available for this account.';
+        $profile_status = 'danger';
+    } elseif (!hash_equals((string) $_SESSION['profile_edit_csrf'], (string) ($_POST['csrf'] ?? ''))) {
+        http_response_code(403);
+        $profile_message = 'This form expired. Refresh the page and try again.';
+        $profile_status = 'danger';
+    } else {
+        try {
+            inventory_update_own_profile($pdo, $emp_id, (string) $session_role, $profile_form_values);
+            $_SESSION['name'] = $profile_form_values['name'];
+            try {
+                $ip = $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
+                $ua = substr($_SERVER['HTTP_USER_AGENT'] ?? '', 0, 250);
+                $log = $pdo->prepare("INSERT INTO user_logs (emp_id, user_name, role, company_code, action_type, description, ip_address, user_agent) VALUES (?, ?, ?, ?, 'Profile Update', 'Own profile details updated', ?, ?)");
+                $log->execute([$emp_id, $profile_form_values['name'], (string) $session_role, $session_company, $ip, $ua]);
+            } catch (Throwable $e) {}
+            $_SESSION['profile_notice'] = ['message' => 'Profile changes saved successfully.', 'status' => 'success'];
+            header('Location: profile.php#tab-overview', true, 303);
+            exit;
+        } catch (InvalidArgumentException $e) {
+            $profile_message = $e->getMessage();
+            $profile_status = 'danger';
+        } catch (Throwable $e) {
+            error_log('Profile update failed: ' . $e->getMessage());
+            $profile_message = 'Profile changes could not be saved. Please try again.';
+            $profile_status = 'danger';
+        }
+    }
+}
 
 // Resolve display values
 $display_name = $emp_info['name'] ?? ($user_account['name'] ?? ($_SESSION['name'] ?? 'User'));
@@ -144,7 +201,7 @@ if(function_exists('inventory_modules'))foreach(inventory_modules() as $key=>$mo
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="icon" href="img/logo_purbani.png">
-    <link rel="stylesheet" href="css/profile_workspace.css?v=20261119-4">
+    <link rel="stylesheet" href="css/profile_workspace.css?v=20261227-1">
 <link rel="stylesheet" href="css/password_strength.css?v=20261122-1">
 </head>
 <body class="profile-page">
@@ -163,6 +220,13 @@ if(function_exists('inventory_modules'))foreach(inventory_modules() as $key=>$mo
                 <div class="alert alert-<?= $pw_status ?> alert-dismissible fade show mb-4 shadow-sm" role="alert">
                     <i class="fas <?= $pw_status === 'success' ? 'fa-check-circle' : 'fa-exclamation-triangle' ?> me-2"></i>
                     <?= htmlspecialchars($pw_message) ?>
+                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                </div>
+                <?php endif; ?>
+                <?php if (!empty($profile_message)): ?>
+                <div class="alert alert-<?= htmlspecialchars($profile_status) ?> alert-dismissible fade show mb-4 shadow-sm" role="alert">
+                    <i class="fas <?= $profile_status === 'success' ? 'fa-check-circle' : 'fa-exclamation-triangle' ?> me-2"></i>
+                    <?= htmlspecialchars($profile_message) ?>
                     <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
                 </div>
                 <?php endif; ?>
@@ -196,9 +260,15 @@ if(function_exists('inventory_modules'))foreach(inventory_modules() as $key=>$mo
                         <div class="profile-card">
                             <div class="profile-card-header">
                                 <h5><i class="fas fa-user-gear text-primary"></i> Personal &amp; Employment Details</h5>
-                                <span class="badge bg-light text-muted border">ID: <?= htmlspecialchars($emp_id) ?></span>
+                                <div class="d-flex align-items-center gap-2">
+                                    <?php if ($profile_edit_allowed): ?>
+                                    <button type="button" class="btn btn-sm btn-outline-primary" id="profileEditButton" aria-controls="profileEditView" aria-expanded="<?= $profile_edit_open ? 'true' : 'false' ?>" <?= $profile_edit_open ? 'hidden' : '' ?>><i class="fas fa-pen me-1"></i> Edit profile</button>
+                                    <?php endif; ?>
+                                    <span class="badge bg-light text-muted border">ID: <?= htmlspecialchars($emp_id) ?></span>
+                                </div>
                             </div>
 
+                            <div id="profileReadView" <?= $profile_edit_open ? 'hidden' : '' ?>>
                             <div class="row g-3">
                                 <div class="col-sm-6 col-lg-4">
                                     <div class="info-box">
@@ -261,6 +331,49 @@ if(function_exists('inventory_modules'))foreach(inventory_modules() as $key=>$mo
                                     </div>
                                 </div>
                             </div>
+                            </div>
+
+                            <?php if ($profile_edit_allowed): ?>
+                            <div id="profileEditView" <?= $profile_edit_open ? '' : 'hidden' ?>>
+                                <form method="POST" action="profile.php" id="profileEditForm" autocomplete="on">
+                                    <input type="hidden" name="action" value="update_profile">
+                                    <input type="hidden" name="csrf" value="<?= htmlspecialchars($_SESSION['profile_edit_csrf'], ENT_QUOTES, 'UTF-8') ?>">
+                                    <div class="profile-edit-form">
+                                        <div class="row g-3">
+                                            <div class="col-md-6">
+                                                <label for="profileEditName" class="form-label">Full name <span class="text-danger">*</span></label>
+                                                <input id="profileEditName" class="form-control" type="text" name="name" maxlength="255" required value="<?= htmlspecialchars($profile_form_values['name'], ENT_QUOTES, 'UTF-8') ?>" autocomplete="name">
+                                            </div>
+                                            <?php if (is_array($emp_info)): ?>
+                                            <div class="col-md-6">
+                                                <label for="profileEditEmail" class="form-label">Official email</label>
+                                                <input id="profileEditEmail" class="form-control" type="email" name="email" maxlength="255" value="<?= htmlspecialchars($profile_form_values['email'], ENT_QUOTES, 'UTF-8') ?>" autocomplete="email">
+                                            </div>
+                                            <?php endif; ?>
+                                            <div class="col-md-6">
+                                                <label for="profileEditDesignation" class="form-label">Designation</label>
+                                                <input id="profileEditDesignation" class="form-control" type="text" name="designation" maxlength="100" value="<?= htmlspecialchars($profile_form_values['designation'], ENT_QUOTES, 'UTF-8') ?>">
+                                            </div>
+                                            <div class="col-md-6">
+                                                <label for="profileEditDepartment" class="form-label">Department</label>
+                                                <input id="profileEditDepartment" class="form-control" type="text" name="department" maxlength="100" value="<?= htmlspecialchars($profile_form_values['department'], ENT_QUOTES, 'UTF-8') ?>">
+                                            </div>
+                                            <?php if (is_array($emp_info)): ?>
+                                            <div class="col-md-6">
+                                                <label for="profileEditSection" class="form-label">Section / Office</label>
+                                                <input id="profileEditSection" class="form-control" type="text" name="section" maxlength="255" value="<?= htmlspecialchars($profile_form_values['section'], ENT_QUOTES, 'UTF-8') ?>">
+                                            </div>
+                                            <?php endif; ?>
+                                        </div>
+                                        <p class="profile-edit-note mb-0 mt-3">Employee ID, system role, assigned company and joining date are managed separately and cannot be changed here.</p>
+                                        <div class="d-flex justify-content-end gap-2 mt-3">
+                                            <button type="button" class="btn btn-sm btn-outline-secondary" id="profileCancelEdit">Cancel</button>
+                                            <button type="submit" class="btn btn-sm btn-primary"><i class="fas fa-save me-1"></i> Save profile</button>
+                                        </div>
+                                    </div>
+                                </form>
+                            </div>
+                            <?php endif; ?>
                         </div>
 
                         <!-- System Access Modules -->
@@ -491,6 +604,28 @@ function togglePw(inputId, btn) {
 }
 
 document.addEventListener('DOMContentLoaded', function () {
+    var profileEditButton = document.getElementById('profileEditButton');
+    var profileCancelEdit = document.getElementById('profileCancelEdit');
+    var profileReadView = document.getElementById('profileReadView');
+    var profileEditView = document.getElementById('profileEditView');
+    var profileEditForm = document.getElementById('profileEditForm');
+    if (profileEditButton && profileCancelEdit && profileReadView && profileEditView && profileEditForm) {
+        profileEditButton.addEventListener('click', function () {
+            profileReadView.hidden = true;
+            profileEditView.hidden = false;
+            profileEditButton.hidden = true;
+            profileEditButton.setAttribute('aria-expanded', 'true');
+            document.getElementById('profileEditName')?.focus();
+        });
+        profileCancelEdit.addEventListener('click', function () {
+            profileEditForm.reset();
+            profileEditView.hidden = true;
+            profileReadView.hidden = false;
+            profileEditButton.hidden = false;
+            profileEditButton.setAttribute('aria-expanded', 'false');
+        });
+    }
+
     // URL Hash support for tab navigation
     var pwMessagePresent = <?= !empty($pw_message) ? 'true' : 'false' ?>;
     var hash = window.location.hash;

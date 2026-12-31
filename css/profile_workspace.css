@@ -55,3 +55,9 @@ body.profile-page{background:#edf2f9!important;color:#274869;font:12px/1.6 Inter
 .profile-page .log-item .text-muted{color:#556b85!important}
 
 .profile-page #tab-overview>.profile-card:last-child>p{color:#526780!important}
+
+.profile-edit-form{padding:16px;background:#f7faff;border:1px solid #d8e3f1;border-radius:8px}
+.profile-edit-form .form-label{display:block;margin-bottom:5px;font-size:10px;font-weight:600;color:#405a79!important}
+.profile-edit-form .form-control{background:#fff}
+.profile-edit-note{font-size:10px;line-height:1.6;color:#536880}
+@media(max-width:575px){.profile-edit-form{padding:12px}.profile-edit-form .d-flex.justify-content-end{flex-wrap:wrap}.profile-edit-form .d-flex.justify-content-end>.btn{flex:1}}
