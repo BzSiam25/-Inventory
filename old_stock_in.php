@@ -167,7 +167,7 @@ $todayDhaka = (new DateTimeImmutable('now', new DateTimeZone('Asia/Dhaka')))->fo
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" rel="stylesheet">
     <link href="css/asset_live_search.css" rel="stylesheet">
-    <link href="css/old_stock_in.css?v=20261215-1" rel="stylesheet">
+    <link href="css/old_stock_in.css?v=20261227-1" rel="stylesheet">
 </head>
 <body>
 <div class="container-fluid p-0"><div class="row g-0">
@@ -251,6 +251,11 @@ $todayDhaka = (new DateTimeImmutable('now', new DateTimeZone('Asia/Dhaka')))->fo
         <header><div><p class="old-stock-eyebrow">ITEM HISTORY</p><h2 id="oldStockHistoryTitle">Users &amp; stock movements</h2><p id="oldStockViewAsset"></p></div><button type="button" class="old-stock-close" id="oldStockViewClose" aria-label="Close user history">×</button></header>
         <div class="old-stock-view-body old-stock-history-body">
             <p id="oldStockViewStatus" role="status"></p>
+            <section class="old-stock-specifications" aria-labelledby="oldStockSpecificationsTitle">
+                <div class="old-stock-section-title"><h3 id="oldStockSpecificationsTitle">Product specifications</h3><p>Specifications saved for this item.</p></div>
+                <dl id="oldStockSpecifications" class="old-stock-spec-grid"></dl>
+                <p id="oldStockSpecificationsEmpty" class="old-stock-spec-empty" hidden>No product specifications were recorded for this item.</p>
+            </section>
             <section class="old-stock-current" id="oldStockCurrent" aria-label="Current device status" hidden><span class="old-stock-current-icon" aria-hidden="true">●</span><div><span class="old-stock-history-label">CURRENTLY</span><strong id="oldStockCurrentTitle"></strong><p id="oldStockCurrentDetail"></p></div><span id="oldStockCurrentBadge" class="old-stock-state"></span></section>
             <section class="old-stock-clearance-summary" id="oldStockClearance" hidden><span class="old-stock-clearance-tag">IT Clearance</span><strong>Received by IT through clearance</strong><p id="oldStockClearanceDetails"></p></section>
             <section class="old-stock-origin old-stock-purchase-summary"><span>Purchased For User · original beneficiary</span><strong id="oldStockOrigin"></strong><p id="oldStockOriginDetails"></p></section>
@@ -342,7 +347,7 @@ $todayDhaka = (new DateTimeImmutable('now', new DateTimeZone('Asia/Dhaka')))->fo
 </main>
 </div></div>
 <script>window.oldStockConfig=<?= json_encode($data, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;</script>
-<script src="js/old_stock_in.js?v=20261219-1"></script>
+<script src="js/old_stock_in.js?v=20261227-1"></script>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 </body>
 </html>

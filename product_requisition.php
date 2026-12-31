@@ -698,7 +698,6 @@ $factory_names = get_factory_names();
     .beneficiary-card {
         background: #FAFBFD;
         border: 1px solid #E2E8F0;
-        border-left: 4px solid #8B5CF6 !important;
         border-radius: 8px;
         padding: 1rem;
         margin-bottom: 0.85rem;
@@ -804,8 +803,10 @@ $factory_names = get_factory_names();
     }
     .allocation-panel-purple {
         border-left: 4px solid #8B5CF6 !important;
-        background: #FAF9FE;
-        border-color: #EDE9FE;
+        background: #FAFBFD;
+        border-color: #E2E8F0;
+        border-radius: 8px;
+        padding: 1rem;
     }
     .allocation-panel-blue {
         border-left: 4px solid #3B82F6 !important;

@@ -2,6 +2,7 @@
 require_once __DIR__.'/internal_transfer_helper.php';
 require_once __DIR__.'/stock_purchase_provenance.php';
 require_once __DIR__.'/old_stock_ledger_helper.php';
+require_once __DIR__.'/asset_spec_schema.php';
 
 require_once __DIR__.'/employee_lookup_helper.php';
 function office_employee_companies(string $company): array {return employee_company_aliases($company);}
@@ -149,6 +150,7 @@ function old_stock_classify_item(array $asset, array $fields, array $returned): 
 }
 function old_stock_assets($pdo,string $company): array {
     if(!check_company_access($company))throw new RuntimeException('Company access denied.');
+    static $specFieldsBySlug = [];
     $returns = [];
     if (old_stock_ledger_installed($pdo)) {
         $ledger = $pdo->prepare('SELECT asset_id, return_details FROM old_stock_in WHERE company_code=? ORDER BY return_cycle DESC');
@@ -170,7 +172,17 @@ function old_stock_assets($pdo,string $company): array {
         $purchased=$returned['procurement_assignment']??[];foreach(['purchased_for_user','purchased_for_user_id','purchased_for_user_designation','purchased_for_dept','purchased_for_user_section','purchased_for_user_company'] as $key)if(trim((string)($fields[$key]??''))==='')$fields[$key]=$purchased[$key]??'';
         $origin=$fields['office_transfer']['purchase_origin']??['name'=>$fields['purchased_for_user']??$purchased['purchased_for_user']??'Not recorded','emp_id'=>$fields['purchased_for_user_id']??$purchased['purchased_for_user_id']??'','designation'=>$fields['purchased_for_user_designation']??$purchased['purchased_for_user_designation']??'','department'=>$fields['purchased_for_dept']??$purchased['purchased_for_dept']??'','section'=>$fields['purchased_for_user_section']??$purchased['purchased_for_user_section']??'','company'=>$fields['purchased_for_user_company']??$purchased['purchased_for_user_company']??$company];
         $classified=old_stock_classify_item($asset,$fields,$returned);
-        $rows[]=['id'=>(int)$asset['id'],'version'=>internal_asset_version($asset),'item'=>$asset['item_name'],'model'=>$asset['brand_model'],'category'=>$asset['category_name'],'slug'=>$asset['slug'],'tag'=>$asset['purbani_serial_number'],'hardware'=>$asset['prd_serial_number'],'office'=>$office,'return'=>$returned,'previous'=>$returned['previous_holder']??$fields['office_transfer']['previous_holder']??[],'current'=>internal_asset_holder($fields),'purchase_origin'=>$origin,'condition'=>$asset['present_condition'],'clearance'=>$fields['it_clearance']??$returned['clearance']??null]+$classified;
+        $slug=(string)$asset['slug'];
+        if(!array_key_exists($slug,$specFieldsBySlug))$specFieldsBySlug[$slug]=asset_spec_fields($slug);
+        $specifications=[];
+        foreach($specFieldsBySlug[$slug] as $key=>$label){
+            if($key==='brand_model')continue;
+            $value=$fields[$key]??'';
+            if(!is_scalar($value))continue;
+            $value=trim((string)$value);
+            if($value!=='')$specifications[]=['label'=>$label,'value'=>$value];
+        }
+        $rows[]=['id'=>(int)$asset['id'],'version'=>internal_asset_version($asset),'item'=>$asset['item_name'],'model'=>$asset['brand_model'],'category'=>$asset['category_name'],'slug'=>$slug,'tag'=>$asset['purbani_serial_number'],'hardware'=>$asset['prd_serial_number'],'office'=>$office,'return'=>$returned,'previous'=>$returned['previous_holder']??$fields['office_transfer']['previous_holder']??[],'current'=>internal_asset_holder($fields),'purchase_origin'=>$origin,'condition'=>$asset['present_condition'],'clearance'=>$fields['it_clearance']??$returned['clearance']??null,'specifications'=>$specifications]+$classified;
     }
     // A device with detached parts still in stock is not a complete device for this inventory.
     $dismantledIds = [];

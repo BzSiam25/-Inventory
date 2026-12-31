@@ -33,6 +33,33 @@
         return a.item_kind === 'part';
     }
 
+    function specificationItems(a) {
+        const items = Array.isArray(a.specifications) ? a.specifications.filter((item) => item && item.label && item.value) : [];
+        if (isPart(a) && a.component_spec && !items.some((item) => item.value === a.component_spec)) {
+            items.unshift({ label: 'Component specification', value: a.component_spec });
+        }
+        return items;
+    }
+
+    function showSpecifications(a) {
+        const items = specificationItems(a);
+        const list = $('oldStockSpecifications');
+        const empty = $('oldStockSpecificationsEmpty');
+        const fragment = document.createDocumentFragment();
+        for (const item of items) {
+            const pair = document.createElement('div');
+            pair.className = 'old-stock-spec-item';
+            const label = document.createElement('dt');
+            label.textContent = item.label;
+            const value = document.createElement('dd');
+            value.textContent = item.value;
+            pair.append(label, value);
+            fragment.append(pair);
+        }
+        list.replaceChildren(fragment);
+        empty.hidden = items.length > 0;
+    }
+
     function displayDate(date) {
         if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return date || 'Not recorded';
         const parsed = new Date(date + 'T00:00:00Z');
@@ -133,7 +160,13 @@
             const hardware = document.createElement('small');
             hardware.className = 'old-stock-hardware';
             hardware.textContent = 'S/N: ' + (a.hardware || 'Not recorded');
-            device.append(title, model, tag, hardware);
+            const specs = specificationItems(a);
+            const specSummary = document.createElement('small');
+            specSummary.className = 'old-stock-spec-summary';
+            specSummary.textContent = specs.length
+                ? specs.slice(0, 2).map((item) => item.label + ': ' + item.value).join(' · ') + (specs.length > 2 ? ' · +' + (specs.length - 2) + ' more' : '')
+                : 'Specifications not recorded';
+            device.append(title, model, tag, hardware, specSummary);
             if (isPart(a) && a.source_device_tag) {
                 const sourceDevice = document.createElement('small');
                 sourceDevice.className = 'old-stock-hardware';
@@ -450,6 +483,7 @@
     async function view(a) {
         const token = ++viewRequest;
         $('oldStockViewAsset').textContent = [a.item, a.model, a.tag].filter(Boolean).join(' · ');
+        showSpecifications(a);
         $('oldStockOrigin').textContent = '';
         $('oldStockOriginDetails').textContent = '';
         $('oldStockCurrent').hidden = true;
